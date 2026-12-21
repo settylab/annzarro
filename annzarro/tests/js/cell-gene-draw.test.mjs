@@ -199,7 +199,7 @@ test('the size legend: five reference dots from dot_min to dot_max, titled with 
     assert.equal(legend.hoverinfo, 'skip');
 });
 
-test('Plot Options can hide the color bar and the size legend', () => {
+test('Plot options can hide the color bar and the size legend', () => {
     const fig = D.buildFigure(model({ legend: { colorBar: false, sizeLegend: false } }), LIGHT);
     assert.equal(bars(fig).length, 0);
     assert.equal(sizeLegend(fig), undefined);

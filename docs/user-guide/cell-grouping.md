@@ -32,7 +32,7 @@ A Cell Grouping of cell type by age. The toolbar (1 to 3), a card for each facto
 
 ## Make a grouping
 
-1. Add a **Cell Grouping** panel (**Create New Panel** → **Cell Grouping**, or **New grouping…** at the end of any
+1. Add a **Cell Grouping** panel (**Create new panel** → **Cell Grouping**, or **New grouping…** at the end of any
    list of groupings). It opens as `Grouping 1`, with no factor: "Add a factor to divide the cells into groups."
 2. Click **Add factor ▾** and choose what to divide by. Each entry names where it reads from (obs, obsm, layer, table, obsp) after its label. A row of the usual selects opens in place:
 

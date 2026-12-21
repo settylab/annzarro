@@ -30,7 +30,7 @@ export const COMMANDS = [...Object.keys(BUTTONS), 'shortcuts', 'add-panel'];
 /**
  * @param {Object} p
  * @param {Document} [p.doc]
- * @param {function(): void} p.shortcuts - opens Keyboard Shortcuts
+ * @param {function(): void} p.shortcuts - opens Keyboard shortcuts
  * @param {function(string): any} p.addPanel - adds a panel of this type; null when it cannot
  * @returns {function(string, any=): boolean} run
  */
@@ -61,7 +61,7 @@ export const LEAVE_MS = 1000;
 /**
  * run, leave and viewUrl for window.annzarro, and the menu button's wiring.
  * @param {Object} p
- * @param {function(): void} p.shortcuts - opens Keyboard Shortcuts
+ * @param {function(): void} p.shortcuts - opens Keyboard shortcuts
  * @param {Object} p.panels - PanelManager (createPanelInLayout)
  * @param {Object} p.policy - Policy (panelEnabled)
  * @param {Object} p.sessions - SessionManager (saveToLocalStorage)

@@ -24,7 +24,7 @@
  *   pendingText?: string,                         what a row still being read says (rows[].pending, CXG-18)
  *   view?: '3d', height?: { same: true, values, min?, max? } | { same: false, stat, layer?, detectAbove?, values, min?, max? },
  *   camera?: { eye, center?, up? }, zTitle?: string,    the 3D view (UX 6b, WP-12), see figure3d
- *   labels3d?: { side?, edges?, justify? } }           its labels' options (Plot Options ▸ Axes, in 3D)
+ *   labels3d?: { side?, edges?, justify? } }           its labels' options (Plot options ▸ Axes, in 3D)
  * ```
  * A row with `pending: true` is a placeholder of a section still being read (CXG-18): its cells are drawn faint, with
  * `pendingText` in the hover, never as missing values. A strip of draw-annotations.js with a `legend` ({label, colour}
@@ -434,7 +434,7 @@ function describer(model, P, dots) {
 
 /** Where the legend column starts, in paper units: LEGEND_X, or further left in a narrow figure (LEGEND_MIN_PX). */
 function legendX(model, keepMin = true) {
-    // the space Plot Options sets for the legend column (WP-5a, model.legendLayout: plot-style.js cellGeneLegend)
+    // the space Plot options sets for the legend column (WP-5a, model.legendLayout: plot-style.js cellGeneLegend)
     const space = model.legendLayout && model.legendLayout.space;
     if (space > 0) return Math.max(0.4, Math.min(0.95, 1 - space));
     if (!keepMin || !model.pixels || !(model.pixels.width > 0)) return LEGEND_X;
@@ -685,7 +685,7 @@ function sizeLegendParts(model, k, entry, n, th) {
     // Size legend dots (legendCount): asked for, else up to REFERENCE_DOTS; as many as the slot holds, at least two
     const asked = model.size.legendCount >= 2 ? model.size.legendCount : REFERENCE_DOTS;
     const fit = sized ? Math.max(2, Math.floor(roomOf(lines) / linePx)) : Infinity;
-    // Plot Options' Columns (model.legendLayout): the dots fill the columns top to bottom, and the dots that one column cannot hold
+    // Plot options' Columns (model.legendLayout): the dots fill the columns top to bottom, and the dots that one column cannot hold
     // wrap into more columns (as far as the legend column's width holds them) before any is left out, as the strip legend's levels do
     const fmtV = fmtOf(model.size.stat);
     const dStartOf = diameterOf(start, k.lo, k.hi, drawn.smallest, drawn.largest);
@@ -841,7 +841,7 @@ function stripLegendParts(model, strip, entry, n, th) {
     const fitted = fitTitle([strip.title], entry.chars);
     const titleRoom = titleRoomOf(model, entry, fitted);
     const fit = Math.max(1, Math.floor(((entry.height - titleRoom) * plotPx) / LEGEND_LINE_PX));
-    // Plot Options' columns and cap (WP-5a, model.legendLayout): the levels fill the columns top to bottom, at most
+    // Plot options' columns and cap (WP-5a, model.legendLayout): the levels fill the columns top to bottom, at most
     // `max` of them, and the last line says how many more there are
     const all = strip.legend;
     const { columns, shown, more, keep } = fitStripLegend(all, model.legendLayout || {}, { fit, chars: entry.chars });
@@ -1172,7 +1172,7 @@ function figure3d(model, th) {
     const colorbar = legendOn ? sceneColourBar(th, main.lines.map(esc).join(' · ')) : null;
     const built = bars3d({
         xs, ys, heights, footprint, hover,
-        // in dots the footprint's area is Size; in a heatmap every bar has Plot Options' footprint
+        // in dots the footprint's area is Size; in a heatmap every bar has Plot options' footprint
         ...(!footprint && Number.isFinite(v3.footprint) ? { fill: v3.footprint } : {}),
         colour: { kind: 'continuous', values, colorscale: color.colorscale, cmin: main.lo, cmax: main.hi, ...(colorbar ? { colorbar } : {}) }
     });
@@ -1217,7 +1217,7 @@ export function buildFigure(given, theme) {
     const stack = legendStack(fitted.model, P, dots, th, keepMin);
     const full = stack.length ? stack[0].x - (LEGEND_X - PLOT_RIGHT) : 1;
     const right = cappedRight(fitted.model, P, th, full);
-    // the legend column follows a plot that was narrowed (unless Plot Options set the space for it)
+    // the legend column follows a plot that was narrowed (unless Plot options set the space for it)
     if (right < full && !(fitted.model.legendLayout && fitted.model.legendLayout.space > 0)) for (const entry of stack) entry.x -= full - right;
     const model = dots && !fitted.model.size.none
         ? { ...fitted.model, size: { ...fitted.model.size, ...dotRange(fitted.model, P, th, right) } } : fitted.model;

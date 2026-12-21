@@ -74,7 +74,7 @@ def test_alt_click_shows_only_this_group_in_one_step_with_no_request_and_a_secon
     assert _off_names(page) == [t for t in TYPES if t != "NK cell"]
     assert _said(page).startswith("Showing only NK cell. The other 5 groups are off, and a new group starts off.")
     assert _undo(page) == undo + 1
-    until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && gd.data.filter((d) => d.name && d.name !== 'Focused Cell').every((d) => d.name === 'NK cell'); }", [C])
+    until(page, "([t]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && gd.data.filter((d) => d.name && d.name !== 'Focused cell').every((d) => d.name === 'NK cell'); }", [C])
     assert _points(page) == 200, "the plot beside it draws NK cell's points only"
     waits.expect_stays(lambda: len(page.calls) == asked, "show only asks the server for nothing", page=page, seconds=0.8)
     # one Undo step brings every group back

@@ -1,6 +1,6 @@
 /**
  * The session's default plot style: "Make this the session default" in Plot
- * Options (Apply to other panels) keeps the look of a plot here, and it
+ * options (Apply to other panels) keeps the look of a plot here, and it
  * redefines "Default" for the session: every plot that is on Default (made
  * from the chooser, or put back by the Default preset) follows it, now and
  * when it changes, and a plot with a look of its own does not.
@@ -16,7 +16,7 @@
  * look is not a gene plot's.
  *
  * A plot says it is on Default with `styleDefault: true` in its settings; any
- * change to its look in Plot Options clears it (plot-aesthetics-menu.js), and
+ * change to its look in Plot options clears it (plot-aesthetics-menu.js), and
  * a plot saved on Default opens on Default in whatever session it opens in.
  *
  * It lives in this page's memory and travels with the session: the tab's
@@ -31,7 +31,7 @@ import { PLOT_KINDS, lookPaths, pickLook, adoptLook, lookDiff } from '../panels/
 export const STYLE_TYPES = Object.freeze({ 'cell-plot': 'cell', 'gene-plot': 'gene', 'cell-gene': 'Cell-Gene', 'cell-count': 'cell count' });
 
 /**
- * The types on the shared Plot Options (WP-5a, panels/plot-utilities/options-schema.js): their look is the schema's
+ * The types on the shared Plot options (WP-5a, panels/plot-utilities/options-schema.js): their look is the schema's
  * copied fields, kept by path (`look.fontSize`, `outline.width`), not Cell Plot's STYLE_KEYS, and a plot of them on
  * Default follows the session default through `followLook` (panels/plot-utilities/options-popover.js), not the
  * aesthetics menu's restyleDefaultPlots.
@@ -143,7 +143,7 @@ export function effectiveStyle(type, base) {
 }
 
 /**
- * A configuration of a shared Plot Options type (LOOK_TYPES) on Default: its look is the session default's, every
+ * A configuration of a shared Plot options type (LOOK_TYPES) on Default: its look is the session default's, every
  * copied field it does not set at its built-in value. A copy, with `styleDefault: true`.
  */
 export function followLook(config, type) {

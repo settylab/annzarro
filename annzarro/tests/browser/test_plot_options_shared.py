@@ -1,4 +1,4 @@
-"""The shared Plot Options of the Cell-Gene Plot and the Cell Count Plot in a real browser (WP-5a; design note
+"""The shared Plot options of the Cell-Gene Plot and the Cell Count Plot in a real browser (WP-5a; design note
 options-ux-080 sections 2f, 3.1 and 5; operator decisions 25, 30 and 33).
 
 The store is the grouping fixture (tests/core/grouping_store.py): 1,200 cells, cell_type with 6 levels, condition with 2.
@@ -9,7 +9,7 @@ The store is the grouping fixture (tests/core/grouping_store.py): 1,200 cells, c
 3.  Apply to other Cell-Gene plots: the other plot takes the look, not the title.
 4.  The legend's columns change the drawn legend: a count plot's legend in two Plotly legends, a Cell-Gene strip legend in
     two columns; the cap lists N levels and "+ k more".
-5.  Opening Plot Options leaves the panel's box as it is, in both panels.
+5.  Opening Plot options leaves the panel's box as it is, in both panels.
 6.  Screenshots of the pop-over of both panels and of a capped legend (only when ANNZARRO_SHOTS names a directory).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -266,7 +266,7 @@ def test_plot_options_leaves_the_panel_box_unchanged(page, served, which):
     # every section open: the longest the pop-over gets
     page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'] details\").forEach((d) => { d.open = true; })")
     _frames(page)
-    assert (_box(page, tile), _box(page, area)) == closed, "opening Plot Options moves nothing in the panel"
+    assert (_box(page, tile), _box(page, area)) == closed, "opening Plot options moves nothing in the panel"
     assert page.locator(f"{tile} {POP}").count() == 0, "the pop-over is in the body-level layer, not the tile"
     page.keyboard.press("Escape")
     page.wait_for_selector(POP, state="detached")
@@ -282,7 +282,7 @@ TOOLBAR = """(t) => [...document.querySelector(t + ' .az-plot-toolbar').children
 @pytest.mark.parametrize("which", ["cell-gene", "cell-count"])
 def test_plot_options_is_the_last_toolbar_button_and_undo_sits_just_before_it(page, served, which):
     """Design note section 4 and the operator (2026-11-23): one toolbar row ends every plot's grid,
-    [actions] [menus] ... [Undo] [Plot Options]. WP-5b adds the Cell Plot and the Gene Plot here."""
+    [actions] [menus] ... [Undo] [Plot options]. WP-5b adds the Cell Plot and the Gene Plot here."""
     if which == "cell-gene":
         _cg(page, served)
         tile, first = TP, ["3D", "Swap axes", "Cluster ▾", values_menu(page)[1]]  # Swap axes joined the row (operator, 2026-11-24)
@@ -291,11 +291,11 @@ def test_plot_options_is_the_last_toolbar_button_and_undo_sits_just_before_it(pa
         tile, first = SC, ["Save as grouping"]
     assert page.locator(f"{tile} .az-plot-toolbar").count() == 1, "one toolbar row"
     buttons = page.evaluate(TOOLBAR, tile)
-    assert [b["text"] for b in buttons][-2:] == ["Undo", "Plot Options"]
+    assert [b["text"] for b in buttons][-2:] == ["Undo", "Plot options"]
     assert [b["slot"] for b in buttons][-2:] == ["undo", "options"]
     assert [b["text"] for b in buttons][:len(first)] == first
     assert all("btn btn-sm btn-outline-secondary" in b["cls"] for b in buttons), "the same button style throughout"
-    # Plot Options sits at the row's right end, Undo just left of it, on one line
+    # Plot options sits at the row's right end, Undo just left of it, on one line
     boxes = page.evaluate("(t) => { const r = document.querySelector(t + ' .az-plot-toolbar').getBoundingClientRect();"
                           " const o = document.querySelector(t + ' .az-plot-toolbar [data-toolbar-slot=options]').getBoundingClientRect();"
                           " const u = document.querySelector(t + ' .az-plot-toolbar [data-toolbar-slot=undo]').getBoundingClientRect();"

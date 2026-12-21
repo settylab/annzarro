@@ -36,9 +36,9 @@ works at 100 thousand and at 100 million cells, with no large-plot mode of its o
 | **3D** | On the toolbar, after **Save as grouping**: draws the plot as bars on a grid (below); shown only where the mode has bars to draw (hidden elsewhere), and greyed out with its reason above the bar limit |
 | **Values ▾** | On the toolbar, where the plot has a colour scale, colours levels, or is a 2D density (below) |
 | **Undo** | Undoes the last change |
-| **Plot Options** | On the toolbar, last: the look of the figure, its export and **Download CSV** (below) |
+| **Plot options** | On the toolbar, last: the look of the figure, its export and **Download CSV** (below) |
 
-**Plot Options** opens a pop-over over the plot, the same as the Cell-Gene Plot's, with this plot's own defaults. It
+**Plot options** opens a pop-over over the plot, the same as the Cell-Gene Plot's, with this plot's own defaults. It
 leaves the panel's layout as it is and closes with its button, its **×**, Escape or a click outside it.
 
 | Section | Controls |
@@ -56,9 +56,9 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 ```{figure} ../_static/screens/user-guide/count-pie-options.png
 :class: screenshot
 :width: 30%
-:alt: Plot Options of a pie of cell types with the Text, Background and Axes sections folded and the Pie section open: Hole size and Ring widths and Gap before the groups ring greyed out, Smallest slice 0.5, and Most slices empty.
+:alt: Plot options of a pie of cell types with the Text, Background and Axes sections folded and the Pie section open: Hole size and Ring widths and Gap before the groups ring greyed out, Smallest slice 0.5, and Most slices empty.
 
-The Pie section of Plot Options: **Smallest slice** and **Most slices** set which thin slices are drawn together.
+The Pie section of Plot options: **Smallest slice** and **Most slices** set which thin slices are drawn together.
 ```
 
 A legend with more levels than **Entries, at most** lists the first ones and a last line "+ 3 more"; hover that line to see the names it hides, and a click on it does nothing. Every level is still
@@ -69,7 +69,7 @@ size of the panel or move the plot, and a change in one applies at once, as one 
 the **×** closes them, and **Escape** puts the focus back on the button that opened it. Only one is open at a time.
 
 **Values.** **Values ▾** is named and laid out as the Cell-Gene Plot's. It holds the colour scale and palette and the density range; the Cell points'
-size and opacity are in Plot Options, under **Points**. It shows when a colour scale or a palette applies: a 2D histogram, a 2D density, a heatmap's number, an UpSet
+size and opacity are in Plot options, under **Points**. It shows when a colour scale or a palette applies: a 2D histogram, a 2D density, a heatmap's number, an UpSet
 coloured by Count, a fraction or a statistic, and any plot with a Color by. It has up to three sections:
 
 - **Color map**: **Map** (Viridis by default), the same menu as the Cell and Gene Plot's, with a strip for every map; its button shows the map as drawn, low values on the left.
@@ -112,7 +112,7 @@ The nine modes, left to right and top to bottom: **Bar**, **Histogram**, **Pie**
 |---|---|---|---|
 | **Bar** | X (categorical or binned), Color by | Cells per level, and per level of Color by | Bars, vertical or horizontal |
 | **Histogram** | X numeric, Color by | As bar, 50 equal-width bins by default | Bars at their bins' values (or evenly, for log and other bins), without gaps, in the number's order; stacked, overlaid or filled |
-| **Pie** | Slices (categorical or binned) | Cells per level; a slice under 0.5% of the pie (**Smallest slice** in Plot Options) is drawn together with the other thin ones, and **Most slices** can cap the count; a number is 10 equal-width bins by default | A pie, a pie with a hole, or a pie of several rings (details under {ref}`Pie <count-pie>`) |
+| **Pie** | Slices (categorical or binned) | Cells per level; a slice under 0.5% of the pie (**Smallest slice** in Plot options) is drawn together with the other thin ones, and **Most slices** can cap the count; a number is 10 equal-width bins by default | A pie, a pie with a hole, or a pie of several rings (details under {ref}`Pie <count-pie>`) |
 | **2D histogram** | X and Y numeric, Color by up to 8 levels | Cells per pair of bins, 100 × 100 by default, per level of Color by | Rectangles; with Color by, one layer per level |
 | **Heatmap** | X and Y (categorical or binned) | Cells per pair of levels | Rectangles, with values printed if asked |
 | **Density** | X numeric, Color by | 512 bins per level of Color by, smoothed in the browser | Curves |
@@ -123,7 +123,7 @@ The nine modes, left to right and top to bottom: **Bar**, **Histogram**, **Pie**
 (count-pie)=
 **Pie.** Printed numbers sit at one distance from the centre, the middle of the pie's band (three quarters of the radius in a full pie, the middle of the ring with a hole), so turning **Hole** on moves none of them at its default size; a slice under 3% of the cells shows its number in its hover only.
 **Names** prints each slice's category or bin name on it, above the number when both are shown (with **Labels** set to None, the names alone); a name longer than 18 characters is cut on the slice and whole in the hover.
-Slices that are categories take their level colours and are listed in the legend, which follows **Plot Options** (**Show legend**, position, columns and the entry cap).
+Slices that are categories take their level colours and are listed in the legend, which follows **Plot options** (**Show legend**, position, columns and the entry cap).
 Slices that are bins of a number are coloured by the bin's value on the colour map of **Values ▾** (the bin's centre, or its order when the bins are drawn evenly: log, equal-count and manual bins), with a colour bar in place of the legend and **Min**, **Max** and **Center** boxes;
 **Slice colors** in **Values ▾** changes this to the level palette, which brings the legend back.
 
@@ -134,8 +134,8 @@ A grouping of one factor draws the pie it always did, and **Rings ▾** is greye
 - **The largest, for each parent.** A slice draws together the children under **Smallest slice** (a share of the whole pie, in every ring, since the angle on screen is what matters) into one grey "other (3 levels)", which is not cut further and runs through the rings outside it; **Most slices**, when set, caps the children of each slice. A ring whose factor is binned merges runs of thin bins where they are and collects none. The small group of a grouping, the plot's own other and the cells with no value are grey slices of the same width in every ring, named once, on the outermost.
 - **Labels.** **Labels** and **Names** print on every ring, in the middle of its band, and a slice prints them only when its arc is long enough, the inner rings needing a larger share than the outer ones; the rest is in the hover. A thin band prints the name, or the number, on one line. The groups ring prints names only where it repeats the ring inside it, since the number would be the same twice. The hover names each ring's level, then the cells, the fraction, and from the second ring the fraction of the slice it cuts.
 - **Colours.** Each ring takes its factor's colours from the grouping, so "treated" is one colour under every cell type, and the legend lists each factor's levels under its name. A later factor of a grouping continues the default colours of the earlier ones (chosen when it was added, see {doc}`cell-grouping`), so neighbouring rings do not share them; a grouping made before keeps its colours, and two such rings can show the same default colours until a palette is set on one factor. **Slice colors** in **Values ▾** says where the colours come from, and **Level palette** is greyed out with the reason.
-- **Legend.** One section for each ring, headed by the factor, then the groups, headed by the grouping. **Ring legends** in **Plot Options** off keeps only the outermost ring's entries, without a heading. The entries are not hidden by a click: **Choose levels** hides groups.
-- **Widths.** **Ring widths** and **Hole size** in **Plot Options** set the radii; **Hole** turns the hole on for every ring, and for a single pie too.
+- **Legend.** One section for each ring, headed by the factor, then the groups, headed by the grouping. **Ring legends** in **Plot options** off keeps only the outermost ring's entries, without a heading. The entries are not hidden by a click: **Choose levels** hides groups.
+- **Widths.** **Ring widths** and **Hole size** in **Plot options** set the radii; **Hole** turns the hole on for every ring, and for a single pie too.
 - **Reading it.** More than three rings read well only for factors with few levels, and the angles of the outer rings are harder to compare than bars. The same two-factor composition reads more exactly as a stacked or filled bar with **Color by**, or as a heatmap of fractions.
 - **Download CSV** has one row for each slice of the outermost ring and a column for each ring, headed by its factor (the groups ring's by the grouping), then the cells, the fraction and the statistic; a collected slice or a whole-width slice has its name in the first column it exists in.
 - **Apply to other Cell Count plots** carries the look (hole size, ring widths, the gap, ring legends) and not the choice of rings, which is the plot's data.
@@ -298,7 +298,7 @@ and pressing **3D** again returns to the 2D plot. Turning it on or off is one st
   a **Color by**. In other modes **3D** is not shown, as the other mode-specific controls are not.
 - **The camera.** Turn, zoom and pan with the mouse. The view is kept with the plot (in links and panel sets) without a
   step of **Undo**; **Reset camera** in the plot's modebar (the strip of buttons at the top right of the plot) goes back to the default view.
-- **Plot Options** has a **3D** section while 3D is on, the same nine controls as the Cell-Gene Plot's: the labels' **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and
+- **Plot options** has a **3D** section while 3D is on, the same nine controls as the Cell-Gene Plot's: the labels' **Label side**, **Label justification**, **Label rotation** (with **Label angle**) and
   **Label padding** (the names run outward from the plot and follow the camera while you turn it), then **Bar footprint** (0.5 to 1 of its cell), **Lighting**, **Axis box** and **Height title**. The height's values and title stand on the left edge as the Cell-Gene Plot's do. **Export** greys out SVG in 3D ("3D exports as an image only."); PNG, JPEG and WEBP work.
 - **Limit.** 3D draws at most 40,000 bars, by default (the cost limit `limits.bars_3d_max`, shared with the Cell-Gene Plot). Above that **3D** is greyed out and says why ("Use fewer bins."); a plot saved
   in 3D that has grown past it is drawn in 2D, and the strip says **2D** with the reason.
@@ -346,7 +346,7 @@ density at a cell is read from the same smoothed grid the isolines come from, so
 positions of the cells are loaded as a Cell Plot loads them, so **X** and **Y** must be an obs column, an embedding, a
 gene or a gene score. The Color by can be an obs column of categories, a {doc}`cell-grouping` (each cell in its
 group's color), or a number, which each cell is binned into by the plot's own bin edges; for anything else the strip says
-what to change. The **Points** section of Plot Options (after **Axes**) holds the points' **Point size (px)** (1 to
+what to change. The **Points** section of Plot options (after **Axes**) holds the points' **Point size (px)** (1 to
 12 pixels, 3 by default) and **Point opacity** (0.05 to 1, 1 by default, with or without a Color by); with a Color by, **Density as
 opacity** lets the points take the density as their opacity, up to that opacity. The **Density range** (**Min** and **Max**
 of the density) maps the opacity, spaces the isoline levels and steps the points alike, in every layer and every group. The plot draws at most 1,000,000 points: above that it draws a seeded
@@ -517,7 +517,7 @@ outside the range".
 
 ## How many slices a pie shows
 
-**A slice thinner than a share of the pie is drawn together with the others.** **Plot Options ▸ Pie ▸ Smallest slice (%)** is 0.5 unless
+**A slice thinner than a share of the pie is drawn together with the others.** **Plot options ▸ Pie ▸ Smallest slice (%)** is 0.5 unless
 you change it (0 to 5; 0 draws every slice). Categories under it go into one grey slice, "other" (and a single thin slice is kept as it is:
 "other" for one level says less than the level). **Most slices**, empty by default, caps the count of a pie of categories: past it the
 smallest are drawn together too. Neither is carried by **Apply to other Cell Count plots**, because they decide what is shown.
@@ -546,7 +546,7 @@ cell)." A plot that would make more than 2,000 groups keeps the dialog with **Sa
 make 6,840 groups; a grouping holds up to 2,000. Use fewer bins first."). Densities and the sets modes have no Save as
 grouping.
 
-**Download CSV**, in Plot Options ▸ Export, saves the plotted numbers (levels, cells, fraction and the statistic; for a pie of rings, a column for each ring). There is no
+**Download CSV**, in Plot options ▸ Export, saves the plotted numbers (levels, cells, fraction and the statistic; for a pie of rings, a column for each ring). There is no
 table of them in the panel; the CSV is the table.
 
 **The CSV of a Venn or UpSet** has one row for each region, not each cell of the grid: a column for each set, named by the set (1 when the region is in it, 0 when not; a set's letter is added when two sets have the same name), then **Degree** (how many sets), **Cells**, **Fraction** (of the cells shown) and, when the bars are coloured by a statistic, that statistic. **Drawn** says whether the region is a bar or a part of the plot: an UpSet lists the bars drawn first, in the order shown, then the regions that **Show top** and **Minimum size** left out, so the numbers behind a hidden bar are there. After an empty line a second block lists each set with its **Cells** and the cells **Without a value** (counted as out), then **In no set** and **Cells shown**.

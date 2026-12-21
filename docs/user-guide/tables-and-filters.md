@@ -17,19 +17,19 @@ log fold change above 0.05.
 
    ```{figure} ../_static/screens/user-guide/tables-columns.png
    :class: screenshot
-   :alt: Table controls of a gene table: the tabs var, varm, varp, layers and Cell groupings (1); on the varp tab the add row with "H2-Q7 (focused)", "spearman_fold_change" and Add column (2); Selected Columns (3) listing two var columns and the varp column; Apply Changes (4); Export CSV (5); Undo (6); Show entries; and the Gene score row with Score methods and Distribution.
+   :alt: Table controls of a gene table: the tabs var, varm, varp, layers and Cell groupings (1); on the varp tab the add row with "H2-Q7 (focused)", "spearman_fold_change" and Add column (2); Selected columns (3) listing two var columns and the varp column; Apply changes (4); Export CSV (5); Undo (6); Show entries; and the Gene score row with Score methods and Distribution.
 
    Table controls of a gene table.
    ```
 
-3. **Available Columns** (1) has one tab per source. A gene table has `var`, `varm`, `varp`, `layers` and
+3. **Available columns** (1) has one tab per source. A gene table has `var`, `varm`, `varp`, `layers` and
    **Cell groupings**; a cell table has `obs`, `obsm`, `obsp`, `layers`, **Gene score** and **Cell groupings**.
    The `obs`, `obsm`, `var` and `varm` tabs list their columns and have a search field.
    On the `var` tab, tick `kompot_de_Young_to_Old_mean_lfc` and
    `kompot_de_Young_to_Old_mahalanobis`. On the `varp` tab, in the add row (2), leave the item on `H2-Q7 (focused)`, choose the matrix `spearman_fold_change` and press **Add column**: each gene's Spearman correlation with H2-Q7. The
-   choices appear under **Selected Columns** (3); the red **×** removes one (hover over a
+   choices appear under **Selected columns** (3); the red **×** removes one (hover over a
    shortened name to read it in full).
-4. Click **Apply Changes** (4). The table reloads with the new columns.
+4. Click **Apply changes** (4). The table reloads with the new columns.
 5. **Show entries** sets the number of rows per page (25 by default).
 
 There are three kinds of tab.
@@ -108,7 +108,7 @@ and each gene gets the same number. A column is named *group*: *statistic* · *l
 
 **Undo** in the table's controls takes back the last change to the table's
 settings: the columns, the filter, the search and its options, the rows per page, **Methods ▾** (a Cell Table), and **Score
-methods ▾** (a Gene Table). A Cell Table's controls read **Methods ▾**, **Undo**, **Export CSV**, **Apply Changes**; a Gene Table's read **Undo**, **Export CSV**, **Apply Changes**, then a row labelled **Gene score** with **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
+methods ▾** (a Gene Table). A Cell Table's controls read **Methods ▾**, **Undo**, **Export CSV**, **Apply changes**; a Gene Table's read **Undo**, **Export CSV**, **Apply changes**, then a row labelled **Gene score** with **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
 nothing to undo. Changes of one kind made close together, such as typing in the search box, are one step, and a table keeps
 its last 50 steps. The table is built again from the settings it had, as a link would build it.
 
@@ -133,15 +133,15 @@ which also starts its steps afresh, and an undo is recorded in the address like 
 
 ## Filter with AND, OR and nested groups
 
-The **Advanced Search** box above the table builds conditions on any column.
+The **Advanced search** box above the table builds conditions on any column.
 
-1. Click **Add Condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
+1. Click **Add condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
    **Greater Than** and type `5`. The table shows 369 of 16,285 genes.
-2. Click **Add Condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater Than**, `0.05`.
+2. Click **Add condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater Than**, `0.05`.
    Both conditions are joined by **AND**: 109 genes.
 3. Click the **>** button of the second condition. It moves into a new sub-group, drawn indented
-   with its own **Add Condition** button.
-4. In the sub-group, click **Add Condition**: `kompot_de_Young_to_Old_mean_lfc`, **Less Than**,
+   with its own **Add condition** button.
+4. In the sub-group, click **Add condition**: `kompot_de_Young_to_Old_mean_lfc`, **Less Than**,
    `-0.05`.
 5. Click the sub-group's logic bar (it reads **AND**) to switch it to **OR**.
 
@@ -150,7 +150,7 @@ shows 159 of 16,285 genes.
 
 ```{figure} ../_static/screens/user-guide/tables-searchbuilder.png
 :class: screenshot
-:alt: The Advanced Search box: a condition mahalanobis greater than 5 (1), and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the info line "Showing 1 to 25 of 159 entries (filtered from 16,285 total entries)" (4).
+:alt: The Advanced search box: a condition mahalanobis greater than 5 (1), and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the info line "Showing 1 to 25 of 159 entries (filtered from 16,285 total entries)" (4).
 
 A condition (1), a nested OR group (3) with the button that moves a condition out of it again (2),
 and the resulting count (4).
@@ -162,7 +162,7 @@ condition, and the AND/OR bar then decides whether the lines keep the area or cu
 
 Groups nest further: the **>** of a condition inside a group makes a group inside that group.
 **<** moves a condition one level out, **Delete** removes it, the **×** at the lower left of a group
-removes that group and **Clear All** removes every condition. Numeric columns offer Equals, Not,
+removes that group and **Clear all** removes every condition. Numeric columns offer Equals, Not,
 Less Than, Less Than Equal To, Greater Than Equal To, Greater Than, Between, Not Between, Empty and
 Not Empty; text columns offer the text conditions (Equals, Contains, Starts With, …).
 A number column is a column whose values are all numbers, also when stored as text, as the names of clusters often are.
@@ -205,7 +205,7 @@ filtered out of the table. The tutorial {doc}`../tutorials/line-select` shows it
 - The side is the one you see on the screen, also when an axis is reversed.
 - The columns and conditions are fixed expressions of the original variables: changing the plot's axes
   afterwards changes nothing in the table, and a new line on the plot adds the columns of its new axes.
-  A derived column appears in **Selected Columns** and can be removed there. An identical one is
+  A derived column appears in **Selected columns** and can be removed there. An identical one is
   reused. Delete a line by deleting its condition: a derived column that no condition uses any more is removed from the table with it (the axis columns stay).
 - The tool leaves 3D plots, plots in large-plot mode (a table cannot list so many cells) and plots of
   the other kind alone: they get no layer and the mouse works as usual. A plot with a text, date or
@@ -254,7 +254,7 @@ The link is live: change a condition, and the plot follows. The tutorial
 and a cell plot can follow a cell table the same way.
 
 The grey points have no legend entry. Their size follows their own count (a few chosen rows are
-not drawn as a solid grey backdrop), and **Plot Options > Points > Not in table** sets a size
+not drawn as a solid grey backdrop), and **Plot options > Points > Not in table** sets a size
 scale, opacity and colour for them ({doc}`plot-options`).
 
 ```{note}
@@ -286,7 +286,7 @@ written at full precision (`15.22166232974675`), not as displayed (`15.2217`). W
 The whole filtered view, including the nested conditions, is kept in panel sets and share links;
 the view file is
 {download}`userguide-gene-table-filtered.json <../_tools/views/userguide-gene-table-filtered.json>`. A gene table filtered
-the same way, with columns added and conditions in **Advanced Search**, is built step by step in
+the same way, with columns added and conditions in **Advanced search**, is built step by step in
 {ref}`tut-gg-columns` and {ref}`tut-gg-filter`.
 
 ```{admonition} What happens on the server

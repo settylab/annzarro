@@ -28,7 +28,7 @@ PID = "cell-plot-F"
 NO_FILL = "rgba(0,0,0,0)"
 RING = """() => {
   const g = document.querySelector('.tile[data-tile-id="cell-plot-F"] .js-plotly-plot');
-  const t = g && g._fullData && g._fullData.find(t => t.name === 'Focused Cell');
+  const t = g && g._fullData && g._fullData.find(t => t.name === 'Focused cell');
   if (!t || t.meta !== 'focused-ring') return null;
   const m = t.marker;
   return { type: t.type, symbol: m.symbol, color: String(m.color).replace(/ /g, ''),
@@ -58,7 +58,7 @@ def _red(page):
 
 
 def _edge(page, w):
-    """Edge width set in Plot Options (opened for it, closed after, so it covers nothing of the plot)."""
+    """Edge width set in Plot options (opened for it, closed after, so it covers nothing of the plot)."""
     _menu(page, PID, "focused")
     page.evaluate("""([id, v]) => { const el = document.querySelector(`#focused-edge-width-${id}`); el.value = v;
         el.dispatchEvent(new Event('change', { bubbles: true })); }""", [PID, str(w)])

@@ -1,4 +1,4 @@
-"""The session's default plot style: "Make this the session default" in Plot Options, Apply to other panels.
+"""The session's default plot style: "Make this the session default" in Plot options, Apply to other panels.
 
 It redefines Default: every plot on Default (made from the chooser, or put back by the Default preset)
 follows it, now and when it changes; a plot with a look of its own does not. Two cell plots (A, B) from
@@ -233,7 +233,7 @@ def test_the_default_restyles_plots_on_default_and_leaves_the_rest(page, served)
     (dup,) = set(page.evaluate(TILES)) - before
     assert _look(page, dup)[:2] == (18, 4)
 
-    # changing a plot's look in Plot Options makes it its own: the default no longer moves it
+    # changing a plot's look in Plot options makes it its own: the default no longer moves it
     _menu(page, n1, "text")
     _change(page, f"#font-size-{n1}", 16)
     assert _look(page, n1) == (16, 4, False)

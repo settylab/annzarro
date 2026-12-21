@@ -137,7 +137,7 @@ const cellGene = Object.freeze({
         }),
         cellsScaled: Object.freeze({ none: '', group: '', var: 'scaled 0 to 1 per gene', z_groups: 'z-score per gene', z_pooled: 'z-score per gene' }),
         notIn3d: 'Box and Violin are drawn in 2D.',
-        /** Plot Options for Box and Violin (A.6): the Boxes section and the two fields added to Axes and Legend. */
+        /** Plot options for Box and Violin (A.6): the Boxes section and the two fields added to Axes and Legend. */
         options: Object.freeze({
             heading: Object.freeze({ box: 'Boxes', violin: 'Violins' }),
             whiskers: 'Whiskers', whiskersChoice: Object.freeze({ tukey: '1.5 × IQR', range: 'Min to max' }),
@@ -290,12 +290,12 @@ const cellGene = Object.freeze({
         legend: 'Legends narrowed at this width.'
     }),
     /**
-     * Cluster ▾ and Plot Options (UX 3.1, 3.3, 3.4; panels/cell-gene/options.js): the menus' labels, the clustering's
+     * Cluster ▾ and Plot options (UX 3.1, 3.3, 3.4; panels/cell-gene/options.js): the menus' labels, the clustering's
      * sentences (CXG-24, CXG-25, Q2) and the scaling's help lines.
      */
     options: Object.freeze({
         cluster: 'Cluster ▾',
-        plotOptions: 'Plot Options',
+        plotOptions: 'Plot options',
         clusterGenes: 'Cluster genes',
         clusterGroups: 'Cluster groups',
         off: 'Off',
@@ -317,13 +317,13 @@ const cellGene = Object.freeze({
         heading: Object.freeze({
             dots: 'Dots', colors: 'Colors', colorMap: 'Color map', colorRange: 'Color range', printValues: 'Print values', dotSizeRange: 'Dots size range', sections: 'Sections', labels: 'Labels', clustering: 'Clustering', legend: 'Legend', totals: 'Totals'
         }),
-        /** Plot Options ▸ Dots: the largest dot as a share of its cell, the smallest in px. */
+        /** Plot options ▸ Dots: the largest dot as a share of its cell, the smallest in px. */
         largestDotOfCell: 'Largest dot (% of cell)',
         smallestDotPx: 'Smallest dot (px)',
         legendDotMin: 'Smallest legend dot (px)',
         notIn3d: 'Not drawn in 3D.',
         legendDotMinHelp: 'The size legend starts at the value whose dot is this wide, so its first entry is clearly visible. The dots in the plot keep their sizes.',
-        /** Plot Options ▸ Legend: the size legend's dots (design cellgene-box-legend-083 B.2). */
+        /** Plot options ▸ Legend: the size legend's dots (design cellgene-box-legend-083 B.2). */
         sizeCount: 'Size legend dots',
         sizeCountHelp: 'How many dots the size legend shows. Empty: up to 5, as many as fit. Fewer are drawn when the legend has no room for them.',
         sizeSpacing: 'Size legend spacing',
@@ -361,7 +361,7 @@ const cellGene = Object.freeze({
         sizeLegend: 'Size legend',
         strips: 'Strip legend',
         totals: 'Cells per group',
-        /** The band of each group in its own colour, beside the factors' strips, and its switch in Plot Options. */
+        /** The band of each group in its own colour, beside the factors' strips, and its switch in Plot options. */
         groupBand: 'Group',
         colorStrips: 'Color strips',
         colorStripsChoice: Object.freeze({ factors: 'Factors', group: 'Group', none: 'None' }),
@@ -371,9 +371,9 @@ const cellGene = Object.freeze({
         csv: 'Download CSV',
         /** The strips' legend, past the levels it has room for. */
         more: (n) => `+ ${fmt(n)} more`,
-        // 0.8.0 WP-2: Cluster ▾, Color ▾ and Plot Options as pop-overs (design note options-ux-080, decisions c to g)
+        // 0.8.0 WP-2: Cluster ▾, Color ▾ and Plot options as pop-overs (design note options-ux-080, decisions c to g)
         colorMenu: valuesMenu.button,
-        popoverTitle: Object.freeze({ cluster: 'Cluster', color: valuesMenu.name, plotOptions: 'Plot Options' }),
+        popoverTitle: Object.freeze({ cluster: 'Cluster', color: valuesMenu.name, plotOptions: 'Plot options' }),
         reverse: 'Reverse',
         dendrogramGenes: 'Genes',
         dendrogramGroups: 'Groups',
@@ -572,13 +572,13 @@ const countPlot = Object.freeze({
         barCentre: (name) => `${name} (bin center)`, barOrder: (name) => `${name} (bin order)`
     }),
     buttons: Object.freeze({
-        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot Options', ring: 'Hole', log: 'Log count axis',
+        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot options', ring: 'Hole', log: 'Log count axis',
         fade: 'Fade by its fraction', csv: 'Download CSV', chooseLevels: `Choose ${plural.level}`, undo: 'Undo',
         adjust: 'Smoothing', bySize: 'Scale curves by level size'
     }),
     /**
      * The 3D view (UX 6b, WP-11): the toolbar's `3D` toggle, the Height row, why 3D is not offered, what the strip says and
-     * Plot Options' 3D section.
+     * Plot options' 3D section.
      */
     view3d: Object.freeze({
         button: '3D',
@@ -595,7 +595,7 @@ const countPlot = Object.freeze({
             layers: 'A 2D histogram with a Color by is drawn in layers. 3D draws it without the Color by.'
         })
     }),
-    /** The layers of a 2D density, each a box of Plot Options. */
+    /** The layers of a 2D density, each a box of Plot options. */
     layers: Object.freeze({
         image: 'Density as opacity', imageOne: 'Density as color scale', lines: 'Isolines', fill: 'Filled isolines', points: 'Cell points',
         last: 'At least one layer stays on: with none, nothing would be drawn.'
@@ -603,7 +603,7 @@ const countPlot = Object.freeze({
     adjustProblem: 'Enter a number from 0.1 to 10.',
     /**
      * The Values pop-over, named as the Cell-Gene Plot's, `valuesMenu` (A5 M7a): the colour map, Reverse, the range (of the colour scale, or of a
-     * density) and the palette of a Color by's levels. The Cell points' size and opacity are Plot Options' Points section.
+     * density) and the palette of a Color by's levels. The Cell points' size and opacity are Plot options' Points section.
      */
     colour: Object.freeze({
         button: valuesMenu.name, title: valuesMenu.name, pointsSection: 'Points', sectionMap: 'Color map', sectionRange: 'Color range', map: 'Map', reverse: 'Reverse', min: 'Min', max: 'Max', center: 'Center', auto: 'auto',
@@ -689,7 +689,7 @@ const countPlot = Object.freeze({
         loading: 'Loading cell locations…',
         failed: (why) => `Cell points could not be loaded: ${why}`
     }),
-    /** A density's sentences (CNT-10, UX 4.4): in Plot Options and the strip. */
+    /** A density's sentences (CNT-10, UX 4.4): in Plot options and the strip. */
     density: Object.freeze({
         axis: 'Density',
         axisBySize: 'Density, scaled by level size',
@@ -946,12 +946,12 @@ const view3d = Object.freeze({
     offTag: '2D',
     resetCamera: 'Reset camera',
     svgOff: '3D exports as an image only.',
-    /** Plot Options' 3D section (both panels): its heading and the four fields beside the labels'. */
+    /** Plot options' 3D section (both panels): its heading and the four fields beside the labels'. */
     options: Object.freeze({
         section: '3D', footprint: 'Bar footprint (fraction of the cell)', lighting: 'Lighting', box: 'Axis box', zTitle: 'Height title',
         footprintInDots: 'In dots the footprint shows Size.'
     }),
-    /** Plot Options ▸ Label side, justification, rotation, angle and padding (both panels; option-groups.js `labels3dFields`). */
+    /** Plot options ▸ Label side, justification, rotation, angle and padding (both panels; option-groups.js `labels3dFields`). */
     labels: Object.freeze({
         side: 'Label side',
         sides: Object.freeze({ auto: 'Auto', fixed: 'Fixed' }),
@@ -972,7 +972,7 @@ const view3d = Object.freeze({
 });
 
 /**
- * Why a Plot Options control is off (plot unification M3): the controls a plot cannot act on are shown disabled, with one of these
+ * Why a Plot options control is off (plot unification M3): the controls a plot cannot act on are shown disabled, with one of these
  * sentences, instead of doing nothing. A disabled control keeps its stored value.
  */
 const plotOptionsWhy = Object.freeze({

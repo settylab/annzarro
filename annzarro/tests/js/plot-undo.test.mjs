@@ -1,6 +1,6 @@
 /**
  * WP-5b: what a Cell Plot or Gene Plot undo step compares (panels/plot-utilities/plot-undo.js): the stored config
- * without the view (zoom, 3D camera, Toggle Controls) and without a point size or opacity that is automatic (it follows
+ * without the view (zoom, 3D camera, Toggle controls) and without a point size or opacity that is automatic (it follows
  * the zoom). A zoom is therefore never a step, and a point size set by hand is.
  *
  * Run:  node --test annzarro/tests/js/plot-undo.test.mjs

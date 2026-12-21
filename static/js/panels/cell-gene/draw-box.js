@@ -15,11 +15,11 @@
  *   items: [{ label, section?: { index, title }, record, count, unit?: 'groups'|'genes'|'cells', colour?, values?, names? }],
  *   box: { whiskers?: 'tukey'|'range', points?: 'outliers'|'all'|'none', width?: number, opacity?: number, color?: string, inner?: boolean },
  *   valueTitle?: string, plotTitle?: string, groupLegend?: { title, entries: [{label, colour}] },
- *   labels?: boolean            the category axis's tick labels (Plot Options' Gene or Group labels), true when absent
+ *   labels?: boolean            the category axis's tick labels (Plot options' Gene or Group labels), true when absent
  *   sectionTitles?: boolean     the sections' titles over their runs, true when absent
  *   valueRange?: { min?, max? } the value axis's range (Values ▾ Min and Max; absent ends are the data's)
  *   refLine?: number a dashed line across the plot at this value of the value axis (Values ▾); printMedians?: boolean the median of each box as text
- *   (Values ▾); box.mean (Plot Options ▸ Boxes): a marker at each box's mean
+ *   (Values ▾); box.mean (Plot options ▸ Boxes): a marker at each box's mean
  *   valueScale?: 'log' a logarithmic value axis (a Box or a Swarm only, and only when every value is above 0: `lowestOf(items)`); anything else is linear
  *   legendLayout?, pixels?: {width, height}, gap?: number }
  * ```
@@ -361,13 +361,13 @@ export function boxFigure(model, theme) {
 }
 
 /**
- * The CSV of the boxes drawn (Plot Options ▸ Export ▸ Download CSV): one line per box, `section, box, values, no value, min, lower whisker,
+ * The CSV of the boxes drawn (Plot options ▸ Export ▸ Download CSV): one line per box, `section, box, values, no value, min, lower whisker,
  * q1, median, q3, upper whisker, max, mean, sd, outliers`, in the order on screen. An empty box has its counts and no numbers.
  * @param {{label: string, section?: {title?: string}|null, record: Object}[]} items
  * @param {boolean} [withPoints] - a Swarm: the number of cells each swarm draws, as a last column
  * @returns {string}
  */
-// export-unused-ok: Plot Options' Download CSV calls it (panels/cell-gene/options.js) and the Node test holds it
+// export-unused-ok: Plot options' Download CSV calls it (panels/cell-gene/options.js) and the Node test holds it
 export function boxCsv(items, withPoints = false) {
     const cell = (v) => {
         if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';

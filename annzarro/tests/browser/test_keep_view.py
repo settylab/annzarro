@@ -1,6 +1,6 @@
 """A zoom, a pan or a 3D camera stays where the user put it.
 
-Recolouring sent the axes back to autorange: the Hide NaN / Hide Outliers
+Recolouring sent the axes back to autorange: the Hide NaN / Hide outliers
 axis pinning ran on every colour change and, with both off, relayouted
 autorange. A part step or a new seed redraws the panel from its settings,
 which had lost the zoom the same way. In large-plot mode the zoom was never

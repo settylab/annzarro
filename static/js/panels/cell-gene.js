@@ -24,7 +24,7 @@
  *        the heatmap hint of a drawn plot). `_debugState().state` is what the tests read.
  *   X4b  draw-annotations.js adds brackets, strips, totals and dendrograms to the figure `drawFigure` builds; the rows
  *        carry their section ({index, title}), and order()'s blocks are kept in `_shown.order` for the dendrograms.
- *   X5   options.js mounts Cluster ▾ and Plot Options in the control grid's `layoutSlot` (`PARTS.options`), sets the
+ *   X5   options.js mounts Cluster ▾ and Plot options in the control grid's `layoutSlot` (`PARTS.options`), sets the
  *        style fields with `ctx.set(patch, label)`, and says what they add to the figure (`figureExtras`,
  *        `barSettings`). A section added while the others are drawn shows placeholder rows until its genes are read
  *        (CXG-18, `pendingRows`).
@@ -126,7 +126,7 @@ const ROLE = 'axis';
 registerReferences(TYPE, cellGeneReferences);
 
 /**
- * The parts drawn into the panel: `{mount(slot, ctx) -> {update(), destroy()}}`. Cluster ▾ and Plot Options go in the
+ * The parts drawn into the panel: `{mount(slot, ctx) -> {update(), destroy()}}`. Cluster ▾ and Plot options go in the
  * Layout group (panels/cell-gene/options.js); the clicks on the plot (CXG-15) in its area (panels/cell-gene/clicks.js).
  */
 const PARTS = Object.freeze({ options: OPTIONS_PART, clicks: CLICKS_PART });
@@ -724,7 +724,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** `next` as a commit makes it. */
         function prepare(next) {
-            // Side Fixed (Plot Options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
+            // Side Fixed (Plot options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
             const l3 = next && next.labels3d;
             if (l3 && l3.side === 'fixed' && !l3.edges) next = { ...next, labels3d: { ...l3, edges: (_scene ? _scene.currentEdges() : { x: 'min', y: 'max' }) } };
             return next;
@@ -892,8 +892,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             plot.__azCellGene = true;
             plot.__azChooser = null;
             const area = el('div', { class: 'cgene-area' }, plot, el('div', { class: 'cgene-empty' }, checklist, _levels.notice));
-            // Cluster ▾, Values ▾ and Plot Options are pop-overs (cell-gene/options.js), out of the panel's flow
-            // the shared plot toolbar (ui/plot-toolbar.js): [3D] [Swap axes] [Cluster ▾] [Values ▾] ... [Undo] [Plot Options], as in every plot
+            // Cluster ▾, Values ▾ and Plot options are pop-overs (cell-gene/options.js), out of the panel's flow
+            // the shared plot toolbar (ui/plot-toolbar.js): [3D] [Swap axes] [Cluster ▾] [Values ▾] ... [Undo] [Plot options], as in every plot
             _toolbar = createPlotToolbar({ className: 'cgene-toolbar', undo: undoBtn });
             _controls.element.append(_toolbar.element);
             root.append(_controls.element, message, hint, alloff, area);
@@ -1057,7 +1057,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // Edit names and order…: the grouping's list, opened if closed, its first group focused
                 openGrouping: (gid) => openGroupingPanel(gid),
                 title: () => _title,
-                // the matrix drawn, for the 3D cap; the image export of Plot Options
+                // the matrix drawn, for the 3D cap; the image export of Plot options
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),
                 exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 // what is drawn: a stored 3D over the bar cap is drawn in 2D, and the controls follow the view on screen
@@ -1065,7 +1065,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined }),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings, how) => (_dom && _shown ? copyPlotToClipboard(_dom.plot, settings, how) : false),
-                // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default
+                // the shared Plot options (WP-5a): a whole configuration as one undoable step, or (the session default
                 // followed) without one; the plot's size on screen, for an export of the size shown
                 commit: (next, label) => commit(next, label),
                 replace: (next) => { _tx.cancel(); _config = normalizeCellGene(next).config; changed(); },
@@ -1076,7 +1076,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 tag: (kind, tag) => { if (_dom) setStatusTag(_dom.plot, kind, tag); }
             };
             _parts.push(PARTS.options.mount(_controls.layoutSlot, ctx));
-            // [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot Options] (decision 39): Swap axes after 3D, both views
+            // [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot options] (decision 39): Swap axes after 3D, both views
             if (_toolbar) _toolbar.add({ actions: [_controls.swap] });
             // a gene clicked is focused; a group's label offers Open grouping when the groups are a grouping's (CXG-15)
             _parts.push(PARTS.clicks.mount(_dom.area, {
@@ -1093,7 +1093,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return id ? groupsIdentity(id).recipe : null;
         }
 
-        /** Toggle Controls: the control grid hides, the plot stays. */
+        /** Toggle controls: the control grid hides, the plot stays. */
         function showControls() {
             if (!_dom) return;
             const visible = _controlsVisible !== false;
@@ -1215,7 +1215,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             else if (way.kind === 'remove') commit(removeSection(_config, at), `remove ${way.title}`, { said: `${way.title} was removed.` });
         }
 
-        /** The controls, shown when Toggle Controls hid them: a notice's or the checklist's button goes to one. */
+        /** The controls, shown when Toggle controls hid them: a notice's or the checklist's button goes to one. */
         function revealControls() {
             if (_controlsVisible === false) { _controlsVisible = true; showControls(); }
         }
@@ -1661,9 +1661,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                         ...extras.size, values: permute(matrix.size.values) },
                 legend: extras.legend, plotTitle: extras.plotTitle, labels3d: extras.labels3d, annotations: extras.annotations, outline: extras.outline,
                 dotOpacity: extras.dotOpacity,
-                // the shared Plot Options' legend column: space, columns, cap (WP-5a)
+                // the shared Plot options' legend column: space, columns, cap (WP-5a)
                 legendLayout: cellGeneLegend(look),
-                // Plot Options' 3D section and Ticks per axis (draw.js figure3d)
+                // Plot options' 3D section and Ticks per axis (draw.js figure3d)
                 view3d: view3dOptions(look),
                 pendingText: pending ? pendingText(plan, pending) : ''
             };
@@ -1680,7 +1680,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // what clicks and the CSV read of a box drawing: its arrangement, the position of each box and the boxes
             if (drawn !== model) model.boxView = { arrangement: drawn.boxes, positions: drawn.positions, items: drawn.items };
             if (drawn !== model) model.valueLowest = drawn.valueLowest;
-            const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);     // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
+            const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);     // the shared Plot options (WP-5a): the font and colours the builder measures with, then the rest of the look
             // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
             figure.zoomKey = isDistributionMode(_config.mode) ? `box:${planeKey(model.swap, drawn.items.map((i) => i.label), drawn.items.map((i) => [i.label, i.section ? i.section.index : 0, 0]))}`
                 : planeKey(model.swap, model.groups.map((g) => g.label), model.rows.map((r) => [r.label, r.section ? r.section.index : 0, r.gapBefore]));
@@ -1696,7 +1696,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return { figure: { ...figure, rows: rows.length, groups: model.groups.length, missing }, order, model, colours, drawn: groups };
         }
 
-        /** The color bar's settings: the quantity, its scaling, and Plot Options' Min, Max, Center and title (draw.js colourBars). */
+        /** The color bar's settings: the quantity, its scaling, and Plot options' Min, Max, Center and title (draw.js colourBars). */
         function colourSettings(color) {
             return { id: color.id, stat: color.stat, layer: color.layer, detectAbove: color.detectAbove, scaling: color.scaling,
                 ...barSettings(_config) };

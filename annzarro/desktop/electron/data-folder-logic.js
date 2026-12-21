@@ -4,7 +4,7 @@
  *
  *   resolveDataDir        which folder a launch uses: the environment variable, else the stored one, else the default
  *   checkFolder           whether a chosen folder can be read (a sentence when not)
- *   changeDataFolder      the steps of "Choose Data Folder...": dialog, check, confirmation, flush, store, restart, reload
+ *   changeDataFolder      the steps of "Choose data folder...": dialog, check, confirmation, flush, store, restart, reload
  *   printedAnswers        the test switch that answers the dialog and the confirmation from the environment
  *
  * The page never names a path: the folder comes from the native dialog only (settings-window.js and the app:chooseDataFolder

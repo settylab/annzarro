@@ -79,7 +79,7 @@ def test_the_header_drags_at_the_top_and_when_the_panels_are_scrolled(server, br
         room = page.evaluate("() => { const t = document.getElementById('tile-container'); return t.scrollHeight - t.clientHeight; }")
         assert room > 200, f"the panels must overflow the window to scroll: {room}"
         where = page.evaluate(POINTS)
-        assert [l[0] for l in where["labels"]] == ["Focused Gene:", "Focused Cell:"]
+        assert [l[0] for l in where["labels"]] == ["Focused gene:", "Focused cell:"]
         assert where["controls"], "the header controls are found"
         # the bar and the panel area sit below the header, never over it
         assert where["stats"] >= where["header"][3] - 1

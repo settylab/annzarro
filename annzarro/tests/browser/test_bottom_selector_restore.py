@@ -1,4 +1,4 @@
-"""A restored layout always ends with the bottom "Create New Panel" chooser.
+"""A restored layout always ends with the bottom "Create new panel" chooser.
 
 restoreLayout rebuilt the chooser only when the hierarchy listed a
 ``{"type": "selector"}`` node. Layouts saved by the app do; a hand-written
@@ -97,7 +97,7 @@ def test_one_bottom_chooser_after_restore(server, hierarchy):
                 "[...document.querySelectorAll('.tile-selector')]"
                 ".filter(e => e.offsetParent !== null)"
                 ".map(e => (e.querySelector('h3') || {}).textContent)")
-            assert choosers == ["Create New Panel"], choosers
+            assert choosers == ["Create new panel"], choosers
             assert not errors, errors
         finally:
             browser.close()

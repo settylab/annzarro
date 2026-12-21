@@ -155,7 +155,7 @@ def _toggle(page, mode):
 
 
 def _menu(page, pid, section="background"):
-    """Open the Plot Options popover of `pid` at `section`, and only ever work in a popover that is shown.
+    """Open the Plot options popover of `pid` at `section`, and only ever work in a popover that is shown.
 
     A click outside it (the theme toggle is one) closes it (the shared pop-over, ui/popover.js, since WP-5b; it
     has no fade), so open the menu again whenever it is not there."""
@@ -424,7 +424,7 @@ def test_a_link_keeps_pinned_colours_and_lets_the_rest_follow(tab, server):
     page = _open(t, server)
     _menu(page, A)
     _set_colour(page, f"#grid-color-{A}", "#12ab34")
-    page.click("#btn-share-link")                                   # the app's own Share Link (no clipboard here: the link is shown)
+    page.click("#btn-share-link")                                   # the app's own Share link (no clipboard here: the link is shown)
     page.wait_for_selector("#share-link-field", state="visible")
     link = page.input_value("#share-link-field")
     assert "#view=" in link

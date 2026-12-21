@@ -36,7 +36,7 @@ const PanelManager = (function() {
     const _panelsByType = new Map(); // Panels by type
     const _activePanels = new Set(); // Currently open panels
     const _panelTypes = new Map(); // Panel types (constructors)
-    const UNFOLDABLE_TYPES = new Set(['gene-signature', 'cell-grouping']); // editors: no Hide Controls
+    const UNFOLDABLE_TYPES = new Set(['gene-signature', 'cell-grouping']); // editors: no Hide controls
     
     // References to DOM elements
     let _container = null;
@@ -114,7 +114,7 @@ const PanelManager = (function() {
             // Customize the welcome tile to indicate autosave is loading
             const header = _welcomeSelectionTile.tileSelector.querySelector('.tile-selection-header');
             if (header) {
-                header.innerHTML = '<h2>Loading Dataset and Autosaved Panels</h2>';
+                header.innerHTML = '<h2>Loading dataset and autosaved panels</h2>';
                 wait(header, { text: 'Your previous panel set is being restored…', line: true }, 'restore');
             }
 
@@ -480,7 +480,7 @@ const PanelManager = (function() {
     }
     
     /**
-     * Whether a tile has a Hide Controls chevron. The Gene Signature and Cell Grouping panels are
+     * Whether a tile has a Hide controls chevron. The Gene Signature and Cell Grouping panels are
      * editors, all controls and no visualization, so they never fold.
      * @param {string} id - tile id
      * @returns {boolean}
@@ -527,11 +527,11 @@ const PanelManager = (function() {
         if (isVisible) {
             icon.classList.remove('fa-chevron-up');
             icon.classList.add('fa-chevron-down');
-            button.title = 'Show Controls';
+            button.title = 'Show controls';
         } else {
             icon.classList.remove('fa-chevron-down');
             icon.classList.add('fa-chevron-up');
-            button.title = 'Hide Controls';
+            button.title = 'Hide controls';
         }
     }
     
@@ -557,7 +557,7 @@ const PanelManager = (function() {
         LayoutManager.animate(() => { if (LayoutManager.createSplit(parentContainer, tile, direction).bottom) _revealBottomChooser(); });
     }
 
-    /** Show the bottom chooser ("Create New Panel"): scroll it into view, pulse its outline once and focus its first button (else the chooser). */
+    /** Show the bottom chooser ("Create new panel"): scroll it into view, pulse its outline once and focus its first button (else the chooser). */
     function _revealBottomChooser() {
         const chooser = _welcomeSelectionTile && _welcomeSelectionTile.tileSelector;
         if (!chooser) return;
@@ -949,7 +949,7 @@ const PanelManager = (function() {
                     generateUniqueName: _generateUniqueName,
                     sessionManager: window.sessionManager
                 });
-                // below restored panels it is "Create New Panel", as after
+                // below restored panels it is "Create new panel", as after
                 // picking a first panel; with none, the welcome header stays
                 if (topLevel.length > 0) {
                     _welcomeSelectionTile.hideHeader();
@@ -1084,7 +1084,7 @@ const PanelManager = (function() {
                 }
             });
 
-            // the restored panels, offered under "Duplicate or Reopen" (the
+            // the restored panels, offered under "Current panels" (the
             // chooser above was built before they existed)
             updateSourcePanelSelection();
         } 
@@ -1179,7 +1179,7 @@ const PanelManager = (function() {
         if (icon) {
             icon.classList.toggle('fa-chevron-up', !!visible);
             icon.classList.toggle('fa-chevron-down', !visible);
-            toggleBtn.title = visible ? 'Hide Controls' : 'Show Controls';
+            toggleBtn.title = visible ? 'Hide controls' : 'Show controls';
         }
     }
 
@@ -1198,7 +1198,7 @@ const PanelManager = (function() {
         const type = panelTypeFromTileId(id);
         const Constructor = _panelTypes.get(type);
         if (!old || !content || !Constructor || old.isPlaceholder || !_activePanels.has(old)) return false;
-        // An open Plot Options pop-over (ui/popover.js since WP-5b) closes with the panel's cleanup, at once
+        // An open Plot options pop-over (ui/popover.js since WP-5b) closes with the panel's cleanup, at once
         _activePanels.delete(old);
         try {
             if (typeof old.destroy === 'function') old.destroy();

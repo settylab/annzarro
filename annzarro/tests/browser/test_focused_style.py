@@ -1,4 +1,4 @@
-"""Plot Options, Focused cell: size, opacity, fill, edge colour and width of the highlight.
+"""Plot options, Focused cell: size, opacity, fill, edge colour and width of the highlight.
 
 Three plots on the 200-cell fixture: A in 2D, B in 3D, G a gene plot (its
 group is Focused gene). The dataset opens with its first cell and gene
@@ -35,8 +35,8 @@ SHOTS = os.environ.get("ANNZARRO_SHOTS")       # a directory: screenshots for re
 
 GD = """(id) => document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`)"""
 FOCUS = """(id) => { const gd = (%s)(id); if (!gd || !gd.data) return null;
-    const t = gd.data.find(t => /^Focused (Cell|Gene)$/.test(t.name || ''));
-    const f = gd._fullData && gd._fullData.find(t => /^Focused (Cell|Gene)$/.test(t.name || ''));
+    const t = gd.data.find(t => /^Focused (cell|gene)$/.test(t.name || ''));
+    const f = gd._fullData && gd._fullData.find(t => /^Focused (cell|gene)$/.test(t.name || ''));
     const panel = window.PanelManager && window.PanelManager.getActivePanels().find(p => p.getId() === id);
     const cfg = panel ? panel.getConfig() : {};
     return t && panel ? { type: t.type, size: t.marker.size, color: String(t.marker.color).replace(/ /g, ''), opacity: t.marker.opacity,
@@ -184,7 +184,7 @@ def test_each_control_restyles_only_the_highlight_in_2d_3d_and_gene_plots(page, 
     _shot(page, "plots-restyled-light")
     # the point size moving keeps the factor
     before = _focus(page, A)["pointSize"]
-    _menu(page, A, "points")           # the point size is in Plot Options' Points group since WP-5b
+    _menu(page, A, "points")           # the point size is in Plot options' Points group since WP-5b
     page.fill(f"#point-size-input-{A}", "8")
     page.press(f"#point-size-input-{A}", "Tab")
     page.wait_for_function("([id, ps]) => { const f = (%s)(id); return f && f.pointSize !== ps && f.size === f.pointSize * 3.5; }"
@@ -309,11 +309,11 @@ def test_the_export_draws_the_styled_highlight(page, server):
 
 NO_FILL = "rgba(0,0,0,0)"
 RING = {"focusedNoFill": True, "focusedScale": 6, "focusedEdgeWidth": 3, "focusedEdgeColor": "#0000ff", "focusedColor": "#ff0000"}
-SYMBOL = "(id) => (%s)(id)._fullData.find(t => /^Focused (Cell|Gene)$/.test(t.name || '')).marker.symbol" % GD
+SYMBOL = "(id) => (%s)(id)._fullData.find(t => /^Focused (cell|gene)$/.test(t.name || '')).marker.symbol" % GD
 LAYOUT_CFG = "(id) => window.PanelManager.saveLayout().panelConfigs[id]"
 
 # where the highlight trace of a 2D plot is on the page, and its radius in px
-AT = """(id) => { const gd = (%s)(id); const t = gd.data.find(t => /^Focused (Cell|Gene)$/.test(t.name || ''));
+AT = """(id) => { const gd = (%s)(id); const t = gd.data.find(t => /^Focused (cell|gene)$/.test(t.name || ''));
     const fl = gd._fullLayout, r = gd.querySelector('.nsewdrag').getBoundingClientRect();
     return { x: r.left + fl.xaxis.l2p(t.x[0]), y: r.top + fl.yaxis.l2p(t.y[0]), r: t.marker.size / 2, ux: t.x[0] }; }""" % GD
 
@@ -381,7 +381,7 @@ def test_no_fill_draws_an_open_circle_in_2d_and_gene_plots(page, server):
         before = page.evaluate(AT, pid)["ux"]
         page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.setFocusedCell('cell_0042', false)")
         until(page, "([id, x]) => { const f = (%s); const gd = f(id);"
-                    " const t = gd.data.find(t => /^Focused (Cell|Gene)$/.test(t.name || '')); return t && t.x[0] !== x; }" % GD,
+                    " const t = gd.data.find(t => /^Focused (cell|gene)$/.test(t.name || '')); return t && t.x[0] !== x; }" % GD,
               [pid, before], timeout=10)
         page.wait_for_timeout(500)
         _state(_focus(page, pid))
@@ -478,7 +478,7 @@ def test_a_fill_travels_with_the_panel_and_apply_to_others_copies_it(page, serve
     _menu(page, A, "apply")
     page.click(f"#apply-others-{A}")
     page.click(f"#apply-others-yes-{A}")
-    page.wait_for_function("(id) => { const t = (%s)(id)._fullData.find(t => /^Focused (Cell|Gene)$/.test(t.name || ''));"
+    page.wait_for_function("(id) => { const t = (%s)(id)._fullData.find(t => /^Focused (cell|gene)$/.test(t.name || ''));"
                            " return t.marker.symbol === 'circle' && String(t.marker.color).replace(/ /g, '') !== 'rgba(0,0,0,0)'; }"
                            % GD, arg=B, timeout=10000)
     assert page.evaluate(LAYOUT_CFG, B)["focusedNoFill"] is False

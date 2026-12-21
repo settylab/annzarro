@@ -161,12 +161,12 @@ the server. Every change takes effect at once and is kept; nothing here restarts
 
 | Pane | What it holds |
 |---|---|
-| **General** | **Keep running when the window is closed** (Windows and Linux; the same setting as the **File** menu and the tray, and on macOS a line saying the app stays in the Dock). The **data folder**, with **Change...** and **Show in Finder** (Explorer, Files). **Check for updates automatically** and **Check Now**. **Offer to copy panel sets saved by older versions** (takes effect at the next start). **Show All Messages Again**, which brings back the notices you chose to hide and the update you skipped. The log file and **Show Log File**. |
+| **General** | **Keep running when the window is closed** (Windows and Linux; the same setting as the **File** menu and the tray, and on macOS a line saying the app stays in the Dock). The **data folder**, with **Change...** and **Show in Finder** (Explorer, Files). **Check for updates automatically** and **Check now**. **Offer to copy panel sets saved by older versions** (takes effect at the next start). **Show all messages again**, which brings back the notices you chose to hide and the update you skipped. The log file and **Show log file**. |
 | **Plots** | The starting style of new plots: point size, opacity and the two automatic settings for crowded plots. Plots you create from now on use them, in open windows too; plots already open keep their style. |
 | **Privacy** | **Keep everything on this computer**, one switch that overrides the four choices below it (what gene set analysis may send, the links, the services, the species lookup). Turn it on and nothing leaves the computer for gene set analysis; the four choices then read **fixed**. |
 | **Features** | Searching dataset descriptions, **Paste to focus** and its rules, whether **Refresh Dataset** is offered, whether panel sets are saved in the dataset itself (**On** or **Off**; **Off** makes datasets read-only), and the default panel set offer. |
 | **Advanced** | The limits that keep AnnZarro responsive on this computer, in technical wording. You can lower a limit or raise it above its default; raising one can make AnnZarro slow or use all the memory. **Reset all** returns every limit you changed to its default. The memory budgets are shown and fixed for this version. |
-| **Diagnostics** | The app and server versions, **Show Log File**, memory, caches with **Clear cache**, the description search with **Rebuild Now**, and warnings about where the server keeps its state. |
+| **Diagnostics** | The app and server versions, **Show log file**, memory, caches with **Clear cache**, the description search with **Rebuild Now**, and warnings about where the server keeps its state. |
 
 A value shows **default**, **changed** (you changed it) or **fixed** (an environment variable or the configuration decides).
 
@@ -257,7 +257,7 @@ through the system also appear in the Dock icon's recent items and the Windows j
 A program that was writing an `.h5ad` file and crashed can leave a mark in its header that makes
 HDF5 refuse to open it. The app then says so instead of showing a generic HDF5 error. When no program
 has the file open, the message offers **Clear stale flag...**: it asks once, clears the mark and opens
-the dataset, and **Undo** in the message puts the mark back. The Save Panel Set dialog has the same
+the dataset, and **Undo** in the message puts the mark back. The Save panel set dialog has the same
 action. After an interrupted panel-set save, `annzarro store repair FILE` mends the file
 ({ref}`cli-store-repair`; details in {ref}`in-dataset-panel-sets`).
 
@@ -320,7 +320,7 @@ the new location you can delete `~/annzarro-data/sessions` yourself. The same co
 from a terminal as `annzarro panel-sets migrate` ({ref}`panel-sets-location`).
 
 If the server does not start, the app shows an error page that names the log file and the data folder, and offers
-**Retry** and **Choose Data Folder...** (the same dialog as in **Settings**). The data folder is the one setting that
+**Retry** and **Choose data folder...** (the same dialog as in **Settings**). The data folder is the one setting that
 can keep the server from starting, so it stays reachable when the server is down.
 
 (building-the-app)=

@@ -1,7 +1,7 @@
 /**
  * The marker of the focused cell (or gene): how a plot draws its highlight.
  *
- * Plot Options set it per panel, as plain values on the settings, so a link,
+ * Plot options set it per panel, as plain values on the settings, so a link,
  * a panel set and the autosave keep them; a config without them draws the
  * defaults below: an open circle five times the point size, opaque, drawn by
  * a 2 px edge (black in the light theme, white in the dark one).

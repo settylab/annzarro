@@ -126,7 +126,7 @@ export function flipRelayout(settings, fl) {
 }
 
 /**
- * An axis title: the user's own (Plot Options, or a view link's
+ * An axis title: the user's own (Plot options, or a view link's
  * xaxisTitle / yaxisTitle / zaxisTitle), else type.key.column. As Plotly's text: the names in it
  * are text, not Plotly's tags (utils/escape-html.js).
  */
@@ -269,7 +269,7 @@ export function createLayout(settings) {
   // Base axis settings for both 2D and 3D axes.
   const baseAxis = {
     showgrid: settings.showGrid,
-    // the axis line and the zero line have their own switches (Plot Options); the grid switch is not theirs
+    // the axis line and the zero line have their own switches (Plot options); the grid switch is not theirs
     showline: settings.showAxisLines !== false,
     zeroline: !!settings.showZeroLines,
     ticks: settings.showGrid ? '' : 'none',

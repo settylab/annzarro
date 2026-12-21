@@ -3,7 +3,7 @@
 
 It drives the real UI the way the page tells a reader to, and stops when the app does not
 do what the page says: it ticks the gene table's columns in the column chooser, types the
-filter conditions into Advanced Search, presses Run in the Gene Set Analysis panel (and
+filter conditions into Advanced search, presses Run in the Gene Set Analysis panel (and
 Send in its consent bar, so STRING, g:Profiler and MyGene.info answer for real), changes a
 threshold, and focuses another cell. Every count the page quotes is read off the app here
 and printed in the log.
@@ -176,7 +176,7 @@ def set_value(page, n, val):
 
 
 def focus_cell(sh, page, name):
-    """Click Focused Cell, type part of the name, pick it (as the page says)."""
+    """Click focused cell, type part of the name, pick it (as the page says)."""
     page.click("#focused-cell")
     page.keyboard.press("Meta+A")
     page.keyboard.type(name.split("#")[1], delay=10)
@@ -266,7 +266,7 @@ def shoot(sh, store: str) -> None:
     add(MONO, FC)
     clean(page)
     page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-layer.png"))
-    page.locator(f"{t} button", has_text="Apply Changes").click()
+    page.locator(f"{t} button", has_text="Apply changes").click()
     sh.ready(page)
     toggle_controls(sh, page, TBL)
     h = headers(page)
@@ -276,10 +276,10 @@ def shoot(sh, store: str) -> None:
             fail(f"header '{want}' missing: {h}")
 
     # 2. Conditions on those columns
-    page.locator(f"{t} button", has_text="Add Condition").first.click()
+    page.locator(f"{t} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
     criterion(page, 0, RHO_LABEL, "Greater Than", 0.3)
-    page.locator(f"{t} button", has_text="Add Condition").first.click()
+    page.locator(f"{t} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
     criterion(page, 1, FC_LABEL, "Greater Than", 0.1)
     sh.ready(page)

@@ -54,7 +54,7 @@ HOLD = """() => {
 }"""
 
 STATE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
-  const d = g && g._fullData ? g._fullData.filter(t => t.name !== 'Focused Cell' && t.meta !== 'az-legend') : [];
+  const d = g && g._fullData ? g._fullData.filter(t => t.name !== 'Focused cell' && t.meta !== 'az-legend') : [];
   return { drawn: d.length > 0, n: d.reduce((s, t) => s + (t.x ? t.x.length : 0), 0),
            numeric: d.some(t => t.marker && Array.isArray(t.marker.color) && typeof t.marker.color[0] === 'number'),
            names: d.map(t => t.name) }; }"""

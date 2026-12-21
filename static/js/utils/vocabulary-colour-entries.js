@@ -14,7 +14,7 @@ export const COLOUR_ENTRY_WORDS = Object.freeze({
         other: 'The largest categories keep a color of their own; the smallest are drawn together in gray.',
         repeat: 'Colors repeat: the largest category shares its color with the 65th, and so on.'
     }),
-    /** The select in Plot Options and the pop-over's choice, shown only for a column with more than 64 categories. */
+    /** The select in Plot options and the pop-over's choice, shown only for a column with more than 64 categories. */
     option: 'More than 64 categories',
     /** The short names of the three choices, as the control lists them. */
     choices: Object.freeze({ similar: 'Similar colors', other: 'Other', repeat: 'Repeat colors' }),
@@ -28,9 +28,9 @@ export const COLOUR_ENTRY_WORDS = Object.freeze({
     cells: (n) => `${n.toLocaleString('en-US')} cells`,
     /** The line under the palette menu. */
     paletteLine: (choice, categories, entries) => ({
-        similar: `${categories.toLocaleString('en-US')} categories are drawn in ${entries} blended colors. More than 64 categories in Plot Options changes this.`,
-        other: `${(categories - entries + 1).toLocaleString('en-US')} categories are drawn together as other. More than 64 categories in Plot Options changes this.`,
-        repeat: `Colors repeat past 64 categories. More than 64 categories in Plot Options changes this.`
+        similar: `${categories.toLocaleString('en-US')} categories are drawn in ${entries} blended colors. More than 64 categories in Plot options changes this.`,
+        other: `${(categories - entries + 1).toLocaleString('en-US')} categories are drawn together as other. More than 64 categories in Plot options changes this.`,
+        repeat: `Colors repeat past 64 categories. More than 64 categories in Plot options changes this.`
     })[choice],
     /** The legend entry of the grey entry: "other (212 categories)". */
     other: (n) => `other (${n.toLocaleString('en-US')} ${n === 1 ? 'category' : 'categories'})`,

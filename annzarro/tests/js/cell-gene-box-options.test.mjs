@@ -1,5 +1,5 @@
 /**
- * Plot Options, clicks and CSV of Box and Violin (slice A4): the Boxes section and its fields, the controls that cannot act greyed
+ * Plot options, clicks and CSV of Box and Violin (slice A4): the Boxes section and its fields, the controls that cannot act greyed
  * with their reason, Gene labels and Group labels on the box axis only, the value axis range from Min and Max, the CSV, and the clicks
  * by arrangement. (The no-dead-control, option-parity and figure-defaults tests cover the four cases of helpers/plot-figures.mjs.)
  *

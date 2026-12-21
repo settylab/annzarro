@@ -10,7 +10,7 @@ coloured by a numeric column and checks:
   10^5000), values with no log10 are explained, the colour bar has 1-2-5
   ticks, saved views store data values and links saved before (log10 under
   Log) open with the range they had, in both drawing paths;
-- with Lock Range on, Center at 0 draws [-m, m] (m the larger |locked limit|) and
+- with Lock range on, Center at 0 draws [-m, m] (m the larger |locked limit|) and
   leaves the limits as they are for when it goes off; Log keeps a limit as the same
   data value, and one with no log10 follows the data; a 0 to 0 range disables Center;
 - a recolour that waits on the server (a remote store: seconds) shows the
@@ -545,7 +545,7 @@ def volcano_server(tmp_path_factory):
 
 def test_strong_on_top_volcano_blues_reverse_min_locked(volcano_server):
     """The issue's setup: a volcano coloured by a gene's spearman_fold_change row, Blues with Reverse
-    (pale = low), Min 0.3 and Lock Range. The strongly positive partners (the bar's top end) are drawn
+    (pale = low), Min 0.3 and Lock range. The strongly positive partners (the bar's top end) are drawn
     last; the strongly anti-correlated ones, clamped to the pale bottom of the bar, stay underneath.
     On 0.4.0 |value| drew them on top of the blue ones."""
     root, store = volcano_server
@@ -666,7 +666,7 @@ def _range(page):
 @pytest.mark.parametrize("mode,lo,hi,m", [("regular", -1, 2, 2), ("regular", 0.5, 2, 2), ("regular", -3, -1, 3),
                                           ("large", -1, 2, 2)])
 def test_center_on_a_locked_range(request, mode, lo, hi, m):
-    """Center at 0 with Lock Range on draws [-m, m], m the larger |locked limit|; the boxes show it, the
+    """Center at 0 with Lock range on draws [-m, m], m the larger |locked limit|; the boxes show it, the
     button names the locked range, and Center off draws the limits again: they stay as set. It used to keep
     the locked limits with Center lit: [0.5, 2] "centred" was drawn 0.5 to 2."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
@@ -705,7 +705,7 @@ def test_center_on_a_locked_range(request, mode, lo, hi, m):
 
 
 def test_center_on_a_locked_range_old_link(server):
-    """A link saved before (Center at 0 and Lock Range on, limits 0.5 to 2, no kept limits) opens centred
+    """A link saved before (Center at 0 and Lock range on, limits 0.5 to 2, no kept limits) opens centred
     on +-2 and keeps 0.5 to 2 for when Center goes off."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
@@ -723,7 +723,7 @@ def test_center_on_a_locked_range_old_link(server):
 
 def test_center_then_lock_and_unlock(server):
     """Centred first, then locked: the symmetric range is the locked one (Center off keeps it). Unlocking
-    leaves the limits as they are: Lock Range only keeps them when another colour is picked."""
+    leaves the limits as they are: Lock range only keeps them when another colour is picked."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
@@ -770,7 +770,7 @@ def test_center_disabled_on_a_zero_locked_range(server):
 
 @pytest.mark.parametrize("mode,lo", [("regular", 500), ("regular", 0), ("regular", -5), ("large", -5)])
 def test_log_on_a_locked_range(request, mode, lo):
-    """Log with Lock Range on: a locked Min above 0 is the same data value; at or below 0 (no log) it follows
+    """Log with Lock range on: a locked Min above 0 is the same data value; at or below 0 (no log) it follows
     the data, which starts at the floor, the smallest positive value, and it says so. Log off: a Min above 0
     is drawn as typed, one at or below 0 still follows the data."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")

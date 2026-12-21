@@ -408,7 +408,7 @@ the same. `url_prefix: /a/../b` stops the server with "server.url_prefix must be
 
 ## Deep links and URL length
 
-**Share Link** puts the view in the URL *fragment*
+**Share link** puts the view in the URL *fragment*
 (`https://annzarro.example.org/?dataset_path=/srv/annzarro/data/bm_aging_annzarro.zarr#view=z1.…`).
 Browsers never send the fragment to the server, so the request is short whatever the layout,
 and only `dataset_path` appears in access logs.
@@ -437,7 +437,7 @@ We measured gunicorn and waitress against gunicorn 26.2 and waitress 3.0: a 4.5 
 request line returned 400 under the gunicorn default and 200 with `0` or with 8190;
 9 KB returned 400 with 8190; 60 KB returned 200 with `0`. waitress answered 200 at 262,000
 bytes and 431 at 300,000. nginx always needs the larger buffers, for the web client's own requests;
-legacy links need them as well, or people must re-share with the current **Share Link**.
+legacy links need them as well, or people must re-share with the current **Share link**.
 
 (lab-server-updating)=
 ## Updating datasets

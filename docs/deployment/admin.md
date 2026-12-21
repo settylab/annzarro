@@ -396,7 +396,7 @@ that `ui.enabled_panel_types` takes (`cell-plot`, `gene-plot`, `cell-table`, `ge
 
 **`ui.enabled_panel_types` sets the default of these keys.** When the server's own configuration lists
 panel types there ({doc}`../reference/configuration`), every type it leaves out starts switched off, exactly as
-if its key were off: it is not offered in "Create New Panel", on the Distribution buttons or in any
+if its key were off: it is not offered in "Create new panel", on the Distribution buttons or in any
 "Make a ..." action, and a panel set or link that holds one opens the placeholder below. A key set on the
 Settings page for a type (or for a user) decides instead of the list, so listing a type is the default and
 the key is the override. Without a list of your own every type is on. The configuration file cannot set

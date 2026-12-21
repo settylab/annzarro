@@ -1,5 +1,5 @@
 /**
- * The header's Focused Cell / Gene pickers are server-backed typeaheads
+ * The header's focused cell / gene pickers are server-backed typeaheads
  * (static/js/utils/name-picker.js) instead of <select>s holding every name,
  * which froze the tab for ~15 s at a million cells.
  *

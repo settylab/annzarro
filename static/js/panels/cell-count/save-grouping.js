@@ -11,7 +11,7 @@
  *   the reason, since nothing in the dialog can change it (SHR-37).
  * - Densities (their bins are the smoothing grid) and sets (a set is a member, not a factor) are not offered.
  *
- * Opened from Plot Options and by a click on a bar, slice or rectangle (CNT-21). It reads only what the plot already
+ * Opened from Plot options and by a click on a bar, slice or rectangle (CNT-21). It reads only what the plot already
  * holds, so opening it asks for nothing.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';

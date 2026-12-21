@@ -36,11 +36,11 @@ export function toHex(color) {
 function factorPalettes(p, info, kind, current) {
     const lists = listAvailableColormaps();
     if (kind === 'binned') {
-        return paletteOptions({ binned: true, firstValue: '', continuous: lists['Continuous Palettes'] || [], current });
+        return paletteOptions({ binned: true, firstValue: '', continuous: lists['Continuous palettes'] || [], current });
     }
     const own = info && isObject(info.colors) && Object.keys(info.colors).length > 0;
     return paletteOptions({ first: own ? (kind === 'grouping' ? 'grouping' : 'dataset') : 'default', firstValue: '',
-        discrete: lists['Discrete Palettes'] || [], current, start: own ? 0 : (p.colors && p.colors.start) || 0 });
+        discrete: lists['Discrete palettes'] || [], current, start: own ? 0 : (p.colors && p.colors.start) || 0 });
 }
 
 /** The colors a factor's levels have of their own (the dataset's, or a grouping's), in level order: what its first menu entry draws. */
@@ -52,7 +52,7 @@ function ownColours(info) {
 
 /** The palettes a grouping offers for its own colors. */
 function groupPalettes(current) {
-    return paletteOptions({ first: 'default', firstValue: '', discrete: listAvailableColormaps()['Discrete Palettes'] || [], current });
+    return paletteOptions({ first: 'default', firstValue: '', discrete: listAvailableColormaps()['Discrete palettes'] || [], current });
 }
 
 /** `colors` with `patch` applied (a value of undefined or '' removes the field); the recipe's normaliser drops what is left empty. */

@@ -10,7 +10,7 @@ link then opened an empty layout.
 
 Each case builds a layout through the UI as a user would (welcome tile, split
 buttons, the pane's chooser, dragging the handles, hiding a panel's
-controls), clicks Share Link and opens the link in a fresh browser context,
+controls), clicks Share link and opens the link in a fresh browser context,
 so no autosave can help. The tile tree, the pane sizes, the panel types and
 configs, which controls are shown, and the height of each panel row must
 match, and the bottom chooser must come back once, below the rows. After a

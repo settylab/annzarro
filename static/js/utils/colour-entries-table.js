@@ -95,7 +95,7 @@ function entriesPopData(table) {
 
 /**
  * The strip's tag of a column whose sizes are unknown (`bare`): the colours repeat, and the pop-over says so and that the other
- * choices need the category sizes. No choice is offered, and `drawn` is null, so the palette menu and Plot Options offer none.
+ * choices need the category sizes. No choice is offered, and `drawn` is null, so the palette menu and Plot options offer none.
  */
 function bareStatusTag(table) {
     const W = COLOUR_ENTRY_WORDS;
@@ -116,7 +116,7 @@ export function entriesStatusTag(table) {
     const choose = PAST_CHOICES.map((c) => [`${PAST_ACTION}${c}`, W.choices[c]]);
     return { text, title: why || help, severity: 'info',
         pop: { text: popText, actions: choose, current: `${PAST_ACTION}${table.requested}`, entries: entriesPopData(table) },
-        // what the Plot Options select and the palette menu need of what was drawn (panels/plot-utilities/colour-entries-choice.js)
+        // what the Plot options select and the palette menu need of what was drawn (panels/plot-utilities/colour-entries-choice.js)
         drawn: { requested: table.requested, choice: table.choice, reason: table.reason || null, categories: table.nCategories, entries: table.entries.length } };
 }
 

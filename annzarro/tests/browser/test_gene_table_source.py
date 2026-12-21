@@ -113,7 +113,7 @@ def test_a_plot_coloured_by_an_open_tables_score_asks_for_its_passing_genes(page
 
 
 def _filter(page, below):
-    """Edit the open table's filter as a user does: the Advanced Search builder is rebuilt and the table redrawn."""
+    """Edit the open table's filter as a user does: the Advanced search builder is rebuilt and the table redrawn."""
     page.evaluate("""([box, sb]) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable();
         dt.searchBuilder.rebuild(sb); dt.draw(); }""", [G, mean_below(below)])
 

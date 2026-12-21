@@ -1,9 +1,9 @@
 """The same thing is done the same way (UI audit, 2026-12-20). Each test holds one rule on the live page:
 
-- what acts on a click takes the keyboard: the cards of Create New Panel are buttons, and a table's cell name answers Enter;
+- what acts on a click takes the keyboard: the cards of Create new panel are buttons, and a table's cell name answers Enter;
 - a choice's label is one run of text (the Cell Grouping's "Collect into");
 - a checkbox or radio has one size, with Bootstrap's class or without;
-- the button of an open pop-over has one look (Plot Options had its own).
+- the button of an open pop-over has one look (Plot options had its own).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
@@ -98,7 +98,7 @@ def test_plot_options_has_the_open_look_of_every_pop_over(page, server):
     _open(page, server, ("cell-plot-A", "cell-count-K"))
     looks = []
     for tile in ("cell-plot-A", "cell-count-K"):
-        button = page.locator(f'.tile[data-tile-id="{tile}"] button', has_text="Plot Options")
+        button = page.locator(f'.tile[data-tile-id="{tile}"] button', has_text="Plot options")
         button.click()
         page.locator("[data-popover='plot-options']").wait_for()
         page.mouse.move(5, 940)

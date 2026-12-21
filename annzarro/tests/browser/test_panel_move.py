@@ -1,6 +1,6 @@
 """Moving a panel: drag it by its grip, click it and click a place, or use the keyboard; one rectangle shows where it lands.
 
-The layout is four Cell Plots and a pane chooser: row 0 is A beside B, row 1 is C, row 2 is D beside an "Add New Panel"
+The layout is four Cell Plots and a pane chooser: row 0 is A beside B, row 1 is C, row 2 is D beside an "Add new panel"
 chooser, and the bottom chooser. Every test starts from that link. Checks, each with real pointer and key events:
 
 * every kind of drop zone puts the panel where the layout says, and the layout the page saves is the one the zone names;

@@ -78,8 +78,8 @@ def start_link(dataset: str, view: dict) -> str:
 
 
 def panelset_file(name: str, view: dict, dataset: str) -> dict:
-    """A panel set file as Save Panel Set writes it: the panel configs plus `view`, the
-    object a share link encodes. Load Panel Set > Upload file restores dataset, focus and
+    """A panel set file as Save panel set writes it: the panel configs plus `view`, the
+    object a share link encodes. Load panel set > Upload file restores dataset, focus and
     layout from it; the dataset is the store's file name, found in the data directory."""
     cfgs = view["layout"]["panelConfigs"]
     return {"name": name, "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),

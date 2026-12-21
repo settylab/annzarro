@@ -1,4 +1,4 @@
-"""Plot Options, Focused cell in 3D: the edge width is drawn, with a fill and with No fill.
+"""Plot options, Focused cell in 3D: the edge width is drawn, with a fill and with No fill.
 
 The 3D marker's edge used to stay one device pixel wide whatever the width (the disc renderer held it to the
 browser's line-width range, 1 in Chrome), so a wider edge did not show, and a fill hid the edge almost entirely.

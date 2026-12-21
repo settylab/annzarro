@@ -42,11 +42,11 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 ## 1. Focus a gene and a cell, and lay out the panels
 
 1. Open `bm_aging_annzarro.zarr` with the dataset button (left of the bar under the header).
-2. Set **Focused Gene** to `H2-Q7`. Set **Focused Cell** to `Mature_Young_2#TCAATTCAGTGAGGCT-1`
+2. Set **Focused gene** to `H2-Q7`. Set **Focused cell** to `Mature_Young_2#TCAATTCAGTGAGGCT-1`
    (type `TCAATTCAGTGAGGCT` and pick it).
 3. Add a **Gene Table**. Open its controls (the chevron in the tile header) and, on the `var`
    tab, tick `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`. Press
-   **Apply Changes**.
+   **Apply changes**.
 4. Add a **Gene Plot**: **X** `var`, `kompot_de_Young_to_Old_mean_lfc`; **Y** `var`,
    `kompot_de_Young_to_Old_mahalanobis`. In **Table**, choose the gene table and leave the remove
    toggle (the eye) off, so the genes outside the table stay as grey points
@@ -61,12 +61,12 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
    them one **add row**: a select for the gene (the focused gene, marked `(focused)`, and every gene a
    plot is locked to), a select for the matrix and the button **Add column**. Choose `H2-Q7 (focused)`
    and `spearman_fold_change`, then press **Add column**. The tab says "Added
-   spearman_fold_change: H2-Q7. Apply Changes to show it in the table.", and the column is listed in
-   **Selected Columns**.
+   spearman_fold_change: H2-Q7. Apply changes to show it in the table.", and the column is listed in
+   **Selected columns**.
 
    ```{figure} ../_static/screens/tutorials/gene-groups-chooser-varp.png
    :class: screenshot
-   :alt: The gene table's column chooser on the varp tab, with the add row for H2-Q7 and spearman_fold_change and the new column in Selected Columns.
+   :alt: The gene table's column chooser on the varp tab, with the add row for H2-Q7 and spearman_fold_change and the new column in Selected columns.
 
    The focused gene's row of a `varp` matrix, added as a column.
    ```
@@ -77,12 +77,12 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 
    ```{figure} ../_static/screens/tutorials/gene-groups-chooser-layer.png
    :class: screenshot
-   :alt: The layers tab with the fold change of the focused monocyte added: the cell under its layer, the add row beneath it, and four columns in Selected Columns.
+   :alt: The layers tab with the fold change of the focused monocyte added: the cell under its layer, the add row beneath it, and four columns in Selected columns.
 
-   The focused cell's row of a layer. **Selected Columns** now lists four columns.
+   The focused cell's row of a layer. **Selected columns** now lists four columns.
    ```
 
-3. Press **Apply Changes**. The table gains two columns, headed
+3. Press **Apply changes**. The table gains two columns, headed
    `spearman_fold_change: H2-Q7` and
    `kompot_de_Young_to_Old_fold_change: Mature_Young_2#TCAATTCAGTGAGGCT-1`.
 
@@ -94,9 +94,9 @@ fold change.
 (tut-gg-filter)=
 ## 3. Put a threshold on each column
 
-1. In **Advanced Search** above the table, press **Add Condition**. Pick the column
+1. In **Advanced search** above the table, press **Add condition**. Pick the column
    `spearman_fold_change: H2-Q7`, the condition **Greater Than**, and type `0.3`.
-2. **Add Condition** again: `kompot_de_Young_to_Old_fold_change: Mature_Young_2#…`,
+2. **Add condition** again: `kompot_de_Young_to_Old_fold_change: Mature_Young_2#…`,
    **Greater Than**, `0.1`. The two conditions combine with AND.
 
 The table reads "Showing 1 to 25 of 29 entries (filtered from 16,285 total entries)": 29 genes
@@ -189,7 +189,7 @@ With Auto-update on, the panel follows the table.
 (tut-gg-refocus)=
 ## 6. Focus another cell: the column stays
 
-1. Set **Focused Cell** to the LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1` (type
+1. Set **Focused cell** to the LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1` (type
    `ACTCTCGCAAACCGGA` and pick it).
 
 Nothing in the table changes. The column is still
@@ -198,7 +198,7 @@ Nothing in the table changes. The column is still
 
 ```{figure} ../_static/screens/tutorials/gene-groups-refocused-header.png
 :class: screenshot
-:alt: Focused Cell now reads HSPC_Old_2#ACTC…; the table header still names Mature_Young_2#TCAATTCAGTGAGGCT-1 and the table shows 15 of 16,285 entries.
+:alt: Focused cell now reads HSPC_Old_2#ACTC…; the table header still names Mature_Young_2#TCAATTCAGTGAGGCT-1 and the table shows 15 of 16,285 entries.
 
 The focused cell is the LMPP; the column header still names the monocyte.
 ```

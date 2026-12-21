@@ -729,7 +729,7 @@ def test_a_new_grouping_is_titled_grouping_1_and_other_types_keep_their_label(pa
     assert got == ["Grouping 1", "Grouping 2", "Cell Table 1"]
 
 
-# ------------------------------------------------------------------ 11. Toggle Controls
+# ------------------------------------------------------------------ 11. Toggle controls
 
 def test_the_grouping_tile_has_no_hide_controls_and_a_table_still_toggles(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE]), TA: _table()}, open_ids=(GA, TA))

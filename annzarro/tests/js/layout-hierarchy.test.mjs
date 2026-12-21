@@ -2,7 +2,7 @@
  * A panel created from a selection tile is part of the saved layout.
  *
  * Reproduced headless on c7f24f9: open bm_aging.zarr, click "Cell Plot" on
- * the welcome screen, Share Link: the link's layout.hierarchy was
+ * the welcome screen, Share link: the link's layout.hierarchy was
  * [{type: 'selector'}] (panelConfigs did hold the plot), so the opened link
  * showed the welcome screen. Such panels live in a .panel-wrapper, which the
  * layout walk did not know. After the fix the hierarchy holds the tile (or
@@ -86,7 +86,7 @@ const split = (direction, a, b, pct = ['50', '50']) => el(`split-container split
 });
 
 // Reproduced headless on 9ea6673: cell plot, split horizontally, split the
-// left half vertically, Share Link. The hierarchy was
+// left half vertically, Share link. The hierarchy was
 // [{type: 'split', direction: 'horizontal', children: []}, {type: 'selector'}]:
 // the outer split found four .split-pane descendants, failed its two-pane
 // check and kept no children, so the opened link showed an empty layout.

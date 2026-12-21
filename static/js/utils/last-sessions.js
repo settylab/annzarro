@@ -1,6 +1,6 @@
 /**
  * The last sessions: what the autosave kept from earlier pages, offered on
- * the welcome screen and in Load Panel Set, and whether a page restores one
+ * the welcome screen and in Load panel set, and whether a page restores one
  * by itself. Pure (no storage, no DOM), so Node tests cover it; the storage
  * is session-manager.js's.
  *

@@ -48,7 +48,7 @@ Release. The cells under the line turn grey in the plot, and the table keeps 6,4
 
 ```{figure} ../_static/screens/tutorials/line-select-one.png
 :class: screenshot
-:alt: Advanced Search with one condition on "X_umap:1 minus 0.0586207 times X_umap:0", the UMAP with the cells below the line grey, and the table with the new columns.
+:alt: Advanced search with one condition on "X_umap:1 minus 0.0586207 times X_umap:0", the UMAP with the cells below the line grey, and the table with the new columns.
 
 One line, one condition. The tool linked the plot to the table, so the cut cells are grey.
 ```
@@ -59,7 +59,7 @@ What the table did for you:
 - It added a third column computed from them, `X_umap:1 − 0.0586207·X_umap:0` (that is
   `y − m·x` for the slope `m` of your line).
 - It added one condition on that column, **Greater Than Equal To −2.13103**, the line's
-  intercept, to Advanced Search.
+  intercept, to Advanced search.
 - If the plot had no table selected in its **Table** control, the tool selected this one.
 
 ## 3. A second line
@@ -78,14 +78,14 @@ Two lines: 4,968 of the 8,090 cells are left. The Line filter button (1) is no l
 
 Press **Esc** to leave the tool (clicking **Line filter** again does the same). Each line is an
 ordinary condition: change its number, or remove it with its **Delete** button, and the table and
-the plot follow. When no condition uses a computed column any more (you deleted its line, or used **Clear All**), the table drops that column too; the two axis columns stay.
+the plot follow. When no condition uses a computed column any more (you deleted its line, or used **Clear all**), the table drops that column too; the two axis columns stay.
 
 ```{figure} ../_static/screens/tutorials/line-select-conditions.png
 :class: screenshot
 :width: 60%
-:alt: Advanced Search with two conditions joined by AND: "X_umap:1 − 0.0586207·X_umap:0 Greater Than Equal To −2.13103" and "X_umap:0 Greater Than Equal To 1.5".
+:alt: Advanced search with two conditions joined by AND: "X_umap:1 − 0.0586207·X_umap:0 Greater Than Equal To −2.13103" and "X_umap:0 Greater Than Equal To 1.5".
 
-The two conditions in Advanced Search, joined by AND.
+The two conditions in Advanced search, joined by AND.
 ```
 
 Nothing about the plot is stored: the conditions are on the table's own columns. If you change the
@@ -103,7 +103,7 @@ left and the outside on your right. Four lines around the lobe in the middle of 
 
 ```{figure} ../_static/screens/tutorials/line-select-area.png
 :class: screenshot
-:alt: Advanced Search with four conditions joined by AND, each on a computed column, and the UMAP with only the cells of one lobe coloured and all others grey.
+:alt: Advanced search with four conditions joined by AND, each on a computed column, and the UMAP with only the cells of one lobe coloured and all others grey.
 
 Four lines around a lobe, four conditions joined by AND. Only the cells inside keep their colour.
 ```
@@ -113,7 +113,7 @@ Four lines around a lobe, four conditions joined by AND. Only the cells inside k
 :width: 60%
 :alt: The four conditions, for example "X_umap:1 − 0.1875·X_umap:0 Greater Than Equal To −3.78125".
 
-The four conditions in Advanced Search.
+The four conditions in Advanced search.
 ```
 
 ### Cut the area out instead
@@ -126,7 +126,7 @@ outside the lobe: 6,721 cells, and 6,721 + 1,369 = 8,090.
 
 ```{figure} ../_static/screens/tutorials/line-select-or.png
 :class: screenshot
-:alt: The UMAP with the lobe grey and all other cells coloured, and Advanced Search with the same four conditions, reversed, joined by OR.
+:alt: The UMAP with the lobe grey and all other cells coloured, and Advanced search with the same four conditions, reversed, joined by OR.
 
 The same four lines drawn the other way, with the outer AND switched to OR: the lobe is out.
 ```
@@ -134,7 +134,7 @@ The same four lines drawn the other way, with the outer AND switched to OR: the 
 ```{figure} ../_static/screens/tutorials/line-select-or-conditions.png
 :class: screenshot
 :width: 60%
-:alt: Advanced Search with four conditions, the comparisons reversed, joined by OR.
+:alt: Advanced search with four conditions, the comparisons reversed, joined by OR.
 
 The conditions of the clockwise lines, with the outer logic on OR.
 ```

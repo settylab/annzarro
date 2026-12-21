@@ -91,7 +91,7 @@ export const diagnostics = {   // export-unused-ok: the Node test (desktop-setti
                 setChildren(about,
                     h('div', { id: 'diagnostics-versions', text: `AnnZarro ${s.appVersion || 'unknown'}${s.serverVersion ? `, server ${s.serverVersion}` : ''}` }),
                     h('button', {
-                        type: 'button', class: 'btn btn-sm btn-outline-secondary mt-2', id: 'diagnostics-show-log', text: 'Show Log File',
+                        type: 'button', class: 'btn btn-sm btn-outline-secondary mt-2', id: 'diagnostics-show-log', text: 'Show log file',
                         onclick: async () => {
                             try {
                                 await bridge.showLogFile();

@@ -1,4 +1,4 @@
-"""The pie's slices (design-pie-rings.md 12d, 12d-A): a pie's own default is 10 bins; slices thinner than a share of the pie (Plot Options,
+"""The pie's slices (design-pie-rings.md 12d, 12d-A): a pie's own default is 10 bins; slices thinner than a share of the pie (Plot options,
 Pie, Smallest slice, 0.5%) are drawn together, categories into other and bins with their thin neighbors where they are, never by count;
 Most slices is an optional cap for categories; and the binning editor, Choose levels and the strip say what is drawn together, with a
 swatch of each level's colour.
@@ -100,7 +100,7 @@ def test_a_column_of_thirty_levels_says_what_goes_into_other_in_choose_levels_an
     assert page.locator("[data-popover='levels'] .ccnt-level.is-collected").count() == levels - 12
     swatches = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] li[data-id] .ccnt-swatch\")].map((e) => e.classList.contains('is-empty') ? '' : e.style.background)")
     assert len(swatches) == levels and all(swatches), "a swatch on every row, the other slice's grey on the collected ones"
-    # the link to Smallest slice opens Plot Options at that field and focuses it
+    # the link to Smallest slice opens Plot options at that field and focuses it
     page.click("[data-popover='levels'] .ccnt-slices-link")
     page.wait_for_selector(f"{POP} [data-option='sliceMin']")
     until(page, "() => document.activeElement && document.activeElement.dataset.option === 'sliceMin'")

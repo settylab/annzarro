@@ -56,7 +56,7 @@ def focused(page):
 
 
 def focus_cell(sh, page, name):
-    """Click Focused Cell, type the name, Enter, Esc (as the tutorials say)."""
+    """Click focused cell, type the name, Enter, Esc (as the tutorials say)."""
     page.click("#focused-cell")
     page.keyboard.press("Meta+A")
     page.keyboard.type(name, delay=10)
@@ -235,7 +235,7 @@ def rows(sh, data):
     v, ds = view_of("cells-and-genes-d")
     page = sh.open(v, dataset=str(data / ds))
     # The view's table carries a five-condition filter. Tiles grow with their content (the page scrolls), so its open
-    # Advanced Search makes the split taller than the window and stretches the plot beside it: this shot is of the plot,
+    # Advanced search makes the split taller than the window and stretches the plot beside it: this shot is of the plot,
     # so the table's filter builder is folded away for the capture only.
     page.add_style_tag(content=".tile[data-tile-id^='gene-table'] .dtsb-searchBuilder { display: none !important; }")
     sh.ready(page)
@@ -268,7 +268,7 @@ def table(sh, data):
     box.press("Enter")
     sh.ready(page)
     sh.log.append(f"WE5 step 29: 'Mid|Old' without regex: {info()}")
-    page.locator(f"{t} .dt-search-option[title='Regular Expression Mode']").first.click()
+    page.locator(f"{t} .dt-search-option[title='Regular expression mode']").first.click()
     sh.ready(page)
     sh.log.append(f"WE5 step 29: 'Mid|Old' with regex: {info()}")
     # With smart search on (the default) DataTables wraps the term as ^(?=.*?TERM).*$, so a

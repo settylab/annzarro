@@ -453,7 +453,7 @@ function legendTrace3d(name, color, settings, rank, group = name) {
  * 3.5). `alwaysontop` draws it over the cloud without a depth test, as the regular 3D path's highlight is.
  */
 export function focusTrace3d(settings, look, at = null) {
-  return { type: 'scatter3d', mode: 'markers', uid: `${look.uid}-focus`, name: 'Focused Cell', showlegend: false, hoverinfo: 'skip',
+  return { type: 'scatter3d', mode: 'markers', uid: `${look.uid}-focus`, name: 'Focused cell', showlegend: false, hoverinfo: 'skip',
     alwaysontop: true, x: [at ? at[0] : null], y: [at ? at[1] : null], z: [at ? at[2] : null], marker: focusMarker(settings) };
 }
 
@@ -505,10 +505,10 @@ export function largePlotTag(n, settings = null, { held = null, why = '', defaul
   };
 }
 
-/** The strip tag of a Cell Plot of n cells drawn as a normal plot above the large-plot threshold (Plot Options, Drawing mode). */
+/** The strip tag of a Cell Plot of n cells drawn as a normal plot above the large-plot threshold (Plot options, Drawing mode). */
 export function normalPlotTag(n) {
   const limit = largePlotPoints();
-  const text = `This plot draws ${compactCount(n)} cells as a normal plot, as set in Plot Options. It takes more memory and time than large-plot mode. `
+  const text = `This plot draws ${compactCount(n)} cells as a normal plot, as set in Plot options. It takes more memory and time than large-plot mode. `
     + `Table filters are not applied above ${compactCount(limit)} cells.`;
   return { text: 'Normal plot', severity: 'notice', title: text,
     pop: { text, actions: [['draw-large', 'Use large-plot mode'], ['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`]] } };

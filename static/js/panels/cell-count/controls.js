@@ -4,7 +4,7 @@
  * Top to bottom: Mode; X (Slices for a pie); Y; Color by with its arrangement; Height or Color, with the source of a
  * statistic or the factor of the most frequent level under it; Labels, Sort by height, Reverse, Horizontal, Log axis and
  * Ring; the density row (Smoothing, Scale by level size, Image); and the toolbar: Save as grouping, Color, Undo and
- * Plot Options (the shared pop-over, WP-5a, with Download CSV in its Export). A row the mode does not read is hidden, and what it holds stays stored: one muted line lists it ("Kept for
+ * Plot options (the shared pop-over, WP-5a, with Download CSV in its Export). A row the mode does not read is hidden, and what it holds stays stored: one muted line lists it ("Kept for
  * other modes"). A numeric input carries the compact binning line, which opens the shared binning control in a pop-over;
  * a categorical one offers Choose levels in a pop-over; Color opens the colour map, its range and the level palette in
  * one. A pop-over never changes the size or flow of the panel (ui/popover.js, WP-6a). What each choice writes is controls-model.js's; panels/cell-count.js commits
@@ -838,11 +838,11 @@ export function createControls({ D, id, model, on }) {
         densityNotes.hidden = !densityNotes.textContent;
     }
 
-    // ---------------------------------------------------------------- the toolbar: Save as grouping, Color, Undo, Plot Options
+    // ---------------------------------------------------------------- the toolbar: Save as grouping, Color, Undo, Plot options
     const saveBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-save-btn', on: { click: () => on.saveAsGrouping() } },
         C.saveGrouping.button);
     const colorBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-color-btn' }, `${CL.button} ▾`);
-    // Plot Options: the shared pop-over (WP-5a, plot-utilities/options-popover.js), mounted by the panel on this button;
+    // Plot options: the shared pop-over (WP-5a, plot-utilities/options-popover.js), mounted by the panel on this button;
     // Download CSV is in its Export section
     const optionsBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-options-btn' }, C.buttons.options);
     const undoBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-undo', disabled: true, on: { click: () => on.undo() } }, C.buttons.undo);
@@ -857,7 +857,7 @@ export function createControls({ D, id, model, on }) {
     // the shared plot toolbar (ui/plot-toolbar.js): the same order, styles and places in every plot panel
     const toolbar = createPlotToolbar({ className: 'ccnt-toolbar', actions: [saveBtn, view3dBtn], menus: [colorBtn], undo: undoBtn, options: optionsBtn }).element;
 
-    // Values: the colour map, Reverse, the range, the level palette (the Cell points are Plot Options' Points section). Every edit applies
+    // Values: the colour map, Reverse, the range, the level palette (the Cell points are Plot options' Points section). Every edit applies
     // live as one undoable step. The body is built once per open and painted in place (A5 V0), so the node a user holds (a slider
     // being dragged, a box being typed in) is never replaced by a draw.
     const colorPop = createPopover({
@@ -963,7 +963,7 @@ export function createControls({ D, id, model, on }) {
         // the level palette
         v.palette = el('select', { class: 'form-select form-select-sm ccnt-color-palette', id: idOf('palette'),
             on: { change: () => withColor((o) => { if (v.palette.value) o.palette = v.palette.value; else delete o.palette; }, `level palette ${v.palette.value || 'default'}`) } });
-        buildPaletteMenu(v.palette, { first: 'default', firstValue: '', discrete: listAvailableColormaps()['Discrete Palettes'] }, '');
+        buildPaletteMenu(v.palette, { first: 'default', firstValue: '', discrete: listAvailableColormaps()['Discrete palettes'] }, '');
         // a strip per palette (ui/palette-picker.js); the select stays as its value holder. Inline: this pop-over is the one open
         v.paletteMenu = createPaletteMenu(v.palette, { mode: 'inline', name: 'ccnt-palette', label: VOCABULARY.palette.label });
         v.chips = createChips({ el, id: idOf('palette-says') });
@@ -1168,7 +1168,7 @@ export function createControls({ D, id, model, on }) {
         },
         /** Where the sets of Venn and UpSet are drawn (V1). */
         setsElement: setsSlot,
-        /** The Plot Options button: the panel mounts the shared pop-over on it (WP-5a). */
+        /** The Plot options button: the panel mounts the shared pop-over on it (WP-5a). */
         optionsButton: optionsBtn,
         paint,
         /**

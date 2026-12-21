@@ -336,7 +336,7 @@ const SessionManager = (function() {
             const styles = storableSessionStyles();
             if (!styles) {
                 return { status: 'error', message: 'There is nothing to save: open a panel, or make a plot\'s look ' +
-                    'the session default (Plot Options, Apply to other panels) to save the style alone.' };
+                    'the session default (Plot options, Apply to other panels) to save the style alone.' };
             }
             Object.assign(sessionData, {
                 dataset: '', datasetName: '', constants: {}, panelConfigs: {}, styleOnly: true,

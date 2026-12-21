@@ -150,13 +150,13 @@
 </head>
 <body>
   <div class="container">
-    <img src="icons/icon.png" alt="AnnZarro Logo" class="logo">
+    <img src="icons/icon.png" alt="AnnZarro logo" class="logo">
     <div class="error-icon">⚠️</div>
     <h1>AnnZarro could not start</h1>
     <p id="errorMessage">Something stopped AnnZarro from starting.</p>
     <p id="logPath"></p>
 
-    <button class="collapsible">Troubleshooting Steps</button>
+    <button class="collapsible">Troubleshooting steps</button>
     <div class="content">
       <div class="help-section">
         <h2>Try the following steps:</h2>
@@ -173,7 +173,7 @@
       </div>
     </div>
 
-    <button class="collapsible">System Information</button>
+    <button class="collapsible">System information</button>
     <div class="content">
       <div class="debug-info" id="systemInfo">
         Gathering system information...
@@ -185,8 +185,8 @@
 
     <div class="actions">
       <button class="btn" id="restartBtn">Retry</button>
-      <button class="btn secondary" id="dataFolderBtn">Choose Data Folder…</button>
-      <button class="btn secondary" id="quitBtn">Quit Application</button>
+      <button class="btn secondary" id="dataFolderBtn">Choose data folder…</button>
+      <button class="btn secondary" id="quitBtn">Quit application</button>
     </div>
   </div>
   
@@ -215,27 +215,27 @@
         
         // Format system information for display
         document.getElementById('systemInfo').textContent = `
-App Version: ${await window.api.getVersion()}
-Packaged App: ${appInfo.isPackaged}
+App version: ${await window.api.getVersion()}
+Packaged app: ${appInfo.isPackaged}
 Server: ${appInfo.serverCommand}
-Data Directory: ${appInfo.appDataPath}
-Log File: ${appInfo.logFile}
+Data directory: ${appInfo.appDataPath}
+Log file: ${appInfo.logFile}
 
 OS: ${sysInfo.platform}-${sysInfo.arch} (${sysInfo.osVersion})
-CPU Cores: ${sysInfo.cpus}
+CPU cores: ${sysInfo.cpus}
 Memory: ${sysInfo.totalMemory}GB total / ${sysInfo.freeMemory}GB free
 
-User Agent: ${navigator.userAgent}
-Date/Time: ${new Date().toLocaleString()}
+User agent: ${navigator.userAgent}
+Date/time: ${new Date().toLocaleString()}
         `;
       } catch (err) {
         // Fallback to basic information if detailed info unavailable
         document.getElementById('systemInfo').textContent = `
-App Version: ${await window.api.getVersion()}
+App version: ${await window.api.getVersion()}
 OS: ${navigator.platform}
-User Agent: ${navigator.userAgent}
-Screen Size: ${window.screen.width}x${window.screen.height}
-Date/Time: ${new Date().toLocaleString()}
+User agent: ${navigator.userAgent}
+Screen size: ${window.screen.width}x${window.screen.height}
+Date/time: ${new Date().toLocaleString()}
 Error getting detailed info: ${err.message}
         `;
       }

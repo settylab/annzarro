@@ -1,4 +1,4 @@
-"""The Cell-Gene Plot's Cluster, Color and Plot Options pop-overs in a real browser (X5, WP-2; UX 3.1, 3.3, 3.4, 7;
+"""The Cell-Gene Plot's Cluster, Color and Plot options pop-overs in a real browser (X5, WP-2; UX 3.1, 3.3, 3.4, 7;
 CXG-18, CXG-20 to CXG-26).
 
 The store is the grouping fixture (tests/core/grouping_store.py): 1,200 cells, cell_type with 6 levels, condition with
@@ -8,9 +8,9 @@ The store is the grouping fixture (tests/core/grouping_store.py): 1,200 cells, c
     grouping of two factors or more; the line naming the linkage and distance; clustering reorders the drawing and asks
     for nothing; a row left out is counted in the rows-left-out sentence and drawn last (UX 3.4, CXG-22 to CXG-24).
 2.  Ward while correlation is set switches Distance to Euclidean and says so, with Undo (Q2).
-3.  Values ▾ and Plot Options reach the drawing and ask for nothing: totals, section titles, the strips' legend, the
+3.  Values ▾ and Plot options reach the drawing and ask for nothing: totals, section titles, the strips' legend, the
     color scale and center, the scaling help line with the pooled note.
-4.  Download CSV, in Plot Options ▸ Export (UX 7, CXG-20; Show as table is gone, WP-2).
+4.  Download CSV, in Plot options ▸ Export (UX 7, CXG-20; Show as table is gone, WP-2).
 5.  A newly added section shows progress on its own rows while the others stay drawn (CXG-18).
 6.  Screenshots in light and dark (written only when ANNZARRO_SHOTS names a directory).
 7.  WP-2: the three are pop-overs. A click outside and Escape close them, focus goes back to the button, the plot box
@@ -197,7 +197,7 @@ def test_ward_switches_distance_to_euclidean_says_so_and_undo_restores_it(page, 
     assert note.is_hidden()
 
 
-# ------------------------------------------------------------------ 3. Plot Options reach the drawing
+# ------------------------------------------------------------------ 3. Plot options reach the drawing
 
 def test_plot_options_reach_the_drawing_and_ask_for_nothing(page, served):
     _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA}, scale="z_pooled",
@@ -230,13 +230,13 @@ def test_plot_options_reach_the_drawing_and_ask_for_nothing(page, served):
     _redrawn(page, "(p) => { const m = p.data[0].marker; return m.colorscale === 'RdBu' && Math.abs(m.cmin + m.cmax) < 1e-9; }")
     config = _config(page)
     assert config["totals"] is True and config["sectionTitles"] is False and config["colorScale"] == "RdBu" and config["center"] == 0
-    _settle(page, "every Plot Options change redraws what is held; no request should go out")
+    _settle(page, "every Plot options change redraws what is held; no request should go out")
     assert len(page.calls) == n
     # each was one undoable step
     page.click(f"{TP} .cgene-undo")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().center === undefined", P)
     # Size threshold (scanpy's expression_cutoff for the size), beside Size since WP-4: stored on Size, and the genes are
-    # read with it; Plot Options no longer has one
+    # read with it; Plot options no longer has one
     assert page.locator(_option("sizeThreshold")).count() == 0
     CC.set_above(page, TP, "size", "0.5")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().size.detect_above === 0.5", P)
@@ -299,7 +299,7 @@ def test_a_new_section_shows_progress_on_its_own_rows_while_the_others_stay_draw
     _redrawn(page, "(p) => !p.data.some(t => t.name === 'rows being read') && p.layout.xaxis.ticktext.length === 5")
 
 
-# ------------------------------------------------------------------ 7. WP-2: Cluster, Color and Plot Options are pop-overs
+# ------------------------------------------------------------------ 7. WP-2: Cluster, Color and Plot options are pop-overs
 
 def _pop(name):
     """A pop-over's surface: one body-level layer, one open page-wide (static/js/ui/popover.js)."""
@@ -371,7 +371,7 @@ def test_the_plot_box_is_the_same_with_cluster_open_and_closed(page, served):
     page.click(f"{TP} .cgene-options-btn")
     page.wait_for_selector(SHOWS["plot-options"])
     _frames(page)
-    assert _area_box(page) == closed, "nor does Plot Options"
+    assert _area_box(page) == closed, "nor does Plot options"
     assert page.locator(_pop("plot-options")).count() == 1
 
 
@@ -381,7 +381,7 @@ def test_there_is_no_show_as_table(page, served):
     page.wait_for_selector(_pop("plot-options"))
     assert page.locator(".cgene-table-btn").count() == 0
     assert page.locator(f"{TP} .cgene-table").count() == 0
-    # Download CSV is in Plot Options' Export group
+    # Download CSV is in Plot options' Export group
     assert page.locator(f"{_pop('plot-options')} .cgene-export .cgene-csv-btn").count() == 1
 
 
@@ -404,7 +404,7 @@ def test_min_and_max_are_in_color(page, served):
     page.wait_for_selector(_pop("color"))
     for name in ("colorScale", "reverse", "min", "max", "center", "dotMin", "dotMax"):
         assert page.locator(f"{_pop('color')} [data-option='{name}']").count() == 1, name
-    # the dots' sizes are Plot Options fields (WP-5a schema), not Color's
+    # the dots' sizes are Plot options fields (WP-5a schema), not Color's
     for name in ("dotScale", "dotSmallest"):
         assert page.locator(f"{_pop('color')} [data-option='{name}']").count() == 0, name
     page.fill(f"{_pop('color')} [data-option='max']", "2")

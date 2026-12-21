@@ -905,10 +905,10 @@ export function releaseTable(dataTable, settings, opts = {}) {
 /**
  * Keep a table free of derived columns (the line filter's `y - m*x`, utils/line-select.js) that no
  * condition uses any more. SearchBuilder says every change of its conditions (a condition deleted
- * or its column changed, a group deleted, Clear All) on its container; each time, the derived
+ * or its column changed, a group deleted, Clear all) on its container; each time, the derived
  * columns still named by the filter are worked out, and any other is removed from the table's
  * columns and from the column chooser's list, with ONE rebuild of the table (the same event the
- * Apply Changes button sends). Nothing else changes: a table with no derived column, or none
+ * Apply changes button sends). Nothing else changes: a table with no derived column, or none
  * orphaned, does nothing here. Ordinary columns, the axes a line added included, always stay.
  * @param {HTMLElement} tableContainer
  * @param {Object} dataTable - DataTables API instance
@@ -935,7 +935,7 @@ function watchDerivedColumns(tableContainer, dataTable, settings) {
     $box.on('dtsb-redrawContents.azDerived dtsb-dropCriteria.azDerived dtsb-clearContents.azDerived change.azDerived', (e) => {
         if (e.target && e.target.closest && e.target.closest('.dtsb-searchBuilder')) check();
     });
-    // Clear All says nothing on the box; the filter it empties redraws the table
+    // Clear all says nothing on the box; the filter it empties redraws the table
     dataTable.off('draw.dt.azDerived').on('draw.dt.azDerived', check);
 }
 
@@ -945,7 +945,7 @@ function watchDerivedColumns(tableContainer, dataTable, settings) {
  * expression (`Mid|Old` became (?=.*?Mid|Old), so Old matched only at the
  * start of a row). A regular expression is searched as written.
  * @param {boolean} regex
- * @param {boolean} smart - the Smart Search button
+ * @param {boolean} smart - the Smart search button
  * @returns {boolean}
  */
 export function searchSmart(regex, smart) {
@@ -1086,12 +1086,12 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                 filterChanged: true, // Update table in real-time with changes
                 greyscale: false, // Use full colors for better visibility
                 i18n: {
-                    add: 'Add Condition',
+                    add: 'Add condition',
                     button: {
                         0: '<i class="fas fa-filter"></i> Filter',
                         _: '<i class="fas fa-filter"></i> Filters (%d)'
                     },
-                    clearAll: 'Clear All',
+                    clearAll: 'Clear all',
                     condition: 'Condition',
                     data: 'Column',
                     "delete": 'Delete',
@@ -1101,8 +1101,8 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     logicOr: 'OR',
                     right: '<i class="fas fa-angle-right"></i>',
                     title: {
-                        0: 'Advanced Search',
-                        _: 'Advanced Search (%d)'
+                        0: 'Advanced search',
+                        _: 'Advanced search (%d)'
                     },
                     value: 'Value'
                 }
@@ -1140,15 +1140,15 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                 // Using more intuitive symbols that match the functionality
                 $searchOptions.append(`
                     <button id="${btnRegexId}" class="dt-search-option btn btn-sm${useRegex ? ' active' : ''}" 
-                            title="Regular Expression Mode">
+                            title="Regular expression mode">
                         .*
                     </button>
                     <button id="${btnSmartId}" class="dt-search-option btn btn-sm${useSmart ? ' active' : ''}"${useRegex ? ' disabled' : ''}
-                            title="${useRegex ? 'Smart search does not apply to a regular expression' : 'Smart Search (default)'}">
+                            title="${useRegex ? 'Smart search does not apply to a regular expression' : 'Smart search (default)'}">
                         <i class="fas fa-magic"></i>
                     </button>
                     <button id="${btnCaseId}" class="dt-search-option btn btn-sm${!useCaseInsensitive ? ' active' : ''}" 
-                            title="Case Sensitive">
+                            title="Case sensitive">
                         Aa
                     </button>
                 `);
@@ -1198,7 +1198,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     const term = $searchInput.val();
                     api.search(term, useRegex, searchSmart(useRegex, useSmart), useCaseInsensitive).draw();
                     $(`#${btnSmartId}`).prop('disabled', useRegex)
-                        .attr('title', useRegex ? 'Smart search does not apply to a regular expression' : 'Smart Search (default)');
+                        .attr('title', useRegex ? 'Smart search does not apply to a regular expression' : 'Smart search (default)');
                 }
     
                 // 6) Wire up clicks
@@ -1219,7 +1219,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                 $(`#${btnCaseId}`).on('click', function() {
                     useCaseInsensitive = !useCaseInsensitive;
                     keepToggles();
-                    // Treating button as "Case Sensitive" - active when useCaseInsensitive is false
+                    // Treating button as "Case sensitive" - active when useCaseInsensitive is false
                     $(this).toggleClass('active', !useCaseInsensitive);
                     applySearch();
                 });

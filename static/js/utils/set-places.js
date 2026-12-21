@@ -84,10 +84,10 @@ export function emptyText(place, { datasetOpen = true, canSaveHere = false, sear
     if (searching) return 'No match here.';
     if (place === 'dataset') {
         if (!datasetOpen) return 'Open a dataset to see the panel sets stored in it.';
-        return canSaveHere ? 'No panel sets are stored in this dataset. Save Panel Set can store one here.'
+        return canSaveHere ? 'No panel sets are stored in this dataset. Save panel set can store one here.'
             : 'No panel sets are stored in this dataset.';
     }
-    if (place === 'server') return 'No panel sets are saved here yet. Save Panel Set stores one here.';
+    if (place === 'server') return 'No panel sets are saved here yet. Save panel set stores one here.';
     return 'No earlier session is kept in this browser.';
 }
 
@@ -97,7 +97,7 @@ export function noMatchText(term) {
     return `No panel set matches "${term}".`;
 }
 
-// ---- Save Panel Set ---------------------------------------------------------------------------------------------------
+// ---- Save panel set ---------------------------------------------------------------------------------------------------
 
 /**
  * The three destinations of the Save dialog, in order, with the sentence that says who sees the set.

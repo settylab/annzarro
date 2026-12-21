@@ -1136,7 +1136,7 @@ export function showColorBound($slider, value, side) {
 
 /**
  * Give the colour sliders their scales and show the range drawn (`range`)
- * on them and in the number boxes; the Lock Range button takes it from there. A constant column has nothing to slide
+ * on them and in the number boxes; the Lock range button takes it from there. A constant column has nothing to slide
  * over: the sliders are disabled, the boxes still take a typed range.
  */
 function showColorRange($container, id, scales, settings, range) {

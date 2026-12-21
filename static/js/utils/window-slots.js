@@ -233,7 +233,7 @@ function slotKeys(store, base) {
 
 /**
  * Move the slots of closed windows, and the key an earlier version wrote, into the
- * history. Run at page start and when the welcome screen or Load Panel Set opens.
+ * history. Run at page start and when the welcome screen or Load panel set opens.
  * @param {Object} p
  * @param {Object} p.store - the convenience storage
  * @param {string} p.base - the autosave key

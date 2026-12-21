@@ -1,8 +1,8 @@
 """The Min/Max boxes, the trace's cmin/cmax and the colour bar say one range: that of the cells drawn.
 
-Each step reads all three, and the cells drawn (Hide Outliers on: none beyond the range); a test lists every disagreement and fails
+Each step reads all three, and the cells drawn (Hide outliers on: none beyond the range); a test lists every disagreement and fails
 once. With a table link that removes the other cells the boxes stated the range of all cells while the trace drew the table's, and
-Lock Range then held the boxes' numbers; Hide Outliers took its range from cells with no place. Chromium and WebKit; normal and large
+Lock range then held the boxes' numbers; Hide outliers took its range from cells with no place. Chromium and WebKit; normal and large
 plots where a large plot has the feature. The steps and readings follow the review trials of the lean colour limits.
 """
 import math
@@ -101,7 +101,7 @@ class Steps:
         if out:
             self.found.append(f"{label}: colour-bar labels {out} outside the trace range {[a, b]}")
         if got["hide"] and got["n"] and (got["lo"] < min(lo, hi) - 1e-9 or got["hi"] > max(lo, hi) + 1e-9):
-            self.found.append(f"{label}: Hide Outliers on, yet points drawn at {[got['lo'], got['hi']]} beyond the range {got['range']}")
+            self.found.append(f"{label}: Hide outliers on, yet points drawn at {[got['lo'], got['hi']]} beyond the range {got['range']}")
         if want is not None and not (_close(lo, want[0], 1e-6, span) and _close(hi, want[1], 1e-6, span)):
             self.found.append(f"{label}: range {got['range']}, want {list(want)}")
         return got

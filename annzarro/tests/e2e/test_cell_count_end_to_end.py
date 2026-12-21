@@ -1,6 +1,6 @@
 """Cell Count Plot, from the chooser to the bars, through the real route (0.8.0, Z2).
 
-Nothing is stubbed: a real server and store. The user opens **Cell Count Plot** from "Create New Panel", chooses the obs
+Nothing is stubbed: a real server and store. The user opens **Cell Count Plot** from "Create new panel", chooses the obs
 column ``cell_type`` for X, and the panel asks ``POST /api/v1/data/cell_groups`` for the counts and draws one bar per
 group. The bars are compared with the value counts read back from the store's own arrays, and a second input
 (``condition``, as Color by) is compared with the store's own cross-counts.

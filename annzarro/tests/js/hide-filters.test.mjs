@@ -3,7 +3,7 @@
  *
  * - Hide NaN acted on numerical colours only: a categorical colour with
  *   missing labels kept every point.
- * - Hide NaN / Hide Outliers REMOVE points, and autorange then refitted the
+ * - Hide NaN / Hide outliers REMOVE points, and autorange then refitted the
  *   axes to the remaining ones, so toggling them zoomed the plot.
  *
  * Run:  node --test annzarro/tests/js/hide-filters.test.mjs
@@ -42,7 +42,7 @@ test('without Hide NaN every categorical point stays', () => {
 
 test('the axes are fitted between the bounds of ALL points, hiding or not', () => {
     // the contract changed with the fixed axis padding: no explicit range, autorange between bounds (extent plus 5%) that do
-    // not depend on what Hide NaN / Hide Outliers remove
+    // not depend on what Hide NaN / Hide outliers remove
     const d = base();
     const close = (a, b) => Math.abs(a - b) < 1e-9;
     for (const settings of [{ hideOutliers: true, z: null }, { z: null }]) {
@@ -56,7 +56,7 @@ test('the axes are fitted between the bounds of ALL points, hiding or not', () =
     assert.equal(stableAxisRanges(d, { hideNaN: true, z: { type: 'obsm' } }), null, '3D plots keep their camera');
 });
 
-test('an infinite value is no value: Hide NaN hides it, Hide Outliers does not', () => {
+test('an infinite value is no value: Hide NaN hides it, Hide outliers does not', () => {
     const d = { ...base(), colorType: 'numerical', color: [1, Infinity, -Infinity, 2], cells: ['a', 'b', 'c', 'd'] };
     const hidden = createFilterMask(d, { hideNaN: true, tableFilter: 'none', z: null });
     assert.deepEqual(hidden.indexMask, [true, false, false, true]);

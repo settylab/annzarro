@@ -53,7 +53,7 @@ const settings = {
 };
 const data = { entities: 'cells', cells: ['c0', 'c1', 'c2'], x: { values: [0, 1, 2] }, y: { values: [5, 6, 7] }, colorType: 'numerical' };
 const plot = (withHighlight) => ({
-    data: withHighlight ? [{ name: 'data' }, { name: 'Focused Cell', x: [0], y: [5] }] : [{ name: 'data' }],
+    data: withHighlight ? [{ name: 'data' }, { name: 'Focused cell', x: [0], y: [5] }] : [{ name: 'data' }],
     layout: { xaxis: { title: { text: '' }, range: [0, 2] }, yaxis: { title: { text: '' }, range: [5, 7] }, legend: { x: 1.05 } }
 });
 
@@ -116,7 +116,7 @@ test('two focus changes during the first add leave ONE highlight trace', async (
             highlightFocusedEntity(gd, data, settings, 'cells')
         ]);
     } finally { Plotly.addTraces = realAdd; }
-    assert.equal(gd.data.filter(t => t.name === 'Focused Cell').length, 1);
+    assert.equal(gd.data.filter(t => t.name === 'Focused cell').length, 1);
     assert.deepEqual(calls.map(c => c[0]), ['addTraces', 'relayout', 'restyle']);
 });
 
@@ -139,7 +139,7 @@ test('a size/opacity step is two restyles, not a highlight rebuild (#8)', async 
     const { restyleMarkers } = await import('../../../static/js/panels/plot-utilities/plot-update.js');
     failMode = null;
     calls.length = 0;
-    const gd = { data: [{ name: 'HSC' }, { name: 'GMP' }, { name: 'Focused Cell' }, { name: 'LMPP' }] };
+    const gd = { data: [{ name: 'HSC' }, { name: 'GMP' }, { name: 'Focused cell' }, { name: 'LMPP' }] };
     await restyleMarkers(gd, { pointSize: 4, pointOpacity: 0.3 });
     assert.deepEqual(calls.map(c => c[0]), ['restyle', 'restyle']);
     assert.deepEqual(calls[0][1].slice(1), [{ 'marker.size': 4, 'marker.opacity': 0.3 }, [0, 1, 3]]);
@@ -178,7 +178,7 @@ test('an outside focus is drawn as a hollow ring at its own coordinates', async 
     assert.deepEqual([ring.x, ring.y], [[10], [20]]);
     assert.equal(ring.marker.color, 'rgba(0, 0, 0, 0)', 'hollow: a transparent fill inside its edge, in 2D and 3D alike');
     assert.equal(ring.meta, 'focused-ring', 'the ring, not the dot of a shown cell');
-    assert.equal(ring.name, 'Focused Cell', 'left out of hover, counts and size steps like the highlight');
+    assert.equal(ring.name, 'Focused cell', 'left out of hover, counts and size steps like the highlight');
     assert.equal(ring.hoverinfo, 'skip', 'the points under it keep their hover and clicks');
     assert.equal(ring.marker.colorscale, undefined, 'not coloured by the colour axis');
 });
@@ -224,7 +224,7 @@ test('a shown focus after a ring replaces it with the filled dot', async () => {
         await highlightFocusedEntity(gd, data, settings, 'cells');
     } finally { restore(); }
     assert.equal(gd.__focusRing, true);
-    gd.data.push({ name: 'Focused Cell', x: [10], y: [20] });
+    gd.data.push({ name: 'Focused cell', x: [10], y: [20] });
     calls.length = 0;
     const deleted = [];
     const realDelete = Plotly.deleteTraces;

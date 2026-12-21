@@ -671,7 +671,7 @@ def test_one_group_2d_density_layers_take_the_color_menu_settings(page, served, 
 
 # ------------------------------------------------------------------ the Cell points layer of a 2D density
 
-# the points' size, opacity and density fade are Plot Options' Points section (A5 M7a), at the keys the Values pop-over used to write
+# the points' size, opacity and density fade are Plot options' Points section (A5 M7a), at the keys the Values pop-over used to write
 PLOT_OPTIONS = "[data-popover='plot-options']"
 POINT_SIZE, POINT_OPACITY, POINT_FADE = (f"{PLOT_OPTIONS} [data-option='{k}']" for k in ("pointSize", "pointOpacity", "pointFade"))
 
@@ -948,7 +948,7 @@ def test_an_old_link_keeps_its_point_size(page, served):
 
 def test_an_old_link_with_point_settings_draws_the_same_traces_and_the_section_shows_them(page, served):
     """A link made when the points' size and opacity were in the Display pop-over: the stored keys are the same, so the points
-    are drawn at the same size and opacity (this assertion held before the section moved), and Plot Options shows the values."""
+    are drawn at the same size and opacity (this assertion held before the section moved), and Plot options shows the values."""
     _open(page, served, {CC: _points_config(True, layers={"points": True}, pointSize=7, pointOpacity=0.4)})
     _drawn(page, "density2d")
     until(page, "(s) => /Cells drawn as points/.test(document.querySelector(s + ' .ccnt-density-notes').textContent)", S)

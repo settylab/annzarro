@@ -146,11 +146,11 @@ test('main.js resolves the folder at launch through data-folder-logic and tells 
     assert.match(main, /dataDirFixed: Boolean\(process\.env\[dataFolder\.ENV_VAR\]\)/);
 });
 
-test('error.html: Choose Data Folder... beside Retry calls window.api.chooseDataFolder() and shows a refusal', () => {
+test('error.html: Choose data folder... beside Retry calls window.api.chooseDataFolder() and shows a refusal', () => {
     const html = src('error.html');
     const actions = html.slice(html.indexOf('<div class="actions">'), html.indexOf('</div>', html.indexOf('<div class="actions">')));
     assert.ok(actions.indexOf('id="restartBtn"') < actions.indexOf('id="dataFolderBtn"'), 'beside Retry, after it');
-    assert.match(actions, /Choose Data Folder…/);
+    assert.match(actions, /Choose data folder…/);
     assert.match(html, /getElementById\('dataFolderBtn'\)\.addEventListener\('click'/);
     assert.match(html, /window\.api\.chooseDataFolder\(\)/);
     assert.match(html, /result\.error/);

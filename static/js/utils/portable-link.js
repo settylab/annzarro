@@ -114,7 +114,7 @@ export function isAbsoluteLocalPath(path) {
 }
 
 /**
- * The link Share Link copies, without the sender's local paths: `view.store.abs` is dropped, and a store outside the data directory
+ * The link Share link copies, without the sender's local paths: `view.store.abs` is dropped, and a store outside the data directory
  * (its path is absolute) is named by its file name in `dataset_path` and in `view.store.path`; a remote URL and a path relative to the
  * data directory are kept. The address bar keeps the full view (a refresh depends on it): only the copy is cleaned. Pure; the input is
  * not changed.

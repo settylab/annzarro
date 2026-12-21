@@ -49,16 +49,16 @@ Panel set file: {download}`tut-cg-column.json <../_static/panelsets/tutorials/tu
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-1. Open `bm_aging_annzarro.zarr` with the dataset button (left of the bar under the header) and set **Focused Gene** to `Chil3`.
-2. Set **Focused Cell** to `Mature_Young_2#TCAATTCAGTGAGGCT-1` (type `TCAATTCAGTGAGGCT` and pick it).
+1. Open `bm_aging_annzarro.zarr` with the dataset button (left of the bar under the header) and set **Focused gene** to `Chil3`.
+2. Set **Focused cell** to `Mature_Young_2#TCAATTCAGTGAGGCT-1` (type `TCAATTCAGTGAGGCT` and pick it).
    This is the monocyte you will lock in step 3.
 3. Add a cell plot. Open its controls. Set **X** and **Y** to `obsm`, `X_umap`, columns
    `0` and `1`.
 4. Set **Color** to `layer`, `kompot_de_Young_to_Old_fold_change`, "Focused gene …".
 5. Choose **Map** `RdBu` and press **Center at 0**, so blue is a loss and red a gain.
-6. Make sure **Highlight Focused Cell** is on. The focused monocyte gets a dark marker.
+6. Make sure **Highlight focused cell** is on. The focused monocyte gets a dark marker.
 7. Add a cell table with the columns `midres_celltype` and `kompot_da_Young_to_Old_lfc_direction` (tab `obs`).
-   **Add Condition**: the direction column **Equals** `neutral`. The table keeps 7,018 of 8,090 cells. Rename the table
+   **Add condition**: the direction column **Equals** `neutral`. The table keeps 7,018 of 8,090 cells. Rename the table
    `Both ages sampled`, and in the cell plot set **Table** to it. Cells outside the table turn grey.
 
 A fold change between two ages is an estimate only where both ages have cells. The stored abundance result calls a cell
@@ -76,7 +76,7 @@ The mean log fold change of Chil3 is −0.061, but per cell it runs from −0.66
 where the loss is:
 
 8. In the table, add the focused gene's column of the fold-change layer (the `layers` tab's add row: choose `Chil3 (focused)`
-   and the layer, then **Add column**). **Add Condition**: that column **Less Than** `-0.25`. The table keeps 531 cells.
+   and the layer, then **Add column**). **Add condition**: that column **Less Than** `-0.25`. The table keeps 531 cells.
 
 ```{figure} ../_static/screens/tutorials/cg-column-cells.png
 :class: screenshot
@@ -85,7 +85,7 @@ where the loss is:
 The 531 cells with a Chil3 fold change below −0.25 lie in the monocyte region.
 ```
 
-9. **Add Condition**: `midres_celltype` **Equals** `Monocyte`. The table reads 293 entries: 293 of the 531 cells are
+9. **Add condition**: `midres_celltype` **Equals** `Monocyte`. The table reads 293 entries: 293 of the 531 cells are
    monocytes; 154 are monocyte progenitors and 64 neutrophils. The data contain 388 monocytes.
 
 (tut-cg-shared-scale)=
@@ -106,13 +106,13 @@ same range and lock it ({doc}`../user-guide/colour-scales`).
    `kompot_de_Young_smoothed`, "Focused gene …", the second by `kompot_de_Old_smoothed`. In both, set **Table** to
    `Both ages sampled`.
 2. In each, choose **Map** `Viridis`, type `0` in **Min** and `2.58` in **Max**, and press
-   **Lock Range**. 2.58 is the larger of the two maxima (Young 2.58, Old 2.43).
+   **Lock range**. 2.58 is the larger of the two maxima (Young 2.58, Old 2.43).
 
 ```{figure} ../_static/screens/tutorials/cg-range-controls.png
 :class: screenshot
-:alt: Colour controls with Map Viridis, Min 0, Max 2.58 and Lock Range pressed.
+:alt: Colour controls with Map Viridis, Min 0, Max 2.58 and Lock range pressed.
 
-The colour controls of the Young plot. With **Lock Range** on, a new focused gene keeps the range.
+The colour controls of the Young plot. With **Lock range** on, a new focused gene keeps the range.
 ```
 
 ```{figure} ../_static/screens/tutorials/cg-shared-scale.png
@@ -146,7 +146,7 @@ follows the focus.
    x axis now stays on this monocyte.
 3. Set **Y** to the same layer, "Focused cell …", and leave its lock open.
 4. Set **Color** to `var`, `kompot_de_Young_to_Old_is_de`: the genes Kompot calls are cyan, the others red.
-5. Set **Focused Cell** to the LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1` (type `ACTCTCGCAAACCGGA`, or click it in a UMAP).
+5. Set **Focused cell** to the LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1` (type `ACTCTCGCAAACCGGA`, or click it in a UMAP).
    The y axis reloads with the LMPP's row; the x axis stays on the monocyte.
 
 ```{figure} ../_static/screens/tutorials/cg-rows-controls.png
@@ -188,7 +188,7 @@ A gene table counts the directions from the two rows themselves, for any pair of
 
 1. Add a gene table with the column `kompot_de_Young_to_Old_is_de` (tab `var`) and, from the
    `layers` tab's add row, the fold-change columns for the locked monocyte and for the focused cell (**Add column** once for each).
-2. Build this filter in **Advanced Search**: `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
+2. Build this filter in **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
    holds two AND groups: (monocyte column **Greater Than** `0` AND focused-cell column **Less Than** `0`) and
    (monocyte column **Less Than** `0` AND focused-cell column **Greater Than** `0`). To nest a group, use
    the arrow button next to a condition.
@@ -220,7 +220,7 @@ posterior standard deviation. Kompot's variance here is shared by all genes of a
 ±0.14 on the y axis.
 
 1. Colour the scatter by `layer`, `kompot_de_Young_to_Old_fold_change_zscores`, "Focused
-   cell …", with **Map** `RdBu`, Min `-4`, Max `4` and **Lock Range**. Because the variance
+   cell …", with **Map** `RdBu`, Min `-4`, Max `4` and **Lock range**. Because the variance
    is per cell, this colour repeats the y position scaled by 1/0.072; it marks which genes clear
    the noise in the LMPP.
 2. In the gene table, use the z-score layer's columns for the two cells and the filter
@@ -284,7 +284,7 @@ The same panels as panel-set files:
 {download}`tut-cg-column.json <../_static/panelsets/tutorials/tut-cg-column.json>`,
 {download}`tut-cg-shared-scale.json <../_static/panelsets/tutorials/tut-cg-shared-scale.json>`,
 {download}`tut-cg-rows.json <../_static/panelsets/tutorials/tut-cg-rows.json>`,
-{download}`tut-cg-noise.json <../_static/panelsets/tutorials/tut-cg-noise.json>`. **Load Panel Set** >
+{download}`tut-cg-noise.json <../_static/panelsets/tutorials/tut-cg-noise.json>`. **Load panel set** >
 **Upload file** (**Open file…** in the desktop app), choose the file, then **Load** on its card, opens the panels in their layout with the dataset and focus (or use the links above)
 ({ref}`tut-tour-load-file`, {doc}`../user-guide/panel-sets`).
 
@@ -295,7 +295,7 @@ The paper's cells-and-genes figure is made of these three kinds of view: {doc}`.
 - A layer is read by columns (one gene over all cells, as a colour) and by rows (one cell over all
   genes, as an axis of a gene plot).
 - A cell table on a stored call masks a plot to the cells you want to read.
-- **Lock Range** with a typed Min and Max puts two plots on one colour scale.
+- **Lock range** with a typed Min and Max puts two plots on one colour scale.
 - A locked axis stays on one cell while the other axis follows the focus.
 - Nested AND/OR filters in a table count genes from live rows, for any pair of cells.
 

@@ -512,7 +512,7 @@ export function sliceColourUse(config, isNumeric) {
 
 /**
  * What the Values pop-over holds for a config: what `colorUse` says (a colour map, a level palette), and for a 2D density
- * the range of its density; `points` and `fade` (Plot Options' Points section, `pointsUse`) are kept in the answer.
+ * the range of its density; `points` and `fade` (Plot options' Points section, `pointsUse`) are kept in the answer.
  * @returns {{map: boolean, palette: boolean, range: boolean, points: boolean, fade: boolean}}
  */
 export function popoverUse(config, isNumeric) {
@@ -522,7 +522,7 @@ export function popoverUse(config, isNumeric) {
 }
 
 /**
- * What Plot Options' Points section offers for a config (A5 M7a): the Cell points layer of a 2D density has a size and an opacity,
+ * What Plot options' Points section offers for a config (A5 M7a): the Cell points layer of a 2D density has a size and an opacity,
  * and, split by level, may take the density as its opacity.
  * @returns {{points: boolean, fade: boolean}}
  */

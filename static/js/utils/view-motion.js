@@ -40,7 +40,7 @@ function nameParts(tile) {
 }
 
 /**
- * The choosers ("Add New Panel" tiles) take part like panels: a closing one fades out while its neighbours ease into its room,
+ * The choosers ("Add new panel" tiles) take part like panels: a closing one fades out while its neighbours ease into its room,
  * and one that appears fades in. Named by a counter, never twice.
  */
 function nameChoosers() {

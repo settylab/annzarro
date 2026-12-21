@@ -6,7 +6,7 @@ figure numbering; panel sets and views are named after the guide.
 
 Writes
   docs/_tools/views/{gene-by-gene,cells-and-genes}-*.json   deep-link `view` objects
-  docs/_static/panelsets/paper/<same names>.json     panel sets for Load Panel Set > Upload file
+  docs/_static/panelsets/paper/<same names>.json     panel sets for Load panel set > Upload file
   docs/_static/panelsets/paper/links-figs45.json     compressed `#view=z1.` fragments per view
   docs/_static/panelsets/paper/<same names>.url.txt  the full link, included by the pages
   docs/_static/screens/paper/fig{4,5}*.png           screenshots
@@ -268,7 +268,7 @@ def focused(page, which: str) -> str:
 
 
 def pick(s, page, which: str, value: str) -> str:
-    """Type `value` into the header's Focused Gene / Focused Cell picker and press Enter."""
+    """Type `value` into the header's focused gene / focused cell picker and press Enter."""
     box = page.locator(f"#focused-{which}")
     box.click()
     box.fill(value)

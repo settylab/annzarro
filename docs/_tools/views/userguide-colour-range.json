@@ -116,7 +116,7 @@
    },
    "cell-plot-O": {
     "id": "cell-plot-O",
-    "title": "Same range with Hide Outliers",
+    "title": "Same range with Hide outliers",
     "x": {
      "type": "obsm",
      "key": "X_umap",

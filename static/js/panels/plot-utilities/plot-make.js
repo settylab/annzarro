@@ -905,7 +905,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     setStatusTag(plotContainer, 'large', null);
     // every tried draw is tagged and recorded, a regular one too (a doomed plot of a few thousand points can be tried: amendment 1)
     setStatusTag(plotContainer, 'tried', !isGenePlot ? triedTag(plotContainer) : null);
-    // a normal plot above the large-plot threshold (Plot Options, Drawing mode) says so in its strip
+    // a normal plot above the large-plot threshold (Plot options, Drawing mode) says so in its strip
     setStatusTag(plotContainer, 'normal', !isGenePlot && nPoints > largePlotPoints() ? normalPlotTag(nPoints) : null);
     clearLarge3dLookTags(plotContainer);
     setStatusTag(plotContainer, 'focus', null);
@@ -1440,7 +1440,7 @@ export function refusalActions(isGenePlot = false) {
  * 
  * @param {Object} data - Data object containing all data values
  * @param {Object} settings - Plot settings
- * @returns {Object} - indexMask, filter statistics, and for a number colour the colours of the cells drawn but for Hide Outliers
+ * @returns {Object} - indexMask, filter statistics, and for a number colour the colours of the cells drawn but for Hide outliers
  *   (`colours`) and the range drawn over them (`range`)
  */
 /**
@@ -1537,7 +1537,7 @@ export function panelLoadCoverage(data, settings, unit) {
  * The relayout that puts the 2D axes where they belong for these settings and points: a zoom or pan the user chose
  * comes first (the axes stay where the user put them; returning autorange here reset that view on every recolour);
  * otherwise the axes are fitted (autorange, reversed when flipped) between the bounds of ALL the points (fitKeys), so
- * the range does not depend on the marker size, on what Hide NaN / Hide Outliers or a table filter removed, or on
+ * the range does not depend on the marker size, on what Hide NaN / Hide outliers or a table filter removed, or on
  * what a legend click hides.
  * @param {Object} data - plot data (x.values, y.values)
  * @param {Object} settings
@@ -2007,8 +2007,8 @@ export function createFilterMask(data, settings) {
   if (colorValidMask && settings.hideNaN) masks.push(colorValidMask);
   if (tableFilterMask && removesOthers) masks.push(tableFilterMask);
 
-  // The colours of the cells drawn, Hide Outliers aside: the range is theirs (colourRange), for the boxes, the trace and the bar
-  // alike, and Hide Outliers hides what lies outside it
+  // The colours of the cells drawn, Hide outliers aside: the range is theirs (colourRange), for the boxes, the trace and the bar
+  // alike, and Hide outliers hides what lies outside it
   const colours = numerical ? data.color.filter((_, i) => masks.every(m => m[i])) : null;
   const range = numerical ? colourRange(settings, colours) : null;
   if (numerical && settings.hideOutliers) {
@@ -2384,7 +2384,7 @@ export function filterDataPoints(data, settings) {
  * (large-plot.js), so the two look the same.
  * @param {Object} settings  panel settings (defaults are written into it)
  * @param {Object|null} data  the panel's series, for stable axis ranges under
- *   Hide NaN / Hide Outliers; null to skip that
+ *   Hide NaN / Hide outliers; null to skip that
  * @param {HTMLElement} [gd]  the graph it is for: it keeps the extents of the points its axes are fitted to (axis-fit.js)
  * @param {Object} [points]  the series x and y the fit is over, when `data` is null (large-plot mode)
  * @returns {Object} Plotly layout
@@ -2889,7 +2889,7 @@ export async function createPlot(container, plotContainer, settings, data, id) {
       // 2. When removeNonTableEntries is false, non-table entities are shown in gray
       const categoricalTraces = processCategories(settings, filteredData, catValues, customColors);
       
-      // Set up the legend (Show Legend off: none, as when it is switched off in Plot Options)
+      // Set up the legend (Show Legend off: none, as when it is switched off in Plot options)
       layout.showlegend = settings.showLegend !== false;
       layout.legend = { 
         ...(layout.legend || {}), 

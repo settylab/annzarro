@@ -121,24 +121,24 @@ as shown); click **details** for the breakdown.
 
 The focused cell does not have to be among the cells shown.
 
-7. Click **Focused Cell** and type the name of a cell that is not in part 250, here
+7. Click **Focused cell** and type the name of a cell that is not in part 250, here
    `71_101_135-lib_1398` (a cell of part 1). The picker lists it tagged **not shown**: cells
    outside the subset follow the subset's cells in the list.
 
 ```{figure} ../_static/screens/tutorials/millions-picker.png
 :class: screenshot
-:alt: The Focused Cell picker with the typed name, a list "1 match" with the cell 71_101_135-lib_1398 tagged "not shown", and beside the box a grey badge "not in part 250 of 957".
+:alt: The focused cell picker with the typed name, a list "1 match" with the cell 71_101_135-lib_1398 tagged "not shown", and beside the box a grey badge "not in part 250 of 957".
 :width: 55%
 
 A cell outside the part, found by name.
 ```
 
-8. Press Enter. The cell becomes the focused cell, and a badge beside **Focused Cell** reads
+8. Press Enter. The cell becomes the focused cell, and a badge beside **Focused cell** reads
    "not in part 250 of 957".
 
 ```{figure} ../_static/screens/tutorials/millions-outside.png
 :class: screenshot
-:alt: The Focused Cell box with the history arrows and the badge "not in part 250 of 957".
+:alt: The focused cell box with the history arrows and the badge "not in part 250 of 957".
 :width: 50%
 
 The focused cell is marked as not in this part.
@@ -187,7 +187,7 @@ the tab then used 9.2 GiB of memory, against 0.5 GiB with the default subset
 
 Two other ways keep more of the plot than the subset does:
 
-- **A normal plot.** **Plot Options ▸ Points ▸ Drawing mode** reads **Auto (large-plot mode for many cells)**. Set it to
+- **A normal plot.** **Plot options ▸ Points ▸ Drawing mode** reads **Auto (large-plot mode for many cells)**. Set it to
   **Normal plot** and a Cell Plot of up to 5 million cells is drawn as a normal plot again, with extra hover columns,
   at the cost of memory and time ({ref}`drawing-mode`). Table filters stay off above 1 million cells. Above 5 million cells
   the plot stays in large-plot mode and its tag says why.
@@ -316,7 +316,7 @@ Each statement was read from the app on the Tahoe-100M store (the rows for steps
 | 957 parts of 100,000 | part controls; the 100k size card |
 | 2,000 cells from each of the 50 cell lines | preview line of the dialog, step 3 |
 | 95.5M cells not in part 250 | status line, step 6 |
-| the typed cell is not in part 250 | the badge beside **Focused Cell**, step 8 |
+| the typed cell is not in part 250 | the badge beside **Focused cell**, step 8 |
 | every cell switches to large-plot mode | status line, step 9 |
 | 95.6M cells counted in 50 bars | status line, step 11 |
 | 700 groups · 95,624,334 of 95,624,334 cells in a group | grouping panel, step 12 |

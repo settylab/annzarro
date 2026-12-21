@@ -1,4 +1,4 @@
-"""The Save Panel Set dialog offers saved sets to overwrite, never the autosaved ones.
+"""The Save panel set dialog offers saved sets to overwrite, never the autosaved ones.
 
 An autosaved session (the last sessions kept in this browser) is loaded from the Load dialog and rewritten by the browser
 itself; Save must not list it as a name to overwrite. Typing a name an autosave carries ("Autosave") saves a NEW set under

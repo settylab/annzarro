@@ -269,7 +269,7 @@ def test_a_refused_write_shows_the_not_copied_tag_and_no_toast(page, server, scr
     assert not page.locator("text=Plot copied").count()
 
 
-LOAD_TITLE = "() => { const t = document.getElementById('session-modal-title'); return !!t && t.closest('.modal').classList.contains('show') && t.textContent === 'Load Panel Set'; }"
+LOAD_TITLE = "() => { const t = document.getElementById('session-modal-title'); return !!t && t.closest('.modal').classList.contains('show') && t.textContent === 'Load panel set'; }"
 
 
 def test_plain_l_opens_load_panel_set_but_not_in_a_text_field_or_over_a_dialog(page, server):

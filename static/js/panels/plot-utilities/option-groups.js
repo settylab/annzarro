@@ -1,5 +1,5 @@
 /**
- * Plot Options fields that more than one kind offers, declared once (plot unification M2; design 3.1, P-B). A kind registers
+ * Plot options fields that more than one kind offers, declared once (plot unification M2; design 3.1, P-B). A kind registers
  * a group's fields in the section of its own pop-over (`registerPanelFields`), so the user sees one control in either panel.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';

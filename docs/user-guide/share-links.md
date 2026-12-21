@@ -1,13 +1,13 @@
 # Share links
 
-**Share Link** turns what you see into a URL: the dataset, every panel with its settings, the split
+**Share link** turns what you see into a URL: the dataset, every panel with its settings, the split
 layout with its sizes, and the focused cell and gene. Anyone who opens the URL on the same server
 gets the same view. Nothing is stored on the server; the view travels inside the link.
 
 ## Copy a link
 
 1. Arrange the view you want to share.
-2. Click **Share Link** in the header. The label changes to **Copied!** for two seconds and the
+2. Click **Share link** in the header. The label changes to **Copied!** for two seconds and the
    link is on your clipboard. The button is off, with the tooltip "Open a dataset first", until a
    dataset is open.
 3. Paste it into a message or a document.
@@ -19,9 +19,9 @@ selected. Press Ctrl+C (Cmd+C on a Mac) to copy it, and close the field with **�
 ```{figure} ../_static/screens/user-guide/share-fallback.png
 :class: screenshot
 :width: 70%
-:alt: The header's Share Link button (1) and, below it, a selected text field (2) holding the start of a long link.
+:alt: The header's Share link button (1) and, below it, a selected text field (2) holding the start of a long link.
 
-Share Link (1) and the copy field (2) shown when the clipboard is not available.
+Share link (1) and the copy field (2) shown when the clipboard is not available.
 ```
 
 ## What a link contains
@@ -77,7 +77,7 @@ A link stores each table's filter conditions, not the rows that pass them, so it
 not depend on how many rows a table shows. Plots add a few hundred characters each. A Gene Signature
 adds its gene names: about 3,400 characters at 500 gene symbols and 12,000 at 2,000.
 
-Above 8,000 characters **Share Link** adds a note under the link: "This link is long (N characters) and
+Above 8,000 characters **Share link** adds a note under the link: "This link is long (N characters) and
 chat or email programs may cut it. Save a panel set to share a large gene list reliably." The link is still
 copied, and still opens when it arrives whole; a panel set ({doc}`panel-sets`) holds any number of genes.
 
@@ -100,7 +100,7 @@ of the address is replaced with the current view. A refresh brings back what you
 the view you were sent, and the address you copy from the bar is a link to it. The address is
 not touched while a dataset is loading.
 
-**Undo and Redo step through the view**, as in a map. The two buttons left of **Focused Gene** (also **Ctrl+Z** and **Ctrl+Shift+Z**,
+**Undo and Redo step through the view**, as in a map. The two buttons left of **Focused gene** (also **Ctrl+Z** and **Ctrl+Shift+Z**,
 **Cmd+Z** and **Shift+Cmd+Z** on a Mac) do what the browser's Back and Forward buttons do, and say what they undo ("Undo: close Cell Plot 2").
 Each change you make adds one entry to the browser's history, and Undo (or the browser's Back button) steps to the view before it: the panel you
 closed is back, the setting returns to its old value, the focused cell or gene is the previous
@@ -156,9 +156,9 @@ see what a link holds, and how many cells it would draw, before it can overload 
 (open-link-in-app)=
 ### Open a link in the app
 
-**Open link…**, beside Share Link, takes a link from any AnnZarro server or app and opens it here. In the desktop app
-it is also **File ▸ Open Link…** (Cmd+L on a Mac, Ctrl+L elsewhere); **Paste link** in the Load Panel Set dialog opens the same
-box. Paste the link into the field. As soon as AnnZarro can read it, the card a panel set has in the Load Panel Set dialog is drawn under
+**Open link…**, beside Share link, takes a link from any AnnZarro server or app and opens it here. In the desktop app
+it is also **File ▸ Open Link…** (Cmd+L on a Mac, Ctrl+L elsewhere); **Paste link** in the Load panel set dialog opens the same
+box. Paste the link into the field. As soon as AnnZarro can read it, the card a panel set has in the Load panel set dialog is drawn under
 the field, from the link's view:
 
 - the dataset, and whether it is here (**available here**, or not found, with a line saying you will choose a dataset);

@@ -2,7 +2,7 @@
 
 A **panel set** is a named, stored view: the dataset, the focused cell and gene, the cell subset,
 the split layout with its sizes, and every panel with its settings, the same things a
-{doc}`share link <share-links>` carries. Save Panel Set stores one **on the server** (in the desktop app: on
+{doc}`share link <share-links>` carries. Save panel set stores one **on the server** (in the desktop app: on
 this computer), in its panel-sets folder ({ref}`panel-sets-location`), so every user of the same server sees the same
 list; it can also store one in the dataset (where an administrator has allowed it) or write a file ({ref}`panel-sets-places`).
 They are the way to keep views for later and to hand them to colleagues on a shared server; a
@@ -31,14 +31,14 @@ download is the personal copy.
 ## Save a panel set
 
 1. Arrange the panels you want to keep.
-2. Click **Save Panel Set** in the header.
+2. Click **Save panel set** in the header.
 3. Type a name, for example `HSC distance and H2-Q7 fold change`. If panel sets exist already, their
    names are listed under the field as you type.
 
    ```{figure} ../_static/screens/user-guide/panelsets-save.png
    :class: screenshot
    :width: 70%
-   :alt: The Save Panel Set dialog with the name "HSC distance and H2-Q7 fold change" typed in.
+   :alt: The Save panel set dialog with the name "HSC distance and H2-Q7 fold change" typed in.
 
    Saving the two panels of {doc}`focus-and-lock`.
    ```
@@ -66,7 +66,7 @@ system's save dialog.
 
 ## Load a panel set
 
-Click **Load Panel Set**. The dialog lists the panel sets by place, one section each, with a heading that says
+Click **Load panel set**. The dialog lists the panel sets by place, one section each, with a heading that says
 who sees what is there: **In this dataset**, **On this server** (the saved sets, newest first), **In this browser only** (the last
 sessions) and **From a file or a link** ({ref}`panel-sets-places`). Each heading counts its sets; the search box above the lists
 filters all of them at once, and a heading then reads "1 of 4". On a server with login your own sets say **Yours**.
@@ -80,9 +80,9 @@ refusal (for example, no dataset to load onto) appears as a notice.
 
 ```{figure} ../_static/screens/user-guide/panelsets-load.png
 :class: screenshot
-:alt: The Load Panel Set dialog with numbered marks: the search field (1), a card (2), its badge "available here" (3), the blue Load button (4), the small icon buttons (5), the question mark in the header (6) and Upload file (7).
+:alt: The Load panel set dialog with numbered marks: the search field (1), a card (2), its badge "available here" (3), the blue Load button (4), the small icon buttons (5), the question mark in the header (6) and Upload file (7).
 
-The Load Panel Set dialog.
+The Load panel set dialog.
 ```
 
 - The search field (1) filters the list by name or dataset.
@@ -113,7 +113,7 @@ The Load Panel Set dialog.
 ```{figure} ../_static/screens/user-guide/panelsets-help.png
 :class: screenshot
 :width: 80%
-:alt: The Load Panel Set dialog with the help popover open: a list of what the buttons do (Load, the pin, the folder-plus icon and Download), a note on Style and Style only, and a line about "not found here".
+:alt: The Load panel set dialog with the help popover open: a list of what the buttons do (Load, the pin, the folder-plus icon and Download), a note on Style and Style only, and a line about "not found here".
 
 The help popover.
 ```
@@ -124,12 +124,12 @@ and the notice says so. A set saved by an older version of AnnZarro holds the pa
 and the focus but no layout; Load opens the panels that were open when it was saved, laid out in
 rows of two, from left to right and top to bottom.
 
-The row of icons on a card in the opener's list of saved panel sets, in the Load Panel Set dialog, and on a last-session card is a button. A click on an
+The row of icons on a card in the opener's list of saved panel sets, in the Load panel set dialog, and on a last-session card is a button. A click on an
 icon opens a list of every panel of the set with that panel's details open: its type, its inputs, the settings that differ from the
 default, and whether it was open or closed in the set. It is read from the saved settings alone, so nothing is loaded and nothing is
 restored by looking. **Enter** or **Space** on the strip opens the same list; **Escape** closes it (in the dialog, the first Escape closes only the list).
 
-The welcome list, **Load Saved Panel Set**, offers the same Load button, icons and badge on each
+The welcome list, **Load saved panel set**, offers the same Load button, icons and badge on each
 item, in a compact form.
 
 ```{figure} ../_static/screens/user-guide/panelsets-opened.png
@@ -252,8 +252,8 @@ already it never switches it: its panels open on the dataset that is open.
 
 A new visit does not redraw the last session by itself: a panel set kept on "All cells" and moved
 to a very large dataset could run the browser out of memory, and a page that redrew it at every
-start could never be opened again. The welcome screen's **Load Saved Panel Set** and the **Load
-Panel Set** dialog list the last sessions: first on the welcome screen, and in their own section, **In this browser only**,
+start could never be opened again. The welcome screen's **Load saved panel set** and the **Load
+panel set** dialog list the last sessions: first on the welcome screen, and in their own section, **In this browser only**,
 below the saved panel sets in the dialog:
 
 - **Last session (autosaved 14:32)**, then up to two **Earlier session** entries: the sessions of
@@ -303,7 +303,7 @@ dataset** ({ref}`in-dataset-panel-sets`).
 
 Because the browser autosaves the layout, a reload brings it back and the next visit offers it.
 **Close all** in the
-header (next to Share Link; icon only on narrower windows, tooltip "Close all panels") starts over.
+header (next to Share link; icon only on narrower windows, tooltip "Close all panels") starts over.
 It asks "Close all panels?" and offers **Close all** or **Cancel**. Close all closes every open
 panel; each goes to the closed list under **Current panels**, exactly as with the panel's
 own X, so nothing is lost until you clear that list.
@@ -335,12 +335,12 @@ data: whoever opens the dataset gets the sets you saved with it, and the one you
 configured** ({ref}`dataset.panel_sets.write <policy-dataset-panel-sets-write>`). Where it is off, the **In this dataset** choice in Save is greyed out with the
 reason and everything else works as before.
 
-- **Save.** In the Save Panel Set dialog, choose **In this dataset** under **Save to**; the button reads **Save in
+- **Save.** In the Save panel set dialog, choose **In this dataset** under **Save to**; the button reads **Save in
   dataset**. The row **In this dataset:** lists the sets already stored; a click fills the name. Pressing the button
   asks once what it will do (a new set, replacing a set of that name, making it the default) and writes nothing
   before you confirm. Where saving into datasets is off, or the file cannot be written, the row is still there,
   greyed out, with the reason. A style alone is not tied to a dataset and cannot be saved there.
-- **Load.** The Load Panel Set dialog and the welcome list have an **In this dataset** section above your
+- **Load.** The Load panel set dialog and the welcome list have an **In this dataset** section above your
   other sets. A card there has **Copy to this server** (the pin's place in the row), which keeps a
   copy on the server that stays when the dataset changes, **Download**, and **Delete**. A set that cannot be read says why on
   its card; the rest still list.

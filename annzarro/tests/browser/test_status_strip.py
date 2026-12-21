@@ -269,7 +269,7 @@ def test_each_reason_counted_once_and_undone(server):
 def test_outliers_and_missing_coordinates(server):
     root, store = server
     part0 = _part_rows(root, store, 0)
-    # x from total_counts: its NaN rows have no coordinate; Hide Outliers on a
+    # x from total_counts: its NaN rows have no coordinate; Hide outliers on a
     # range that leaves out the low counts
     plot = {"x": {"type": "obs", "key": "total_counts", "column": ""}, "hideOutliers": True,
             "colorMin": 2000, "colorMax": 20000}

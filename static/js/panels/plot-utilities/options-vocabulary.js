@@ -1,5 +1,5 @@
 /**
- * One name for one setting, on every plot (pop-over unification). Each field of the shared Plot Options has a concept: its own
+ * One name for one setting, on every plot (pop-over unification). Each field of the shared Plot options has a concept: its own
  * id, or the one its id maps to (`CONCEPTS`: the Cell Plot and Gene Plot keep their stored keys, `showGrid`, `gridLineWidth`, and
  * the Cell-Gene and Count plots theirs, `grid`, `gridWidth`). A concept in `LABELS` has that label whatever the plot declares
  * (options-schema.js applies it when a field is registered), so one plot cannot call a setting something else.

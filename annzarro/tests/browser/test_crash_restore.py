@@ -343,7 +343,7 @@ def test_a_clean_link_offers_restore_last_session_and_draws_nothing_until_presse
     _drawn(page, "cell-plot-b")
     # restored, the address names its dataset and view: a reload is the same
     page.wait_for_function(NAMED, timeout=15000)
-    # it is now this page's: the Load Panel Set dialog does not offer what is open
+    # it is now this page's: the Load panel set dialog does not offer what is open
     page.wait_for_function(f"() => (JSON.parse({OWN_AUTOSAVE} || '{{}}').page || 'earlier-page') !== 'earlier-page'",
                            timeout=10000)
     until(page, "() => window.sessionManager.restoreMarker() === null")

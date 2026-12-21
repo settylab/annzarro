@@ -1,5 +1,5 @@
 /**
- * The Cell Plot and Gene Plot adapter's transaction (A5 V3): a slider dragged in Plot Options previews live through the field's hook, tells
+ * The Cell Plot and Gene Plot adapter's transaction (A5 V3): a slider dragged in Plot options previews live through the field's hook, tells
  * nobody until it ends (Undo listens), and a cancel puts back the settings of its start.
  *
  * Run:  node --test annzarro/tests/js/settings-adapter-transaction.test.mjs

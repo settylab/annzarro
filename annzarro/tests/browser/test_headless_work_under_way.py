@@ -44,7 +44,7 @@ CONFIGS = {
 BARS = """(id) => { const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`); const names = gd._fullLayout.xaxis.ticktext;
     const out = {}; gd.data[0].y.forEach((n, i) => { out[names ? names[i] : gd.data[0].x[i]] = n; }); return out; }"""
 NAMES = """(id) => document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`).data
-    .filter((t) => t.customdata && t.x && t.x.length && [undefined, null, 'az-points'].includes(t.meta) && t.name !== 'Focused Cell').map((t) => [t.name, t.x.length])"""
+    .filter((t) => t.customdata && t.x && t.x.length && [undefined, null, 'az-points'].includes(t.meta) && t.name !== 'Focused cell').map((t) => [t.name, t.x.length])"""
 
 
 def _doc(*plots, reads=(TABLE, GROUPING)):

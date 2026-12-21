@@ -3,7 +3,7 @@
  * layout (`layout.hierarchy`): pure, no DOM, so Node tests cover it.
  *
  * The hierarchy is a list of rows. A row is a tile, a split of two or more
- * nodes, or a chooser ("Add New Panel"); the last node is the bottom
+ * nodes, or a chooser ("Add new panel"); the last node is the bottom
  * chooser, which is never a place to drop into and never moves.
  *
  *   {type: 'tile', id}

@@ -22,7 +22,7 @@ Start: focused cell = the HSC `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`, focused gene = H2
 ```
 
 The focused cell is drawn as a larger red dot with a black ring in every cell plot where
-**Highlight Focused Cell** is on (the default); gene plots mark the focused gene the same way.
+**Highlight focused cell** is on (the default); gene plots mark the focused gene the same way.
 
 ## Hover, then click to focus
 
@@ -38,7 +38,7 @@ The focused cell is drawn as a larger red dot with a black ring in every cell pl
    Hover label in a cell plot.
    ```
 
-2. Click the point. That cell becomes the focused cell: the **Focused Cell** picker in the header
+2. Click the point. That cell becomes the focused cell: the **Focused cell** picker in the header
    shows its name, and the left plot redraws with the distances from the new cell. Its colour
    range is locked at 0 to 10, so a shade means the same distance for both cells
    ({doc}`colour-scales`); a range that is not locked rescales to each new row.
@@ -75,9 +75,9 @@ Measurements of bytes and time per click are in {doc}`../reference/performance`.
 ```{figure} ../_static/screens/user-guide/focus-cell-history.png
 :class: screenshot
 :width: 50%
-:alt: The Focused Cell part of the header, with the Previous cell arrow (1) and the picker (2) outlined.
+:alt: The focused cell part of the header, with the Previous cell arrow (1) and the picker (2) outlined.
 
-Previous cell (1) and the Focused Cell picker (2).
+Previous cell (1) and the focused cell picker (2).
 ```
 
 1. Click **Previous cell** (1). The focus returns to the HSC and the distance panel shows its row again.
@@ -115,7 +115,7 @@ Every axis or colour that follows the focus (types `obsp`, `layer` and `varp`) h
 buttons to the right of its third drop-down: a **lock** and, while locked, a **refocus**
 crosshair.
 
-1. Open the left panel's controls with its **Toggle Controls** chevron.
+1. Open the left panel's controls with its **Toggle controls** chevron.
 2. In the **Color** row, the third drop-down reads "Focused cell HSPC_Old_1#…". Click the open
    padlock (2) to the right of it. It turns blue and closed: the panel is now locked to that cell's
    row. The drop-down then names the locked cell, "Locked cell HSPC_Old_1#…", at once.
@@ -191,18 +191,18 @@ The distance from the HSC over the cells of part 3, which does not contain the H
   `obsp/diffusion_distance`, restricted to part 3's cells: how far each of them is from the
   HSC. A layer row in a gene plot, and table columns that follow the cell, work the same way.
 - **A hollow red ring** marks where the cell lies, instead of the filled dot of a shown cell. It
-  is drawn when **Highlight Focused Cell** is on and every axis is the cell's own value (an obs
+  is drawn when **Highlight focused cell** is on and every axis is the cell's own value (an obs
   column, an embedding or a gene); it is not drawn when an axis is an obsp row, nor in
   large-plot mode. It is not one of the plotted cells: it has no colour value and is not counted.
 - **In large-plot mode**, which draws no ring (a cell the plot shows is marked by a red dot, as
   in a regular plot), the plot's status line carries a tag "… not shown"; its **Go to its part**
   shows the part that holds the cell.
-- **The header marks it** next to the Focused Cell picker (1): "not in part 3 of 3", or "not
+- **The header marks it** next to the focused cell picker (1): "not in part 3 of 3", or "not
   shown" without parts. Axis menus and table column titles that name the cell add "(not shown)".
 
 ```{figure} ../_static/screens/user-guide/focus-outside-header.png
 :class: screenshot
-:alt: The header: the Focused Cell picker showing HSPC_Old_1… and next to it the badge "not in part 3 of 3" (1); below, the dataset bar at Part 3 of 3.
+:alt: The header: the focused cell picker showing HSPC_Old_1… and next to it the badge "not in part 3 of 3" (1); below, the dataset bar at Part 3 of 3.
 
 The header after the step.
 ```
@@ -213,7 +213,7 @@ cells of other parts follow, tagged **not shown**, and can be picked like any ot
 ```{figure} ../_static/screens/user-guide/focus-outside-picker.png
 :class: screenshot
 :width: 50%
-:alt: The Focused Cell picker with the text "ung_1#AAAGG" typed and two matches: HSPC_Young_1#AAAGGGCGTGTATTG… and, tagged not shown, HSPC_Young_1#AAAGGATT….
+:alt: The focused cell picker with the text "ung_1#AAAGG" typed and two matches: HSPC_Young_1#AAAGGGCGTGTATTG… and, tagged not shown, HSPC_Young_1#AAAGGATT….
 
 Two matches: the first is in part 3, the second in another part.
 ```
@@ -238,7 +238,7 @@ finds them in the next part without searching by name. Share links carry those r
 Lock and a fixed colour range together give a side-by-side comparison. The view
 {download}`userguide-compare-genes.json <../_tools/views/userguide-compare-genes.json>` has two
 copies of the fold-change plot. The left one is locked to H2-Q7; the right one follows the focused
-gene, here S100a9. Both use the colour range −1 to 1 with **Lock Range** on, so equal colours mean
+gene, here S100a9. Both use the colour range −1 to 1 with **Lock range** on, so equal colours mean
 equal fold changes ({doc}`colour-scales`). The same lock (there on a cell, here on a gene) is built step by step in
 the tour ({ref}`tut-tour-lock`).
 
@@ -255,7 +255,7 @@ To build it yourself:
 2. Click **Split side by side** in its tile header, then click **Duplicate** on the panel's row under
    **Current panels** in the new pane to make a copy.
 3. In the first panel, click the lock in the Color row.
-4. In both panels, type `-1` in **Min** and `1` in **Max** and click **Lock Range**.
+4. In both panels, type `-1` in **Min** and `1` in **Max** and click **Lock range**.
 5. Pick another gene in the header: only the unlocked panel changes.
 
 The same pattern works with a gene plot locked to one cell's row of a layer while the other follows

@@ -284,7 +284,7 @@ function createUpdater(deps) {
             saveSettings({ autoCheck: Boolean(on) });
             return true;
         },
-        /** "Show All Messages Again": a version skipped with "Skip this version" is offered again. */
+        /** "Show all messages again": a version skipped with "Skip this version" is offered again. */
         resetSkippedVersion() {
             if (settings.skippedVersion !== null) saveSettings({ skippedVersion: null });
         },

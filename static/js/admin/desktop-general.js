@@ -155,18 +155,18 @@ export async function mountGeneral(target, bridge, ctx = {}) {   // export-unuse
                 m.updates.shown
                     ? [checkbox('general-auto-check', 'Check for updates automatically', m.updates.checked, change('autoCheck')),
                         h('div', { class: 'd-flex flex-wrap align-items-center gap-2 mt-2' },
-                            button('general-check-now', 'Check Now', () => bridge.checkForUpdates()),
+                            button('general-check-now', 'Check now', () => bridge.checkForUpdates()),
                             m.updates.version ? h('span', { class: 'small text-muted', id: 'general-version', text: `AnnZarro ${m.updates.version}` }) : null)]
                     : h('p', { class: 'small text-muted mb-0', id: 'general-updates-off', text: m.updates.reason })),
             row('Panel sets',
                 checkbox('general-panel-sets-offer', 'Offer to copy panel sets saved by older versions', m.panelSetsOffer, change('panelSetsOffer')),
                 h('p', { class: 'small text-muted mt-1 mb-0', text: 'Takes effect the next time AnnZarro starts.' })),
             row('Messages',
-                button('general-reset-messages', 'Show All Messages Again', () => bridge.resetMessages()),
+                button('general-reset-messages', 'Show all messages again', () => bridge.resetMessages()),
                 h('p', { class: 'small text-muted mt-1 mb-0', text: 'Brings back notices you chose to hide or skip.' })),
             row('Log',
                 h('code', { class: 'd-block text-break mb-2', id: 'general-log-file', text: m.logFile }),
-                button('general-show-log', 'Show Log File', () => bridge.showLogFile())));
+                button('general-show-log', 'Show log file', () => bridge.showLogFile())));
     }
 
     async function refresh() {

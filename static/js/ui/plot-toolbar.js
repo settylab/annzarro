@@ -3,16 +3,16 @@
  * note options-ux-080 section 4; operator, 2026-11-23: "place the plot options and other similar buttons similarly in
  * all plots"):
  *
- *   [panel actions] [menus ▾] ........................ [tail] [Undo] [⚙ Plot Options]
+ *   [panel actions] [menus ▾] ........................ [tail] [Undo] [⚙ Plot options]
  *
  * - actions: the panel's own buttons (Save as grouping, 3D, Equal aspect, ...);
  * - menus: pop-over buttons that set how the values read (Cluster ▾, Color ▾);
- * - a gap that takes the rest of the row, so Undo and Plot Options sit at its right end in every panel;
+ * - a gap that takes the rest of the row, so Undo and Plot options sit at its right end in every panel;
  * - tail: an action that belongs at the end, beside Undo (the Cell Plot's and Gene Plot's Refresh);
- * - Undo (where the panel has an undo history), then Plot Options last.
+ * - Undo (where the panel has an undo history), then Plot options last.
  * Every button gets the same classes (`btn btn-sm btn-outline-secondary`; a toggle keeps its own pressed colour), size
- * and gap; Plot Options gets the gear.
- * Toggle Controls hides the row with the grid (it is in the grid's element). Used by the Cell-Gene Plot and the Cell
+ * and gap; Plot options gets the gear.
+ * Toggle controls hides the row with the grid (it is in the grid's element). Used by the Cell-Gene Plot and the Cell
  * Count Plot (WP-5a); WP-5b puts the Cell Plot and Gene Plot on it. Styles: static/css/plot-options.css
  * (`.az-plot-toolbar`). Test hooks: `.az-plot-toolbar`, `[data-toolbar-slot=actions|menus|tail|undo|options]`.
  */

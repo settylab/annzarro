@@ -9,7 +9,7 @@
  * reply or option change.
  *
  * The three sentences of UX 4.4 come with the figure (`notes`): the bandwidth, the range and, when it applies, the
- * floor. The panel shows them in Plot Options and the status strip.
+ * floor. The panel shows them in Plot options and the status strip.
  */
 import { bandwidthOf, smooth1, smooth2 } from '../../utils/kde.js';
 import { levelLabelsOf, densityLayers, baseOrder } from '../../utils/count-plot-model.js';

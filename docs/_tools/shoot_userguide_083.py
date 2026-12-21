@@ -7,7 +7,7 @@ Writes (docs/_static/screens/user-guide/)
   open-link-clipboard.png   the "Link on the clipboard" notice after a link is pasted outside a field
   large-3d-plot.png         a 3D Cell Plot in large-plot mode, with the tags in its status strip
   try-anyway-prompt.png     the question before a 3D plot above ui.defaults.three_d_max_points is drawn
-  drawing-mode.png          Plot Options > Points > Drawing mode
+  drawing-mode.png          Plot options > Points > Drawing mode
 
 The store has 8,090 cells, so the servers run with lowered limits (a scratch configuration, said in the captions): large_plot_points 4,000,
 and three_d_max_points 20,000 (the large 3D plot) or 5,000 (the question).

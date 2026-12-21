@@ -2,7 +2,7 @@
 
 The page is opened as http://annzarro.test:<port>, which Chromium maps to the local server
 but does not treat as secure, so navigator.clipboard is undefined there. C over a point and
-Share Link must still copy, through the textarea fallback. The text is read back in a second,
+Share link must still copy, through the textarea fallback. The text is read back in a second,
 secure page (http://127.0.0.1) of the same browser, and from the copy event as a cross-check.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).

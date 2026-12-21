@@ -48,9 +48,9 @@ test('counts and empty states', () => {
     assert.equal(P.countText(12, 3, false), '(12)');
     assert.equal(P.countText(undefined), '');
     assert.equal(P.emptyText('dataset', { datasetOpen: false }), 'Open a dataset to see the panel sets stored in it.');
-    assert.equal(P.emptyText('dataset', { canSaveHere: true }), 'No panel sets are stored in this dataset. Save Panel Set can store one here.');
+    assert.equal(P.emptyText('dataset', { canSaveHere: true }), 'No panel sets are stored in this dataset. Save panel set can store one here.');
     assert.equal(P.emptyText('dataset', { canSaveHere: false }), 'No panel sets are stored in this dataset.');
-    assert.equal(P.emptyText('server'), 'No panel sets are saved here yet. Save Panel Set stores one here.');
+    assert.equal(P.emptyText('server'), 'No panel sets are saved here yet. Save panel set stores one here.');
     assert.equal(P.emptyText('browser'), 'No earlier session is kept in this browser.');
     assert.equal(P.emptyText('server', { searching: true }), 'No match here.');
     assert.equal(P.noMatchText('umap'), 'No panel set matches "umap".');

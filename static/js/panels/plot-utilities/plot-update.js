@@ -852,14 +852,14 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             
             const dataTraceIndices = plotContainer.data
                 .map((trace, i) => (trace && !isLegendProxy(trace) && trace.name !== NOT_IN_TABLE
-                    && trace.name !== `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}` ? i : -1))
+                    && trace.name !== `Focused ${entityType === 'cells' ? 'cell' : 'gene'}` ? i : -1))
                 .filter(i => i !== -1);
             
             if (dataTraceIndices.length > 0) {
                 Plotly.restyle(plotContainer, update, dataTraceIndices);
             }
             
-            const highlightIndex = plotContainer.data.findIndex(trace => trace && trace.name === `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`);
+            const highlightIndex = plotContainer.data.findIndex(trace => trace && trace.name === `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
             if (highlightIndex >= 0) {
                 // the focused marker's own style (utils/focus-style.js)
                 Plotly.restyle(plotContainer, focusWant(plotContainer.data[highlightIndex], settings), [highlightIndex]);
@@ -1186,7 +1186,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   // Check if the data is categorical with multiple traces.
   const isCategorical = data.colorType === 'categorical';
   const dataTraces = plotContainer.data.filter(trace => trace && 
-    trace.name !== `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`);
+    trace.name !== `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
   const hasMultipleTraces = dataTraces.length > 1;
 
   if (isCategorical && hasMultipleTraces) {
@@ -1256,7 +1256,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     // the panel's Focused style (utils/focus-style.js); by default a red dot twice the point size
     marker: focusMarker(settings),
     hoverinfo: 'skip',
-    name: `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`,
+    name: `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`,
     showlegend: false  // Prevent the trace from appearing in the legend.
   };
   // in 3D the dot is drawn last without a depth test (the bundle's scatter3d `alwaysontop`), so translucent points in front never hide it
@@ -1274,7 +1274,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
 
   // Update existing highlight trace if one exists; otherwise add a new one.
   const existingIdx = plotContainer.data.findIndex(trace => trace && 
-    trace.name === `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`);
+    trace.name === `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
   
   // Plotly reports a degenerate plot area (a panel squeezed to nothing,
   // e.g. while a restored layout is still sizing itself) by THROWING from
@@ -1302,7 +1302,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
 
   // A second call while the first add is still in flight would see no
   // highlight trace either and add another one (seen after a restore: two
-  // 'Focused Cell' traces). Wait for that add, then move its marker.
+  // 'Focused cell' traces). Wait for that add, then move its marker.
   if (plotContainer.__focusHighlightAdding) {
     return plotContainer.__focusHighlightAdding
       .then(() => highlightFocusedEntity(plotContainer, data, settings, entityType));
@@ -1386,7 +1386,7 @@ export async function drawOutsideRing(plotContainer, data, settings, name) {
     // like the filled dot: a ring on top must not take the clicks and hover
     // of the shown points under it (the plot's note names the cell)
     hoverinfo: 'skip',
-    name: 'Focused Cell',
+    name: 'Focused cell',
     showlegend: false
   };
   // in 3D drawn last without a depth test (scatter3d `alwaysontop`): translucent points in front never hide the ring
@@ -1579,7 +1579,7 @@ export async function restyleFocus(plotContainer, settings) {
  * Removes any highlight trace for cells or genes from the Plotly plot.
  *
  * This function will look for any trace in plotContainer.data whose name (case-insensitive)
- * is either "Focused Cell" or "Focused Gene" and remove it.
+ * is either "Focused cell" or "Focused gene" and remove it.
  *
  * @param {HTMLElement} plotContainer - The DOM element containing the Plotly plot.
  */

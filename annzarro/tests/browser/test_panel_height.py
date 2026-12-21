@@ -2,7 +2,7 @@
 
 The top-level panel wrapper was capped at the visible tile area less 5rem
 (``max-height``), so dragging its height handle past the window height did
-nothing: users could not enlarge a plot. The bottom "Create New Panel"
+nothing: users could not enlarge a plot. The bottom "Create new panel"
 chooser was a 320 px box that scrolled inside, hard to scroll past. One
 headless Chromium session opens the committed 200-cell fixture, drags the
 panel handle 700 px down and checks the panel took the height, the page

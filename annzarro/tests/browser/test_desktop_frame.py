@@ -309,7 +309,7 @@ def test_the_focus_labels_drag_and_cannot_be_selected_and_every_control_in_the_h
     page = open_page(frame)
     labels = page.evaluate("""() => [...document.querySelectorAll('#app-header .focus-col > label')]
         .map(e => [e.textContent.trim(), getComputedStyle(e).userSelect, getComputedStyle(e).webkitAppRegion])""")
-    assert [l[0] for l in labels] == ["Focused Gene:", "Focused Cell:"], labels
+    assert [l[0] for l in labels] == ["Focused gene:", "Focused cell:"], labels
     assert all(l[1] == "none" and l[2] == "drag" for l in labels), labels
     controls = page.evaluate(INTERACTIVE)
     names = [c[0] for c in controls]

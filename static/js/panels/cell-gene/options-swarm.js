@@ -1,5 +1,5 @@
 /**
- * Plot Options ▸ Swarms (0.9.1 swarm design 1.6): the fields of a Swarm, at the keys `box.swarm`, `box.pointSize`, `box.pointOpacity`
+ * Plot options ▸ Swarms (0.9.1 swarm design 1.6): the fields of a Swarm, at the keys `box.swarm`, `box.pointSize`, `box.pointOpacity`
  * and `box.median` (panels/cell-gene/box-config.js cleans them; each is written only off its default). The Box fields that draw a
  * box (Whiskers, Points, Fill opacity, Inner box) are not shown in a Swarm; Width, Point color and Mean marker are shared.
  */
@@ -21,7 +21,7 @@ export const SWARM_FIELDS = Object.freeze([
     { id: 'swarmMedian', section: 'panel:box', type: 'check', path: 'box.median', label: SWARM_WORDS.median, dflt: true, when: swarmMode }
 ]);
 
-// export-unused-ok: the Plot Options sections' title reads it (options.js)
+// export-unused-ok: the Plot options sections' title reads it (options.js)
 export { SWARM_WORDS };
 
 /** The palettes the genes of Gene, over cells may take their colors from (the app's categorical ones; the default first). */

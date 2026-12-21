@@ -515,7 +515,7 @@ class _Checker:
         chunk_rows = imeta["chunks"][0] if imeta["chunks"] else n
         if n >= T.INDEX_INFO_ROWS or chunk_rows > T.INDEX_MAX_CHUNK_ROWS:
             sev = ("warning" if n >= T.INDEX_WARNING_ROWS or chunk_rows > T.INDEX_MAX_CHUNK_ROWS else "info")
-            cost = (f"The first name search (the Focused {'Cell' if axis == 'obs' else 'Gene'} picker, a subset) "
+            cost = (f"The first name search (the focused {'cell' if axis == 'obs' else 'gene'} picker, a subset) "
                     f"reads and decodes all {n:,} names, about {n / 10_000_000 * 1.1:,.1f} s, once per server "
                     "and axis")
             if chunk_rows > T.INDEX_MAX_CHUNK_ROWS:

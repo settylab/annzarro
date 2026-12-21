@@ -92,8 +92,8 @@ Panel set file: {download}`tut-gstat-monocytes.json <../_static/panelsets/tutori
 
 7. Add a **Gene Table** with `kompot_de_Young_to_Old_is_de` from the `var` tab and, from the **Cell groupings** tab, the
    columns `Monocyte` and `Neutrophil` on `kompot_de_Young_to_Old_fold_change` with **x̄** (section 3 shows the tab).
-   Press **Apply Changes** and rename the table "Moves in monocytes".
-8. **Advanced Search**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
+   Press **Apply changes** and rename the table "Moves in monocytes".
+8. **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
    **OR**: `Monocyte: mean · kompot_de_Young_to_Old_fold_change` **Greater Than** `0.25`, or the same **Less Than**
    `-0.25`. The table keeps 9 genes.
 9. In the plot, set **Table** to "Moves in monocytes": the 9 genes keep their colour and the others turn grey.
@@ -151,7 +151,7 @@ Panel set file: {download}`tut-gstat-columns.json <../_static/panelsets/tutorial
    `kompot_de_Young_to_Old_mean_lfc`. Rename the table "In monocytes, not in neutrophils".
 2. Open the **Cell groupings** tab. Its add row reads `[group ▾] [layer ▾] [x̄]` and **Add column**. Choose `Monocyte`,
    the layer `kompot_de_Young_to_Old_fold_change`, keep **x̄**, and press **Add column**. Do the same for `Mono P`
-   (monocyte progenitors) and `Neutrophil`. Press **Apply Changes**. Each new column fills in once its statistic has
+   (monocyte progenitors) and `Neutrophil`. Press **Apply changes**. Each new column fills in once its statistic has
    come.
 
 ```{figure} ../_static/screens/tutorials/gstat-table-tab.png
@@ -161,13 +161,13 @@ Panel set file: {download}`tut-gstat-columns.json <../_static/panelsets/tutorial
 The **Cell groupings** tab: one column per group, layer and statistic, and the add row for the next.
 ```
 
-3. Open **Advanced Search** and **Add Condition**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**; `Monocyte: mean ·
+3. Open **Advanced search** and **Add condition**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**; `Monocyte: mean ·
    kompot_de_Young_to_Old_fold_change` **Not Between** `-0.25` and `0.25` (9 genes); `Neutrophil: mean ·
    kompot_de_Young_to_Old_fold_change` **Between** `-0.1` and `0.1`. The table keeps 6 genes.
 
 ```{figure} ../_static/screens/tutorials/gstat-columns-table.png
 :class: screenshot
-:alt: A gene table with the three conditions of Advanced Search and 6 rows: Apoe, AW112010, Chil3, Pbx1, Pim1 and Prtn3, each with its mean_lfc and the Monocyte, Mono P and Neutrophil means.
+:alt: A gene table with the three conditions of Advanced search and 6 rows: Apoe, AW112010, Chil3, Pbx1, Pim1 and Prtn3, each with its mean_lfc and the Monocyte, Mono P and Neutrophil means.
 
 The 6 called genes that move by more than 0.25 in monocytes and stay within 0.1 of zero in neutrophils.
 ```
@@ -245,7 +245,7 @@ The nine genes by the five stages.
 
 H2-Q7 and AW112010 are red at every stage. Fosb, Prtn3, Pim1 and Pbx1 redden towards the monocyte. Fkbp5 deepens stage
 by stage, Chil3 turns blue at the cMoP, Apoe only in the monocyte. The heatmap's **Download CSV** (in **Plot
-Options**) gives the stage by gene table of mean fold changes, 45 rows, which the store does not hold.
+options**) gives the stage by gene table of mean fold changes, 45 rows, which the store does not hold.
 
 (tut-gstat-tables)=
 ## 6. A cell table's cells as a group
@@ -260,7 +260,7 @@ Panel set file: {download}`tut-gstat-cell-tables.json <../_static/panelsets/tuto
 A cell table's filtered rows are a group as well. Here the two groups are the young and the old monocytes, on the
 measured expression.
 
-1. Add a **Cell Table** with the `obs` columns `midres_celltype` and `Age`. **Advanced Search**: `midres_celltype`
+1. Add a **Cell Table** with the `obs` columns `midres_celltype` and `Age`. **Advanced search**: `midres_celltype`
    **Equals** `Monocyte`, `Age` **Equals** `Young`. It keeps 180 cells. Rename it "Young monocytes".
 2. A second **Cell Table**, the same with `Age` **Equals** `Old`: 123 cells. Rename it "Old monocytes".
 3. In a **Gene Plot**, set **X** to `layer`, `logged_counts`, and under **Cell tables** choose "Young monocytes". **Y**:
@@ -334,7 +334,7 @@ store location. As panel set files: {download}`two-types <../_static/panelsets/t
 {download}`stages <../_static/panelsets/tutorials/tut-gstat-stages.json>`,
 {download}`stage-heatmap <../_static/panelsets/tutorials/tut-gstat-stage-heatmap.json>`,
 {download}`cell-tables <../_static/panelsets/tutorials/tut-gstat-cell-tables.json>`,
-{download}`stored-check <../_static/panelsets/tutorials/tut-gstat-stored-check.json>`. **Load Panel Set** > **Upload file**
+{download}`stored-check <../_static/panelsets/tutorials/tut-gstat-stored-check.json>`. **Load panel set** > **Upload file**
 (**Open file…** in the desktop app), choose the file, then **Load** on its card opens one ({doc}`../user-guide/panel-sets`).
 
 ## What you learned

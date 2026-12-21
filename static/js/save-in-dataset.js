@@ -1,5 +1,5 @@
 /**
- * "In this dataset" in the Save Panel Set dialog (design 4.2 and design-091-panel-set-places.md section 4): saves the view as
+ * "In this dataset" in the Save panel set dialog (design 4.2 and design-091-panel-set-places.md section 4): saves the view as
  * a panel set stored inside the open dataset.
  *
  * It is one of the three destinations of the "Save to" group (save-destination.js): not there with no dataset open, there but

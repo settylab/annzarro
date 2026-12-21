@@ -1,5 +1,5 @@
 /**
- * The shared Plot Options pop-over (WP-5a; design note options-ux-080 sections 2f, 4 and 5; operator decisions 25, 30
+ * The shared Plot options pop-over (WP-5a; design note options-ux-080 sections 2f, 4 and 5; operator decisions 25, 30
  * and 33): one renderer of options-schema.js on the pop-over primitive (ui/popover.js), with each kind's defaults, for
  * the Cell-Gene Plot and the Cell Count Plot. WP-5b puts the Cell Plot and Gene Plot on it.
  *
@@ -73,9 +73,9 @@ function stepLabel(field, value) {
 }
 
 /**
- * Mount the shared Plot Options on `anchor`.
+ * Mount the shared Plot options on `anchor`.
  * @param {Object} ctx
- * @param {HTMLElement} ctx.anchor - the Plot Options button
+ * @param {HTMLElement} ctx.anchor - the Plot options button
  * @param {'cell-gene'|'cell-count'} ctx.kind
  * @param {string} ctx.panelId
  * @param {() => Object} ctx.config - the configuration now
@@ -586,7 +586,7 @@ export function mountPlotOptions(ctx) {
     }
 
     const popover = createPopover({
-        anchor, name: 'plot-options', title: 'Plot Options',
+        anchor, name: 'plot-options', title: 'Plot options',
         onClose: ctx.onClose,
         render: (host, ctl) => {
             host.appendChild(root);

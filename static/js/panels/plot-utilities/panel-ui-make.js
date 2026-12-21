@@ -32,8 +32,8 @@ export function populateColormapSelectorGrouped(selectElement, colormapGroups, s
   const $select = jQuery(selectElement);
   buildPaletteMenu($select[0], {
     first: 'default', firstValue: 'uns', hue: true,
-    discrete: colormapGroups['Discrete Palettes'] || [], continuous: colormapGroups['Continuous Palettes'] || [],
-    chroma: colormapGroups['Chroma Palettes'] || []
+    discrete: colormapGroups['Discrete palettes'] || [], continuous: colormapGroups['Continuous palettes'] || [],
+    chroma: colormapGroups['Chroma palettes'] || []
   }, selected);
   $select.prop('disabled', false);
 }
@@ -147,8 +147,8 @@ export function createPanelStructure(container, id, settings, { plotType, consum
               <div class="ctl-toggle-set" role="group">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="center-colormap-${id}" aria-pressed="false">Center at 0</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="reverse-colormap-${id}" aria-pressed="false">Reverse</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="lock-range-${id}" aria-pressed="false">Lock Range</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-outliers-${id}" aria-pressed="false">Hide Outliers</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="lock-range-${id}" aria-pressed="false">Lock range</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-outliers-${id}" aria-pressed="false">Hide outliers</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-nan-${id}" aria-pressed="false">Hide NaN</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="sort-by-color-${id}" aria-pressed="false" title="Draw the largest |color| values on top">Strong on top</button>
                 <span class="ctl-log">
@@ -206,11 +206,11 @@ export function createPanelStructure(container, id, settings, { plotType, consum
             <span class="ctl-actions-toggles" role="group" aria-label="View">
               <button class="btn btn-sm btn-outline-secondary" id="z-axis-toggle-${id}" aria-pressed="false" title="${VOCABULARY.plotPanel.view3dHelp}">${VOCABULARY.plotPanel.view3d}</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" id="equal-aspect-${id}" aria-pressed="false" title="Same scale on x and y (spatial coordinates)">Equal aspect</button>
-              <button class="btn btn-sm active btn-primary" id="highlight-focused-cell-${id}" aria-pressed="true" style="display:none;">Highlight Focused Cell</button>
-              <button class="btn btn-sm active btn-primary" id="highlight-focused-gene-${id}" aria-pressed="true" style="display:none;">Highlight Focused Gene</button>
+              <button class="btn btn-sm active btn-primary" id="highlight-focused-cell-${id}" aria-pressed="true" style="display:none;">Highlight focused cell</button>
+              <button class="btn btn-sm active btn-primary" id="highlight-focused-gene-${id}" aria-pressed="true" style="display:none;">Highlight focused gene</button>
             </span>
             <span class="ctl-actions-end" role="group" aria-label="Plot actions">
-              <button class="btn btn-sm btn-outline-secondary" id="aesthetics-menu-btn-${id}" title="Plot options" aria-label="Plot options"><i class="fas fa-sliders-h"></i> <span class="ctl-btn-text">Plot Options</span></button>
+              <button class="btn btn-sm btn-outline-secondary" id="aesthetics-menu-btn-${id}" title="Plot options" aria-label="Plot options"><i class="fas fa-sliders-h"></i> <span class="ctl-btn-text">Plot options</span></button>
             </span>
           </div>
         </div>
@@ -234,7 +234,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
 
   // The shared plot toolbar (ui/plot-toolbar.js; design note options-ux-080 section 4, WP-5b): the panel's actions
   // first (the view toggles, Refresh last of them, so that it can go on its own), then Undo (plot-undo.js) and Plot
-  // Options at the row's right end, the same places as in every plot panel. The buttons are the ones drawn above (their
+  // options at the row's right end, the same places as in every plot panel. The buttons are the ones drawn above (their
   // ids and listeners stay); the row ends the control grid.
   const actionsRow = $container.find('.ctl-actions')[0];
   if (actionsRow) {

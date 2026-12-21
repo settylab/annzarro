@@ -1,4 +1,4 @@
-"""Plot Options number boxes: one click on a spinner arrow steps the value once and the menu stays where it is.
+"""Plot options number boxes: one click on a spinner arrow steps the value once and the menu stays where it is.
 
 The menu was placed when it opened and not again when a group opened and made it taller, so the first change
 of an option (even a press in a box that changed nothing) moved it, under the pointer.

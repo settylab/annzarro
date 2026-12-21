@@ -2,7 +2,7 @@
 
 It drives the real UI the way the page tells a reader to: arms the Line button of a cell table,
 drags lines on the UMAP with the mouse (headless Chromium), switches the outer AND of Advanced
-Search to OR, and hovers a plot with a text axis. Every count the page quotes is read off the app
+search to OR, and hovers a plot with a text axis. Every count the page quotes is read off the app
 here and printed in the log.
 
 Writes

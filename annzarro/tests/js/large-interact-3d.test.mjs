@@ -21,7 +21,7 @@ const gd = { data: [
   trace(buffer.subarray(4, 7)),            // 1: points 4..6, the middle of the buffer
   trace(buffer.subarray(7, 10)),           // 2: the second part of a cut run: points 7..9
   { meta: "az-legend", x: [null] },        // 3: a legend proxy
-  { name: "Focused Cell", x: [null] },     // 4: the focus trace
+  { name: "Focused cell", x: [null] },     // 4: the focus trace
   trace(other.subarray(0, 3)),             // 5: a view of another buffer
   trace(new Float32Array([1, 2, 3, 4, 5])) // 6: a buffer of its own
 ] };

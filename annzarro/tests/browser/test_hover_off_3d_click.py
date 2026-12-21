@@ -74,7 +74,7 @@ def test_a_click_on_a_3d_point_with_hover_info_off_fires_plotly_click_and_no_plo
                 for (const t of ['pointerdown', 'pointerup']) window.addEventListener(t, () => window.__ev.order.push(t), true);
                 g.on('plotly_hover', () => { window.__ev.hover++; });
                 g.on('plotly_click', () => { window.__ev.order.push('plotly_click'); });
-                g.on('plotly_click', (e) => { e.points.forEach((p) => { if (g.data[p.curveNumber].name !== 'Focused Cell') window.__ev.click.push([p.customdata || p.pointNumber]); }); }); }""", PLOT)
+                g.on('plotly_click', (e) => { e.points.forEach((p) => { if (g.data[p.curveNumber].name !== 'Focused cell') window.__ev.click.push([p.customdata || p.pointNumber]); }); }); }""", PLOT)
             spots = _drawn_pixels(page)
             assert spots, "no point is drawn on the canvas (the probe, not the app)"
             before = page.evaluate(STATE)["focused"]
@@ -121,7 +121,7 @@ def test_the_click_focuses_whichever_way_the_press_and_plotly_click_are_ordered(
             before = s["focused"]
             clicked = page.evaluate("""([sel, order]) => {
                 const g = document.querySelector(sel);
-                const n = g.data.findIndex(t => t.name !== 'Focused Cell' && (t.customdata || t.text) && t.x.length > 5);
+                const n = g.data.findIndex(t => t.name !== 'Focused cell' && (t.customdata || t.text) && t.x.length > 5);
                 const t = g.data[n], i = 5, name = (t.customdata || t.text)[i];
                 const r = g.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
                 const ev = (type) => new PointerEvent(type, {pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse',

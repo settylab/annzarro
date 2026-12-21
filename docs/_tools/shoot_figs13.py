@@ -19,14 +19,14 @@ settylab/annzarro-paper, so the guides match the paper.
 Writes
   docs/_static/screens/paper/fig{1,2,3}-*.png     screenshots
   docs/_tools/views/{overview,interface,cell-by-cell}-*.json   deep-link `view` objects
-  docs/_static/panelsets/paper/<same names>.json   panel sets for Load Panel Set > Upload file
+  docs/_static/panelsets/paper/<same names>.json   panel sets for Load panel set > Upload file
   docs/_static/panelsets/paper/<same names>.url.txt  share links (start_links.py write)
   docs/_static/panelsets/paper/links-figs13.json     compressed `#view=z1.` fragments per view
   docs/_tools/views/tut-{tour,cell}-*.json, docs/_static/panelsets/tutorials/tut-{tour,cell}-*.{json,url.txt}
                                                    the tutorials' diffusion-distance views
 
 Run: .venv-docs/bin/python docs/_tools/shoot_figs13.py [--port 8814] [--only fig1 fig2 fig3 check]
-(--only fig2-sets: only fig2's share link, Load Panel Set and panel-set-file shots;
+(--only fig2-sets: only fig2's share link, Load panel set and panel-set-file shots;
  --only artefacts: write the views, panel sets and links and take no screenshot;
  --only tutorial-artefacts: the same for the tutorials' views alone, leaving the paper's files;
  --out DIR: write the screenshots there instead of docs/_static/screens/paper, to try a retake)
@@ -332,7 +332,7 @@ def focused(page, which="cell") -> str:
 
 
 def pick(page, which: str, value: str) -> str:
-    """Type `value` into the header's Focused Cell / Focused Gene picker and press Enter."""
+    """Type `value` into the header's focused cell / focused gene picker and press Enter."""
     box = page.locator(f"#focused-{which}")
     box.click()
     box.fill(value)
@@ -470,7 +470,7 @@ def shoot_fig2(s) -> None:
     s.log.append(f"fig2 filter table: {info}; plot traces: {n}")
     s.shot(page, "fig2-c-filter")
 
-    # Save Panel Set dialog, then Share Link with the clipboard denied (shows the field).
+    # Save panel set dialog, then Share link with the clipboard denied (shows the field).
     page.click("#btn-save-session")
     page.wait_for_selector("#session-name", state="visible")
     page.fill("#session-name", "interface-table-filter")
@@ -480,7 +480,7 @@ def shoot_fig2(s) -> None:
     time.sleep(0.6)
     page.context.close()
 
-    # The table's own controls (column chooser) above its Advanced Search.
+    # The table's own controls (column chooser) above its Advanced search.
     cfg = fig2_filter_view()["layout"]["panelConfigs"]["cell-table-E1"]
     page = s.open(view({"cell-table-E1": cfg}, tile("cell-table-E1"), gene="S100a9"),
                   viewport={"width": 1100, "height": 1500})
@@ -494,8 +494,8 @@ def shoot_fig2(s) -> None:
 
 
 def shoot_fig2_sets(s) -> None:
-    """Share link field, Load Panel Set dialog, a panel set file loaded (its layout opens)."""
-    # The sets the Load Panel Set dialog lists on the server used for these screenshots: the paper's five protocol views,
+    """Share link field, Load panel set dialog, a panel set file loaded (its layout opens)."""
+    # The sets the Load panel set dialog lists on the server used for these screenshots: the paper's five protocol views,
     # written to this server's panel-set folder, which must be a scratch ANNZARRO_HOME, never the operator's own.
     home = os.environ.get("ANNZARRO_HOME")
     if home:
@@ -571,7 +571,7 @@ def click_entity(page, tid: str, name: str) -> None:
 
 
 def check_view(criteria: list, logic="AND") -> dict:
-    """A lone cell table whose Advanced Search holds `criteria`, for counting rows."""
+    """A lone cell table whose Advanced search holds `criteria`, for counting rows."""
     cfg = {"id": "cell-table-K1", "title": "check",
            "columns": [CELLTYPE, {"type": "obs", "key": "plasma_groups", "column": ""}],
            "searchBuilderConfig": {"criteria": [

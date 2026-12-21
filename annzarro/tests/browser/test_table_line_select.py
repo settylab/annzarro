@@ -617,7 +617,7 @@ COLOURS = [OBS("cell_type"), OBS("total_counts")]
 
 # What plot A draws: the points of the "Not in table" trace are grey, the others in colour.
 _DRAWN_JS = """() => { const g = document.getElementById('plot-container-%s'); let n = 0, grey = 0, color = 0;
-  for (const t of g._fullData) { if (!t.x || t.hoverinfo === 'skip' || t.name === 'Focused Cell') continue;
+  for (const t of g._fullData) { if (!t.x || t.hoverinfo === 'skip' || t.name === 'Focused cell') continue;
     n += t.x.length; if (t.name === 'Not in table') grey += t.x.length; else color += t.x.length; }
   return {n, grey, color}; }""" % PLOT_A
 

@@ -1,4 +1,4 @@
-"""Flip x, y and z in Plot Options for a 3D Cell or Gene Plot (operator, 2026-12-03).
+"""Flip x, y and z in Plot options for a 3D Cell or Gene Plot (operator, 2026-12-03).
 
 In 3D, Flip x and Flip y reverse scene.xaxis and scene.yaxis and Flip z (shown in 3D only) reverses scene.zaxis. A flip switched on a
 drawn 3D plot is a relayout: the points are not redrawn (no Plotly.newPlot or react, the same trace arrays) and the camera stays.

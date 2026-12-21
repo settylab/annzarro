@@ -1,5 +1,5 @@
 // Links across servers and apps (static/js/utils/portable-link.js, deeplink.js, view-store.js; design-next/portable-links.md): what a pasted
-// text is, the link Share Link copies, the cap on an inflated view, the view format rule, and the newer-version notice.
+// text is, the link Share link copies, the cap on an inflated view, the view format rule, and the newer-version notice.
 //
 // Run: `node --test annzarro/tests/js/portable-link.test.mjs`.
 import assert from "node:assert/strict";

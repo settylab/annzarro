@@ -20,7 +20,7 @@ A Gene Signature panel. **Methods ▾** (1) and **Distribution** (2) in the stat
 
 ## Build a list
 
-1. Add a **Gene Signature** panel (**Create New Panel** → **Gene Signature**, or split a tile).
+1. Add a **Gene Signature** panel (**Create new panel** → **Gene Signature**, or split a tile).
 2. Tick genes in the list, or type part of a name in **Search genes**. A Cell-Gene Plot can also hand over its single genes:
    {ref}`cell-gene-single-genes`.
 3. Choose the signature where you choose any source: a Gene Plot's **Table** menu, a Gene Set Analysis
@@ -359,8 +359,8 @@ A Cell Table can show a signature's score as a column, so you can sort the cells
 export it. Open the table's
 column chooser and choose the **Gene score** tab. Under each signature are the score columns the table has
 ("mean · counts"), each with its tick box, then one row: **[layer ▾] [aggregation button] [Add column]**. Choose a layer and, with the symbol button, a method
-(the symbols are explained under {ref}`interface-symbols`), graded as a plot's selects are, and press **Add column**: the column is ticked, and **Apply Changes** puts it
-in the table (the row says "Added …. Apply Changes to show it in the table."). The tab never lists every combination of method and layer. Add as many as you like: several
+(the symbols are explained under {ref}`interface-symbols`), graded as a plot's selects are, and press **Add column**: the column is ticked, and **Apply changes** puts it
+in the table (the row says "Added …. Apply changes to show it in the table."). The tab never lists every combination of method and layer. Add as many as you like: several
 signatures, and several methods or layers of one, are several columns, and each is computed once however many plots
 and tables use it.
 
@@ -419,7 +419,7 @@ links), its scoring settings and nothing computed. Share links, saved panel sets
 Forward all carry it, closed or open. The panel chooser lists a closed signature with its name; pick
 **Reopen** to open it again under the same name, so the plots and analyses that use it keep using it.
 
-**Long lists make long links.** Share Link says so when the link passes 8,000 characters, gives its length and suggests a panel set; it still copies the link. A share link carries the whole view in the part after `#`, deflated, so it is
+**Long lists make long links.** Share link says so when the link passes 8,000 characters, gives its length and suggests a panel set; it still copies the link. A share link carries the whole view in the part after `#`, deflated, so it is
 never sent to the server and has no server-side limit. A list of genes compresses by about half: a link holding
 one signature is about 3,400 characters at 500 gene symbols, 12,000 at 2,000, 29,000 at 5,000 and 106,000 at 20,000
 (Ensembl ids compress better: 2,100, 7,300, 18,000 and 71,000). The browser's address bar holds links of this size, but chat and

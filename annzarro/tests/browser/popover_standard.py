@@ -1,7 +1,7 @@
 """One check of the pop-over body standard (static/css/popover.css, U1/U7 of the 0.8.0 pop-over unification).
 
 Not a test module: the browser files of each panel call ``assert_body_standard`` on the pop-over they just opened, so the
-Plot Options, the Grouping, the Count Plot, the Cell-Gene Plot and the Methods pop-overs are held to the same markup
+Plot options, the Grouping, the Count Plot, the Cell-Gene Plot and the Methods pop-overs are held to the same markup
 (headings, sections, field rows, help under the field) and the same look (uppercase section titles, no cards, no
 switches, no input-group prefix boxes).
 """
@@ -35,7 +35,7 @@ CHECK = """(sel) => {
 
 
 def assert_body_standard(page, selector, *, fields=True, help=False, sections=1, shot=None):
-    """The pop-over at ``selector`` is built the way Plot Options is: an ``az-pop-options`` body of foldable sections (an
+    """The pop-over at ``selector`` is built the way Plot options is: an ``az-pop-options`` body of foldable sections (an
     uppercase 0.6875rem title each), fields as label-left rows, help as ``az-pop-help``; no card, switch or prefix box."""
     if shot:
         shoot(page, selector, shot)       # before the checks, so a failing body is still seen

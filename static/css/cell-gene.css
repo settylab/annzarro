@@ -79,7 +79,7 @@
 .cgene-chip .az-card__more { min-width: 24px; min-height: 24px; }
 .cgene-lapsed { font-style: italic; }
 
-/* Cluster ▾, Color ▾ and Plot Options (X5; pop-overs since 0.8.0 WP-2, static/js/ui/popover.js): the buttons in the
+/* Cluster ▾, Color ▾ and Plot options (X5; pop-overs since 0.8.0 WP-2, static/js/ui/popover.js): the buttons in the
    Layout group with the clustering's sentences beside them; the controls live in a body-level pop-over surface, so
    opening one never changes the panel's size */
 .cgene-swap, .cgene-cluster-btn, .cgene-color-btn, .cgene-options-btn { white-space: nowrap; }

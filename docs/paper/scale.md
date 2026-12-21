@@ -48,7 +48,7 @@ This section describes the app at v0.4.1, the version the paper cites; where a l
   say so when you point at them), and the panel's status line says **Large plot**; hover, click to focus and the
   focused-cell marker still work, and since 0.8.2 and 0.8.3 so do obsp colours and axes and 3D
   ({doc}`../user-guide/subsets`). Switch the subset back on to recover the controls. A plot of up to
-  5 million cells can also be drawn as a normal plot: **Plot Options ▸ Points ▸ Drawing mode ▸ Normal
+  5 million cells can also be drawn as a normal plot: **Plot options ▸ Points ▸ Drawing mode ▸ Normal
   plot** ({ref}`drawing-mode`).
 - **Panel c is a crop of the linked zoom.** The link opens the box marked in a (0.33 × 0.35 UMAP
   units, x 14 to 14.33, y 7.8 to 8.15). The paper shows the centre 0.11 × 0.12 of it; zoom in once

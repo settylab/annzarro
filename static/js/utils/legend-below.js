@@ -68,7 +68,7 @@ export function syncBelowLegend(gd, pass = 0, depth = null) {
     // The depth of the axis text is measured once, when the draw is fresh. A relayout of the legend moves the axes (automargin) but
     // Plotly leaves the tick labels and the title where they were drawn, so a measure after it (title bottom less axes bottom)
     // grows by the axes' move each pass and the loop chased it to its cap, ending where a first draw does not (at some plot
-    // heights 27 px lower, in the live path of Plot Options). The text itself does not change size in the loop.
+    // heights 27 px lower, in the live path of Plot options). The text itself does not change size in the loop.
     const measured = depth === null ? axisTextDepth(gd, L._size) : depth;
     const want = belowLegendY(measured + GAP, L._size.h);
     // to the fixed point itself (want is rounded to 1e-4): stopping within 0.002 left the legend, and with it the

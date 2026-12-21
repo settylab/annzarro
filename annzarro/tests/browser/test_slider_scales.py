@@ -27,7 +27,7 @@ import urllib.request
 
 import pytest
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402  (retries a read of a figure that is not there yet)
-from annzarro.tests.browser.test_cell_gene_plot_options import open_point_size  # noqa: E402  (the point size is in Plot Options since WP-5b)
+from annzarro.tests.browser.test_cell_gene_plot_options import open_point_size  # noqa: E402  (the point size is in Plot options since WP-5b)
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -212,7 +212,7 @@ def test_old_linear_link_values_are_drawn_unchanged(server):
             assert m["size"] == 0.1
             assert m["opacity"] == 0.37
             assert (m["cmin"], m["cmax"]) == (1000, 4321.5)
-            open_point_size(page, PID)                     # the size is in Plot Options, drawn when it is open
+            open_point_size(page, PID)                     # the size is in Plot options, drawn when it is open
             assert page.input_value(f"#point-size-input-{PID}") == "0.1"
             assert page.input_value(f"#point-opacity-input-{PID}") == "0.37"
             assert "is-auto" not in page.get_attribute(f"#point-size-input-{PID}", "class")
@@ -277,7 +277,7 @@ def test_automatic_point_style(server):
             # size scattergl draws it: 13 steps of 100/255 px = 5.1 (5 drew the same)
             assert (m["size"], m["opacity"]) == (5.1, 1)
             size_box, opacity_box = f"#point-size-input-{PID}", f"#point-opacity-input-{PID}"
-            open_point_size(page, PID)                     # the size is in Plot Options, drawn when it is open
+            open_point_size(page, PID)                     # the size is in Plot options, drawn when it is open
             assert page.input_value(size_box) == "5.1"
             assert "is-auto" in page.get_attribute(size_box, "class")
             assert "auto" in page.get_attribute(size_box, "title")
@@ -358,7 +358,7 @@ def test_marker_change_draws_like_a_fresh_load(request, mode, size, opacity):
             shown = float(page.input_value(f"#point-size-input-{PID}"))
             assert round(255 * shown / 100) == max(1, round(255 * size / 100)), shown
             assert state["sizes"][0] == shown
-            page.keyboard.press("Escape")           # Plot Options closed: the plot as a fresh load shows it
+            page.keyboard.press("Escape")           # Plot options closed: the plot as a fresh load shows it
             got = _plot_pixels(page)
             assert got.shape == ref.shape
             differ = int((abs(got - ref).max(axis=2) > 8).sum())

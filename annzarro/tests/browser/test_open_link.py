@@ -7,7 +7,7 @@ Slice A, the address bar: a link whose view cannot be trusted still opens the da
 
 Slice B, Open link…: a link made on server A and pasted into server B opens the same panels there, whatever the sender's host, port and
 data directory (no request leaves B's origin and the address bar keeps B's own address); a store B lacks opens the layout without data and
-the browser's banner names it; opening replaces the view and Back restores it; Share Link still copies the full URL of its own server and the
+the browser's banner names it; opening replaces the view and Back restores it; Share link still copies the full URL of its own server and the
 copy holds no local path (a store outside the data directory goes by its file name and is found again in Recent); a pasted panel set shows the Load card an uploaded file shows.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -127,7 +127,7 @@ def two_servers(tmp_path_factory):
 
 
 def _share(page):
-    """The text Share Link copies."""
+    """The text Share link copies."""
     page.click("#btn-share-link")
     page.wait_for_function("() => document.querySelector('#btn-share-link .btn-share-label').textContent === 'Copied!'", timeout=30_000)
     return page.evaluate("() => navigator.clipboard.readText()")
@@ -142,7 +142,7 @@ def _inflate(link):
 
 
 def _link_from(servers, store="a.zarr"):
-    """Open `store` on A with the plot view, and return (the link Share Link copies, A's base URL)."""
+    """Open `store` on A with the plot view, and return (the link Share link copies, A's base URL)."""
     base, data = servers["A"]
     s = Session(base, width=1300, height=800, **CLIPBOARD)
     try:

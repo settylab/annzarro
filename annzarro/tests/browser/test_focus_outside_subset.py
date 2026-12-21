@@ -337,7 +337,7 @@ def test_large_plot_mode_keeps_the_focus_and_says_so(large_server):
                       and sorted(s["geneX"]) == _expect(x, parts[1])[1])
             assert page.text_content("#focused-cell-outside") == "not in part 2 of 5"
             marks = page.evaluate("""() => document.querySelector('.tile[data-tile-id="cell-plot-F"] .js-plotly-plot')
-                ._fullData.filter(t => t.name === 'Focused Cell').length""")
+                ._fullData.filter(t => t.name === 'Focused cell').length""")
             assert marks == 0, "no marker in large-plot mode"
 
             # the tag's action goes to the part that shows the cell
@@ -354,7 +354,7 @@ def test_large_plot_mode_keeps_the_focus_and_says_so(large_server):
 RING = """() => {
   const g = document.querySelector('.tile[data-tile-id="cell-plot-F"] .js-plotly-plot');
   if (!g || !g._fullData) return null;
-  const marks = g._fullData.filter(t => t.name === 'Focused Cell');
+  const marks = g._fullData.filter(t => t.name === 'Focused cell');
   return marks.map(t => ({x: Array.from(t.x), y: Array.from(t.y), ring: t.meta === 'focused-ring',
                           hoverinfo: t.hoverinfo}));
 }"""
@@ -381,7 +381,7 @@ def test_an_outside_focus_is_a_ring_at_its_own_coordinates(server):
 
             # the plot still has exactly the part's points: the ring is not one
             n = page.evaluate("""() => document.querySelector('.tile[data-tile-id="cell-plot-F"] .js-plotly-plot')
-                ._fullData.filter(t => t.name !== 'Focused Cell').reduce((s, t) => s + t.x.length, 0)""")
+                ._fullData.filter(t => t.name !== 'Focused cell').reduce((s, t) => s + t.x.length, 0)""")
             assert n == len(parts[1])
 
             # focusing a shown cell puts the filled dot at its coordinates

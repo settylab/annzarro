@@ -1,6 +1,6 @@
 /**
  * No dead control (plot unification M0, design 2.5): in EVERY case (a kind, a mode, a view and its data, helpers/plot-figures.mjs),
- * every field the Plot Options pop-over shows and leaves enabled (its `when` is true or absent and `disabledOf` is empty) is
+ * every field the Plot options pop-over shows and leaves enabled (its `when` is true or absent and `disabledOf` is empty) is
  * stored with a non-default value, the figure is built with the real builders and `applyPlotStyle`, and it must differ from the
  * default figure of the same case. A control that cannot act in a case is disabled there with its reason, or hidden: it may
  * not be shown and enabled where it does nothing, even if it acts in another view or on other data. A case that has data a

@@ -3,8 +3,8 @@
 Since the browser autosaves the layout, there has to be a clear way to start
 over. "Close all" in the header asks "Close all panels?" (Cancel, Close all):
 
-1. Close all closes every open panel and lists each under Duplicate or Reopen
-   Panel, as the panel's X does; Cancel changes nothing;
+1. Close all closes every open panel and lists each under Current
+   panels, as the panel's X does; Cancel changes nothing;
 2. with the tick box "Also clear everything this site stored in this
    browser", it clears localStorage, sessionStorage, IndexedDB and Cache
    Storage, and reloads to the bare URL: no panel is restored from the

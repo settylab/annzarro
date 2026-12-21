@@ -57,8 +57,8 @@ names it (`?dataset_path=...`), so a reload opens it again.
 
 The Welcome tile with the dataset browser open (the dataset button at the left of the bar under the
 header, or **Ctrl+O**, opens it). It lists every store in the data directory, with its cells, genes and
-format. "Create New Panel" starts an empty panel; "Load Saved Panel Set" lists the panel sets saved on
-this server (here the five protocol views of the demonstration data); the **Load Panel Set** dialog in the header also lists sets that the open dataset carries and the last sessions of this browser.
+format. "Create new panel" starts an empty panel; "Load saved panel set" lists the panel sets saved on
+this server (here the five protocol views of the demonstration data); the **Load panel set** dialog in the header also lists sets that the open dataset carries and the last sessions of this browser.
 ```
 
 1. Click the dataset button at the left of the bar under the header (it reads "Open a dataset...") and
@@ -67,24 +67,24 @@ this server (here the five protocol views of the demonstration data); the **Load
    outside the data directory on your own machine, press **/** in the browser and type its full
    path; a remote URL such as `s3://bucket/atlas.zarr` is entered the same way
    ({doc}`../user-guide/remote-datasets`).
-2. Check the **Focused Gene** and **Focused Cell** boxes in the header. They start at the
+2. Check the **Focused gene** and **Focused cell** boxes in the header. They start at the
    first gene and a cell of the dataset; every panel follows them
    ({doc}`../user-guide/focus-and-lock`).
 
 ## 4. Draw a first plot
 
-1. In the Welcome tile, under "Create New Panel", click **Cell Plot**.
+1. In the Welcome tile, under "Create new panel", click **Cell Plot**.
 2. The tile becomes "Cell Plot 1": a scatter plot of all cells on the first two UMAP
    coordinates (X `obsm` / `X_umap` / `0`, Y `obsm` / `X_umap` / `1`), coloured
    by the `obs` column `leiden`. The focused cell is drawn as a larger
-   point with a dark outline ("Highlight Focused Cell" is on). **Equal aspect** is on too (in the
+   point with a dark outline ("Highlight focused cell" is on). **Equal aspect** is on too (in the
    toolbar row under the controls), so one unit on x is as long as one on y whatever the shape of the tile.
 
 ```{figure} ../_static/screens/getting-started/first-plot.png
 :class: screenshot
 :alt: A cell plot of the demonstration data coloured by leiden cluster
 
-The first Cell Plot on `bm_aging_annzarro.zarr`, with its controls open and, under them, its toolbar row: **3D**, **Equal aspect**, **Highlight Focused Cell**, **Undo** and **Plot Options**.
+The first Cell Plot on `bm_aging_annzarro.zarr`, with its controls open and, under them, its toolbar row: **3D**, **Equal aspect**, **Highlight focused cell**, **Undo** and **Plot options**.
 ```
 
 3. Change the colour: in the **Color** row, set the first box to `layer` and the second to
@@ -93,7 +93,7 @@ The first Cell Plot on `bm_aging_annzarro.zarr`, with its controls open and, und
    `layer.kompot_de_Young_to_Old_fold_change.<gene>`.
 4. Click any cell in the plot. It becomes the focused cell, and every panel that depends on it
    updates.
-5. Collapse the controls with **Toggle Controls** (the arrow at the top right of the tile) to
+5. Collapse the controls with **Toggle controls** (the arrow at the top right of the tile) to
    give the plot the full tile.
 
 **Split side by side** and **Split top and bottom** (the two icons next to the arrow) add another
@@ -104,17 +104,17 @@ step.
 
 ## 5. Keep the view
 
-- **Save Panel Set** stores the layout under a name. Under **Save to**, **On this server** (the
-  default) lets anyone using the same server load it from "Load Saved Panel Set": **Load** opens its
+- **Save panel set** stores the layout under a name. Under **Save to**, **On this server** (the
+  default) lets anyone using the same server load it from "Load saved panel set": **Load** opens its
   dataset, focus and panels in their saved layout ({doc}`../user-guide/panel-sets`). **In this dataset**
   keeps the set inside the dataset file, for everyone who opens it; it is on in the desktop app and
   off on a server until the operator allows it ({ref}`in-dataset-panel-sets`).
-- **Share Link** copies a URL that reopens this dataset with the same layout and focus
+- **Share link** copies a URL that reopens this dataset with the same layout and focus
   ({doc}`../user-guide/share-links`).
 
 ## What else can I open?
 
-The Welcome tile's "Create New Panel" lists nine panels. Besides the Cell, Gene, Cell Table, Gene Table and Gene Set Analysis panels
+The Welcome tile's "Create new panel" lists nine panels. Besides the Cell, Gene, Cell Table, Gene Table and Gene Set Analysis panels
 of the paper, four were added in 0.8.0:
 
 - **Gene Signature**: a named list of genes that gives every cell a score; the score colours a Cell Plot or fills a

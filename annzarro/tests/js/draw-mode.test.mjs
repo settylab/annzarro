@@ -1,5 +1,5 @@
 // A panel can be drawn as a normal plot above the large-plot threshold (design-next/large-3d-083-amendment-2.md): the one decision
-// (drawPathFor), the stored key, its field in Plot Options and its help in four states, and the four strip tags.
+// (drawPathFor), the stored key, its field in Plot options and its help in four states, and the four strip tags.
 //
 // Run: `node --test annzarro/tests/js/draw-mode.test.mjs`
 import assert from "node:assert/strict";
@@ -63,7 +63,7 @@ test("the help under Drawing mode in its four states", () => {
 test("the four tags: normal, large with the choice offered, held by the ceiling, held by memory", () => {
   const tag = normalPlotTag(3e6);
   assert.equal(tag.text, "Normal plot");
-  assert.equal(tag.pop.text, "This plot draws 3M cells as a normal plot, as set in Plot Options. It takes more memory and time than large-plot mode. Table filters are not applied above 1M cells.");
+  assert.equal(tag.pop.text, "This plot draws 3M cells as a normal plot, as set in Plot options. It takes more memory and time than large-plot mode. Table filters are not applied above 1M cells.");
   assert.deepEqual(tag.pop.actions.map(a => a[0]), ["draw-large", "subset-regular"]);
   const large = largePlotTag(3e6, {}, { defaults: D });
   assert.equal(large.text, "Large plot");

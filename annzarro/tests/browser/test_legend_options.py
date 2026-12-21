@@ -1,6 +1,6 @@
 """Legend options of a categorical plot: the size of the dots, the number of columns, the title.
 
-Set in Plot Options, checked by what the legend draws: the width of each entry's symbol, and the
+Set in Plot options, checked by what the legend draws: the width of each entry's symbol, and the
 x position of each entry. The same on a regular plot, a 3D plot and a plot in large-plot mode
 (the fixture's 200 cells against a threshold of 100 points); unset, the legend is the constant
 one it always was.

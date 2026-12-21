@@ -1,4 +1,4 @@
-"""Plot Options, Focused cell: Size and Edge width are sliders with a number box, as the other sliders of Plot Options.
+"""Plot options, Focused cell: Size and Edge width are sliders with a number box, as the other sliders of Plot options.
 
 A pointer drag on either hides the pop-over but its row (the shared drag of options-popover.js), the highlight
 follows the thumb, and the pop-over comes back on release with the value applied; the box beside the slider takes a

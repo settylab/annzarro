@@ -1,7 +1,7 @@
 /**
  * A name search that has not answered is never "No cell matches".
  *
- * On the 95.6M-cell Tahoe store (v0.4.0) the Focused Cell picker said "No
+ * On the 95.6M-cell Tahoe store (v0.4.0) the focused cell picker said "No
  * cell matches" eight times over about 30 s: under the subset, the shown
  * cells' search answered at once with nothing, while the dataset-wide
  * search, which builds the name index the first time, was still running.

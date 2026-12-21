@@ -3,8 +3,8 @@ legend, colour bar, annotation or scale bar element is left. Default undoes it.
 
 Checked on what is drawn: the drawn plot area against the graph's own size (to 1 px), and a list of every kind
 of element a graph can carry around its points, which must be absent or empty. In 3D (drawn by WebGL, no SVG
-to list) every part of the scene's axes is off: lines, ticks, labels, titles, grid and background planes, each by the Plot Options
-switch that sets it (Bare is only a set of Plot Options, so ticking one draws it).
+to list) every part of the scene's axes is off: lines, ticks, labels, titles, grid and background planes, each by the Plot options
+switch that sets it (Bare is only a set of Plot options, so ticking one draws it).
 The preset travels with the panel (saved layout, link, Apply to other panels) like the others.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
@@ -32,7 +32,7 @@ DRAWN_THINGS = """(id) => { const gd = (%s)(id); const L = gd._fullLayout, box =
         titles: not('.g-xtitle, .g-ytitle, .g-gtitle').filter(e => e.textContent.trim() !== '' || e.querySelector('text')).length,
         legend: not('.legend').length, colourBar: not('.colorbar, .cbaxis').length, annotations: not('.annotation, .annotation-text-g').length,
         // the focused cell's ring is data, not decoration
-        shapes: (gd.layout.shapes || []).filter(s => s.name !== 'Focused Cell').length, infoText: text('.infolayer').length,
+        shapes: (gd.layout.shapes || []).filter(s => s.name !== 'Focused cell').length, infoText: text('.infolayer').length,
         // a 3D axis draws something when any of its parts is on: Bare switches each part off (no axis is hidden as a whole)
         scene: L.scene ? ['xaxis', 'yaxis', 'zaxis'].map(a => { const x = L.scene[a];
             return !!(x.showgrid || x.showline || x.zeroline || x.showticklabels !== false || x.ticks || (x.title && x.title.text) || x.showbackground); }) : null,

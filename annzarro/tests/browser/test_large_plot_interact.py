@@ -183,7 +183,7 @@ def test_hover_click_highlight(page, server):
     _wait(page, "t => (document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).length === 1", P2)
     for tile in (P1, P2):
         s = page.evaluate(SHAPES, tile)
-        assert s[0]["name"] == "Focused Cell" and abs(s[0]["x"] - a["ux"]) < 1e-4 and abs(s[0]["y"] - a["uy"]) < 1e-4, s
+        assert s[0]["name"] == "Focused cell" and abs(s[0]["x"] - a["ux"]) < 1e-4 and abs(s[0]["y"] - a["uy"]) < 1e-4, s
 
     # the highlight moves with the next click, without drawing the traces again
     page.mouse.click(b["x"], b["y"])
@@ -193,7 +193,7 @@ def test_hover_click_highlight(page, server):
     same = page.evaluate("t => document.querySelector(t + ' .js-plotly-plot').calcdata.__mark", P1)
     assert same == "same calc", "the traces were calculated again"
     assert len(page.draws) == 2, page.draws          # one large draw per plot, none for the focus
-    assert page.evaluate(SHAPES, P1)[0]["name"] == "Focused Cell" and len(page.evaluate(SHAPES, P1)) == 1
+    assert page.evaluate(SHAPES, P1)[0]["name"] == "Focused cell" and len(page.evaluate(SHAPES, P1)) == 1
 
     # a focus from elsewhere (a name typed in the header) moves it too; turning the toggle off removes it
     page.evaluate("""async (n) => { (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false); }""",
@@ -270,7 +270,7 @@ def test_a_table_filter_is_ignored_in_large_plot_mode_and_applies_again_with_a_s
     # exactly the table's rows, fewer than the subset's cells
     page.wait_for_function("""t => { const g = document.querySelector(t + ' .js-plotly-plot');
         const rows = PanelManager.getPanel('cell-table-L').getConfig().currentEntries.length;
-        const n = g && g.data ? g.data.filter(tr => tr.name !== 'Focused Cell').reduce((a, tr) => a + (tr.x ? tr.x.length : 0), 0) : 0;
+        const n = g && g.data ? g.data.filter(tr => tr.name !== 'Focused cell').reduce((a, tr) => a + (tr.x ? tr.x.length : 0), 0) : 0;
         return g && !g.__isLarge && rows > 0 && rows < 54 && n === rows; }""", arg=P1, timeout=60000)
     assert page.evaluate("() => PanelManager.getPanel('cell-plot-L').getConfig().tableFilter") == "cell-table-L"
 
@@ -293,7 +293,7 @@ def _subset(page, preset):
 
 def test_the_cell_table_follows_the_subset_in_and_out_of_large_plot_mode(page, server):
     """Starting on all cells (the table cannot list them: a note says so), a subset lists them with no
-    click on Apply Changes, and going back to all cells shows the note again."""
+    click on Apply changes, and going back to all cells shows the note again."""
     page.goto(_link(server))
     _wait(page, READY, P1)
     page.wait_for_function("""t => /not available in large-plot mode/.test(document.querySelector(t).innerText)""",

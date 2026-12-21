@@ -124,7 +124,7 @@ def test_a_toggle_before_the_first_write_is_one_entry_and_the_late_draw_adds_non
 
 
 def test_options_edited_before_the_first_draw_are_drawn_by_it_and_are_one_entry(page_on):
-    """Plot Options work from the moment the controls are filled: a text box edited while nothing has drawn writes the setting
+    """Plot options work from the moment the controls are filled: a text box edited while nothing has drawn writes the setting
     (no error: there is no graph to edit yet), the first draw shows it, and the change is one history entry."""
     from annzarro.tests.browser.test_plot_options import _menu
     page, _holder, _root, data = page_on

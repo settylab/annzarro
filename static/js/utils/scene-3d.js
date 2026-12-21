@@ -34,7 +34,7 @@ function sceneAspect(xCount, yCount) {
 }
 
 /**
- * The gap, px, between a label and its tick on the box edge, on the label's side (Plot Options ▸ Axes ▸ Padding, in 3D).
+ * The gap, px, between a label and its tick on the box edge, on the label's side (Plot options ▸ Axes ▸ Padding, in 3D).
  * Plotly drops a scene annotation outside the axis ranges, so the anchor is ON the edge and the gap is a screen shift.
  */
 const LABEL_GAP_PX = 4;
@@ -96,7 +96,7 @@ function screenRight(camera) {
     return cross(minus(camera.center || DEFAULT_CAMERA.center, camera.eye), camera.up || DEFAULT_CAMERA.up);
 }
 
-/** The anchors Justify may set (Plot Options ▸ Axes, in 3D); Auto is none of them. */
+/** The anchors Justify may set (Plot options ▸ Axes, in 3D); Auto is none of them. */
 const JUSTIFY = Object.freeze(['left', 'right', 'center']);
 
 /**
@@ -267,7 +267,7 @@ function bandAlong(u, { xanchor, angle, pad, lineHeight, width }) {
 }
 
 /**
- * The 3D labels' options as the drawing reads them, in one place: the shared Plot Options' Axes fields (WP-5a;
+ * The 3D labels' options as the drawing reads them, in one place: the shared Plot options' Axes fields (WP-5a;
  * cell-gene/options.js PLOT_OPTION_FIELDS): `labels3d` (side, edges, justify, rotation and angle, padding), and the gene and
  * group label switches (`annotations.labels`). `rotation` comes back as 'horizontal', 'along', 'across', 'xvertical' (the x labels at 90, the y labels level) or the angle.
  * @param {Object} model - the drawing model
@@ -294,10 +294,10 @@ export function labelOptions3d(model) {
  *   (labels estimated at CHAR_EM per character; with the labels hidden, by the padding alone);
  * - the height's labels and title on the vertical edge at the left of the screen, ending at the edge; the tick at the
  *   floor is not labelled, since the floor corner is where the category labels start (operator: the 0 collided).
- * An axis whose labels are hidden (Plot Options ▸ Labels) has neither labels nor title.
+ * An axis whose labels are hidden (Plot options ▸ Labels) has neither labels nor title.
  * @param {{x: {labels, positions, extent, title, show?, showLabels?, showTitle?}, y: {...}, aspect, z: number, zTicks?: number[],
  *   zRange?: number[], zTitle?: string, showZLabels?: boolean, showZTitle?: boolean, font: Object, options?: Object}} spec - `show`
- *   false leaves an axis out; `showLabels`, `showTitle`, `showZLabels` and `showZTitle` (Plot Options' Tick labels and Axis titles) false leave out that part - `options` is labelOptions3d's
+ *   false leaves an axis out; `showLabels`, `showTitle`, `showZLabels` and `showZTitle` (Plot options' Tick labels and Axis titles) false leave out that part - `options` is labelOptions3d's
  * @param {{eye, center?, up?}} camera
  * @returns {Object[]}
  */
@@ -392,7 +392,7 @@ function zLabels(spec, camera, pad, fontPx, lineH) {
 
 // --- the scene's figure
 
-/** The scene axis made plain: no grid, line or panes (Plot Options' Axis box off). */
+/** The scene axis made plain: no grid, line or panes (Plot options' Axis box off). */
 const boxless = (axis) => ({ ...axis, showgrid: false, showline: false, zeroline: false, showbackground: false });
 
 /**
@@ -414,7 +414,7 @@ const boxless = (axis) => ({ ...axis, showgrid: false, showline: false, zeroline
  * @param {string} [given.title] - the plot's title (unescaped); the Cell-Gene Plot draws its own, the Count Plot's is drawn by applyPlotStyle
  * @param {Object} [given.labelOptions] - labelOptions3d's: the labels' side, justification, rotation, padding
  * @param {string} given.uirevision - the panel's own, so a redraw in place keeps the camera on screen
- * @param {{box?: boolean, lighting?: boolean, zTickCount?: number}} [given.view3d] - Plot Options' 3D section and Ticks per axis
+ * @param {{box?: boolean, lighting?: boolean, zTickCount?: number}} [given.view3d] - Plot options' 3D section and Ticks per axis
  * @returns {{data: Object[], layout: Object, config: Object, labels3d: Object}}
  */
 export function sceneFigure({ bars, zRange, x, y, zTitle, th, camera, legendTraces = [], legendTitle = null, title = '', labelOptions = null, uirevision, view3d = {} }) {
@@ -464,7 +464,7 @@ const EDGES = Object.freeze(['min', 'max']);
 const DEFAULT_LABEL_EDGES = Object.freeze({ x: 'min', y: 'max' });
 
 /**
- * The 3D labels' options (Plot Options ▸ Axes, in 3D): `{side?: 'fixed', edges?: {x, y}, justify?: 'left'|'right'|'center',
+ * The 3D labels' options (Plot options ▸ Axes, in 3D): `{side?: 'fixed', edges?: {x, y}, justify?: 'left'|'right'|'center',
  * rotation?: 'along'|'across'|'xvertical'|'angle', angle?: number, padding?: number}`, defaults left out; null when nothing but
  * defaults is left.
  */

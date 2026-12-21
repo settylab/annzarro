@@ -75,7 +75,7 @@
 
 /*
  * The pop-over body standard (U1, 0.8.0): the sections and fields every pop-over body uses, first rendered by the
- * shared Plot Options (static/js/panels/plot-utilities/options-popover.js). Theme tokens only (theme.css), so light and
+ * shared Plot options (static/js/panels/plot-utilities/options-popover.js). Theme tokens only (theme.css), so light and
  * dark both hold. The old po-* names stay as aliases for one release.
  */
 .az-pop-options, .po-options { display: flex; flex-direction: column; gap: 2px; }
@@ -113,7 +113,7 @@
 .az-pop-ask[hidden], .po-ask[hidden] { display: none; }
 .az-pop-ask__buttons, .po-ask__buttons { display: flex; gap: 4px; }
 
-/* U7: what the bespoke bodies (Grouping, Count, Cell-Gene, Methods) need beyond the shared Plot Options body */
+/* U7: what the bespoke bodies (Grouping, Count, Cell-Gene, Methods) need beyond the shared Plot options body */
 .az-pop-intro { margin: 0; padding: 6px 0 2px; color: var(--az-muted); font-size: 0.6875rem; line-height: 1.3; }
 .az-pop-error { flex: 1 1 100%; color: var(--az-danger-text); font-size: 0.6875rem; line-height: 1.3; }
 .az-pop-error:empty { display: none; }

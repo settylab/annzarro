@@ -369,7 +369,7 @@ export function detachLargeInteraction(gd) {
  * a shape's opacity covers fill and edge, as a marker's does).
  */
 /** The highlight's shape name: the one shape of a large plot this module adds and takes off. */
-const FOCUS_SHAPE = 'Focused Cell';
+const FOCUS_SHAPE = 'Focused cell';
 
 function focusShape(x, y, settings) {
   const { r, opacity, fillcolor, line } = focusShapeStyle(settings);
@@ -431,7 +431,7 @@ export async function highlightLargeFocus(gd, settings) {
 
 /**
  * Draw the highlight shape, where it is, in the panel's Focused style as it
- * is now (a Plot Options change, the point size, the app theme). No shape,
+ * is now (a Plot options change, the point size, the app theme). No shape,
  * or one drawn so already: nothing to do.
  */
 export function restyleLargeFocus(gd, settings) {
