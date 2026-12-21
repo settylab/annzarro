@@ -23,6 +23,7 @@ import { bindColumns, releasePanelEvents } from './table-utilities/table-score-u
 import { sameScoreColumn } from '../utils/score-column.js';
 import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
 import './table-utilities/table-background.js';
+import { keepForReopen, takeKept } from './table-utilities/table-selection.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { createScoreOptions } from './score-options/score-options.js';
@@ -98,6 +99,7 @@ const GeneTablePanel = (function() {
                 syncControlsWithDataset(controlsContainer, isDatasetLoaded);
                 
                 // If a dataset is already loaded, initialize the panel
+                takeKept(_id, _settings, _plotType);
                 if (isDatasetLoaded) {
                     await onDatasetLoaded(DataManager.getCurrentDataset());
                 }
@@ -321,6 +323,7 @@ const GeneTablePanel = (function() {
                 releaseTable(_dataTable, _settings, { rowNames: DataManager.getGenes(), rows: _dataTable.rows().count() });
                 _dataTable = null;
             }
+            keepForReopen(_id, _settings.closedSelection);
             forgetMemory(_id);
             TableColumns.release(_id);        // a closed table wants no series
             releasePanelEvents(_container);
@@ -343,6 +346,7 @@ const GeneTablePanel = (function() {
             
             // Call the standard cleanup
             cleanup();
+            keepForReopen(_id, null);              // deleted: nothing takes its place
         }
         
         /**
@@ -613,7 +617,7 @@ const GeneTablePanel = (function() {
          */
         function setClosedSelection(selection) {
             if (_dataTable) return false;
-            _settings.closedSelection = keptSelection(selection);
+            _settings.closedSelection = keptSelection(selection, _settings);
             return true;
         }
 

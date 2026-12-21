@@ -462,6 +462,47 @@ def test_race_close_and_reopen(page, server):
     assert resolver(page, "(r) => r.buildsStarted") == 0, "its own rows became its selection: no rebuild"
 
 
+HOLD_READS = """async () => { const { DataManager } = await import('/static/js/data-manager.js'); const real = DataManager.loadObs;
+    window.__gate = new Promise((resolve) => { window.__readOn = resolve; });
+    DataManager.loadObs = async (...a) => { await window.__gate; return real.apply(DataManager, a); }; }"""
+NO_PASS_NOTICE = "(sel) => !document.querySelector(sel)"
+
+
+def _reopen_with_reads_held(page, server):
+    """The table closed by hand and opened again while its column (total_counts, which no plot shows) is not read."""
+    column = {"type": "obs", "key": "total_counts", "column": ""}
+    page.goto(_link(server, tables=(("cell_01", True),), table_extra={0: {"columns": [column]}}))
+    page.wait_for_selector(f"{tile(table_id(0))} .dataTables_scrollBody tbody tr", timeout=30000)
+    wait_names(page, PASS)
+    page.wait_for_function("() => !document.querySelector('.az-score-held')")
+    page.evaluate("() => window.PanelManager.closePanel('cell-table-t0')")
+    wait_names(page, PASS)
+    page.evaluate(HOLD_READS)
+    page.click('.panel-closed-btn[data-id="cell-table-t0"]')
+    page.wait_for_selector(f"{tile(table_id(0))} .az-score-held", timeout=30000)
+
+
+def test_reopened_table_still_reading_is_read_by_its_kept_selection_until_its_filter_changes(page, server):
+    """The same search and cells: the plot keeps what the table kept. Another search: the plot waits, and never shows rows of the old one."""
+    _reopen_with_reads_held(page, server)
+    wait_names(page, PASS)
+    page.fill(f"{tile(table_id(0))} .dataTables_filter input", "cell_00")
+    wait_notice(page)
+    page.evaluate("() => window.__readOn()")
+    wait_names(page, PASS0)
+
+
+@pytest.mark.parametrize("search,expected", [(None, PASS), ("cell_00", PASS0)])
+def test_a_reopened_table_closed_while_still_reading_keeps_its_selection_only_for_the_same_filter(page, server, search, expected):
+    _reopen_with_reads_held(page, server)
+    if search:
+        page.fill(f"{tile(table_id(0))} .dataTables_filter input", search)
+        wait_notice(page)
+    page.evaluate("() => window.PanelManager.closePanel('cell-table-t0')")
+    page.evaluate("() => window.__readOn()")
+    wait_names(page, expected)
+
+
 def test_race_delete(page, server):
     page.goto(_link(server))
     wait_names(page, PASS)

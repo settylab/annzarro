@@ -1,6 +1,6 @@
 /**
  * A closed table keeps what other panels read from it, and lets go of its
- * DataTable (freezeTableState in static/js/panels/table-utilities/table-data.js).
+ * DataTable (freezeTableState in static/js/panels/table-utilities/table-selection.js).
  *
  * A plot whose table filter is a table keeps showing the rows that passed it
  * after the table is closed (recorded on v030-preview before this change:
@@ -27,8 +27,9 @@ const chain = new Proxy(function () {}, {
 globalThis.jQuery = () => chain;
 globalThis.$ = globalThis.jQuery;
 
-const { freezeTableState } = await import('../../../static/js/panels/table-utilities/table-data.js');
+const { freezeTableState, selectionStands, selectionBasis } = await import('../../../static/js/panels/table-utilities/table-selection.js');
 const { assignKnownSettings } = await import('../../../static/js/utils/panel-settings.js');
+await import('../../../static/js/utils/score-source.js');
 
 function liveTable() {
     let destroyed = false;
@@ -102,4 +103,30 @@ test("the search box's text is kept with the panel like its filter", () => {
     Object.defineProperty(t, 'searchText', { configurable: true, enumerable: true, get: () => { throw new Error('x'); } });
     freezeTableState(t);
     assert.equal(t.searchText, '');
+});
+
+test('a kept selection stands only for the search, the conditions and the columns it came from', () => {
+    const obs = { type: 'obs', key: 'n', column: '' };
+    const other = { type: 'obs', key: 'm', column: '' };
+    const condition = (value) => ({ logic: 'AND', criteria: [{ data: 'n', origData: 'obs_n_main', condition: '>', value: [value] }] });
+    const settings = { id: 't', columns: [obs, other], searchText: '', searchBuilderConfig: condition('3') };
+    const kept = { ...settings, closedSelection: { basis: selectionBasis('t', settings) } };
+    assert.ok(selectionStands('t', kept));
+    assert.ok(!selectionStands('t', { ...kept, searchBuilderConfig: condition('4') }), 'another value');
+    assert.ok(!selectionStands('t', { ...kept, searchText: 'x' }), 'a search');
+    assert.ok(selectionStands('t', { ...kept, columns: [obs] }), 'a column nothing reads may go');
+    assert.ok(!selectionStands('t', { ...kept, columns: [{ ...obs, key: 'other' }] }), 'the column of the condition changed');
+    assert.ok(!selectionStands('t', { ...settings }), 'nothing kept');
+    const searched = { ...settings, searchText: 'x', searchBuilderConfig: {} };
+    const basis = { basis: selectionBasis('t', searched) };
+    assert.ok(selectionStands('t', { ...searched, closedSelection: basis }));
+    assert.ok(!selectionStands('t', { ...searched, columns: [obs], closedSelection: basis }), 'a search reads every column');
+    assert.ok(!selectionStands('t', { ...searched, searchRegex: true, closedSelection: basis }));
+});
+
+test('a selection that read a provider column never stands: its values can change under the same settings', () => {
+    const score = { type: 'gene-score', key: 'sig', column: 'mean' };
+    const settings = { id: 't', columns: [score], searchText: 'x' };
+    assert.equal(selectionBasis('t', settings), null);
+    assert.ok(!selectionStands('t', { ...settings, closedSelection: { basis: null } }));
 });

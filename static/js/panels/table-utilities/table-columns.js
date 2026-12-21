@@ -293,6 +293,11 @@ export const TableColumns = {
         ROWS.set(tableId, rows);
     },
 
+    /** 'cells' or 'genes', as `use` said, or null. */
+    rowsOf(tableId) {
+        return ROWS.get(tableId) || null;
+    },
+
     /** The reader a table's column renders from (made, and the column asked for, when needed). */
     readerOf(tableId, column) {
         return ensure(tableId, column, null, { building: true }).reader;

@@ -27,6 +27,7 @@ import { createCellMethods } from './cell-grouping/methods.js';
 import { METHODS_TEXT, cleanMethods } from '../utils/group-statistics.js';
 import { CELLS } from '../utils/definitions.js';
 import './table-utilities/table-background.js';
+import { keepForReopen, takeKept } from './table-utilities/table-selection.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
 
 const CellTablePanel = (function() {
@@ -98,6 +99,7 @@ const CellTablePanel = (function() {
             
                 
                 // If a dataset is already loaded, initialize the panel
+                takeKept(_id, _settings, _plotType);
                 if (isDatasetLoaded) {
                     await onDatasetLoaded(DataManager.getCurrentDataset());
                 }
@@ -378,6 +380,7 @@ const CellTablePanel = (function() {
                 releaseTable(_dataTable, _settings, { rowNames: DataManager.getCells(), rows: _dataTable.rows().count() });
                 _dataTable = null;
             }
+            keepForReopen(_id, _settings.closedSelection);
             forgetMemory(_id);
             if (_methodsUi) { _methodsUi.destroy(); _methodsUi = null; }
             if (_undo) { _undo.dispose(); _undo = null; }
@@ -401,6 +404,7 @@ const CellTablePanel = (function() {
             
             // Call the standard cleanup
             cleanup();
+            keepForReopen(_id, null);              // deleted: nothing takes its place
         }
         
         /**
@@ -555,7 +559,7 @@ const CellTablePanel = (function() {
          */
         function setClosedSelection(selection) {
             if (_dataTable) return false;
-            _settings.closedSelection = keptSelection(selection);
+            _settings.closedSelection = keptSelection(selection, _settings);
             return true;
         }
 

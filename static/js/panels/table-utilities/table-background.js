@@ -18,6 +18,7 @@ import { freezeSelection, cellsKeyOf } from '../../utils/closed-table.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { tableCheck, refusalPanel } from '../../utils/memory-guard-ui.js';
 import { loadTableData, initializeDataTable, releaseTable, getColumnKey } from './table-data.js';
+import { selectionStands } from './table-selection.js';
 import { TableColumns, tileOnScreen } from './table-columns.js';
 import { getColumnDisplayName } from './column-read.js';
 import { usedColumns, notReadyText } from '../../utils/score-column.js';
@@ -184,7 +185,10 @@ const host = {
         const found = panelOf(id);
         if (!found) return null;
         // a closed table's columns are read for the dependants that can be seen
-        return TableColumns.gateOf(id, found.panel.getConfig(), open ? {} : { visible: () => TableResolver.wantedBy(id).some(onScreen) });
+        const config = found.panel.getConfig();
+        const gate = TableColumns.gateOf(id, config, open ? {} : { visible: () => TableResolver.wantedBy(id).some(onScreen) });
+        // an open table still reading its columns, with the selection it kept still good: it is read as one being opened
+        return gate && open && gate.state === 'waiting' && selectionStands(id, config) ? { ...gate, reason: 'opening' } : gate;
     },
     releaseScores(id) {
         TableColumns.release(id);

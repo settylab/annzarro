@@ -10,7 +10,9 @@ import { isDerived, derivedColumn, sameExpr, sameColumn, numberCriterion, addCri
 import { DataManager } from '../../data-manager.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { populateColumnsCellTable, populateColumnsGeneTable, setupColumnSelectionEvents, syncSelectedColumns, cellTableSources, geneTableSources } from './table-ui-make.js'
-import { freezeSelection } from '../../utils/closed-table.js';
+import { freezeTableState, keptSelection, selectionStands } from './table-selection.js';
+
+export { keptSelection };
 import { getColumnKey } from '../../utils/column-key.js';
 import { TableResolver } from '../../utils/table-resolver.js';
 import { lineSelectButton } from './line-select-ui.js';
@@ -239,57 +241,6 @@ export { getColumnKey };
  * @returns {Object} - The DataTables instance
  */
 /**
- * Turn a table's live views of its DataTable (`currentEntries`,
- * `searchBuilderConfig`, `searchText`, getters defined by initializeDataTable) into plain
- * values, before the DataTable is destroyed.
- *
- * Other panels read them from a closed table: a plot whose table filter is
- * this table keeps showing the rows that passed it, and the panel set keeps
- * its filter. Through the getters they kept the destroyed DataTable, and
- * every row of its data, alive for as long as the closed panel was kept for
- * Reopen. The values are the same; only the rows are let go.
- *
- * Row indexes only mean something for the cells the rows were loaded for, so
- * the filter is also kept as names (`closedSelection`): a plot filtered by
- * the closed table uses them after a subset or part change.
- * @param {Object} settings - the table panel's settings
- * @param {Object} [opts]
- * @param {ArrayLike<string>} [opts.rowNames] - the name of each row, in row order
- * @param {number} [opts.rows] - rows the table had
- */
-export function freezeTableState(settings, { rowNames = null, rows = 0 } = {}) {
-    for (const key of ['currentEntries', 'searchBuilderConfig', 'searchText']) {
-        const desc = Object.getOwnPropertyDescriptor(settings, key);
-        if (!desc || !desc.get) continue;
-        let value;
-        try {
-            value = settings[key];
-        } catch {
-            value = key === 'currentEntries' ? [] : key === 'searchText' ? '' : {};
-        }
-        Object.defineProperty(settings, key, {
-            value: key === 'currentEntries' ? Array.from(value || []) : value,
-            writable: true, configurable: true, enumerable: desc.enumerable
-        });
-    }
-    // the filter as names, for the cells of any later subset or part
-    // (utils/closed-table.js); never copied into a config (toJSON)
-    if (rowNames) {
-        const selection = freezeSelection(settings.currentEntries, rowNames, rows);
-        settings.closedSelection = keptSelection(selection);
-    }
-}
-
-/**
- * A closed table's selection as its settings hold it (utils/closed-table.js): the rows that passed, by name, for
- * whoever filters by the table. Derived, so it is never copied into a config, a link or a panel set (toJSON).
- * @param {{passing, seen}|null} selection
- */
-export function keptSelection(selection) {
-    return selection ? { ...selection, toJSON: () => undefined } : null;
-}
-
-/**
  * The SearchBuilder window handlers of each DataTable, by its settings object.
  *
  * Every condition row SearchBuilder builds adds a `resize.dtsb` handler on
@@ -360,7 +311,10 @@ function trackSearchBuilder() {
  */
 export function releaseTable(dataTable, settings, opts = {}) {
     // a table closed while its rows are held (a column its filter reads is not there) keeps no selection: those rows are not its filter's
-    if (opts.rowNames && settings.id && TableColumns.gateFor(settings.id, settings)) opts = { ...opts, rowNames: null };
+    if (opts.rowNames && settings.id && TableColumns.gateFor(settings.id, settings)) {
+        opts = { ...opts, rowNames: null };
+        if (!selectionStands(settings.id, settings)) settings.closedSelection = null;
+    }
     freezeTableState(settings, opts);
     if (settings.id) TableColumns.setShown(settings.id, null);
     let st = null;
