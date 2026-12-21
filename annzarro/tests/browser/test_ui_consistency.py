@@ -71,3 +71,13 @@ def test_a_cell_name_in_a_table_answers_enter(page, server):
     assert name.evaluate("e => document.activeElement === e")
     page.keyboard.press("Enter")
     page.wait_for_function("w => document.getElementById('focused-cell').value === w", arg=wanted)
+
+
+def test_collect_into_is_one_run_of_text(page, server):
+    _open(page, server, ("cell-grouping-G",))
+    page.locator(".tile .cgrp-settings-btn").click()
+    label = page.locator("[data-popover='settings'] .cgrp-smallmode-opt", has_text="Collect into")
+    label.wait_for()
+    # the radio and ONE element holding the words and the name: as two flex children they stood in two narrow columns
+    assert label.evaluate("e => [...e.children].map(c => c.tagName)") == ["INPUT", "SPAN"]
+    assert label.locator("> span").inner_text().startswith("Collect into ")

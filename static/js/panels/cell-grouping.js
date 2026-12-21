@@ -834,7 +834,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                     el('span', { class: 'az-pop-field__label', text: 'Small groups' }),
                     el('span', { class: 'az-pop-field__control az-pop-field__control--stack' },
                         mode('keep', 'Keep'),
-                        el('label', { class: 'az-pop-check cgrp-smallmode-opt' }, radio('collect'), ' Collect into ', collectText),
+                        el('label', { class: 'az-pop-check cgrp-smallmode-opt' }, radio('collect'), el('span', {}, 'Collect into ', collectText)),
                         mode('hide', 'Hide')),
                     el('small', { class: 'az-pop-help', text: `Hide: their cells go in no ${VOCABULARY.word.group}.` })),
                 problem)),
