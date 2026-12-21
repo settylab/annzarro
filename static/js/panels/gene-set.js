@@ -57,6 +57,8 @@ registerAll();
 const AUTO_DEBOUNCE_MS = 750;
 /** Rows of the Links list per page (the DOM stays small at 30k genes). */
 const LIST_PAGE = 50;
+/** Why Run and Refresh are off while the source selects no gene: the bar's text and the button's tooltip. */
+const NO_GENES = 'No genes are selected in the source. Tick or filter genes there first.';
 
 /** What a blocked run is, as a coverage gap: [reason, kind] (coverage.js KIND_LABEL). */
 const GAP_OF = {
@@ -663,6 +665,7 @@ const GeneSetPanel = (function() {
             if (_source.said) return _source.said.state === 'building' || _source.said.state === 'waiting' ? 'waiting' : 'resolver';
             if (_source.status === 'closed-unknown') return 'closed-unknown';
             if (idCol() !== '_index' && _ids && _ids.error) return 'ids';
+            if (_source.count === 0) return 'empty';
             return null;
         }
 
@@ -1169,6 +1172,7 @@ const GeneSetPanel = (function() {
             const blocked = gate();
             _dom.run.textContent = _snapshot ? `⟳ Refresh · ${fmt(n)} genes` : `⟳ Run · ${fmt(n)} genes`;
             _dom.run.disabled = !!blocked && blocked !== 'waiting';
+            _dom.run.title = blocked === 'empty' ? NO_GENES : '';
             _dom.auto.setAttribute('aria-pressed', String(_settings.autoUpdate));
             _dom.auto.classList.toggle('active', _settings.autoUpdate);
             paintSectionsButton();
@@ -1224,7 +1228,8 @@ const GeneSetPanel = (function() {
             else if (g === 'closed-unknown') {
                 tone = 'stale';
                 text = `Source table "${_source.title}" is closed and its selection is not known; reopen it.`;
-            } else if (g === 'ids') {
+            } else if (g === 'empty') text = NO_GENES;
+            else if (g === 'ids') {
                 tone = 'stale';
                 text = `Cannot read the ID column ${idCol()}: ${_ids.error}`;
             } else if (_pending) {
@@ -1257,7 +1262,7 @@ const GeneSetPanel = (function() {
                 if (policy() === 'off') text = `External services are turned off${hw.offSuffix}; the Links work. ${text}`;
                 else if (offline()) text = `This browser is offline: the Links work; results fetch when it is back online. ${text}`;
             }
-            if (_source.status === 'closed' && g === null) {
+            if (_source.status === 'closed' && (g === null || g === 'empty')) {
                 barActions.appendChild(barButton('Reopen table', reopenSource, 'btn-outline-secondary'));
             }
             bar.className = `gs-bar gs-bar--${tone}`;

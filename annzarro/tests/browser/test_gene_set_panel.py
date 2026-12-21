@@ -315,6 +315,21 @@ def test_run_asks_then_fetches_and_states_coverage(env):
     assert page.get_attribute(f'{GS} .gs-links__focus a:has-text("NCBI Gene")', "href") == "https://www.ncbi.nlm.nih.gov/gene/7157"
 
 
+def test_no_selected_gene_leaves_nothing_to_run_and_says_why(env):
+    page, services, root = env
+    page.goto(_link(root))
+    _ready(page)
+    _search(page, "no such gene")
+    until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().source.count === 0")
+    until(page, f"() => document.querySelector('{GS} .gs-run').disabled")
+    assert page.get_attribute(f"{GS} .gs-run", "title") == bar(page) == "No genes are selected in the source. Tick or filter genes there first."
+    assert page.locator(f"{GS} .gs-bar__actions button").count() == 0
+    _search(page, "GENE00")
+    until(page, f"() => !document.querySelector('{GS} .gs-run').disabled")
+    assert page.get_attribute(f"{GS} .gs-run", "title") == ""
+    assert services.calls == []
+
+
 def test_a_changed_selection_is_stale_without_a_request_and_refresh_fetches_once(env):
     page, services, root = env
     page.goto(_link(root))
