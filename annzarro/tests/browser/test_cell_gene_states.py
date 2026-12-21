@@ -30,6 +30,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import cgene_controls as CC  # noqa: E402
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (the fixtures)
     served, page, _open, _plot, _sig, _state, _drawn, _features, _settle, P, TP, S1, S2, GA, GENES)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -190,14 +191,17 @@ def test_asks_first_with_an_upper_bound_compute_and_fewer_genes(page, served):
     _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=_sections(1)),
                          S1: _sig(S1, "Markers", GENES[:5])}, open_ids=(P, S1))
     _wait_state(page, "awaiting")
-    text = _says(page, "Reading 5 genes over 1,200 cells: up to about 6 minutes (10.5 billion stored values).")
-    assert text == "Groupings and counts keep working."
-    assert _buttons(page) == ["Compute", "Fewer genes"]
+    # nothing is drawn: the question is the loading display's line (its second sentence, "Groupings and counts keep working.", is not said)
+    line = f"{TP} .cgene-plot"
+    until(page, lh.ASKS, line, timeout=30)
+    asked = lh.any_notice(page, line)
+    assert "Reading 5 genes over 1,200 cells: up to about 6 minutes (10.5 billion stored values)." in asked["text"], asked
+    assert [a.split("|")[1] for a in asked["actions"]] == ["Compute", "Fewer genes"], asked
     _settle(page, "asks first: nothing is computed before Compute, so no request can be waited on")
     assert page.calls == []
-    page.click(f"{NOTICE} .ps-action[data-ps-action='fewer-genes']")
+    lh.press(page, line, "fewer-genes")
     until(page, "(s) => document.activeElement === document.querySelector(s + ' .cgene-section[data-index=\"0\"] .az-card__head')", TP)
-    page.click(f"{NOTICE} .ps-action[data-ps-action='score-compute']")
+    lh.press(page, line, "score-compute")
     _drawn(page)
     assert len(page.calls) == 1 and page.calls[0].get("confirm") is True
 

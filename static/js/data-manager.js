@@ -900,7 +900,7 @@ const DataManager = (function() {
      */
     async function nameOfCell(id) {
         if (!(_cells instanceof RemoteNames) || !RemoteNames.isToken(id)) return id;
-        return _cells.nameAt(RemoteNames.tokenIndex(id));
+        return _cells.owns(id) ? _cells.nameAt(RemoteNames.tokenIndex(id)) : undefined;      // a token of the cells shown before names none of these
     }
 
     /** The names of these cells (positions among the cells shown) are in the browser after this. */

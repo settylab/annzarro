@@ -101,7 +101,7 @@ STATE = """() => {
   if (!g || !g.data) return null;
   const legend = g.data.filter(t => t.meta === 'az-legend' && t.name !== 'NA');
   const tag = tile.querySelector('.plot-status .ps-tag[data-tag="uns-palette"]');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   return {
     colours: legend.map(t => String(t.marker.color).toLowerCase()),
     large: !!tile.querySelector('.plot-status .ps-tag[data-tag="large"]'),

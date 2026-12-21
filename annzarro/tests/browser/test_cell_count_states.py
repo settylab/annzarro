@@ -204,18 +204,17 @@ def test_the_route_states_are_the_painters_with_its_progress_bar_cancel_and_retr
     _open(page, served, {CC: _count(mode="bar", x=cc.CELL_TYPE)})
     ids = page.evaluate("async () => (await import('/static/js/utils/host-binding.js')).painter.ids()")
     assert "count-grid" in ids
-    # no drawing yet: the painter's overlay says the cells being counted, with Cancel; the plan's own box is hidden
+    # no drawing yet: the loading display says the cells being counted, with Cancel; the plan's own box is hidden
+    line = f"{S} .ccnt-plot > .az-wait"
     notice = f"{S} .ccnt-plot > .score-notice"
-    head = f"{notice} .coverage-placeholder__headline"
-    until(page, "([h, t]) => { const e = document.querySelector(h); return !!e && e.textContent === t; }", [head, f"Counting {N:,} cells…"])
-    assert page.is_visible(f"{notice} button:has-text('Cancel')")
+    until(page, "([h, t]) => { const e = document.querySelector(h); return !!e && e.textContent === t; }", [f"{line} .az-wait__text", f"Counting {N:,} cells…"])
+    page.wait_for_selector(f"{line} button:has-text('Cancel')")      # the line shows a quarter of a second after the work starts
     assert page.is_hidden(f"{S} .ccnt-state")
-    # a long wait gets the bar of decision 21 by the page's clock (no progress frame has come: indeterminate)
-    bar = page.wait_for_selector(f"{notice} .source-progress[role='progressbar']", timeout=20000)
-    assert bar.get_attribute("data-mode") == "indeterminate"
+    # no progress frame has come: the band moves, with no number
+    bar = page.wait_for_selector(f"{line} .az-wait__bar[role='progressbar']")
     assert bar.get_attribute("aria-valuenow") is None
-    assert bar.get_attribute("aria-valuetext") == f"Counting {N:,} cells…"
-    page.click(f"{notice} button:has-text('Cancel')")
+    assert bar.get_attribute("aria-label") == f"Counting {N:,} cells…"
+    page.click(f"{line} button:has-text('Cancel')")
     page.wait_for_selector(f"{notice}[data-state='cancelled']")
     assert page.is_visible(f"{notice} button:has-text('Compute')")
 
@@ -230,6 +229,7 @@ def test_the_route_states_are_the_painters_with_its_progress_bar_cancel_and_retr
     page.click(f"{notice} button:has-text('Retry')")
     _drawn(page, "bar")
     page.wait_for_selector(notice, state="detached")
+    page.wait_for_selector(line, state="detached")
     for route in held:
         try:
             route.abort()

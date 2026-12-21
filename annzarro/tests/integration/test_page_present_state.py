@@ -44,7 +44,7 @@ AT_ONCE = 5                                        # chosen: pages side by side 
 SILENT_S = 2.5                                     # chosen: how long a plot may show old numbers before its panel says so (the page waits 0.35 s before it acts on an edit)
 REST_S = 1.5                                       # chosen: nothing on its way for so long is "at rest"
 #: what a panel says of numbers that are not the present ones
-SAYS = re.compile(r"not applied|previous (numbers|'|groups|scores|values)|out of date|updating|counting [\d,]+ cells|computing|grouping [\d,]+ cells|could not be|has no color|loading cell locations", re.I)
+SAYS = re.compile(r"not applied|previous (numbers|'|groups|scores|values)|out of date|updating|counting [\d,]+ cells|computing|grouping [\d,]+ cells|could not be|has no color|loading cell locations|reading the rows of", re.I)
 
 FAST = []
 LATE = [{"path": "/data/(obs|var|by_path|paginated)", "delay": 1}, {**ps.DECIDES, "delay": 3}]

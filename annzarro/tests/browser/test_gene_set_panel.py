@@ -89,6 +89,8 @@ class Services:
         self.probes = []       # the panel's no-cors checks of a failed host's root
         self.hosts_answer = set()  # hosts whose root answers that check
         self.bodies = {}       # endpoint -> reply body to use instead of the recording
+        self.hold = set()      # endpoints whose requests wait in `held` until the test lets them go
+        self.held = []
 
     def handle(self, route):
         req = route.request
@@ -104,6 +106,9 @@ class Services:
         for endpoint, pattern, name, ctype in REPLIES:
             if re.search(pattern, url):
                 self.calls.append((endpoint, req.method, url))
+                if endpoint in self.hold:
+                    self.held.append(route)
+                    return None
                 queued = self.fail.get(endpoint)
                 if queued:
                     outcome = queued.pop(0)
@@ -1157,3 +1162,29 @@ def test_a_rerun_keeps_the_category_and_the_full_table(env):
     v = _enrichment_view(page)
     assert v["filter"] == "Process" and v["note"] is None, v
     assert not services.unmocked, services.unmocked
+
+
+def test_a_reload_that_keeps_its_result_says_it_in_a_badge_and_the_result_stays_as_it_is(env):
+    page, services, root = env
+    page.goto(_link(root))
+    _ready(page)
+    _run_and_send(page)
+    services.hold.add("string-enrichment")
+    _search(page, "GENE01")
+    until(page, "() => /Selection changed/.test(document.querySelector('%s .gs-bar__text').textContent)" % GS)
+    look = """(s) => { const sec = document.querySelector(s); const r = sec.getBoundingClientRect();
+        const old = [...sec.querySelectorAll('table, .gs-result')][0]; const c = old && getComputedStyle(old);
+        return { size: [Math.round(r.width), Math.round(r.height)], old: !!old, opacity: c && c.opacity, filter: c && c.filter, pointer: c && c.pointerEvents,
+                 line: !!sec.querySelector('.az-wait'), badge: (sec.querySelector('.ps-tag[data-tag="wait"]') || {textContent: null}).textContent }; }"""
+    before = page.evaluate(look, ENRICH)
+    page.click(f'{GS} .gs-bar__actions button:has-text("Refresh")')
+    until(page, "(s) => !!document.querySelector(s + ' .ps-tag[data-tag=\"wait\"]')", ENRICH)
+    got = page.evaluate(look, ENRICH)
+    assert got["badge"].startswith("Updating") and got["line"] is False, got
+    assert (got["old"], got["opacity"], got["filter"], got["pointer"]) == (True, "1", "none", "auto"), "the result stays as it is"
+    assert got["size"] == before["size"], "the badge moves and resizes nothing"
+    services.hold.clear()
+    for route in services.held:
+        services.handle(route)
+    _all_ok(page)
+    until(page, "(s) => !document.querySelector(s + ' .az-wait, ' + s + ' .ps-tag[data-tag=\"wait\"]')", ENRICH)

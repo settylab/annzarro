@@ -1751,10 +1751,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-badge--stale { color: var(--az-warn-text); background: var(--az-warn-bg); }
 .gs-badge--error { color: var(--az-danger-text); background: var(--az-danger-bg); }
 .gs-badge--hidden { background: none; color: var(--az-muted); }
-.gs-badge .spinner-border-sm { width: 0.7rem; height: 0.7rem; border-width: 0.12em; }
-@media (prefers-reduced-motion: reduce) {
-    .gs-badge .spinner-border, .gs-loading .spinner-border { display: none; }
-}
 
 .gs-result-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0 4px; }
 .gs-filter { width: auto; max-width: 16rem; }
@@ -1770,7 +1766,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-unmapped__list { margin: 2px 0 4px 12px; overflow-wrap: anywhere; }
 .gs-attribution { margin-top: 4px; color: var(--az-muted); font-size: 0.75rem; }
 .gs-idle { margin: 2px 0; color: var(--az-muted); }
-.gs-loading { color: var(--az-info-text); padding: 6px 0; }
 .gs-error-title { font-weight: 600; color: var(--az-danger-text); margin: 4px 12px -6px; }
 .gs-placeholder-do { display: flex; gap: 6px; margin: 0 12px 8px; }
 .gs-network { overflow: auto; max-height: 70vh; border: 1px solid var(--az-border-soft); background: var(--az-surface); }
@@ -1809,22 +1804,6 @@ button.dtsb-button.dtsb-clear:hover {
 
 .scrollable {
     overflow: auto;
-}
-
-.spinner {
-    display: inline-block;
-    width: 1rem;
-    height: 1rem;
-    border: 2px solid rgba(0, 123, 255, 0.25);
-    border-right-color: var(--az-link-alt);
-    border-radius: 50%;
-    animation: spinner 0.75s linear infinite;
-}
-
-@keyframes spinner {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 /* Form Controls & Dropdowns */
@@ -2401,6 +2380,7 @@ button.dtsb-button.dtsb-clear:hover {
 
 /* Loading state */
 .panel-preview-loading {
+    font-size: 0.75rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2409,11 +2389,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-muted);
 }
 
-.panel-preview-loading i {
-    font-size: 16px;
-    color: var(--az-muted);
-    background-color: transparent;
-}
 
 /* Empty state */
 .panel-preview-empty {
@@ -3680,94 +3655,6 @@ button.dtsb-button.dtsb-clear:hover {
     box-shadow: 0 2px 5px rgba(0,0,0,0.1);
 }
 
-/* Loading Overlay for Axis Data */
-.loading-overlay {
-    position: absolute;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    top: 0;
-    left: 0;
-    background: rgba(var(--az-surface-rgb), 0.85);
-    padding: 8px 12px;
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
-    font-size: 0.85rem;
-    color: var(--az-text-2);
-    border: 1px solid rgba(0, 123, 255, 0.2);
-    animation: fadeIn 0.2s ease-in-out;
-    max-width: 80%;
-}
-
-.loading-overlay .spinner {
-    width: 16px;
-    height: 16px;
-    border-width: 2px;
-    margin-right: 6px;
-}
-
-/* Other cells are being read (a part step, a subset change): the pill sits over
-   the tile like the panels' own, and the panel stays visible but dimmed until
-   the new points are drawn (utils/subset-loading.js) */
-.subset-loading-pill {
-    position: absolute;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    top: 0;
-    left: 0;
-    background: rgba(var(--az-surface-rgb), 0.92);
-    padding: 8px 12px;
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    z-index: 1001;
-    font-size: 0.85rem;
-    color: var(--az-text-2);
-    border: 1px solid rgba(0, 123, 255, 0.2);
-    max-width: 80%;
-}
-
-.subset-loading-pill .spinner {
-    width: 16px;
-    height: 16px;
-    border-width: 2px;
-    margin-right: 6px;
-}
-
-.tile-content.subset-loading > .plot-panel,
-.tile-content.subset-loading > .table-panel {
-    opacity: 0.5;
-    transition: opacity 0.2s ease-in-out;
-}
-
-.subset-loading-pill .load-cancel {
-    visibility: hidden;
-    padding: 0 8px;
-    font-size: 0.8rem;
-    animation: loadCancelShow 0s linear 1.5s forwards;
-}
-
-/* Cancel on a loading overlay: shown once the load has taken a moment, so a
-   quick one does not flash it (the delay is the animation's) */
-.loading-overlay .load-cancel,
-.table-loading .load-cancel,
-.gs-loading .load-cancel {
-    visibility: hidden;
-    padding: 0 8px;
-    font-size: 0.8rem;
-    animation: loadCancelShow 0s linear 1.5s forwards;
-}
-
-@keyframes loadCancelShow {
-    to { visibility: visible; }
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
 /* ------------------------------------------------------------------------- */
 /* Status strip -- "what is this panel not showing, and why"                  */
 /*                                                                            */
@@ -4247,17 +4134,6 @@ button.dtsb-button.dtsb-clear:hover {
 .dataset-button[data-state="unavailable"] .dataset-button-caret {
     display: none;
 }
-.dataset-spin {
-    animation: dataset-spin 1s linear infinite;
-}
-@keyframes dataset-spin {
-    to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-    /* a static hourglass and the text say "opening": nothing turns */
-    .dataset-spin { animation: none; }
-    .dataset-spin::before { content: "\f254"; }
-}
 .dataset-button:focus-visible,
 .dataset-back:focus-visible,
 .dataset-refresh:focus-visible,
@@ -4502,13 +4378,11 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-row.selected > :first-child { box-shadow: inset 3px 0 0 var(--az-link); }
 .dsb-row.dsb-unreadable .dsb-name { color: var(--az-muted); font-weight: 400; }
 .dsb-row.dsb-unreadable .dsb-icon { opacity: 1; }
-/* a click that is being checked (static/js/utils/dataset-browser-choose.js): the row is dimmed and its name carries a small spinner */
+/* a click that is being checked (static/js/utils/dataset-browser-choose.js): the row is dimmed and its name says it is opening */
 .dsb-row.dsb-row-busy > * { opacity: 0.65; }
 .dsb-row.dsb-row-busy, .dsb-row.dsb-row-busy .dsb-name { cursor: progress; }
-.dsb-row.dsb-row-busy .dsb-name-text::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.5em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.1em; animation: dsb-busy-spin 0.8s linear infinite; }
+.dsb-row.dsb-row-busy .dsb-name-text::after { content: ' \00b7  opening\2026'; font-weight: 400; color: var(--az-muted); }
 #dsb-details-open[aria-busy="true"] { cursor: progress; opacity: 0.75; }
-@keyframes dsb-busy-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .dsb-row.dsb-row-busy .dsb-name-text::after { animation: none; } }
 .dsb-state { padding: 1rem; color: var(--az-muted); font-size: 0.9rem; }
 .dsb-state.dsb-error { color: var(--az-danger-text); }
 .dsb-more { margin: 0.25rem 0.75rem; }
@@ -4643,24 +4517,6 @@ button.dtsb-button.dtsb-clear:hover {
 .dsi-tabs .nav-link { color: var(--az-text); }
 .dsi-tabs .nav-link.active { font-weight: 600; }
 .dsi-muted { color: var(--az-muted); }
-.dsi-loading {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 1.2rem 0;
-    color: var(--az-muted);
-}
-.dsi-spinner {
-    width: 1rem;
-    height: 1rem;
-    border: 2px solid var(--az-border-strong);
-    border-top-color: var(--az-link);
-    border-radius: 50%;
-    animation: dataset-spin 0.9s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-    .dsi-spinner { animation-duration: 3s; }
-}
 .dsi-error {
     padding: 0.6rem 0.8rem;
     border: 1px solid var(--az-danger-border);
@@ -4737,7 +4593,6 @@ mark.dsi-mark { background: rgba(255, 200, 0, 0.5); color: inherit; padding: 0 0
 .dsb-about > .dsi-fields { margin-bottom: 0.4rem; }
 .dsb-about details.dsb-about-more { margin: 0.25rem 0; border-top: 1px solid var(--az-border-soft); padding-top: 0.25rem; }
 .dsb-about details.dsb-about-more > summary { cursor: pointer; font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--az-muted); }
-.dsb-about .dsi-loading { padding: 0.5rem 0; }
 .dsi-swatch {
     display: inline-block;
     width: 0.9rem;
@@ -4899,29 +4754,9 @@ mark.dsi-mark { background: rgba(255, 200, 0, 0.5); color: inherit; padding: 0 0
     text-overflow: ellipsis;
 }
 
-/* ── Loading from the first frame (utils/load-progress.js) ───────────────── */
-.load-progress {
-    margin-left: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--az-text-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-}
-.load-progress::before {
-    content: "";
-    display: inline-block;
-    width: 0.8em;
-    height: 0.8em;
-    margin-right: 0.4em;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    vertical-align: -0.1em;
-    animation: spinner 0.75s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) { .load-progress::before { animation-duration: 3s; } }
+/* ── Loading from the first frame (utils/load-progress.js): the loading display, in the dataset bar ───────────────── */
+.load-progress { margin-left: 0.5rem; width: min(22rem, 40vw); min-width: 0; }
+.load-progress .az-wait { padding: 0; }
 /* the skeleton stands where the panels will be; the container's other children wait behind it */
 body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !important; }
 .az-skeleton { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 60vh; }
@@ -4945,35 +4780,49 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .filter-notice__card { pointer-events: auto; max-width: min(34em, 90%); margin: 0; text-align: left; }
 .filter-notice__text { margin-top: 2px; overflow-wrap: anywhere; }
 
-/* The progress bar of a long wait (operator decision 21), in a notice's card or an axis placeholder, under its
-   sentence (utils/source-notices.js paintProgress). Determinate: the fill is the share of stored entries done.
-   Indeterminate (a queue, a phase that counts nothing): a band that moves, or a still, half-strong track when the
-   user asks for less motion. Never a percentage that is not measured. */
-.source-progress {
-    position: relative; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden;
-    background: var(--az-border-strong);
+/* The one loading display (static/js/utils/wait.js): where nothing is drawn yet, a line (a sentence, the amount, the button that
+   stops the work and a thin bar over the full width) along the top of the empty area, or in the flow (`line`). What is drawn
+   already is never covered: a badge in its bottom bar says it (a status tag, utils/panel-surface.js). The line comes after a
+   quarter of a second (a css delay, no timer), so quick work shows nothing. */
+.az-wait {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px;
+    font-size: 0.8125rem; line-height: 1.4; color: var(--az-text);
 }
-.source-progress__fill {
-    position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px;
-    background: var(--az-link); transition: width 0.4s ease-out;
+.az-wait__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.az-wait__detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--az-muted); font-variant-numeric: tabular-nums; }
+.az-wait__detail:empty, .az-wait__do:empty, .az-wait__tick[hidden] { display: none; }
+.az-wait__tick { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; color: var(--az-muted); }
+.az-wait__do { display: inline-flex; gap: 4px; }
+.az-wait__bar { flex: 0 0 100%; position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: var(--az-border); }
+.az-wait__bar > i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: var(--az-link); transition: width 0.4s ease-out; }
+/* a count is not known: a band that moves, never a width that was not measured */
+.az-wait__bar:not([aria-valuenow]) > i { width: 30%; animation: az-wait-band 1.6s ease-in-out infinite; }
+/* the question before a long computation, or a wait for the page: the same line, the track at rest */
+.az-wait[data-state="ask"] .az-wait__bar > i { display: none; }
+.az-wait--over { position: absolute; inset: 0 0 auto 0; z-index: 1000; background: var(--az-surface); }
+:where([data-wait="over"], .az-badge-host) { position: relative; }
+/* the badge of a table or a result with no bar: the strip's own tag, floated at the end of the table's info row or at the corner,
+   so nothing is laid out again for it */
+.az-badge-anchor + .plot-status {
+    position: absolute; right: 0; bottom: 0; flex: none; height: auto; border: 0; background: transparent; line-height: 1.6;
 }
-.source-progress[data-mode="indeterminate"] .source-progress__fill {
-    width: 30%; animation: source-progress-band 1.6s ease-in-out infinite;
+/* a table is wider than its panel when the panel is narrow, so its own right edge is out of sight: the tag sticks to the right edge of what is
+   seen, and the strip takes no room (its height is taken back by the margin) */
+.dataTables_info + .plot-status {
+    position: sticky; right: 0; bottom: 0; clear: both; flex: none; width: max-content; height: 1.6em; margin: 0 0 -1.6em auto;
+    border: 0; background: transparent; line-height: 1.6;
 }
-/* the slim form in a plot's status strip, for a load that keeps its drawing (setStatusProgress): never over the plot */
-.ps-progress { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; vertical-align: middle; }
-.source-progress--strip { display: inline-block; width: 96px; height: 4px; margin-top: 0; border-radius: 2px; }
-.ps-progress-text { font-size: 0.75rem; color: var(--az-muted); white-space: nowrap; }
-@keyframes source-progress-band {
-    from { left: -30%; }
-    to { left: 100%; }
-}
+.dataTables_info + .plot-status .ps-summary, .az-badge-anchor + .plot-status .ps-summary { display: none; }
+.dataTables_info + .plot-status .ps-pop--tag, .az-badge-anchor + .plot-status .ps-pop--tag { width: max-content; max-width: 320px; }      /* the strip is as wide as the tag: the pop-over is not */
+.az-badge-anchor { position: absolute; right: 0; bottom: 0; width: 0; height: 0; }
+.az-wait { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
+@keyframes az-wait-in { to { visibility: visible; } }
+@keyframes az-wait-band { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) {
-    .source-progress__fill { transition: none; }
-    .source-progress[data-mode="indeterminate"] .source-progress__fill {
-        animation: none; left: 0; width: 100%; opacity: 0.45;
-    }
+    .az-wait__bar > i { transition: none; }
+    .az-wait__bar:not([aria-valuenow]) > i { animation: none; left: 0; width: 100%; opacity: 0.45; }
 }
+@media print { .az-wait { display: none; } }
 
 /* Paste or upload genes, and its preview (static/js/utils/gene-paste-preview.js) */
 .gene-paste { font-size: 0.875rem; color: var(--az-text); }

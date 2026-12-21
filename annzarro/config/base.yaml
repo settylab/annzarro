@@ -543,7 +543,6 @@ limits:
   ask_first_s: 60
   refuse_s: 600
   try_max_s: 1800
-  progress_bar_s: 10
   refresh_min_interval_large_s: 60
   refresh_large_cells: 10000000
   matrix_values: 400000

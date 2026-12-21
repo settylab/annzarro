@@ -1,5 +1,5 @@
 """Back past more than one view while another dataset is on its way: the view reached stands on its own cells, not on those of the view between.
-And where the view gone back to has no dataset any more, the header does not go on saying "Loading...".
+And where the view gone back to has no dataset any more, the header does not go on saying that it is loading.
 
 Chromium and WebKit. Needs Playwright; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """

@@ -32,7 +32,8 @@ TIME_ORDER = ("ask_first_s", "refuse_s")
 
 #: Limits that are gone, and why: a configuration that still sets one is accepted, its value ignored, and the server
 #: logs one warning (server/limits.py ``removed_cost_limits``, from ``annzarro config validate`` and at the start)
-REMOVED = {"live_update_s": "every edit is computed, and the light lane is a fixed 5 seconds"}
+REMOVED = {"live_update_s": "every edit is computed, and the light lane is a fixed 5 seconds",
+           "progress_bar_s": "the loading line and its bar show 250 milliseconds after the work starts"}
 
 
 @dataclass(frozen=True)
@@ -78,9 +79,6 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
            label="Longest tried run (s)",
            help="Seconds one run that was started with Try anyway, above refuse_s, may hold a compute slot before the "
                 "server stops it. 0 turns Try anyway off. An estimate above ten times this is not tried."),
-    _limit("progress_bar_s", 10.0, 100.0, minimum=0, integer=False, enforced="browser", kind="ux", group="time",
-           label="Progress bar after (s)",
-           help="Seconds (estimated, or waited so far) after which a computation shows a progress bar."),
     _limit("refresh_min_interval_large_s", 60.0, 600.0, minimum=0, integer=False, enforced="server", group="time",
            tighten="up",
            label="Refresh interval, large datasets (s)",

@@ -179,8 +179,9 @@ class _Page:
         self.page.wait_for_function(f"() => document.querySelector('#subset-part-input').value === '{part}'", timeout=timeout)
         want = points if points is not None else (N_PART if part < 4 else N_CELLS - 3 * N_PART)
         self.page.wait_for_function(
-            f"(id) => ({STATE})(id).n === {want} && !document.querySelector('.subset-loading-pill')"
-            " && !document.querySelector('.loading-overlay')", arg="cell-plot-A", timeout=timeout)
+            f"(id) => ({STATE})(id).n === {want} && !document.querySelector('.tile-content > .az-wait')"
+            " && !document.querySelector('.az-wait[data-state=working]')"
+            " && !document.querySelector('.ps-tag[data-tag=wait]')", arg="cell-plot-A", timeout=timeout)
         self.page.wait_for_timeout(300)
 
     def x_signature(self):
@@ -253,7 +254,7 @@ def test_names_are_not_downloaded_and_hover_and_focus_show_the_right_ones(two_da
                 if (!best || d > best.d) best = { d, x, y, token: t.customdata[i] };
               }
               return best; }""")
-            index = int(spot["token"][1:])
+            index = int(spot["token"].split(".")[1])
             assert spot["token"][0] == "⁣", f"the plot holds {spot['token']!r}, not a token for the cell"
             s.page.mouse.move(spot["x"] - 5, spot["y"] - 5)
             s.page.mouse.move(spot["x"], spot["y"])
@@ -333,16 +334,72 @@ def test_the_box_the_arrows_and_the_panels_answer_at_once(two_datasets):
             assert not s.page.is_disabled("#subset-part-next") and not s.page.is_disabled("#subset-part-prev"), \
                 "the arrows are off while the part loads"
             assert s.page.get_attribute("#subset-parts", "aria-busy") == "true"
-            pill = s.page.locator('.tile[data-tile-id="cell-plot-A"] .subset-loading-pill')
-            assert pill.count() == 1 and "Loading part 2" in pill.inner_text(), "the panel does not say that part 2 loads"
-            assert s.page.locator('.tile[data-tile-id="cell-plot-A"] .tile-content.subset-loading').count() == 1
+            badge = s.page.locator('.tile[data-tile-id="cell-plot-A"] .ps-tag[data-tag="wait"]')
+            badge.wait_for(timeout=10_000)
+            badge.click()
+            pop = s.page.locator('.tile[data-tile-id="cell-plot-A"] .ps-pop[data-pop="wait"]')
+            assert "Loading part 2" in pop.inner_text(), "the panel does not say that part 2 loads"
+            assert s.page.locator('.tile[data-tile-id="cell-plot-A"] .tile-content > .az-wait').count() == 0, "nothing lies over the plot"
             assert s.state() == before and s.x_signature() == sig, "the old plot did not stay while the part loads"
             s.shot("loading-part.png", "cell-plot-A")
             s.delay(0)
             s.wait_part(2)
             assert s.x_signature() != sig
             assert s.page.get_attribute("#subset-parts", "aria-busy") == "false"
-            assert s.page.locator('.subset-loading-pill').count() == 0
+            assert s.page.locator('.tile-content > .az-wait, .ps-tag[data-tag="wait"]').count() == 0
+        finally:
+            s.close()
+
+
+def test_a_click_or_hover_on_the_old_plot_while_the_next_part_is_read_acts_on_the_cells_shown_or_on_none(two_datasets):
+    """The plot stays as it is, with a badge in its bar. Its points name cells by their place in the list they were drawn from
+    (a very large dataset holds tokens); once the new part's cells are the page's, a place is another cell's."""
+    base, dataset = two_datasets
+    with sync_api.sync_playwright() as pw:
+        s = _Page(pw, base, dataset, on_demand=True)
+        try:
+            old_key = s.subset_key()
+            old_names = s.part_names(old_key)
+            s.page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js'); window.__dm = DataManager; window.__cells0 = DataManager.getCells().serial; }""")
+            sig0 = s.x_signature()
+            s.delay(2500)
+            s.page.click("#subset-part-next")
+            # the new part's cells are the page's, and the plot (its data is still being read) is the old one, with its badge
+            s.page.wait_for_function("() => window.__dm.getCells().serial !== window.__cells0", timeout=60_000)
+            tag = s.page.locator('.tile[data-tile-id="cell-plot-A"] .ps-tag[data-tag="wait"]')
+            tag.wait_for(timeout=10_000)
+            assert tag.inner_text().startswith("Updating"), tag.inner_text()
+            assert not s.page.locator('.tile[data-tile-id="cell-plot-A"] .tile-content > .az-wait').count(), "no line over the plot"
+            new_names = s.part_names(json.dumps({**json.loads(old_key), "part": 1}))
+            assert new_names != old_names
+            spot = s.page.evaluate("""() => {
+              const g = document.querySelector('.js-plotly-plot');
+              const t = g._fullData.find(d => d.type === 'scattergl' && d.x && d.x.length > 1);
+              const xa = g._fullLayout.xaxis, ya = g._fullLayout.yaxis, r = g.getBoundingClientRect();
+              const px = i => [r.left + xa._offset + xa.c2p(t.x[i]), r.top + ya._offset + ya.c2p(t.y[i])];
+              let best = null;
+              for (let i = 0; i < t.x.length; i++) {
+                const [x, y] = px(i);
+                let d = Infinity;
+                for (let j = 0; j < t.x.length; j++) if (j !== i) { const [u, v] = px(j); d = Math.min(d, Math.hypot(x - u, y - v)); }
+                if (!best || d > best.d) best = { d, x, y, token: t.customdata[i] };
+              }
+              return best; }""")
+            index = int(spot["token"].split(".")[1])
+            assert old_names[index] != new_names[index]
+            focused_before = s.page.input_value("#focused-cell")
+            assert s.x_signature() == sig0, "the plot is the old one while the new cells are the page's (the test came too late)"
+            s.page.mouse.move(spot["x"] - 5, spot["y"] - 5)
+            s.page.mouse.move(spot["x"], spot["y"])
+            s.page.mouse.click(spot["x"], spot["y"])
+            # a name is asked for from the server (held here), so what a click did is seen once everything has arrived
+            s.delay(0)
+            s.wait_part(2)
+            s.page.wait_for_load_state("networkidle")
+            label = s.page.evaluate("() => [...document.querySelectorAll('.hovertext')].map(e => e.textContent).join(' ')")
+            assert new_names[index] not in label, f"the hover names {new_names[index]!r}, a cell of the part being read"
+            assert s.page.input_value("#focused-cell") in (focused_before, *old_names), \
+                f"the click focused {s.page.input_value('#focused-cell')!r}, a cell of the part being read"
         finally:
             s.close()
 
@@ -468,7 +525,8 @@ def test_a_part_step_overtaken_by_the_refresh_load_is_asked_again(two_datasets):
                 await g.held[0].send(); await new Promise(r => setTimeout(r, 0)); g.held[1].send(); }""")
             s.page.wait_for_function(
                 "() => document.querySelector('#subset-parts').getAttribute('aria-busy') === 'false'"
-                " && !document.querySelector('.subset-loading-pill') && !document.querySelector('.loading-overlay')"
+                " && !document.querySelector('.tile-content > .az-wait') && !document.querySelector('.az-wait[data-state=working]')"
+                " && !document.querySelector('.ps-tag[data-tag=wait]')"
                 " && document.querySelector('#subset-button').getAttribute('aria-busy') === 'false'", timeout=60_000)
             assert s.page.input_value("#subset-part-input") == "2", "the box went back to part 1"
             assert json.loads(s.subset_key()).get("part") == 1, s.subset_key()

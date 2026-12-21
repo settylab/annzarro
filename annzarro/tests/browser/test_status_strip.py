@@ -143,7 +143,7 @@ TOASTS = """() => {
 STRIP = """() => {
   const s = document.querySelector('.tile[data-tile-id="cell-plot-L"] .plot-status');
   const num = (e) => e ? Number(e.textContent.replace(/,/g, '')) : null;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const area = document.querySelector('.tile[data-tile-id="cell-plot-L"] .js-plotly-plot .nsewdrag');
   const box = area ? area.getBoundingClientRect() : null;

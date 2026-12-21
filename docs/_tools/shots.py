@@ -210,7 +210,7 @@ class Shooter:
         js = """() => {
           const vis = e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden';
           const busy = [...document.querySelectorAll(
-              '.loading-screen, .loading-overlay, .spinner-border, .fa-spinner, .dataTables_processing, .dt-processing')]
+              '.loading-screen, .az-wait, .panel-preview-loading, .dataTables_processing, .dt-processing')]
               .filter(vis).length;
           const plots = [...document.querySelectorAll('.tile .js-plotly-plot')];
           const drawn = plots.every(g => g._fullData && g._fullData.length > 0 &&

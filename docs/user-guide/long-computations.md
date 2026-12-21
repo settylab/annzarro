@@ -21,11 +21,10 @@ store's index gives them), and the panel follows the estimate:
 | Up to **1 minute** | The panel computes without asking: an edit is applied a moment after you stop editing, and an edit made meanwhile replaces the one being computed |
 | **1 to 10 minutes** | The panel asks first, with **Compute** |
 | Above **10 minutes** | The panel refuses, and says why. Where the server allows it, the notice has **Try anyway** |
-| A progress bar | Shown for a computation that is estimated, or has waited, longer than **10 seconds** |
 
-The limits are the server's (`ask_first_s`, `refuse_s`, `progress_bar_s` and `try_max_s`, see
+The limits are the server's (`ask_first_s`, `refuse_s` and `try_max_s`, see
 {doc}`../deployment/resource-limits`); an administrator can set them lower. While a new computation waits or runs, the
-previous drawing stays under the plot's updating state, and nothing is exported, copied or saved as a CSV file from it
+previous drawing stays as it is, readable and usable, with a badge in the panel's bottom bar (**Updating…** while work is on its way, **Out of date** while a question waits for you), and nothing is exported, copied or saved as a CSV file from it
 until the new numbers are drawn.
 
 The estimate counts the stored values to read, so it is an upper bound: measured on a 95.6-million-cell dataset stored by
@@ -35,14 +34,14 @@ values of a sparse one.
 
 ## What the panel says
 
-The notice lies over the plot, and a short tag appears in the status strip at the same time, so the plot never moves. On
-an axis, where nothing can be drawn without the value, the plot area shows the same sentence instead.
+Where nothing is drawn yet, work on its way and a question are one line along the top of the empty area, with a bar under it. It says what is read or counted, how far it has got and what is left, with **Cancel** where the work can be stopped. The bar is filled where the page has a count and is a moving band where it has none. Where something is drawn already (a plot, a table with rows, a result) it stays exactly as it is, and a badge in the panel's bottom bar says that it is not the present state: **Updating…** with the count where there is one ("Updating… 61 of 200 genes"), or **Out of date** for a question you have not answered. Click the badge for the whole sentence, **Cancel**, or **Compute** and the tick "Don't ask again for this panel". A table's badge is at the end of its info line, and a result with no bar has it in its bottom right corner; it covers nothing and moves nothing. A quick computation shows nothing: line and badge come a quarter of a second after the work starts. Everything else (refused, stopped, cancelled, failed) is a notice over the plot, in warning colours. On
+an axis, where nothing can be drawn without the value, the plot area shows the same line.
 
 | State | What it says | Buttons |
 |---|---|---|
-| Computing | "Reading 200 genes: 120 of 200" (a grouping: "Grouping 95.6M cells…"; a count: "Counting 8,090 cells…"). After 10% of the work and 5 seconds, the time left ("about 3 minutes left") | **Cancel** (for every plot that shares it: "Cancel for 3 plots") |
-| Queued | "Waiting for Cell-Gene Plot 2 to finish." when the job ahead is one of this page's, else "Waiting for the server: 1 computation ahead.", or "Sharing the server with 1 other computation." while two long jobs take turns | **Cancel** |
-| Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." | **Compute**, **Fewer genes**, and the box **Don't ask again for this panel** |
+| Computing | "Reading 200 genes…" with "120 of 200 genes" beside it (a grouping: "Grouping 95.6M cells…"; a count: "Counting 8,090 cells…"). After 10% of the work and 5 seconds, the time left ("about 3 minutes left") | **Cancel** (for every plot that shares it: "Cancel for 3 plots") |
+| Queued | "Waiting for Cell-Gene Plot 2 to finish…" when the job ahead is one of this page's, else "Waiting for the server…" with "1 computation ahead" beside it, or "Sharing the server with 1 other computation." while two long jobs take turns. The bar is a moving band | **Cancel** |
+| Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." | **Compute**, **Fewer genes** (the box **Don't ask again for this panel** is in the pop-over of the strip's tag) |
 | Refused for time | "Not run: it is estimated at about 25 minutes (runs over 10 minutes are not started by themselves)." and the way out | **Try anyway** where the server allows it |
 | Stopped | "'T cell score' was stopped after 30 minutes, the server's limit for a tried run." | **Try again** |
 | Cancelled | "'T cell score' was canceled." | **Compute** |
@@ -107,7 +106,7 @@ minutes by default), and then the plot says it was stopped, with **Try again**. 
 
 ## Don't ask again for this panel
 
-**Don't ask again for this panel**, in the notice and in the pop-over of the strip's tag, starts what the panel asks for
+**Don't ask again for this panel**, in the pop-over of the strip's tag (and in a notice that has the box), starts what the panel asks for
 without the question. Ticked on the question of a slow computation, it skips that question. Ticked on a **Try anyway**
 notice, it also starts refused runs that the server allows. A panel with the box ticked shows the tag **Runs without
 asking** at the left of its status strip; its pop-over has **Ask again**, which clears the box.
@@ -212,7 +211,6 @@ them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, 
 | Asks first above | 60 s | `ask_first_s` |
 | Refused above | 600 s | `refuse_s` |
 | A tried run stops at | 1,800 s | `try_max_s` |
-| Progress bar after | 10 s | `progress_bar_s` |
 | Cells of a Cell-Gene matrix (groups × rows), values the server gathers | 400,000 | `matrix_values` |
 | Groups per grouping, levels per factor | 2,000 | `groups` |
 

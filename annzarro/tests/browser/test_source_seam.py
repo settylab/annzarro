@@ -136,7 +136,7 @@ def _traces(page, tile=C):
 def _wait_categories(page, tile=C):
     page.wait_for_function("""([tile, names]) => {
         const gd = document.querySelector(tile + ' .js-plotly-plot');
-        return !!(gd && gd.data && names.every(n => gd.data.some(t => t.name === n)) && !document.querySelector(tile + ' .loading-overlay'));
+        return !!(gd && gd.data && names.every(n => gd.data.some(t => t.name === n)) && !document.querySelector(tile + ' .az-wait[data-state=working]'));
     }""", arg=[tile, CATEGORIES], timeout=30000)
 
 
@@ -255,7 +255,7 @@ def test_an_axis_picked_under_layer_and_the_link_round_trip(page, served):
     _pick(page, C, "x", "A")
     page.wait_for_function("""(tile) => { const gd = document.querySelector(tile + ' .js-plotly-plot');
         return !!(gd && gd.layout && gd.layout.xaxis && gd.layout.xaxis.title && gd.layout.xaxis.title.text === 'Grouping A'
-            && !document.querySelector(tile + ' .loading-overlay')); }""", arg=C, timeout=30000)
+            && !document.querySelector(tile + ' .az-wait[data-state=working]')); }""", arg=C, timeout=30000)
     assert _layout(page, ["xaxis", "type"]) == "category", "categories are drawn on a category axis"
     assert {r["role"] for r in window_loads(page)} >= {"x", "color"}
     view = page.evaluate("() => (window.SessionManager || window.sessionManager).captureView()")

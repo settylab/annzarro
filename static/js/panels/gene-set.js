@@ -25,6 +25,7 @@ import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { drawPlaceholder, renderCoverageNotice } from '../utils/panel-surface.js';
+import { wait } from '../utils/wait.js';
 import { refuseFile } from '../utils/load-scope.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
@@ -1353,8 +1354,7 @@ const GeneSetPanel = (function() {
             }
             parts.badge.className = `gs-badge gs-badge--${visible ? (stale && run.status !== 'loading' ? 'stale' : run.status) : 'hidden'}`;
             D.clear(parts.badge);
-            if (visible && run.status === 'loading') parts.badge.appendChild(D.el('span', { class: 'spinner-border spinner-border-sm', aria: { hidden: 'true' } }));
-            parts.badge.appendChild(document.createTextNode(` ${word}`));
+            parts.badge.appendChild(document.createTextNode(word));
             if (run.status === 'loading' && run.retryAt) setTimeout(() => paintSection(sid), 1000);
             paintActions(sid, a, parts, run, visible);
             if (!visible) return;
@@ -1428,8 +1428,10 @@ const GeneSetPanel = (function() {
         function paintBody(sid, a, parts, run) {
             const host = parts.result;
             const { input } = inputFor(a);
-            // results drawn for one state of the run are kept while it loads again
+            // results drawn for one state of the run are kept, as they are, while it loads again; the badge in the bar says it
             const showResult = run.result && (run.status === 'ok' || run.status === 'stale' || (run.status === 'loading' && run.prev && run.prev.status !== 'idle'));
+            const say = { text: run.progress || `Asking ${a.provider.name}…`, cancel: () => _runner && _runner.abort(sid) };
+            wait(host, run.status === 'loading' && showResult ? say : null, 'run');
             if (run.status === 'error' && run.error) {
                 revokeSection(sid);
                 D.clear(host);
@@ -1470,15 +1472,13 @@ const GeneSetPanel = (function() {
                 placeholder(host, a, GAP.FAILED, 'request', 'This browser is offline. Links still work; results fetch when it is back online.');
                 return;
             }
-            if (run.status === 'loading' && (!showResult || run.progress)) {
+            if (run.status === 'loading' && !showResult) {
                 revokeSection(sid);
-                D.clear(host);
+                // the display stays across progress frames (a new one would wait its quarter of a second again)
+                for (const child of Array.from(host.childNodes)) if (!(child.classList && child.classList.contains('az-wait'))) child.remove();
                 host.dataset.drawn = '';
-                host.appendChild(D.el('div', { class: 'gs-loading' }, D.el('span', { class: 'spinner-border spinner-border-sm', aria: { hidden: 'true' } }),
-                    ` ${run.progress || `Asking ${a.provider.name}…`} `,
-                    // the section goes back to what it showed before (runner.abort)
-                    D.el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary load-cancel', text: 'Cancel',
-                        title: 'Stop this request', on: { click: () => _runner && _runner.abort(sid) } })));
+                // Cancel: the section goes back to what it showed before (runner.abort)
+                wait(host, say, 'run');
                 return;
             }
             if (!showResult) {
@@ -1494,7 +1494,7 @@ const GeneSetPanel = (function() {
                 return;
             }
             parts.body.setAttribute('aria-describedby', _dom.barText.id);
-            // drawn already (a stale or reloading result stays as drawn, dimmed)
+            // drawn already (a stale or reloading result stays as drawn)
             if (host.dataset.drawn === String(run.lastInputHash) && host.firstChild) return;
             revokeSection(sid);
             D.clear(host);

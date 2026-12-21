@@ -41,7 +41,8 @@ import { count } from './utils/count.js';
 import { createPopover } from './ui/popover.js';
 import { day, clock } from './utils/day.js';
 import { SubsetControl } from './subset-dialog.js';
-import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
+import { showSubsetLoading, hideSubsetLoading } from './utils/subset-loading.js';
+import { wait } from './utils/wait.js';
 import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
@@ -213,10 +214,10 @@ const App = (function() {
             //
             // Parse the deep-link up front: a deep-link (?dataset_path=...#view=...)
             // takes precedence over the autosave session, so when one is present we
-            // must NOT show the "restoring previous panel set" spinner. That spinner
+            // must NOT show the "restoring previous panel set" line. That line
             // is only ever cleared as a side effect of a panel being created, so a
             // bare ?dataset_path (no view) — or a view that fails to materialize —
-            // would otherwise pin it forever. With the spinner suppressed, a
+            // would otherwise pin it forever. With the line suppressed, a
             // deep-link boots into the normal Welcome tile, which is the correct
             // fallback whenever nothing opens.
             // The administrator's policy (which panels exist, what may leave
@@ -342,7 +343,7 @@ const App = (function() {
             if (deepLink) {
                 // Materialize the shared view. Guard against a throwing or empty
                 // apply: on ANY failure, or a deep-link that opens no panels, fall
-                // back to the Welcome screen rather than leaving a spinner up.
+                // back to the Welcome screen rather than leaving the line up.
                 LoadProgress.setSkeletonStatus('Looking for the dataset…');
                 try {
                     await _applyDeepLink(deepLink);
@@ -367,7 +368,7 @@ const App = (function() {
                 if (first) await DatasetState.open(first, { source: 'default' });
             } else if (hasAutosave) {
                 // Genuine autosave restore. If it throws or restores zero panels,
-                // don't hang on the spinner — drop back to the Welcome screen.
+                // don't hang on the line — drop back to the Welcome screen.
                 try {
                     await SessionManager.loadSession(Config.AUTOSAVE.SESSION_NAME);
                 } catch (error) {
@@ -1261,7 +1262,7 @@ const App = (function() {
         const missing = located.missing || (saved && saved.path) || 'its dataset';
         _noDataView = { view, saved, missing, differs: !!located.differs };
         DatasetState.set({ path: missing, label: missing, status: 'nodata' });
-        if (_lastLoadedDatasetPath === null) {      // nothing is open: the load this view ended must not read "Loading..." for ever
+        if (_lastLoadedDatasetPath === null) {      // nothing is open: the load this view ended must not read "-" for ever
             document.getElementById('cell-count').textContent = 'No dataset loaded';
             document.getElementById('gene-count').textContent = 'No dataset loaded';
         }
@@ -1879,9 +1880,7 @@ const App = (function() {
                 SubsetControl.update();
                 await _resolveFocusForDataset('cells');
                 _updateFocusBadge();
-                // the panels draw the new cells; each shows its own loading
-                // overlay from here (the tiles keep the dimming until all are drawn)
-                handOverToPanels();
+                // the panels draw the new cells, each with its own loading display; the tiles keep theirs until all are drawn
                 await PanelManager.notifyPanels('subsetChanged', { dataset: DataManager.getCurrentDataset() });
                 if (_subsetController === controller) _subsetController = null;
                 _schedulePrefetch();
@@ -2388,14 +2387,12 @@ const App = (function() {
                 try {
                 _lastLoadedDatasetPath = null; // Reset last loaded dataset path to avoid duplicate loading
 
-                document.getElementById('cell-count').textContent = 'Loading.';
-                document.getElementById('gene-count').textContent = 'Loading.';
+                // the figures are not known until the dataset is read again; the dataset bar's line says that it is (utils/load-progress.js)
+                document.getElementById('cell-count').textContent = '-';
+                document.getElementById('gene-count').textContent = '-';
 
                 // Clear frontend cache for datasets listing
                 DataManager.clearCache(Config.API.DATASETS);
-                
-                document.getElementById('cell-count').textContent = 'Loading..';
-                document.getElementById('gene-count').textContent = 'Loading..';
 
                 // Every user: the server checks the store against the disk
                 // and, if it changed, serves the change from every worker.
@@ -3101,9 +3098,9 @@ const App = (function() {
             DatasetState.set({ path: datasetPath, label: _labelOf(datasetPath), status: 'opening' });
             console.log(`Loading dataset: ${datasetPath}${silent ? ' (silent mode)' : ''}`);
             
-            // Show loading indicators
-            document.getElementById('cell-count').textContent = 'Loading...';
-            document.getElementById('gene-count').textContent = 'Loading...';
+            // the figures are not known yet; the dataset bar's line says that the dataset opens (utils/load-progress.js)
+            document.getElementById('cell-count').textContent = '-';
+            document.getElementById('gene-count').textContent = '-';
             
             // Check for abort before proceeding with each major step
             if (signal.aborted) {
@@ -3707,18 +3704,13 @@ const App = (function() {
      */
     async function _loadSessionList() {
         const sessionGrid = document.getElementById('session-grid');
-        sessionGrid.innerHTML = `
-            <div class="no-sessions-message">
-                <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-                Loading panel sets...
-            </div>
-        `;
+        sessionGrid.innerHTML = '';
+        wait(sessionGrid, { text: 'Loading panel sets…', line: true }, 'list');
         
         const lastGrid = document.getElementById('last-session-grid');
         try {
             const sessions = await SessionManager.listSessions();
+            wait(sessionGrid, null, 'list');
             lastGrid.replaceChildren();
             sessionGrid.replaceChildren();
             {
@@ -3791,9 +3783,7 @@ const App = (function() {
                     // We'll add a placeholder that will be populated asynchronously
                     
                     let panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
-                        <div class="panel-preview-loading">
-                            <i class="fas fa-spinner fa-pulse"></i>
-                        </div>
+                        <div class="panel-preview-loading" aria-busy="true">Loading…</div>
                     </button>`;
 
                     card.innerHTML = `
@@ -3895,6 +3885,7 @@ const App = (function() {
             }
         } catch (error) {
             console.error('Error loading panel sets:', error);
+            wait(sessionGrid, null, 'list');
             sessionGrid.innerHTML = `
                 <div class="no-sessions-message text-danger">
                     <i class="fas fa-exclamation-triangle me-2"></i>

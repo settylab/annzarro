@@ -23,7 +23,6 @@ import { announcePanelsChanged } from './panels-changed.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { Policy } from '../policy.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP, classifyValues } from './coverage.js';
 import { createScoreStore } from './score-store.js';
 import { createLimiter, DEFAULT_MAX_ACTIVE } from './derived-store.js';
@@ -31,7 +30,7 @@ import { createScoreSources } from './score-sources.js';
 import { createScoreApi } from './gene-score-client.js';
 import { createKindClient } from './matrix-kind-client.js';
 import { describeScore } from './score-notices.js';
-import { paintProgress, sentenceOf, coverageKindOf } from './source-notices.js';
+import { coverageKindOf, drawSourcePlaceholder } from './source-notices.js';
 import { actions } from './source-actions.js';
 import { createHostBinding, isHover, isVisible, panelIdOf, PENDING } from './host-binding.js';
 import { VOCABULARY } from './vocabulary.js';
@@ -258,20 +257,7 @@ function refreshPanel(host) {
  * progress repaint: it replaces itself.
  */
 function drawScorePlaceholder(host, notice) {
-    if (!host) return;
-    const unit = 'cells';
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: 'gene score', unit, total: null, kind: coverageKindOf(notice) });
-    drawPlaceholder(host, cov, unit, {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline,
-            lines: notice.text ? [notice.text] : [] }
-    });
-    const box = host.querySelector('.coverage-placeholder');
-    if (box) {
-        box.dataset.scoreState = notice.state;
-        paintProgress(box, notice.progress || null, sentenceOf(notice));
-    }
-    host.__sourcePlaceholder = true;
+    drawSourcePlaceholder(host, notice, { unit: 'cells', source: 'gene score' });
 }
 
 /** The id of the plots' score provider: its notices on the painter, its actions in the registry. */

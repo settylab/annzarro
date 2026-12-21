@@ -445,11 +445,6 @@ const GenePlotPanel = (function() {
 
             // Remove event listeners
             if (_plotContainer) {
-                // Clean up any loading indicators before purging the plot
-                if (window.loadingIndicator && typeof window.loadingIndicator.cleanupContainer === 'function') {
-                    window.loadingIndicator.cleanupContainer(_plotContainer);
-                }
-
                 // Clean up aesthetics menu event listeners
                 if (_plotContainer._aestheticsCleanup && typeof _plotContainer._aestheticsCleanup === 'function') {
                     _plotContainer._aestheticsCleanup();

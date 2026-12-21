@@ -43,7 +43,7 @@ def _open(page, served, **plot):
     page.goto(cc._url(served, [CC, P], configs))
     page.wait_for_selector(f"{S} .ccnt-panel[data-state]", timeout=30000)
     cc._drawn(page, "bar")
-    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!(gd && gd.data && gd.data.length > 5 && !document.querySelector(t + ' .loading-overlay')); }", PS)
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!(gd && gd.data && gd.data.length > 5 && !document.querySelector(t + ' .az-wait[data-state=working]')); }", PS)
 
 
 def test_a_cell_plot_and_a_count_plot_draw_a_level_in_one_colour(page, served):

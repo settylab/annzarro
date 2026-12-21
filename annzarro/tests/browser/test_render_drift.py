@@ -233,7 +233,7 @@ STABLE = """([sel, ready]) => {
 READY = {
     # the Cell and Gene Plots: drawn, no loading overlay or spinner in the tile
     "plot": """(t) => { const gd = t.querySelector('.js-plotly-plot');
-        const busy = [...t.querySelectorAll('.loading-overlay, .spinner-border')].some((e) => e.offsetParent !== null);
+        const busy = [...t.querySelectorAll('.az-wait[data-state=working]')].some((e) => e.offsetParent !== null);
         return !!gd && !!gd._fullLayout && !busy; }""",
     "cell-gene": """(t) => { const r = t.querySelector('.cgene-panel');
         return !!r && !['loading', 'computing', 'working'].includes(r.dataset.state); }""",

@@ -23,6 +23,10 @@
     background-color: var(--az-surface-2);
 }
 .cgrp-status__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+/* work on its way: the loading line (utils/wait.js) is the row, and the zone keeps room for it so the factors do not move */
+.cgrp-status { min-height: 3.1rem; }
+.cgrp-status:has(> .az-wait) > .cgrp-status__row { display: none; }
+.cgrp-status > .az-wait { padding: 0; }
 .cgrp-status__text { font-weight: 600; }
 .cgrp-status[data-state="failed"] .cgrp-status__text,
 .cgrp-status[data-state="refused"] .cgrp-status__text,

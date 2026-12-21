@@ -95,14 +95,13 @@ function mount(host, ctx) {
     const ringPie = ringPieEntry({ el, panelId: ctx.panelId, deps: {
         panels: () => PanelManager.getActivePanels().map((p) => ({ id: p.getId(), type: p.getType(), config: p.getConfig() })),
         reveal: (id) => PanelManager.revealPanel(id), open: (config) => PanelManager.createPanelNextTo('cell-count', ctx.panelId, config) } });
-    const busyLabel = el('span', { class: 'cgg__busy', role: 'status', hidden: true, text: 'Updating…' });
     // the one indicator of the grouping's order (UX 2.1): its text is the state, its menu holds the sorts
     const orderButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__order', data: { state: 'default' } });
     // Add group makes a custom group with 0 cells; All groups ▾ holds every action on all groups, and asks in the line under the bar
     const addButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgg__add', title: O.add.buttonTitle, hidden: true }, O.add.button);
     const allButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__all', title: O.bulk.buttonTitle, hidden: true }, `${O.bulk.button} ${O.caret}`);
     const confirmLine = el('div', { class: 'cgg__confirm', hidden: true });
-    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, ringPie.button, confirmLine);
+    const bar = el('div', { class: 'cgg__bar' }, title, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, ringPie.button, confirmLine);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
     const footnote = el('div', { class: 'cgg__footnote', hidden: true });
@@ -1183,11 +1182,10 @@ function mount(host, ctx) {
         const snap = ctx.read();
         const reply = snap && snap.values && snap.values.reply;
         const recipe = ctx.recipe();
-        // a recompute that takes a moment: the groups of the last reply stay, dimmed, with "Updating…" until the next result
+        // a recompute: the groups of the last reply stay as they are, with the status zone's loading line, until the next result
         const busy = !!reply && typeof ctx.busy === 'function' && ctx.busy();
         root.classList.toggle('cgg--busy', busy);
         root.setAttribute('aria-busy', String(busy));
-        busyLabel.hidden = !busy;
         if (!reply) {
             root.hidden = true;
             return;

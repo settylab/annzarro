@@ -101,7 +101,7 @@ STATE = """() => {
   const ctl = (s) => { const e = sel(s); return e ? {disabled: e.disabled, title: e.getAttribute('title')} : null; };
   // the 3D toggle above the line a 3D plot is drawn only on request: not disabled, its reason in title or data-bs-title and a description
   const zt = sel('button[id^="z-axis-toggle-"]');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const placeholder = tile && tile.querySelector('.coverage-placeholder');
   return {

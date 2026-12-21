@@ -59,6 +59,7 @@ import { createLastGroupsReply, sameGroups } from '../utils/last-groups-reply.js
 import { AXIS_PREFIX, groupSources, panelOf, typeOf, isOpen, titleOfPanel, hasGene, loadStructure, structureRead, resetStructure, sourceTitleOf } from '../utils/group-host.js';
 import { registerReferences, wouldLoop, dependsOn } from '../utils/panel-references.js';
 import { createHostBinding, isVisible } from '../utils/host-binding.js';
+import { wait } from '../utils/wait.js';
 import { GROUPING } from '../utils/group-sources.js';
 import { actions, chooseLevelsAction } from '../utils/source-actions.js';
 import { sourceList, openSignature, onSourceStatus } from '../utils/score-source.js';
@@ -70,7 +71,7 @@ import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
 import { parseThresholdText } from '../utils/options-model.js';
-import { resolveSourceOf } from './cell-gene/source-resolve.js';
+import { resolveSourceOf, waitingOnTable } from './cell-gene/source-resolve.js';
 import { showNotDrawn } from './cell-gene/draw-failure.js';
 import { geneReads, scalingGrade, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesShape } from '../utils/box-cells.js';
@@ -1304,6 +1305,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _sections.paint();
             _state = stateOf();
             _dom.root.dataset.state = _state;
+            wait(_dom.plot, waitingOnTable(_config.sections, resolveSource), 'table');
             _checklist.paint({ groups: !!_config.cellAxis || overCells(), genes: !!_config.sections.length });
             // No size (SHR-27): the dots at one size, said in the strip
             const noSize = _config.mode === 'dots' && _state !== 'empty' ? sizeProblem() : null;

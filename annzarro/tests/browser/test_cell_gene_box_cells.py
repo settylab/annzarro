@@ -17,6 +17,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401
     DATA, GENES, P, S1, TP, _config, _drawn, _open, _plot, _sig, page, served,
 )
@@ -191,10 +192,10 @@ def served_ask(tmp_path_factory):
 def test_a_plot_over_the_ask_first_limit_asks_first_and_draws_once_answered(page, served_ask):
     config = _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode="box", boxes="gene_cells")
     _open(page, served_ask, {P: config, S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, S1))
-    until(page, "(s) => { const e = document.querySelector(s + ' .score-notice'); return !!e && e.dataset.state === 'awaiting'; }", TP, timeout=60)
+    until(page, lh.ASKS, TP, timeout=60)
     assert not page.calls, "nothing is computed before the question is answered"
     assert any(a.get("estimate_only") and a.get("shape") == "boxes" for a in page.asked), page.asked
-    page.click(f"{TP} .score-notice [data-ps-action='score-compute']")
+    lh.press(page, TP, "score-compute")
     _drawn(page)
     until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && p.data.some((t) => t.name === 'boxes'); }", TP, timeout=60)
     assert [c.get("shape") for c in page.calls] == ["boxes"]

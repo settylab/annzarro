@@ -64,12 +64,13 @@ def test_link_names_every_tile_from_the_start(server, page):
     page.wait_for_selector(SKEL, timeout=60000)
     names = page.eval_on_selector_all(f"{SKEL} .az-skel-name", "els => els.map(e => e.textContent)")
     assert names == ["Cell plot · UMAP · colored by cell_type", "Gene plot", "Cell table"], names
+    page.locator("#load-progress .az-wait__text").wait_for(state="visible")     # the line comes a quarter second after the load starts
     line = page.inner_text("#load-progress")
     assert "fixture_small.zarr" in line and "3 panels" in line, line
     # nothing is covered or disabled that the load does not need
     assert page.locator(".modal-backdrop").count() == 0
     assert page.evaluate("() => document.getElementById('load-skeleton').getAttribute('aria-hidden')") == "true"
-    assert page.get_attribute("#load-progress", "aria-live") == "polite"
+    assert page.get_attribute("#load-progress .az-wait__text", "role") == "status"
     # still before any data: the header and the dataset button work (the browser opens once the app has started)
     for sel in ("#btn-load-session", "#btn-share-link", "#theme-toggle button", "#dataset-button"):
         if page.locator(sel).count():
@@ -132,7 +133,8 @@ def test_a_panel_set_load_closes_the_dialog_and_shows_its_tiles(server, page):
     card.locator(".session-load").click()
     page.wait_for_selector(SKEL, timeout=5000)
     assert page.locator("#session-modal.show").count() == 0 or page.wait_for_selector("#session-modal.show", state="hidden", timeout=2000) is None
-    assert "clarity-set" in page.inner_text("#load-progress")
+    # the line is shown a quarter of a second after the work starts (css), so it is waited for
+    page.wait_for_function("() => document.getElementById('load-progress').innerText.includes('clarity-set')", timeout=5000)
     page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 2 "
                            "&& document.getElementById('load-progress').hidden "
                            "&& document.querySelectorAll('.tile[aria-busy]').length === 0", timeout=90000)

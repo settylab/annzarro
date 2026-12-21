@@ -147,3 +147,18 @@ test('a job that has not started says so, with no Cancel that would do nothing',
     assert.equal(running.headline, "Computing 'G1'. This plot has no color.");
     assert.ok(running.actions.some(([a]) => a === 'score-cancel'), 'a running one can be cancelled');
 });
+
+test('a sentence of the loading display made from a name reads as a sentence, titled or not: no "The" in the middle of one', () => {
+    const vocabularies = [{ thing: 'signature', source: 'source', result: 'score', Computing: 'Computing' },
+        { thing: 'grouping', source: 'grouping', result: 'grouping', Computing: 'Computing' },
+        { thing: 'cell table', source: 'cell table', result: 'table colour', Computing: 'Reading' },
+        { thing: 'count', source: 'count', result: 'count', Computing: 'Counting' }];
+    const states = [{ state: 'awaiting', estimate: { seconds: 120 } }, { state: 'queued' }, { state: 'computing' }, { state: 'updating' }, { state: 'building', gate: { reason: 'opening' } }];
+    for (const vocabulary of vocabularies) for (const title of ['', 'Count 1']) for (const snap of states) {
+        const note = SN.describeSource({ ...snap, title, key: 'k' }, { role: 'x' }, vocabulary);
+        const text = note.wait.text;
+        assert.doesNotMatch(text, /\S The /, text);
+        assert.doesNotMatch(text, /(Counting|Computing|Reading|Updating) the count/, text);
+    }
+    assert.equal(SN.describeSource({ state: 'computing', key: 'k' }, {}, vocabularies[3]).wait.text, 'Counting…');
+});

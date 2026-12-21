@@ -110,17 +110,6 @@ test('the cell export is offered up to the served number of cells', async () => 
         { ok: false, reason: 'Up to 10 cells' });
 });
 
-test('the progress bar shows after the served number of seconds', async () => {
-    const snap = { state: 'computing', estimate: { seconds: 4 }, progress: null };
-    assert.equal(SN.progressBar(snap, 3), null);
-    assert.equal(SN.BAR_AFTER_S, 10);
-    await serve({ 'limits.progress_bar_s': 2 });
-    assert.equal(SN.barAfterS(), 2);
-    assert.notEqual(SN.progressBar(snap, 0), null);                    // the estimate (4 s) is over 2 s
-    assert.notEqual(SN.progressBar({ ...snap, estimate: { seconds: 1 } }, 2.5), null);
-    assert.equal(SN.progressBar({ ...snap, estimate: { seconds: 1 } }, 1), null);
-});
-
 test('a block over the served dendrogram rows is not clustered, and the limit travels to the worker', async () => {
     await serve({ 'limits.dendrogram_rows': 3 });
     const asked = [];

@@ -106,3 +106,62 @@ def hold(page, keys=("/data/obs", "/data/obsm", "/data/X")):
 
 
 OPEN_TILES = "() => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map(t => t.dataset.tileId)"
+
+
+#: Where something is drawn, the loading display is the badge in the bottom bar (utils/wait.js), not a line: this is it as a notice,
+#: `{state: working|ask, badge, text, actions}` (text: the pop-over's sentence and detail; actions: `name|label`), or null.
+BADGE_NOTICE = """(root) => {
+    const tag = document.querySelector(root + ' .ps-tag[data-tag="wait"]');
+    const pop = tag && document.querySelector(root + ' .ps-pop[data-pop="wait"]');
+    if (!pop) return null;
+    return { state: tag.classList.contains('ps-tag--warning') ? 'ask' : 'working', badge: tag.textContent.trim(),
+             text: pop.querySelector('.ps-pop-text').textContent.replace(/\\s+/g, ' ').trim(),
+             actions: [...pop.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) };
+}"""
+
+
+def badge_notice(page, root):
+    return page.evaluate(BADGE_NOTICE, root)
+
+
+def badge_action(page, root, name):
+    """Press a button of the badge's pop-over (opened first)."""
+    if not page.locator(f"{root} .ps-pop[data-pop='wait'] [data-ps-action='{name}']:visible").count():
+        page.click(f"{root} .ps-tag[data-tag='wait']")
+    page.click(f"{root} .ps-pop[data-pop='wait'] [data-ps-action='{name}']")
+
+
+#: What a panel says over itself, wherever the loading display puts it: a card (`.score-notice`, its own state), the line where nothing
+#: is drawn (`.az-wait`), or the badge in the bottom bar where something is. `{state, text, actions}`; a question is state `ask`
+#: in the line and the badge (a card said `awaiting`); null when it says nothing.
+ANY_NOTICE = """(tile) => {
+    const el = document.querySelector(tile + ' .score-notice') || document.querySelector(tile + ' .az-wait');
+    if (el) return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
+             actions: [...el.querySelectorAll('[data-ps-action], [data-wait-action]')].map(b => (b.dataset.psAction || b.dataset.waitAction) + '|' + b.textContent.trim()) };
+    const tag = document.querySelector(tile + ' .ps-tag[data-tag="wait"]');
+    const pop = tag && document.querySelector(tile + ' .ps-pop[data-pop="wait"]');
+    if (!pop) return null;
+    return { state: tag.classList.contains('ps-tag--warning') ? 'ask' : 'working', badge: tag.textContent.trim(),
+             text: pop.querySelector('.ps-pop-text').textContent.replace(/\\s+/g, ' ').trim(),
+             actions: [...pop.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) };
+}"""
+
+#: true once the panel asks a question, in whichever form
+ASKS = "(tile) => { const e = (" + ANY_NOTICE + ")(tile); return !!e && (e.state === 'awaiting' || e.state === 'ask'); }"
+
+
+def any_notice(page, root):
+    return page.evaluate(ANY_NOTICE, root)
+
+
+def press(page, root, name):
+    """A button of a card, of the line, or of the badge's pop-over (opened first)."""
+    seen = f"{root} [data-ps-action='{name}']:visible, {root} [data-wait-action='{name}']:visible"
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    badge = page.locator(f"{root} .ps-tag[data-tag='wait']")
+    try:
+        page.locator(seen).first.wait_for(state="visible", timeout=1000)
+    except PlaywrightTimeout:
+        badge.wait_for(state="visible", timeout=30_000)      # the button is in the badge's pop-over
+        badge.click()
+    page.click(seen)

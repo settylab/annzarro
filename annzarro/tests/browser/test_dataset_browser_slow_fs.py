@@ -319,8 +319,7 @@ def test_when_the_network_stalls_the_click_the_opening_and_the_cancel_are_all_sh
         assert clicked["busy"] == "true" and clicked["busyClass"] and clicked["status"].startswith("Checking "), "the click is shown in its own task"
         # nothing answers: after the check's cap the dataset is opened anyway, and the dataset bar says so
         page.wait_for_function("() => /Opening short\\.zarr/.test(document.getElementById('load-progress').innerText)", timeout=30_000)
-        page.wait_for_function("() => /Still waiting for the server/.test(document.getElementById('load-progress').innerText)", timeout=30_000)
-        page.locator("#load-progress .load-progress-cancel").click()
+        page.locator("#load-progress .az-wait button").click()
         page.wait_for_function("() => document.getElementById('load-progress').hidden", timeout=10_000)
         page.locator(BROWSER).wait_for(state="visible", timeout=10_000)         # back where the user chose
         assert dataset_state(page)["path"].endswith("other_small.zarr") and dataset_state(page)["status"] == "open"

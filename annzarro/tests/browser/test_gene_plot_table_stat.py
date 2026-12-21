@@ -24,6 +24,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser import axis_sets  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import DATA, _url, page, served  # noqa: E402,F401
 from annzarro.tests.browser.test_gene_plot_group_stat import served_csr_ask  # noqa: E402,F401  (a fixture)
@@ -98,8 +99,8 @@ def _config(page, axis="color"):
 
 
 def _notice(page):
-    return page.evaluate("""(t) => { const el = document.querySelector(t + ' .score-notice');
-        return el ? { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim() } : null; }""", C)
+    said = lh.any_notice(page, C)      # the card, the line, or the badge's pop-over (a question is `ask` there, `awaiting` on a card)
+    return said and {**said, "state": "awaiting" if said["state"] == "ask" else said["state"]}
 
 
 def _pick_table(page, axis="color", layer="logged"):
@@ -352,11 +353,11 @@ def test_a_tables_cells_are_z_scored_at_the_tables_clip_and_its_methods_change_i
 def test_zscore_mean_of_a_tables_cells_on_csr_asks_first_with_the_groups_sentence_then_draws(page, served_csr_ask):
     import re
     _open(page, served_csr_ask, {G: _plot(color=_stat(stat="zscore_mean")), TA: _table()})
-    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting'; }""", C, timeout=60)
+    until(page, lh.ASKS, C, timeout=60)
     said = _notice(page)
     assert re.search(r"Z-score mean scales each gene by its mean and SD over all cells\. Computing them for 'logged' takes about \d+ seconds?, once; they are kept for later plots\.", said["text"]), said
     assert not _genes(page), "nothing was computed before the question was answered"
-    page.click(f"{C} .score-notice [data-ps-action='score-compute']")
+    lh.press(page, C, "score-compute")
     _wait_z(page, ALL)
     body = _genes(page)[-1]
     assert body["transform"] == "zscore" and body["member"] in body["sets"]

@@ -147,9 +147,9 @@ def _settle(page, n=40):
     that asks again brings a new button, which is pressed in turn. Nothing is retried blind."""
     drawn = """([t, n]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
         return !!gd && ((gd.data) || []).flatMap(d => Array.from((d.marker && d.marker.color) || [])).filter(x => typeof x === 'number').length === n; }"""
-    ask = "(t) => { const b = document.querySelector(t + \" .score-notice [data-ps-action='score-compute']\"); return b && !b.disabled && b !== window.__pressed ? b : null; }"
+    ask = "(t) => { const b = document.querySelector(t + \" .score-notice [data-ps-action='score-compute'], \" + t + \" .az-wait [data-wait-action='score-compute'], \" + t + \" .ps-pop[data-pop='wait'] [data-ps-action='score-compute']\"); return b && !b.disabled && b !== window.__pressed ? b : null; }"
     for _ in range(12):
-        until(page, f"([t, n]) => !!({ask})(t) || !document.querySelector(t + ' .score-notice') && ({drawn})([t, n])", [C, n], timeout=60)
+        until(page, f"([t, n]) => !!({ask})(t) || !document.querySelector(t + ' .score-notice, ' + t + ' .az-wait, ' + t + ' .ps-tag[data-tag=wait]') && ({drawn})([t, n])", [C, n], timeout=60)
         if not page.evaluate(f"(t) => {{ const b = ({ask})(t); if (!b) return false; window.__pressed = b; b.click(); return true; }}", C):
             return
     raise AssertionError("the plot never drew")

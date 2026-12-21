@@ -114,7 +114,7 @@ def _link(root):
 
 STATE = """() => {
   const g = document.querySelector('.tile[data-tile-id="cell-plot-K"] .js-plotly-plot');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const sel = document.querySelector('.tile[data-tile-id="cell-plot-K"] select.axis-key-select[data-axis="color"]');
   return {

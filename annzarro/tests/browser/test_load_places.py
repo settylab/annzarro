@@ -141,7 +141,7 @@ def _open(page, root, store=None, dialog=True):
 def _show_dialog(page):
     page.click("#btn-load-session")
     page.wait_for_selector("#session-modal.show")
-    page.wait_for_function("() => !document.querySelector('#place-server .no-sessions-message') && !document.querySelector('#place-server .spinner-border')", timeout=30000)
+    page.wait_for_function("() => !document.querySelector('#place-server .no-sessions-message') && !document.querySelector('#place-server .az-wait')", timeout=30000)
 
 
 def _header(page, place):

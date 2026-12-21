@@ -18,10 +18,9 @@
  * changed (Keep, Choose another) and one that is gone (Choose another).
  */
 import { hw } from './host-words.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { announcePanelsChanged } from './panels-changed.js';
 import { Coverage, GAP } from './coverage.js';
-import { describeSource, paintProgress, sentenceOf, coverageKindOf, durationText, timeLeftText, queueOf } from './source-notices.js';
+import { describeSource, sentenceOf, coverageKindOf, drawSourcePlaceholder, durationText, timeLeftText, queueOf } from './source-notices.js';
 import { actions, chooseLevelsAction } from './source-actions.js';
 import { createHostBinding, isVisible, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
@@ -381,19 +380,7 @@ function refreshPanel(host) {
 }
 
 function drawGroupPlaceholder(host, notice) {
-    if (!host) return;
-    const unit = 'genes';
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: 'group statistic', unit, total: null, kind: coverageKindOf(notice) });
-    drawPlaceholder(host, cov, unit, {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline, lines: notice.text ? [notice.text] : [] }
-    });
-    const box = host.querySelector('.coverage-placeholder');
-    if (box) {
-        box.dataset.scoreState = notice.state;
-        paintProgress(box, notice.progress || null, sentenceOf(notice));
-    }
-    host.__sourcePlaceholder = true;
+    drawSourcePlaceholder(host, notice, { unit: 'genes', source: 'group statistic' });
 }
 
 /** The id of this provider: its notices on the painter, its actions in the registry. */

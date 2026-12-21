@@ -4,8 +4,8 @@
  *
  * - The painter collects the notices of EVERY provider on a host and shows the worst; a second provider's event never
  *   wipes the first one's notice, and a notice's buttons go to the provider whose notice it is.
- * - A progress bar appears once a wait is long: the server's estimate over 10 s, or 10 s of waiting by the clock (a
- *   fake one here), or the server's `running_s`; determinate from stored entries, indeterminate in a queue.
+ * - Work on its way and a question are said by the loading display (utils/wait.js): the sentence and its amount, Cancel, the
+ *   count where the source has one (from stored entries, else the frame's), a band in a queue; every other state is a card.
  * - A binding keeps one record per (host, role), remakes it when the setting changes, releases it with the host, and
  *   waits for a pending value without leaving abort listeners behind.
  *
@@ -20,6 +20,11 @@ const { workUnderWay } = await import('../../../static/js/utils/settle-bus.js');
 /** Whether the page counts a plot as being drawn again (the work list of utils/settle-bus.js). */
 const drawing = () => workUnderWay().includes('a plot to draw again');
 const A = await import('../../../static/js/utils/source-actions.js');
+
+/** The page's registry, with one provider that answers every button of a notice and records what ran. */
+const ran = [];
+A.actions.register({ id: 'test-all', owns: () => true, actions: Object.fromEntries(['score-cancel', 'score-compute', 'score-choose']
+    .map((name) => [name, { target: (h) => h, run: () => ran.push(name) }])) });
 
 const GROUPING = { thing: 'grouping', source: 'grouping', result: 'grouping', Computing: 'Computing', found: 'cells',
     act: { to: 'group', ing: 'grouping' } };
@@ -49,21 +54,20 @@ function fakeTime() {
     };
 }
 
-/** A painter whose paints are recorded: host -> [{notice, overlay}], and the strip's bars. */
+/** A painter whose paints and says are recorded: host -> [{notice, overlay}], and what the loading display was told. */
 function recordedPainter(time = fakeTime()) {
     const painted = [];
-    const strips = [];
-    const p = HB.createPainter({ now: time.now, setTimer: time.setTimer, clearTimer: time.clearTimer,
-        paint: (host, notice, opts) => painted.push({ host, notice, overlay: opts.overlay }),
-        strip: (host, bar, notice) => strips.push({ host, bar, sentence: notice ? SN.sentenceOf(notice) : null }) });
-    return { p, painted, strips, time, last: () => painted[painted.length - 1], lastStrip: () => strips[strips.length - 1] };
+    const says = [];
+    const p = HB.createPainter({ paint: (host, notice, opts) => painted.push({ host, notice, overlay: opts.overlay }),
+        say: (host, say, key) => says.push({ host, say, key }) });
+    return { p, painted, says, time, last: () => painted[painted.length - 1], lastSay: () => says[says.length - 1].say };
 }
 
 /** A notice source whose entries the test sets. */
 function source(p, id, vocabulary) {
     const on = new Map();
     p.register({ id, entries: (host) => (on.get(host) || []).map(([role, snap]) => ({ role, snap,
-        notice: SN.describeSource(snap, { role: role === 'color' ? 'colour' : role }, vocabulary) })) });
+        notice: SN.withTry(snap, SN.describeSource(snap, { role: role === 'color' ? 'colour' : role }, vocabulary)) })) });
     return { set: (host, list) => on.set(host, list) };
 }
 
@@ -138,116 +142,97 @@ test('a shown provider that does not own the host gets no button; a source id is
     assert.throws(() => p.register({ id: 'plot-group', entries: () => [] }), /already registered/);
 });
 
-// ---------------------------------------------------------------- the 10 s rule (operator decision 21)
+// ---------------------------------------------------------------- the loading display
 
-test('a short job keeps its text line; at 10 s by the clock it gets a bar, with no frame to ask for it', () => {
-    const { p, last, time } = recordedPainter();
+test('work on its way is said at once, with its amount and Cancel, and no card over the plot', () => {
+    const { p, last, lastSay, says } = recordedPainter();
     const score = source(p, 'plot-score', SCORE);
     const h = host();
     score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k', estimate: { seconds: 3 }, progress: { done: 1, total: 4 } }]]);
     p.paint(h);
-    assert.equal(last().notice.progress, undefined, 'under 10 s: no bar');
-    assert.equal(time.pending(), 1, 'the 10 s mark is armed');
-    time.advance(9000);
-    assert.equal(last().notice.progress, undefined);
-    time.advance(1100);
-    assert.deepEqual(last().notice.progress, { determinate: true, value: 1, max: 4 }, 'from the count when the frame has no entries');
-    assert.equal(time.pending(), 0, 'nothing more to wait for');
+    assert.equal(last().overlay, false, 'the display says it, not a card');
+    assert.equal(says[0].key, 'painter');
+    assert.equal(lastSay().text, "Computing 'Sig'…");
+    assert.equal(lastSay().detail, '1 of 4 genes');
+    assert.deepEqual([lastSay().done, lastSay().total], [1, 4], 'from the count when the frame has no entries');
+    assert.equal(lastSay().cancelLabel, 'Cancel');
+    ran.length = 0;
+    lastSay().cancel();
+    assert.deepEqual(ran, ['score-cancel']);
+    score.set(h, [['color', { state: 'ready', title: 'Sig', key: 'k', values: [1] }]]);
+    p.paint(h);
+    assert.equal(lastSay(), null, 'ready: nothing is waited for');
 });
 
-test('an estimate over 10 s shows the bar at once; one of 10 s or less waits for the clock', () => {
-    const { p, last } = recordedPainter();
-    const score = source(p, 'plot-score', SCORE);
-    const h = host();
-    score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k', estimate: { seconds: 10 }, progress: { done: 0, total: 0 } }]]);
-    p.paint(h);
-    assert.equal(last().notice.progress, undefined, 'exactly 10 s is not over 10 s');
-    score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k', estimate: { seconds: 11 }, progress: { done: 0, total: 0 } }]]);
-    p.paint(h);
-    assert.deepEqual(last().notice.progress, { determinate: false }, 'nothing counted yet: indeterminate, never 0% of nothing');
-});
-
-test("the server's running_s counts too, and entries win over the gene count", () => {
-    const { p, last } = recordedPainter();
+test("the stored entries win over the genes counted; a phase that counts nothing has no count, so the band moves", () => {
+    const { p, lastSay } = recordedPainter();
     const score = source(p, 'plot-score', SCORE);
     const h = host();
     score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k', estimate: { seconds: 2 },
         progress: { done: 61, total: 200, entries_done: 300, entries_total: 1200, running_s: 10 } }]]);
     p.paint(h);
-    assert.deepEqual(last().notice.progress, { determinate: true, value: 300, max: 1200 });
+    assert.deepEqual([lastSay().done, lastSay().total], [300, 1200]);
+    score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k', progress: { done: 0, total: 0, running_s: 12, stage: 'groups' } }]]);
+    p.paint(h);
+    assert.equal(lastSay().total, undefined, 'never 0% of nothing');
 });
 
-test('a queue wait shows an indeterminate bar with its place in line, and no fake percentage', () => {
-    const { p, last, time } = recordedPainter();
+test('a place in the server\'s line is said in words with no count and no percentage', () => {
+    const { p, last, lastSay } = recordedPainter();
     const score = source(p, 'plot-score', SCORE);
     const h = host();
-    const queued = { state: 'computing', title: 'Sig', key: 'k', estimate: { seconds: 30 },
-        progress: { done: 0, total: 200, entries_done: 0, entries_total: 1200, running_s: 0, queue: { ahead: 2, sharing: 0 } } };
-    score.set(h, [['color', queued]]);
+    score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k', estimate: { seconds: 30 },
+        progress: { done: 0, total: 200, entries_done: 0, entries_total: 1200, running_s: 0, queue: { ahead: 2, sharing: 0 } } }]]);
     p.paint(h);
     assert.equal(last().notice.state, 'queued');
-    assert.equal(last().notice.headline, 'Waiting for the server: 2 computations ahead. This plot has no color.');
-    assert.deepEqual(last().notice.progress, { determinate: false });
-    // the page's own limiter queue and an estimate in flight: indeterminate too, once long
+    assert.equal(last().notice.headline, 'Waiting for the server: 2 computations ahead. This plot has no color.', 'the card\'s words are as they were');
+    assert.equal(lastSay().text, 'Waiting for the server…');
+    assert.equal(lastSay().detail, '2 computations ahead');
+    assert.equal(lastSay().total, undefined);
+    // the page's own limiter queue: the same, with the sentence of the job
     score.set(h, [['color', { state: 'queued', title: 'Sig', key: 'k2' }]]);
     p.paint(h);
-    assert.equal(last().notice.progress, undefined);
-    time.advance(10005);
-    assert.deepEqual(last().notice.progress, { determinate: false });
+    assert.equal(lastSay().text, "'Sig' is waiting for another score to finish…");
+    assert.equal(lastSay().total, undefined);
 });
 
-test('a new key restarts the clock; a job that is done stops it', () => {
-    const { p, last, time } = recordedPainter();
+test('a question is the same line: its buttons, the first one filled, and nothing that counts', () => {
+    const { p, lastSay } = recordedPainter();
+    const group = source(p, 'plot-group', GROUPING);
+    ran.length = 0;
+    const h = host();
+    group.set(h, [['color', { state: 'awaiting', title: 'G1', key: 'g', estimate: { seconds: 120 } }]]);
+    p.paint(h);
+    assert.equal(lastSay().text, "'G1' will take about 2 minutes.");
+    assert.deepEqual(lastSay().ask.map((w) => [w[0], !!w[2]]), [['Compute', true], ['Choose another', false]]);
+    assert.equal(lastSay().cancel, undefined);
+    assert.deepEqual(lastSay().tick, { id: 'confirm', ticked: false }, "the box that skips the question is beside it");
+    lastSay().ask[0][1]();
+    assert.deepEqual(ran, ['score-compute'], 'the button runs the action of the notice');
+});
+
+test('a job that waits for the page (not on screen, not started) is a line with no button, and no Cancel that would do nothing', () => {
+    const { p, lastSay } = recordedPainter();
     const score = source(p, 'plot-score', SCORE);
     const h = host();
-    score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k1', progress: { done: 1, total: 2 } }]]);
+    score.set(h, [['color', { state: 'estimating', notStarted: true, title: 'Sig', key: 'k' }]]);
     p.paint(h);
-    time.advance(8000);
-    score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k2', progress: { done: 1, total: 2 } }]]);
-    p.paint(h);
-    time.advance(3000);
-    assert.equal(last().notice.progress, undefined, 'the edit started a new job: 3 s, not 11 s');
-    time.advance(7100);
-    assert.ok(last().notice.progress, 'its own 10 s');
-    score.set(h, [['color', { state: 'ready', title: 'Sig', key: 'k2', values: [1] }]]);
-    p.paint(h);
-    assert.equal(last().notice, null);
-    assert.equal(time.pending(), 0);
+    assert.deepEqual(lastSay().ask, []);
+    assert.equal(lastSay().text, "'Sig' starts when it is on screen.");
 });
 
-test('a load that keeps its drawing is never covered: after 10 s of running its bar is in the strip, and it goes when the job does', () => {
-    const { p, last, strips, lastStrip, time } = recordedPainter();
-    const on = new Map();
-    p.register({ id: 'plot-score', entries: (h) => (on.get(h) || []) });
+test('a refusal or a failure is a card, not the display, and the display goes', () => {
+    const { p, last, lastSay } = recordedPainter();
+    const score = source(p, 'plot-score', SCORE);
     const h = host();
-    const snap = { state: 'computing', title: 'Sig', key: 'k', estimate: { seconds: 3 }, progress: { done: 1, total: 4 } };
-    const quietEntry = (s) => ({ role: 'color', snap: s, notice: null, quiet: SN.describeSource(s, { role: 'colour' }, SCORE) });
-    on.set(h, [quietEntry(snap)]);
+    score.set(h, [['color', { state: 'computing', title: 'Sig', key: 'k' }]]);
     p.paint(h);
-    assert.equal(last().notice, null, 'nothing over the plot');
-    assert.equal(strips.length, 0, 'a short wait: no bar anywhere');
-    time.advance(10005);
-    assert.equal(last().notice, null, 'still nothing over the plot');
-    assert.deepEqual(lastStrip().bar, { determinate: true, value: 1, max: 4 });
-    assert.equal(lastStrip().sentence, "Computing 'Sig': 1 of 4 genes. This plot has no color.");
-    // a new job with a long estimate: not on the estimate alone (the clock rule only), then at 10 s; a queue is indeterminate
-    on.set(h, [quietEntry({ ...snap, key: 'k2', estimate: { seconds: 40 }, progress: { done: 0, total: 4, queue: { ahead: 1, sharing: 0 } } })]);
+    assert.ok(lastSay());
+    score.set(h, [['color', { state: 'failed', title: 'Sig', key: 'k', message: 'Gone' }]]);
     p.paint(h);
-    assert.equal(lastStrip().bar, null, 'a quiet load shows no bar on its estimate alone');
-    time.advance(10005);
-    assert.deepEqual(lastStrip().bar, { determinate: false });
-    // the server's running_s is the clock too
-    on.set(h, [quietEntry({ ...snap, key: 'k3', estimate: { seconds: 2 }, progress: { done: 2, total: 4, running_s: 12 } })]);
-    p.paint(h);
-    assert.deepEqual(lastStrip().bar, { determinate: true, value: 2, max: 4 });
-    // done: the strip's bar goes, once
-    on.set(h, [{ role: 'color', snap: { state: 'ready', key: 'k2', values: [1] }, notice: null }]);
-    p.paint(h);
-    assert.equal(lastStrip().bar, null);
-    const n = strips.length;
-    p.paint(h);
-    assert.equal(strips.length, n, 'nothing to take away twice');
-    assert.equal(time.pending(), 0);
+    assert.equal(lastSay(), null);
+    assert.equal(last().notice.state, 'failed');
+    assert.equal(last().overlay, true, 'a card over the plot (an x or y axis has its placeholder)');
 });
 
 // ---------------------------------------------------------------- one binding per provider (O2)

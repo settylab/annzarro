@@ -138,8 +138,7 @@ The dataset browser with a dataset selected. Numbers match the list below.
    sends nothing more. In a folder, the names appear first and the cells and genes follow as the
    server counts them (an ellipsis meanwhile). A count the server cannot give in time shows a dash
    with the reason; **Refresh** asks again. Once the dataset is opening the dataset bar says
-   **Opening** *name*, and after 3 seconds without an answer it says **Still waiting for the server**
-   and offers **Cancel**, which keeps the dataset that was open and brings the browser back.
+   **Opening** *name* with a bar and **Cancel**, which keeps the dataset that was open and brings the browser back.
 3. **The path above the table** is the folder shown, each part a link back. Click the empty part
    of it, or press **/** or **~** (as in the macOS and GTK file dialogs; **Ctrl+L** or **Cmd+L** also works where the web browser passes it on, which Safari does not), to type instead: a path to a dataset opens it, a path to
    a folder shows it, a URL opens a remote store, and what the server refuses is said under the
@@ -530,10 +529,10 @@ covered: the header, the dataset browser and the other panels stay usable while 
 choosing another dataset ends the load you no longer want. Only the controls that depend on data
 still being read (a panel's axis and colour pickers) are off until it arrives.
 
-While a panel reads its data or builds its plot, a small box at the top left of the plot says what
-it is doing ("Reading coordinates…", "Drawing…", "Recoloring…"). A table shows a spinner, or the same box when it keeps its rows while it
-loads other cells. A load that takes longer than about a second and a half adds a **Cancel**
-button to the box (a quick load never flashes it).
+While a panel reads its data or builds its plot, one line along the top of the plot says what
+it is doing, with the amount ("Reading 95.6M cells…", "Drawing 95.6M cells…", "Recoloring 95.6M cells…"), a bar and a **Cancel**
+button. A table says the same ("Reading 8,090 rows…"). The line comes a quarter of a second after the load starts, so a quick load shows
+nothing. An old plot or table stays as it is, with a badge **Updating…** in its bottom bar (click it for the sentence and **Cancel**).
 
 **Cancel** stops that panel's requests and the work on them, and leaves only that panel changed:
 other panels go on loading.
@@ -541,7 +540,7 @@ other panels go on loading.
 - A panel that already showed a plot keeps it, with a tag **Loading canceled** at the right of
   its status line. The plot may not match the controls (you had changed the colour, say). Click
   the tag and press **Load** to read the data again.
-- A panel with nothing shown yet, and a table whose rows were replaced by the spinner, shows
+- A panel with nothing shown yet, and a table whose rows were not read, shows
   "Loading canceled" with a **Load** button.
 - A gene set analysis section has its own **Cancel**; it returns to what it showed before.
 

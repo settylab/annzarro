@@ -26,6 +26,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import axis_sets, waits  # noqa: E402
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import DATA, _url, page, served  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
@@ -88,8 +89,9 @@ def _config(page):
 
 
 def _notice(page):
-    return page.evaluate("""(t) => { const el = document.querySelector(t + ' .score-notice');
-        return el ? { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim() } : null; }""", C)
+    """What the plot says over itself: its card, the line, or the badge's pop-over (`ask` is the question that a card said `awaiting`)."""
+    said = lh.any_notice(page, C)
+    return said and {**said, "state": "awaiting" if said["state"] == "ask" else said["state"]}
 
 
 def _numbers(stat, layer="logged", threshold=0.0):
@@ -679,11 +681,14 @@ def served_csr_ask(tmp_path_factory):
 
 
 def _act(page, action):
-    page.click(f"{C} .score-notice [data-ps-action='{action}']")
+    lh.press(page, C, action)
 
 
 def _until_notice(page, state):
-    until(page, """([t, state]) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === state; }""", [C, state], timeout=60)
+    if state == "awaiting":
+        until(page, lh.ASKS, C, timeout=60)
+    else:
+        until(page, """([t, state]) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === state; }""", [C, state], timeout=60)
     return _notice(page)
 
 
@@ -697,10 +702,10 @@ def _open_z(page, served):
 
 def _question_of_the_reference(page):
     """The grouping asks first too on this server (every computation does): answer it, and return the question of the z-score."""
-    until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting'; }""", C, timeout=60)
+    until(page, lh.ASKS, C, timeout=60)
     if "Grouping 1" in _notice(page)["text"]:
         _act(page, "score-compute")
-        until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'awaiting' && !el.textContent.includes("'Grouping 1' will take"); }""", C, timeout=60)
+        until(page, """(t) => { const e = (%s)(t); return !!e && e.state === 'ask' && !e.text.includes("'Grouping 1' will take"); }""" % lh.ANY_NOTICE, C, timeout=60)
     return _notice(page)
 
 

@@ -13,28 +13,27 @@
  *
  * - THE PAINTER (`painter`, one for the page): what a host says. Every provider is a source of notices
  *   (`painter.register({id, entries, placeholder})`; a binding registers itself); `painter.paint(host)` collects what
- *   EVERY provider has on that host, shows the worst (utils/source-notices.js `worstNotice`) with its progress bar
- *   (operator decision 21: once the wait is long, by estimate or by clock), and remembers whose notice it shows. The
+ *   EVERY provider has on that host, shows the worst (utils/source-notices.js `worstNotice`) and remembers whose notice it
+ *   shows. Work on its way and a question are said by the loading display (utils/wait.js), over what the host holds: with
+ *   the count the source has, or a moving band where it has none; every other notice is a card. The
  *   action registry (utils/source-actions.js) routes a notice's button to that provider, by its id. So a plot with a
  *   score on x and a grouping on colour shows one notice, the grouping's Compute computes the grouping, and a score's
  *   event never wipes the grouping's notice.
  *
  * A provider's painter id and its action provider id are the same string ('plot-score', 'table-score').
  */
-import { worstNotice, paintNotice, paintStripProgress, progressBar, barAfterS, withTry, paintUnasked } from './source-notices.js';
+import { worstNotice, paintNotice, progressBar, withTry, paintUnasked, isWork, isQuestion } from './source-notices.js';
 import { askPolicy } from './ask-policy.js';
 import { VOCABULARY } from './vocabulary.js';
 import { actions } from './source-actions.js';
 import { beginWork, reportWork } from './settle-bus.js';
+import { wait } from './wait.js';
 
 /** The axes a source can be an x, y or z of; their notice may block the plot (a placeholder instead of a drawing). */
 const AXIS_ROLES = Object.freeze(['x', 'y', 'z']);
 
 /** States that pass by themselves: asked for, queued or computed. The others last until the user acts. */
 export const PENDING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating']);
-
-/** Notice states of a job on its way: its clock runs from the first paint that sees it (the 10 s rule). */
-const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating']);
 
 /** Hover entries have a role each (`hover:<source>:<option>`): they say nothing over the plot. */
 export const isHover = (role) => typeof role === 'string' && role.startsWith('hover');
@@ -55,121 +54,76 @@ export function panelIdOf(host) {
 /**
  * @typedef {Object} NoticeSource
  * @property {string} id - the provider's id, the same as its action provider's
- * @property {(host: HTMLElement) => Array<{role: string, snap: Object, notice: (Object|null), quiet?: Object, rec?: Object}>} entries
- *   what it has to say on this host now: one entry per role it serves there (a notice of null says nothing). `quiet` is
- *   the notice a load that keeps its drawing holds back: it is not said over the plot, but once its wait is long a slim
- *   bar in the plot's status strip says it
+ * @property {(host: HTMLElement) => Array<{role: string, snap: Object, notice: (Object|null), rec?: Object}>} entries
+ *   what it has to say on this host now: one entry per role it serves there (a notice of null says nothing)
  * @property {(host: HTMLElement, notice: Object) => void} [placeholder] - draws an axis that cannot be drawn
  */
 
+/** The key of the painter's say in the loading display: an operation of the panel has its own (panels/plot-utilities/plot-make.js). */
+const SAY = 'painter';
+
 /**
- * A painter of hosts. The page has one (`painter`); a test makes its own with a fake clock and timers.
+ * What the loading display says for a notice, or null for a notice that is a card: work on its way (with Cancel, and the
+ * count when the source has one) or a question (with its buttons, the first one filled). A state that waits for the page
+ * (`wait.rest`) is a line with no button.
+ * @param {HTMLElement} host
+ * @param {Object} notice
+ * @param {Object} snap
+ * @param {{covers: (panelId: string, level: string) => boolean}} policy - the panel ticks (utils/ask-policy.js)
+ */
+function sayOf(host, notice, snap, policy) {
+    const work = isWork(notice);
+    if (!work && !isQuestion(notice)) return null;
+    const say = notice.wait || { text: notice.headline };
+    const ways = (notice.actions || []).filter(([name]) => actions.available(name, host));
+    const go = ([name]) => () => actions.run(name, host);
+    const tick = !work && notice.tick ? { tick: { id: notice.tick, ticked: policy.covers(panelIdOf(host), notice.tick) } } : {};
+    if (!work || say.rest) return { ...say, ...tick, ask: ways.map((way, i) => [way[1], go(way), !work && i === 0, way[0]]) };
+    const cancel = ways.find(([name]) => name === 'score-cancel');
+    return { ...say, ...progressBar(snap), ...(cancel ? { cancel: go(cancel), cancelLabel: cancel[1] } : {}) };
+}
+
+/**
+ * A painter of hosts. The page has one (`painter`); a test makes its own.
  * @param {Object} [options]
- * @param {() => number} [options.now] - milliseconds
- * @param {(fn: Function, ms: number) => *} [options.setTimer]
- * @param {(timer: *) => void} [options.clearTimer]
  * @param {(host: HTMLElement, notice: (Object|null), opts: Object) => void} [options.paint] - source-notices.js paintNotice
- * @param {(host: HTMLElement, bar: (Object|null), notice?: Object, snap?: Object) => void} [options.strip] - the strip's
- *   bar of a quiet load: source-notices.js paintStripProgress
+ * @param {(host: HTMLElement, say: (Object|null), key: string) => void} [options.say] - the loading display: utils/wait.js
  * @param {(host: HTMLElement, level: (string|null)) => void} [options.unasked] - the strip's tag "Runs without asking":
  *   source-notices.js paintUnasked
  * @param {{get: (panelId: string) => (string|null), onChange: Function}} [options.policy] - the panel ticks (utils/ask-policy.js)
  */
-// export-unused-ok: the page's painter is made here; a test makes one with its own clock and timers (the 10 s rule)
-export function createPainter({ now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t),
-    paint = paintNotice, strip = paintStripProgress, unasked = paintUnasked, policy = askPolicy } = {}) {
+// export-unused-ok: the page's painter is made here; a test makes one with its own recorders
+export function createPainter({ paint = paintNotice, say = wait, unasked = paintUnasked, policy = askPolicy } = {}) {
     /** @type {Map<string, NoticeSource>} */
     const sources = new Map();
-    /** host -> {since: Map(entry key -> ms), timer, shown, placeholder} */
+    /** host -> {shown: whose notice the host shows} */
     const states = new WeakMap();
     /** The hosts painted, to paint again when a panel's tick changes (the ones gone from the page are forgotten). */
     const seen = new Set();
 
-    function stateOf(host) {
-        let st = states.get(host);
-        if (!st) {
-            st = { since: new Map(), timer: null, shown: null, strip: false };
-            states.set(host, st);
-        }
-        return st;
-    }
-
-    /** Since when the page has seen each job on its way, keyed by provider, role and value key; others forgotten. */
-    function clock(st, all, t) {
-        const seen = new Set();
-        for (const e of all) {
-            if (!(e.notice || e.quiet) || !ON_ITS_WAY.includes(e.snap && e.snap.state)) continue;
-            const key = `${e.provider}\u0001${e.role}\u0001${(e.snap && e.snap.key) || ''}`;
-            e.clockKey = key;
-            seen.add(key);
-            if (!st.since.has(key)) st.since.set(key, t);
-        }
-        for (const key of [...st.since.keys()]) if (!seen.has(key)) st.since.delete(key);
-    }
-
-    const elapsedOf = (st, e, t) => (e && e.clockKey && st.since.has(e.clockKey) ? (t - st.since.get(e.clockKey)) / 1000 : 0);
-
-    /** The notice with its bar, or the notice alone. */
-    function withBar(st, e, t) {
-        if (!e || !e.notice) return null;
-        const bar = progressBar(e.snap, elapsedOf(st, e, t));
-        return bar ? { ...e.notice, progress: bar } : e.notice;
-    }
-
-    /** A job on its way that has no bar yet gets one at 10 s by the clock, with no frame needed to ask for it. */
-    function armClock(host, st, waiting, t) {
-        if (st.timer !== null) { clearTimer(st.timer); st.timer = null; }
-        let left = Infinity;
-        const after = barAfterS();
-        for (const e of waiting) if (e.clockKey) left = Math.min(left, after - elapsedOf(st, e, t));
-        if (!(left > 0) || left === Infinity) return;
-        st.timer = setTimer(() => { st.timer = null; paintHost(host); }, Math.ceil(left * 1000) + 5);
-    }
-
-    /** The first quiet load that has run 10 s (by the clock, not the estimate), with its bar; null when none has. */
-    function quietBar(st, quiet, t) {
-        for (const e of quiet) {
-            const bar = progressBar(e.snap, elapsedOf(st, e, t), { byEstimate: false });
-            if (bar) return { e, bar };
-        }
-        return null;
-    }
-
     function paintHost(host) {
         if (!host) return;
-        const st = stateOf(host);
         const all = [];
         for (const source of sources.values()) {
             for (const e of source.entries(host) || []) all.push({ ...e, provider: source.id, source });
         }
-        const t = now();
-        clock(st, all, t);
         const blocking = all.filter(e => AXIS_ROLES.includes(e.role) && e.notice && e.notice.blocksAxis);
         const axisNotice = worstNotice(blocking.map(e => e.notice));
         const axisEntry = blocking.find(e => e.notice === axisNotice) || null;
         const worst = worstNotice(all.map(e => e.notice));
         const shownEntry = all.find(e => e.notice === worst) || null;
-        st.shown = shownEntry ? { provider: shownEntry.provider, role: shownEntry.role, rec: shownEntry.rec || null } : null;
-        const notice = withBar(st, shownEntry, t);
+        states.set(host, { shown: shownEntry ? { provider: shownEntry.provider, role: shownEntry.role, rec: shownEntry.rec || null } : null });
+        // the work or the question is the loading display's; the buttons run after `shown` is set, so they go to this provider
+        const saying = shownEntry && sayOf(host, shownEntry.notice, shownEntry.snap, policy);
+        const how = say(host, saying, SAY);
         // an axis that cannot be drawn: nothing truthful can be shown, so the plot area says it, as a placeholder
-        paint(host, notice, { overlay: !axisEntry && !(notice && notice.tagOnly) });
+        paint(host, worst, { overlay: !axisEntry && !saying && !(worst && worst.tagOnly), tag: how !== 'badge' });
         // the panel's tick, in its strip, whatever the host says now
         seen.add(host);
         unasked(host, policy.get(panelIdOf(host)));
-        // a load that keeps its drawing is never covered: once it has run 10 s, the strip under the plot says it
-        const quiet = all.filter(e => !e.notice && e.quiet);
-        const said = quietBar(st, quiet, t);
-        if (said) {
-            strip(host, said.bar, said.e.quiet, said.e.snap);
-            st.strip = true;
-        } else if (st.strip) {
-            strip(host, null);
-            st.strip = false;
-        }
-        armClock(host, st, [...(notice && !notice.progress ? [shownEntry] : []), ...(said ? [] : quiet)], t);
         if (axisEntry) {
             const placed = host.__sourcePlaceholder || (typeof host.querySelector === 'function' && host.querySelector('.coverage-placeholder'));
-            if (placed && axisEntry.source.placeholder) axisEntry.source.placeholder(host, withBar(st, axisEntry, t));
+            if (!saying && placed && axisEntry.source.placeholder) axisEntry.source.placeholder(host, axisEntry.notice);
             return;
         }
         host.__sourcePlaceholder = false;
@@ -191,7 +145,7 @@ export function createPainter({ now = () => Date.now(), setTimer = (fn, ms) => s
             sources.set(source.id, source);
             return () => { if (sources.get(source.id) === source) sources.delete(source.id); };
         },
-        /** Say what every provider on this host has to say: the worst of it, with its bar. */
+        /** Say what every provider on this host has to say: the worst of it. */
         paint: paintHost,
         /** Whose notice the host shows: {provider, role, rec}, or null. */
         shownOf: (host) => (host && states.has(host) ? states.get(host).shown : null),
@@ -362,18 +316,15 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
     function offScreenNotice() {
         const text = VOCABULARY.progress.offScreen;
         return { state: 'queued', severity: 'notice', tag: { text: VOCABULARY.progress.offScreenTag, title: text }, headline: text,
-            text: '', actions: [], blocksAxis: false };
+            text: '', actions: [], blocksAxis: false, wait: { text, rest: true } };
     }
 
     function noticeOf(rec, host) {
         const snap = rec.handle.read();
         if (host && snap && ['idle', 'estimating', 'queued'].includes(snap.state) && offScreen(host, onSeen(host))) {
-            return { role: rec.role, snap, notice: rec.quiet ? null : offScreenNotice(), rec, ...(rec.quiet ? { quiet: offScreenNotice() } : {}) };
+            return { role: rec.role, snap, notice: offScreenNotice(), rec };
         }
-        // while a load waits for a value that is only pending, nothing is said over the plot: it keeps what it shows and
-        // its loading pill speaks, and after 10 s a bar in its strip (the painter's)
         const notice = withTry(snap, describe(snap, { role: roleWord(rec.role), sharers: rec.handle.sharers(), consumer: rec.consumer, record: rec }));
-        if (rec.quiet && PENDING.includes(snap.state)) return { role: rec.role, snap, notice: null, quiet: notice, rec };
         return { role: rec.role, snap, notice, rec };
     }
 
@@ -470,7 +421,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
 
     /**
      * Load a role's values, waiting while they are pending when the plot has a drawing to keep: the old drawing stays,
-     * the plot's own loading pill shows, and nothing is claimed (no notice, no tag) until the state is known to last.
+     * with the loading display's badge, until the state is known to last.
      * With no drawing yet, or in a lasting state, it throws as `load` does.
      * @param {(quiet: boolean) => Promise<*>} load - one attempt; throws a SourceUnavailable with its `state`
      * @param {{host: HTMLElement, role: string, wait?: boolean}} at - `wait`: wait while pending even with no drawing to keep

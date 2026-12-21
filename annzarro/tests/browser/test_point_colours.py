@@ -92,7 +92,7 @@ GRAPH = f"document.querySelector('.tile[data-tile-id=\"{PID}\"] .js-plotly-plot'
 
 STATE = """() => {
   const g = %s;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   if (!g || !g._fullData || !g._fullLayout) return {drawn: false, busy};
   const sc = g._fullLayout._plots && g._fullLayout._plots.xy && g._fullLayout._plots.xy._scene;

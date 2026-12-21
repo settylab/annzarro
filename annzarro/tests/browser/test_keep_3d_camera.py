@@ -94,7 +94,7 @@ def _link(root, store):
 
 STATE = """() => {
   const g = document.querySelector('%s');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const sc = g && g._fullLayout && g._fullLayout.scene && g._fullLayout.scene._scene;
   if (!sc || !g.data || !g.data.length) return {busy: 1};

@@ -113,7 +113,7 @@ def test_the_plot_says_how_many_cells_the_hidden_legend_entries_leave_undrawn(pa
     page.click(f"{C} #plot-undo-{P}")
     until(page, "([t, s]) => ![...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, SAYS])
     # the plot is redrawn by Undo: wait for its legend to be wired again (the stored list reads the plot's own handlers)
-    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && typeof gd.__azLevelsGap === 'function' && !document.querySelector(t + ' .loading-overlay') && gd.data.some((d) => d.name === 'NK cell'); }", C)
+    until(page, "(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); return !!gd && typeof gd.__azLevelsGap === 'function' && !document.querySelector(t + ' .az-wait[data-state=working]') && gd.data.some((d) => d.name === 'NK cell'); }", C)
     # and a link carries the hidden entry and its count
     _legend_click(page, "NK cell")
     until(page, "([t, s]) => [...document.querySelectorAll(t + ' .plot-status *')].some((e) => ((e.getAttribute('title') || '') + ' ' + (e.dataset.pop || '') + ' ' + e.textContent).includes(s))", [C, SAYS])

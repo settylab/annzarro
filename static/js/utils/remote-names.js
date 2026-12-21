@@ -34,6 +34,8 @@
 import { hw } from './host-words.js';
 /** A token is this character followed by the position: no real name starts with it. */
 const TOKEN_MARK = '⁣';
+/** One number per list of names, in every token it makes: after other cells are read, a token of the old list names nothing in the new. */
+let LISTS = 0;
 
 export class RemoteNames {
     /**
@@ -46,6 +48,7 @@ export class RemoteNames {
      */
     constructor(length, fetchNames, lookup, { fetchAll = null } = {}) {
         this.length = length;
+        this.serial = ++LISTS;
         this._fetchNames = fetchNames;
         this._lookup = lookup;
         this._fetchAll = fetchAll;
@@ -59,23 +62,28 @@ export class RemoteNames {
 
     /** Whether `s` is a token made by `tokens()` / `tokenAt()`. */
     static isToken(s) {
-        return typeof s === 'string' && s.charCodeAt(0) === 0x2063 && /^⁣\d+$/.test(s);
+        return typeof s === 'string' && s.charCodeAt(0) === 0x2063 && /^⁣\d+\.\d+$/.test(s);
     }
 
     /** The position a token stands for. */
     static tokenIndex(s) {
-        return Number(s.slice(1));
+        return Number(s.slice(s.indexOf('.') + 1));
+    }
+
+    /** Whether this list made the token (a token of another list stands for a place in that one). */
+    owns(token) {
+        return Number(token.slice(1, token.indexOf('.'))) === this.serial;
     }
 
     tokenAt(i) {
-        return TOKEN_MARK + i;
+        return `${TOKEN_MARK}${this.serial}.${i}`;
     }
 
     /** One token per cell, in order. Built once (a short string per cell). */
     tokens() {
         if (!this._tokens) {
             const out = new Array(this.length);
-            for (let i = 0; i < out.length; i++) out[i] = TOKEN_MARK + i;
+            for (let i = 0; i < out.length; i++) out[i] = `${TOKEN_MARK}${this.serial}.${i}`;
             this._tokens = out;
         }
         return this._tokens;

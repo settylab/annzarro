@@ -12,7 +12,7 @@
 
 /** How long after a dataset opens the parts are fetched, so the first plot's requests go first. */
 export const PREFETCH_DELAY_MS = 1500;
-import { createInfoLoader, drawAbout, drawReadme, drawStructure, isRemotePath, showPart, PARTS } from './dataset-info.js';
+import { createInfoLoader, drawAbout, drawReadme, drawStructure, isRemotePath, showPart, endLoading, PARTS } from './dataset-info.js';
 
 const DRAW = { about: drawAbout, readme: drawReadme, structure: drawStructure };
 
@@ -70,8 +70,7 @@ export function mountDatasetInfo({ url, state, doc = document, loader = createIn
         loaded.clear();
         for (const pane of Object.values(panes)) {
             const body = pane.querySelector('.dsi-body');
-            body.textContent = '';
-            body.removeAttribute('aria-busy');
+            endLoading(body);
         }
     }
     function ensure(part) {

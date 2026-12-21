@@ -167,7 +167,7 @@ GD = f'document.querySelector(\'.tile[data-tile-id="{CELL}"] .js-plotly-plot\')'
 
 STATE = """() => {
   const gd = %s;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = document.querySelectorAll('.tile-content [aria-busy="true"], .js-plotly-plot[aria-busy="true"]').length;      // set at once; the badge or line shows a quarter of a second later
   if (!gd || !gd.data || !gd.data.length || !gd._fullLayout || !gd._fullLayout.xaxis) return {busy: busy || 1};
   const pts = gd.data.filter(t => t.hoverinfo !== 'skip' && t.x && t.x.length > 1);
   let n = 0, xlo = Infinity, xhi = -Infinity, ylo = Infinity, yhi = -Infinity;

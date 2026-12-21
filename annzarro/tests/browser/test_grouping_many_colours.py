@@ -98,7 +98,7 @@ STATE = """() => {
   const points = all.filter(t => t.meta === 'az-points' && real(t));
   const legend = all.filter(t => t.meta === 'az-legend' && t.name !== 'NA' && t.name !== 'Not in any group');
   const tag = tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   const st = g.__largeState;
   return {
     drawn: points.reduce((n, t) => n + t.x.length, 0),

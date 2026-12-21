@@ -89,7 +89,7 @@ STATE = """() => {
   if (!g || !g._fullData) return null;
   const points = g._fullData.filter(t => t.meta === 'az-points' && t.x && !(t.x.length === 1 && t.x[0] === null) && !/Focused/.test(t.name || ''));
   const tag = tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   return { drawn: points.reduce((n, t) => n + t.x.length, 0), traces: points.length, busy, tag: tag ? tag.textContent.trim() : null,
            tagTitle: tag ? tag.title : null };
 }"""

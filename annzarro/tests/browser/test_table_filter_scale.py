@@ -179,7 +179,7 @@ INFO = f'.tile[data-tile-id="{TABLE}"] .dataTables_info'
 
 STATE = """() => {
   const gd = %s;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   if (!gd || !gd.data || !gd.data.length || !gd._fullLayout || !gd._fullLayout.xaxis) return {busy: busy || 1};
   let n = 0;
   for (const t of gd.data) if (t.hoverinfo !== 'skip' && t.x && t.x.length > 1) n += t.x.length;

@@ -174,7 +174,7 @@ function drawCard(item, env) {
         strip.className = 'session-card-preview';
         strip.dataset.setKey = item.key;
         strip.disabled = true;
-        strip.innerHTML = '<div class="panel-preview-loading"><i class="fas fa-spinner fa-pulse"></i></div>';
+        strip.innerHTML = '<div class="panel-preview-loading" aria-busy="true">Loading…</div>';
         card.appendChild(strip);
         const meta = document.createElement('div');
         meta.className = 'session-card-date small text-muted';

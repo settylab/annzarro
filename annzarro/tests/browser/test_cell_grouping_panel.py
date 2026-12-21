@@ -570,30 +570,28 @@ def _hold_recomputes(page):
     return held
 
 
-def test_a_slow_recompute_dims_the_groups_and_says_updating(page, served):
+def test_a_slow_recompute_leaves_the_groups_as_they_are_and_says_it_in_the_loading_line(page, served):
     _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
     pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'computing'", A)
-    # past 300 ms: the groups of the last result stay, dimmed, with "Updating…" and a Cancel in the status strip
+    # past 250 ms (a CSS delay): the groups of the last result stay as they are, with the loading line and its Cancel in the status zone
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
-    assert page.is_visible(f"{A} .cgg__busy") and page.inner_text(f"{A} .cgg__busy") == "Updating…"
     assert page.get_attribute(f"{A} .cgg", "aria-busy") == "true"
-    until(page, "(s) => getComputedStyle(document.querySelector(s + ' .cgg__gridhost')).opacity === '0.5'", A)
+    grid = page.evaluate("(s) => { const g = getComputedStyle(document.querySelector(s + ' .cgg__gridhost')); return [g.opacity, g.filter, g.pointerEvents]; }", A)
+    assert grid == ["1", "none", "auto"], "the groups are readable and usable"
+    until(page, "(s) => { const w = document.querySelector(s + ' .cgrp-status > .az-wait'); return !!w && getComputedStyle(w).visibility === 'visible'; }", A)
     assert _status(page)["actions"] == ["Cancel"]
     assert held, "the recompute was asked for"
-    # the shared progress bar of the other panels comes once the wait passes progress_bar_s (10 s); before it there is none
-    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None
-    until(page, "(s) => !!document.querySelector(s + ' .cgrp-status .source-progress')", A, timeout=30)
-    assert page.get_attribute(f"{A} .cgrp-status .source-progress", "role") == "progressbar"
+    # the line has its bar at once: no clock decides it (the old rule showed it after 10 s)
+    assert page.get_attribute(f"{A} .cgrp-status .az-wait__bar", "role") == "progressbar"
     for route in held:
         route.continue_()
     _ready(page)
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy')", A)
-    assert not page.is_visible(f"{A} .cgg__busy")
-    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None, "the bar goes with the result"
+    assert page.query_selector(f"{A} .cgrp-status .az-wait") is None, "the line goes with the result"
     assert page.get_attribute(f"{A} .cgg", "aria-busy") == "false"
     assert _recipe(page)["partitionings"][0]["binning"]["method"] == "equal_width"
 
@@ -605,22 +603,25 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
     pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
-    page.click(f"{A} .cgrp-action[data-action='cancel']")
+    page.click(f"{A} .cgrp-status .az-wait button")
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy') && document.querySelector(s + ' .cgrp-status').dataset.state !== 'computing'", A)
-    assert not page.is_visible(f"{A} .cgg__busy")
+    assert page.query_selector(f"{A} .cgrp-status .az-wait") is None
 
 
-def test_a_fast_recompute_does_not_flash_the_busy_state(page, served):
+def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
     _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
     _ready(page)
-    page.evaluate("""(s) => { window.__busySeen = false;
-        new MutationObserver(() => { if (document.querySelector(s + ' .cgg--busy')) window.__busySeen = true; })
-            .observe(document.querySelector(s), { subtree: true, attributes: true, attributeFilter: ['class'] }); }""", A)
+    # every frame: is the line visible? (the CSS holds it back for a quarter second)
+    page.evaluate("""(s) => { window.__flash = false;
+        const tick = () => { const w = document.querySelector(s + ' .az-wait');
+            if (w && getComputedStyle(w).visibility === 'visible') window.__flash = true;
+            requestAnimationFrame(tick); };
+        tick(); }""", A)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
     pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
     _ready(page)
-    assert page.evaluate("() => window.__busySeen") is False
+    assert page.evaluate("() => window.__flash") is False
 
 
 # ------------------------------------------------------------------ 8. states from rewritten replies

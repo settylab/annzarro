@@ -12,7 +12,7 @@
  */
 import { hw } from './host-words.js';
 import { Coverage, GAP } from './coverage.js';
-import { describeSource, sentenceOf } from './source-notices.js';
+import { describeSource, sentenceOf, drawSourcePlaceholder } from './source-notices.js';
 import { actions } from './source-actions.js';
 import { painter, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
@@ -23,7 +23,6 @@ import { PanelManager } from '../panel-manager.js';
 import { VOCABULARY } from './vocabulary.js';
 import { generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { plotColour } from './plot-theme.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { DataManager } from '../data-manager.js';
 import { Config } from '../config.js';
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
@@ -71,12 +70,7 @@ painter.register({
 });
 
 function drawTablePlaceholder(host, notice) {
-    if (!host) return;
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: 'cell table', unit: 'cells', total: null, kind: 'stopped' });
-    drawPlaceholder(host, cov, 'cells', {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline, lines: notice.text ? [notice.text] : [] }
-    });
+    drawSourcePlaceholder(host, notice, { unit: 'cells', source: 'cell table', kind: 'stopped' });
 }
 
 /** The snapshot a table that cannot give its rows is in, from the gate `tableUpstream` returned. */

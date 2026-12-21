@@ -106,7 +106,7 @@ STATE = """(pid) => {
     entries: points.map(t => ({ name: t.name, colour: t.marker.color, group: t.legendgroup, rank: t.legendrank,
         labels: [...new Set(t._azLabels || [])], hover: (t.hovertext || []).slice(0, 1).map(String) })),
     tag: tag ? tag.textContent.trim() : null,
-    busy: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length
+    busy: [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length
   };
 }"""
 
@@ -115,7 +115,7 @@ SETTLED = """([pid, wantTag]) => {
   const tile = document.querySelector(`.tile[data-tile-id="${pid}"]`);
   const g = tile && tile.querySelector('.js-plotly-plot');
   if (!g || !g.data || !g.data.some(t => t.meta === 'az-points' && t.x && t.x.length)) return false;
-  if (document.querySelector('.loading-overlay, .spinner-border') && [...document.querySelectorAll('.loading-overlay, .spinner-border')].some(e => e.offsetParent !== null)) return false;
+  if (document.querySelector('.az-wait[data-state=working]') && [...document.querySelectorAll('.az-wait[data-state=working]')].some(e => e.offsetParent !== null)) return false;
   return !wantTag || !!tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
 }"""
 

@@ -108,7 +108,7 @@ export function mountDatasetButton({ button, onOpen, shortcut, back = null, onBa
         button.setAttribute('aria-busy', String(words.busy));
         button.title = state.path ? `${state.path}\n${words.action ? words.action : 'Change dataset'}` : `Open a dataset (${shortcut})`;
         const icon = button.querySelector('.dataset-button-icon');
-        if (icon) icon.className = `fas ${words.busy ? 'fa-spinner dataset-spin' : state.status === 'nodata' || state.status === 'unavailable' ? 'fa-triangle-exclamation' : 'fa-database'} dataset-button-icon`;
+        if (icon) icon.className = `fas ${words.busy ? 'fa-hourglass' : state.status === 'nodata' || state.status === 'unavailable' ? 'fa-triangle-exclamation' : 'fa-database'} dataset-button-icon`;
         const action = button.querySelector('.dataset-button-action');
         if (action) action.textContent = words.action || '';
         whole = words.text;
