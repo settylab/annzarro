@@ -168,3 +168,22 @@ def test_sections_add_from_and_the_load_help_are_the_shared_pop_over(page, serve
     page.locator("#session-modal.show").wait_for()
     page.locator("#session-help-btn").click()
     page.locator("#session-modal [data-popover='load-help'] .load-help-list").wait_for()
+
+
+def test_a_toggle_that_is_on_looks_the_same_in_every_panel(page, server):
+    _open(page, server, ("cell-plot-A", "cell-count-K", "cell-gene-H", "gene-set-G", "gene-signature-S"))
+    on = "e => { const s = getComputedStyle(e); return [s.backgroundColor, s.color, s.borderTopColor, getComputedStyle(e, '::before').content].join(' | '); }"
+    looks = {}
+    for name, selector in (("Cell Plot, Equal aspect", "[id^='equal-aspect']"), ("Count Plot, Horizontal", ".ccnt-horizontal"),
+                           ("Cell-Gene Plot, Swap axes", ".cgene-swap"), ("Gene Set, Auto-update", ".gs-auto"), ("Gene Signature, Up/Down", ".gsig-updown")):
+        button = page.locator(f".tile {selector}").first
+        button.wait_for()
+        if button.get_attribute("aria-pressed") != "true":
+            button.click()
+        page.wait_for_function("b => b.getAttribute('aria-pressed') === 'true' && b.getAnimations().length === 0", arg=button.element_handle())
+        page.mouse.move(5, 940)
+        page.wait_for_function("b => !b.matches(':hover') && b.getAnimations().length === 0", arg=button.element_handle())
+        button.evaluate("b => b.blur()")
+        looks[name] = button.evaluate(on)
+    assert len(set(looks.values())) == 1, looks
+    assert '"✓"' in looks["Cell Plot, Equal aspect"], "on is said with a tick, not by colour alone"

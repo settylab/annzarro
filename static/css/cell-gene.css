@@ -33,7 +33,6 @@
 .cgene-axis { display: inline-flex; gap: 4px; }
 .cgene-field .form-select.cgene-scale, .cgene-field .axis-agg-btn--named.cgene-scale { width: 7.5rem; }
 .cgene-radio { display: inline-flex; align-items: center; gap: 2px; margin: 0; white-space: nowrap; }
-.cgene-swap.active { background-color: var(--az-accent-bg); }
 .cgene-layout-slot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cgene-layout-slot:empty { display: none; }
 .cgene-undo-wrap { align-self: flex-start; }

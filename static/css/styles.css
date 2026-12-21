@@ -1572,7 +1572,6 @@ button.dtsb-button.dtsb-clear:hover {
     .gs-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 .gs-run-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ctl-u); }
-.gs-auto.active { background: var(--az-muted); color: var(--az-surface); }
 .gs-hint { color: var(--az-muted); white-space: nowrap; font-size: 0.75rem; }
 .gs-hint--error { color: var(--az-danger-text); white-space: normal; }
 .gs-hint--warn { color: var(--az-warn-text); white-space: normal; }
@@ -1635,7 +1634,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .gsig-search { flex: 1 1 10rem; min-width: 0; }
 .gsig-controls .form-control-sm, .gsig-controls .btn-sm, .gsig-listbar .btn-sm { font-size: 0.8125rem; }
-.gsig-toggle.active { background: var(--az-muted); color: var(--az-surface); }
 .gsig-search.is-invalid { border-color: var(--az-danger-text); }
 .gsig-searchnote { min-height: 0; font-size: 0.75rem; color: var(--az-muted); }
 .gsig-searchnote:empty { display: none; }
@@ -1704,7 +1702,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-methods__dot { display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--az-link); vertical-align: middle; }
 .gsig-methods__dot[hidden] { display: none; }
 .gsig-scoring__params[hidden], .gsig-scoring__help[hidden], .gsig-scoring__resetmethod[hidden] { display: none; }
-.gsig-updown.active { background: var(--az-surface-3); color: var(--az-text); border-color: var(--az-border-strong); font-weight: 600; }
 .gsig-dirask { margin: 0 8px 4px; }
 
 /* one persistent line: fresh, stale or a notice */
@@ -2284,7 +2281,7 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-help-btn:hover,
-.session-help-btn[aria-pressed="true"] {
+.session-help-btn.az-popover-anchor-open {
     color: var(--az-link);
 }
 
@@ -3545,12 +3542,15 @@ button.dtsb-button.dtsb-clear:hover {
     margin-left: auto;
 }
 
-/* A toggle that is on says so with a check mark too, not by colour alone.
+/* A toggle that is on says so with a check mark too, not by colour alone:
+   the one look of "on" in every panel's rows (.btn.active below fills it).
    Not the lock (its icon says it) nor auto (its box turns italic), whose
    width must not change under the track beside it. */
-.plot-controls .btn[aria-pressed="true"]:not([data-large-off="1"]):not(.axis-lock-btn):not(.point-auto-btn)::before {
+.plot-controls .btn[aria-pressed="true"]:not([data-large-off="1"]):not(.axis-lock-btn):not(.point-auto-btn)::before,
+.ccnt-row--labels .btn[aria-pressed="true"]::before, .cgene-swap[aria-pressed="true"]::before,
+.gs-auto[aria-pressed="true"]::before, .gsig-updown[aria-pressed="true"]::before {
     content: "\2713";
-    margin-right: var(--ctl-u);
+    margin-right: var(--ctl-u, 4px);
 }
 
 .plot-controls .btn-sm {
@@ -4327,7 +4327,7 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-search .btn { position: relative; z-index: 2; }
 .dsb-search .dsb-regex:has(+ .dsb-text:not([hidden])) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dsb-text { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; white-space: nowrap; }
-.dsb-text.active, .dsb-regex.active { color: var(--az-link); border-color: var(--az-link); background: var(--az-accent-bg); position: relative; }
+.dsb-text.active, .dsb-regex.active { position: relative; }
 .dsb-text-state { padding: 0 1rem 0.4rem; font-size: 0.8rem; color: var(--az-muted); }
 .dsb-text-state[hidden] { display: none; }
 /* The hits in descriptions: a heading row, then each store with its title and the words in context */
