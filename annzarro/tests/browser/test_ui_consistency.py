@@ -223,6 +223,12 @@ def test_an_empty_panel_names_its_step_in_the_middle_with_the_button_that_does_i
     go.click()
     page.wait_for_function("t => document.activeElement === document.querySelector(t + ' [data-row=x] .axis-type-select')", arg=count)
     page.keyboard.press("Escape")
+    # a Venn with no set: the same notice, and its button opens Add set
+    page.select_option(f"{count} .ccnt-mode", "venn")
+    page.wait_for_function("t => document.querySelector(t + ' .ccnt-state__text').textContent === 'Add two or more sets.'", arg=count)
+    page.locator(f"{count} .ccnt-action", has_text="Add set").click()
+    page.locator(f"{count} .ccnt-sets__add[aria-expanded='true']").wait_for()
+    page.keyboard.press("Escape")
     # the Cell Grouping: its one step opens Add factor
     step = page.locator(f"{grouping} .cgrp-empty .az-steps li")
     assert step.count() == 1 and step.locator(".az-steps__text").inner_text() == "Add a factor to divide the cells into groups."

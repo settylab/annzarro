@@ -1173,12 +1173,14 @@ export function createControls({ D, id, model, on }) {
         paint,
         /**
          * Open an input's Choose levels or binning pop-over and focus it: the way out of a refusal (UX 4.3).
-         * @param {string} field - 'x' or 'y'
-         * @param {'levels'|'binning'|'picker'} what - `picker`: the input's own column select, with the columns over the
-         *   cap greyed and saying their number of levels (T-CAP)
+         * @param {string} field - 'x' or 'y'; 'sets' for `add`
+         * @param {'levels'|'binning'|'picker'|'add'} what - `picker`: the input's own column select, with the columns over the
+         *   cap greyed and saying their number of levels (T-CAP); `add`: the Add set menu of a Venn or UpSet
          */
         reveal(field, what) {
             if (what === 'picker') { if (rows.get(field)) pickAnother(rows.get(field), model(), field); return; }
+            // Add set, opened after the click that asked has finished bubbling (the menu's click-away would take it for a click outside)
+            if (what === 'add') { setTimeout(() => setsSlot.querySelector('.ccnt-sets__add').click(), 0); return; }
             wanted = { field, what };
             flushReveal();
         },
