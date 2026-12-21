@@ -824,3 +824,35 @@ test('horizontal: the dots spread evenly from the title\'s left edge, the pitch 
     assert.ok(few.t.x[2] <= few.ax.range[1], 'inside the axis');
     assert.deepEqual(few.labels.x, few.t.x, 'labels under their dots');
 });
+
+// --- the legends use the room they have (UI review 2, A2) -------------------------------------------------------
+
+const strips = (levels) => ({ strips: [{ title: 'cell type', colours: ['#000'], legend: Array.from({ length: levels }, (_, i) => ({ label: `type ${i}`, colour: '#000' })) }] });
+
+test('a strip legend that would list no level is dropped, and the size legend keeps its title', () => {
+    const fig = D.buildFigure(model({ pixels: { width: 900, height: 170 }, annotations: strips(19) }), LIGHT);
+    assert.equal(fig.data.find((t) => t.name === 'strip legend'), undefined);
+    // at the plot height of a 1000 x 700 window the size legend keeps its title above its scaled dots
+    const short = D.buildFigure(model({ pixels: { width: 900, height: 260 }, annotations: strips(19) }), LIGHT);
+    assert.ok(short.layout.annotations.some((a) => a.text.startsWith('Fraction of cells')), 'the size title is there');
+    // a strip that does list levels does not squeeze the size title away either
+    const some = D.buildFigure(model({ rows: 1, pixels: { width: 900, height: 330 }, annotations: strips(19) }), LIGHT);
+    assert.ok(some.data.find((t) => t.name === 'strip legend'), 'levels are listed');
+    assert.ok(some.layout.annotations.some((a) => a.text.startsWith('Fraction of cells')), 'under a size title');
+    const tall = D.buildFigure(model({ pixels: { width: 900, height: 700 }, annotations: strips(19) }), LIGHT);
+    assert.ok(tall.data.find((t) => t.name === 'strip legend'), 'with room it is drawn');
+});
+
+test('next to a narrow matrix the titles take the free width and the dots and swatches start under them', () => {
+    const fig = D.buildFigure(model({ rows: 1, pixels: { width: 1400, height: 600 }, annotations: strips(3) }), LIGHT);
+    const title = fig.layout.annotations.find((a) => a.text.startsWith('Fraction of cells'));
+    assert.equal(title.text, 'Fraction of cells (> 0) · X', 'one line, nothing cut');
+    for (const name of ['size legend', 'strip legend']) {
+        const t = fig.data.find((d) => d.name === name);
+        const axis = fig.layout[`xaxis${t.xaxis.slice(1)}`];
+        const [lo, hi] = axis.range;
+        const px = (axis.domain[1] - axis.domain[0]) * (1400 - 20);
+        const first = ((t.x[0] - lo) / (hi - lo)) * px;                // the first marker's centre, in px from the axis' start
+        assert.ok(first <= 20, `${name}: ${first} px`);
+    }
+});

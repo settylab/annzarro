@@ -1,0 +1,1 @@
+**Cell-Gene Plot legends use the room they have.** Next to a matrix of few genes, legend titles are no longer cut and the size legend's dots and the group swatches stand under their titles. In a short plot a group legend that could list no group (only **+ 19 more**) is left out, the axis naming the groups already, and the size legend keeps its title.
