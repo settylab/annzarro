@@ -17,6 +17,7 @@
  * snapshot, keys, staleness; runner.js: requests, retries, pacing; links.js:
  * the links), which Node tests cover.
  */
+import { clock } from '../utils/day.js';
 import { hw } from '../utils/host-words.js';
 import { copyText } from '../utils/clipboard.js';
 import { PanelManager } from '../panel-manager.js';
@@ -1269,17 +1270,16 @@ const GeneSetPanel = (function() {
                 if (policy() !== 'off') barActions.appendChild(barButton(`⟳ Run · ${fmt(n)} genes`, () => runNow()));
             } else {
                 const stale = panelStaleness(_snapshot, currentDescriptor());
-                const time = new Date(_snapshot.takenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                 const summary = sectionSummary();
                 if (stale) {
                     tone = 'stale';
-                    text = `⚠ ${stale.text} (${time}).${tag}`;
+                    text = `⚠ ${stale.text} (${clock(_snapshot.takenAt)}).${tag}`;
                     if (_settings.autoUpdate) text += ' Updating…';
                     barActions.appendChild(barButton(`⟳ Refresh · ${fmt(n)} genes`, () => runNow(), 'btn-warning'));
                 } else {
                     tone = 'ok';
                     text = `✓ Results for ${fmt(_snapshot.count)} genes from "${_snapshot.sourceTitle}" · `
-                        + `${_snapshot.speciesName || `taxon ${_snapshot.taxonomyId}`} · ${time}${summary ? ` · ${summary}` : ''}${tag}`;
+                        + `${_snapshot.speciesName || `taxon ${_snapshot.taxonomyId}`} · ${clock(_snapshot.takenAt)}${summary ? ` · ${summary}` : ''}${tag}`;
                 }
                 if (_snapshot.missingIds) text += ` ${fmt(_snapshot.missingIds)} genes have no ${_snapshot.idColumn} and were not sent.`;
                 if (_snapshot.duplicates) text += ` ${fmt(_snapshot.duplicates)} repeated ids were sent once.`;

@@ -593,7 +593,7 @@ reload of that tab) shows the session on the welcome screen as **did not finish 
 the guard had marked as risky also waits for **Draw anyway** when that session is restored. The
 browser then keeps an extra margin for plots of about that size (not for smaller ones), and a
 size whose plots ended the tab is not offered again with as many plots open. A refusal that only
-this margin causes says so ("After this browser's tab ended on Oct 17, AnnZarro keeps an extra
+this margin causes says so ("After this browser's tab ended on 2026-10-17, AnnZarro keeps an extra
 margin for this size") and offers **Reset the margin**, in the panel and in the subset dialog.
 The margin is forgotten after a week, once a plot that large is drawn, and with **Close all**
 when its box to clear everything is ticked.

@@ -38,6 +38,7 @@ import { lastSessionElement } from './utils/last-session-card.js';
 import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { count } from './utils/count.js';
+import { day, clock } from './utils/day.js';
 import { SubsetControl } from './subset-dialog.js';
 import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
 import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
@@ -3749,8 +3750,8 @@ const App = (function() {
                     // Format date nicely (a missing or unreadable one says so)
                     const dateObj = new Date(session.timestamp);
                     const dateText = panelSetDateText(session.timestamp);
-                    const timeStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-                    const dateStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleDateString();
+                    const timeStr = clock(dateObj);
+                    const dateStr = day(dateObj);
                     
                     // Determine dataset display
                     const datasetDisplay = escapeHtml(session.datasetName || 

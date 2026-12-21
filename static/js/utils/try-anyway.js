@@ -2,11 +2,11 @@
  * The question before a plot nobody tested is drawn (design-next/large-3d-083-amendment-1.md 2): what was tested, what this browser
  * has drawn or lost, the memory and time estimates, and what happens if the tab ends. Pure: main.js shows it and acts on the answer.
  */
+import { day } from './day.js';
 import { LARGEST_TESTED_REAL_POINTS, LARGEST_TESTED_SYNTHETIC_3D_POINTS, LARGEST_TESTED_SYNTHETIC_POINTS, TESTED_MACHINE, DEFAULT_MODEL, emptyPageWhy } from './memory-guard.js';
 import { shortCount, formatSeconds } from './subset-presets.js';
 
 const fmt = (n) => Math.round(Number(n)).toLocaleString('en-US');
-const day = (at) => new Date(Number(at) || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /** The last two lines of every try question (the growth question and the link card say them too): what the risk is and what a restore does. */
 export function riskLines(autosave = true) {
@@ -50,8 +50,8 @@ export function tryLines(o) {
                 + `(${TESTED_MACHINE}); this plot has ${shortCount(n)}.`);
         }
         const r = record && record[dims];
-        if (r && r.ok) lines.push(`This browser drew ${shortCount(r.ok.n)} cells${in3d} on ${day(r.ok.at)}.`);
-        if (r && r.ended && r.ended.n <= n) lines.push(`This browser's tab ended on ${day(r.ended.at)} while it tried ${shortCount(r.ended.n)} cells${in3d}.`);
+        if (r && r.ok) lines.push(`This browser drew ${shortCount(r.ok.n)} cells${in3d} on ${day(Number(r.ok.at) || Date.now())}.`);
+        if (r && r.ended && r.ended.n <= n) lines.push(`This browser's tab ended on ${day(Number(r.ended.at) || Date.now())} while it tried ${shortCount(r.ended.n)} cells${in3d}.`);
     }
     // every reason the plot would be held back is said here, so that one answer covers them all
     if (!normal && threeD && ceiling > 0 && n > ceiling) lines.push(`3D plots above ${shortCount(ceiling)} cells are drawn only on request.`);
