@@ -1297,8 +1297,7 @@ const PanelManager = (function() {
         const view = viewOf(config);
         let update;
         if (settings.z) {
-            update = { 'scene.camera': view && view.camera ? view.camera
-                : JSON.parse(JSON.stringify(CLOUD_CAMERA)) };
+            update = { 'scene.camera': (view && view.camera) || JSON.parse(JSON.stringify(CLOUD_CAMERA)) };
         } else if (view && (view.x || view.y)) {
             update = {};
             if (view.x) update['xaxis.range'] = orientRange(view.x, isFlipped(settings, 'x'));

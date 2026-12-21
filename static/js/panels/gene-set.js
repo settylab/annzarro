@@ -51,25 +51,13 @@ import {
 import {
     speciesOf, speciesLabel, searchSpecies, remoteSpeciesSearch, learnSpecies, speciesFromIds, speciesFromText, UNS_SPECIES_KEYS
 } from './gene-set-utilities/species.js';
+import { NO_GENES, GAP_OF, STATUS_WORD } from './gene-set-words.js';
 registerAll();
 
 /** Selection changes closer together than this make one auto-update. */
 const AUTO_DEBOUNCE_MS = 750;
 /** Rows of the Links list per page (the DOM stays small at 30k genes). */
 const LIST_PAGE = 50;
-/** Why Run and Refresh are off while the source selects no gene: the bar's text and the button's tooltip. */
-const NO_GENES = 'No genes are selected in the source. Tick or filter genes there first.';
-
-/** What a blocked run is, as a coverage gap: [reason, kind] (coverage.js KIND_LABEL). */
-const GAP_OF = {
-    empty: [GAP.EMPTY, ''], capped: [GAP.CAPPED, 'over-limit'], species: [GAP.UNAVAILABLE, 'unsupported'],
-    idtype: [GAP.UNAVAILABLE, 'unsupported'], unfocused: [GAP.UNFOCUSED, ''], declined: [GAP.UNAVAILABLE, 'declined'],
-    // asked, and the service knew none of the genes (an answer, not a failure)
-    unmapped: [GAP.UNAVAILABLE, 'unmapped']
-};
-
-const STATUS_WORD = { idle: 'not run', loading: 'loading…', ok: 'ok', stale: 'stale', error: 'error' };
-
 const GeneSetPanel = (function() {
     /**
      * Gene Set Panel constructor. Touches no DOM and adds no listener: a

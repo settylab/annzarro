@@ -75,6 +75,7 @@ import { structureIfKnown } from './app/structure-known.js';
 import { installOpenCancel } from './app/open-cancel.js';
 import { createReadyOpener } from './app/open-when-ready.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
+import { sayCopied } from './utils/copied-mark.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
@@ -633,14 +634,7 @@ const App = (function() {
         try {
             if (!await copyText(link)) throw new Error('copy not allowed');
             fallback.hidden = true;
-            // a check mark in the icon's place, at the same width: the buttons beside it stay where they are
-            const icon = button.querySelector('i');
-            const label = button.querySelector('.btn-share-label');
-            clearTimeout(_shareLabelTimer);
-            button.style.width = `${button.getBoundingClientRect().width}px`;
-            icon.className = 'fas fa-check';
-            label.textContent = 'Copied!';
-            _shareLabelTimer = setTimeout(() => { icon.className = 'fas fa-link'; label.textContent = 'Share link'; button.style.width = ''; }, 2000);
+            sayCopied(button);
         } catch (error) {
             console.debug('Clipboard unavailable, showing share link inline:', error);
             field.value = link;
@@ -648,7 +642,6 @@ const App = (function() {
             field.focus();   // selects it all, start in view (see _selectShowingStart)
         }
     }
-    let _shareLabelTimer = null;
 
     // ── Open link… (utils/open-link.js; design-next/portable-links.md) ────────
 

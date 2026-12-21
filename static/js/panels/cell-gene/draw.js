@@ -52,6 +52,7 @@ import { CHAR_EM, esc, fmt, labelOptions3d, sceneFigure } from '../../utils/scen
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';
 import { boxFigure } from './draw-box.js';
 import { fitStripLegend } from './legend-fit.js';
+import { TITLE_LINES, legendChars, fitTitle, sizeTitle } from './legend-title.js';
 
 const W = VOCABULARY.cellGene;
 
@@ -96,7 +97,6 @@ const LEGEND_SLOT_FLOOR = 0.18;
 const DEFAULT_HEIGHT = 600;
 const MAIN = 'main';
 /** A character's width in em, on average (as draw-annotations.js measures labels), and the most lines a title wraps to. */
-const TITLE_LINES = 3;
 /** A color bar: the px a line of its title takes, the least length left to the bar itself, and its padding (Plotly's ypad). */
 const TITLE_LINE_PX = 17;
 const BAR_MIN_PX = 20;
@@ -441,70 +441,11 @@ function legendX(model, keepMin = true) {
     return Math.min(LEGEND_X, 1 - LEGEND_MIN_PX / Math.max(model.pixels.width - 20, 1));
 }
 
-/** How many characters a line of the legend column holds at the figure's width; with no width known, any. */
-function legendChars(model, th, x) {
-    if (!model.pixels || !(model.pixels.width > 0)) return Infinity;
-    const px = Math.max(model.pixels.width - 20, 1) * (1 - x);
-    return Math.max(4, Math.floor(px / (CHAR_EM * (th.fontSize || 12))));
-}
-
-/**
- * A legend title fitted to the legend column: each of its lines wrapped at spaces to `chars` characters, at most
- * TITLE_LINES lines, a word or a last line too long cut with an ellipsis. Returns the markup and, when anything was cut,
- * the whole title for the hover (`full`, else null).
- * @param {string[]} lines
- * @param {number} chars
- * @param {number} [most] - the most lines it takes (TITLE_LINES, or fewer in a short slot; 0: no title, all in the hover)
- * @returns {{text: string, full: (string|null)}}
- */
-function fitTitle(lines, chars, most = TITLE_LINES) {
-    if (most < 1) return { text: '', full: lines.join(' · ') };
-    const out = [];
-    let cut = false;
-    const push = (line) => {
-        if (out.length < most) { out.push(line); return; }
-        cut = true;
-        const last = out[most - 1];
-        out[most - 1] = `${last.slice(0, Math.max(chars - 1, 1))}…`;
-    };
-    for (const line of lines) {
-        let now = '';
-        for (const word of words(line)) {
-            const w = word.length > chars ? `${word.slice(0, chars - 1)}…` : word;
-            if (w !== word) cut = true;
-            if (!now) now = w;
-            else if (now.length + 1 + w.length <= chars) now = `${now} ${w}`;
-            else { push(now); now = w; }
-        }
-        push(now);
-    }
-    if (cut && out.length === most && !out[most - 1].endsWith('…')) out[most - 1] = `${out[most - 1].slice(0, Math.max(chars - 1, 1))}…`;
-    return { text: out.map(esc).join('<br>'), full: cut ? lines.join(' · ') : null };
-}
-
 /** The paper height a fitted title takes at the top of its slot: its lines, at most 45% of the slot. */
 function titleRoomOf(model, entry, fitted) {
     const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
     const lines = fitted.text.split('<br>').length;
     return Math.min(entry.height * 0.45, (lines * LEGEND_LINE_PX + 4) / plotPx);
-}
-
-/** A line's words for wrapping: a bracketed part such as "(> 0)" is one word, so it never breaks inside. */
-function words(line) {
-    const out = [];
-    let open = null;
-    for (const w of String(line).split(' ')) {
-        if (open !== null) {
-            open = `${open} ${w}`;
-            if (w.includes(')')) { out.push(open); open = null; }
-        } else if (w.startsWith('(') && !w.includes(')')) {
-            open = w;
-        } else {
-            out.push(w);
-        }
-    }
-    if (open !== null) out.push(open);
-    return out;
 }
 
 /** A transparent copy of a cut title over it, whose hover gives the whole title (Plotly titles have no hover). */
@@ -635,21 +576,6 @@ function sizeWant(model, k, plotPx, total) {
         ? Math.max(REFERENCE_LINE_PX, (model.size.largest || LARGEST_DOT)) + REFERENCE_LINE_PX
         : count * REFERENCE_LINE_PX;
     return Math.min(total, (dotsPx + titleLines * TITLE_LINE_PX + 4) / plotPx / LEGEND_SLOT_FILL);
-}
-
-/**
- * A size legend's title and, when its dots are drawn 1:N, the note that says so, in `most` lines: the note on a line of its
- * own, or, where only one line is left, after the title on that line.
- * @returns {{fitted: object, noted: boolean}} `noted`: the note takes a line of its own, under the title
- */
-function sizeTitle(k, entry, most, scale) {
-    if (!(scale > 1) || most < 1) return { fitted: fitTitle(k.lines, entry.titleChars, most), noted: false };
-    if (most > 1) return { fitted: fitTitle(k.lines, entry.titleChars, most - 1), noted: true };
-    const note = W.legendScaled(scale);
-    const room = entry.titleChars - note.length - 1;
-    if (room < 8) return { fitted: fitTitle(k.lines, entry.titleChars, 0), noted: true };
-    const fitted = fitTitle([k.lines.join(' · ')], room, 1);
-    return { fitted: { ...fitted, text: `${fitted.text} ${esc(note)}`, name: 'size legend scale' }, noted: false };
 }
 
 const barOf = (stack, key) => stack.find((it) => it.kind === 'bar' && it.key === key);

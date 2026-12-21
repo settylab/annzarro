@@ -26,11 +26,10 @@
  * (`plotly_hover`, `plotly_click` give a trace and a point number, which the trace's place in the drawn buffer turns into the
  * drawn point and its row), and the tooltip below is the same. Its state has `kind: '3d'`.
  */
-import { axisName } from './plot-make-helper.js';
 import { isProviderType } from '../../utils/source-registry.js';
 import { DataManager } from '../../data-manager.js';
 import { nearestPoint, pointOfRow } from '../../utils/point-index.js';
-import { colourTitleText } from '../../utils/plot-titles.js';
+import { axisName, colourTitleText } from '../../utils/plot-titles.js';
 import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus,
   trackGesture, LEGEND_POINTS, noteFree, quickPress } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';

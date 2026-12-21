@@ -11,7 +11,8 @@ import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
-import { isProviderType, settingTitle } from '../../utils/source-registry.js';
+import { isProviderType } from '../../utils/source-registry.js';
+import { axisName } from '../../utils/plot-titles.js';
 import { axisOrder } from './grouping-look.js';
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
 export { axisKind };
@@ -135,16 +136,6 @@ export function axisTitle(settings, axis) {
   return plotlyText(axisName(settings, axis));
 }
 
-/** The same name as plain text, for the page itself (a tooltip); the axis letter when nothing is on it. */
-export function axisName(settings, axis) {
-  const custom = settings[`${axis}axisTitle`];
-  if (custom) return custom;
-  const a = settings[axis];
-  if (!a || !a.key) return axis;
-  // a provider's source (a gene score) is named by its entity's title, not by the panel id it is stored under
-  if (isProviderType(a.type)) return settingTitle(a, ' · ');
-  return `${a.type}.${a.key}` + (a.column ? `.${a.column}` : '');
-}
 
 
 /**

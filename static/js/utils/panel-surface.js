@@ -37,7 +37,7 @@
  * cannot be routed around without the guard going red.
  */
 
-import { tagPopHtml } from './status-tag-pop.js';
+import { tagHtml, tagPopHtml } from './status-tag-pop.js';
 import { copyText } from './clipboard.js';
 import { makeStrip } from './status-strip-element.js';
 import { oitTag } from './oit-status.js';
@@ -249,11 +249,7 @@ function stripHtml(host, s) {
     // the panel's own tick "Runs without asking" sits first, beside the count
     for (const [kind, tag] of [...s.tags].sort((a, b) => (b[0] === 'unasked') - (a[0] === 'unasked'))) {
         const sev = escapeHtml(tag.severity || 'notice');
-        // a tag with nothing to open is text, not a button
-        const el = tag.pop ? 'button' : 'span';
-        tags += `<${el} class="ps-tag ps-tag--${sev}" data-tag="${escapeHtml(kind)}"`
-            + (tag.pop ? ` type="button" aria-expanded="${s.open === kind}"` : '')
-            + ` title="${escapeHtml(tag.title || tag.text)}">${escapeHtml(tag.text)}</${el}>`;
+        tags += tagHtml({ kind, tag, sev, open: s.open === kind, esc: escapeHtml });
         if (tag.pop) {
             tagPops += tagPopHtml({ kind, tag, open: s.open === kind, esc: escapeHtml, buttons: actionButtons(tag.pop.actions, host),
                 tick: tag.pop.tick ? tickHtml(tag.pop.tick, !!tag.pop.ticked) : '' });

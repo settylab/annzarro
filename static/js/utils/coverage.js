@@ -1066,7 +1066,6 @@ export function breakdown(coverage, { verb = 'shown' } = {}) {
     const { shown, total, unit } = cov;
     const counted = typeof shown === 'number' && typeof total === 'number';
     const hidden = counted ? Math.max(0, total - shown) : null;
-    // `why`: the cause after the colon; '' gives the short line a chip shows
     const label = (g, why = g.detail) => {
         if (g.reason === GAP.OUTSIDE) return g.detail.charAt(0).toUpperCase() + g.detail.slice(1);
         const where = g.source ? `${g.source}: ` : '';

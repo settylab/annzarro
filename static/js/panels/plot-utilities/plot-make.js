@@ -37,6 +37,8 @@ import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_AD
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { formatHoverValue, hoverTemplateFor, hoverColourName } from './hover-template.js';
+export { formatHoverValue, hoverTemplateFor };
 import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { NO_HOVER } from './hover-columns.js';
@@ -1596,38 +1598,6 @@ export async function loadHoverColumns(settings, plotType, plotContainer = null,
     }
   }
   return out;
-}
-
-export function formatHoverValue(v) {
-  if (v === null || v === undefined) return 'NA';
-  if (typeof v === 'number') {
-    if (!Number.isFinite(v)) return 'NA';
-    return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(4)));
-  }
-  return String(v);
-}
-
-/** The colour's name in a hover label, on one line; '' when nothing colours the points. */
-function hoverColourName(settings) {
-  return colourTitle(settings.color).replace(/<br>/g, ' · ');
-}
-
-export function hoverTemplateFor(trace, settings, data) {
-  // each value under the name its axis or colour bar has
-  const axis = (a) => axisTitle(settings, a);
-  const colour = hoverColourName(settings);
-  let t = `%{text}<br>${axis('x')}: %{x:.4~g}<br>${axis('y')}: %{y:.4~g}`;
-  if (settings.z) t += `<br>${axis('z')}: %{z:.4~g}`;
-  if (trace.marker && Array.isArray(trace.marker.color) && trace.marker.colorscale !== undefined) {
-    t += `<br>${data.colorLog ? 'log10 ' : ''}${colour || 'c'}: %{marker.color:.4~g}`;
-  } else if (Array.isArray(trace._azLabels)) {
-    // a colour group's trace (many categories): each point's category is in hovertext
-    return t + '%{hovertext}<extra></extra>';
-  } else if (data.colorType === 'categorical' && trace.name && trace.name !== 'Not in table') {
-    t += `<br>${colour ? `${colour}: ` : ''}${trace.name}`;
-  }
-  if (data.hoverExtra && data.hoverExtra.length) t += '%{hovertext}';
-  return t + '<extra></extra>';
 }
 
 function sameHovertext(a, b) {

@@ -229,19 +229,19 @@ body {
     align-self: flex-end;
 }
 
-.app-header.actions-compact .header-actions .btn {
+.app-header.actions-compact .header-actions .btn:not(.show-label) {
     padding-left: 0.6rem;      /* icons only: the room goes to the focus fields (Undo and Redo took some) */
     padding-right: 0.6rem;
 }
 .global-controls .view-steps-col {
     padding-left: 0;
 }
-.app-header.actions-compact .header-actions .btn .btn-label {
+.app-header.actions-compact .header-actions .btn:not(.show-label) .btn-label {
     display: none;
 }
 
 @media (max-width: 767.98px) {
-    .header-actions .btn .btn-label {
+    .header-actions .btn:not(.show-label) .btn-label {
         display: none;
     }
 }
