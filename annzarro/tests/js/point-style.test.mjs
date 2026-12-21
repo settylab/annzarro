@@ -66,6 +66,11 @@ test('snapped sizes are monotone in N and never below the smallest step scatterg
     }
     // 3D sizes are not snapped but have the same floor
     assert.equal(autoPointStyle(1e9, BASE, true).size, 0.392);
+    // and are numbers the Size box can show: three digits at most, never 2.5799999999999996 (0.6 of a rounded size)
+    for (let e = 0; e <= 9; e += 0.05) {
+        const { size } = autoPointStyle(10 ** e, BASE, true);
+        assert.equal(size, Number(size.toPrecision(3)), `n=1e${e}: ${size}`);
+    }
 });
 
 test('a panel config without size or opacity is automatic; one that names them is not', () => {
