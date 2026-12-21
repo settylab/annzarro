@@ -97,7 +97,7 @@ export function createSectionList({ D, model, on }) {
     function row(s, i, n) {
         if (s.gene !== undefined) return chip(s, i, n);
         const made = createEntityCard({ el, index: i, kind: s.rows, className: 'cgene-section', dragType: 'text/x-cgene-section',
-            title: s.title, summary: s.summary, preview: s.preview, note: s.note,
+            title: s.title, summary: s.summary, preview: s.preview, note: s.note, quietNote: s.quietNote,
             headLabel: `Open ${s.title}`, headTitle: s.rule || undefined, description: ENTRY_WORDS.describe.section(i, n, s.summary || s.title, s.rows === 'both'),
             controls: s.rows === 'both' ? [] : [rowsToggle(i, s.rows, s.title, s.rule), splitButton(i, s.title)],
             rename: { label: 'Section title', onSave: (text) => on.title(i, text),

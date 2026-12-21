@@ -361,6 +361,14 @@ def test_no_way_is_offered_when_no_single_edit_would_draw(page, served):
     assert _buttons(page) == []
 
 
+def test_a_signature_with_no_genes_is_a_step_to_take_not_an_error(page, served):
+    _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "All genes", [])}, open_ids=(P, S1))
+    note = page.locator(f"{TP} .cgene-section .az-card__note")
+    note.wait_for()
+    assert note.inner_text() == "All genes has no genes yet. Tick genes in it."
+    assert "az-card__note--quiet" in note.get_attribute("class")
+
+
 # ------------------------------------------------------------------ the strip follows the drawing
 
 def test_the_strip_does_not_keep_the_count_of_a_drawing_that_is_gone(page, served):
