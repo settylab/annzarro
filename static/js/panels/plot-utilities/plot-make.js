@@ -5,7 +5,7 @@ import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
-import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, axisTitle, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
 import { autoPointCount, debounced, plotArea, prefitArea, restyleDone } from '../../utils/view-point-style.js';
 import { highlightFocusedEntity, noteFocusOutside, restyleMarkers } from './plot-update.js';

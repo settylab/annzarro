@@ -11,7 +11,6 @@ import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
-import { isProviderType } from '../../utils/source-registry.js';
 import { axisName } from '../../utils/plot-titles.js';
 import { axisOrder } from './grouping-look.js';
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
