@@ -12,7 +12,6 @@ factor moves nothing: not the Grouping tile, not its scroll position, not the ti
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
-import time
 import json
 import os
 
@@ -136,11 +135,9 @@ def test_editing_a_factor_moves_nothing_while_the_groups_are_recomputing(page, s
     before = _layout(page)
     held = _hold_recomputes(page)
     _open_editor(page)
-    _tick_t_cell(page)
+    with page.expect_request(lambda r: "cell_groups" in r.url and "estimate_only" not in (r.post_data or ""), timeout=30_000):
+        _tick_t_cell(page)      # the request goes out a moment after the busy state is set: it is waited for, not polled
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A, timeout=30)
-    deadline = time.monotonic() + 30
-    while not held and time.monotonic() < deadline:       # the request goes out a moment after the busy state is set
-        page.wait_for_timeout(50)
     assert held, "the recompute was asked for"
     waits.expect_stays(lambda: _unmoved(page, before, "editing a factor while the groups update"),
                        "the groups are the same boxes; nothing in the layout reads the busy state", page=page, seconds=1.0)
