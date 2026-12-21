@@ -2,7 +2,9 @@
  * One word for one thing in the interface (static/js/utils/vocabulary.js holds the nouns; these are the rules it cannot hold):
  *
  * - an ellipsis is the one character "…", never three dots;
- * - the button that starts something again says "Retry", not "Try again" (a sentence may still say "try again");
+ * - the button that starts something again says "Retry", not "Try again" (a sentence may still say "try again"); the one
+ *   exception is the button after a tried run was stopped at its limit, which the try-anyway design names "Try again": a new try
+ *   of something that ran, not a repeat of something that failed;
  * - the user chooses: no text tells them to "pick" something, or to "Select a" thing from a list;
  * - the list of saved panel sets is not called sessions (a session is the autosaved state).
  *
@@ -31,6 +33,8 @@ const RULES = [
  * "Loading." "Loading.." "Loading..." and the hidden text of Bootstrap's spinner. Remove the entry once they are gone.
  */
 const LOADING_DISPLAY = (rel, text) => (rel === 'main.js' && text === 'Loading...') || /visually-hidden">Loading\.\.\.</.test(text);
+/** The one "Try again" that is meant: after a stopped tried run (utils/source-notices.js, state 'stopped'). */
+const TRIED_RUN = (rel, text, src) => rel === 'utils/source-notices.js' && text === 'Try again' && src.split("'Try again'").length === 2;
 /** Not an instruction to the user: a random draw, and the name of a class. */
 const NOT_AN_INSTRUCTION = /picked at random|gl-canvas-pick|^picked$/;
 
@@ -64,7 +68,7 @@ test('no text of the interface breaks a rule', () => {
         const src = readFileSync(file, 'utf8');
         const lines = src.split('\n');
         for (const { line, text } of literalsOf(src)) {
-            if (!isProse(text) || CONSOLE.test(lines[line - 1]) || LOADING_DISPLAY(rel, text)) continue;
+            if (!isProse(text) || CONSOLE.test(lines[line - 1]) || LOADING_DISPLAY(rel, text) || TRIED_RUN(rel, text, src)) continue;
             const rule = broken(text);
             if (rule) bad.push(`${rel}:${line}: ${rule}: ${text.trim().slice(0, 80)}`);
         }

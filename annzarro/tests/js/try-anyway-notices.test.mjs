@@ -62,12 +62,12 @@ test('a cancelled run still over the limit offers Try anyway where it offered Co
     assert.deepEqual(under.actions[0], ['score-compute', 'Compute']);
 });
 
-test('stopped says the limit of a tried run, the way on and [Retry]; nothing partial is promised', () => {
+test('stopped says the limit of a tried run, the way on and [Try again]; nothing partial is promised', () => {
     const n = SN.describeSource({ state: 'stopped', title: 'Pathway score', limitS: 1800, reason: 'try_time_exceeded' }, {}, VOC);
     assert.equal(n.state, 'stopped');
     assert.equal(n.headline, "'Pathway score' was stopped after 30 minutes, the server's limit for a tried run.");
     assert.equal(n.text, 'Use fewer genes or groups, or a subset.');
-    assert.deepEqual(n.actions[0], ['score-compute', 'Retry']);
+    assert.deepEqual(n.actions[0], ['score-compute', 'Try again']);
     assert.equal(n.tag.text, 'Score stopped');
     assert.ok(SN.PRIORITY.includes('stopped'));
 });

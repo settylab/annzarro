@@ -342,7 +342,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
             const limit = limitText(snap.limitS || (snap.estimate && snap.estimate.try && snap.estimate.try.max_s));
             return out('stopped', 'warning', tagOf('stopped', `${Result} stopped`),
                 `${t} was stopped${limit ? ` after ${limit}` : ''}, ${hw.limitForRun}.`, 'Use fewer genes or groups, or a subset.',
-                [['score-compute', 'Retry'], open, choose]);
+                [['score-compute', 'Try again'], open, choose]);
         }
         case 'cancelled':
             return out('cancelled', 'notice', tagOf('cancelled', `${Result} canceled`), `${t} was canceled.${none}`, '',
