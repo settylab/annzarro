@@ -41,3 +41,8 @@ test('applyHostWords fills the static headings by their key', () => {
     applyHostWords(root);
     assert.deepEqual(nodes.map((n) => n.textContent), ['On this server', 'keep']);
 });
+
+test('the desktop words send to the log where the app keeps it: the menus have no "Show log"', () => {
+    const desktop = wordsFor(true);
+    for (const key of ['checkLog', 'checkLogFor']) assert.match(desktop[key], /Settings, General, Show log file/, key);
+});

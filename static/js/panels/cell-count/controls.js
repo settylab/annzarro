@@ -720,8 +720,7 @@ export function createControls({ D, id, model, on }) {
     const sortBtn = pressed('ccnt-sort', C.buttons.sort, 'sort', 'height');
     const reverseBtn = pressed('ccnt-reverse', C.buttons.reverse, 'reverse', true);
     const horizontalBtn = pressed('ccnt-horizontal', C.buttons.horizontal, 'horizontal', true);
-    const logBox = el('input', { type: 'checkbox', class: 'ccnt-log',
-        on: { change: () => { const next = { ...model().config }; if (logBox.checked) next.log = true; else delete next.log; commit(next, logBox.checked ? 'log count axis' : 'linear count axis'); } } });
+    const logBtn = pressed('ccnt-log', C.buttons.log, 'log', true);
     const ringBox = el('input', { type: 'checkbox', class: 'ccnt-ring',
         on: { change: () => { const next = { ...model().config }; if (ringBox.checked) next.ring = true; else delete next.ring; commit(next, ringBox.checked ? 'hole' : 'no hole'); } } });
     // a pie's slice names (with Labels' numbers, or alone when Labels is None)
@@ -741,10 +740,9 @@ export function createControls({ D, id, model, on }) {
         on: { change: () => { const next = { ...model().config }; if (areaBox.checked) next.vennArea = true; else delete next.vennArea; commit(next, areaBox.checked ? 'area reflects counts' : 'equal circles'); } } });
     const areaWrap = el('label', { class: 'ccnt-opt', title: C.venn.areaTitle }, areaBox, ` ${C.venn.area}`);
     const namesWrap = el('label', { class: 'ccnt-opt', title: C.slices.namesTitle }, namesBox, ` ${C.slices.names}`);
-    const logWrap = el('label', { class: 'ccnt-opt' }, logBox, ` ${C.buttons.log}`);
     const ringWrap = el('label', { class: 'ccnt-opt' }, ringBox, ` ${C.buttons.ring}`);
     const labelsRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--labels' },
-        el('label', { class: 'ctl-label', for: `ccnt-labels-${id}`, text: C.rows.labels }), labelsSelect, sortBtn, reverseBtn, horizontalBtn, logWrap, ringWrap, namesWrap, areaWrap);
+        el('label', { class: 'ctl-label', for: `ccnt-labels-${id}`, text: C.rows.labels }), labelsSelect, sortBtn, reverseBtn, horizontalBtn, logBtn, ringWrap, namesWrap, areaWrap);
 
     // the density row: Smoothing, Scale by level size, Image, and what the bandwidth and the floor were
     const adjust = el('input', { type: 'text', class: 'form-control form-control-sm ccnt-adjust', inputmode: 'decimal', placeholder: '1',
@@ -813,8 +811,7 @@ export function createControls({ D, id, model, on }) {
         sortBtn.title = gx ? (o.sort === 'height' ? O.sortTitle.on(gx) : O.sortTitle.off(gx)) : '';
         show(reverseBtn, shownRows.reverse, o.reverse);
         show(horizontalBtn, shownRows.horizontal, o.horizontal);
-        logWrap.hidden = !shownRows.log;
-        logBox.checked = o.log;
+        show(logBtn, shownRows.log, o.log);
         ringWrap.hidden = !shownRows.ring;
         ringBox.checked = o.ring;
         namesWrap.hidden = !(shownRows.names || venn);

@@ -85,11 +85,12 @@ def test_collect_into_is_one_run_of_text(page, server):
 
 def test_a_bare_checkbox_is_the_size_of_a_bootstrap_one(page, server):
     _open(page, server, ("cell-count-K",))
-    bare = page.locator(".tile input.ccnt-log")
-    bare.wait_for()
+    page.select_option(".tile .ccnt-mode", "pie")
+    bare = page.locator(".tile input.ccnt-ring")
+    bare.wait_for(state="attached")
     page.locator(".tile .az-plot-options-btn").click()
-    styled = page.locator("[data-popover='plot-options'] input.form-check-input[type=checkbox]").first
-    styled.wait_for(state="attached")
+    styled = page.locator("[data-popover='plot-options'] input.form-check-input[type=checkbox]:visible").first
+    styled.wait_for()
     size = "e => { const s = getComputedStyle(e); return [s.width, s.height]; }"
     assert bare.evaluate(size) == styled.evaluate(size) == ["14px", "14px"]
 
