@@ -1,8 +1,8 @@
 """Source guard: a deep-link must never strand the UI on the restore spinner.
 
 Operator-reported boot hang (2026-06-07): opening AnnZarro via a DoLiMap
-``?dataset_path=...&view=...`` deep-link showed "Loading Dataset and Autosaved
-Panels / Your previous panel set is being restored..." and hung there forever --
+``?dataset_path=...&view=...`` deep-link showed "Loading dataset and autosaved
+panels / Your previous panel set is being restored..." and hung there forever --
 a panel only opened once the user manually clicked a plot.
 
 Root cause was purely client-side ordering: when a localStorage autosave existed,

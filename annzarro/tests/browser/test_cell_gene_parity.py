@@ -127,7 +127,7 @@ def _link(page, served, plot, grouping, genes=B):
 
 
 def _csv(page):
-    """Download CSV, the button in Plot Options ▸ Export: the header and the rows, as text."""
+    """Download CSV, the button in Plot options ▸ Export: the header and the rows, as text."""
     if page.locator("[data-popover='plot-options']").count() == 0:
         page.click(f"{TP} .cgene-options-btn")
     with page.expect_download() as got:

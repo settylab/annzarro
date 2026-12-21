@@ -1,9 +1,9 @@
-"""The Focused Cell box does not send a dataset-wide name search for a dataset
+"""The focused cell box does not send a dataset-wide name search for a dataset
 whose names are too many to index.
 
 A dataset-wide cell-name search (``scope=dataset``) makes the server build an
 index of every cell name, and at a billion cells that is tens of GB. Under a
-cell subset the Focused Cell box sent one on every keystroke (for the cells
+cell subset the focused cell box sent one on every keystroke (for the cells
 the subset hides). The server now refuses an index over its memory budget
 (``server.name_index_max_mb``) and says so in /data/names/status
 ('streaming'); the box then searches the cells shown only.
@@ -67,7 +67,7 @@ def default_server(tmp_path_factory):
 
 
 def _type_in_focus_box(root, store, text):
-    """Open part 2 of the subset, type ``text`` in the Focused Cell box, and
+    """Open part 2 of the subset, type ``text`` in the focused cell box, and
     return (the /data/names requests' query strings, the names offered)."""
     seen = []
     with playwright.sync_playwright() as pw:

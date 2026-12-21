@@ -2,7 +2,7 @@
 
 It drives the real UI the way the page tells a reader to and stops when the app does not do
 what the page says: it ticks the gene table's columns, types four filter conditions into
-Advanced Search, adds a Gene Set Analysis panel from the bottom selector, reads its IDs and
+Advanced search, adds a Gene Set Analysis panel from the bottom selector, reads its IDs and
 Species, presses Run and then Send in the consent bar, reads the results, downloads a CSV,
 changes a threshold and runs again.
 
@@ -191,7 +191,7 @@ def shoot(sh, store: str) -> None:
     toggle_controls(sh, page, TBL)
     for i, (col, cond, val) in enumerate([(MAHAL, "Greater Than", 5), (LFC, "Greater Than", 0.05),
                                           (ISDE, "Equals", "Yes"), (FC_LABEL, "Greater Than", 0)]):
-        page.locator(f"{t} button", has_text="Add Condition").first.click()
+        page.locator(f"{t} button", has_text="Add condition").first.click()
         page.wait_for_timeout(800)
         criterion(page, i, col, cond, val)
         log(f"set: after condition {i + 1} ({col} {cond} {val}): {rows_passing(page)} genes")

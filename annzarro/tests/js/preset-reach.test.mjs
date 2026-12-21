@@ -1,6 +1,6 @@
 /**
- * The presets are sets of options reachable through Plot Options (operator, 2026-11-30: "The presets should just be a set of options that
- * are all reachable through the plot options."). Every value a preset sets belongs to a control Plot Options shows, and once the preset is
+ * The presets are sets of options reachable through Plot options (operator, 2026-11-30: "The presets should just be a set of options that
+ * are all reachable through the plot options."). Every value a preset sets belongs to a control Plot options shows, and once the preset is
  * applied that control reads the value the preset set: no state of the preset's own (Bare once hid every axis, so Grid did nothing).
  *
  * Run:  node --test annzarro/tests/js/preset-reach.test.mjs
@@ -26,13 +26,13 @@ function reachable(kind) {
 const shownSomewhere = (kind, field) => kind === 'cell-plot' || kind === 'gene-plot'
     || CASES.some((c) => c.kind === kind && (typeof field.when !== 'function' || field.when(c.base, kind, { kind })));
 
-test('the Cell Plot\'s and Gene Plot\'s presets set only keys a Plot Options control holds', () => {
+test('the Cell Plot\'s and Gene Plot\'s presets set only keys a Plot options control holds', () => {
     for (const kind of ['cell-plot', 'gene-plot']) {
         const keys = reachable(kind);
         for (const name of ['default', 'publication', 'bare', 'minimal']) {
             const changes = PO.presetChanges(name);
             const orphans = Object.keys(changes).filter((k) => !keys.has(k));
-            assert.deepEqual(orphans, [], `${kind} / ${name}: values no Plot Options control holds: ${orphans.join(', ')}`);
+            assert.deepEqual(orphans, [], `${kind} / ${name}: values no Plot options control holds: ${orphans.join(', ')}`);
         }
     }
 });
@@ -44,7 +44,7 @@ test('the Cell-Gene and Count presets set only fields of their kind, each shown 
             for (const f of fieldsOf(kind)) {
                 const stored = f.path.split('.').reduce((o, k) => (isObject(o) ? o[k] : undefined), next);
                 if (stored === undefined) continue;
-                assert.ok(shownSomewhere(kind, f), `${kind} / ${name}: ${f.id} is set but no Plot Options control of ${kind} shows it`);
+                assert.ok(shownSomewhere(kind, f), `${kind} / ${name}: ${f.id} is set but no Plot options control of ${kind} shows it`);
                 assert.deepEqual(readField(next, f, kind), stored, `${kind} / ${name}: ${f.id}`);
             }
         }

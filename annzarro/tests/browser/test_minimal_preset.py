@@ -2,7 +2,7 @@
 
 Everything Bare hides stays hidden (axis titles, labels, lines, ticks, grid, zero lines, the margins, the scale bar); the legend
 stays, and so does the colour bar of a numeric colour, which is the legend of numbers. The legend makes the room it needs itself,
-so only the right margin may be more than 0. It is only a set of Plot Options (Bare's rule), so ticking Grid again draws it, and
+so only the right margin may be more than 0. It is only a set of Plot options (Bare's rule), so ticking Grid again draws it, and
 Default undoes it. On every plot kind that has presets, in 2D and in 3D:
 
 1. Cell Plot and Gene Plot, in 2D with a categorical colour (a legend) and a numeric colour (a colour bar), and in 3D.
@@ -73,7 +73,7 @@ def _apply_preset(page, name, sel, pid):
 
 
 def _minimal_is_bare_with_the_legend(page, sel, pid, legend_in_state=True, bare_legendless=True):
-    """Bare, then Minimal, on the plot at `sel` (its Plot Options open): the axes and margins are Bare's, the legend is back."""
+    """Bare, then Minimal, on the plot at `sel` (its Plot options open): the axes and margins are Bare's, the legend is back."""
     bare = _apply_preset(page, "bare", sel, pid)
     minimal = _apply_preset(page, "minimal", sel, pid)
     assert minimal["axes"] == bare["axes"], (bare, minimal)

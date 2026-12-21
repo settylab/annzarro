@@ -116,7 +116,7 @@ function cleanCamera(raw) {
  * when not the default. The 3D view
  * (UX 6b, WP-12): `view: '3d'` (absent is 2D), `height` (the bars' own measure; absent is "Same as Color", and a stored
  * one is kept while 3D is off), `camera` (the 3D camera, stored without an undo step), `labels3d` (its labels' Side and
- * Justify, Rotation and Padding, Plot Options ▸ Axes in 3D, defaults absent).
+ * Justify, Rotation and Padding, Plot options ▸ Axes in 3D, defaults absent).
  * The per-channel `color`, `size` and the `genes` of an earlier build's one-row sections are dropped, with no problem and no notice. `notices` holds only the Scale that moved (`{scale: true, was}`).
  * @param {Object} raw
  * @returns {{config: Object, problems: string[], notices: Array<{scale: true, was: string}>}}

@@ -321,7 +321,7 @@ def shoot_count(sh, data_dir):
     capture(sh, page, "count-display", pop(page, "color"))
     page.keyboard.press("Escape")
     page.context.close()
-    # Plot Options of a pie, opened on its Pie section: Smallest slice and Most slices (the thin-slice rules)
+    # Plot options of a pie, opened on its Pie section: Smallest slice and Most slices (the thin-slice rules)
     page = sh.open(count_view({"mode": "pie", "x": {"source": OBS("highres_celltype")}}, controls=True, name="count-pie-options"),
                    dataset=ds(D, data_dir), viewport={"width": 1200, "height": 1000})
     page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)

@@ -1,4 +1,4 @@
-"""Plot Options' sliders as a drag (A5 V3, values-popover-sliders-082 section 2.8): a pointer drag on a `range` or Margins slider hides the
+"""Plot options' sliders as a drag (A5 V3, values-popover-sliders-082 section 2.8): a pointer drag on a `range` or Margins slider hides the
 pop-over but its row, follows the thumb, is one undo step and reverts on Escape; keys are unchanged. Cell Plot (Margins), Cell-Gene Plot
 (Largest dot, which was not live before) and Count Plot (Bar footprint, in 3D).
 

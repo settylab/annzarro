@@ -117,7 +117,7 @@ def test_the_cells_in_no_group_are_the_last_category(page, served):
     axis = _axis(page)
     assert axis["array"] == sorted(["B cell", "T cell", "NK cell", "Monocyte"]) + ["Not in any group"], axis
     counts = page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const n = {};
-        for (const d of gd.data.filter((e) => e.name !== 'Focused Cell')) for (const v of (d.x || [])) if (typeof v === 'string') n[v] = (n[v] || 0) + 1; return n; }""", C)
+        for (const d of gd.data.filter((e) => e.name !== 'Focused cell')) for (const v of (d.x || [])) if (typeof v === 'string') n[v] = (n[v] || 0) + 1; return n; }""", C)
     assert counts["Not in any group"] == 50, counts
     assert sum(counts.values()) == 1200, "every cell is on the axis"
 

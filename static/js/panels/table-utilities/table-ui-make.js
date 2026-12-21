@@ -47,9 +47,9 @@ export function createTablePanelStructure(container, id, settings = {}) {
             ${noDatasetScreenHtml(id)}
             <div class="table-controls" style="display: ${controlsDisplay};">
                 <div class="control-row">
-                    <!-- Left column: Available Columns -->
+                    <!-- Left column: Available columns -->
                     <div class="column-selector">
-                        <h6 class="control-section-title">Available Columns</h6>
+                        <h6 class="control-section-title">Available columns</h6>
                         <div class="data-type-tabs">
                             <ul class="nav nav-tabs" role="tablist">
                                 <!-- Data type tabs will be added here based on entity type -->
@@ -60,10 +60,10 @@ export function createTablePanelStructure(container, id, settings = {}) {
                         </div>
                     </div>
                     
-                    <!-- Right column: Selected Columns and Actions -->
+                    <!-- Right column: Selected columns and Actions -->
                     <div class="column-actions">
                         <div class="selected-columns">
-                            <h6>Selected Columns</h6>
+                            <h6>Selected columns</h6>
                             <ul id="selected-columns-list-${id}" class="list-group selected-columns-list">
                                 <!-- Selected columns will be added here -->
                             </ul>
@@ -72,7 +72,7 @@ export function createTablePanelStructure(container, id, settings = {}) {
                                     <i class="fas fa-file-csv"></i> Export CSV
                                 </button>
                                 <button class="btn btn-sm btn-primary" id="apply-columns-${id}">
-                                    <i class="fas fa-sync-alt"></i> Apply Changes
+                                    <i class="fas fa-sync-alt"></i> Apply changes
                                 </button>
                             </div>
                         </div>
@@ -473,7 +473,7 @@ function buildEntityTab(source, choices, id, settings) {
         }
         box.checked = true;
         keep.reset();                               // the next add starts on the focused one again
-        note.textContent = `Added ${column.key}: ${column.column}. Apply Changes to show it in the table.`;
+        note.textContent = `Added ${column.key}: ${column.column}. Apply changes to show it in the table.`;
         updateSelectedColumnsList(id, settings);
     });
     for (const part of [item, layer, button]) row.appendChild(part);
@@ -634,7 +634,7 @@ function sourceAddRow(provider, entity, group, id, settings, restore = null) {
             box = made.checkbox;
         }
         box.checked = true;
-        note.textContent = `Added ${sub.text}. Apply Changes to show it in the table.`;
+        note.textContent = `Added ${sub.text}. Apply changes to show it in the table.`;
         updateSelectedColumnsList(id, settings);
     });
     row.append(...(groupSel ? [groupSel] : []), layer, agg.button, button);

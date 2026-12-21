@@ -43,7 +43,7 @@ test('the Ring check is called Hole, and the Names title no longer says 0.03', (
     assert.equal(VOCABULARY.countPlot.slices.namesTitle, "Print each slice's name on it (a slice too small for it shows it in its hover only)");
 });
 
-// --- Plot Options: the Pie section and Ring legends ---------------------------------------------------------------------------
+// --- Plot options: the Pie section and Ring legends ---------------------------------------------------------------------------
 
 const S = await import('../../../static/js/panels/plot-utilities/options-schema.js');
 await import('../../../static/js/panels/cell-count/options.js');

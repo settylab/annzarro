@@ -570,7 +570,7 @@ const GeneSignaturePanel = (function() {
                 data: { directions: '' }, aria: { pressed: 'false' }, on: { click: () => onDirectionSwitch(!_recipe.directions) } }, 'Up/Down');
             const dirAsk = el('div', { class: 'gsig-scoring__notice gsig-dirask', role: 'status', hidden: true, data: { directionAsk: '' } });
             const _flowHost = el('div', { class: 'gsig-flow', hidden: true });
-            // one editor: the search, the add row and Up/Down are all controls, and the tile has no Hide Controls
+            // one editor: the search, the add row and Up/Down are all controls, and the tile has no Hide controls
             const controls = el('div', { class: 'gsig-controls ctl-bar' },
                 el('div', { class: 'gsig-search-row' }, search, regex, matchCase, tickAllBtn),
                 searchNote,

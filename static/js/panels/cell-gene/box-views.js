@@ -58,7 +58,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
     }
 
     /**
-     * The figure of boxes made outside the matrix (single cells, or the server's boxes over the groups) and the model Plot Options, clicks
+     * The figure of boxes made outside the matrix (single cells, or the server's boxes over the groups) and the model Plot options, clicks
      * and the CSV read.
      * @param {Object[]} items - draw-box.js items; `row` indexes `rows`
      * @param {Object[]} rows - `{kind, label, section}` of the rows a click can find
@@ -141,7 +141,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
         const colours = sources.coloursOf(axisId(), reply).groups;
         const byGroup = 'group' in (reply.boxes[0] || {});
         const arrangement = byGroup ? 'group_genes' : 'gene_groups';
-        // a group is drawn where the grouping puts it; the sizes of the groups sort them when Plot Options says so
+        // a group is drawn where the grouping puts it; the sizes of the groups sort them when Plot options says so
         const rank = new Map((ord && ord.groups ? Array.from(ord.groups) : reply.groups.map((_, g) => g)).map((g, k) => [g, k]));
         if (config().sortGroups === true) {
             const bySize = reply.groups.map((g, k) => k).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b);
@@ -195,7 +195,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
             item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';
             if (arrangement === 'group_genes' && item.group !== null) item.colour = own[order.groups[item.group]] || undefined;
         }
-        // Plot Options' Gene labels and Group labels act on the category axis when it is theirs (A.6), Values ▾ Min and Max on the value axis
+        // Plot options' Gene labels and Group labels act on the category axis when it is theirs (A.6), Values ▾ Min and Max on the value axis
         const labels = extras.annotations.labels || {};
         const range = barSettings(config());
         const view = { mode: config().mode, boxes: arrangement, swap: !!config().swap, items, box: look, gap: extras.gap,

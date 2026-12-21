@@ -102,10 +102,10 @@ test('fraction of genes is graded against the threshold: cannot when it makes th
     assert.equal(at(SCALED, 0).grade, 'ok', 'a scaled layer has about half its values above 0');
     assert.equal(at(SMOOTH, 0).grade, 'cannot');
     assert.equal(at(SMOOTH, 0).code, 'detect_high');
-    assert.equal(at(SMOOTH, 0).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost every value is above 0 (values here range from 0.01 to 3.4). Raise Expressed above.");
+    assert.equal(at(SMOOTH, 0).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost every value is above 0 (values here range from 0.01 to 3.4). Raise expressed above.");
     assert.equal(at(SMOOTH, 1).grade, 'ok', 'raised: it becomes meaningful');
     assert.equal(at(SMOOTH, 3.39).code, 'detect_low', 'raised too far: almost nothing is above it');
-    assert.equal(at(SMOOTH, 3.39).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost no value is above 3.39 (values here range from 0.01 to 3.4). Lower Expressed above.");
+    assert.equal(at(SMOOTH, 3.39).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost no value is above 3.39 (values here range from 0.01 to 3.4). Lower expressed above.");
     assert.equal(at(SPARSE, 0).grade, 'ok', 'sparse counts: 5% of all values, fine');
     assert.equal(at({ ...SPARSE, density: 0.004 }, 0).code, 'detect_low');
     assert.equal(at({ ...SCALED, min: -2.1, max: 3.4, density: 1, quantiles: quant(-2.1, -0.01) }, 0).reason,

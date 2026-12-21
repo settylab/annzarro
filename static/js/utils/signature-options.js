@@ -136,11 +136,11 @@ export function gradeOption(method, layer, kind, hasDown = false, ctx = {}) {
             ? ` (values here range from ${figure(ctx.stats.min)} to ${figure(ctx.stats.max)})` : '';
         if (share > DETECT_TOO_MANY) {
             return { grade: 'cannot', code: 'detect_high',
-                reason: REASON.cannotOn(label, name, `almost every value is above ${figure(t)}${range}. Raise Expressed above.`) };
+                reason: REASON.cannotOn(label, name, `almost every value is above ${figure(t)}${range}. Raise expressed above.`) };
         }
         if (share < DETECT_TOO_FEW) {
             return { grade: 'cannot', code: 'detect_low',
-                reason: REASON.cannotOn(label, name, `almost no value is above ${figure(t)}${range}.${t > 0 ? ' Lower Expressed above.' : ''}`) };
+                reason: REASON.cannotOn(label, name, `almost no value is above ${figure(t)}${range}.${t > 0 ? ' Lower expressed above.' : ''}`) };
         }
         return ok;
     }

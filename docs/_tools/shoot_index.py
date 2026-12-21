@@ -21,7 +21,7 @@ if __name__ == "__main__":
     out = Path(os.environ.get("LANDING_OUT") or HERE.parent / "_static" / "screens" / "index")
     with Session(a.port, out) as s:
         # The view gives the panel row 1300 px (its "height"), so the plots have room; the window is taller than the
-        # row, and the capture ends at the row's bottom edge, with none of the "Create New Panel" chooser under it.
+        # row, and the capture ends at the row's bottom edge, with none of the "Create new panel" chooser under it.
         page = s.open(VIEW, viewport={"width": 1600, "height": 1500})
         s.shot(page, "overview")
         bottom = page.evaluate("document.querySelector('.tile-container > .panel-wrapper').getBoundingClientRect().bottom")

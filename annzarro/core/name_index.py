@@ -1,6 +1,6 @@
 """Search over obs/var names without shipping the whole list to the browser.
 
-The header's Focused Cell / Focused Gene pickers used to download every name
+The header's focused cell / focused gene pickers used to download every name
 and hand it to a <select>; at a million cells that is a 15 MB response and a
 tab that is unresponsive for ~15 s. They now ask this index for the few names
 that match what the user has typed.

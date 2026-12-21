@@ -1,5 +1,5 @@
 /**
- * A plot opened from a config draws its axes as Plot Options does.
+ * A plot opened from a config draws its axes as Plot options does.
  *
  * The first draw took the axis line and the zero line from the grid switch, so the Publication
  * preset (grid off) lost its axes whenever its link, panel set, autosave or a Duplicate was

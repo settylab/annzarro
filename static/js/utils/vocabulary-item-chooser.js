@@ -9,6 +9,6 @@ export const ITEM_CHOOSER_WORDS = Object.freeze({
     setTag: 'set',
     /** What a Venn or UpSet condition calls the gene it follows, in its row and source line. */
     /** The lock button's reason when the row holds a named item: only the focused one can be locked or follow. */
-    namedLock: (entity) => `A named ${entity === 'cells' ? 'cell' : 'gene'} does not follow the focus. Choose Focused ${entity === 'cells' ? 'cell' : 'gene'} to follow it.`,
+    namedLock: (entity) => `A named ${entity === 'cells' ? 'cell' : 'gene'} does not follow the focus. Choose focused ${entity === 'cells' ? 'cell' : 'gene'} to follow it.`,
     followedGene: (gene) => `Focused gene (${gene})`
 });

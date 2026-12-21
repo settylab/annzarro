@@ -20,7 +20,7 @@ the fragments into the `## X.Y.Z (date)` section and deletes them.
 - Start with one bold sentence that names the change, then the details, as the entries in
   `CHANGELOG.md` do: `**Clicking a bar in a 3D plot no longer opens Save as grouping.** In 3D ...`
 - Say what changes on upgrade, and what to do about it, when something does.
-- UI names in US spelling and in bold (**Plot Options**); prose in British spelling.
+- UI names in US spelling and in bold (**Plot options**); prose in British spelling.
 - Tests, CI and refactors need no fragment.
 
 ## Look at the result

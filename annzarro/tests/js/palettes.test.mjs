@@ -87,7 +87,7 @@ test('a stock palette is underlined as checked exactly when all its colours meet
 
 function generateStock() {
     const { discreteColours, listAvailableColormaps } = C;
-    return Object.fromEntries(listAvailableColormaps()['Discrete Palettes'].map((n) => [n, discreteColours(n)]));
+    return Object.fromEntries(listAvailableColormaps()['Discrete palettes'].map((n) => [n, discreteColours(n)]));
 }
 
 // --- continuation ----------------------------------------------------------------------------------------------------------

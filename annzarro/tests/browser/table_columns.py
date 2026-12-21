@@ -1,6 +1,6 @@
 """Adding, removing and waiting for table columns, in one place: the helper every browser test uses to set a table up.
 
-It drives TODAY'S interface: a tab per source in the chooser, a tick or an add row, and Apply Changes. When the interface changes
+It drives TODAY'S interface: a tab per source in the chooser, a tick or an add row, and Apply changes. When the interface changes
 (plan, step 4) this module is the one edit; a test whose subject is the chooser itself keeps its own clicks.
 
     add_column(page, panel, "tick", "condition")                        # a plain column of a tab: its box
@@ -8,7 +8,7 @@ It drives TODAY'S interface: a tab per source in the chooser, a tick or an add r
     add_column(page, panel, "gene-score", sig_id, layer="X", method="mean")
     add_column(page, panel, "group-stat", entity_id, group=key, layer="logged", stat="mean")
 
-`apply=False` only ticks, so several columns go in with one press of Apply Changes (`apply_columns`); `source` is a chooser tab's id
+`apply=False` only ticks, so several columns go in with one press of Apply changes (`apply_columns`); `source` is a chooser tab's id
 ("cell-group", "layer", ...) for "tick" via `tab=`. Extra keywords not named here are refused.
 """
 AGG = "[data-popover='aggregation']"
@@ -42,7 +42,7 @@ def add_row(panel, source, name):
 
 
 def add_column(page, panel, source, name, apply=True, **more):
-    """Add the column `name` of `source` to table `panel`; press Apply Changes unless `apply` is False."""
+    """Add the column `name` of `source` to table `panel`; press Apply changes unless `apply` is False."""
     if source == "tick":
         tab, kind = more.pop("tab", None), more.pop("type", None)
         if tab:
@@ -80,7 +80,7 @@ def add_column(page, panel, source, name, apply=True, **more):
 
 
 def apply_columns(page, panel):
-    """Press Apply Changes of table `panel`."""
+    """Press Apply changes of table `panel`."""
     page.click(f"#apply-columns-{panel}")
 
 

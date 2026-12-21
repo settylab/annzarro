@@ -153,7 +153,7 @@ body {
     white-space: nowrap;
 }
 
-/* Undo and Redo of the view have a column of their own left of Focused Gene (an invisible label holds the line of the real labels), their
+/* Undo and Redo of the view have a column of their own left of focused gene (an invisible label holds the line of the real labels), their
    buttons as tall as the gene arrows. A button with nothing to do
    keeps its tooltip, which says so: it is dimmed, not disabled. */
 /* The header's small buttons and focus fields are packed tighter, so that Undo and Redo fit the row beside the gene arrows down to 900 px
@@ -277,7 +277,7 @@ body {
     }
 }
 
-/* Clipboard-less fallback for the Share Link button: the link, ready to copy.
+/* Clipboard-less fallback for the Share link button: the link, ready to copy.
    Floats under the header, right-aligned and wide, instead of squeezing into
    the button column (it was ~190 px and made the header one row taller). */
 .app-header {
@@ -589,8 +589,8 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
     flex: 1; /* Use all available space */
 }
 
-/* The page-level chooser under the panels ("Create New Panel / Duplicate or
-   Reopen") is as tall as its content, never scrolls inside, and fills any
+/* The page-level chooser under the panels ("Create new panel / Current
+   panels") is as tall as its content, never scrolls inside, and fills any
    room left under the panels. Panels above keep the height they were given
    or dragged to, with no cap: the page (.tile-container) scrolls instead.
    A cap at the visible area once kept the chooser's heading in view but made
@@ -630,7 +630,7 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
     height: auto;
     min-height: 0;
 }
-/* The "Add New Panel" tile (a pane's chooser) takes the height its row or pane gives it and scrolls its list inside:
+/* The "Add new panel" tile (a pane's chooser) takes the height its row or pane gives it and scrolls its list inside:
    its content never sets a minimum, so spawning it cannot grow or push the layout. */
 .panel-wrapper > .tile-selector,
 .split-pane > .tile-selector {
@@ -1277,7 +1277,7 @@ button.dtsb-button.dtsb-clear:hover {
     flex-wrap: nowrap;
     gap: 6px;
     margin-bottom: 4px;
-    /* the Advanced Search box's own inset (its border and 0.5rem padding), so the Line filter button and the
+    /* the Advanced search box's own inset (its border and 0.5rem padding), so the Line filter button and the
        last search option do not sit against the panel's edge */
     padding-inline: calc(0.5rem + 1px);
 }
@@ -1307,7 +1307,7 @@ button.dtsb-button.dtsb-clear:hover {
 
 .dt-search-option {
     /* the help (::after, ::before) is placed against the button: without this it was placed against the
-       table's wrapper, and showed above the Advanced Search box */
+       table's wrapper, and showed above the Advanced search box */
     position: relative;
     width: 36px; 
     height: 30px;
@@ -1442,7 +1442,7 @@ button.dtsb-button.dtsb-clear:hover {
     margin-bottom: 0.25rem;
 }
 
-/* Selected Columns (Right Side) */
+/* Selected columns (Right Side) */
 .column-actions {
     width: 40%; /* Balanced width - more than 50% but not too dominant */
     display: flex;
@@ -1529,7 +1529,7 @@ button.dtsb-button.dtsb-clear:hover {
     margin-right: 0.5rem;
 }
 
-/* Remove Button in Selected Columns */
+/* Remove Button in Selected columns */
 .selected-columns-list .btn-xs {
     padding: 0 0.25rem;
     font-size: 0.7rem;
@@ -3222,9 +3222,9 @@ button.dtsb-button.dtsb-clear:hover {
    controls, not the window, because splits resize panels:
      < 560 px     one column: Axes, Colour, Points, actions;
      560-959 px   Axes | Points, Colour across both, then the toggles under
-                  the axes and Refresh / Plot Options under the points;
+                  the axes and Refresh / Plot options under the points;
      >= 960 px    Axes | Colour | Points, the toggles under the axes (the
-                  shortest column), Refresh / Plot Options at the foot of
+                  shortest column), Refresh / Plot options at the foot of
                   the points.
    With a constant colour the Colour group is hidden and .ctl-no-colour
    (updateColorControlsVisibility) drops its area, so it leaves no hole. */
@@ -3313,7 +3313,7 @@ button.dtsb-button.dtsb-clear:hover {
         grid-template-rows: auto auto;
         grid-template-areas: "axes colour points" "bar bar bar";
     }
-    /* The points column keeps the room it had before WP-5b (the point size's row, now in Plot Options, and the line the
+    /* The points column keeps the room it had before WP-5b (the point size's row, now in Plot options, and the line the
        buttons took, now the toolbar row), so the first row is as tall as it was, with a colour or without one: a
        colour that arrives (a score) or is picked does not move the plot. */
     .ctl-points { padding-bottom: calc(2 * var(--ctl-h) + 2 * var(--ctl-u)); }
@@ -3608,7 +3608,7 @@ button.dtsb-button.dtsb-clear:hover {
     padding: 0.5rem;
 }
 
-/* Plot Aesthetics Menu: the Cell Plot's and Gene Plot's Plot Options are the shared pop-over (popover.css); `aesthetics-popover` on its
+/* Plot Aesthetics Menu: the Cell Plot's and Gene Plot's Plot options are the shared pop-over (popover.css); `aesthetics-popover` on its
    surface is a test hook */
 .feature-type-list {
     margin-bottom: 0.5rem;
@@ -5131,7 +5131,7 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
     padding: 12px 8px 0;
 }
 
-/* Save Panel Set > Save to: one radio group, the sentence of each place beside it (static/js/save-destination.js) */
+/* Save panel set > Save to: one radio group, the sentence of each place beside it (static/js/save-destination.js) */
 .save-destinations {
     border: 0;
     padding: 0;

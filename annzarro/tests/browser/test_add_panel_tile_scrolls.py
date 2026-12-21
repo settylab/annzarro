@@ -1,4 +1,4 @@
-"""The "Add New Panel" tile takes the height the layout gives it and scrolls inside (0.8.0, operator: "does not need to have
+"""The "Add new panel" tile takes the height the layout gives it and scrolls inside (0.8.0, operator: "does not need to have
 a minimum size to show all panels and can instead be scrollable. Otherwise the minimum size can grow indefinitely and it is
 disruptive to the layout when spawned").
 

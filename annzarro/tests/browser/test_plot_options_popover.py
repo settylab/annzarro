@@ -1,4 +1,4 @@
-"""Plot Options popover: the arrow keys of its number boxes, and closing only on a press that starts outside.
+"""Plot options popover: the arrow keys of its number boxes, and closing only on a press that starts outside.
 
 1. The Focused opacity box shows its value (1 by default), so the arrow keys and the
    mouse spinner step from it (1, 0.95, 0.9), not from the minimum; an emptied box with a

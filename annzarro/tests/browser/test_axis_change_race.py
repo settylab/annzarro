@@ -1,7 +1,7 @@
 """Two axes changed in quick succession: the page stays responsive and draws both.
 
 Reported: on a dataset of about a million cells, with a subset of 100,000 shown
-in the Cell Plot (Equal aspect on, Highlight Focused Cell on, a categorical
+in the Cell Plot (Equal aspect on, Highlight focused cell on, a categorical
 colour with many categories), changing X and then Y while X was still loading
 froze the page (Chrome's "Page Unresponsive").
 

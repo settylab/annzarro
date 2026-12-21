@@ -4,7 +4,7 @@ The options are listed once, with a non-default value each, in tests/js/plot-opt
 (the Node test of the pure serialisation reads the same file). Here the panels are real:
 
 1. first draw == live change: a plot opened from a config looks exactly like the plot a person
-   gets by changing the option in Plot Options (the Publication preset lost its axis lines on
+   gets by changing the option in Plot options (the Publication preset lost its axis lines on
    every opened link because the first draw took them from the grid switch);
 2. all options at once travel through the four routes and give the same settings and the
    same drawn layout, in the app's own colour scheme and in the opposite one.
@@ -167,7 +167,7 @@ def _open_cfgs(page, root, cfgs, store=STORE):
     page.wait_for_timeout(1200)
 
 
-# the control of Plot Options (or of the panel) that sets each option: (how, id of the control)
+# the control of Plot options (or of the panel) that sets each option: (how, id of the control)
 CONTROLS = {
     "bgColor": ("color", "plot-bg-color"), "gridColor": ("color", "grid-color"), "axisColor": ("color", "axis-color"),
     "textColor": ("color", "text-color"), "zeroLineColor": ("color", "zero-line-color"), "backdropColor": ("color", "backdrop-color"),
@@ -216,7 +216,7 @@ def _set_control(page, pid, key, value):
 
 
 def _live(page, pid, key, value):
-    """What a person does: change the option in Plot Options (margins: unlink, then each side)."""
+    """What a person does: change the option in Plot options (margins: unlink, then each side)."""
     if key == "margins":
         _set_control(page, pid, "marginsUnlinked", True)
         for side, k in (("left", "l"), ("right", "r"), ("top", "t"), ("bottom", "b")):
@@ -262,7 +262,7 @@ def test_first_draw_equals_the_live_change(server, browser, case, scheme):
         # opened from the config
         _open_cfgs(page, server, {pid: cfg})
         drawn = page.evaluate(LOOK, pid)
-        # the same plot opened with defaults, then changed the way Plot Options changes it
+        # the same plot opened with defaults, then changed the way Plot options changes it
         base = _base(case)
         base.update({k: v for k, v in (case.get("extra") or {}).items()})
         page.goto("about:blank")
@@ -445,7 +445,7 @@ def _route(route, page, ctx, browser, root, store, scheme_to):
         assert loaded["status"] == "success", loaded
         _settle_both(page2, pids)
         return page2, ctx2, {p: p for p in pids}
-    # duplicate: the same page, each plot copied through "Duplicate or Reopen Panel"
+    # duplicate: the same page, each plot copied through "Current panels"
     before = set(page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId)"))
     mapping = {}
     for pid in pids:

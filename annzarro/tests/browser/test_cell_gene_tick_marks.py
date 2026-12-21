@@ -1,4 +1,4 @@
-"""Tick marks in the Cell-Gene Plot's Plot Options (operator, 2026-12-02: "Toggling Tick marks in the cell-gene plot does not
+"""Tick marks in the Cell-Gene Plot's Plot options (operator, 2026-12-02: "Toggling Tick marks in the cell-gene plot does not
 seem to do anything").
 
 The plot's 2D axes (Dots, Heatmap, Box, Violin) draw their tick marks on their own, and the option only ever added

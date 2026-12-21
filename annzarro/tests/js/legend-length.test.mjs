@@ -38,7 +38,7 @@ test('moreLine and moreHover: the hidden names, at most 30, then the rest and th
     assert.equal(moreLine(12), '+ 12 more');
     assert.equal(moreLine(1200), '+ 1,200 more');
     const few = moreHover(names(3));
-    assert.deepEqual(few.split('\n'), ['L0', 'L1', 'L2', 'Plot Options › Legend lists all.']);
+    assert.deepEqual(few.split('\n'), ['L0', 'L1', 'L2', 'Plot options › Legend lists all.']);
     assert.equal(HOVER_NAMES, 30);
     const at30 = moreHover(names(30)).split('\n');
     assert.equal(at30.length, 31, '30 names and the way out, no "and more" line');
@@ -46,7 +46,7 @@ test('moreLine and moreHover: the hidden names, at most 30, then the rest and th
     const at31 = moreHover(names(31)).split('\n');
     assert.equal(at31.length, 32);
     assert.equal(at31[30], 'and 1 more');
-    assert.equal(at31[31], 'Plot Options › Legend lists all.');
+    assert.equal(at31[31], 'Plot options › Legend lists all.');
     assert.equal(moreHover(names(44)).split('\n')[30], 'and 14 more');
     assert.ok(moreHover(names(2), { noRoom: true }).includes('No room for the rest: enlarge the plot, or give the legend more Space.'));
     assert.ok(moreHover(['a<b>'], { join: '<br>', escape: (s) => s.replace(/</g, '&lt;') }).startsWith('a&lt;b>' + '<br>'), 'the joiner and the escape are the caller\'s');

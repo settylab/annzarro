@@ -1,4 +1,4 @@
-"""Plot Options: folded groups, tick controls, linked margins, colour bar, scale bar, presets, copying.
+"""Plot options: folded groups, tick controls, linked margins, colour bar, scale bar, presets, copying.
 
 Two cell plots on the 200-cell fixture: A coloured by cell type (legend) with
 Equal aspect on, B coloured by total counts (colour bar). Every control is
@@ -24,7 +24,7 @@ else:
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 
 A, B = "cell-plot-A", "cell-plot-B"
-# the shared order of Plot Options (WP-5b, options-ux-080 section 4): Text after Presets, the plot's own groups after Axes
+# the shared order of Plot options (WP-5b, options-ux-080 section 4): Text after Presets, the plot's own groups after Axes
 GROUPS = ["Presets", "Text", "Background", "Axes", "Points", "Focused cell", "Legend", "Margins", "Export",
           "Apply"]
 

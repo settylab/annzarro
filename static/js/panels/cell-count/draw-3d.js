@@ -17,7 +17,7 @@
  *    edges, so a log or equal-count axis reads the same as in 2D's even drawing.
  *  - The scene, its category labels (anchored on their ticks, turned with the camera) and the camera come from the
  *    Cell-Gene Plot's 3D (utils/scene-3d.js `sceneFigure`).
- *  - Plot Options' 3D section (`opts.view3d`): the footprint, the lighting, the axis box and the height's title.
+ *  - Plot options' 3D section (`opts.view3d`): the footprint, the lighting, the axis box and the height's title.
  *
  * Left out in 3D (the strip says so): printed values, the log count axis, horizontal bars, arrangements and the fade.
  */
@@ -184,7 +184,7 @@ function barBars(config, table, opts) {
  * @param {Object} config - the shown config (mode hist2d, heatmap or bar; see `view3dGate`)
  * @param {Object} table - from countTable
  * @param {Object} opts - as draw.js `countFigure`'s, and `view3d`: `{footprint?: number, lighting?: boolean, box?: boolean,
- *   zTitle?: string}` (Plot Options' 3D section; the defaults when absent)
+ *   zTitle?: string}` (Plot options' 3D section; the defaults when absent)
  * @returns {{data: Object[], layout: Object, bars: number, labels3d: Object, colourData: Float64Array|null}}
  */
 export function figure3d(config, table, opts) {
@@ -202,7 +202,7 @@ export function figure3d(config, table, opts) {
     const fig = sceneFigure({
         bars: mesh, zRange: built.zRange, x: { ...parts.x, title: esc(parts.x.title) }, y: { ...parts.y, title: esc(parts.y.title) },
         zTitle: esc(v3.zTitle ? v3.zTitle : parts.zTitle), th, camera: config.camera, legendTraces: parts.legend, legendTitle: parts.legendTitle,
-        // the labels' side, justification, rotation, angle and padding (Plot Options); with none stored the spec has no options
+        // the labels' side, justification, rotation, angle and padding (Plot options); with none stored the spec has no options
         labelOptions: config.labels3d ? labelOptions3d({ labels3d: config.labels3d }) : null, uirevision: UIREVISION_3D,
         view3d: { box: v3.box, lighting: v3.lighting, zTickCount: v3.zTickCount }
     });

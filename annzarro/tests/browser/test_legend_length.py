@@ -66,7 +66,7 @@ def test_a_pie_cut_to_two_slices_lists_two_and_says_how_many_more_and_which(page
     names = [p["name"] for p in got["proxies"]]
     assert len(names) == 3 and names[2] == "+ %d more" % (len(got["pies"][0]["labels"]) - 2), got
     line = got["proxies"][2]
-    assert line["more"] and line["hover"].split("\n")[-1] == "Plot Options › Legend lists all."
+    assert line["more"] and line["hover"].split("\n")[-1] == "Plot options › Legend lists all."
     assert line["hover"].split("\n")[0] == got["pies"][0]["labels"][2], "the first hidden slice"
     # display only: the pie draws every slice
     assert len(got["pies"][0]["labels"]) > 2 and sum(got["pies"][0]["values"]) > 0
@@ -159,7 +159,7 @@ def test_a_cell_plot_cut_to_ten_lists_ten_and_a_line_and_draws_every_cell(cell_p
     assert got["drawn"] == full["listed"][:10] + ["+ 54 more"]
     assert got["points"] == full["points"], "display only: every cell is drawn"
     hover = got["more"][0]["hover"].split("\n")
-    assert hover[:30] == got["unlisted"][:30] and hover[30] == "and 24 more" and hover[31] == "Plot Options › Legend lists all."
+    assert hover[:30] == got["unlisted"][:30] and hover[30] == "and 24 more" and hover[31] == "Plot options › Legend lists all."
     _shot(cell_page, '.tile[data-tile-id="cell-plot-M"]', "cell-plot-ten-entries.png")
 
 
@@ -190,7 +190,7 @@ def _listed_is(page, n):
 
 
 def _set_max(page, value):
-    """Type a number into Entries, at most, or tick/untick All, in Plot Options; waits until the legend lists as many."""
+    """Type a number into Entries, at most, or tick/untick All, in Plot options; waits until the legend lists as many."""
     if not page.is_visible("#legend-max-cell-plot-M"):
         page.click("#aesthetics-menu-btn-cell-plot-M")
         if not page.is_visible("#legend-max-cell-plot-M"):

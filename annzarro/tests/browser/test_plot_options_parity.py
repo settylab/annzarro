@@ -1,4 +1,4 @@
-"""Visual parity of the Plot Options pop-over on all four plot kinds (Cell, Gene, Cell-Gene, Count): for every shared piece of
+"""Visual parity of the Plot options pop-over on all four plot kinds (Cell, Gene, Cell-Gene, Count): for every shared piece of
 the body (surface, header, heading, section, field row, label, number box, select, range, check, help line, Reset link, footer)
 the computed styles that define the look must be the same in every kind that has it, in light and in dark.
 
@@ -25,7 +25,7 @@ SHOTS = os.environ.get("ANNZARRO_SHOTS")
 CC = "cell-count-A"
 POP = "[data-popover='plot-options']"
 
-# kind -> (tile id, the button that opens its Plot Options)
+# kind -> (tile id, the button that opens its Plot options)
 KINDS = {
     "cell-plot": (CP, f"#aesthetics-menu-btn-{CP}"),
     "gene-plot": (GP, f"#aesthetics-menu-btn-{GP}"),
@@ -153,13 +153,13 @@ def test_plot_options_look_the_same_in_all_four_plot_kinds(page, served):
                 values = {k: v.get(prop) for k, v in have.items()}
                 if len(set(values.values())) > 1 and (piece, prop) not in EXCEPTIONS:
                     problems.append(f"{theme} / {piece} / {prop}: {values}")
-    assert not problems, "Plot Options differ between plot kinds:\n" + "\n".join(problems)
+    assert not problems, "Plot options differ between plot kinds:\n" + "\n".join(problems)
 
 
 # ------------------------------------------------------------------ the point size row is the renderer's, like every other row
 
-# Operator, 2026-11-30: the point size is the panel's own row, above the Opacity row, and not in Plot Options. The parity that
-# matters now: the Size row is drawn like the Opacity row beside it (label, slider, number box, Auto), and Plot Options holds
+# Operator, 2026-11-30: the point size is the panel's own row, above the Opacity row, and not in Plot options. The parity that
+# matters now: the Size row is drawn like the Opacity row beside it (label, slider, number box, Auto), and Plot options holds
 # no size field and none of the panel's old rows.
 ROW = """(pid) => {
     const grid = document.querySelector(`.tile[data-tile-id='${pid}'] .ctl-points`);
@@ -177,7 +177,7 @@ ROW = """(pid) => {
 
 @pytest.mark.parametrize("kind", ["cell-plot", "gene-plot"])
 def test_the_point_size_row_is_the_panels_drawn_like_the_opacity_row_and_not_in_plot_options(page, served, kind):
-    """The size row sits above Opacity on the panel and is styled as the row beside it, with no named exception; Plot Options has none."""
+    """The size row sits above Opacity on the panel and is styled as the row beside it, with no named exception; Plot options has none."""
     page.set_viewport_size({"width": 1700, "height": 1100})
     page.goto(_url(served, [CP, GP, P, CC], _config()))
     _ready(page)
@@ -186,7 +186,7 @@ def test_the_point_size_row_is_the_panels_drawn_like_the_opacity_row_and_not_in_
     page.wait_for_selector(POP)
     page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'] details\").forEach((d) => { d.open = true; })")
     got = page.evaluate(ROW, pid)
-    assert got.pop("inOptions") == 0, "the size row is not in Plot Options"
+    assert got.pop("inOptions") == 0, "the size row is not in Plot options"
     assert got.pop("above"), "Size is the row above Opacity"
     bad = [f"{what} {a[i][0]}: {a[i][1]} vs {b[i][1]}" for what, (a, b) in got.items() for i in range(len(a))
            if a[i][1] != b[i][1] and not (what in ("row", "label") and a[i][0] == "width")   # a row or a label is as wide as its room and its text

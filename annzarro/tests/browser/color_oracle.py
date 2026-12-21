@@ -141,7 +141,7 @@ def check_large(read, config, gene, truth=None):
     where = {(float(a), float(b)): i for i, (a, b) in enumerate(zip(xs, ys))}
     out, ranges = [], []
     for tr in read["traces"]:
-        if tr["x"] is None or tr["name"] == "Focused Cell" or len(tr["x"]) < 2:
+        if tr["x"] is None or tr["name"] == "Focused cell" or len(tr["x"]) < 2:
             continue
         rows = [where.get((float(a), float(b))) for a, b in zip(tr["x"], tr["y"])]
         lost = sum(1 for r in rows if r is None)
@@ -201,7 +201,7 @@ def check(read, config, gene, subset=None, truth=None):
             if bad:
                 out.append(f"{ax} wrong for {len(bad)}/{len(idx)} points of trace {tr['i']} {tr['name']!r}, e.g. {bad[:3]}")
         f = fields["color"]
-        if (config.get("color") or {}).get("type") in (None, "none") and tr["color"] is not None and tr["name"] != "Focused Cell":
+        if (config.get("color") or {}).get("type") in (None, "none") and tr["color"] is not None and tr["name"] != "Focused cell":
             out.append(f"no colour is drawn but trace {tr['i']} has per-point colour values (the colour became numbers with no scale)")
         if f is None:
             continue

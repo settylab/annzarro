@@ -1,5 +1,5 @@
 /**
- * The Count Plot's own fields of the shared Plot Options (WP-5a, plot-utilities/options-schema.js): the Points section of a 2D density
+ * The Count Plot's own fields of the shared Plot options (WP-5a, plot-utilities/options-schema.js): the Points section of a 2D density
  * and the 3D section (UX 6b, WP-11; the same nine fields as the Cell-Gene Plot's, plot-utilities/option-groups.js), shown only while the
  * plot is in 3D. The 3D values are stored under `view3d`, each absent at its default, and read by the 3D figure (draw-3d.js).
  */

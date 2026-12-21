@@ -6,7 +6,7 @@
  * tables' updateConfig assigned every known key, so a whole getConfig()
  * handed back (the tile's controls toggle did that) threw
  *   Cannot set property searchBuilderConfig of #<Object> which has only a getter
- * Seen on every deep-linked table with an Advanced Search filter once its
+ * Seen on every deep-linked table with an Advanced search filter once its
  * controls were collapsed.
  *
  * Only keys the settings already have are copied (as before), and accessor

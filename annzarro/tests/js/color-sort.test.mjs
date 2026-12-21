@@ -65,7 +65,7 @@ const gd = () => ({ data: [
     { name: 'Not in table', text: ['g'], marker: { color: 'grey' } },
     { name: 'z', x: [1, 2, 3, 4], y: [5, 6, 7, 8], text: ['a', 'b', 'c', 'd'], customdata: ['a', 'b', 'c', 'd'],
       marker: { color: [-9, 1, null, 4], colorscale: 'RdBu' } },
-    { name: 'Focused Cell', x: [1], marker: { color: 'red' } }
+    { name: 'Focused cell', x: [1], marker: { color: 'red' } }
 ] });
 
 test('the colour trace is reordered as a whole; other traces are untouched', async () => {

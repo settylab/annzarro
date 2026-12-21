@@ -29,7 +29,7 @@ function fakeGd() {
         { type: 'scattergl', meta: 'az-legend', x: [null], marker: { size: 5, opacity: 1 } },   // legend entry: full opacity
         { type: 'scattergl', meta: 'az-points', x: [3, 4], marker: { size: 5, opacity: 1 } },
         // as plot-update.js draws it by default (utils/focus-style.js)
-        { type: 'scattergl', name: 'Focused Cell', x: [3], marker: { size: 10, opacity: 1, color: '#ff0000', line: { color: '#000000', width: 2 } } }
+        { type: 'scattergl', name: 'Focused cell', x: [3], marker: { size: 10, opacity: 1, color: '#ff0000', line: { color: '#000000', width: 2 } } }
     ];
     const gd = {
         data: traces,

@@ -2,7 +2,7 @@
 
 Not a test module. A real ``annzarro start`` serves a real store (the grouping fixture of
 ``tests/core/grouping_store.py``: 1,200 cells, ``cell_type`` with 6 levels, ``condition``, 40 genes, layers ``logged``
-and ``counts``); a headless Chromium opens the page, and every panel is opened from the "Create New Panel" chooser,
+and ``counts``); a headless Chromium opens the page, and every panel is opened from the "Create new panel" chooser,
 as a user does. The reference numbers are read back from the store's own arrays here, never from the data
 object the store was written from.
 """

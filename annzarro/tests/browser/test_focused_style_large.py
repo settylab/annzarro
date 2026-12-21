@@ -1,4 +1,4 @@
-"""Plot Options, Focused cell, in large-plot mode: the highlight is a layout shape.
+"""Plot options, Focused cell, in large-plot mode: the highlight is a layout shape.
 
 The fixture's 200 cells are drawn in large-plot mode by a threshold of 100
 points. The shape takes every option: radius half the marker size, opacity
@@ -16,7 +16,7 @@ from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.test_focused_style import A, GD, SPY, _link, _menu, _set, _spied
 from annzarro.tests.browser.test_plot_options import page  # noqa: F401  (fixture)
 
-SHAPE = """(id) => { const gd = (%s)(id); const s = gd && (gd.layout.shapes || []).find(s => s.name === 'Focused Cell');
+SHAPE = """(id) => { const gd = (%s)(id); const s = gd && (gd.layout.shapes || []).find(s => s.name === 'Focused cell');
     const panel = window.PanelManager && window.PanelManager.getActivePanels().find(p => p.getId() === id);
     const cfg = panel ? panel.getConfig() : {};
     return s && panel ? { r: s.x1, opacity: s.opacity, fill: s.fillcolor, lineColor: s.line.color, lineWidth: s.line.width,
@@ -78,7 +78,7 @@ def test_the_focused_shape_takes_every_option(page, server):
     assert _spied(page)["relayout"] == 0
     # the point size moving keeps the factor
     before = _shape(page)["pointSize"]
-    _menu(page, A, "points")           # the point size is in Plot Options' Points group since WP-5b
+    _menu(page, A, "points")           # the point size is in Plot options' Points group since WP-5b
     page.fill(f"#point-size-input-{A}", "8")
     page.press(f"#point-size-input-{A}", "Tab")
     page.wait_for_function("([id, ps]) => { const s = (%s)(id); return s && s.pointSize !== ps && s.r === Math.max(2, s.pointSize * 7 / 2); }"
@@ -108,7 +108,7 @@ def test_no_fill_makes_the_shape_an_open_circle(page, server):
     px = lambda p: (p[0], p[1], p[2])  # noqa: E731
     page.mouse.move(2, 2)
     page.wait_for_timeout(400)
-    at = page.evaluate("""(id) => { const gd = (%s)(id); const s = gd.layout.shapes.find(s => s.name === 'Focused Cell');
+    at = page.evaluate("""(id) => { const gd = (%s)(id); const s = gd.layout.shapes.find(s => s.name === 'Focused cell');
         const fl = gd._fullLayout, r = gd.querySelector('.nsewdrag').getBoundingClientRect();
         return { x: r.left + fl.xaxis.l2p(s.xanchor), y: r.top + fl.yaxis.l2p(s.yanchor), r: s.x1 }; }""" % GD, A)
     img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")

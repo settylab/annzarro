@@ -322,7 +322,7 @@ sampling (there across cell lines) is built step by step in {ref}`tut-millions-d
   every cell of the dataset; its **Next part** steps the part. Gene plots draw every gene.
 - **Cell tables** hold the subset's cells (here 3,000 rows), and **Export CSV** writes those
   rows.
-- **The Focused Cell picker** finds every cell of the dataset. The subset's cells are listed
+- **The focused cell picker** finds every cell of the dataset. The subset's cells are listed
   first; the others follow, tagged **not shown**, and can be focused too
   ({ref}`focus-outside-subset`).
 - **The newer panels** work on the cells shown: a Cell Grouping's groups, a Cell-Gene Plot's rows and a Cell Count Plot's bars are
@@ -385,8 +385,8 @@ In large-plot mode:
   (under a second for every cell of Tahoe-100M), while AnnZarro indexes the points in the
   background; pan and zoom stay responsive meanwhile. If points overlap, the
   nearest to the pointer is taken (the regular plot steps through overlapping points on repeated
-  clicks; this mode does not). The focused cell is marked by a red dot when **Highlight Focused
-  Cell** is on, and a cell the plot does not show is not marked.
+  clicks; this mode does not). The focused cell is marked by a red dot when **Highlight focused
+  cell** is on, and a cell the plot does not show is not marked.
 - **Controls that would need the regular plot are off**, with the tooltip "Not available for more
   than 1M cells. Make a subset of up to 1M cells to use it.": the Hover list (extra hover columns)
   and the table filter. A table filter has
@@ -497,14 +497,14 @@ browser that gives a tab less, or a graphics card with less memory ends sooner, 
 (drawing-mode)=
 ### Drawing mode: a normal plot above 1 million cells
 
-A Cell Plot of more than 1 million cells can be switched to a normal plot, up to 5 million cells. In **Plot Options ▸ Points**,
+A Cell Plot of more than 1 million cells can be switched to a normal plot, up to 5 million cells. In **Plot options ▸ Points**,
 **Drawing mode** reads **Auto (large-plot mode for many cells)** or **Normal plot**; the help under it says which way this plot is drawn now.
 
 ```{figure} ../_static/screens/user-guide/drawing-mode.png
 :class: screenshot
-:alt: The Plot Options pop-over open at its Points group: the Drawing mode choice, set to Auto, with its help text, above the Not in table size, opacity and colour.
+:alt: The Plot options pop-over open at its Points group: the Drawing mode choice, set to Auto, with its help text, above the Not in table size, opacity and colour.
 
-**Drawing mode** in Plot Options. (Regenerated with the large-plot limit lowered to 4,000.)
+**Drawing mode** in Plot options. (Regenerated with the large-plot limit lowered to 4,000.)
 ```
 
 - **What a normal plot brings back**: extra hover columns, categorical axes, a grouping or a cell table as an axis, the ring of a focused cell outside the subset,
@@ -550,7 +550,7 @@ filter and focus on screen is lost. Before anything that needs memory in proport
 number of points, AnnZarro estimates what it will need and compares it with what is left after
 the panels already open:
 
-- **opening, duplicating or reopening a Cell Plot** (its tile in **Create New Panel** or
+- **opening, duplicating or reopening a Cell Plot** (its tile in **Create new panel** or
   **Duplicate** or **Reopen** under **Current panels** is greyed out, with the reason when you hover it);
 - **a larger subset, All, or every cell** (the dialog's sizes, above);
 - **a full-resolution image export** ({doc}`export`);

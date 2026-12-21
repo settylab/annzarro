@@ -1,6 +1,6 @@
 /**
  * A last session (utils/last-sessions.js) as an entry of the panel set
- * lists: the welcome screen's "Load Saved Panel Set" and the Load Panel Set
+ * lists: the welcome screen's "Load saved panel set" and the Load panel set
  * dialog. It says when it was autosaved, its dataset and panel count, and
  * whether it did not finish loading. It has the buttons of a saved set
  * (panelset-load-ui.js: Load, on the current dataset, add closed, Download);

@@ -2,7 +2,7 @@
  * The fonts of the plots. Open Sans is the default (bundled, static/fonts/open-sans/NOTICE.md, loaded by static/css/fonts.css);
  * Arial is what the Publication preset sets, and what a plot saved before Open Sans was the default drew.
  *
- * - `FONT_CHOICES`: the one font list every plot's Plot Options offers, in this order.
+ * - `FONT_CHOICES`: the one font list every plot's Plot options offers, in this order.
  * - `legacyFont(config)`: a Cell, Gene or Cell-Gene plot read from a link, a session or a panel set with no stored font drew in
  *   Arial, so Arial is written into it (a plot made from the chooser, on Default, has none and gets the default).
  * - `embedFonts(svg)`: an image (SVG or PNG) is made from SVG text, which cannot see the page's web fonts, so the font is put in
@@ -13,7 +13,7 @@
 export const DEFAULT_FONT = '"Open Sans", verdana, arial, sans-serif';
 export const ARIAL = 'Arial, Helvetica, sans-serif';
 
-/** [css value, label] in the order every Plot Options shows. */
+/** [css value, label] in the order every Plot options shows. */
 export const FONT_CHOICES = Object.freeze([
     [DEFAULT_FONT, 'Open Sans'],
     [ARIAL, 'Arial'],

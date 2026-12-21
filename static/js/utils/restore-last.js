@@ -1,9 +1,9 @@
 /**
  * "Restore last session" on the welcome screen (design-desktop-shell.md, A3): the newest
  * last session promoted to one primary action above the dataset choices, with its dataset,
- * panel count and time, and "More..." (Load Panel Set) when there are others.
+ * panel count and time, and "More..." (Load panel set) when there are others.
  *
- * The welcome screen listed the last sessions as cards below "Load Saved Panel Set"; the
+ * The welcome screen listed the last sessions as cards below "Load saved panel set"; the
  * newest of them is now this action and is left out of that list, not shown twice. A session
  * that did not finish loading keeps its cautious card ("Restore with the default subset")
  * and gets no primary action; so does a link that was not opened. No last session: no button.
@@ -57,7 +57,7 @@ export function showRestoreLast(host, sessions, { restore }) {
  * Fill `host` (the section) with the action, or hide it.
  * @param {HTMLElement} host
  * @param {Object|null} model - restoreLastModel()
- * @param {{restore: Function, more: Function}} actions - restore(key) => Promise<{status, message}>; more() opens Load Panel Set
+ * @param {{restore: Function, more: Function}} actions - restore(key) => Promise<{status, message}>; more() opens Load panel set
  */
 function renderRestoreLast(host, model, { restore, more }) {
     host.replaceChildren();
@@ -94,7 +94,7 @@ function renderRestoreLast(host, model, { restore, more }) {
         moreButton.type = 'button';
         moreButton.className = 'btn btn-link btn-sm welcome-restore-more';
         moreButton.textContent = 'More…';
-        moreButton.title = 'Earlier sessions, and the saved panel sets (Load Panel Set)';
+        moreButton.title = 'Earlier sessions, and the saved panel sets (Load panel set)';
         moreButton.addEventListener('click', more);
         row.append(moreButton);
     }

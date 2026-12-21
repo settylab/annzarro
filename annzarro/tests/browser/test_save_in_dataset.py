@@ -1,4 +1,4 @@
-"""Save Panel Set > Save to > "In this dataset" (design 4.2 and design-091-panel-set-places.md section 4): saves the view inside
+"""Save panel set > Save to > "In this dataset" (design 4.2 and design-091-panel-set-places.md section 4): saves the view inside
 the open dataset, after one question.
 
 "In this dataset" is one of the three destinations; it is shown disabled, with the reason, where saving is off, and the primary

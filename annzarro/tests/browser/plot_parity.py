@@ -182,7 +182,7 @@ class Panel:
             for (const [k, v] of Object.entries(patch)) { if (v === null) delete c[k]; else c[k] = v; } p.updateConfig(c); }""", [self.pid, patch])
 
     def set_field(self, page, field_id, value):
-        """A Plot Options field set through the schema (`writeField`), as the pop-over does; a field the kind has not is set at its `look` path."""
+        """A Plot options field set through the schema (`writeField`), as the pop-over does; a field the kind has not is set at its `look` path."""
         self.mark(page)
         page.evaluate("""async ([id, kind, fid, value]) => {
             const S = await import('/static/js/panels/plot-utilities/options-schema.js');

@@ -357,7 +357,7 @@ def _points(page):
 @pytest.mark.parametrize("log", [False, True], ids=["linear", "log"])
 @pytest.mark.parametrize("mode", ["regular", "large"])
 def test_hide_outliers_hides_nothing_at_or_beyond_the_data_ends_and_everything_when_min_passes_max(request, mode, log):
-    """Operator rule: with Hide Outliers the plot goes blank only when Min is above Max. A Min at or below the data minimum, or a Max at
+    """Operator rule: with Hide outliers the plot goes blank only when Min is above Max. A Min at or below the data minimum, or a Max at
     or above the maximum, never hides a point, typed or reached by arrows, at the end notch or beyond it."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
     lo, hi = 102.97683205853679, 9949.681746793087                    # total_counts, the data range

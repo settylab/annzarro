@@ -1,6 +1,6 @@
 /**
  * What the dataset browser (utils/dataset-browser.js) shares with the rest of the page, apart from the DOM:
- * compiling a search (substring, or a regular expression like the Focused Cell / Gene pickers' ".*" toggle) and
+ * compiling a search (substring, or a regular expression like the focused cell / gene pickers' ".*" toggle) and
  * where it matches, and what the typed-path field says to each kind of user. Rows, filters and sorting are
  * in dataset-browser-model.js.
  *

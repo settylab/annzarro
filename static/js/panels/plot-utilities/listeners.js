@@ -357,7 +357,7 @@ export function setupPlotControlListeners(
     const cleanupAesthetics = createAestheticsMenu(id, $existingBtn[0], controlsContainer, plotContainer, settings);
     plotContainer._aestheticsCleanup = cleanupAesthetics;
   
-    // --- Highlight Focused Cell Toggle (conditional) ---
+    // --- Highlight focused cell Toggle (conditional) ---
     const $highlightFocusedCellToggle = $controlsContainer.find(`#highlight-focused-cell-${id}`);
     if ($highlightFocusedCellToggle.length) {
       $.updateButtonState($highlightFocusedCellToggle, settings.highlightFocusedCell);
@@ -374,7 +374,7 @@ export function setupPlotControlListeners(
       });
     }
 
-    // --- Highlight Focused Gene Toggle (conditional) ---
+    // --- Highlight focused gene Toggle (conditional) ---
     const $highlightFocusedGeneToggle = $controlsContainer.find(`#highlight-focused-gene-${id}`);
     if ($highlightFocusedGeneToggle.length) {
       $.updateButtonState($highlightFocusedGeneToggle, settings.highlightFocusedGene);
@@ -477,7 +477,7 @@ export function setupPlotControlListeners(
       });
     }
   
-    // --- Lock Range Button ---
+    // --- Lock range Button ---
     const $lockRangeButton = $controlsContainer.find(`#lock-range-${id}`);
     $.updateButtonState($lockRangeButton, settings.lockColorRange);
     

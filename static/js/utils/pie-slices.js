@@ -5,7 +5,7 @@
  * beyond that count too; bins are never collected by count, and their thin neighbours merge where they are. Pure.
  */
 
-/** A slice under this share of the pie is drawn together with the other thin ones, when the plot stores none (Plot Options, Pie, Smallest slice). */
+/** A slice under this share of the pie is drawn together with the other thin ones, when the plot stores none (Plot options, Pie, Smallest slice). */
 export const PIE_MIN_SHARE = 0.005;
 /** The limits of the stored `sliceMin` (a percent of the pie) and `slicesMax` (a count; absent: no cap). */
 export const SLICE_MIN = Object.freeze({ min: 0, max: 5 });

@@ -1,5 +1,5 @@
 /**
- * The text or number box of a Plot Options field (options-popover.js): the input and its commit rules.
+ * The text or number box of a Plot options field (options-popover.js): the input and its commit rules.
  *  - A number box commits on change and on Enter; an empty box writes the default (null); `ignoreBelow`: a value under the least
  *    is not taken (the box goes back), rather than made the least. `live`: the plot follows each keystroke (the Cell Plot and Gene
  *    Plot's boxes always did), and with `ignoreBelow` a half-typed value under the least is not taken.

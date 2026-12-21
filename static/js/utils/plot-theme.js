@@ -8,7 +8,7 @@
  * changes). Nothing but pinned colours is saved in a link or a panel set.
  * Choosing a colour or the Publication preset pins; a colour's Reset and the
  * Default preset unpin. A saved link or panel set that pins a whole palette
- * (made when Plot Options had Light colours and Dark colours buttons) loads and
+ * (made when Plot options had Light colours and Dark colours buttons) loads and
  * draws as saved; each colour's Reset frees it.
  *
  * Links saved before this model stored every themed colour, the light

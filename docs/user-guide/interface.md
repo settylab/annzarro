@@ -10,7 +10,7 @@ close them. This page walks through every control on that screen with `bm_aging_
 
 ```{figure} ../_static/screens/user-guide/ui-header.png
 :class: screenshot
-:alt: The AnnZarro header and dataset bar with nine numbered controls: dataset button, refresh, gene history arrows, focused gene picker, cell history arrows, focused cell picker, Save Panel Set, Load Panel Set, Share Link.
+:alt: The AnnZarro header and dataset bar with nine numbered controls: dataset button, refresh, gene history arrows, focused gene picker, cell history arrows, focused cell picker, Save panel set, Load panel set, Share link.
 
 The header and the dataset bar under it. Numbers match the list below.
 ```
@@ -40,12 +40,12 @@ The header and the dataset bar under it. Numbers match the list below.
    restart) picks it up, and says so when it did. (In
    the browser, **Ctrl+R** reloads the page as usual; the desktop app binds it to Refresh dataset.)
 3. **Previous gene / Next gene** step through the genes you focused in this session.
-4. **Focused Gene** is the gene every gene-dependent panel follows ({doc}`focus-and-lock`).
+4. **Focused gene** is the gene every gene-dependent panel follows ({doc}`focus-and-lock`).
 5. **Previous cell / Next cell** step through the cells you focused.
-6. **Focused Cell** is the cell every cell-dependent panel follows.
-7. **Save Panel Set** stores the current panels, on the server, in the dataset or as a file, as you choose under **Save to** ({doc}`panel-sets`).
-8. **Load Panel Set** opens the list of stored panel sets.
-9. **Share Link** copies a URL that reopens this dataset, layout and focus ({doc}`share-links`).
+6. **Focused cell** is the cell every cell-dependent panel follows.
+7. **Save panel set** stores the current panels, on the server, in the dataset or as a file, as you choose under **Save to** ({doc}`panel-sets`).
+8. **Load panel set** opens the list of stored panel sets.
+9. **Share link** copies a URL that reopens this dataset, layout and focus ({doc}`share-links`).
 
 The **System / Light / Dark** buttons at the right end of the dataset bar set the colour
 theme ({ref}`colour-theme`).
@@ -61,7 +61,7 @@ regular-expression switch (`.*`) and a case switch (`Aa`). What the dataset's ow
 
 **Undo** and **Redo** buttons (arrows, left of the gene history arrows, not numbered in the picture) step back and forward through the changes to the view; **Ctrl+Z** and **Ctrl+Shift+Z** do the same ({ref}`more <interface-view-undo>`).
 
-A **Close all** button sits between Load Panel Set and Share Link (not numbered in the picture): it closes every open panel and can also clear the browser's stored data ({ref}`close all panels <close-all-panels>`).
+A **Close all** button sits between Load panel set and Share link (not numbered in the picture): it closes every open panel and can also clear the browser's stored data ({ref}`close all panels <close-all-panels>`).
 
 **Which version is this?** Hold the pointer over the app name at the top left: the tooltip reads
 "AnnZarro x.y.z" (the version the server runs; a custom app name comes first, as "Lab Atlas ·
@@ -224,7 +224,7 @@ from anywhere on disk (on Windows and Linux, whose dialogs take one kind at a ti
 
 ## Pick a gene or a cell by name
 
-1. Click the **Focused Gene** box and type part of a name, for example `H2-`. A list of matching
+1. Click the **Focused gene** box and type part of a name, for example `H2-`. A list of matching
    genes opens under the box; the line above it says how many matched (here 22). The server
    searches all gene names as you type and sends back at most 100 matches, exact matches first,
    then names that start with the text, then names that contain it, ignoring case. With more
@@ -241,7 +241,7 @@ The gene picker after typing `H2-`: the regular-expression button (1) and the ma
 ```
 
 The **.\*** button (1) above the list switches to a case-insensitive regular expression, for
-example `^H2-(Aa|Ab1)$`. The **Focused Cell** picker works the same way on cell names; with a
+example `^H2-(Aa|Ab1)$`. The **Focused cell** picker works the same way on cell names; with a
 {doc}`cell subset <subsets>` it lists the subset's cells first and then the dataset's others,
 marked **not shown**. Because the list is fetched from the server, the pickers stay fast with
 millions of names; while a search is still running the line under the box says "searching…" (or
@@ -257,12 +257,12 @@ When a dataset is open and no panel exists, the canvas shows the Welcome tile.
 
 ```{figure} ../_static/screens/user-guide/ui-welcome.png
 :class: screenshot
-:alt: The Welcome tile with "Create New Panel" cards for the nine panel types (Cell Plot, Gene Plot, Cell Table, Gene Table, Gene Set Analysis, Gene Signature, Cell Grouping, Cell-Gene Plot and Cell Count Plot), and a "Load Saved Panel Set" section below.
+:alt: The Welcome tile with "Create new panel" cards for the nine panel types (Cell Plot, Gene Plot, Cell Table, Gene Table, Gene Set Analysis, Gene Signature, Cell Grouping, Cell-Gene Plot and Cell Count Plot), and a "Load saved panel set" section below.
 
 The Welcome tile.
 ```
 
-1. Under **Create New Panel**, click **Cell Plot**. (The cards are the nine panel types; a server can show fewer of them, see
+1. Under **Create new panel**, click **Cell Plot**. (The cards are the nine panel types; a server can show fewer of them, see
    {doc}`../deployment/admin`.) The tile becomes a cell plot of
    `obsm/X_umap` columns 0 and 1, coloured by `obs/leiden` (the defaults are explained in
    {doc}`cell-and-gene-plots`).
@@ -282,19 +282,19 @@ The first cell plot, with its controls open.
 ## The toolbar row, Undo and pop-overs
 
 Every plot, table and grouping panel keeps its actions in one **toolbar row**, in the same place: the panel's own buttons at
-the left, then a gap, then **Undo** and, in a plot, **Plot Options** at the right. The row is not the **modebar** (the zoom,
+the left, then a gap, then **Undo** and, in a plot, **Plot options** at the right. The row is not the **modebar** (the zoom,
 pan and camera buttons at the top right of a plot, which show when the pointer is over it).
 
 | Panel | The toolbar row, left to right |
 |---|---|
-| Cell Plot | **3D**, **Equal aspect**, **Highlight Focused Cell** · **Undo**, **Plot Options** |
-| Gene Plot | **3D**, **Equal aspect**, **Highlight Focused Gene** · **Undo**, **Plot Options** |
-| Cell-Gene Plot | **3D**, **Swap axes**, **Cluster ▾**, **Values ▾** · **Undo**, **Plot Options** |
-| Cell Count Plot | **Save as grouping**, **3D**, **Values ▾** · **Undo**, **Plot Options**. Save is hidden where it cannot save, 3D outside the modes that have bars, and **Values ▾** when nothing applies |
+| Cell Plot | **3D**, **Equal aspect**, **Highlight focused cell** · **Undo**, **Plot options** |
+| Gene Plot | **3D**, **Equal aspect**, **Highlight focused gene** · **Undo**, **Plot options** |
+| Cell-Gene Plot | **3D**, **Swap axes**, **Cluster ▾**, **Values ▾** · **Undo**, **Plot options** |
+| Cell Count Plot | **Save as grouping**, **3D**, **Values ▾** · **Undo**, **Plot options**. Save is hidden where it cannot save, 3D outside the modes that have bars, and **Values ▾** when nothing applies |
 | Cell Grouping | **Add factor ▾**, **Methods ▾**, **Settings**, **Undo** |
 | Gene Signature | The status row has **Methods ▾** and **Distribution**; the search row has **Search genes**, **.\*** (regular expression), **Aa** (match case) and **Tick all**; the add row has **Add as** (**Up** or **Down**, with Up/Down on), **+ GENE (focused)**, **Paste or upload**, **Add from ▾** and **Up/Down**; the list bar has **All genes** and **Selected**, **Undo** and **Clear** |
-| Cell Table | **Methods ▾**, **Undo**, **Export CSV**, **Apply Changes** |
-| Gene Table | **Undo**, **Export CSV**, **Apply Changes**, then a row labelled **Gene score** with **Score methods ▾** and **Distribution** |
+| Cell Table | **Methods ▾**, **Undo**, **Export CSV**, **Apply changes** |
+| Gene Table | **Undo**, **Export CSV**, **Apply changes**, then a row labelled **Gene score** with **Score methods ▾** and **Distribution** |
 
 None of them has a Refresh button: a panel draws what a panel opened with the same settings draws; to read values written to the
 store since, use **Refresh dataset** (above).
@@ -308,14 +308,14 @@ in a panel. It does not undo another panel's change, and it is not Back and Forw
 (interface-view-undo)=
 ### Undo and Redo of the view
 
-Two buttons in the header, left of **Focused Gene** and level with its arrows, take back and bring back the last change to the view: a panel opened
+Two buttons in the header, left of **Focused gene** and level with its arrows, take back and bring back the last change to the view: a panel opened
 or closed or moved, a setting, the cells shown, the focused gene, a dataset or a link opened. Their titles name the step ("Undo: close
 Cell Plot 2", "Redo: move Gene Table"); a button is dimmed when there is nothing to undo or redo. **Ctrl+Z** (**Cmd+Z** on a Mac)
 undoes and **Ctrl+Shift+Z** (**Ctrl+Y**; **Shift+Cmd+Z** on a Mac) redoes, wherever the focus is, except in a text field (the field's
 own undo) or an open dialog. Pressing the keys quickly takes several steps at once. Both do what the browser's Back and Forward
 buttons do, so they work while a dataset or a link is still loading: the load stops and the view you had is back. In the desktop app, **Edit > Undo** and **Edit > Redo** do the same, except in a text field or a dialog, where they undo the text. The panel's own **Undo** button takes back one panel's settings only.
 
-**Pop-overs.** The buttons marked ▾, **Plot Options**, **Settings**, **Methods ▾** and a factor's **Edit ▾** open a small window
+**Pop-overs.** The buttons marked ▾, **Plot options**, **Settings**, **Methods ▾** and a factor's **Edit ▾** open a small window
 over the panel, a pop-over. It never changes the size of the panel or moves anything in it. A change in it applies at once and
 is one step of Undo. It closes with its button, its **×**, **Escape** (from anywhere on the page) or a click outside it, and
 **Escape** and **×** put the focus back on the button. One pop-over is open at a time, and each has the same look: sections with
@@ -413,7 +413,7 @@ The six dots at the left of the header are the **grip** that moves the panel ({r
 
 1. **Title.** Click it and type to rename the panel. The title is saved with the panel and
    shown in panel sets.
-2. **Toggle Controls** (chevron) shows or hides the panel's controls. Hide them to give the plot
+2. **Toggle controls** (chevron) shows or hides the panel's controls. Hide them to give the plot
    the whole tile; your settings are kept. A Gene Signature or Cell Grouping tile has no such
    chevron: it is an editor, all controls, and is always shown whole.
 3. **Split side by side** puts a new, empty pane to the right of this tile, an equal neighbour: a row of
@@ -443,7 +443,7 @@ place to place.
 | The left or right of a panel in a row | next to it, an equal neighbour: a row of three panels becomes four equal panels (the preview shows the slot it gets) |
 | The top or bottom of a panel in a stack, or across a split (the top of a panel in a row of panels) | in the same way along the stack, or splitting that panel's place in two |
 | The top or bottom of a panel as wide as the page | in a new row above or below it (the same as the edge of the row below) |
-| An empty pane (**Add New Panel**) | in the pane, in place of the selector |
+| An empty pane (**Add new panel**) | in the pane, in place of the selector |
 | The top or bottom edge of a row of panels (the band is 24 px), or the bar between two rows | in a new full-width row there |
 | The selector at the bottom of the page | in a new row at the end |
 | Two panels that already share a split, on the far side of the other | in the other's place: the two trade places and keep their sizes |
@@ -485,11 +485,11 @@ little longer.
 ## Split and resize
 
 1. In the tile header, click **Split side by side**. The tile shrinks to the left half and the
-   right half shows **Add New Panel** with the same cards.
+   right half shows **Add new panel** with the same cards.
 
    ```{figure} ../_static/screens/user-guide/ui-split-selector.png
    :class: screenshot
-   :alt: The cell plot on the left half; the right half shows "Add New Panel" with the cards of the nine panel types, and a Current panels section.
+   :alt: The cell plot on the left half; the right half shows "Add new panel" with the cards of the nine panel types, and a Current panels section.
 
    After Split side by side: the new pane waits for a panel type.
    ```

@@ -10,7 +10,7 @@
  *    is no longer mounted) and start the app again with the same profile.
  * 3. Five seconds after the interface loads, nothing may still be spinning:
  *    the user must see why the panels are empty and be able to go on (the
- *    "Create New Panel" cards are there, a dataset can be chosen).
+ *    "Create new panel" cards are there, a dataset can be chosen).
  *
  * This is how the app was found "scrolling in circles": the restored panel
  * showed "No dataset loaded" under a spinner that never stopped.

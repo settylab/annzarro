@@ -1,4 +1,4 @@
-"""Flip x / flip y in Plot Options (Axes and ticks): an axis that runs the other way.
+"""Flip x / flip y in Plot options (Axes and ticks): an axis that runs the other way.
 
 Spatial coordinates are often read with y growing downwards. The flip is a view setting of one plot:
 it is kept by zoom, pan, Reset axes and a double click, by Equal aspect and the scale bar, works in
@@ -137,7 +137,7 @@ def test_flip_in_large_plot_mode(page, large_server):
     assert _reversed(_range(page, A)) and not _reversed(_range(page, A, "xaxis"))
     if os.environ.get("AZ_SHOT_DIR"):
         page.screenshot(path=os.path.join(os.environ["AZ_SHOT_DIR"], "axis-flip-large.png"))
-    # the switch in Plot Options, on the plot that is not flipped yet
+    # the switch in Plot options, on the plot that is not flipped yet
     page.wait_for_function(DRAWN, arg=B, timeout=60000)
     _menu(page, B, "axes")
     page.check(f"#flip-y-{B}")

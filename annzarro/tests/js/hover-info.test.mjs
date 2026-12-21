@@ -44,7 +44,7 @@ test('hoverInfo columns become per-point hovertext, matched by name', async () =
     const gd = { data: [
         { name: 'Not in table', text: ['c2', 'c0'] },
         { name: 'z', text: ['c1'], marker: { color: [0.5], colorscale: 'RdBu' } },
-        { name: 'Focused Cell', text: ['c1'] }
+        { name: 'Focused cell', text: ['c1'] }
     ] };
     const data = { entities: 'cells', cells: ['c0', 'c1', 'c2'], colorType: 'numerical',
         hoverExtra: [{ label: 'highres_celltype', values: ['HSC', 'GMP', null] }, { label: 'score', values: [1.23456, 2, 3e-9] }] };

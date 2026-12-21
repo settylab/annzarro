@@ -92,15 +92,15 @@ def test_the_focused_cells_highlight_leaves_the_plots_other_shapes(page, large_s
     page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const n = (gd.layout.shapes || []).length;
         return Plotly.relayout(gd, { [`shapes[${n}]`]: { name: 'az-scalebar', type: 'line', xref: 'paper', yref: 'paper', x0: 0.8, x1: 0.9, y0: 0.05, y1: 0.05 } }); }""", C)
     shapes = "(t) => (document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).map((s) => s.name).sort()"
-    anchor = "(t) => { const f = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).find((s) => s.name === 'Focused Cell'); return f ? [f.xanchor, f.yanchor] : null; }"
+    anchor = "(t) => { const f = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).find((s) => s.name === 'Focused cell'); return f ? [f.xanchor, f.yanchor] : null; }"
     before = page.evaluate(anchor, C)
     page.evaluate("async (name) => { const { DataManager } = await import('/static/js/data-manager.js'); DataManager.setFocusedCell(name); }",
                   gstore.cell(5))
-    until(page, "([t, was]) => { const f = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).find((s) => s.name === 'Focused Cell');"
+    until(page, "([t, was]) => { const f = (document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).find((s) => s.name === 'Focused cell');"
                 " return !!f && JSON.stringify([f.xanchor, f.yanchor]) !== JSON.stringify(was); }", [C, before])
-    assert page.evaluate(shapes, C) == ["Focused Cell", "az-scalebar"]
+    assert page.evaluate(shapes, C) == ["Focused cell", "az-scalebar"]
     page.evaluate("async () => { const { DataManager } = await import('/static/js/data-manager.js'); DataManager.setFocusedCell(null); }")
-    until(page, "(t) => !(document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).some((s) => s.name === 'Focused Cell')", C)
+    until(page, "(t) => !(document.querySelector(t + ' .js-plotly-plot').layout.shapes || []).some((s) => s.name === 'Focused cell')", C)
     assert page.evaluate(shapes, C) == ["az-scalebar"]
 
 

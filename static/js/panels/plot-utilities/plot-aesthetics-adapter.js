@@ -1,6 +1,6 @@
 /**
  * The settings adapter of the Cell Plot and the Gene Plot (pop-over unification U3; design note popover-unify-080 section 3):
- * what the shared Plot Options renderer (options-popover.js) needs of a panel that keeps its look on a mutable settings
+ * what the shared Plot options renderer (options-popover.js) needs of a panel that keeps its look on a mutable settings
  * object at keys of its own (aesthetics-kinds.js), rather than a configuration it replaces.
  *
  * `commit(next, label)` takes the configuration the renderer worked out (a copy of the settings with one field, or one
@@ -37,7 +37,7 @@ export function createSettingsAdapter({ kind, settings, hooks, initialize, reloo
     return {
         config: () => settings,
         /**
-         * A gesture of many changes that is one step (a slider being dragged in Plot Options, A5 V3): `preview(next)` is a commit with
+         * A gesture of many changes that is one step (a slider being dragged in Plot options, A5 V3): `preview(next)` is a commit with
          * no step of its own (plot-undo.js observes the settings once, at the release), `commit()` ends it, `cancel()` puts back what the
          * settings were at `begin`. The plot is drawn as the hooks draw it, at each preview.
          */

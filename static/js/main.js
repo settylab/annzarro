@@ -505,7 +505,7 @@ const App = (function() {
         if (_browser.isOpen() && state.status === 'opening' && !(previous && previous.path === state.path && previous.status === 'opening')) _browser.close();
     }
 
-    /** Share Link needs a dataset: without one the button is off and says why, instead of a notice after the click. @private */
+    /** Share link needs a dataset: without one the button is off and says why, instead of a notice after the click. @private */
     let _shareTitle = null;
     function _shareFollows(state) {
         const button = document.getElementById('btn-share-link');
@@ -603,7 +603,7 @@ const App = (function() {
     }
 
     /**
-     * Header "Share Link" handler: build the link for the current view and copy
+     * Header "Share link" handler: build the link for the current view and copy
      * it. The clipboard API needs a secure context, which a plain-http cluster
      * node is not, so on failure the link is shown in a pre-selected field
      * instead; the user can always copy it by hand. No modal dialogs either way.
@@ -637,7 +637,7 @@ const App = (function() {
             label.textContent = 'Copied!';
             clearTimeout(_shareLabelTimer);
             button.classList.add('show-label');   // visible even when the header shows icons only
-            _shareLabelTimer = setTimeout(() => { label.textContent = 'Share Link'; button.classList.remove('show-label'); }, 2000);
+            _shareLabelTimer = setTimeout(() => { label.textContent = 'Share link'; button.classList.remove('show-label'); }, 2000);
         } catch (error) {
             console.debug('Clipboard unavailable, showing share link inline:', error);
             field.value = link;
@@ -662,7 +662,7 @@ const App = (function() {
         const parsed = parseLinkText(text);
         if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
         if (parsed.kind === 'panel-set') {
-            return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load Panel Set dialog, as ${hw.uploadedFile} does.` };
+            return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load panel set dialog, as ${hw.uploadedFile} does.` };
         }
         let view = null;
         if (parsed.payload) {
@@ -769,7 +769,7 @@ const App = (function() {
         return { size, heavy: true, subsample, memory, lines: growthLines({ name: '', before: 0, after: size.shown, largeThreshold: large, estimate, memory, threeD: threeDGrowth() }).slice(1) };
     }
 
-    /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
+    /** A pasted panel set: the Load panel set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
     async function _showPastedPanelSet(text) {
         await _showLoadSessionModal();
         document.getElementById('session-modal').dataset.uploadMode = 'true';
@@ -829,7 +829,7 @@ const App = (function() {
      */
     const LONG_LINK_CHARS = 8000;
 
-    /** The note under Share Link: how long the link is, and the way to share a large gene list reliably. @private */
+    /** The note under Share link: how long the link is, and the way to share a large gene list reliably. @private */
     function _noteLongLink(length) {
         const note = document.getElementById('share-link-note');
         if (!note) return;
@@ -1642,7 +1642,7 @@ const App = (function() {
         if (!(plan.view && plan.view.layout && collectTileIds(plan.view.layout.hierarchy).length)) {
             // a set saved with no panel open
             _showNotification(`Loaded "${name}": no panels open`,
-                `Its ${listed} under Duplicate or Reopen Panel.`, 'success');
+                `Its ${listed} under Current panels.`, 'success');
         }
         if (applied && applied.status === 'no-data') {
             return { status: 'no-data', message: `Loaded "${name}" without data: ${applied.message}` };
@@ -1689,7 +1689,7 @@ const App = (function() {
         PanelManager.updateSourcePanelSelection();
         const panels = `${n} panel${n === 1 ? '' : 's'}`;
         _showNotification(`Added "${name}"`,
-            `${panels} added to the closed panels under Duplicate or Reopen Panel.` +
+            `${panels} added to the closed panels under Current panels.` +
             (other ? ` The set was saved on ${other}: its panels are marked "other dataset".` : ''),
             'success');
         return { status: 'success', message: `Added ${panels} of "${name}" to the closed panels` };
@@ -2037,7 +2037,7 @@ const App = (function() {
             case 'show-outliers': click(`hide-outliers-${id}`); break;
             case 'try-anyway': await _tryAnyway(id); break;
             case 'try-normal': await _tryAnyway(id); break;
-            // the drawing mode is written as Plot Options writes it (its adapter: Undo, links and the panel's config see it), then the plot is drawn again
+            // the drawing mode is written as Plot options writes it (its adapter: Undo, links and the panel's config see it), then the plot is drawn again
             case 'draw-normal': if (host && host.__azSetDrawMode) host.__azSetDrawMode('normal'); break;
             case 'draw-large': if (host && host.__azSetDrawMode) host.__azSetDrawMode('auto'); break;
             case 'draw-anyway': case 'redraw': case 'memory-reset': {
@@ -2251,7 +2251,7 @@ const App = (function() {
         try {
             const handle = { checked: false };
             const choice = await _askNotification('Close all panels?',
-                'Every open panel closes and is listed under Duplicate or Reopen Panel.\n\n' +
+                'Every open panel closes and is listed under Current panels.\n\n' +
                 `Not affected: panel sets saved ${hw.onTheServer}, and your login.`,
                 [{ key: 'close', label: 'Close all', primary: true }, { key: 'cancel', label: 'Cancel' }],
                 { type: 'info', handle, checkbox: { id: 'close-all-clear-storage',
@@ -3412,7 +3412,7 @@ const App = (function() {
      */
     async function _showSaveSessionModal() {
         // Set up modal for save mode
-        document.getElementById('session-modal-title').textContent = 'Save Panel Set';
+        document.getElementById('session-modal-title').textContent = 'Save panel set';
         document.getElementById('save-session-container').style.display = 'block';
         document.getElementById('session-list-container').style.display = 'none';
         document.getElementById('btn-confirm-session').style.display = '';
@@ -3505,7 +3505,7 @@ const App = (function() {
      */
     async function _showLoadSessionModal() {
         // Set up modal for load mode
-        document.getElementById('session-modal-title').textContent = 'Load Panel Set';
+        document.getElementById('session-modal-title').textContent = 'Load panel set';
         document.getElementById('save-session-container').style.display = 'none';
         document.getElementById('session-list-container').style.display = '';
         // every card has its own buttons: the footer's Load is not needed
@@ -4611,7 +4611,7 @@ const App = (function() {
 
     /**
      * Focus the pasted cell, else the pasted gene, in the open dataset, and say so in one toast.
-     * The cell is located the way the Focused Cell box does (also on a dataset whose names stay on
+     * The cell is located the way the focused cell box does (also on a dataset whose names stay on
      * the server, and outside the subset). @private
      */
     async function _focusPasted(hit) {
@@ -4813,7 +4813,7 @@ const App = (function() {
         }
 
         // Chords with a modifier work wherever the focus is, also in a text field that handles its own keys (so: in
-        // the capture phase). Cmd/Ctrl+O opens the dataset browser, Cmd/Ctrl+Shift+L the Load Panel Set dialog;
+        // the capture phase). Cmd/Ctrl+O opens the dataset browser, Cmd/Ctrl+Shift+L the Load panel set dialog;
         // neither opens over another dialog.
         document.addEventListener('keydown', (e) => {
             const shortcuts = Config.KEYBOARD_SHORTCUTS;
@@ -4860,7 +4860,7 @@ const App = (function() {
                 return;
             }
             
-            // Load Panel Set (L): never over a dialog, as the chord
+            // Load panel set (L): never over a dialog, as the chord
             if (matchesShortcut(e, shortcuts.LOAD_SESSION_KEY)) {
                 e.preventDefault();
                 if (!document.querySelector('.modal.show') && !_browser.isOpen()) _showLoadSessionModal();
@@ -4912,7 +4912,7 @@ const App = (function() {
                 return;
             }
             
-            // Toggle Controls
+            // Toggle controls
             if (matchesShortcut(e, shortcuts.TOGGLE_CONTROLS)) {
                 e.preventDefault();
                 _triggerActionOnFocusedPanel('tile-toggle-controls');

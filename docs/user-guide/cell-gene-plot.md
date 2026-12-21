@@ -12,9 +12,9 @@ scaling, the order or the style asks the server for nothing.
 
 ```{figure} ../_static/screens/user-guide/cellgene-overview.png
 :class: screenshot
-:alt: A Cell-Gene Plot of two gene signatures over 19 cell types, with numbered parts: Groups (1), Mode (2), Color (3), Size (4), Scale (5), Add genes (6), the section list (7), and the toolbar row with 3D (8), Swap axes (9), Cluster (10), Values (11), Undo (12) and Plot Options (13). The dots are coloured by the mean and sized by the fraction of cells.
+:alt: A Cell-Gene Plot of two gene signatures over 19 cell types, with numbered parts: Groups (1), Mode (2), Color (3), Size (4), Scale (5), Add genes (6), the section list (7), and the toolbar row with 3D (8), Swap axes (9), Cluster (10), Values (11), Undo (12) and Plot options (13). The dots are coloured by the mean and sized by the fraction of cells.
 
-A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), **Size** (4), **Scale** (5) and **Add genes ▾** (6), then the sections (7). The toolbar row: **3D** (8), **Swap axes** (9), **Cluster ▾** (10), **Values ▾** (11), **Undo** (12) and **Plot Options** (13).
+A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), **Size** (4), **Scale** (5) and **Add genes ▾** (6), then the sections (7). The toolbar row: **3D** (8), **Swap axes** (9), **Cluster ▾** (10), **Values ▾** (11), **Undo** (12) and **Plot options** (13).
 ```
 
 ## Draw a dot plot
@@ -24,7 +24,7 @@ A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), 
 2. **Groups**: choose **obs** and a categorical column, such as `cell_type`, or **grouping** and one of your groupings. The list is the same as a Cell Plot's, a closed grouping marked "(closed)", and ends with
    **New grouping…**, which opens an empty Cell Grouping beside the plot and says so once, with **Undo**.
 3. **Add genes ▾**: choose a gene signature or a gene table (they are listed under their own headings, then **New
-   signature…**). It becomes a section showing its genes. The menu starts with the gene in **Focused Gene** as a single
+   signature…**). It becomes a section showing its genes. The menu starts with the gene in **Focused gene** as a single
    gene ({ref}`cell-gene-single-genes`).
 4. Add more sections the same way. The plot draws once the groups and the genes are known.
 
@@ -36,7 +36,7 @@ alone, and a gene shown in two sections, or by colour and size on one layer, is 
 The controls are one row above the plot, in this order: **Groups** (with **Choose levels ▾** beside it) · **Mode** · **Color** · **Size** (dots only) · **Scale** ·
 **Height** (3D only) · **Add genes ▾**. Under them is the list of sections ({ref}`cell-gene-sections`). The toolbar row
 below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Values ▾**, then at its right end **Undo** and **Plot
-Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
+options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
 
 - **Groups** is a source: **obs** with a categorical column, or **grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Order groups by cells** orders them.
 - **Choose levels ▾**, after the two Groups selects, picks which groups this plot draws ({ref}`cell-gene-levels`).
@@ -135,7 +135,7 @@ draw the same picture again.").
 The colour bar names the statistic, the layer and the scaling ("Mean · X", "scaled 0 to 1 per gene"); the size legend
 names its statistic, threshold and layer ("Fraction of cells (> 0) · logged_counts").
 
-**Cluster ▾**, **Values ▾** and **Plot Options** each open a pop-over over the plot. Opening one leaves the panel's
+**Cluster ▾**, **Values ▾** and **Plot options** each open a pop-over over the plot. Opening one leaves the panel's
 layout as it is. A change applies at once and is one step of **Undo**. A pop-over closes with its button, its **×**,
 Escape (from anywhere on the page) or a click outside it; Escape and **×** return the focus to the button. One
 pop-over is open at a time.
@@ -204,8 +204,8 @@ half that is left, with its toggle and **Split** back (one **Undo** restores the
 (cell-gene-single-genes)=
 ### Single genes
 
-**Add genes ▾** starts with the gene that is in **Focused Gene** ("CD3E (focused gene)"). A click adds it as the last entry: a
-row of its own under its gene name, with no section title and no bracket. Change the focus (the header's Focused Gene box, a
+**Add genes ▾** starts with the gene that is in **Focused gene** ("CD3E (focused gene)"). A click adds it as the last entry: a
+row of its own under its gene name, with no section title and no bracket. Change the focus (the header's focused gene box, a
 click on a gene in any plot or table, or the header's back and forward arrows) and add again for more. In the list a single
 gene is a small chip, `CD3E ×`, several to a line; click its name to focus the gene, **×** removes it, and **⋯** moves it. Chips have
 no toggle, **Split** or **Rename**.
@@ -318,7 +318,7 @@ server for nothing. Box, Violin and Swarm are drawn in 2D (the **3D** button is 
 
 In both single-cell entries the server computes every box from all the cells of the group, exactly and with no sampling, and one reply serves both orientations and Box, Violin and Swarm, so switching between them asks nothing. No statistic applies: each cell's own value is drawn, so no statistic applies: the statistic control of **Value** is not drawn, its layer stays selectable, and with a section shown as one row the score method of those sections is chosen there (a button beside the layer: Mean, z-score mean, sum, control-adjusted, fraction of genes or % of total, each graded for every one-row section and the layer, with the reason beside one that cannot be computed, for example a sum with down genes; the button is not drawn while no section is shown as one row). The choice is stored with the plot and a change of it is one undo step. Genes shown one by one draw their own value. **Scale**'s 0 to 1 per group and **Cluster** are greyed, and so are **Scale**'s 0 to 1 per group and **Cluster**. **Scale** (None, 0 to 1 per gene, z-score per gene) costs no request: a gene's mean, spread and range over all its cells are pooled exactly from its groups. **Points: All values** is greyed; the outliers the server keeps are drawn, and a Swarm draws the cells themselves. The request asks first, or is refused with **Try anyway**, by its estimated seconds as every other plot does; more than 2,000 boxes (genes × groups that are on, `box_count`) is refused with ways out: show a section as one row, remove a section, or turn groups off. A swarm of single cells has its own limit, `box_points` (200,000 points sent in all). The browser asks for at most 100,000 points in all, shared by the boxes, so you meet the `box_points` refusal ("The swarms would hold up to N points … the limit is L. Ask for fewer points per box.") only if an administrator has set it below 100,000 or a script asks for more points per box; the way out is fewer points per box. More than a dozen boxes in one tick say so (**Many genes per group**, **Many groups per gene**) and name the other entry as the usual fix. A link made in 0.9.1 that uses these entries opens in an older version as Gene, over groups. An older version also draws a reference line that a 0.9.1 link has switched off, because it does not know the tick box.
 
-**Swarm** draws every value as a point (the 100,000 points of a plot are shared by the groups that are ticked: {ref}`cell-gene-levels`), with a line at each swarm's median, for a few to a few thousand values you want to see one by one. In Gene, over groups a point is a group (in the group's colour) and in Group, over genes a gene (in the gene's colour: the colour follows the gene's name, as in Gene, over cells); in the two single-cell entries a point is a cell. **Plot Options ▸ Swarms** has **Layout**, **Point size**, **Point opacity** and **Median line**. **Auto** draws a beeswarm, the points kept clear of each other, wherever the swarm holds at most 8,000 points and fits its slot at the point size, and otherwise draws jitter shaped by the density, so it reads as a point violin; the same values always give the same picture. A swarm drawn as jitter says why on its median's hover, and the **Jittered** tag counts them ("Too many cells for a swarm" or "Too crowded for a swarm": make the plot wider or the points smaller). **Jitter** draws every swarm as jitter and says nothing. A swarm of single cells draws a seeded random sample, at most 100,000 points in all shared by the swarms (smaller groups whole; drawing that many took 312 ms in software rendering, the pessimistic case, so a computer with a graphics card is quicker), and the **Sampled** notice says how many; the median lines, boxes and violins always use every cell. Hovering a point names the cell. Above the matrix limit the values are not loaded, so Swarm is not drawn there ("Swarm not drawn") and Box and Violin are. The CSV of a plot of single cells gains a `group` column and, for a swarm, `points drawn`.
+**Swarm** draws every value as a point (the 100,000 points of a plot are shared by the groups that are ticked: {ref}`cell-gene-levels`), with a line at each swarm's median, for a few to a few thousand values you want to see one by one. In Gene, over groups a point is a group (in the group's colour) and in Group, over genes a gene (in the gene's colour: the colour follows the gene's name, as in Gene, over cells); in the two single-cell entries a point is a cell. **Plot options ▸ Swarms** has **Layout**, **Point size**, **Point opacity** and **Median line**. **Auto** draws a beeswarm, the points kept clear of each other, wherever the swarm holds at most 8,000 points and fits its slot at the point size, and otherwise draws jitter shaped by the density, so it reads as a point violin; the same values always give the same picture. A swarm drawn as jitter says why on its median's hover, and the **Jittered** tag counts them ("Too many cells for a swarm" or "Too crowded for a swarm": make the plot wider or the points smaller). **Jitter** draws every swarm as jitter and says nothing. A swarm of single cells draws a seeded random sample, at most 100,000 points in all shared by the swarms (smaller groups whole; drawing that many took 312 ms in software rendering, the pessimistic case, so a computer with a graphics card is quicker), and the **Sampled** notice says how many; the median lines, boxes and violins always use every cell. Hovering a point names the cell. Above the matrix limit the values are not loaded, so Swarm is not drawn there ("Swarm not drawn") and Box and Violin are. The CSV of a plot of single cells gains a `group` column and, for a swarm, `points drawn`.
 
 **Past the matrix limit** (`matrix_values`, 400,000 values of groups × rows by default) Dots and Heatmap refuse the plot as too large, but Box and Violin draw it: the server computes each box from the groups' moments, one gene at a time, and sends only the boxes. The numbers are the ones the browser makes below the limit (the tier never changes them). In that tier a change of the statistic, the layer or **Scale** reads again (one request), **Cluster** is greyed ("Clustering needs the values per group."), and **Points: All values** is greyed ("The values are not loaded; outliers are drawn."). A box per gene is still bounded by the groups and by `genes_per_section`; a box per group holds as many genes as its section has, and is bounded by `box_values` (16,000,000 values of groups × rows) instead, as is the **0 to 1 per group** scale: over it the plot says "Each group's box would hold N values in all; the limit is L." with the ways out to show a section as one row or to remove one.
 
@@ -330,14 +330,14 @@ the box (the rule of matplotlib, seaborn and scanpy); values beyond are drawn as
 numpy's and pandas'. A plot draws at most 20,000 outlier points, the most extreme of each box first; the status strip then says **Outliers capped**,
 and the hover still counts them all. Groups or genes with no value are left out of a box and counted in its hover (`48 of 50 groups`).
 
-**Values ▾** is the **Value axis** only: its **Min** and **Max** (a value outside is clipped by the axis, not removed from its box) and, for a Box, a **Log scale**. A log axis needs every value drawn to be above 0; when it is not (a z-score, or a gene that is 0 in a group) the box is greyed with the lowest value, the plot stays linear and your choice is kept for when the data allows. A Violin has none: its shape is a density in linear values. **Reference line**, in Box, Violin and Swarm, draws a dashed line at a value you type or set with its own slider over the axis as drawn; the tick box beside its title turns the line on and off. Unticking hides the line and keeps its value (the thumb is hollow and says "Off, at 0"), ticking draws it again there; dragging the thumb or typing a number ticks the box. To forget the value, empty the box, press ↺ or double-click the thumb: the next tick starts at 0 (or mid-axis when the axis has no 0). The slider's mark nearest 0 reads exactly 0. With no line the thumb is hollow and says "No line". The slider is vertical with **Swap axes**, and is not drawn at or below 0 on a log axis. **Print medians** writes each box's median beside the box. **Mean marker**, in **Plot Options ▸ Boxes**, puts a diamond at each box's mean. The quartiles, whiskers and outliers of a Box are order statistics, so on a log axis they are exactly where they are on a linear one, and a Min at or below 0 is the data's on a log axis. In **Plot Options**, **Boxes**
+**Values ▾** is the **Value axis** only: its **Min** and **Max** (a value outside is clipped by the axis, not removed from its box) and, for a Box, a **Log scale**. A log axis needs every value drawn to be above 0; when it is not (a z-score, or a gene that is 0 in a group) the box is greyed with the lowest value, the plot stays linear and your choice is kept for when the data allows. A Violin has none: its shape is a density in linear values. **Reference line**, in Box, Violin and Swarm, draws a dashed line at a value you type or set with its own slider over the axis as drawn; the tick box beside its title turns the line on and off. Unticking hides the line and keeps its value (the thumb is hollow and says "Off, at 0"), ticking draws it again there; dragging the thumb or typing a number ticks the box. To forget the value, empty the box, press ↺ or double-click the thumb: the next tick starts at 0 (or mid-axis when the axis has no 0). The slider's mark nearest 0 reads exactly 0. With no line the thumb is hollow and says "No line". The slider is vertical with **Swap axes**, and is not drawn at or below 0 on a log axis. **Print medians** writes each box's median beside the box. **Mean marker**, in **Plot options ▸ Boxes**, puts a diamond at each box's mean. The quartiles, whiskers and outliers of a Box are order statistics, so on a log axis they are exactly where they are on a linear one, and a Min at or below 0 is the data's on a log axis. In **Plot options**, **Boxes**
 (**Violins**) holds **Whiskers** (**1.5 × IQR** or **Min to max**), **Points** (**Outliers**, **All values**, **None**), **Box width**, **Fill opacity**, **Box color**
 (greyed under Group, over genes, where each box has its group's colour, and in a Swarm of Gene, over groups, where each point has its group's) and, in Violin, **Inner box**. **Value axis title** is in Axes, and **Group legend**
 in Legend draws the groups' colours for Group, over genes and for the Swarm of Gene, over groups (in a Swarm of Group, over genes the **Gene legend** takes its place). Fields that do not apply are greyed with their reason: the colour bar, strips and totals are not drawn,
 and **Gene labels** and **Group labels** act only on the axis the boxes stand on.
 
 A click on a box, or on its label, does what the same click does in Dots: it focuses the gene, or offers **Open grouping** for a group. **Download CSV**
-(Plot Options ▸ Export) has one line per box: section, box, values, no value, min, lower whisker, q1, median, q3, upper whisker, max, mean, sd, outliers. Over cells, the box cell of a one-row section reads "Title · mean", so the file says what the numbers are.
+(Plot options ▸ Export) has one line per box: section, box, values, no value, min, lower whisker, q1, median, q3, upper whisker, max, mean, sd, outliers. Over cells, the box cell of a one-row section reads "Title · mean", so the file says what the numbers are.
 
 ## 3D
 
@@ -359,9 +359,9 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 - **Labels.** Gene and group names run outward from their tick: on the right of the scene a name starts at its tick,
   on the left it ends there, never centred over the bars. As the scene is turned they move to the edges nearer you,
   while it turns, with each axis's title beyond them. The height's values stand on the left-most vertical edge; the
-  floor's value is left out there, since the gene and group names start at that corner. **Plot Options ▸ Axes**
+  floor's value is left out there, since the gene and group names start at that corner. **Plot options ▸ Axes**
   applies in 3D too: unticking **Gene labels** or **Group labels** hides that axis's names and its title.
-  **Plot Options ▸ Axes** acts in 3D as in 2D: **Grid lines**, **Axis lines**, **Tick marks**, **Tick labels** (the gene, group and height values), **Axis titles**, **Zero lines** and **Ticks per axis** reach the three axes of the scene. A control the 3D bars cannot act on (strips, totals, section titles, the legend's layout, the dots' look) is greyed out with "Not drawn in 3D.". **Plot Options ▸ 3D** has the rest, nine controls, each change one step of **Undo**. **Bar footprint** (0.5 to 1 of its cell) acts on the heatmap and is greyed out in dots, where the footprint shows Size; **Lighting** off draws flat bars; **Axis box** off leaves no grid, line or pane; **Height title** sets the height's title. The label controls:
+  **Plot options ▸ Axes** acts in 3D as in 2D: **Grid lines**, **Axis lines**, **Tick marks**, **Tick labels** (the gene, group and height values), **Axis titles**, **Zero lines** and **Ticks per axis** reach the three axes of the scene. A control the 3D bars cannot act on (strips, totals, section titles, the legend's layout, the dots' look) is greyed out with "Not drawn in 3D.". **Plot options ▸ 3D** has the rest, nine controls, each change one step of **Undo**. **Bar footprint** (0.5 to 1 of its cell) acts on the heatmap and is greyed out in dots, where the footprint shows Size; **Lighting** off draws flat bars; **Axis box** off leaves no grid, line or pane; **Height title** sets the height's title. The label controls:
   - **Label side**: **Auto** follows the camera; **Fixed** keeps the names on the edges they are on now.
   - **Label justification**: **Auto** runs each name outward; **Left**, **Right** or **Center** sets every name's alignment.
   - **Label rotation**: **Horizontal** (level on screen); **Along the axis** tilts the names with their edge as the scene
@@ -386,7 +386,7 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 **3D**: the same matrix as bars, so a value can be read from its height as well as its colour.
 ```
 
-## Color and Plot Options
+## Color and Plot options
 
 **Values ▾** holds what sets how the values read:
 
@@ -400,13 +400,13 @@ are, and pressing **3D** again returns to the 2D plot. Turning it on or off is o
 
 By default the largest dot fills its cell: the spacing of the genes or of the groups, whichever is smaller, less a
 2 px gap. The dots therefore grow and shrink with the panel and with the number of genes and groups. **Largest dot
-(% of cell)** in Plot Options draws it at a share of that, and **Smallest dot (px)** sets the smallest; Apply to other
+(% of cell)** in Plot options draws it at a share of that, and **Smallest dot (px)** sets the smallest; Apply to other
 plots and the session default carry both. When the size legend has too little room for dots that large, it draws its reference dots
 smaller and says so under its title, for example "(legend scaled 1:3)". The smallest dot is 3 px. Dots are opaque unless
-you lower **Dot opacity** in Plot Options, and neither the dots nor the heatmap draw grid lines.
+you lower **Dot opacity** in Plot options, and neither the dots nor the heatmap draw grid lines.
 
 (cell-gene-size-legend-dots)=
-**The size legend's dots.** Three fields of Plot Options ▸ Legend, in Dots, set how the size legend shows its reference
+**The size legend's dots.** Three fields of Plot options ▸ Legend, in Dots, set how the size legend shows its reference
 dots; they act on every size legend of the plot (a one-row section with its own size has its own legend) and change no
 dot of the plot.
 
@@ -434,7 +434,7 @@ is not always a fraction. The height limits clip the bars: one taller than **Max
 
 **Reset** puts all of these back to their defaults in one step.
 
-**Plot Options** holds the rest of the figure. It is the same pop-over as the Cell Count Plot's, with this plot's own
+**Plot options** holds the rest of the figure. It is the same pop-over as the Cell Count Plot's, with this plot's own
 defaults and sections:
 
 | Section | Controls |
@@ -464,14 +464,14 @@ values above and below the mean read as opposite colours. A scale you pick yours
 
 The group axis carries a colour strip in the grouping's colours, one per factor (the colours of its **Colors** settings, {doc}`cell-grouping`; a colour changed there redraws the strips and their legend at once), in the order the strips' legend lists
 them (left to right beside the groups, top to bottom below them when the axes are swapped); small groups get "small"
-after their label. **Color strips** in Plot Options chooses what the strips show: **Factors**, one strip per factor (the
+after their label. **Color strips** in Plot options chooses what the strips show: **Factors**, one strip per factor (the
 default); **Group**, one band with each group in its own colour, the colour of its swatch in the group grid (a colour set
 there shows here at once); or **None**, no colour strip (Cells per group and the other annotations stay). The strips'
 legend follows what is drawn.
 Gene and group labels thin out when they would overlap, and the hover always names the group, the gene (or the
 section and its entry), each value with its statistic and layer, and the group's cells.
 
-**Download CSV** (Plot Options ▸ Export) gives the plotted values in long form, one row per group and row, with
+**Download CSV** (Plot options ▸ Export) gives the plotted values in long form, one row per group and row, with
 one column per statistic and headers that name the statistic, its threshold where it has one, the layer and the
 scaling ("Fraction of cells (> 1) · counts · not scaled"), so two thresholds stay two columns apart. With a one-row section,
 **Color: genes combined by** and **Size: genes combined by** say how its genes were combined; the column header is the

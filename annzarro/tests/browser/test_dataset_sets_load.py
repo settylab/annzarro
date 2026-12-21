@@ -1,4 +1,4 @@
-"""Panel sets stored in the open dataset, in the Load Panel Set dialog and on the welcome screen (design 4.1 and 4.3).
+"""Panel sets stored in the open dataset, in the Load panel set dialog and on the welcome screen (design 4.1 and 4.3).
 
 The dialog has an "In this dataset" section above the saved sets: cards with the usual Load buttons (Load stays on this
 dataset), "Add panels closed", "Copy to this server" and, where saving is enabled, delete; the default set first with its badge.

@@ -1,5 +1,5 @@
 /**
- * The Cell-Gene Plot's Cluster ▾, Values ▾ and Plot Options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
+ * The Cell-Gene Plot's Cluster ▾, Values ▾ and Plot options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
  * and 7; CXG-6, CXG-10, CXG-12 to CXG-14, CXG-20 to CXG-26; requirements 5.3, the scanpy extras).
  *
  * TWO HALVES.
@@ -11,11 +11,11 @@
  * - The menus (`OPTIONS_PART`), three buttons mounted by panels/cell-gene.js in the control grid's Layout group, each
  *   opening a pop-over (ui/popover.js; design note options-ux-080 section 5): Cluster ▾ (scopes, Sort groups, Linkage,
  *   Distance, the Ward note, the two Dendrograms), Values ▾ (map, Reverse, Min, Max, Center, Print values; in dots the
- *   largest dot as a share of its cell, the smallest dot in px, and Size min and max) and Plot Options (dots' outline and opacity, sections, labels, legends,
+ *   largest dot as a share of its cell, the smallest dot in px, and Size min and max) and Plot options (dots' outline and opacity, sections, labels, legends,
  *   totals, Export with Download CSV from the CSV's rows, utils/cell-gene-model.js `longRows`; UX 7, CXG-20). A
  *   pop-over never changes the size of the panel. Every change applies live as one undoable step of the panel
  *   (`ctx.set(patch, label)`). Before them, the `3D` toggle (UX 6b, WP-12): `view: '3d'`, disabled with its reason
- *   over the bar cap (`view3dGate`); in 3D, Plot Options' Export greys SVG ("3D exports as an image only").
+ *   over the bar cap (`view3dGate`); in 3D, Plot options' Export greys SVG ("3D exports as an image only").
  *
  * STYLE FIELDS (plan 1.6: additive, default when absent, never frozen): `colorScale`, `reverse`, `limits: [min, max]`, `center`,
  * `printValues`, `heightLimits: [min, max]` (the 3D bars' range), `dotScale` (10 to 1000: the % of its cell the largest dot fills, the slider to 200; absent, 100), `dotSmallest` (px),
@@ -70,11 +70,11 @@ const Z_SCALINGS = Object.freeze(['z_groups', 'z_pooled']);
 const isSignedColour = (c) => Z_SCALINGS.includes(c.scale) || (!!c.color && isSignedStatistic(c.color.stat));
 const DEFAULT_OUTLINE = Object.freeze({ color: '#000', width: 0.5 });
 const OUTLINE_MAX = 3;
-/** Color strips in Plot Options: one per factor (the default), the Group band of each group's own colour, or none. */
+/** Color strips in Plot options: one per factor (the default), the Group band of each group's own colour, or none. */
 const COLOR_STRIPS = Object.freeze(['factors', 'group', 'none']);
 /** Dot opacity: the slider's ends and step; 1 (the default) is opaque. */
 const DOT_OPACITY = Object.freeze({ min: 0.1, max: 1, step: 0.05 });
-/** The gap between sections, in columns (rows when swapped): none by default; a fraction of a column is fine (0 to GAP_MAX, 0.25 steps in Plot Options). */
+/** The gap between sections, in columns (rows when swapped): none by default; a fraction of a column is fine (0 to GAP_MAX, 0.25 steps in Plot options). */
 const DEFAULT_GAP = 0;
 const GAP_MAX = 3;
 const GAP_STEP = 0.25;
@@ -160,7 +160,7 @@ function styleOf(config) {
         legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups !== false },
         // the size legend's dots (design cellgene-box-legend-083 B.2): a count 2 to 10 (null: automatic), the spacing, the orientation
         sizeDots: {
-            // held to 2 to 10 and rounded, as the Plot Options box reads it (options-schema.js clean); not a number: automatic
+            // held to 2 to 10 and rounded, as the Plot options box reads it (options-schema.js clean); not a number: automatic
             count: isNumber(legend.sizeCount) ? Math.max(SIZE_COUNT.min, Math.min(SIZE_COUNT.max, Math.round(legend.sizeCount))) : null,
             spacing: SIZE_SPACINGS.includes(legend.sizeSpacing) ? legend.sizeSpacing : SIZE_SPACINGS[0],
             orientation: SIZE_ORIENTATIONS.includes(legend.sizeOrientation) ? legend.sizeOrientation : SIZE_ORIENTATIONS[0]
@@ -202,7 +202,7 @@ function scalingNotes(config) {
     return scale === 'z_pooled' ? [WO.scalingNote, WO.pooledNote] : [WO.scalingNote];
 }
 
-// ================================================================================================ Plot Options' fields
+// ================================================================================================ Plot options' fields
 
 const dotsMode = (config) => !config || config.mode === 'dots';
 const boxMode = (config) => !!config && isDistributionMode(config.mode), shapeMode = (config) => boxMode(config) && config.mode !== 'swarm';
@@ -214,7 +214,7 @@ const WCells = VOCABULARY.cellGene.box.cells;
 const DEFAULT_BOX_COLOR = paletteColours('default', 1)[0];
 
 /**
- * The Cell-Gene Plot's own fields of the shared Plot Options (WP-5a, plot-utilities/options-schema.js), at the keys
+ * The Cell-Gene Plot's own fields of the shared Plot options (WP-5a, plot-utilities/options-schema.js), at the keys
  * they always had: the dots' outline, the sections' gap and titles, the gene and group labels (in Axes), the legends'
  * switches and titles (in Legend), the totals (Annotations). The plot title is the common Text section's (`titles.plot`).
  */
@@ -687,7 +687,7 @@ function mount(slot, ctx) {
     const sizeSlider = rangeSlider({ boxes: sizeRange, thumbs: [{ key: 'min', label: RS.sizeMin, side: 'low' }, { key: 'max', label: RS.sizeMax, side: 'high' }],
         label: (key) => (key === 'min' ? 'size minimum' : 'size maximum'),
         next: (key, value, cfg) => patchOf(cfg, { [key === 'min' ? 'dotMin' : 'dotMax']: value === null ? undefined : value }) });
-    // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Values ▾ keeps the size's range
+    // Largest dot and Smallest dot are Plot options ▸ Dots fields (PLOT_OPTION_FIELDS); Values ▾ keeps the size's range
     const dotSizes = section(WO.heading.dotSizeRange, sizeSlider.element, sizeRange.element);
     const printSection = section(WO.heading.printValues, check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))));
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
@@ -727,11 +727,11 @@ function mount(slot, ctx) {
         heightSection,
         el('div', { class: 'az-pop-section__foot' }, resetColor));
 
-    // ---------------------------------------------------------------- Plot Options: the shared pop-over (WP-5a)
+    // ---------------------------------------------------------------- Plot options: the shared pop-over (WP-5a)
     const optionsBtn = button('cgene-options-btn', WO.plotOptions);
 
     // the shared plot toolbar (ui/plot-toolbar.js) when the panel gives one: 3D an action, Cluster and Color its menus,
-    // Plot Options last
+    // Plot options last
     if (ctx.toolbar) ctx.toolbar.add({ actions: [view3dBtn], menus: [clusterBtn, colorBtn], options: optionsBtn });
     else slot.append(view3dBtn, clusterBtn, colorBtn, optionsBtn);
 

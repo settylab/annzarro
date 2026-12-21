@@ -1,6 +1,6 @@
 """Hover spikes of a 3D plot are off by default (operator, 2026-12-09: "they seem slow to render in large plots").
 
-A 3D Cell Plot opens without the lines to the axes; Plot Options' Hover spikes (Axes) draws them; a link that says showSpikes: true
+A 3D Cell Plot opens without the lines to the axes; Plot options' Hover spikes (Axes) draws them; a link that says showSpikes: true
 opens with them on, and one that says nothing about them (it was written when they were on by default) opens with them off.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.

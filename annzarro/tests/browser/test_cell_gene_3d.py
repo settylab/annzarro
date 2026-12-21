@@ -7,7 +7,7 @@ The store is the grouping fixture (tests/core/grouping_store.py): cell_type with
     draws the 2D figure again. A Height on a new layer is one request for that layer's features.
 2.  The camera turned by the user is stored without an undo step, survives a redraw and a reload of the link, and
     Reset camera clears it.
-3.  Plot Options' Export greys SVG in 3D, with the reason; PNG stays.
+3.  Plot options' Export greys SVG in 3D, with the reason; PNG stays.
 4.  Over the bar cap (the served limit lowered for the test) the 3D button is disabled with its reason, and a
     link stored in 3D is drawn in 2D with the strip saying why.
 
@@ -443,7 +443,7 @@ def test_labels_switch_live_and_the_camera_keeps_turning_through_the_switch(page
 
 
 def _plot_options(page):
-    """Plot Options open, every section unfolded (the shared pop-over folds Axes and others, WP-5a)."""
+    """Plot options open, every section unfolded (the shared pop-over folds Axes and others, WP-5a)."""
     if page.locator("[data-popover='plot-options']").count() == 0 or page.locator("[data-popover='plot-options']").is_hidden():
         page.click(f"{TP} .cgene-options-btn")
     page.wait_for_selector("[data-popover='plot-options']", state="visible")
@@ -553,7 +553,7 @@ def test_rotation_x_vertical_y_horizontal_as_rendered(page, served, mode, swap):
           return b ? [b.x, b.y, b.width, b.height] : null; }));
           const same = window.__w58prev === now; window.__w58prev = now; return same && !now.includes('null'); }""", PLOT, timeout=15)
         _assert_titles_clear(_labels(page))
-    # changed back and forth through Plot Options: one config value
+    # changed back and forth through Plot options: one config value
     _set_option(page, "labels3dRotation", "horizontal")
     until(page, "(id) => !('labels3d' in window.PanelManager.getPanel(id).getConfig())", P)
     _set_option(page, "labels3dRotation", "xvertical")

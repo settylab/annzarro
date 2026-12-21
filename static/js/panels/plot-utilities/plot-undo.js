@@ -3,7 +3,7 @@
  * toolbar's Undo slot), on the shared helper ui/panel-undo.js.
  *
  * A step is the plot's stored config before a change the user made: axes, colour, Color by, filters, the point size,
- * Plot Options, 3D. The zoom and the 3D camera (`viewport2D`, `viewport3D`), Toggle Controls and an automatic point
+ * Plot options, 3D. The zoom and the 3D camera (`viewport2D`, `viewport3D`), Toggle controls and an automatic point
  * size or opacity (they follow the zoom) are not steps and are left out of what is compared. Undo re-applies the
  * config before the step through the path Back and Forward take (PanelManager.replacePanel), keeping the zoom and the
  * controls as they are now; what it draws is what that config draws (test_render_drift.py).
@@ -12,7 +12,7 @@
  * arrives from outside (a link, Back and Forward, a panel set) rebuilds the panel the same way, outside an undo, and the
  * new panel starts the steps again (`rebase`).
  *
- * The panel calls `attachPlotUndo` once it is built; the helper watches the panel's controls, its Plot Options pop-over
+ * The panel calls `attachPlotUndo` once it is built; the helper watches the panel's controls, its Plot options pop-over
  * and the menu's `plotSettingsChanged` events, and records a step after each (one per kind within 1.5 s).
  */
 import { createPanelUndo, labelByKeys } from '../../ui/panel-undo.js';

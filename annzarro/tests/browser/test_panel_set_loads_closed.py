@@ -1,4 +1,4 @@
-"""The Load Panel Set dialog's buttons: one Load, and its ablations as icons.
+"""The Load panel set dialog's buttons: one Load, and its ablations as icons.
 
 Each panel-set card (the Load dialog, the welcome list, an uploaded file once
 chosen) has ONE highlighted blue "Load": it switches to the set's dataset and
@@ -814,7 +814,7 @@ def test_load_opens_only_the_panels_open_at_save(server, browser, case, open_ids
             page.wait_for_timeout(500)
             text = notice.inner_text()
             assert f'Loaded "{name}": no panels open' in text
-            assert "Its 5 panels listed closed under Duplicate or Reopen Panel." in text
+            assert "Its 5 panels listed closed under Current panels." in text
             assert _tile_ids(page) == []
             assert sorted(page.evaluate(CLOSED_ALL)) == sorted(FIVE)
             assert page.locator(".open-saved-layout-btn, .notification[data-offer]").count() == 0

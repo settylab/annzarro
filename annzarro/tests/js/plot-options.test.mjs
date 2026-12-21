@@ -1,5 +1,5 @@
 /**
- * Plot Options as functions of a panel's settings (static/js/panels/plot-utilities/plot-options.js):
+ * Plot options as functions of a panel's settings (static/js/panels/plot-utilities/plot-options.js):
  * defaults for links that predate them, ticks, colour bar, scale bar, presets, copying.
  *
  * Run:  node --test annzarro/tests/js/plot-options.test.mjs
@@ -71,7 +71,7 @@ test('tick keys: marks, labels and count per axis; 2D and 3D axes', () => {
     const keys = tickKeys({ showAxisLabels: false, tickCount: null }, axisPaths({ z: { type: 'obsm' } }));
     assert.equal(Object.keys(keys).length, 12);
     assert.equal(keys['scene.zaxis.nticks'], 0);
-    // the hover spikes: off unless Plot Options' Hover spikes is ticked (a link without the key opens them off), 3D only
+    // the hover spikes: off unless Plot options' Hover spikes is ticked (a link without the key opens them off), 3D only
     assert.deepEqual(['x', 'y', 'z'].map((a) => keys[`scene.${a}axis.showspikes`]), [false, false, false]);
     const on = tickKeys({ showSpikes: true }, axisPaths({ z: {} }));
     assert.deepEqual(['x', 'y', 'z'].map((a) => on[`scene.${a}axis.showspikes`]), [true, true, true]);
@@ -278,7 +278,7 @@ test('export: twice the size unless a panel says otherwise', () => {
 
 // Operator, 2026-11-30: "The presets should just be a set of options that are all reachable through the plot options." Bare once also set a
 // `bare` state that hid every axis, which no control could bring back: ticking Grid did nothing after it.
-test('Bare: only the points, through the options Plot Options has; Default undoes it, and the data and colours are not touched', () => {
+test('Bare: only the points, through the options Plot options has; Default undoes it, and the data and colours are not touched', () => {
     const bare = presetChanges('bare');
     assert.deepEqual(bare.margins, { l: 0, r: 0, t: 0, b: 0, pad: 0 });
     assert.equal(bare.showLegend, false);
@@ -305,7 +305,7 @@ test('Bare: only the points, through the options Plot Options has; Default undoe
     assert.ok(!STYLE_KEYS.includes('bare'));
 });
 
-test('Minimal: Bare with its legend, through the options Plot Options has', () => {
+test('Minimal: Bare with its legend, through the options Plot options has', () => {
     const minimal = presetChanges('minimal');
     const bare = presetChanges('bare');
     assert.equal(minimal.showLegend, true);

@@ -42,7 +42,7 @@ import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js
  */
 
 /**
- * The Cell Plot's and Gene Plot's presets for the shared Plot Options: Publication and Bare as plot-options.js defines them,
+ * The Cell Plot's and Gene Plot's presets for the shared Plot options: Publication and Bare as plot-options.js defines them,
  * Default as the session default (or the built-in look) puts the plot back on Default. A copy of the settings comes back; a
  * look change that is not Default takes the plot off Default, as every change of the look does.
  */
@@ -56,7 +56,7 @@ registerPresets((config, name, kind) => {
 });
 
 /**
- * The plot's Plot Options on the shared pop-over (ui/popover.js; WP-5b, design note options-ux-080 section 5): Escape
+ * The plot's Plot options on the shared pop-over (ui/popover.js; WP-5b, design note options-ux-080 section 5): Escape
  * from anywhere and a press outside close it, focus goes into it and back to its button, one pop-over is open
  * page-wide, and opening it moves nothing in the panel. Its groups are the shared order (aesthetics-kinds.js), each
 
@@ -149,7 +149,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     },
     config: () => settings,
     commit: (next, label) => { adapter.commit(next, label); options.update(); showPointStyle(id, settings); },
-    // a slider dragged in Plot Options: previews drawn live, one step at the release (plot-undo.js observes the settings then)
+    // a slider dragged in Plot options: previews drawn live, one step at the release (plot-undo.js observes the settings then)
     transaction: (label) => {
       const tx = adapter.transaction(label);
       holdUndo(id, true);
@@ -481,7 +481,7 @@ export function restyleDefaultPlots(kind = null) {
     let n = 0;
     for (const panel of pm.getActivePanels()) {
         const type = panel.getType && panel.getType();
-        // the shared Plot Options' kinds follow the default themselves (options-popover.js)
+        // the shared Plot options' kinds follow the default themselves (options-popover.js)
         if (!(type in STYLE_TYPES) || LOOK_TYPES.includes(type) || (kind && type !== kind)) continue;
         const cfg = panel.getConfig();
         if (cfg.styleDefault !== true) continue;
@@ -1229,7 +1229,7 @@ function refuseInStatus(gd, verb, check) {
  */
 registerCameraExport(async (gd, opts) => {
   if (refuseSave(gd, 'exported')) return;
-  // the panel's own export size and scale (Plot Options), else the toolbar's
+  // the panel's own export size and scale (Plot options), else the toolbar's
   const o = typeof gd.__exportOptions === 'function' ? gd.__exportOptions()
     : { width: opts.width || 1200, height: opts.height || 800, scale: opts.scale || 1 };
   const check = exportCheckGl(gd, o);

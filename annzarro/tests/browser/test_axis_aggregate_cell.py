@@ -150,7 +150,7 @@ def test_the_menu_columns_line_up_and_a_disabled_entry_gives_its_reason(page, se
     assert len({a for a, _ in xs}) == 1 and len({b for _, b in xs}) == 1, f"every symbol and every name starts at one x: {xs}"
     off = page.evaluate("""() => { const r = document.querySelector("[data-popover='aggregation'] [data-agg='fraction_of_genes']");
         return { disabled: r.disabled, title: r.title, why: (r.querySelector('.axis-agg-why') || {}).textContent || '' }; }""")
-    assert off["disabled"] and "Raise Expressed above" in off["title"] and off["why"] == off["title"], off
+    assert off["disabled"] and "Raise expressed above" in off["title"] and off["why"] == off["title"], off
     assert page.evaluate("() => document.querySelector(\"[data-popover='aggregation'] [data-agg='zscore_mean']\").getAttribute('aria-checked')") == "true"
     page.keyboard.press("Escape")
 

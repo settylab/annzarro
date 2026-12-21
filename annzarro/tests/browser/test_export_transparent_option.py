@@ -1,4 +1,4 @@
-"""The Transparent background option in a Cell Plot's Plot Options, Export (design-next/transparent-export.md, slice S2).
+"""The Transparent background option in a Cell Plot's Plot options, Export (design-next/transparent-export.md, slice S2).
 
 On by default (operator, 2026-12-03): a panel that never set it gives, through the Download buttons, the camera and Copy, a PNG with alpha 0
 where nothing is drawn; JPEG is off with its reason. Only an explicit off is stored (``exportTransparent: false``), and an off export is the opaque

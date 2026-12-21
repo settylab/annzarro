@@ -191,7 +191,7 @@ test('an incomplete coverage produces a tagged, self-describing annotation', () 
 
 test('on screen the banner states the gap; the in-plot box is for exports only', async () => {
     // Both used to show: the banner above the plot and a box over it (seen on
-    // the docs' colour-range view, Hide Outliers panel).
+    // the docs' colour-range view, Hide outliers panel).
     const cov = Coverage.partial(3412, 75000, GAP.FILTERED, 'points with no x value',
         { source: 'x-axis', unit: 'cells' });
     const ann = coverageAnnotation(cov);

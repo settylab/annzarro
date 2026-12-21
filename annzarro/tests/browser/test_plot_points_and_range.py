@@ -583,7 +583,7 @@ def test_an_infinite_value_is_no_value(page, served):
     assert (got["points"], got["range"]) == (finite.size, pytest.approx([finite.min(), finite.max()]))
 
 
-# ------------------------------------------------------------------ the boxes, Hide outliers and Lock Range with limits nobody set
+# ------------------------------------------------------------------ the boxes, Hide outliers and Lock range with limits nobody set
 
 def test_an_arrow_step_on_one_box_leaves_the_other_limit_following_the_data(page, served):
     """The boxes show the data's ends for limits nobody set. Going in and out of them sets nothing; a step on Max sets Max alone."""

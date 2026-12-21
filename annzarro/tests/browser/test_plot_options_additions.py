@@ -1,4 +1,4 @@
-"""The renderer additions of the pop-over unification (U2), in a real browser: the shared Plot Options renderer
+"""The renderer additions of the pop-over unification (U2), in a real browser: the shared Plot options renderer
 (plot-utilities/options-popover.js) mounted on a synthetic kind, so nothing of the Cell Plot or Gene Plot is needed.
 
 placeholder + stepFrom, shown, disabled with its reason, a select's null choice, a percent range, the margins composite,

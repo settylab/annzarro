@@ -1,4 +1,4 @@
-"""Plot Options in large-plot mode: the controls that apply work, the rest do not break the plot.
+"""Plot options in large-plot mode: the controls that apply work, the rest do not break the plot.
 
 The fixture's 200 cells are drawn in large-plot mode by a threshold of 100 points. Tick marks, the
 tick count, margins, the scale bar and the colour bar options (position, length, ticks) act on the

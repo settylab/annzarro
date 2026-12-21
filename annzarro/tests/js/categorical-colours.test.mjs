@@ -126,7 +126,7 @@ test('the stored colors that fit are reported whichever palette is chosen, so th
 
 test('one or two categories on a sampled colour map: the map is used, not reported unknown', async () => {
     const { listAvailableColormaps } = await import('../../../static/js/panels/plot-utilities/colors.js');
-    const maps = listAvailableColormaps()['Continuous Palettes'];
+    const maps = listAvailableColormaps()['Continuous palettes'];
     assert.ok(maps.length > 10, 'the sampled maps are listed');
     for (const name of ['viridis', 'Blues', 'RdBu', 'magma', ...maps.slice(0, 5)].filter((m) => maps.includes(m))) {
         for (const n of [1, 2]) {

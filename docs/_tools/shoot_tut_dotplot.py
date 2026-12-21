@@ -427,7 +427,7 @@ def sections(sh, page, log, de, grp):
                               [("kompot_de_Young_to_Old_is_de", "Equals", "Yes")] + ([(MLFC, cond, val)] if cond != "Between" else []), log)
         if cond == "Between":
             tt = T(pid)
-            page.locator(f"{tt} button", has_text="Add Condition").first.click()
+            page.locator(f"{tt} button", has_text="Add condition").first.click()
             page.wait_for_timeout(800)
             c = page.locator(f"{tt} .dtsb-criteria").nth(1)
             c.locator(".dtsb-data").select_option(label=MLFC)

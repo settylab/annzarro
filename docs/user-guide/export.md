@@ -1,7 +1,7 @@
 # Export
 
 There are four ways to get a figure or numbers out of AnnZarro: the camera button of a plot
-(a quick PNG), the **Export** section of **Plot Options** (PNG, JPEG, WEBP or SVG at a size you
+(a quick PNG), the **Export** section of **Plot options** (PNG, JPEG, WEBP or SVG at a size you
 choose, or **Copy** to the clipboard), **Export CSV** of a table, and the **Download CSV** or
 **Export** buttons of the newer panels ({ref}`export-new-panels`). Because AnnZarro is read-only (except panel sets saved in a dataset, if enabled) and keeps no state of its
 own, every exported plot can also be rebuilt later from its panel set or share link, or
@@ -25,9 +25,9 @@ The browser saves `annzarro_plot.png`, drawn at the **Width** and **Height** of 
 **Export** group (1200 × 800 by default) and scaled by 2: the file is 2400 × 1600 pixels by
 default, whatever the size of the tile.
 
-## Choose format and size in Plot Options
+## Choose format and size in Plot options
 
-1. Open the panel's controls and click **Plot Options**. A pop-over opens over the plot, with its groups
+1. Open the panel's controls and click **Plot options**. A pop-over opens over the plot, with its groups
    as sections.
 2. The **Export** group is open when the pop-over first opens, with Presets, Text, Legend and the panel's own
    sections (fold it if you do not need it; {doc}`plot-options`).
@@ -51,7 +51,7 @@ default, whatever the size of the tile.
    legible on any page. The setting is kept with the panel like **2x resolution**, and is stored only when unticked: a link or
    panel set that never set it exports with a transparent background, and one saved with it unticked keeps its opaque background.
 
-The rest of **Plot Options** changes how the plot looks on screen and in the export: presets
+The rest of **Plot options** changes how the plot looks on screen and in the export: presets
 (**Publication**), background and the plot colours, grid, axis titles, tick labels, marks
 and count, axis lines, zero lines, line widths and colours, a scale bar, the font and its size and
 colour, the margins, the legend and the colour bar. {doc}`plot-options` describes each group.
@@ -71,7 +71,7 @@ draw the figure in Python (below).
 
 The Gene Signature, Cell Grouping, Cell-Gene Plot and Cell Count Plot have their own export buttons:
 
-- **Cell-Gene Plot** and **Cell Count Plot**: **Plot Options** has the same **Export** section, with **2x resolution** as the
+- **Cell-Gene Plot** and **Cell Count Plot**: **Plot options** has the same **Export** section, with **2x resolution** as the
   switch, and **Download CSV** writes the numbers behind the picture:
   one row per gene and group for a Cell-Gene Plot, the counts or shares for a Cell Count Plot ({doc}`cell-gene-plot`,
   {doc}`cell-count-plot`).
@@ -114,7 +114,7 @@ an exported figure:
   fingerprint, the AnnZarro version), and `annzarro export <store> --from fig.png --out again.png` makes it
   again, identical with the same store and version ({doc}`reproducing`). You can also keep the
   {doc}`share link <share-links>` or save a {doc}`panel set <panel-sets>` (and **Export** it as
-  JSON from the Load Panel Set dialog to keep a copy outside the server).
+  JSON from the Load panel set dialog to keep a copy outside the server).
 - **In Python**: read the same slots from the store. For the fold-change UMAP of H2-Q7 used
   throughout this guide:
 

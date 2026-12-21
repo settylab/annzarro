@@ -120,7 +120,7 @@
                                 </div>
                             </div>
                             <div class="col focus-col">
-                                <label for="focused-gene">Focused Gene:</label>
+                                <label for="focused-gene">Focused gene:</label>
                                 <div class="d-flex">
                                     <div class="btn-group btn-group-sm me-1">
                                         <button id="gene-history-back" class="btn btn-outline-secondary" title="Previous gene" disabled>
@@ -134,7 +134,7 @@
                                 </div>
                             </div>
                             <div class="col focus-col">
-                                <label for="focused-cell">Focused Cell:</label>
+                                <label for="focused-cell">Focused cell:</label>
                                 <div class="d-flex">
                                     <div class="btn-group btn-group-sm me-1">
                                         <button id="cell-history-back" class="btn btn-outline-secondary" title="Previous cell" disabled>
@@ -150,10 +150,10 @@
                             </div>
                             <div class="col-auto header-actions">
                                 <div class="btn-group">
-                                    <button id="btn-save-session" class="btn btn-primary" title="Save Panel Set"><i class="fas fa-save"></i> <span class="btn-label">Save Panel Set</span></button>
-                                    <button id="btn-load-session" class="btn btn-secondary" title="Load Panel Set"><i class="fas fa-folder-open"></i> <span class="btn-label">Load Panel Set</span></button>
+                                    <button id="btn-save-session" class="btn btn-primary" title="Save panel set"><i class="fas fa-save"></i> <span class="btn-label">Save panel set</span></button>
+                                    <button id="btn-load-session" class="btn btn-secondary" title="Load panel set"><i class="fas fa-folder-open"></i> <span class="btn-label">Load panel set</span></button>
                                     <button id="btn-close-all" class="btn btn-outline-secondary" title="Close all panels"><i class="fas fa-times-circle"></i> <span class="btn-label">Close all</span></button>
-                                    <button id="btn-share-link" class="btn btn-outline-secondary" title="Copy a link that reopens this dataset, layout and focus"><i class="fas fa-link"></i> <span class="btn-label btn-share-label">Share Link</span></button>
+                                    <button id="btn-share-link" class="btn btn-outline-secondary" title="Copy a link that reopens this dataset, layout and focus"><i class="fas fa-link"></i> <span class="btn-label btn-share-label">Share link</span></button>
                                     <button id="btn-open-link" class="btn btn-outline-secondary" title="{{ hw.openLinkTip }}" data-hw-title="openLinkTip"><i class="fas fa-paste"></i> <span class="btn-label">Open link…</span></button>
                                 </div>
                                 <!-- Shown only when the clipboard is unavailable (e.g. plain http on a cluster node) -->
@@ -242,7 +242,7 @@
                 <input type="text" class="tile-title" value="New Tile">
                 <button type="button" class="btn btn-sm btn-light tile-more" title="More" aria-label="More: split the panel, hide its controls" aria-haspopup="menu"><i class="fas fa-ellipsis-h" aria-hidden="true"></i></button>
                 <div class="tile-controls">
-                    <button class="btn btn-sm btn-light tile-toggle-controls" title="Toggle Controls"><i class="fas fa-chevron-up"></i></button>
+                    <button class="btn btn-sm btn-light tile-toggle-controls" title="Toggle controls"><i class="fas fa-chevron-up"></i></button>
                     <button class="btn btn-sm btn-light tile-split-h" title="Split side by side" aria-label="Split side by side"><svg class="split-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="2" x2="8" y2="14" stroke="currentColor" stroke-width="1.5"/></svg></button>
                     <button class="btn btn-sm btn-light tile-split-v" title="Split top and bottom" aria-label="Split top and bottom"><svg class="split-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.5"/></svg></button>
                     <button class="btn btn-sm btn-light tile-close tile-closable" title="Close"><i class="fas fa-times"></i></button>
@@ -357,7 +357,7 @@
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="session-modal-title">Manage Panel Sets</h5>
+                    <h5 class="modal-title" id="session-modal-title">Manage panel sets</h5>
                     <button type="button" id="session-help-btn" class="btn btn-link session-help-btn" hidden
                         aria-label="What the Load buttons do"><i class="far fa-circle-question"></i></button>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -432,7 +432,7 @@
                     </div>
                     <div id="save-session-container" style="display: none;">
                         <div class="mb-3">
-                            <label for="session-name" class="form-label">Panel Set Name</label>
+                            <label for="session-name" class="form-label">Panel set name</label>
                             <input type="text" class="form-control" id="session-name" placeholder="Enter a name for your panel set">
                             <!-- a failed save or an overwrite to confirm, in place (main.js _dialogNote) -->
                             <div id="session-save-note" class="small mt-2" role="alert" hidden></div>

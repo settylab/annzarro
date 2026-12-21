@@ -446,7 +446,7 @@ def shoot_plots(sh, data_dir):
     toggle_controls(sh, page, "cell-plot-C")
     page.evaluate("window.scrollTo(0, 0)")
     c = T("cell-plot-C")
-    # the controls and, under them, the toolbar row (3D, Equal aspect, Highlight, then Undo and Plot Options at the right)
+    # the controls and, under them, the toolbar row (3D, Equal aspect, Highlight, then Undo and Plot options at the right)
     capture_union(sh, page, "plots-cell-controls", [c + " .plot-controls", c + " .az-plot-toolbar"], marks=[
         (1, f"{c} .axis-type-select[data-axis=x]"), (2, f"{c} .axis-key-select[data-axis=x]"),
         (3, f"{c} .axis-column-select[data-axis=x]"), (4, f"{c} .color-selector-container .axis-selector"),
@@ -568,7 +568,7 @@ def shoot_colour(sh, data_dir):
     capture(sh, page, "colour-strong-on-top", "#tile-container")
     page.context.close()
 
-    # Same gene, two fixed ranges: clipped at +-0.25 vs the full range; and Hide Outliers
+    # Same gene, two fixed ranges: clipped at +-0.25 vs the full range; and Hide outliers
     v = save_view("colour-range", view(
         split("horizontal", tile("cell-plot-A"), split("horizontal", tile("cell-plot-B"), tile("cell-plot-O")), 34),
         {"cell-plot-A": cell_plot("cell-plot-A", "Range from the data (-1.03 to 1.03)",
@@ -576,7 +576,7 @@ def shoot_colour(sh, data_dir):
          "cell-plot-B": cell_plot("cell-plot-B", "Range fixed at -0.25 to 0.25: values beyond take the end colours",
                                   layer(FC, "H2-Q7"), colorScale="RdBu", colorMin=-0.25, colorMax=0.25,
                                   lockColorRange=True),
-         "cell-plot-O": cell_plot("cell-plot-O", "Same range with Hide Outliers",
+         "cell-plot-O": cell_plot("cell-plot-O", "Same range with Hide outliers",
                                   layer(FC, "H2-Q7"), colorScale="RdBu", colorMin=-0.25, colorMax=0.25,
                                   lockColorRange=True, hideOutliers=True)}))
     page = sh.open(v, dataset=D)
@@ -608,8 +608,8 @@ def shoot_tables(sh, data_dir):
     add_row = f"{pane} .az-entity-add-btn"
     capture(sh, page, "tables-columns", t + " .table-controls", marks=[
         (1, f"{t} .nav-tabs, {t} .nav"), (2, add_row),
-        (3, f"{t} .table-controls h6:text-is('Selected Columns')"),
-        (4, f"{t} button:has-text('Apply Changes')"), (5, f"{t} button:has-text('Export CSV')"),
+        (3, f"{t} .table-controls h6:text-is('Selected columns')"),
+        (4, f"{t} button:has-text('Apply changes')"), (5, f"{t} button:has-text('Export CSV')"),
         (6, f"{t} button:has-text('Undo')")])
     press_apply(page, t)
     sh.ready(page)
@@ -629,9 +629,9 @@ def shoot_tables(sh, data_dir):
         c.locator("input.dtsb-value").first.fill(str(val))
         c.locator("input.dtsb-value").first.press("Tab"); time.sleep(1.5)
 
-    page.locator(f"{t} button", has_text="Add Condition").first.click(); time.sleep(0.8)
+    page.locator(f"{t} button", has_text="Add condition").first.click(); time.sleep(0.8)
     crit(0, "kompot_de_Young_to_Old_mahalanobis", "Greater Than", 5)
-    page.locator(f"{t} button", has_text="Add Condition").first.click(); time.sleep(0.8)
+    page.locator(f"{t} button", has_text="Add condition").first.click(); time.sleep(0.8)
     crit(1, "kompot_de_Young_to_Old_mean_lfc", "Greater Than", 0.05)
     page.locator(f"{t} .dtsb-criteria").nth(1).locator(".dtsb-right").click(); time.sleep(1.0)
     sub = page.locator(f"{t} .dtsb-group .dtsb-group").first
@@ -987,7 +987,7 @@ def shoot_focus_outside(sh, data_dir):
     time.sleep(2)
     sh.ready(page)
     page.wait_for_function("""() => { const g = document.querySelector('.tile[data-tile-id="cell-plot-W"] .js-plotly-plot');
-        return g && g._fullData && g._fullData.some(t => t.name === 'Focused Cell'); }""", timeout=60000)
+        return g && g._fullData && g._fullData.some(t => t.name === 'Focused cell'); }""", timeout=60000)
     page.mouse.move(0, 0)
     page.evaluate("document.activeElement && document.activeElement.blur()")
     time.sleep(0.5)

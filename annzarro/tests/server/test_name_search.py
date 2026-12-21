@@ -1,5 +1,5 @@
 """
-/api/v1/data/names: the typeahead behind the header's Focused Cell / Gene
+/api/v1/data/names: the typeahead behind the header's focused cell / gene
 pickers. The pickers used to download every name and build a <select> from
 it (15 MB and ~15 s of a frozen tab at a million cells); they now ask for the
 few names matching what was typed. These tests pin the matching rules, the

@@ -15,7 +15,7 @@
  * config. The route's states (computing, queued, asks first, refused, failed, a cycle, out of date) go through the page's painter
  * (utils/host-binding.js) as provider 'count-grid', as every source's do. A drawn plot's strip says the cells counted and those left
  * out (CNT-22). Save as grouping (panels/cell-count/save-grouping.js) is on the toolbar, and in 2D a click on a bar, slice or rectangle
- * opens it too (CNT-21); in 3D only the toolbar button does (a drag that begins on a mark ends in a click there). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar until Plot Options take it.
+ * opens it too (CNT-21); in 3D only the toolbar button does (a drag that begins on a mark ends in a click there). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar until Plot options take it.
  *
  * SEAMS for the steps after this one (`PARTS`):
  *   V1   `sets`: `mount(host, ctx)` draws the set list in the Sets row (UX 4.6); `ctx.memberFor(set)` is the wire form of a set's member.
@@ -241,7 +241,7 @@ function vennFitTag(fit) {
         /**
          * A gesture of many changes that is one step (a slider being dragged; utils/config-transaction.js): `preview` draws each
          * without a step, a notice or a source change, `commit` makes the one step, `cancel` goes back. Opened by a Values or Plot
-         * Options control, and cancelled by anything else that changes the config.
+         * options control, and cancelled by anything else that changes the config.
          */
         const _tx = createTransactions({
             get: () => _config, set: (config) => { _config = config; },
@@ -259,7 +259,7 @@ function vennFitTag(fit) {
         let D = null;
         let _controls = null;
         let _sets = null;
-        /** The shared Plot Options pop-over (WP-5a). */
+        /** The shared Plot options pop-over (WP-5a). */
         let _options = null;
         const _over = createCountOver(DataManager, () => { if (_dom) { _controlsFrom = null; paint(); } });
         let _handle = null;
@@ -763,7 +763,7 @@ function vennFitTag(fit) {
                     if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
                 }
             });
-            // Plot Options: the shared pop-over (WP-5a) on the toolbar's last button, with Download CSV in its Export
+            // Plot options: the shared pop-over (WP-5a) on the toolbar's last button, with Download CSV in its Export
             _options = mountPlotOptions({
                 anchor: _controls.optionsButton, kind: TYPE, panelId: _id, config: () => _config,
                 commit, transaction, replace: (next) => { _tx.cancel(); _config = normalizeCountPlot(next).config; changed(); },
@@ -821,7 +821,7 @@ function vennFitTag(fit) {
             return { on: c.view === '3d', gate, shown: c.view === '3d' && gate.why !== 'mode' };
         }
 
-        /** The drawing is the 3D one: Plot Options greys SVG then (a scene's SVG is a picture inside SVG). */
+        /** The drawing is the 3D one: Plot options greys SVG then (a scene's SVG is a picture inside SVG). */
         const drawn3d = () => !!(_drawing && _drawing.is3d);
 
         // ---------------------------------------------------------------- paint
@@ -871,7 +871,7 @@ function vennFitTag(fit) {
             const table = countTable(config, grid, inputs);
             const names = inputNames(config, sourceTitleOf);
             const labels = shownLabels(config, table, live, sourceTitleOf);
-            // the shared Plot Options (WP-5a): the font and colours the builders colour their parts with, then the rest
+            // the shared Plot options (WP-5a): the font and colours the builders colour their parts with, then the rest
             const look = resolveStyle(live, TYPE);
             const opts = {
                 options: drawOptions(config), words: C, inputNames: names, labels, palette: groupColours(1, config.color && config.color.palette),
@@ -898,9 +898,9 @@ function vennFitTag(fit) {
                 : DENSITY_MODES.includes(config.mode) ? densityFigure(config, table, opts) : countFigure(config, table, opts);
             // a scene's colour bar is built with the scene (sceneColourBar: the Cell Plot's, 12 px thick and 0.7 long)
             if (!in3d) withSharedColourBars(fig, look);
-            // the shared Plot Options (WP-5a) after the shared colour bars: it sets no colour bar of its own
+            // the shared Plot options (WP-5a) after the shared colour bars: it sets no colour bar of its own
             applyPlotStyle(fig, look, TYPE);
-            // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip
+            // a density's sentences (UX 4.4): the bandwidth and the floor in Plot options, the range in the strip
             _notes = fig.notes || null;
             _colourData = fig.colourData || colourValues(fig.data);
             // in the order the legend reads: an upside-down stack has its traces in reverse of its legend

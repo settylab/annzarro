@@ -22,7 +22,7 @@ some controls have changed since, and the steps in the text use today's names.
 
 ## What you need
 
-- AnnZarro 0.9.1 or later (the steps use its control names, and the Save and Load Panel Set dialogs of section 8 are those of 0.9.1).
+- AnnZarro 0.9.1 or later (the steps use its control names, and the Save and Load panel set dialogs of section 8 are those of 0.9.1).
 - AnnZarro with `bm_aging_annzarro.zarr` in its data directory ({doc}`../getting-started/quickstart`,
   {doc}`../data/demo-data`). The base store `bm_aging.zarr` has every field below except
   `obsp/diffusion_distance`; {ref}`three lines <tut-cell-own-data>` add it.
@@ -44,7 +44,7 @@ some controls have changed since, and the steps in the text use today's names.
 ## 1. Open the data and set the focus
 
 1. Click the dataset button at the left of the bar under the header and choose `bm_aging_annzarro.zarr`.
-2. Click the **Focused Gene** box, type `H2-Q7`, press Enter. Click the **Focused Cell** box,
+2. Click the **Focused gene** box, type `H2-Q7`, press Enter. Click the **Focused cell** box,
    type or paste `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`, press Enter. Both lists stay open after
    Enter; press Esc to close them.
 
@@ -62,7 +62,7 @@ Panel set file: {download}`tut-tour-distance.json <../_static/panelsets/tutorial
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-3. In the Welcome tile, under "Create New Panel", click **Cell Plot** (the tile lists nine panel types; this
+3. In the Welcome tile, under "Create new panel", click **Cell Plot** (the tile lists nine panel types; this
    tour uses the first three). A new panel opens with its controls showing, and **Equal aspect** on. Set:
    - **X** `obsm` · `X_umap` · `0`; **Y** `obsm` · `X_umap` · `1`.
    - **Color** `obsp` · `diffusion_distance`. The third dropdown now reads "Focused cell
@@ -71,7 +71,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
      near the focused cell are dark blue, and the far ones are light grey and keep the
      outline of the UMAP visible
      ({doc}`../user-guide/colour-scales` explains the palettes and maps, and the diverging maps' **Center**).
-   - Type `0` in **Min** and `10` in **Max**, then click **Lock Range**. The row's largest
+   - Type `0` in **Min** and `10` in **Max**, then click **Lock range**. The row's largest
      distance is 48.4; on a colour bar that long the neighbourhood would be one shade. Cells
      beyond 10 take the map's last colour, and the range stays when the focus moves.
    - Click **Strong on top** to turn it off. It draws the top of the colour bar last, here
@@ -79,14 +79,14 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 
    ```{figure} ../_static/screens/paper/fig1-controls-walk.png
    :class: screenshot
-   :alt: Cell plot controls. X obsm X_umap 0, Y obsm X_umap 1, Color obsp diffusion_distance "Focused cell HSPC_Old_1#", Map Blues with Reverse and Strong on top off, Min 0, Max 10 and Lock Range active.
+   :alt: Cell plot controls. X obsm X_umap 0, Y obsm X_umap 1, Color obsp diffusion_distance "Focused cell HSPC_Old_1#", Map Blues with Reverse and Strong on top off, Min 0, Max 10 and Lock range active.
    :width: 70%
 
    The open padlock beside the third Color dropdown means the panel follows the focused cell.
    ```
 
 4. Click the title in the tile header and rename the panel "Diffusion distance from the
-   focused cell". Close the controls with the chevron ("Toggle Controls") in the header.
+   focused cell". Close the controls with the chevron ("Toggle controls") in the header.
 
 Each cell's colour is its diffusion distance from the focused HSC: 0 at the HSC itself, and
 larger the farther the cell is. Of the 285 cells within a distance of 1, 275 are HSCs. The
@@ -130,12 +130,12 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 To see where each click lands, put a cell-type map beside the distance panel.
 
 5. Click **Split side by side** (the first of the two split icons in the tile header). In the
-   new "Add New Panel" tile choose **Cell Plot**: UMAP axes as before, **Color** `obs` ·
+   new "Add new panel" tile choose **Cell Plot**: UMAP axes as before, **Color** `obs` ·
    `highres_celltype`, **Palette** "Dataset colors" (or "Default colors" when the dataset stores none). Close its
    controls.
 6. Hover over cells in the distance panel: the label shows the cell ID and `highres_celltype`.
    Click a GMP in the middle of the central cluster, near UMAP (12, 3). The paper clicked
-   `HSPC_Old_3#GGGTATTAGGCCGCTT-1`. The header's **Focused Cell** changes, and the distance panel
+   `HSPC_Old_3#GGGTATTAGGCCGCTT-1`. The header's **Focused cell** changes, and the distance panel
    fetches that cell's row (8,090 numbers) and recolours.
 7. Click a cMoP near (12.5, 8), for example `Mature_Young_1#CAAGGGATCCCGTAAA-1`.
 8. Click a monocyte near (10, 7.5), for example `Mature_Young_1#CAACCAAGTATACCCA-1`.
@@ -180,7 +180,7 @@ To see where each click lands, put a cell-type map beside the distance panel.
 The four frames share the locked range, so a shade means the same distance in each. 724 cells
 lie within a distance of 3 of the HSC and 1,676 of the GMP, because a progenitor is close to
 more cell states; for the cMoP it is 777 and for the monocyte 748. The colour-bar title ends
-with the ID of the cell whose row is shown. The arrows beside **Focused Cell** replay the
+with the ID of the cell whose row is shown. The arrows beside **Focused cell** replay the
 sequence.
 
 :::{note}
@@ -218,12 +218,12 @@ driven by the focused cell and the bottom row by the focused gene.
 12. **Bottom right: the focused gene's row of varp.** Click **Split top and bottom** on the gene
     plot, choose **Gene Plot**, volcano axes, **Color** `varp` · `spearman_fold_change` (third
     dropdown "Focused gene H2-Q7"). Choose **Map** `RdBu`, type `-1` in **Min** and `1`
-    in **Max**, and click **Lock Range**, so that a colour means the same ρ for every gene you
+    in **Max**, and click **Lock range**, so that a colour means the same ρ for every gene you
     focus.
 
     ```{figure} ../_static/screens/paper/fig1-controls-varp.png
     :class: screenshot
-    :alt: Gene plot controls. X var kompot_de_Young_to_Old_mean_lfc, Y var kompot_de_Young_to_Old_mahalanobis, Color varp spearman_fold_change "Focused gene H2-Q7", RdBu from -1 to 1 with Lock Range active.
+    :alt: Gene plot controls. X var kompot_de_Young_to_Old_mean_lfc, Y var kompot_de_Young_to_Old_mahalanobis, Color varp spearman_fold_change "Focused gene H2-Q7", RdBu from -1 to 1 with Lock range active.
     :width: 70%
 
     Controls of the bottom-right panel.
@@ -332,18 +332,18 @@ distance), a volcano, a fold-change map and a cell table. From the grid of secti
 18. Unlock the distance panel, and focus `H2-Q7` and the HSC again.
 19. In the top-right gene plot (the cell's row of the layer), change **Color** to `varp` ·
     `spearman_fold_change` with **Map** `RdBu`, **Min** `-1`, **Max** `1` and **Lock
-    Range**, as in step 12. Close the bottom-right volcano with × in its header; the top-right
+    range**, as in step 12. Close the bottom-right volcano with × in its header; the top-right
     one now holds the same view.
 20. Click **Split top and bottom** on the top-right volcano and choose **Cell Table**. In its
-    controls, under "Available Columns" on the `obs` tab, tick `Age`, `highres_celltype` and
+    controls, under "Available columns" on the `obs` tab, tick `Age`, `highres_celltype` and
     `kompot_da_Young_to_Old_lfc_zscore` (type in "Search obs..." to find them) and click
-    **Apply Changes**. In "Advanced Search" click **Add Condition** and set
+    **Apply changes**. In "Advanced search" click **Add condition** and set
     `highres_celltype` · `Equals` · `HSC`.
 21. Close all controls.
 
 ```{figure} ../_static/screens/paper/fig2-a-overview.png
 :class: screenshot
-:alt: The AnnZarro window with four panels and the header showing Focused Gene H2-Q7 and Focused Cell HSPC_Old_1#GAAG.
+:alt: The AnnZarro window with four panels and the header showing focused gene H2-Q7 and focused cell HSPC_Old_1#GAAG.
 :width: 100%
 
 The table reads "Showing 1 to 25 of 319 entries (filtered from 8,090 total entries)": all 319
@@ -366,20 +366,20 @@ Panel set file: {download}`interface-table-filter.json <../_static/panelsets/pap
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-A cell table's "Advanced Search" holds any number of conditions combined with AND or OR,
+A cell table's "Advanced search" holds any number of conditions combined with AND or OR,
 nested if needed. A plot can take the rows that pass as a mask ("Table filter"). The mask
 needs no new data from the server, because the plot already holds every cell.
 
 22. Start a new layout (or split any tile) with a **Cell Table**: tick `Age`,
-    `highres_celltype` and `kompot_da_Young_to_Old_lfc_zscore`, **Apply Changes**.
-23. **Add Condition**: `highres_celltype` · `Equals` · `HSC`.
-24. **Add Condition** again: `kompot_da_Young_to_Old_lfc_zscore` · `Greater Than` · type `2`.
+    `highres_celltype` and `kompot_da_Young_to_Old_lfc_zscore`, **Apply changes**.
+23. **Add condition**: `highres_celltype` · `Equals` · `HSC`.
+24. **Add condition** again: `kompot_da_Young_to_Old_lfc_zscore` · `Greater Than` · type `2`.
     The vertical **AND** button left of the conditions combines them; click it to switch to OR.
     The footer reads "Showing 1 to 25 of 290 entries (filtered from 8,090 total entries)".
 
     ```{figure} ../_static/screens/paper/fig2-table-controls.png
     :class: screenshot
-    :alt: Cell table with its controls open. Available Columns tabs obs, obsm, obsp, layers, Gene score, Cell groupings; Selected Columns Age, highres_celltype, kompot_da_Young_to_Old_lfc_zscore; Advanced Search (2) with highres_celltype Equals HSC AND kompot_da_Young_to_Old_lfc_zscore Greater Than 2; 290 of 8,090 entries.
+    :alt: Cell table with its controls open. Available columns tabs obs, obsm, obsp, layers, Gene score, Cell groupings; Selected columns Age, highres_celltype, kompot_da_Young_to_Old_lfc_zscore; Advanced search (2) with highres_celltype Equals HSC AND kompot_da_Young_to_Old_lfc_zscore Greater Than 2; 290 of 8,090 entries.
     :width: 80%
 
     The table with its controls open (column chooser at the top) and the two conditions.
@@ -406,7 +406,7 @@ z-score is above 2, all in the HSC cluster. Edit a condition and the mask follow
 
 The search box above the table (top right) narrows the rows further, on top of the conditions.
 
-27. Click **.\*** ("Regular Expression Mode") under the search box, so the search is a regular
+27. Click **.\*** ("Regular expression mode") under the search box, so the search is a regular
     expression, and type `(Mid|Old)`. The footer reads "Showing 1 to 25 of 286 entries": the
     HSCs above z = 2 from Mid and Old mice. The plot follows: 286 cells "In table", 7,804
     grey.
@@ -431,7 +431,7 @@ The search box above the table (top right) narrows the rows further, on top of t
 (tut-tour-save)=
 ## 8. Save and share the view
 
-**Save Panel Set** stores the panel settings under a name. Under **Save to** you choose where it goes:
+**Save panel set** stores the panel settings under a name. Under **Save to** you choose where it goes:
 **On this server** (the default; **On this computer** in the desktop app), **In this dataset**
 (only where an administrator has allowed it; always on in the desktop app) or **A file on this
 computer**. Each choice says who will be able to load the set. On a server, a set saved there is listed
@@ -439,17 +439,17 @@ for its other users: with login every signed-in user can load it and only you or
 without login anyone who can open the site can change or delete it. A lab can keep a shared library of
 views that way ({doc}`../user-guide/panel-sets`).
 
-29. Click **Save Panel Set** in the header, type a name, leave **Save to** on **On this server**
+29. Click **Save panel set** in the header, type a name, leave **Save to** on **On this server**
     and click **Save on this server** (**Save on this computer** in the desktop app). A notice says
     where the set went and who sees it.
 
     ```{figure} ../_static/screens/paper/fig2-save-panel-set.png
     :class: screenshot
-    :alt: Save Panel Set dialog with the name interface-table-filter typed in.
+    :alt: Save panel set dialog with the name interface-table-filter typed in.
     :width: 60%
     ```
 
-30. To reopen it, click **Load Panel Set**. The dialog lists the sets by place (**In this dataset**,
+30. To reopen it, click **Load panel set**. The dialog lists the sets by place (**In this dataset**,
     **On this server**, **In this browser only**, **From a file or a link**), each heading saying who
     sees what is there. Click **Load** on a card. Each card shows the
     dataset (with "available here" or "not found here") and one icon per panel, and has one row of
@@ -460,7 +460,7 @@ views that way ({doc}`../user-guide/panel-sets`).
 
     ```{figure} ../_static/screens/paper/fig2-load-panel-set.png
     :class: screenshot
-    :alt: Load Panel Set dialog with five saved panel sets of bm_aging, each with buttons to load, download and delete, and an Upload file button.
+    :alt: Load panel set dialog with five saved panel sets of bm_aging, each with buttons to load, download and delete, and an Upload file button.
     :width: 60%
 
     The panel sets on the server used for these screenshots (the paper's five protocol views).
@@ -476,14 +476,14 @@ the one marked as the dataset's default is offered when the dataset opens ({ref}
 
 The tutorials and paper-figure pages offer their views as panel set files. To load one:
 
-1. Click **Load Panel Set**, then **Upload file** (bottom left; **Open file…** in the desktop
+1. Click **Load panel set**, then **Upload file** (bottom left; **Open file…** in the desktop
    app) and pick the file in the system's file chooser. (**Paste link** next to it takes a share link
    or the text of a panel set instead.) A place **From a file or a link** appears with a card for
    the file, with the same buttons as a saved set, and the note "Not stored yet".
 
    ```{figure} ../_static/screens/paper/fig2-upload-panel-set.png
    :class: screenshot
-   :alt: Load Panel Set dialog with the card of tut-tour-four-slices.json under From a file or a link.
+   :alt: Load panel set dialog with the card of tut-tour-four-slices.json under From a file or a link.
    :width: 60%
    ```
 
@@ -496,7 +496,7 @@ The tutorials and paper-figure pages offer their views as panel set files. To lo
 
    ```{figure} ../_static/screens/paper/fig2-panel-set-opened.png
    :class: screenshot
-   :alt: The four panels of section 4 restored in their 2 x 2 layout, with Focused Gene H2-Q7 and Focused Cell HSPC_Old_1#GAAG.
+   :alt: The four panels of section 4 restored in their 2 x 2 layout, with focused gene H2-Q7 and focused cell HSPC_Old_1#GAAG.
    :width: 100%
 
    After **Load**: its four panels in their layout, with its focus.
@@ -515,13 +515,13 @@ delete it. For a copy only you have, use **Save to** > **A file on this computer
 (tut-tour-share)=
 ### Share link
 
-31. Click **Share Link**. The link is copied to the clipboard. Where the browser refuses
+31. Click **Share link**. The link is copied to the clipboard. Where the browser refuses
     copying, the link appears in a field
     under the button, already selected; copy it with Ctrl+C or Cmd+C.
 
     ```{figure} ../_static/screens/paper/fig2-share-link.png
     :class: screenshot
-    :alt: Header with the Share Link field open below the buttons, holding a link that starts with the server address and dataset_path.
+    :alt: Header with the Share link field open below the buttons, holding a link that starts with the server address and dataset_path.
     :width: 100%
     ```
 
@@ -557,10 +557,10 @@ http://127.0.0.1:8000/?dataset_path=bm_aging_annzarro.zarr#view=z1...
 To open a link, paste it into the browser's address bar. The page does not load it at once: a card shows what the link
 would open (the dataset, the panels and the number of cells) and asks. Press **Open**, or **Cancel** to leave it; the
 box **Don't ask again in this browser** stops the question for ordinary links. In the app, **Open link…** beside
-**Share Link** takes the link pasted into its field and shows the same card, and the desktop app's
+**Share link** takes the link pasted into its field and shows the same card, and the desktop app's
 **File ▸ Open Link…** does the same ({doc}`../user-guide/share-links`).
 
-The same panels as a file: download the box's panel set file and load it with **Load Panel Set** >
+The same panels as a file: download the box's panel set file and load it with **Load panel set** >
 **Upload file** (**Open file…** in the desktop app, {ref}`tut-tour-load-file`), then **Load**;
 the link opens the layout directly. The file names its store by
 file name too, and does not depend on the server address.

@@ -43,9 +43,9 @@ cut-off: how much the gene changes in monocytes, and how many monocytes express 
 3. Open its **Cell groupings** tab. For the grouping **Cell type** choose the group `Monocyte` and the layer
    `kompot_de_Young_to_Old_fold_change`; the button holds `x̄`. Press **Add column**. Then choose the group `Monocyte` and the
    layer `logged_counts`, open the button and choose **Fraction of cells**, and press **Add column** again. Press **Apply
-   Changes**. The columns are named "Monocyte: mean · kompot_de_Young_to_Old_fold_change" and "Monocyte: fraction of cells ·
+   changes**. The columns are named "Monocyte: mean · kompot_de_Young_to_Old_fold_change" and "Monocyte: fraction of cells ·
    logged_counts".
-4. In **Advanced Search** add three conditions: `kompot_de_Young_to_Old_is_de` **Equals** `Yes`; the mean fold change column
+4. In **Advanced search** add three conditions: `kompot_de_Young_to_Old_is_de` **Equals** `Yes`; the mean fold change column
    **Greater Than** `0.15`; the fraction column **Greater Than** `0.1`. The first leaves the 190 called genes, the second 18
    of them, the third 17. The strip reads "Showing 1 to 17 of 17 entries (filtered from 16,285 total entries)". A fold change in a gene that few cells
    of the group express rests on few counts; the third condition keeps the list to genes the monocytes express (it drops
@@ -55,7 +55,7 @@ cut-off: how much the gene changes in monocytes, and how many monocytes express 
 
 ```{figure} ../_static/screens/tutorials/sig-table-lo.png
 :class: screenshot
-:alt: A gene table with the called flag, the mean fold change in monocytes and the fraction of monocytes with a count as columns, three conditions in Advanced Search, and 9 genes.
+:alt: A gene table with the called flag, the mean fold change in monocytes and the fraction of monocytes with a count as columns, three conditions in Advanced search, and 9 genes.
 
 The 9 called genes whose mean fold change in monocytes is below -0.15 and that more than a tenth of monocytes express. Both
 columns are computed from the layers, live.
@@ -124,7 +124,7 @@ One dot per cell type for each signature.
 ```
 
 The two sections sit side by side; to leave empty space between sections, set **Gap between sections (cells)** in **Plot
-Options** ▸ **Sections**.
+options** ▸ **Sections**.
 
 The score per cell type:
 

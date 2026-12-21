@@ -1,6 +1,6 @@
-# Plot Options
+# Plot options
 
-**Plot Options** (the last button of a plot panel's toolbar row, under its controls) sets how the plot
+**Plot options** (the last button of a plot panel's toolbar row, under its controls) sets how the plot
 looks on screen and in an export. It never changes what the plot shows. Its settings belong to the
 panel: they are kept in panel sets and share links, and a link that lacks an option draws that
 option's default.
@@ -8,8 +8,8 @@ option's default.
 It opens over the plot and leaves the panel's layout as it is. It closes with its button, its
 **×**, Escape (from anywhere on the page) or a click outside it; Escape and **×** put the focus
 back on the button. Every plot panel has the same pop-over and the same toolbar row: the panel's own
-buttons first (for a Cell Plot or a Gene Plot **3D**, **Equal aspect** and **Highlight Focused Cell** or **Highlight Focused Gene**), then **Undo**
-and **Plot Options** at the right end ({ref}`interface-toolbar`). **Undo** takes back the plot's last change (Ctrl+Z, Cmd+Z on a Mac, is the Undo of the whole view, {ref}`interface-view-undo`); the zoom is not a change.
+buttons first (for a Cell Plot or a Gene Plot **3D**, **Equal aspect** and **Highlight focused cell** or **Highlight focused gene**), then **Undo**
+and **Plot options** at the right end ({ref}`interface-toolbar`). **Undo** takes back the plot's last change (Ctrl+Z, Cmd+Z on a Mac, is the Undo of the whole view, {ref}`interface-view-undo`); the zoom is not a change.
 
 The menu has ten groups, described below in the order the menu shows them, the same order as in
 the Cell-Gene and Cell Count Plots. A group opens and folds with a click, and the menu opens again
@@ -19,12 +19,12 @@ that puts that group's options back to the built-in look and leaves the others.
 ```{figure} ../_static/screens/user-guide/plot-options-menu.png
 :class: screenshot
 :width: 35%
-:alt: The Plot Options menu with ten groups: Presets, Text, Background, Axes, Points, Focused cell, Legend, Margins, Export (open, with the format buttons and size), Apply.
+:alt: The Plot options menu with ten groups: Presets, Text, Background, Axes, Points, Focused cell, Legend, Margins, Export (open, with the format buttons and size), Apply.
 
-Plot Options with its ten groups. Every group starts folded except Export.
+Plot options with its ten groups. Every group starts folded except Export.
 ```
 
-**Dragging a slider.** Press a slider in Plot Options and drag: the pop-over hides except that row, so you can see the plot change underneath; release and it comes back. The plot follows the thumb, one drag is one undo step, and **Escape** during a drag puts the value back. Keys and a click on the track hide nothing.
+**Dragging a slider.** Press a slider in Plot options and drag: the pop-over hides except that row, so you can see the plot change underneath; release and it comes back. The plot follows the thumb, one drag is one undo step, and **Escape** during a drag puts the value back. Keys and a click on the track hide nothing.
 
 ## Recipes
 
@@ -51,7 +51,7 @@ session, for plots of the same kind (cell plots and gene plots each have one).
 - **A plot is on Default** when it was made from the chooser (a new plot, a split, the bottom of the
   page, a duplicate of a plot on Default) or when you pressed the **Default** preset on it. A plot on
   Default follows the session default: those open now take it when you set it, and take the new look
-  whenever you change it. A plot whose look you changed in Plot Options, copied with **Apply to other
+  whenever you change it. A plot whose look you changed in Plot options, copied with **Apply to other
   plots**, or set with another preset has a look of its own and does not move. Pressing **Default**
   on it puts it back on Default. The group says which one a plot is, in those two words.
 - **Default** is the built-in look when there is no session default, and the session default when
@@ -88,13 +88,13 @@ the axis direction and what the plot shows alone.
   legend position and the other look settings to those of a new plot, the scale bar off included.
 - **Bare** draws only the points, for figures and overlays: no margins (the plot fills the whole panel),
   legend, colour bar or scale bar, and no axis lines, tick marks, tick labels, axis titles, grid or zero lines. It is only
-  a set of Plot Options: each of those is a control you can tick again, and ticking one draws it. Everything else is the
+  a set of Plot options: each of those is a control you can tick again, and ticking one draws it. Everything else is the
   default (background colour, font, line widths and so on), which puts the hover spikes of a 3D plot off. The point colours, size
   and opacity, and what the plot shows stay. **Default** undoes it.
 - **Minimal** is Bare with its legend: the same, with no axes, grid, zero lines or scale bar and no margins, but the legend
   stays, and so does the colour bar of a numeric colour (it is the legend of numbers). The legend makes the room it needs
   at the edge of the panel by itself. On a 3D plot it is the same as Bare, with the legend. Like Bare it is only a set of
-  Plot Options, so ticking Grid or Axis lines again draws them. It is on the Cell Plot, Gene Plot, Cell-Gene Plot and Count Plot.
+  Plot options, so ticking Grid or Axis lines again draws them. It is on the Cell Plot, Gene Plot, Cell-Gene Plot and Count Plot.
 - **Default** puts the plot on Default ({ref}`the session default <session-default-style>`): the built-in look, or the
   session default when one is set, with every colour following the app theme again. It resets the whole look
   that **Apply to other plots** copies: grid, axes, tick count, font and text size, line widths, margins,
@@ -115,7 +115,7 @@ The plot's background, grid, axis lines, zero lines, text, 3D backdrop, the grey
 table points and the fill and edge of the focused marker follow the app's light or dark theme ({ref}`colour-theme`), **for every colour you
 have not set**. This is the rule:
 
-- A colour you choose (a colour box in Plot Options), or the **Publication** preset, is
+- A colour you choose (a colour box in Plot options), or the **Publication** preset, is
   **kept** when the app theme changes. The plot's other colours keep following.
 - Each colour's **Auto** button hands that one colour back to the theme (it shows as pressed while the
   colour already follows). The colour box always shows the colour on screen.
@@ -204,7 +204,7 @@ and `ui.defaults.auto_size_scale` (a multiplier of the automatic size): {ref}`ad
 ## Focused cell
 
 The **Focused cell** group (**Focused gene** in a gene plot) sets how the marker on the focused
-cell looks while **Highlight Focused Cell** is on ({doc}`focus-and-lock`). Without changes it is an
+cell looks while **Highlight focused cell** is on ({doc}`focus-and-lock`). Without changes it is an
 open circle five times the point size, drawn by a 2 px edge that is black in the light app theme
 and white in the dark one.
 
@@ -244,7 +244,7 @@ and **Apply to other plots** copies it.
   one blank line) set the title's size and its distance to the first entry in true pixels. **Title align** puts the title's left edge at the legend's markers (**Markers**) or at its labels (**Labels**), or centres it (**Center**) or ends it at the right (**Right**) across all the columns; **Auto**, the default, is Center for a legend above or below the plot and Markers beside it, and a choice you make stays whatever the position. In an empty
   number box the arrows step from the default the box shows.
 
-- **Entries, at most** (under **Columns** and **Column gap**) sets how many entries the legend lists, with an **All** tick beside the number. Tick **All** to list every entry; the box is then switched off, with the reason "All entries are listed." Untick it to type a number from 1 to 500. The defaults are what each plot has always listed: 25 in a Cell Count Plot, 20 in the strip legends of a Cell-Gene Plot, and every entry in a Cell Plot and a Gene Plot. Past the number, the legend lists the first entries in its own order and ends in a line **+ 12 more** (the number of entries it does not list). Hover that line to see the names it hides (the first 30, then "and 14 more"); a click on it does nothing. A shorter legend is a view only: the plot still draws every cell, bar, slice and point, with the same colours, hover and CSV. An entry that is not listed keeps its state: a level hidden with the legend (or in the **Color** row's list) stays hidden, the status strip still counts the cells it leaves out, and a double click on a listed entry hides every other level, listed or not. In a pie of rings the number applies to each ring's section on its own, and the headings are not counted. In a Cell-Gene Plot set to **All**, a tile too small for every line ends in "+ N more" and its hover says there is no room: enlarge the plot, or give the legend more **Space**. An exported image holds the legend as **Plot Options** show it, "+ N more" line included; tick **All** to export every entry. **Columns** deals the listed entries and the last line into the columns; with **All** the Cell-Gene Plot's legend may wrap into as many columns as **Columns** allows (8).
+- **Entries, at most** (under **Columns** and **Column gap**) sets how many entries the legend lists, with an **All** tick beside the number. Tick **All** to list every entry; the box is then switched off, with the reason "All entries are listed." Untick it to type a number from 1 to 500. The defaults are what each plot has always listed: 25 in a Cell Count Plot, 20 in the strip legends of a Cell-Gene Plot, and every entry in a Cell Plot and a Gene Plot. Past the number, the legend lists the first entries in its own order and ends in a line **+ 12 more** (the number of entries it does not list). Hover that line to see the names it hides (the first 30, then "and 14 more"); a click on it does nothing. A shorter legend is a view only: the plot still draws every cell, bar, slice and point, with the same colours, hover and CSV. An entry that is not listed keeps its state: a level hidden with the legend (or in the **Color** row's list) stays hidden, the status strip still counts the cells it leaves out, and a double click on a listed entry hides every other level, listed or not. In a pie of rings the number applies to each ring's section on its own, and the headings are not counted. In a Cell-Gene Plot set to **All**, a tile too small for every line ends in "+ N more" and its hover says there is no room: enlarge the plot, or give the legend more **Space**. An exported image holds the legend as **Plot options** show it, "+ N more" line included; tick **All** to export every entry. **Columns** deals the listed entries and the last line into the columns; with **All** the Cell-Gene Plot's legend may wrap into as many columns as **Columns** allows (8).
 - A legend longer than the plot scrolls on screen; an exported image (SVG or PNG, as shown or full)
   always holds the whole legend, and is made taller when the legend needs it.
 - **Color bar**, for a numerical colour, has its own **Color bar position** (right, left, top, bottom, or
@@ -293,7 +293,7 @@ opacity, Equal aspect and the title are not copied. A plot without Equal aspect 
 
 ## Cell-Gene and Cell Count plots
 
-The {doc}`cell-gene-plot` and the {doc}`cell-count-plot` have their own **Plot Options**, a pop-over with the groups
+The {doc}`cell-gene-plot` and the {doc}`cell-count-plot` have their own **Plot options**, a pop-over with the groups
 Text, Background, Axes, Legend, Margins, Export and Apply, each with that plot's defaults (the Cell-Gene Plot draws
 no grid, the Cell Count Plot does), and the plot's own groups between them. Its legend groups also set the legend's
 **Space**, its **Columns** and **Entries, at most** (with an **All** tick), past which the legend ends in "+ 3 more"; the Cell-Gene Plot's Legend

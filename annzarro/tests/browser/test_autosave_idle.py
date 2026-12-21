@@ -74,7 +74,7 @@ def test_a_focus_change_is_autosaved_on_the_next_tick_and_when_the_page_goes(ser
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(_link(root))
             page.wait_for_function("() => { const g = document.querySelector('.tile[data-tile-id=\"cell-plot-a\"] .js-plotly-plot');"
-                                   " return !!(g && g.data && g.data.some(t => t.name === 'Focused Cell')); }", timeout=60000)
+                                   " return !!(g && g.data && g.data.some(t => t.name === 'Focused cell')); }", timeout=60000)
             page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.setFocusedCell('cell_0042', false)")
             if interval < 1000:
                 # a tick, in idle time (at most 2 s after it)

@@ -31,7 +31,7 @@ that other people log in to, turn login on: they can open the server's address t
 4. On your laptop, open `http://localhost:8765`.
 
 Through the tunnel the page is served from `localhost`, which browsers treat as a secure
-context, so **Share Link** copies straight to the clipboard. A share link contains
+context, so **Share link** copies straight to the clipboard. A share link contains
 `localhost:8765` and the server-side path of the dataset; a colleague can open it only with
 their own tunnel to the same server and port.
 

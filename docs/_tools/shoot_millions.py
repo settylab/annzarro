@@ -2,7 +2,7 @@
 
 Every capture follows real user input: the badge dialog is opened and set, parts are stepped
 with the part buttons and a typed part number, a cell outside the part is typed into Focused
-Cell, and the subset is switched off for large-plot mode.
+cell, and the subset is switched off for large-plot mode.
 
 Run (needs a Tahoe-100M store, docs/paper/scale.md; heavy, so hold the shared bench lock):
 

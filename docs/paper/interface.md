@@ -25,7 +25,7 @@ The views below are the paper's, with the walk.
 | a | live, the same layout; the tour colours the walk panel by `obsp/diffusion_distance` | {ref}`tut-tour-overview` |
 | b | live, the same four clicks; the tour colours by `obsp/diffusion_distance` | {ref}`tut-tour-clicks` |
 | c | live, identical filter; 290 of 8,090 cells | {ref}`tut-tour-filter` |
-| saving and sharing the views | Save Panel Set, Load Panel Set, Share Link | {ref}`tut-tour-save` |
+| saving and sharing the views | Save panel set, Load panel set, Share link | {ref}`tut-tour-save` |
 
 ## Differences from the paper figure
 
@@ -40,7 +40,7 @@ This section describes the app at v0.4.1, the version the paper cites; where a l
 - **Last click in b.** The paper's last frame is not the protocol's example monocyte
   (`Mature_Young_2#TCAATTCAGTGAGGCT-1`), which is drawn under a neighbour. A click focuses the
   nearest point; clicking the same spot again steps through the points under it, or type the ID
-  into **Focused Cell**.
+  into **Focused cell**.
 
 ## Views
 

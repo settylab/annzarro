@@ -72,12 +72,12 @@ def test_ctrl_o_works_from_a_text_field_and_ctrl_shift_l_loads_a_panel_set_inste
         page.focus("#focused-gene")
         open_browser(page, shortcut=True)
         close_browser(page)
-        # the old Load Panel Set chord is the browser's now: Cmd/Ctrl+Shift+L
+        # the old Load panel set chord is the browser's now: Cmd/Ctrl+Shift+L
         page.locator("body").click(position={"x": 5, "y": 600})
         page.keyboard.press("Control+Shift+L")
         page.locator("#session-modal").wait_for(state="visible", timeout=10_000)
         page.wait_for_function("() => document.querySelector('#session-modal').contains(document.activeElement)", timeout=10_000)
-        assert page.inner_text("#session-modal-title") == "Load Panel Set"
+        assert page.inner_text("#session-modal-title") == "Load panel set"
         page.keyboard.press("Escape")
         page.locator("#session-modal").wait_for(state="hidden")
         assert not page.locator(BROWSER).is_visible()

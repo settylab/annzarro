@@ -425,7 +425,7 @@ def shoot(s, only):
         print("NUMBER heatmap:", page.evaluate("(s) => (document.querySelector(s).innerText.match(/[0-9]+ groups . [0-9]+ rows?/) || [''])[0]", T(CG)))
         crop(s, page, CG, "gstat-stage-heatmap")
         page.context.close()
-        # Plot Options is on the toolbar, which a closed controls row hides: read the CSV from a second page
+        # Plot options is on the toolbar, which a closed controls row hides: read the CSV from a second page
         page = s.open(stage_heatmap(controls=True))
         page.wait_for_function("(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'", arg=T(CG), timeout=90000)
         sys.path.insert(0, str(HERE))

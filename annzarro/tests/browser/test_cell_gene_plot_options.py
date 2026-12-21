@@ -1,13 +1,13 @@
-"""The Cell Plot's and Gene Plot's Plot Options on the shared pop-over (WP-5b; design note options-ux-080 sections 2f, 4
+"""The Cell Plot's and Gene Plot's Plot options on the shared pop-over (WP-5b; design note options-ux-080 sections 2f, 4
 and 5; operator decisions 25 and 39) in a real browser.
 
 The store is the grouping fixture (tests/core/grouping_store.py).
 
-1.  The toolbar: one row under the controls, the view toggles first, Undo and Plot Options at its right end, as in
+1.  The toolbar: one row under the controls, the view toggles first, Undo and Plot options at its right end, as in
     every plot panel (ui/plot-toolbar.js).
-2.  Plot Options is the shared pop-over: Escape closes it and puts focus back on its button, the panel's box does not
+2.  Plot options is the shared pop-over: Escape closes it and puts focus back on its button, the panel's box does not
     move, its groups are in the shared order.
-3.  The point size is in Plot Options (Points), not in the control grid; setting it redraws the points and is kept.
+3.  The point size is in Plot options (Points), not in the control grid; setting it redraws the points and is kept.
 4.  Reset of a group puts back that group's options only.
 5.  A link keeps every option the pop-over set (font, grid, point size, a legend option), opened in a new page.
 
@@ -97,20 +97,20 @@ TOOLBAR = """(t) => [...document.querySelector(t + ' .az-plot-toolbar').children
 
 @pytest.mark.parametrize("which", WHICH)
 def test_plot_options_is_the_last_toolbar_button_and_undo_sits_just_before_it(page, served, which):
-    """[3D] [Equal aspect] [Highlight] ... [Undo] [Plot Options] (Refresh removed, decision 42): the places of every plot panel (design note section 4)."""
+    """[3D] [Equal aspect] [Highlight] ... [Undo] [Plot options] (Refresh removed, decision 42): the places of every plot panel (design note section 4)."""
     pid = _open(page, served, which)
     tile = _tile(pid)
     assert page.locator(f"{tile} .az-plot-toolbar").count() == 1
     buttons = page.evaluate(TOOLBAR, tile)
     # the exact row (the per-plot Refresh is gone: decision 42)
-    highlight = "Highlight Focused Cell" if which == "cell-plot" else "Highlight Focused Gene"
+    highlight = "Highlight focused cell" if which == "cell-plot" else "Highlight focused gene"
     assert buttons == [{"text": "3D", "slot": "actions"}, {"text": "Equal aspect", "slot": "actions"},
                        {"text": highlight, "slot": "actions"},
-                       {"text": "Undo", "slot": "undo"}, {"text": "Plot Options", "slot": "options"}], buttons
+                       {"text": "Undo", "slot": "undo"}, {"text": "Plot options", "slot": "options"}], buttons
     boxes = page.evaluate("(t) => { const r = document.querySelector(t + ' .az-plot-toolbar').getBoundingClientRect();"
                           " const o = document.querySelector(t + ' .az-plot-toolbar [data-toolbar-slot=options]').getBoundingClientRect();"
                           " return [r.right, o.right]; }", tile)
-    assert abs(boxes[0] - boxes[1]) <= 2, "Plot Options at the row's right end"
+    assert abs(boxes[0] - boxes[1]) <= 2, "Plot options at the row's right end"
 
 
 # ------------------------------------------------------------------ 2. the shared pop-over
@@ -123,7 +123,7 @@ def test_plot_options_is_the_shared_pop_over(page, served, which):
     _open_options(page, pid)
     page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'] details\").forEach((d) => { d.open = true; })")
     page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
-    assert (_box(page, tile), _box(page, f"#plot-container-{pid}")) == before, "opening Plot Options moves nothing in the panel"
+    assert (_box(page, tile), _box(page, f"#plot-container-{pid}")) == before, "opening Plot options moves nothing in the panel"
     assert page.locator(f"{tile} {POP}").count() == 0, "the pop-over is in the body-level layer"
     sections = page.evaluate("(id) => [...document.querySelectorAll(`[data-popover='plot-options'] details[data-panel='${id}']`)].map((d) => d.dataset.section)", pid)
     assert sections == ["presets", "text", "background", "axes", "points", "focused", "legend", "margins", "export", "apply"]
@@ -152,7 +152,7 @@ def test_the_point_size_is_on_the_panel_beside_the_opacity_and_not_in_plot_optio
     assert page.is_visible(f"{grid} #point-size-{pid}") and page.is_visible(f"{grid} #point-size-auto-{pid}"), "the log slider and Auto"
     _open_options(page, pid)
     _section(page, pid, "points")
-    assert page.locator(f"{POP} #point-size-input-{pid}").count() == 0 and page.locator(f"{POP} [data-option^='pointSize']").count() == 0, "not in Plot Options"
+    assert page.locator(f"{POP} #point-size-input-{pid}").count() == 0 and page.locator(f"{POP} [data-option^='pointSize']").count() == 0, "not in Plot options"
     assert page.locator(f"{POP} details[data-section='points']").count() == 1, "the group's other controls stay"
 
 
@@ -424,7 +424,7 @@ def open_point_size(page, pid):
     page.wait_for_selector(f"#point-size-input-{pid}", state="visible")
 
 
-# ------------------------------------------------------------------ 7. a preset is only options Plot Options reaches
+# ------------------------------------------------------------------ 7. a preset is only options Plot options reaches
 
 # Operator, 2026-11-30: "ticking and unticking axis options such as Grid does not seem to do anything after the 'Bare' preset was used" and
 # "The presets should just be a set of options that are all reachable through the plot options." Bare once set a state of its own that hid
@@ -442,7 +442,7 @@ def test_ticking_grid_after_bare_draws_the_grid(page, served, which, z):
     _section(page, pid, "presets")
     page.click(f"#preset-bare-{pid}")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().showGrid === false", pid)
-    assert page.evaluate(AXES_VISIBLE, pid)["visible"], "Bare does not hide the axes as a whole: Plot Options' own switches are off"
+    assert page.evaluate(AXES_VISIBLE, pid)["visible"], "Bare does not hide the axes as a whole: Plot options' own switches are off"
     assert not page.evaluate(AXES_VISIBLE, pid)["grid"]
     _section(page, pid, "axes")
     page.check(f"#grid-toggle-{pid}")
@@ -465,7 +465,7 @@ NOTHING_DRAWABLE = """(id) => { const l = document.getElementById('plot-containe
 @pytest.mark.parametrize("which", WHICH)
 def test_bare_draws_no_axis_text_line_grid_or_background(page, served, which, z):
     """Operator, 2026-11-30: "The new bare preset should still look bare too. It is very reachable using existing options." Bare is
-    the same picture as before, made only of Plot Options' own switches: nothing is drawable, and each switch is there to bring it back."""
+    the same picture as before, made only of Plot options' own switches: nothing is drawable, and each switch is there to bring it back."""
     Z = {"type": "obs", "key": "depth", "column": ""}
     pid = _open(page, served, which, **({"z": Z} if z else {}))
     _open_options(page, pid)

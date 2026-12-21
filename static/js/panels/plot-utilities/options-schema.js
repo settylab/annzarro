@@ -1,5 +1,5 @@
 /**
- * The shared Plot Options of the new plot panels (WP-5a; design note options-ux-080 sections 2f, 3.1, 4 and 5; operator
+ * The shared Plot options of the new plot panels (WP-5a; design note options-ux-080 sections 2f, 3.1, 4 and 5; operator
  * decisions 25, 30 and 33): what the pop-over offers, where each value is stored, and each plot kind's own defaults.
  * Pure (no DOM, no Plotly), so annzarro/tests/js/plot-style.test.mjs holds it in Node. The pop-over that shows it is
  * options-popover.js; what the values do to a figure is plot-style.js.
@@ -53,7 +53,7 @@ import { LEGEND_ALL, LEGEND_MAX_LEAST, LEGEND_MAX_MOST } from '../../utils/legen
  */
 const _kinds = new Map();
 
-/** The plot kinds on the shared Plot Options: panel types (the two declared here; `kinds()` has every declared one). */
+/** The plot kinds on the shared Plot options: panel types (the two declared here; `kinds()` has every declared one). */
 export const PLOT_KINDS = Object.freeze(['cell-gene', 'cell-count']);
 
 /** The common sections, in the pop-over's order; a panel's own sections go where its kind's `ORDER` puts them. */

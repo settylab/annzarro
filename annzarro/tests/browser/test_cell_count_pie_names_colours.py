@@ -1,4 +1,4 @@
-"""A pie lists, names and colours its slices (operator, 0.8.0), in a real browser: the legend follows Plot Options and holds the
+"""A pie lists, names and colours its slices (operator, 0.8.0), in a real browser: the legend follows Plot options and holds the
 slices' colours (the same group colours every plot shows), Names / Numbers / Both / None are one undo step each, bins of a number
 take continuous colours by default with a colour bar and Min / Max boxes, categories refuse them with the reason, and the SVG
 export carries the names.
@@ -64,7 +64,7 @@ def test_the_legend_holds_the_slices_colours_and_follows_plot_options(page, serv
     assert dict(zip(slices["labels"], slices["colors"])) == {k: bar[k] for k in slices["labels"]}
     page.evaluate(f"() => window.PanelManager.getPanel('{CC}').updateConfig({{ version: 1, mode: 'pie', x: {cc.CELL_TYPE} }})")
     cc._drawn(page, "pie")
-    # Plot Options > Legend: the cap lists the first entries and "+ k more"; Show legend off draws none
+    # Plot options > Legend: the cap lists the first entries and "+ k more"; Show legend off draws none
     page.click(f"{S} .ccnt-options-btn")
     page.wait_for_selector(POP)
     page.evaluate("() => { const d = document.querySelector(`[data-popover='plot-options'] details[data-section='legend']`); if (!d.open) d.querySelector('summary').click(); }")

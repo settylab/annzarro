@@ -153,13 +153,13 @@ def add_entity_column(page, t: str, item: str, key: str) -> None:
 
 
 def press_apply(page, t: str) -> None:
-    """Press Apply Changes of a table."""
-    page.locator(f"{t} button", has_text="Apply Changes").click()
+    """Press Apply changes of a table."""
+    page.locator(f"{t} button", has_text="Apply changes").click()
 
 
 def make_gene_table(page, title: str, columns: list[tuple[str, str]], conditions: list[tuple[str, str, str]] | None = None, log=print) -> str:
     """A Gene Table with ticked columns (tab, label) and filter conditions (column label, condition, value), built through
-    the column chooser and Advanced Search; returns its id and logs how many genes pass."""
+    the column chooser and Advanced search; returns its id and logs how many genes pass."""
     pid = add_panel(page, "gene-table")
     t = T(pid)
     page.wait_for_selector(f"{t} .nav-link", timeout=30000)
@@ -169,7 +169,7 @@ def make_gene_table(page, title: str, columns: list[tuple[str, str]], conditions
     page.wait_for_timeout(2500)
     rename(page, pid, title)
     for i, (col, cond, val) in enumerate(conditions or []):
-        page.locator(f"{t} button", has_text="Add Condition").first.click()
+        page.locator(f"{t} button", has_text="Add condition").first.click()
         page.wait_for_timeout(800)
         c = page.locator(f"{t} .dtsb-criteria").nth(i)
         c.locator(".dtsb-data").select_option(label=col)
@@ -260,7 +260,7 @@ def hover_table(page, pid: str) -> dict:
 
 
 def csv_of(page, pid: str, where: str, button: str = "cgene-options-btn"):
-    """The plot's Download CSV (Plot Options ▸ Export) as a DataFrame, also saved at `where`."""
+    """The plot's Download CSV (Plot options ▸ Export) as a DataFrame, also saved at `where`."""
     import pandas as pd
     t = T(pid)
     page.locator(f"{t} button.{button}").first.click()

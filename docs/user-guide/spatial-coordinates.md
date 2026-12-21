@@ -82,13 +82,13 @@ Ttr panel did not change, because it depends on the focused gene.
 - **Any obsm can be the axes.** Use the raw `spatial` positions, a registered coordinate system,
   or a 3D stack (x, y and section depth as three columns with **3D**).
 - **Image orientation.** If the tissue appears upside down, store the positions with y negated
-  (as `spatial_upright` does here) when preparing the store, or turn on **Flip y** (or **Flip x**) in **Plot Options**
+  (as `spatial_upright` does here) when preparing the store, or turn on **Flip y** (or **Flip x**) in **Plot options**
   ▸ **Axes**. Flipping is a view of the plot: it is saved with the panel but is not part of a copied look.
 - **Aspect ratio.** A new Cell Plot on an embedding starts with **Equal aspect** on. Without it the axes fill the tile and stretch the section to
   the tile's shape. **Equal aspect** is saved with the panel (`equalAspect`), in panel sets and
   share links. For an export, set the export width and height in proportion to the tile
   ({doc}`export`).
-- **Scale bar.** With **Equal aspect** on, **Plot Options** ▸ **Axes** ▸ **Scale bar** draws a
+- **Scale bar.** With **Equal aspect** on, **Plot options** ▸ **Axes** ▸ **Scale bar** draws a
   bar of a round length (about a fifth of the width in view, redrawn as you zoom) labelled in
   coordinate units, with an optional unit text such as `µm` ({doc}`plot-options`).
 - **Kernels and distances.** A dense obsp matrix of spot neighbourhoods, like `spatial_kernel`,

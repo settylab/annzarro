@@ -984,7 +984,7 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
             add(only.nan, 'color', 'points with no color value (Hide NaN is on)', 'nan');
         }
         if (filterStats.hideOutliersActive) {
-            add(only.outliers, 'color', 'points outside the color range (Hide Outliers is on)', 'outliers');
+            add(only.outliers, 'color', 'points outside the color range (Hide outliers is on)', 'outliers');
         }
         // the cells of groups turned off in the grouping a plot uses: not drawn, and said so
         add(only.off, 'grouping', offDetail(only.off, filterStats.offInfo), 'off');
@@ -996,7 +996,7 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
             add(filterStats.colorNaN, 'color', 'points with no color value (Hide NaN is on)');
         }
         if (filterStats.hideOutliersActive) {
-            add(filterStats.colorOutliers, 'color', 'points outside the color range (Hide Outliers is on)');
+            add(filterStats.colorOutliers, 'color', 'points outside the color range (Hide outliers is on)');
         }
         if (filterStats.tableFilterActive) {
             add(filterStats.tableFiltered, 'table filter', 'points not in the linked table');

@@ -7,7 +7,7 @@
  *   onCommit   one undo step, and the surface comes back;
  *   onCancel   Escape: the configuration as it was, no step.
  *
- * The same glue serves the Cell-Gene and the Count Plots' Values pop-overs and (V3) Plot Options.
+ * The same glue serves the Cell-Gene and the Count Plots' Values pop-overs and (V3) Plot options.
  *
  * ```
  * const gesture = bindGesture({ transaction, label: (key) => 'color maximum', next: (key, value, config) => ({ ...config, ... }),
@@ -100,7 +100,7 @@ const HIDE_PX = 4;
 const HIDE_TOUCH_PX = 8;
 
 /**
- * A pointer drag of a plain native slider (Plot Options' `range`, `scaled` and Margins rows, A5 V3) as one transaction of the panel, with
+ * A pointer drag of a plain native slider (Plot options' `range`, `scaled` and Margins rows, A5 V3) as one transaction of the panel, with
  * the pop-over hidden but the row while it lasts. The slider's own `input` handler asks `take(value)`: true while a drag is going (the
  * drag previews it through the transaction), false for a key press or a script (it commits as before). `swallow()` answers true once
  * for the `change` event that follows the release, whose value the commit already holds.

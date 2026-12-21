@@ -389,7 +389,7 @@ Three more cases:
 ## Ship panel sets with the dataset
 
 A panel set can travel inside the dataset ({ref}`in-dataset-panel-sets`). If you prepare a dataset for others,
-save the views you want them to see in AnnZarro (under **Save to** in the Save Panel Set dialog: **A file on this
+save the views you want them to see in AnnZarro (under **Save to** in the Save panel set dialog: **A file on this
 computer** to download one, or **In this dataset**, which is on in the desktop app and, on a server, needs
 `--allow-dataset-writes` or `dataset.panel_sets.write`), or write them from Python before you write the file: no server and no AnnZarro install is needed.
 
@@ -398,7 +398,7 @@ from pathlib import Path
 
 adata.uns.setdefault("annzarro", {"schema": "annzarro.dataset-info", "schema_version": "1.1"})
 sets = adata.uns["annzarro"].setdefault("panel_sets", {"version": "1.0", "sets": {}})["sets"]
-sets["Overview"] = Path("Overview.panelset.json").read_text()    # a file from Save Panel Set > Save to > A file on this computer
+sets["Overview"] = Path("Overview.panelset.json").read_text()    # a file from Save panel set > Save to > A file on this computer
 adata.uns["annzarro"]["panel_sets"]["default"] = "Overview"       # offered when the dataset opens
 adata.write_zarr("atlas.zarr")                                    # or write_h5ad
 ```

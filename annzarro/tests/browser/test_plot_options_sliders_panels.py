@@ -1,4 +1,4 @@
-"""Plot Options' sliders as a drag in the Cell-Gene Plot (Largest dot, not live before) and the Count Plot (Bar footprint, in 3D) (A5 V3).
+"""Plot options' sliders as a drag in the Cell-Gene Plot (Largest dot, not live before) and the Count Plot (Bar footprint, in 3D) (A5 V3).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """

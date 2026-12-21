@@ -6,7 +6,7 @@ Export. A column of 64 entries (the clone column of the many-categories fixture)
 Plotly shows part of it in a box that scrolls. Both exports (FULL, AS SHOWN) in SVG and PNG must hold every
 entry, at every legend position, and the image must be tall enough for the legend.
 
-Title. Size and gap are Plot Options, saved in the panel, the link and the layout.
+Title. Size and gap are Plot options, saved in the panel, the link and the layout.
 """
 import base64
 import json

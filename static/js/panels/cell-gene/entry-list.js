@@ -230,7 +230,7 @@ export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThresho
  * @param {{config: () => Object, commit: Function, titleOf: (id: string) => string, openSource: (source: string) => void, focus: (i: number) => void,
  *   focusGene: (gene: string) => void, focusAdd: () => void, focusedGene: () => ?string, focusToggle: (i: number) => void,
  *   makeSignaturePanel: (title: string, genes: string[]) => ?{getId: () => string}}} p - `focus(i)` the entry's head, `focusAdd` the Add genes ▾
- * button, `focusedGene` the gene of Focused Gene
+ * button, `focusedGene` the gene of focused gene
  */
 export function entryOps({ config, commit, titleOf, openSource, focus, focusGene, focusAdd, focusedGene, focusToggle, makeSignaturePanel }) {
     const name = (i) => (isGeneEntry(config().sections[i]) ? config().sections[i].gene : sectionTitle(config().sections[i], titleOf));

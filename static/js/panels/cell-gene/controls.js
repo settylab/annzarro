@@ -10,10 +10,10 @@
  *   `statisticLayerChoices` with the Cell-Gene Plot's words.
  * - THE CONTROL GRID (`createControls`): What (Groups, Mode), Values (Color, Scale, Size, each `statistic of layer
  *   above threshold`); Swap axes, returned as `swap`, is a button of the shared plot toolbar. The
- *   section list of UX 3.2 sits in the What group (`createSectionList`). Toggle Controls hides the grid
+ *   section list of UX 3.2 sits in the What group (`createSectionList`). Toggle controls hides the grid
  *   (`data-panel-controls`).
  *
- * Cluster ▾ and Plot Options are X5's (panels/cell-gene/options.js), on the shared plot toolbar; `createControls`
+ * Cluster ▾ and Plot options are X5's (panels/cell-gene/options.js), on the shared plot toolbar; `createControls`
  * leaves `layoutSlot`, at the end of the grid, for a panel with no toolbar.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
@@ -399,7 +399,7 @@ export function createAddGenes({ D, sources, focused, canAdd, on }) {
     const pop = createPopover({ anchor: button, name: 'add-genes', title: 'Add genes', menu: true,
         render: (body) => {
             const item = (text, run) => el('button', { type: 'button', role: 'menuitem', class: 'cgene-add-item', on: { click: () => run() } }, text);
-            // the gene in Focused Gene, as a row of its own: its label names it, a state that cannot be taken says why under the label
+            // the gene in focused gene, as a row of its own: its label names it, a state that cannot be taken says why under the label
             const gene = focused();
             const verdict = canAdd(gene);
             const label = gene ? ENTRY_WORDS.add.label(gene) : ENTRY_WORDS.add.noGene;

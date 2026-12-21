@@ -18,8 +18,8 @@ const { NO_COLOUR } = await import('../../../static/js/utils/grouping-colours.js
 const { minimum, dist, lab } = await import('./helpers/cvd.mjs');
 
 const LISTS = C.listAvailableColormaps();
-const STOCK = LISTS['Discrete Palettes'];
-const SAMPLED = LISTS['Continuous Palettes'];
+const STOCK = LISTS['Discrete palettes'];
+const SAMPLED = LISTS['Continuous palettes'];
 const MAPS = Config.DEFAULTS.COLOR_SCALES;
 const OF = { key: 'leiden', title: 'Grouping 1' };
 

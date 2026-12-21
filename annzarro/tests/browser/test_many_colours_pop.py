@@ -5,7 +5,7 @@ The shared store of ``many_colours_store``; the large path is the same server se
 
 - the pop-over lists each combined entry with its blend's chip and its members, each with the stored colour, label and cells;
 - ``other`` lists its members, and a choice of ``similar`` that cannot be drawn says why (``plain`` has no stored colours);
-- Similar colors, Other and Repeat colors switch the picture, each choice one Undo step, from the pop-over and from Plot Options;
+- Similar colors, Other and Repeat colors switch the picture, each choice one Undo step, from the pop-over and from Plot options;
 - the choice is stored, and a link carries it;
 - a column of 64 categories or fewer shows neither the pop-over nor the select.
 
@@ -445,7 +445,7 @@ def test_the_palette_menu_says_how_the_categories_are_drawn(server):
         page.click("#category-palette-button-cell-plot-M")
         note = page.locator("[data-popover='palette-cell-plot-M'] .az-strip-picker__note, .az-strip-picker__note")
         note.first.wait_for(state="visible")
-        assert note.first.text_content() == "79 categories are drawn in 64 blended colors. More than 64 categories in Plot Options changes this."
+        assert note.first.text_content() == "79 categories are drawn in 64 blended colors. More than 64 categories in Plot options changes this."
         _shot(page, f"palette-{server[2]}")
         page.keyboard.press("Escape")
         _open(page, server, "plain", tag=True)

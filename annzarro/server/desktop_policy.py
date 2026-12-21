@@ -69,7 +69,7 @@ WORDS = {
     "dataset.panel_sets.offer_default": (
         "Offer a dataset's default panel set",
         "Whether the default panel set stored in a dataset is offered when you open the dataset. Nothing opens by "
-        "itself. Off keeps the stored sets in Load Panel Set but never offers one."),
+        "itself. Off keeps the stored sets in Load panel set but never offers one."),
     "dataset.panel_sets.write": (
         "Save panel sets into datasets",
         "Whether you can save panel sets inside a dataset file. On lets AnnZarro change your dataset files, which it "

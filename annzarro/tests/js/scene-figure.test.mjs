@@ -1,5 +1,5 @@
 /**
- * One scene figure for both panels (utils/scene-3d.js `sceneFigure`) and the 3D section of Plot Options (plot unification M4): the
+ * One scene figure for both panels (utils/scene-3d.js `sceneFigure`) and the 3D section of Plot options (plot unification M4): the
  * Cell-Gene Plot gains Lighting, Axis box, Height title and Bar footprint (heatmap); the Count Plot's height axis, colour bar and
  * background are the Cell-Gene Plot's.
  *

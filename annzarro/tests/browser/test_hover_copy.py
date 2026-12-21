@@ -240,7 +240,7 @@ def test_c_in_3d(page, server):
     page.mouse.move(*box)
     assert page.evaluate("([g, x, y]) => document.querySelector(g).contains(document.elementFromPoint(x, y))", [GRAPH, *box]), box
     page.evaluate("""g => { const e = document.querySelector(g);
-        const n = e.data.findIndex(t => t.type === 'scatter3d' && t.name !== 'Focused Cell' && t.text);
+        const n = e.data.findIndex(t => t.type === 'scatter3d' && t.name !== 'Focused cell' && t.text);
         e.emit('plotly_hover', {points: [{curveNumber: n, pointNumber: 3, x: e.data[n].x[3], y: e.data[n].y[3], z: e.data[n].z[3]}]}); }""", GRAPH)
     page.keyboard.press("c")
     page.wait_for_function("() => /Copied hover info/.test((document.querySelector('.notification') || {}).textContent || '')")

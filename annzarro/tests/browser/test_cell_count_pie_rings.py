@@ -127,7 +127,7 @@ def test_a_link_with_rings_reloads_as_rings_a_one_factor_grouping_refuses_them_a
     assert not page.is_visible(f"{S} .ccnt-rings-list")
 
 
-# ------------------------------------------------------------------ Plot Options
+# ------------------------------------------------------------------ Plot options
 
 POP = "[data-popover='plot-options']"
 LEGEND = """(s) => [...document.querySelectorAll(s + ' .ccnt-plot .legend .traces')].map((t) => t.querySelector('text').textContent.trim())"""

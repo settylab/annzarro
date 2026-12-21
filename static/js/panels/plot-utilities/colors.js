@@ -165,9 +165,9 @@ export function listAvailableColormaps() {
   
     return {
       'Custom': ['hue'],
-      'Discrete Palettes': Object.keys(discreteColormaps),
-      'Continuous Palettes': Object.keys(continuousColormaps),
-      'Chroma Palettes': chromaColormaps,
+      'Discrete palettes': Object.keys(discreteColormaps),
+      'Continuous palettes': Object.keys(continuousColormaps),
+      'Chroma palettes': chromaColormaps,
     };
   }
 

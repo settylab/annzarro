@@ -163,7 +163,7 @@ def mono_table(page, grouping_title, title, op, value, log):
     fc_col = [h for h in heads if h.startswith("Monocyte") and "fold_change" in h][0]
     fr_col = [h for h in heads if h.startswith("Monocyte") and "logged_counts" in h][0]
     for i, (col, cond, val) in enumerate([("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), (fc_col, op, value), (fr_col, "Greater Than", "0.1")]):
-        page.locator(f"{t} button", has_text="Add Condition").first.click()
+        page.locator(f"{t} button", has_text="Add condition").first.click()
         page.wait_for_timeout(800)
         c = page.locator(f"{t} .dtsb-criteria").nth(i)
         c.locator(".dtsb-data").select_option(label=col)
@@ -336,7 +336,7 @@ def shoot(sh, page, log):
     shot_tile(page, cgt, "sig-three-rows")
     page.locator(f"{T(cgt)} button.cgene-options-btn").first.click()
     page.wait_for_timeout(600)
-    log("Plot Options, gap lines: " + str(page.evaluate("() => [...document.querySelectorAll('[data-popover]')].filter(e => e.getBoundingClientRect().width).flatMap(e => e.innerText.split('\\n')).filter(l => /Gap|SECTIONS|Sections/.test(l))")))
+    log("Plot options, gap lines: " + str(page.evaluate("() => [...document.querySelectorAll('[data-popover]')].filter(e => e.getBoundingClientRect().width).flatMap(e => e.innerText.split('\\n')).filter(l => /Gap|SECTIONS|Sections/.test(l))")))
     page.keyboard.press("Escape")
     page.wait_for_timeout(400)
     d1 = csv_of(page, cgt, str(tmp / "type.csv"))

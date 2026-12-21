@@ -191,7 +191,7 @@ const Config = (function() {
         // THREE_D_MAX_POINTS: the most cells a 3D Cell Plot draws (server ui.defaults.three_d_max_points; never below
         // LARGE_PLOT_POINTS, so 0 restores the 0.8.2 rule: 3D refused above LARGE_PLOT_POINTS).
         THREE_D_MAX_POINTS: 100000000,
-        // A Cell Plot set to Normal plot in Plot Options (drawMode 'normal') is drawn as a normal plot up to this many cells; above it the plot is
+        // A Cell Plot set to Normal plot in Plot options (drawMode 'normal') is drawn as a normal plot up to this many cells; above it the plot is
         // drawn in large-plot mode and says why (design-next/large-3d-083-amendment-2.md). 0 turns the choice off. Server key
         // ui.defaults.normal_plot_max_points.
         NORMAL_PLOT_MAX_POINTS: 5000000,
@@ -331,7 +331,7 @@ const Config = (function() {
         INTERVAL: 10000, // 10 seconds autosave interval (in milliseconds)
         STORAGE_KEY: 'annzarro_autosave', // Local Storage key for autosaved session
         SESSION_NAME: 'Autosave', // Default name for autosaved sessions
-        SHOW_IN_LIST: true, // List the last sessions first, on the welcome screen and in Load Panel Set
+        SHOW_IN_LIST: true, // List the last sessions first, on the welcome screen and in Load panel set
         // When a page restores the autosave by itself: 'reload' (a reload of the tab), 'always', 'never'
         // (utils/last-sessions.js autoRestoreMode; true and false are 'always' and 'never')
         AUTO_RESTORE: 'reload'
@@ -366,7 +366,7 @@ const Config = (function() {
         SPLIT_HORIZONTAL: { key: 'h', modifiers: {} },
         SPLIT_VERTICAL: { key: 'v', modifiers: {} },
         TOGGLE_CONTROLS: { key: 't', modifiers: {} },
-        // opens Load Panel Set; not in a text field, not over a dialog
+        // opens Load panel set; not in a text field, not over a dialog
         LOAD_SESSION_KEY: { key: 'l', modifiers: {} },
         // copies the hover label while one shows (utils/hover-copy.js)
         COPY_HOVER: { key: 'c', modifiers: {} },

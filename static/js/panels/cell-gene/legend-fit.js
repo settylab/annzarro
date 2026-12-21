@@ -1,5 +1,5 @@
 /**
- * How many of a strip legend's levels the Cell-Gene Plot lists (WP-5a; 0.9.6 design-legend-length.md D3). Plot Options' Columns and
+ * How many of a strip legend's levels the Cell-Gene Plot lists (WP-5a; 0.9.6 design-legend-length.md D3). Plot options' Columns and
  * Entries, at most set the columns and the cap; the slot's room (`fit` lines a column) decides the rest. Pure.
  */
 import { COLUMNS_MAX } from '../../utils/legend-options.js';

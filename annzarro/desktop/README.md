@@ -131,7 +131,7 @@ closing one window leaves the other and the server. The in-window tests (`offlin
 The Settings window test, `node electron/test/settings-window.js <app> <dataset .zarr>`, runs seven launches, each with its own
 profile, home folder and scratch data folders (nothing of the user's is touched): the Settings window and its bridge
 (`window.appSettings` in that window only), keep-running in step across the pane, the File menu, the tray (`ANNZARRO_DESKTOP_MENU=print`
-prints it) and `shell-settings.json`, a display default reaching the effective policy, Show Log File and Show Data Folder
+prints it) and `shell-settings.json`, a display default reaching the effective policy, the buttons for the log file and the data folder
 (`ANNZARRO_DESKTOP_BROWSER=print`), Choose Data Folder with its dialog answered from the environment (`ANNZARRO_DESKTOP_DIALOG=print`,
 `ANNZARRO_DESKTOP_DATA_FOLDER`, `ANNZARRO_DESKTOP_DATA_FOLDER_CONFIRM`), the stored folder at launch, the server killed and the error page,
 and the last app window closing with Settings open. `ANNZARRO_TEST_APP_DIR=<electron app folder>` lets a bare Electron binary run

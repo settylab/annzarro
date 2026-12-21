@@ -1,9 +1,9 @@
-"""The Plot Options text colour reaches every text a plot draws, not only the legend (0.8.2).
+"""The Plot options text colour reaches every text a plot draws, not only the legend (0.8.2).
 
 The Count Plot's builders colour an axis with the axis colour, which Plotly also uses for the axis title and tick labels,
 and its colour bars were made without the colour set: only the legend (layout font) followed.
 
-The colour set in Plot Options (Text, Text color) is read from the panel's config (`look.textColor`) and must colour
+The colour set in Plot options (Text, Text color) is read from the panel's config (`look.textColor`) and must colour
 the axis titles, tick labels, legend, colour-bar, annotations and titles of the Cell Count Plot (every 2D mode) and the
 Cell-Gene Plot, on screen and in the export. With no colour set the theme's colour stays, and a theme switch follows.
 

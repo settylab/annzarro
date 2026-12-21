@@ -1,7 +1,7 @@
 """A panel's own axis titles survive the first draw from a view link.
 
 ``xaxisTitle`` / ``yaxisTitle`` in a panel config were applied only by the
-Plot Options code; the first draw (createLayout) always wrote
+Plot options code; the first draw (createLayout) always wrote
 ``type.key.column``, so a link restored "obsm.X_umap.0" instead of
 "UMAP 1". One headless Chromium session opens the committed 200-cell fixture
 with and without large-plot mode (threshold lowered to 100 points via a config

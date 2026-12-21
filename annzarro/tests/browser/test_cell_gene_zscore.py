@@ -84,7 +84,7 @@ def test_zscore_color_bar_diverges_around_zero(page, served):
     assert "colorScale" not in _config(page)
     trace = page.evaluate("""(s) => { const t = document.querySelector(s + ' .cgene-plot').data.find(d => d.type === 'heatmap');
         return { scale: t.colorscale, zmid: t.zmid, zmin: t.zmin, zmax: t.zmax }; }""", TP)
-    # the map is centred on 0 by a range symmetric about it (Plot Options' Center), and is RdBu, not the default Reds
+    # the map is centred on 0 by a range symmetric about it (Plot options' Center), and is RdBu, not the default Reds
     assert abs(trace["zmin"] + trace["zmax"]) < 1e-9 and trace["zmax"] > 0, trace
     # a mean colour keeps the one-direction map and the data's own range
     CC.pick_stat(page, TP, "color", "mean")
