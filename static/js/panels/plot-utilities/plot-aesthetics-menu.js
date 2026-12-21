@@ -190,12 +190,10 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     onClose: (reason) => { menuButton.dataset.closedBy = reason; },
     onOpen: (body, ctl) => {
       ctl.surface.classList.add('aesthetics-popover');
-      menuButton.classList.add('btn-aesthetics-active');
       syncColourControls(id, settings);     // a colour that follows the theme has nothing to reset
       return () => {
         sizeWatch?.disconnect();
         sizeWatch = null;
-        menuButton.classList.remove('btn-aesthetics-active');
       };
     }
   });

@@ -92,3 +92,20 @@ def test_a_bare_checkbox_is_the_size_of_a_bootstrap_one(page, server):
     styled.wait_for(state="attached")
     size = "e => { const s = getComputedStyle(e); return [s.width, s.height]; }"
     assert bare.evaluate(size) == styled.evaluate(size) == ["14px", "14px"]
+
+
+def test_plot_options_has_the_open_look_of_every_pop_over(page, server):
+    _open(page, server, ("cell-plot-A", "cell-count-K"))
+    looks = []
+    for tile in ("cell-plot-A", "cell-count-K"):
+        button = page.locator(f'.tile[data-tile-id="{tile}"] button', has_text="Plot Options")
+        button.click()
+        page.locator("[data-popover='plot-options']").wait_for()
+        page.mouse.move(5, 940)
+        # the look is read once the button's colours have stopped moving
+        page.wait_for_function("b => b.classList.contains('az-popover-anchor-open') && b.getAnimations().length === 0", arg=button.element_handle())
+        looks.append(button.evaluate(LOOK))
+        page.keyboard.press("Escape")
+        page.locator("[data-popover='plot-options']").wait_for(state="detached")
+    assert looks[0] == looks[1], looks
+    assert 'rgba(0, 0, 0, 0)' not in looks[0], 'an open pop-over fills its button'

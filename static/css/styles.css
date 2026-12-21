@@ -3658,13 +3658,6 @@ button.dtsb-button.dtsb-clear:hover {
 
 /* Plot Aesthetics Menu: the Cell Plot's and Gene Plot's Plot Options are the shared pop-over (popover.css); `aesthetics-popover` on its
    surface is a test hook */
-/* Style for active plot options button */
-.btn-aesthetics-active {
-    background-color: #0d6efd !important;
-    color: white !important;
-    border-color: #0d6efd !important;
-}
-
 .feature-type-list {
     margin-bottom: 0.5rem;
 }
