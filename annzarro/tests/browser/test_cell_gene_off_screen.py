@@ -32,7 +32,8 @@ def test_an_off_screen_plot_says_when_it_computes_and_asks_for_nothing_until_it_
     _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA}, sections=[{"source": S1, "rows": "genes"}]),
                          S1: _sig(S1, "Markers", GENES[:5]), GA: grouping}, open_ids=(P, S1))
     assert _plot_top(page) > page.evaluate("() => innerHeight"), "the plot is meant to start below the viewport"
-    until(page, "(s) => { const n = document.querySelector(s + ' .source-notice, ' + s + ' [data-source-state]'); return !!n; }", TP)
+    # nothing is drawn, so the plot says it in the loading display's line, which shows a quarter of a second after the wait starts (css)
+    page.locator(f"{TP} .az-wait .az-wait__text").wait_for(state="visible", timeout=30_000)
     text = page.locator(f"{TP}").inner_text()
     assert LINE in text and "Waiting for the server" not in text
     assert page.locator(f"{TP} [data-action='score-cancel'], {TP} button:has-text('Cancel')").count() == 0, "nothing runs: nothing to cancel"
