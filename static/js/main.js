@@ -633,11 +633,14 @@ const App = (function() {
         try {
             if (!await copyText(link)) throw new Error('copy not allowed');
             fallback.hidden = true;
+            // a check mark in the icon's place, at the same width: the buttons beside it stay where they are
+            const icon = button.querySelector('i');
             const label = button.querySelector('.btn-share-label');
-            label.textContent = 'Copied!';
             clearTimeout(_shareLabelTimer);
-            button.classList.add('show-label');   // visible even when the header shows icons only
-            _shareLabelTimer = setTimeout(() => { label.textContent = 'Share link'; button.classList.remove('show-label'); }, 2000);
+            button.style.width = `${button.getBoundingClientRect().width}px`;
+            icon.className = 'fas fa-check';
+            label.textContent = 'Copied!';
+            _shareLabelTimer = setTimeout(() => { icon.className = 'fas fa-link'; label.textContent = 'Share link'; button.style.width = ''; }, 2000);
         } catch (error) {
             console.debug('Clipboard unavailable, showing share link inline:', error);
             field.value = link;

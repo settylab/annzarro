@@ -218,7 +218,7 @@ function stripHtml(host, s) {
     const headline = escapeHtml(b.headline).replace(` ${unitWord} ${verb}`, ` <span class="ps-unit">${unitWord} </span>${verb}`);
     const chips = [
         ...b.rows.map(r => `${compactCount(r.count)} ${r.chip}`),
-        ...b.notes.map(n => n.label.split(' -- ')[0])
+        ...b.notes.map(n => n.short)
     ];
     const chipHtml = chips.slice(0, MAX_CHIPS)
         .map(c => `<span class="ps-chip">${escapeHtml(c)}</span>`).join('');

@@ -229,19 +229,19 @@ body {
     align-self: flex-end;
 }
 
-.app-header.actions-compact .header-actions .btn:not(.show-label) {
+.app-header.actions-compact .header-actions .btn {
     padding-left: 0.6rem;      /* icons only: the room goes to the focus fields (Undo and Redo took some) */
     padding-right: 0.6rem;
 }
 .global-controls .view-steps-col {
     padding-left: 0;
 }
-.app-header.actions-compact .header-actions .btn:not(.show-label) .btn-label {
+.app-header.actions-compact .header-actions .btn .btn-label {
     display: none;
 }
 
 @media (max-width: 767.98px) {
-    .header-actions .btn:not(.show-label) .btn-label {
+    .header-actions .btn .btn-label {
         display: none;
     }
 }
@@ -5154,6 +5154,11 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 .save-dest .save-dest-sentence {
     font-size: 0.82rem;
     color: var(--az-muted);
+}
+
+/* the reason a place is greyed out is still read: only its name fades */
+.save-dest .form-check-input:disabled ~ .form-check-label {
+    opacity: 1;
 }
 
 .save-dest .save-dest-sentence.text-warning-emphasis {

@@ -126,10 +126,17 @@ def two_servers(tmp_path_factory):
         proc.wait(20)
 
 
+HEADER_BUTTONS = """() => ['btn-save-session', 'btn-load-session', 'btn-close-all', 'btn-share-link', 'btn-open-link']
+    .map((id) => Math.round(document.getElementById(id).getBoundingClientRect().x))"""
+
+
 def _share(page):
-    """The text Share link copies."""
+    """The text Share link copies; its "Copied!" moves no header button."""
+    page.wait_for_function("() => !document.getElementById('btn-share-link').disabled", timeout=30_000)
+    before = page.evaluate(HEADER_BUTTONS)
     page.click("#btn-share-link")
     page.wait_for_function("() => document.querySelector('#btn-share-link .btn-share-label').textContent === 'Copied!'", timeout=30_000)
+    assert page.evaluate(HEADER_BUTTONS) == before
     return page.evaluate("() => navigator.clipboard.readText()")
 
 
@@ -475,6 +482,20 @@ def test_a_link_pasted_outside_a_field_is_offered_never_opened_by_itself(two_ser
         page.wait_for_selector(ASK_NOTICE, timeout=30_000)
         page.click(f"{ASK_NOTICE} button[data-action='open']")
         page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_the_open_and_cancel_buttons_share_a_line(two_servers):
+    s = Session(two_servers["B"][0], width=1000, height=700)
+    page = s.page
+    try:
+        page.click("#btn-open-link")
+        page.wait_for_selector("#open-link-open", state="visible", timeout=10_000)
+        page.evaluate("() => { document.getElementById('open-link-settings').hidden = false; }")
+        top = "(id) => document.getElementById(id).offsetTop"
+        assert page.evaluate(top, "open-link-open") == page.evaluate(top, "open-link-cancel")
         assert s.errors == [], s.errors
     finally:
         s.close()

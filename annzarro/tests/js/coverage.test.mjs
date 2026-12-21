@@ -44,6 +44,11 @@ test('partial coverage names the count and the reason', () => {
     assert.match(c.lines()[0], /missing coordinates/);
 });
 
+test('a gap says its cause after a colon', () => {
+    const [line] = Coverage.partial(3, 10, GAP.FAILED, 'read failed', { source: 'y-axis' }).lines();
+    assert.match(line, /^y-axis: .+: read failed$/);
+});
+
 test('a Coverage is immutable; withGap returns a new one', () => {
     const a = Coverage.complete(10, 'cells');
     const b = a.withGap(GAP.EMPTY, 'nothing there', 'obs.x');
@@ -741,11 +746,11 @@ test('#41: unsupported_type and read_failed are failures that keep the server se
 test('the gene set panel names its gaps by kind: not found, request failed, not covered, over the limit, turned off', () => {
     const line = (reason, kind) => new Coverage({ shown: 0, total: 20, unit: 'genes',
         gaps: [{ reason, kind, source: 'STRING', count: 20, detail: 'x' }] }).lines()[0];
-    assert.equal(line(GAP.UNAVAILABLE, 'unmapped'), 'STRING: not found by the service (20 genes) -- x');
-    assert.equal(line(GAP.FAILED, 'request'), 'STRING: request failed (20 genes) -- x');
-    assert.equal(line(GAP.UNAVAILABLE, 'unsupported'), 'STRING: not covered by the service (20 genes) -- x');
-    assert.equal(line(GAP.CAPPED, 'over-limit'), "STRING: over the service's limit (20 genes) -- x");
-    assert.equal(line(GAP.UNAVAILABLE, 'disabled'), 'STRING: external services are turned off (20 genes) -- x');
+    assert.equal(line(GAP.UNAVAILABLE, 'unmapped'), 'STRING: not found by the service (20 genes): x');
+    assert.equal(line(GAP.FAILED, 'request'), 'STRING: request failed (20 genes): x');
+    assert.equal(line(GAP.UNAVAILABLE, 'unsupported'), 'STRING: not covered by the service (20 genes): x');
+    assert.equal(line(GAP.CAPPED, 'over-limit'), "STRING: over the service's limit (20 genes): x");
+    assert.equal(line(GAP.UNAVAILABLE, 'disabled'), 'STRING: external services are turned off (20 genes): x');
     const partial = new Coverage({ shown: 15, total: 20, unit: 'genes',
         gaps: [{ reason: GAP.UNAVAILABLE, kind: 'unmapped', source: 'STRING', count: 5, detail: 'A, B' }] });
     assert.deepEqual(breakdown(partial).rows.map(r => r.chip), ['not found in STRING']);
