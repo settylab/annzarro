@@ -5,7 +5,7 @@
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { createTablePanelStructure, initializeTableUIState, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
-import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, pinPanelFocusPlaceholders, getColumnKey } from './table-utilities/table-data.js';
+import { loadTableData, initializeDataTable, releaseTable, closeTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, pinPanelFocusPlaceholders, getColumnKey } from './table-utilities/table-data.js';
 import { Coverage, GAP, classifyError, compactCount } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../utils/load-scope.js';
@@ -14,10 +14,10 @@ import { WAIT } from '../utils/wait-words.js';
 import { setupTableEventListeners } from './table-utilities/listeners.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
-import { commit as commitMemory, forget as forgetMemory } from '../utils/memory-guard-ui.js';
+import { commit as commitMemory } from '../utils/memory-guard-ui.js';
 import { tableMayLoad } from './table-utilities/table-memory.js';
 import { TableColumns } from './table-utilities/table-columns.js';
-import { bindColumns, releasePanelEvents } from './table-utilities/table-score-ui.js';
+import { bindColumns } from './table-utilities/table-score-ui.js';
 import { isScoreColumn, sameScoreColumn } from '../utils/score-column.js';
 import { pinLayers, sourceInput } from '../utils/score-source.js';
 import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
@@ -374,20 +374,10 @@ const CellTablePanel = (function() {
          */
         function cleanup() {
             cancelLoads(_tableContainer);
-            if (_dataTable) {
-                // what other panels still read (a plot's table filter, the
-                // panel set) stays, as values; the DataTable's rows go
-                releaseTable(_dataTable, _settings, { rowNames: DataManager.getCells(), rows: _dataTable.rows().count() });
-                _dataTable = null;
-            }
-            keepForReopen(_id, _settings.closedSelection);
-            forgetMemory(_id);
+            closeTable(_dataTable, _settings, _container, DataManager.getCells());
+            _dataTable = null;
             if (_methodsUi) { _methodsUi.destroy(); _methodsUi = null; }
             if (_undo) { _undo.dispose(); _undo = null; }
-            TableColumns.release(_id);        // a closed table wants its columns only when something that filters by it needs them
-            releasePanelEvents(_container);
-            // its filter is now its closed selection (set above); nothing is rebuilt
-            TableResolver.panelClosed(_id);
             
             _container.innerHTML = '';
         }

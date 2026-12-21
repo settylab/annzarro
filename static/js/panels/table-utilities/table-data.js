@@ -10,7 +10,8 @@ import { isDerived, derivedColumn, sameExpr, sameColumn, numberCriterion, addCri
 import { DataManager } from '../../data-manager.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { populateColumnsCellTable, populateColumnsGeneTable, setupColumnSelectionEvents, syncSelectedColumns, cellTableSources, geneTableSources } from './table-ui-make.js'
-import { freezeTableState, keptSelection, selectionStands } from './table-selection.js';
+import { freezeTableState, keptSelection, selectionStands, keepForReopen } from './table-selection.js';
+import { forget as forgetMemory } from '../../utils/memory-guard-ui.js';
 
 export { keptSelection };
 import { getColumnKey } from '../../utils/column-key.js';
@@ -18,7 +19,7 @@ import { TableResolver } from '../../utils/table-resolver.js';
 import { lineSelectButton } from './line-select-ui.js';
 import { bindNameFocus } from './name-focus.js';
 import { TableColumns } from './table-columns.js';
-import { bindColumns, FILTER_COLUMNS } from './table-score-ui.js';
+import { bindColumns, releasePanelEvents, FILTER_COLUMNS } from './table-score-ui.js';
 import { columnDefinition, escapeAttr, heldAsSaved, heldPending } from './table-definitions.js';
 import { FOCUSED_CELL_COLUMNS, FOCUSED_GENE_COLUMNS, getColumnDisplayName } from './column-read.js';
 import { Coverage, GAP } from '../../utils/coverage.js';
@@ -240,6 +241,23 @@ export { getColumnKey };
  * @param {string} entityType - Type of entities ('cells' or 'genes')
  * @returns {Object} - The DataTables instance
  */
+/**
+ * A table panel closes: what other panels still read (a plot's table filter, the panel set) stays, as values, and the DataTable's rows,
+ * the columns it wanted and its listeners go. Its filter is then its closed selection; nothing is rebuilt.
+ * @param {Object|null} dataTable
+ * @param {Object} settings - the panel's settings
+ * @param {HTMLElement} container - the panel's container
+ * @param {ArrayLike<string>} rowNames - the name of each row, in row order
+ */
+export function closeTable(dataTable, settings, container, rowNames) {
+    if (dataTable) releaseTable(dataTable, settings, { rowNames, rows: dataTable.rows().count() });
+    forgetMemory(settings.id);
+    keepForReopen(settings.id, settings.closedSelection);
+    TableColumns.release(settings.id);        // a closed table wants its columns only when something that filters by it needs them
+    releasePanelEvents(container);
+    TableResolver.panelClosed(settings.id);
+}
+
 /**
  * The SearchBuilder window handlers of each DataTable, by its settings object.
  *

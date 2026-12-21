@@ -40,7 +40,7 @@ export function takeKept(tableId, settings, rows) {
  * @param {string} tableId
  * @param {Object} settings - the table panel's settings
  */
-export function selectionBasis(tableId, settings) {
+export function selectionBasis(tableId, settings) {      // export-unused-ok: tests/js/table-freeze.test.mjs
     const columns = settings.columns || [];
     const text = settings.searchText || '';
     const filter = settings.searchBuilderConfig;
