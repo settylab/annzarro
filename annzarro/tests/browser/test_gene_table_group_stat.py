@@ -228,9 +228,9 @@ def test_second_statistic_sends_no_request(page, served):
     assert len(_genes(page)) == 2 and len(z) == 1, "z-score mean: one request of its own"
     got = _column_values(page, "B cell: z-score mean")
     for gene, v in zip(GENES, _zmeans()):
-        if got[gene] != "N/A":                                   # a gene with no spread has no z-score
+        if got[gene] != "no value":                                   # a gene with no spread has no z-score
             assert float(got[gene]) == pytest.approx(v, rel=1e-3, abs=1e-4), gene
-    assert got[GENES[3]] == "N/A", "GENE003 is zero in every cell: no z-score"
+    assert got[GENES[3]] == "no value", "GENE003 is zero in every cell: no z-score"
 
 
 def test_column_names(page, served):

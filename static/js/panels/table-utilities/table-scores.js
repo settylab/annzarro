@@ -14,6 +14,7 @@
  * per-row cost is DataTables' own caches for the column when it is sorted or filtered.
  */
 import { DataManager } from '../../data-manager.js';
+import { NO_VALUE_CELL } from '../../utils/search-builder.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { usersOf } from '../../utils/panel-references.js';
 import { everythingSeen } from '../../utils/host-binding.js';
@@ -139,7 +140,7 @@ function makeReader() {
             reader.categories = reader.codes ? snap.categories : null;
             reader.MISSING = reader.codes ? snap.MISSING : null;
             reader.rank = reader.codes && Array.isArray(snap.rank) ? snap.rank : null;
-            // what a row of no category says, when its provider names it ('Not in any group'); 'N/A' otherwise
+            // what a row of no category says, when its provider names it ('Not in any group'); "no value" otherwise
             reader.missing = reader.codes && typeof snap.missingLabel === 'string' ? snap.missingLabel : null;
         },
         /**
@@ -157,7 +158,7 @@ function makeReader() {
             if (reader.codes) {
                 const code = reader.codes[i];
                 if (code === reader.MISSING || reader.categories[code] === undefined) {
-                    if (type === 'display') return `<span class="text-muted">${reader.missing === null ? 'N/A' : escapeText(reader.missing)}</span>`;
+                    if (type === 'display') return reader.missing === null ? NO_VALUE_CELL : `<span class="text-muted">${escapeText(reader.missing)}</span>`;
                     // a named missing row is found by its name, and sorts after every category
                     if (reader.missing === null) return '';
                     return type === 'sort' ? (reader.rank ? '~' : `\uffff${reader.missing}`) : reader.missing;
@@ -167,7 +168,7 @@ function makeReader() {
                 return reader.categories[code];
             }
             const v = reader.vec[i];
-            if (v !== v) return type === 'display' ? '<span class="text-muted">N/A</span>' : '';
+            if (v !== v) return type === 'display' ? NO_VALUE_CELL : '';
             if (type === 'display') return displayNumber(v);
             if (type === 'sort') return v;
             return Number(v.toPrecision(7));

@@ -199,7 +199,7 @@ test('a source missing when the table is built appears later: the column says so
     assert.deepEqual(seen.at(-1), ['ready', true]);
     assert.equal(reader.view.kind, 'ready');
     assert.equal(reader.view.sortable && reader.view.filterable && reader.view.exportable, true);
-    assert.deepEqual([0, 1, 2, 3, 4].map(i => reader.render('display', i)), ['B cells', 'T cells', '<span class="text-muted">N/A</span>', '&lt;NK&gt; cells', 'T cells'],
+    assert.deepEqual([0, 1, 2, 3, 4].map(i => reader.render('display', i)), ['B cells', 'T cells', '<span class="text-muted">no value</span>', '&lt;NK&gt; cells', 'T cells'],
         'a label is text, never markup');
     assert.deepEqual([0, 1, 2, 3, 4].map(i => reader.render('filter', i)), ['B cells', 'T cells', '', '<NK> cells', 'T cells']);
     assert.deepEqual([0, 1, 2, 3, 4].map(i => reader.render('sort', i)), ['B cells', 'T cells', '', '<NK> cells', 'T cells']);

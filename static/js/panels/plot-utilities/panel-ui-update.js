@@ -172,7 +172,7 @@ export function populateKeySelector(settings, keySelect, datasetStructure, use =
   
     switch (type) {
       case 'none': {
-        keyOptions = [{ value: '', text: 'N/A', selected: false }];
+        keyOptions = [{ value: '', text: '—', selected: false }];
         $keySelect.prop('disabled', true);
         break;
       }
@@ -433,7 +433,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
     // level 3 is the provider's own menu (a score's methods: the method in `column`), or none
     const built = provider.subKeyMenu ? provider.subKeyMenu(settings) : null;
     if (!built) {
-      $.createSelect([{ value: '', text: 'N/A' }], $columnSelect);
+      $.createSelect([{ value: '', text: '—' }], $columnSelect);
       $columnSelect.prop('disabled', true);
       settings.column = '';
       return;
@@ -450,7 +450,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
   switch (type) {
     case 'obs':
     case 'var': {
-      columnOptions = [{ value: '', text: 'N/A' }];
+      columnOptions = [{ value: '', text: '—' }];
       $columnSelect.prop('disabled', true);
       break;
     }

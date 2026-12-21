@@ -14,6 +14,10 @@
  *    was handed to SearchBuilder's preDefined, not `logic`.
  */
 import { htmlToText } from './escape-html.js';
+import { VOCABULARY } from './vocabulary.js';
+
+/** What a table cell shows where its row has no value: the vocabulary's word, muted. The one place, so every column says it alike. */
+export const NO_VALUE_CELL = `<span class="text-muted">${VOCABULARY.word.noValue}</span>`;
 
 /** True if every present value is a boolean (and at least one is). */
 export function isBooleanColumn(values) {
@@ -32,7 +36,7 @@ export function isBooleanColumn(values) {
  */
 export function renderBoolean(data, type) {
     if (data === null || data === undefined) {
-        return type === 'display' ? '<span class="text-muted">N/A</span>' : '';
+        return type === 'display' ? NO_VALUE_CELL : '';
     }
     if (type === 'sort') return data ? 1 : 0;
     return data ? 'Yes' : 'No';

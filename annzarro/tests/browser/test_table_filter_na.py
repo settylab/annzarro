@@ -163,7 +163,7 @@ def test_na_picked_in_the_list_means_the_cells_without_a_value(page, server, col
     assert 0 < len(want) < N_CELLS
     page.goto(_url(*server, _view([])))
     _wait_table(page)
-    _pick(page, column, condition, "N/A")
+    _pick(page, column, condition, "no value")
     assert _settled_rows(page, want) == want
     assert _plotted(page, want) == want
     assert not errors, errors

@@ -135,7 +135,7 @@ comparison sheets of 10,000 to 95.6 million cells.
 
 | Type | Key | Column | One value per cell is |
 |---|---|---|---|
-| `obs` | any obs column | N/A | that column |
+| `obs` | any obs column | — | that column |
 | `obsm` | any obsm matrix (embedding, PCA, spatial positions, protein counts…) | a column name or index | that column |
 | `obsp` | any obsp matrix | "Focused cell *name*" | the focused cell's row: its value to every cell |
 | `layer` | `X` or any layer | "Focused gene *name*" | the focused gene's column of `X` or the layer |
@@ -153,7 +153,7 @@ works. An older link that stores a grouping under layer reads the same: the row 
 
 | Type | Key | Column | One value per gene is |
 |---|---|---|---|
-| `var` | any var column | N/A | that column |
+| `var` | any var column | — | that column |
 | `varm` | any varm matrix (PC loadings, per-group means…) | a column name or index | that column |
 | `varp` | any varp matrix | "Focused gene *name*" | the focused gene's row: its value to every gene |
 | `layer` | `X` or any layer | "Focused cell *name*" | the focused cell's row of `X` or the layer |

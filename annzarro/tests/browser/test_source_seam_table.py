@@ -138,7 +138,7 @@ def test_a_column_of_a_source_that_is_missing_is_built_and_fills_in_place_when_i
     rows = _column(page, 0)
     _ready(page)
     assert _headers(page)[2] == "Grouping A"
-    assert set(_column(page, 2)) <= set(CATEGORIES) | {"N/A"}
+    assert set(_column(page, 2)) <= set(CATEGORIES) | {"no value"}
     assert _api(page, "dt.page()") == 2, "the table was not rebuilt"
     assert _column(page, 0) == rows
     until(page, "(box) => !document.querySelector(box + ' .score-notice')", BOX)
@@ -148,7 +148,7 @@ def test_the_column_sorts_filters_and_exports_by_its_labels(page, served):
     _open(page, served)
     _ready(page)
     page.evaluate("""(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable(); dt.page.len(100).draw(); dt.order([2, 'asc']).draw(); }""", BOX)
-    shown = [t for t in _column(page, 2) if t != "N/A"]
+    shown = [t for t in _column(page, 2) if t != "no value"]
     assert shown == sorted(shown, key=str.lower), "sorted by label"
     assert shown[0] == "B cells" and shown[-1] == "T cells"
     # the table's search finds a label

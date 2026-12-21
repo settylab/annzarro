@@ -6,7 +6,9 @@
  *   exception is the button after a tried run was stopped at its limit, which the try-anyway design names "Try again": a new try
  *   of something that ran, not a repeat of something that failed;
  * - the user chooses: no text tells them to "pick" something, or to "Select a" thing from a list;
- * - the list of saved panel sets is not called sessions (a session is the autosaved state).
+ * - the list of saved panel sets is not called sessions (a session is the autosaved state);
+ * - a missing value is "no value" (the vocabulary's word), in a table cell too, never "N/A"; a menu with nothing to choose shows "—".
+ *   A plot's own short form for hidden numbers, "Hide NaN" and "NaN hidden", is meant and stays.
  *
  * Read from the prose literals of static/js (a space, or a capital first), console lines left out, and from the templates.
  *
@@ -26,7 +28,8 @@ const RULES = [
     ['"Try again" as a button', /^Try again$/],
     ['"pick" for choose', /\b[Pp]ick(s|ed)?\b(?!-)(?! up)/],
     ['"Select a" for choose', /\bSelect an? /],
-    ['"sessions" for saved panel sets', /Loading sessions/]
+    ['"sessions" for saved panel sets', /Loading sessions/],
+    ['"N/A" for no value', /\bN\/A\b/]
 ];
 /**
  * Texts the loading display replaces (design of 2026-12-20, not merged when this was written): the header's three steps
@@ -59,6 +62,8 @@ test('the rules see what they are for', () => {
     assert.equal(broken('Select a dataset to see what it holds.'), '"Select a" for choose');
     assert.equal(broken('per swarm, picked at random with a fixed seed.'), null);
     assert.equal(broken('Loading panel sets…'), null);
+    assert.equal(broken('<span class="text-muted">N/A</span>'), '"N/A" for no value');
+    assert.equal(broken('Hide NaN'), null);
 });
 
 test('no text of the interface breaks a rule', () => {

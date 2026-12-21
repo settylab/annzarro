@@ -29,7 +29,7 @@ test('booleans read Yes/No to filtering and type detection, 1/0 to sorting', () 
     }
     assert.equal(renderBoolean(true, 'sort'), 1);
     assert.equal(renderBoolean(false, 'sort'), 0);
-    assert.match(renderBoolean(null, 'display'), /N\/A/);
+    assert.match(renderBoolean(null, 'display'), />no value</);
     assert.equal(renderBoolean(null, 'filter'), '');
 });
 

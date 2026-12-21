@@ -4,7 +4,7 @@
 import { notify } from '../../utils/notify.js';
 import { refuseFile } from '../../utils/load-scope.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
+import { NO_VALUE_CELL, isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
@@ -163,7 +163,7 @@ export async function loadTableData(settings, entityType, signal = null) {
                             if (type === 'display') {
                                 // Format based on data type
                                 if (data === null || data === undefined) {
-                                    return '<span class="text-muted">N/A</span>';
+                                    return NO_VALUE_CELL;
                                 } else if (typeof data === 'number') {
                                     return data.toFixed(4).replace(/\.?0+$/, '');
                                 } else if (typeof data === 'boolean') {
