@@ -3533,6 +3533,9 @@ button.dtsb-button.dtsb-clear:hover {
     min-height: var(--ctl-h);
     padding: 0 calc(2 * var(--ctl-u));
     font-size: 0.8125rem;
+}
+/* a plot's own buttons stay on one line (the narrow panel below lets them wrap); a button with a long name elsewhere wraps */
+.plot-controls .btn-sm {
     line-height: calc(var(--ctl-h) - 2px);
     white-space: nowrap;
 }
