@@ -57,8 +57,8 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
               <div class="modal-header"><h5 class="modal-title" id="write-flag-title"></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
               <div class="modal-body small"><p class="wf-intro"></p><p class="wf-before mb-1"></p><ul class="wf-risks"></ul><p class="wf-keeps mb-0"></p></div>
-              <div class="modal-footer"><button type="button" class="btn btn-secondary wf-no"></button>
-                <button type="button" class="btn btn-warning wf-yes"></button></div></div></div>`;
+              <div class="modal-footer"><button type="button" class="btn btn-warning wf-yes"></button>
+                <button type="button" class="btn btn-outline-secondary wf-no"></button></div></div></div>`;
             el.querySelector('#write-flag-title').textContent = lines.title;
             el.querySelector('.wf-intro').textContent = lines.intro;
             el.querySelector('.wf-before').textContent = lines.before;

@@ -271,10 +271,10 @@ const SubsetControl = (function() {
                 <span class="subset-memory" id="subset-memory" role="status" aria-live="polite"></span>
                 <button type="button" class="btn btn-link btn-sm" id="subset-memory-reset" hidden
                   title="Forget the extra margin this browser keeps since its tab ended, and check again">Reset the margin</button>
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary" id="subset-apply">Apply</button>
                 <button type="button" class="btn btn-primary" id="subset-load-all" hidden></button>
                 <button type="button" class="btn btn-outline-primary" id="subset-load-sample" hidden></button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
               </div>
             </div>
           </div>`;

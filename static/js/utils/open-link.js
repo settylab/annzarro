@@ -63,9 +63,9 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
                   <input class="form-check-input" type="checkbox" id="open-link-ask">
                   <label class="form-check-label" for="open-link-ask">Ask before opening a link from the address bar</label>
                 </div>
-                <button type="button" class="btn btn-secondary" id="open-link-cancel">Cancel</button>
-                <button type="button" class="btn btn-outline-primary" id="open-link-sample" hidden></button>
                 <button type="button" class="btn btn-primary" id="open-link-open" disabled>Open</button>
+                <button type="button" class="btn btn-outline-primary" id="open-link-sample" hidden></button>
+                <button type="button" class="btn btn-outline-secondary" id="open-link-cancel">Cancel</button>
               </div>
             </div>
           </div>`;

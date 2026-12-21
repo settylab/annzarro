@@ -84,12 +84,12 @@ export function mountGenePaste(container, o) {
     const errorBox = el('div', { class: 'gp-error', role: 'alert', hidden: true, 'data-testid': 'gp-error' });
     const previewBtn = el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Preview', disabled: true, 'data-testid': 'gp-preview-btn', onclick: () => fromTextarea() });
     const chooseBtn = el('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm', text: 'Choose file', 'data-testid': 'gp-choose', onclick: () => fileInput.click() });
-    const cancelBtn = o.onCancel ? el('button', { type: 'button', class: 'btn btn-link btn-sm gp-cancel', text: 'Cancel', 'data-testid': 'gp-cancel', onclick: () => o.onCancel() }) : null;
+    const cancelBtn = o.onCancel ? el('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm gp-cancel', text: 'Cancel', 'data-testid': 'gp-cancel', onclick: () => o.onCancel() }) : null;
     inputStage.append(
-        el('div', { class: 'gp-head' }, [el('strong', { text: hw.pasteOrUploadGenes }), cancelBtn]),
+        el('div', { class: 'gp-head' }, [el('strong', { text: hw.pasteOrUploadGenes })]),
         textarea,
         el('div', { class: 'gp-hint', text: 'Any separator: new line, comma, semicolon, tab, space or a mix. ' + hw.neverLeaves }),
-        el('div', { class: 'gp-filerow' }, [chooseBtn, el('span', { class: 'gp-drop', text: 'or drop one here' }), fileInput, previewBtn]),
+        el('div', { class: 'gp-filerow' }, [chooseBtn, el('span', { class: 'gp-drop', text: 'or drop one here' }), fileInput, previewBtn, cancelBtn]),
         el('div', { class: 'gp-hint', text: 'CSV, TSV, TXT, GMT, GRP' }),
         errorBox
     );

@@ -54,7 +54,7 @@ export function createReauthModal({ api, parent, controller = bootstrapControlle
         h('div', { class: 'modal-body' },
             h('p', { text: `Confirm your password to make changes${minutes ? ` (valid ${minutes} min)` : ''}.` }),
             h('label', { for: 'reauth-password', class: 'form-label', text: 'Password' }), input, error),
-        h('div', { class: 'modal-footer' }, cancel, confirm));
+        h('div', { class: 'modal-footer' }, confirm, cancel));
     const element = h('div', {
         class: 'modal fade', id: 'admin-reauth', tabindex: '-1', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'reauth-title',
     }, h('div', { class: 'modal-dialog modal-dialog-centered' }, h('div', { class: 'modal-content' }, form)));

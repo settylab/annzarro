@@ -111,6 +111,36 @@ def test_plot_options_has_the_open_look_of_every_pop_over(page, server):
     assert 'rgba(0, 0, 0, 0)' not in looks[0], 'an open pop-over fills its button'
 
 
+#: the buttons of the open dialog's footer that can be seen, in order: [text, is an outline button]
+FOOTER = """() => [...document.querySelectorAll('.modal.show .modal-footer button')].filter(b => b.offsetParent !== null && !b.closest('.modal-footer-left'))
+    .map(b => [b.textContent.trim(), b.classList.contains('btn-outline-secondary')])"""
+
+
+def _cancel_is_last_and_outlined(page):
+    buttons = page.evaluate(FOOTER)
+    assert buttons and buttons[-1] == ["Cancel", True], buttons
+    assert len(buttons) > 1, buttons
+
+
+def test_a_dialog_puts_its_action_first_and_cancel_last_as_an_outline_button(page, server):
+    _open(page, server, ("cell-plot-A",))
+    for opener, dialog in (("#subset-button", "#subset-modal"), ("#btn-save-session", "#session-modal")):
+        page.locator(opener).click()
+        page.locator(f"{dialog}.show").wait_for()
+        _cancel_is_last_and_outlined(page)
+        page.locator(f"{dialog} .modal-footer button", has_text="Cancel").click()
+        page.locator(dialog).wait_for(state="hidden")
+
+
+@pytest.mark.asks_before_links
+def test_the_link_question_puts_open_first_and_cancel_last(page, server):
+    root, data = server
+    page.goto(make_link(root, data / "fixture_small.zarr", ("cell-plot-A",)))
+    page.locator(".modal.show #open-link-open:not([disabled])").wait_for()
+    _cancel_is_last_and_outlined(page)
+    assert page.evaluate(FOOTER)[0][0] == "Open"
+
+
 def test_a_dialog_that_opens_withdraws_a_question_still_asked(page, server):
     _open(page, server, ("cell-plot-A",))
     page.locator("#btn-close-all").click()

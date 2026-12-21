@@ -141,7 +141,7 @@ def test_the_save_to_group_chips_and_the_footer(server, page):
     assert page.locator("#dataset-existing-sessions").is_hidden()
     _ready(page)
     footer = page.locator("#session-modal-footer button:visible").all_inner_texts()
-    assert footer == ["Cancel", "Save in dataset"]
+    assert footer == ["Save in dataset", "Cancel"]
     assert page.locator("#btn-confirm-session").get_attribute("class").count("btn-primary") == 1
     assert "In this dataset:" in page.locator("#dataset-existing-sessions").inner_text()
     assert page.locator("#existing-sessions").is_hidden()          # one chip row: the chosen place's

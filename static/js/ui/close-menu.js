@@ -55,7 +55,7 @@ export function attachCloseMenu(button, id, { close }) {
                     const yes = document.createElement('button');
                     yes.type = 'button'; yes.className = 'btn btn-sm btn-danger tile-close-menu__delete'; yes.textContent = 'Delete';
                     const no = document.createElement('button');
-                    no.type = 'button'; no.className = 'btn btn-sm btn-light tile-close-menu__cancel'; no.textContent = 'Cancel';
+                    no.type = 'button'; no.className = 'btn btn-sm btn-outline-secondary tile-close-menu__cancel'; no.textContent = 'Cancel';
                     yes.addEventListener('click', () => { chosen = remove; pop.close(); });
                     no.addEventListener('click', () => pop.close());
                     row.append(yes, no);

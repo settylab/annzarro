@@ -292,8 +292,8 @@ export function createMethodsPopover({ D, id, label = 'Methods', getRecipe, appl
         resetNote.hidden = !confirmReset;
         if (confirmReset) {
             resetNote.append(confirmReset, ' ',
-                el('button', { type: 'button', class: 'btn btn-link btn-sm gsig-link', data: { resetAnyway: '' }, on: { click: () => resetAll(true) } }, 'Reset anyway'), ' ',
-                el('button', { type: 'button', class: 'btn btn-link btn-sm gsig-link', data: { resetCancel: '' }, on: { click: () => { confirmReset = null; paint(); } } }, 'Cancel'));
+                el('button', { type: 'button', class: 'btn btn-sm btn-primary', data: { resetAnyway: '' }, on: { click: () => resetAll(true) } }, 'Reset anyway'), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', data: { resetCancel: '' }, on: { click: () => { confirmReset = null; paint(); } } }, 'Cancel'));
         }
         resetAllBtn.disabled = isDefault(recipe);
     }
