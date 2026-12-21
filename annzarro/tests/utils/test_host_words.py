@@ -142,6 +142,6 @@ def test_the_first_page_is_rendered_in_the_words_of_the_app(tmp_path, monkeypatc
     assert 'data-hw="Here">On this server</span>' in web_page and 'data-hw="uploadFile">Upload file</span>' in web_page
     assert "Open a link from any AnnZarro server or app" in web_page
     app_page = re.sub(r"<!--.*?-->", "", _index(tmp_path, monkeypatch, True), flags=re.S)     # a comment is not what the user reads
-    assert 'data-hw="Here">On this computer</span>' in app_page and 'data-hw="uploadFile">Open file...</span>' in app_page
+    assert 'data-hw="Here">On this computer</span>' in app_page and 'data-hw="uploadFile">Open file…</span>' in app_page
     assert 'data-hw="Here">On this server' not in app_page and "Upload file" not in app_page
     assert "Open a link from any AnnZarro site or app" in app_page

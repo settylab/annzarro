@@ -542,7 +542,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
       clickFirst = !focused && needsClick(plotType, axis);
       columnOptions = focused ? 
         [{ value: focused, text: focusedOptionLabel('cells', focused, !!(settings.locked || settings.history[type]?.locked)) }] : 
-        [{ value: '', text: clickFirst ? 'Click a cell first' : 'Select a focused cell first' }];
+        [{ value: '', text: clickFirst ? 'Click a cell first' : 'Choose a focused cell first' }];
       break;
     }
     case 'varp': {
@@ -558,7 +558,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
       }
       columnOptions = focused ? 
         [{ value: focused, text: focusedOptionLabel('genes', focused, !!(settings.locked || settings.history[type]?.locked)) }] : 
-        [{ value: '', text: 'Select a focused gene first' }];
+        [{ value: '', text: 'Choose a focused gene first' }];
       break;
     }
     case 'layer': {
@@ -575,7 +575,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
         }
         columnOptions = focused ? 
           [{ value: focused, text: focusedOptionLabel('genes', focused, !!(settings.locked || settings.history[type]?.locked)) }] : 
-          [{ value: '', text: 'Select a focused gene first' }];
+          [{ value: '', text: 'Choose a focused gene first' }];
       } else if (plotType === 'genes') {
         if (settings.column && settings.type === 'layer' && settings.locked) {
           focused = settings.column;
@@ -588,7 +588,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
         }
         columnOptions = focused ? 
           [{ value: focused, text: focusedOptionLabel('cells', focused, !!(settings.locked || settings.history[type]?.locked)) }] : 
-          [{ value: '', text: 'Select a focused cell first' }];
+          [{ value: '', text: 'Choose a focused cell first' }];
       }
       break;
     }
@@ -618,7 +618,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
 export function showDropdownLoading(dropdown) {
   if (!dropdown) return;
   const $dropdown = jQuery(dropdown);
-  $dropdown.html('<option value="">Loading... </option>');
+  $dropdown.html('<option value="">Loading…</option>');
   $dropdown.prop('disabled', true);
 }
 
@@ -641,7 +641,7 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   if (items.entries.length) sections.push({ heading: plotType === 'cells' ? VOCABULARY.aggregation.sections.genes : VOCABULARY.aggregation.sections.cells, entries: items.entries });
   // a row with the `grouping` entry lists its groupings there, not under layer
   sections.push(...setSections(use.consumer, use.roles, !!use.numeric, !!use.grouping));
-  const loose = focused || kept ? [] : [{ value: '', text: `Select a focused ${plotType === 'cells' ? 'gene' : 'cell'} first` }];
+  const loose = focused || kept ? [] : [{ value: '', text: `Choose a focused ${plotType === 'cells' ? 'gene' : 'cell'} first` }];
   // a set that is gone stays where it was chosen, marked, so the plot keeps its setting and says why (the notice over it)
   const held = asSet ? heldSet(settings) : '';
   if (held && !sections.some(g => g.entries.some(e => e.value === held))) {

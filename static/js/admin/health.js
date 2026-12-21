@@ -72,7 +72,7 @@ export function descriptionSearchBlock(info, rebuild) {
         h('div', { class: 'd-flex flex-wrap align-items-center gap-3' },
             h('strong', { text: 'Description search' }),
             h('span', { id: 'admin-description-state', text: searchStateText(info) }),
-            h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', id: 'admin-description-rebuild', text: running ? 'Building...' : 'Rebuild now',
+            h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', id: 'admin-description-rebuild', text: running ? 'Building…' : 'Rebuild now',
                 disabled: !info.enabled || running, onclick: rebuild })),
         info.enabled ? h('div', { class: 'text-muted', id: 'admin-description-counts',
             text: `${formatCount(info.searchable)} searchable, ${formatCount(info.not_yet)} not yet, ${formatCount(info.unreadable)} unreadable; `
@@ -108,7 +108,7 @@ function askToClear() {
 }
 
 async function clear() {
-    setChildren(bar, h('span', { class: 'text-muted', text: 'Clearing...' }));
+    setChildren(bar, h('span', { class: 'text-muted', text: 'Clearing…' }));
     try {
         await apiRef.health.clearCache();
         if (ctxRef && ctxRef.toast) ctxRef.toast('Cache cleared.', 'success');

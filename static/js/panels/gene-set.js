@@ -1004,7 +1004,7 @@ const GeneSetPanel = (function() {
                 _dom.species.setAttribute('aria-invalid', 'true');
                 _dom.speciesErr.dataset.error = '1';
                 _dom.speciesErr.className = 'gs-hint gs-hint--error';
-                _dom.speciesErr.textContent = 'Not a species: pick one from the list or type a taxonomy id.';
+                _dom.speciesErr.textContent = 'Not a species: choose one from the list or type a taxonomy id.';
                 return;
             }
             if (item.kind === 'remote') learnSpecies({ taxid: item.taxid, name: item.sci, common: item.common });
@@ -1230,7 +1230,7 @@ const GeneSetPanel = (function() {
             const tag = _source.status === 'closed' ? ' (source table closed: its selection when it closed)' : '';
             if (g === 'no-dataset') text = 'No dataset loaded.';
             else if (g === 'no-source') {
-                text = sourcePanels().length ? 'Pick a gene table as the source.'
+                text = sourcePanels().length ? 'Choose a gene table as the source.'
                     : 'No gene table yet. Add one with Create New Panel (the panel chooser) → Gene Table; '
                         + 'this panel then analyzes the genes passing its filter.';
             }

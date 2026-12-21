@@ -1728,7 +1728,7 @@ const App = (function() {
         // the cells are read (that takes long on a very large dataset)
         const request = ++_subsetRequestSeq;
         const effective = (DataManager.getSubset() || {}).subset || null;       // what applied before this Apply (the intent's filter is rewritten only if this differs)
-        const label = step && spec && Number.isInteger(spec.part) ? `Loading part ${spec.part + 1}...` : 'Loading cells...';
+        const label = step && spec && Number.isInteger(spec.part) ? `Loading part ${spec.part + 1}…` : 'Loading cells…';
         // only those the other cells change: a gene plot is not dimmed, it is not reloaded
         showSubsetLoading(label, () => _cancelSubsetChange(), null, (content) => {
             const tile = content.closest('.tile');

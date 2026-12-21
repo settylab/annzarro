@@ -74,7 +74,7 @@
     "unreachable": "AnnZarro stopped responding. Restart the app if this stays.",
     "pickFile": "open",
     "PickFile": "Open",
-    "uploadFile": "Open file...",
+    "uploadFile": "Open file…",
     "neverLeaves": "Files are read on this computer and are not sent anywhere.",
     "remoteHint": "",
     "browserOnly": "In this app only",

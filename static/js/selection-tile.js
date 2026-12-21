@@ -915,7 +915,7 @@ export class SelectionTile {
       const previewsAvailable = window._loadAllSessionPreviews && window._updatePanelPreview;
       
       // Show loading state, unless the list is drawn already: it stays as it is until the answer says it changed
-      if (!list.dataset.sessionsSig) list.innerHTML = '<div class="no-sessions">Loading sessions...</div>';
+      if (!list.dataset.sessionsSig) list.innerHTML = '<div class="no-sessions">Loading panel sets…</div>';
       
       // Get sessions list
       sessionManager.listSessions().then(all => { const sessions = showRestoreLast(this.tileSelector.querySelector(`#restore-last-${this.selectionId}`), all, { restore: (key) => this._sm.restoreLastSession(key) });   // the newest last session is the action above, not a card as well

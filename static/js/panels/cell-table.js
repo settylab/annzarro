@@ -338,7 +338,7 @@ const CellTablePanel = (function() {
                         (tableData.coverage && !tableData.coverage.isComplete)
                             ? tableData.coverage
                             : Coverage.missing(GAP.EMPTY,
-                                'no columns are selected -- pick some in the control panel',
+                                'no columns are selected -- choose some in the control panel',
                                 { source: 'table columns', unit: 'cells' }),
                         'cells');
                 }

@@ -300,6 +300,6 @@ export function helpContent() {
         dataset: its single <b>Apply style</b> button makes the style the session default.</p>
         <p><span class="session-dataset-badge" data-state="missing">not found here</span> means the set's dataset
         is not ${hw.onHere}: Load then uses the open dataset, and <i class="fas ${MODE_ICONS.choose}"></i>
-        <b>Choose dataset</b> picks another.</p>`;
+        <b>Choose dataset</b> takes another.</p>`;
     return wrap;
 }

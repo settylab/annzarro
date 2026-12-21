@@ -294,7 +294,7 @@ export function mountGenePaste(container, o) {
         const rows = [];
         if (!m.total) {
             rows.push(el('div', { class: 'gp-note', 'data-testid': 'gp-none', text: parsed.format === 'table'
-                ? 'No gene names in that column. Pick another column, or tick or untick Header row.'
+                ? 'No gene names in that column. Choose another column, or tick or untick Header row.'
                 : 'No gene names found.' }));
         } else {
             rows.push(countRow(m.toAdd.length, 'will be added', null, 'gp-c-add'));

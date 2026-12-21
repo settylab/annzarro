@@ -44,7 +44,7 @@ an axis, where nothing can be drawn without the value, the plot area shows the s
 | Queued | "Waiting for Cell-Gene Plot 2 to finish." when the job ahead is one of this page's, else "Waiting for the server: 1 computation ahead.", or "Sharing the server with 1 other computation." while two long jobs take turns | **Cancel** |
 | Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." | **Compute**, **Fewer genes**, and the box **Don't ask again for this panel** |
 | Refused for time | "Not run: it is estimated at about 25 minutes (runs over 10 minutes are not started by themselves)." and the way out | **Try anyway** where the server allows it |
-| Stopped | "'T cell score' was stopped after 30 minutes, the server's limit for a tried run." | **Try again** |
+| Stopped | "'T cell score' was stopped after 30 minutes, the server's limit for a tried run." | **Retry** |
 | Cancelled | "'T cell score' was canceled." | **Compute** |
 | Failed | "Could not be computed: the server stopped responding." | **Retry** |
 | Refused for size | The limit, the count and the cap (next section) | Ways out (below) |
@@ -98,7 +98,7 @@ grouping of 30 groups says "Color by Grouping 1 has 30 levels; 2D histogram colo
 An estimate above 10 minutes is a guess, so you may still start the run. When the server allows it, the notice has **Try
 anyway**. The run goes through the same heavy lane as any other, shows its progress bar and **Cancel** at once, and says
 "Stops by itself after 30 minutes": the server ends a tried run at that limit (`try_max_s`, set by an administrator; 30
-minutes by default), and then the plot says it was stopped, with **Try again**. Nothing partial is drawn.
+minutes by default), and then the plot says it was stopped, with **Retry**. Nothing partial is drawn.
 
 - Only one tried run per user goes at a time.
 - A run estimated at more than ten times the limit, or on a server where tried runs are off (`try_max_s` of 0), keeps the

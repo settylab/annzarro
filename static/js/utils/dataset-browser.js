@@ -890,7 +890,7 @@ export function createDatasetBrowser(services) {
         const p = place();
         const restricted = !!(S.me && S.me.restricted);
         if (p.kind === 'recent') return 'Nothing opened yet. Datasets you open show up here.';
-        if (p.kind === 'pinned') return 'Nothing pinned. Select a dataset and press Pin to keep it here.';
+        if (p.kind === 'pinned') return 'Nothing pinned. Choose a dataset and press Pin to keep it here.';
         if (p.kind === 'remote') {
             const hosts = (S.me && S.me.remote_allowlist) || [];
             return 'No remote stores opened yet. Type the URL of an s3://, gs:// or https:// zarr store in the field above'
@@ -1269,7 +1269,7 @@ export function createDatasetBrowser(services) {
         const pane = dom.details;
         pane.textContent = '';
         if (!row) {
-            pane.appendChild(el('p', 'dsb-details-empty', 'Select a dataset to see what it holds.'));
+            pane.appendChild(el('p', 'dsb-details-empty', 'Choose a dataset to see what it holds.'));
             return;
         }
         const closeSheet = el('button', 'btn btn-sm btn-outline-secondary dsb-sheet-close', 'Close details');

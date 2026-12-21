@@ -74,7 +74,7 @@ def test_a_tried_run_the_server_stops_is_stopped_with_try_again(page, served):
     note = _wait_state(page, "stopped")
     assert "was stopped after 30 minutes, the server's limit for a tried run." in note["text"]
     assert "Use fewer genes or groups, or a subset." in note["text"]
-    assert note["actions"][0] == "score-compute|Try again"
+    assert note["actions"][0] == "score-compute|Retry"
     assert _tag(page) == "Score stopped"
     assert _drawn(page), "the plot keeps its neutral points: nothing partial is drawn"
 

@@ -235,7 +235,7 @@ export function showError(container, message, retry) {
     box.setAttribute('role', 'alert');
     box.appendChild(el(doc, 'p', 'dsi-error-text', message || 'The information could not be read.'));
     if (retry) {
-        const button = el(doc, 'button', 'btn btn-sm btn-outline-secondary dsi-retry', 'Try again');
+        const button = el(doc, 'button', 'btn btn-sm btn-outline-secondary dsi-retry', 'Retry');
         button.type = 'button';
         button.addEventListener('click', retry);
         box.appendChild(button);

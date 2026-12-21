@@ -443,7 +443,7 @@ test('FDR within category: the column says so, and a note when the table pools c
     assert.ok(el.byTag('th').some(th => th.textContent === 'FDR (within category)'));
     const note = () => el.all(n => (n.className || '').includes('gs-fdr-note'));
     assert.equal(note().length, 1);
-    assert.match(note()[0].textContent, /^FDR is corrected within each category by STRING, not across the \d+ categories shown together\. Expect more false positives than the FDR column suggests; pick a category for a corrected list\.$/);
+    assert.match(note()[0].textContent, /^FDR is corrected within each category by STRING, not across the \d+ categories shown together\. Expect more false positives than the FDR column suggests; choose a category for a corrected list\.$/);
     // one category picked: a corrected list, no note
     const select = el.byTag('select')[0];
     select.value = select.childNodes[1].value;

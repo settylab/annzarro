@@ -77,10 +77,10 @@ export function validateValue(type, value) {
             return null;
         }
         case 'enum':
-            return spec.choices.some((c) => choiceOf(c).id === value) ? null : 'Pick one of the listed values.';
+            return spec.choices.some((c) => choiceOf(c).id === value) ? null : 'Choose one of the listed values.';
         case 'subset':
             return Array.isArray(value) && value.every((v) => spec.choices.some((c) => choiceOf(c).id === v))
-                ? null : 'Pick from the listed values.';
+                ? null : 'Choose from the listed values.';
         case 'hosts':
             if (!Array.isArray(value)) return 'Enter a list of hosts.';
             return value.every((v) => /^[A-Za-z0-9.-]+(:\d+)?$/.test(v)) ? null : 'Hosts are bare names such as example.org.';

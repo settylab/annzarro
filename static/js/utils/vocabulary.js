@@ -759,7 +759,7 @@ const countSets = Object.freeze({
     choose: 'Choose…',
     computingGroups: `Computing ${plural.group}…`,
     noGroups: `No ${plural.group} yet.`,
-    tooManyCategories: (n, max) => `${n.toLocaleString('en-US')} categories; a ${word.set} picks from up to ${max.toLocaleString('en-US')}. Use a condition or a ${word.grouping}.`,
+    tooManyCategories: (n, max) => `${n.toLocaleString('en-US')} categories; a ${word.set} chooses from up to ${max.toLocaleString('en-US')}. Use a condition or a ${word.grouping}.`,
     needsNumber: 'Choose a numeric source.',
     needsValue: 'Enter a number.',
     buttons: Object.freeze({

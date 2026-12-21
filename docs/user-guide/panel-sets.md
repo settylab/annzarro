@@ -70,7 +70,7 @@ Click **Load Panel Set**. The dialog lists the panel sets by place, one section 
 who sees what is there: **In this dataset**, **On this server** (the saved sets, newest first), **In this browser only** (the last
 sessions) and **From a file or a link** ({ref}`panel-sets-places`). Each heading counts its sets; the search box above the lists
 filters all of them at once, and a heading then reads "1 of 4". On a server with login your own sets say **Yours**.
-**Upload file** (**Open file...** in the desktop app) and **Paste link** are the buttons of the last section; the drop area opens under them, and a file
+**Upload file** (**Open file…** in the desktop app) and **Paste link** are the buttons of the last section; the drop area opens under them, and a file
 you chose says it is **not stored yet** and has **Save on this server** where a stored set has Download. **Load** on that
 card opens the set without storing it; it is stored only when you press **Save on this server** (see below).
 
@@ -105,7 +105,7 @@ The Load Panel Set dialog.
 - The **Download** button on each card saves that stored panel set as a `.json` file, exactly as the
   server holds it. You can download every set you can see, including those that belong to someone
   else and are locked against changes.
-- **Upload file** (7; **Open file...** in the desktop app) adds a panel set from a JSON file (**Paste link** beside it takes the file's text instead: paste it and it shows the same card, see {ref}`open-link-in-app`) (also the panel-set files offered for
+- **Upload file** (7; **Open file…** in the desktop app) adds a panel set from a JSON file (**Paste link** beside it takes the file's text instead: paste it and it shows the same card, see {ref}`open-link-in-app`) (also the panel-set files offered for
   download in these docs). The chosen file gets a card with the same Load button, icons and badge;
   using one of them opens the set and stores nothing. **Save on this server** on the card is the only way to keep
   it on the server, where its other users can see it.

@@ -712,7 +712,7 @@ export function missingEntity(kind, name, { source = '', unit = 'values', total 
         return Coverage.missing(
             GAP.UNFOCUSED,
             `this column is measured relative to a focused ${kind}, and none is `
-            + `focused yet -- pick a ${kind} to fill it in`,
+            + `focused yet -- choose a ${kind} to fill it in`,
             { source, unit, total, role }
         );
     }
@@ -832,7 +832,7 @@ export function classifyFocusRow({ values, kind, name, focused = true, expected 
         const who = focused ? `the focused ${kind} "${name}"` : `the ${kind} "${name}"`;
         const fix = focused
             ? `focus a ${kind} that "${matrix}" covers`
-            : `pick a ${kind} that "${matrix}" covers`;
+            : `choose a ${kind} that "${matrix}" covers`;
         return Coverage.missing(
             GAP.EMPTY,
             `${who} has no values in "${matrix}" (every entry for it is blank), `

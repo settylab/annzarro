@@ -538,7 +538,7 @@ const SubsetControl = (function() {
     function _memoryWhy(n, threshold) {
         const r = subsetCheck(n, threshold);
         return {
-            title: refusalText(r, 'Close a panel or pick a smaller size.'),
+            title: refusalText(r, 'Close a panel or choose a smaller size.'),
             chip: `<span class="sp-mem">needs ~${formatGB(r.needBytes)}${CHIP_BINDING[r.binding] ? ` of ${CHIP_BINDING[r.binding]}` : ''}</span>`,
             result: r
         };
@@ -569,7 +569,7 @@ const SubsetControl = (function() {
             if (r && r.verdict === 'block') {
                 _memoryBlocked = true;
                 learned = !!r.learned;
-                text = `${fmt(n)} cells: ${refusalText(r, 'Close a panel or pick a smaller size.')}`;
+                text = `${fmt(n)} cells: ${refusalText(r, 'Close a panel or choose a smaller size.')}`;
                 // the largest size that fits with these panels open
                 const most = roundDownNice(_maxCells(threshold));
                 if (most >= 1 && most < n) text += ` At most ${fmt(most)} cells fit.`;
@@ -847,7 +847,7 @@ const SubsetControl = (function() {
             try { r = ledger.panels().length ? subsetCheck(cells, _threshold()) : null; } catch { /* the probe below decides */ }
             if (r && r.verdict === 'block') {
                 const line = _el.querySelector('#subset-memory');
-                if (line) { line.textContent = `${fmt(cells)} cells: ${refusalText(r, 'Close a panel or pick a smaller size.')}`; line.classList.add('subset-memory--short'); }
+                if (line) { line.textContent = `${fmt(cells)} cells: ${refusalText(r, 'Close a panel or choose a smaller size.')}`; line.classList.add('subset-memory--short'); }
                 return;
             }
         }
@@ -859,7 +859,7 @@ const SubsetControl = (function() {
             _probeTried = cells;
             const line = _el.querySelector('#subset-memory');
             if (line) {
-                line.textContent = `${fmt(cells)} cells: ${probed.why}. Apply again to try it, or pick a smaller size.`;
+                line.textContent = `${fmt(cells)} cells: ${probed.why}. Apply again to try it, or choose a smaller size.`;
                 line.classList.add('subset-memory--short');
             }
             _el.querySelector('#subset-apply').textContent = `Try ${fmt(cells)} cells`;

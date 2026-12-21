@@ -371,7 +371,7 @@ def test_subset_chips_count_every_open_plot(server, page):
     chip = page.locator("#subset-preset-all")
     assert chip.locator(".sp-mem").inner_text().startswith("needs ~")
     title = chip.get_attribute("title")
-    assert "with 3 plots open" in title and "Close a panel or pick a smaller size" in title, title
+    assert "with 3 plots open" in title and "Close a panel or choose a smaller size" in title, title
     # a size the estimate rules out is a try (amendment 1): the chip is enabled, and Apply is not primary and says what it risks
     assert not page.is_disabled("#subset-n-all")
     # the current spec is every cell: Apply is a try, and the footer says why

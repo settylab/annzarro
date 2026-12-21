@@ -476,7 +476,7 @@ the one marked as the dataset's default is offered when the dataset opens ({ref}
 
 The tutorials and paper-figure pages offer their views as panel set files. To load one:
 
-1. Click **Load Panel Set**, then **Upload file** (bottom left; **Open file...** in the desktop
+1. Click **Load Panel Set**, then **Upload file** (bottom left; **Open file…** in the desktop
    app) and pick the file in the system's file chooser. (**Paste link** next to it takes a share link
    or the text of a panel set instead.) A place **From a file or a link** appears with a card for
    the file, with the same buttons as a saved set, and the note "Not stored yet".
@@ -561,7 +561,7 @@ box **Don't ask again in this browser** stops the question for ordinary links. I
 **File ▸ Open Link…** does the same ({doc}`../user-guide/share-links`).
 
 The same panels as a file: download the box's panel set file and load it with **Load Panel Set** >
-**Upload file** (**Open file...** in the desktop app, {ref}`tut-tour-load-file`), then **Load**;
+**Upload file** (**Open file…** in the desktop app, {ref}`tut-tour-load-file`), then **Load**;
 the link opens the layout directly. The file names its store by
 file name too, and does not depend on the server address.
 

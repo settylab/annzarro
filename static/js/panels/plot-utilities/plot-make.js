@@ -1397,7 +1397,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
         const others = otherPlotCount(id);
         const say = loadFailureText(nCellsNow, others);
         drawPlaceholder(plotContainer, null, 'cells', { say: { severity: 'error', ...say },
-          actions: [['redraw', 'Try again'], ['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']] });
+          actions: [['redraw', 'Retry'], ['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']] });
         noteOutOfMemory(id);
         return;
       }

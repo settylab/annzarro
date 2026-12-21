@@ -83,7 +83,7 @@ test('plot: an all-blank varp row names the gene and the fix', async () => {
 test('plot: a LOCKED axis advises picking, not focusing', async () => {
     varpRow = Array(N).fill(NaN);
     const { coverage } = await loadAxisData({ ...COLOR, locked: true }, 'genes');
-    assert.match(coverage.lines().join('\n'), /the gene "GENE_0" has no values.*pick a gene/s);
+    assert.match(coverage.lines().join('\n'), /the gene "GENE_0" has no values.*choose a gene/s);
 });
 
 test('plot: a covered row stays complete', async () => {

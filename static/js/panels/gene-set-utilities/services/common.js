@@ -108,5 +108,5 @@ export function noneKnown(service, input) {
  */
 export function withinNote(stat, unit, service, n) {
     return `${stat} is corrected within each ${unit} by ${service}, not across the ${n} ${unit === 'category' ? 'categories' : `${unit}s`} shown together. `
-        + `Expect more false positives than the ${stat} column suggests; pick a ${unit} for a corrected list.`;
+        + `Expect more false positives than the ${stat} column suggests; choose a ${unit} for a corrected list.`;
 }

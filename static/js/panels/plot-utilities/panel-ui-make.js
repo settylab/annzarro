@@ -62,10 +62,10 @@ function axisRow(axis, label, id, { plotType, consumer, roles }, attrs = 'class=
                   ${types}
                 </select>
                 <select class="form-select form-select-sm axis-key-select" data-axis="${axis}" disabled>
-                  <option value="">Loading...</option>
+                  <option value="">Loading…</option>
                 </select>
                 <select class="form-select form-select-sm axis-column-select" data-axis="${axis}" disabled>
-                  <option value="">Loading...</option>
+                  <option value="">Loading…</option>
                 </select>
               </div>
             </div>`;
@@ -120,7 +120,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <span class="az-map-picker-host" id="color-scale-picker-${id}"></span>
                 <span class="az-map-picker-host" id="category-palette-picker-${id}" style="display:none;"></span>
                 <select class="form-select form-select-sm category-palette-selector" id="category-palette-${id}" style="display:none;">
-                  <option value="">Loading palettes...</option>
+                  <option value="">Loading palettes…</option>
                   <!-- Options populated by external logic -->
                 </select>
               </div>
@@ -168,7 +168,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                        title="Marker size in px (log scale)" aria-label="Point size (log scale)">
                 <input type="number" class="form-control form-control-sm" min="0" step="any" value="${escapeHtml(settings.pointSize)}" id="point-size-input-${id}" title="Marker size in px">
                 <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-size-auto-${id}"
-                      title="Automatic size: follows the number of points drawn (in view when zoomed)">auto</button></span>
+                      title="Automatic size: follows the number of points drawn (in view when zoomed)">Auto</button></span>
               </div>
               <div class="point-opacity-control ctl-row ctl-slider">
                 <label class="ctl-label" for="point-opacity-input-${id}">Opacity</label>
@@ -176,7 +176,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                        title="Marker opacity (log scale)" aria-label="Point opacity (log scale)">
                 <input type="number" class="form-control form-control-sm" min="0" max="1" step="any" value="${escapeHtml(settings.pointOpacity)}" id="point-opacity-input-${id}" title="Marker opacity, 0 to 1">
                 <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-opacity-auto-${id}"
-                      title="Automatic opacity: follows the number of points drawn (in view when zoomed)">auto</button></span>
+                      title="Automatic opacity: follows the number of points drawn (in view when zoomed)">Auto</button></span>
               </div>
             </div>
 
@@ -335,8 +335,8 @@ export function checkDatasetLoadingStatus(id) {
           // If the select doesn't have a loading option yet, add one
           if ($select.find('option').length === 0 ||
               $select.find('option:first').val() !== '' ||
-              $select.find('option:first').text() !== 'Loading...') {
-            $select.prepend('<option value="">Loading...</option>');
+              $select.find('option:first').text() !== 'Loading…') {
+            $select.prepend('<option value="">Loading…</option>');
             $select.val('');
           }
         }
@@ -344,9 +344,9 @@ export function checkDatasetLoadingStatus(id) {
         // Disabled above while there was no dataset: a panel made then is
         // checked again when the dataset comes, and its selects that the
         // panel's own setup does not refill (palettes, hover columns, the
-        // table filter) were left disabled, still showing "Loading...".
+        // table filter) were left disabled, still showing "Loading…".
         const $loading = $select.find('option:first');
-        if ($loading.val() === '' && $loading.text() === 'Loading...') $loading.remove();
+        if ($loading.val() === '' && $loading.text() === 'Loading…') $loading.remove();
         $select.val(JSON.parse(this.dataset.noDatasetValue));
         $select.prop('disabled', false);
         delete this.dataset.noDatasetValue;
