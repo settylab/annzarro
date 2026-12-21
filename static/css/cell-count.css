@@ -27,9 +27,8 @@
 }
 .ccnt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; }
 .ccnt-row[hidden], .ccnt-input[hidden] { display: none; }
-.ccnt-row > .ctl-label, .ccnt-row > .axis-selector-label { flex: 0 0 4.75rem; margin: 0; color: var(--az-text); font-weight: 600; }
+.ccnt-row > .ctl-label, .ccnt-row > .axis-selector-label { flex: 0 0 4.75rem; }
 .ccnt-row > .ccnt-measure-lead { flex: 0 0 4.75rem; display: flex; align-items: center; gap: 4px; }
-.ccnt-measure-lead > .ctl-label, .ccnt-measure-lead > .axis-selector-label { margin: 0; color: var(--az-text); font-weight: 600; }
 .ccnt-row .axis-selector { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
 .ccnt-row .form-select, .ccnt-row .form-control { width: auto; max-width: 13rem; }
 /* A select does not shrink inside the row: WebKit sizes the wrapping group from the unclamped width of the widest option while the
@@ -156,7 +155,7 @@
 .ccnt-state[data-state="failed"] .ccnt-state__text,
 .ccnt-state[data-state="refused"] .ccnt-state__text,
 .ccnt-state[data-state="cycle"] .ccnt-state__text { color: var(--az-danger-text); }
-.ccnt-state[data-state="empty"] .ccnt-state__text, .ccnt-state[data-state="unavailable"] .ccnt-state__text { color: var(--az-muted); }
+.ccnt-state[data-state="unavailable"] .ccnt-state__text { color: var(--az-muted); }
 .ccnt-state__actions { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 /* Save as grouping (CNT-7): a dialog over the plot area, which stays as it is */
 .ccnt-save {

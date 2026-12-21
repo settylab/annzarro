@@ -40,9 +40,8 @@
 .cgrp-reasons { margin: 4px 0 0; padding-left: 1.2rem; color: var(--az-muted); font-size: 0.75rem; }
 
 /* the empty state (UX 2.6, GRP-2) */
-.cgrp-empty { padding: 10px 8px 4px; }
-.cgrp-empty__lead { margin: 0 0 4px; font-weight: 600; }
-.cgrp-empty__help { margin: 0; color: var(--az-muted); }
+.cgrp-empty { flex: 1 1 auto; min-height: 8rem; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.cgrp-empty[hidden] { display: none; }
 
 /* 2. Add factor and its inline row */
 .cgrp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; }

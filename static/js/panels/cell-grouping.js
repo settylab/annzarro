@@ -61,7 +61,7 @@ import {
 } from './cell-grouping/factors.js';
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
-import { describeStatus, smallLine, noGroupReasons, shownGrouping } from './cell-grouping/status.js';
+import { describeStatus, smallLine, noGroupReasons, shownGrouping, createEmptySteps } from './cell-grouping/status.js';
 import { progressBar } from '../utils/source-notices.js';
 import { wait } from '../utils/wait.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
@@ -1227,17 +1227,16 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _methods = createCellMethods({ D, id: _id, getFields: () => _recipe, apply: setFields,
                 usedBy: () => methodsUsedBy(groupSources().sources.consumersOf(_id), titleOfPanel) });
             const undoBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgrp-undo', disabled: true, on: { click: () => undo() } }, 'Undo');
+            // Add factor is opened after the step's click has finished bubbling: the pop-over's click-away would take it for a click outside
             const empty = el('div', { class: 'cgrp-empty', hidden: true },
-                el('p', { class: 'cgrp-empty__lead', text: `Add a ${VOCABULARY.word.factor} to divide the cells into ${VOCABULARY.plural.group}.` }),
-                el('p', { class: 'cgrp-empty__help', text: `A ${VOCABULARY.word.factor} is a column, a gene in bins, a score in bins or a cell table. `
-                    + `${VOCABULARY.plural.group[0].toUpperCase()}${VOCABULARY.plural.group.slice(1)} are the combinations of its ${VOCABULARY.plural.level}.` }));
+                createEmptySteps(el, () => setTimeout(() => _factors.addElement.querySelector('button').click(), 0)).element);
             const messageText = el('span', { class: 'cgrp-message__text' });
             const messageUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-message__undo', hidden: true, on: { click: () => undo() } }, 'Undo');
             const message = el('div', { class: 'cgrp-message', role: 'status', aria: { live: 'polite' } }, messageText, messageUndo);
             // the toolbar: Add factor, Methods, Settings and Undo; its forms are pop-overs
-            const controls = el('div', { class: 'cgrp-controls', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
+            const controls = el('div', { class: 'cgrp-controls ctl-bar', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
             const groups = el('div', { class: 'cgrp-groups' });
-            root.append(_status.element, empty, controls, message, _factors.listElement, groups);
+            root.append(_status.element, controls, message, _factors.listElement, groups, empty);
             container.innerHTML = '';
             container.appendChild(root);
             _dom = { root, controls, undoBtn, empty, message, messageText, messageUndo, groups,

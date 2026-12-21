@@ -866,7 +866,7 @@ const GeneSetPanel = (function() {
                 on: { click: toggleAuto } }, 'Auto-update');
             const sectionsBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gs-sections-btn' });
             _sectionsPop = createPopover({ anchor: sectionsBtn, name: 'gs-sections', title: 'Sections', menu: true, render: fillSectionsMenu });
-            const controls = el('div', { class: 'gs-controls' },
+            const controls = el('div', { class: 'gs-controls ctl-bar' },
                 el('div', { class: 'ctl-grid gs-grid' },
                     el('div', { class: 'ctl-group', role: 'group', aria: { label: 'Source' } },
                         el('div', { class: 'ctl-row' }, el('label', { class: 'ctl-label', for: sid('source'), text: 'Source' }), el('div', { class: 'ctl-field' }, source)),
@@ -1201,9 +1201,9 @@ const GeneSetPanel = (function() {
             const tag = _source.status === 'closed' ? ' (source table closed: its selection when it closed)' : '';
             if (g === 'no-dataset') text = 'No dataset loaded.';
             else if (g === 'no-source') {
-                text = sourcePanels().length ? 'Choose a gene table as the source.'
-                    : 'No gene table yet. Add one with Create New Panel (the panel chooser) → Gene Table; '
-                        + 'this panel then analyzes the genes passing its filter.';
+                // no table to choose: the step still to do, with the button that does it (as every empty panel)
+                text = sourcePanels().length ? 'Choose a gene table as the source.' : 'No gene table yet. This panel analyzes the genes passing a gene table\'s filter.';
+                if (!sourcePanels().length) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id)));
             }
             else if (g === 'waiting' && _source.said) {
                 text = `${_source.said.text.replace(/ No cells are drawn[^.]*\./, '')}`;
