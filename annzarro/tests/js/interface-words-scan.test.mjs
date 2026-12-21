@@ -31,11 +31,6 @@ const RULES = [
     ['"sessions" for saved panel sets', /Loading sessions/],
     ['"N/A" for no value', /\bN\/A\b/]
 ];
-/**
- * Texts the loading display replaces (design of 2026-12-20, not merged when this was written): the header's three steps
- * "Loading." "Loading.." "Loading..." and the hidden text of Bootstrap's spinner. Remove the entry once they are gone.
- */
-const LOADING_DISPLAY = (rel, text) => (rel === 'main.js' && text === 'Loading...') || /visually-hidden">Loading\.\.\.</.test(text);
 /** The one "Try again" that is meant: after a stopped tried run (utils/source-notices.js, state 'stopped'). */
 const TRIED_RUN = (rel, text, src) => rel === 'utils/source-notices.js' && text === 'Try again' && src.split("'Try again'").length === 2;
 /** Not an instruction to the user: a random draw, and the name of a class. */
@@ -73,7 +68,7 @@ test('no text of the interface breaks a rule', () => {
         const src = readFileSync(file, 'utf8');
         const lines = src.split('\n');
         for (const { line, text } of literalsOf(src)) {
-            if (!isProse(text) || CONSOLE.test(lines[line - 1]) || LOADING_DISPLAY(rel, text) || TRIED_RUN(rel, text, src)) continue;
+            if (!isProse(text) || CONSOLE.test(lines[line - 1]) || TRIED_RUN(rel, text, src)) continue;
             const rule = broken(text);
             if (rule) bad.push(`${rel}:${line}: ${rule}: ${text.trim().slice(0, 80)}`);
         }
