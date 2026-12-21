@@ -86,6 +86,17 @@ def test_f2_paste_mixed_separators_preview_add_and_undo(page, served):
     assert page.locator(f"{S} .gsig-undo").is_disabled()
 
 
+def test_the_status_strip_stays_at_the_bottom_while_the_flow_is_open(page, served):
+    _open_signature(page, served)
+    bottom = f"() => Math.round(document.querySelector('{S} .gsig-panel > .plot-status').getBoundingClientRect().bottom)"
+    before = page.evaluate(bottom)
+    _open_flow(page)
+    assert page.evaluate(bottom) == before
+    _paste(page, "CD3D CD3E")
+    page.wait_for_selector(f"{S} [data-testid=gp-counts]")
+    assert page.evaluate(bottom) == before
+
+
 def test_cancel_and_escape_return_the_focus(page, served):
     _open_signature(page, served)
     _open_flow(page)

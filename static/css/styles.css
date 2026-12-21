@@ -4871,6 +4871,8 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .gsig-panel.gsig-flowing > .gsig-note-line,
 .gsig-panel.gsig-flowing > .gsig-empty,
 .gsig-panel.gsig-flowing > .gsig-grid { display: none; }
+/* the flow takes the list's room, so the strip stays at the bottom */
+.gsig-panel.gsig-flowing > .gsig-controls { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .gsig-flow { padding: 4px 0; }
 .gsig-flow[hidden] { display: none; }
 
