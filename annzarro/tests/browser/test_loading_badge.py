@@ -197,7 +197,7 @@ def test_a_table_that_updates_says_it_at_the_end_of_its_info_line_and_nothing_mo
     until(page, "() => window.__ctls.length === 2")
     until(page, "(box) => !!document.querySelector(box + ' .ps-tag[data-tag=\"wait\"]')", T.BOX)
     during = page.evaluate(TABLE_LAYOUT, T.BOX)
-    assert during["badge"].startswith("Updating") and during["floats"] == "absolute", during
+    assert during["badge"].startswith("Updating") and during["floats"] == "sticky", during
     assert (during["body"], during["wrapper"], during["info"]) == (before["body"], before["wrapper"], before["info"]), "nothing moved or resized"
     assert during["pagerReachable"], "the badge covers none of the pager"
     assert T._column(page, 2) == values, "the rows are the ones that were drawn, readable"
@@ -205,3 +205,32 @@ def test_a_table_that_updates_says_it_at_the_end_of_its_info_line_and_nothing_mo
     T._wait_no_notice(page)
     after = page.evaluate(TABLE_LAYOUT, T.BOX)
     assert (after["body"], after["wrapper"], after["info"]) == (before["body"], before["wrapper"], before["info"])
+
+
+#: the badge is inside what is seen of the tile, and nothing in or around the table is scrolled (the tile at a width the test sets)
+TABLE_SEEN = """([box, w]) => {
+    const tile = document.querySelector('.tile:has(' + box + ')');
+    tile.style.flex = 'none'; tile.style.width = w + 'px';
+    const tag = document.querySelector(box + ' .ps-tag[data-tag=wait]');
+    const pop = document.querySelector(box + ' .ps-pop[data-pop=wait]');
+    const t = tile.getBoundingClientRect(), g = tag.getBoundingClientRect(), p = pop && !pop.hidden ? pop.getBoundingClientRect() : null;
+    const scrolled = []; for (let e = tag; e; e = e.parentElement) if (e.scrollLeft) scrolled.push(e.className.toString().slice(0, 40) + ' ' + e.scrollLeft);
+    const inside = (r) => !r || (r.left >= t.left - 0.5 && r.right <= t.right + 0.5 && r.left >= 0 && r.right <= window.innerWidth);
+    return { tagInside: inside(g), popInside: inside(p), popOpen: !!p, scrolled };
+}"""
+
+
+@pytest.mark.parametrize("width", [340, 480, 560, 900])
+def test_a_tables_badge_is_in_sight_and_its_pop_over_scrolls_nothing(page, served, width):
+    from annzarro.tests.browser import test_gene_score_tables as T
+    T._ready_table(page, served, sig_open=True)
+    gs._slow(page, "auto", 1)
+    page.evaluate("() => window.PanelManager.getPanel('gene-signature-S').addGenes(['GENE0100'])")
+    until(page, "() => window.__ctls.length === 2")
+    until(page, "(box) => !!document.querySelector(box + ' .ps-tag[data-tag=\"wait\"]')", T.BOX)
+    seen = page.evaluate(TABLE_SEEN, [T.BOX, width])
+    assert seen["tagInside"] and not seen["scrolled"], f"the badge is out of sight, or the table is scrolled: {seen}"
+    page.click(f"{T.BOX} .ps-tag[data-tag='wait']")
+    seen = page.evaluate(TABLE_SEEN, [T.BOX, width])
+    assert seen["popOpen"] and seen["popInside"], f"the pop-over is not inside the window: {seen}"
+    assert seen["tagInside"] and not seen["scrolled"], f"opening the pop-over scrolled something: {seen}"

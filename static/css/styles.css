@@ -4835,8 +4835,14 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 :where([data-wait="over"], .az-badge-host) { position: relative; }
 /* the badge of a table or a result with no bar: the strip's own tag, floated at the end of the table's info row or at the corner,
    so nothing is laid out again for it */
-.dataTables_info + .plot-status, .az-badge-anchor + .plot-status {
+.az-badge-anchor + .plot-status {
     position: absolute; right: 0; bottom: 0; flex: none; height: auto; border: 0; background: transparent; line-height: 1.6;
+}
+/* a table is wider than its panel when the panel is narrow, so its own right edge is out of sight: the tag sticks to the right edge of what is
+   seen, and the strip takes no room (its height is taken back by the margin) */
+.dataTables_info + .plot-status {
+    position: sticky; right: 0; bottom: 0; clear: both; flex: none; width: max-content; height: 1.6em; margin: 0 0 -1.6em auto;
+    border: 0; background: transparent; line-height: 1.6;
 }
 .dataTables_info + .plot-status .ps-summary, .az-badge-anchor + .plot-status .ps-summary { display: none; }
 .dataTables_info + .plot-status .ps-pop--tag, .az-badge-anchor + .plot-status .ps-pop--tag { width: max-content; max-width: 320px; }      /* the strip is as wide as the tag: the pop-over is not */
