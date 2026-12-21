@@ -91,7 +91,6 @@ import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from './plot-utilities/plot-style.js';
 import { drawPlot, fitToContainer } from '../utils/panel-surface.js';
 import { duringWork } from '../utils/settle-bus.js';
-import { Coverage } from '../utils/coverage.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import {
@@ -1418,7 +1417,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // every group the reply has is drawn: the cells shown are covered; the matrix's own count is a tag of the strip
             try {
                 // the zoom the user made on these groups and genes stays through every redraw (utils/plane-zoom.js)
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, Coverage.complete(values.reply.n_shown || 0, 'cells'), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf({}, values.reply.n_shown || 0), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 // Plotly threw part-way: the div holds half a figure, and the next Plotly.react, diffed against it,
