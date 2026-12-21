@@ -5,11 +5,9 @@ The server never draws. An agent's request waits here until one of the user's pa
 
 ``<state_dir>/agent-renders.json``   the requests (metadata, small): status, claim and lease, panels, counters
 ``<state_dir>/agent-renders/<id>/``  the cleaned document, its withheld form (``told.make``) and the images, 0700/0600, read through this module only
-``<state_dir>/agent-render-pages.json``  when each user's page last asked for the state (kept apart: it changes every few seconds
-                                     and must not change the state's ``ETag``)
 
 A request is ``queued`` until a page claims it; the status an agent or page is told adds what the server can tell from the clock and the
-other stores: ``waiting_for_user`` (consent), ``waiting_for_browser`` (no page of the user has asked for the state lately), and
+other stores: ``waiting_for_user`` (consent), ``waiting_for_browser`` (no page that shows the request is open, :func:`page_open`), and
 ``waiting_idle`` / ``drawing`` from the claim holder's own heartbeat. Limits are the table of amendment 3; each has a test that fails
 without it (tests/server/test_agent_renders*.py).
 """
@@ -28,12 +26,11 @@ from typing import NamedTuple, Optional
 from annzarro.agent.describe import KEPT_CHARS, cut_paths, label, plain_label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, page_text, render_images, told, tokens, view_form
+from . import datasets, grants, page_text, pages, render_images, told, tokens, view_form
 from .instance import state_dir
 from annzarro.utils import private_files
 
 STORE_FILE = "agent-renders.json"
-PAGES_FILE = "agent-render-pages.json"
 DIR = "agent-renders"
 EMPTY = {"version": 1, "requests": {}, "hourly": {}, "cancels": {}, "handed": {}}
 
@@ -44,7 +41,6 @@ PER_USER_BYTES = 128 * 1024 * 1024
 WAIT_S = 10 * 60                     # waiting for a browser, or for the user
 HEARTBEAT_S = 10                     # how often the page that draws renews its claim (chosen)
 LEASE_S = 35                         # a claim whose heartbeat is older than ``HEARTBEAT_S`` times three and a half has lapsed
-PAGE_SEEN_S = 60                     # a page that asked for the state this recently is "open"
 PLOTS_PER_REQUEST_FACTOR = 3         # plots an hour = this times the requests an hour
 REQUEST_FACTOR = 5                   # a request may take this many plot limits
 UPLOAD_FACTOR = 4                    # a request may carry this many single-image limits
@@ -241,23 +237,15 @@ def update(config, mutate):
             shutil.rmtree(root_dir(config) / rid, ignore_errors=True)
 
 
-def touch_page(config, user) -> None:
-    """Note that a page of ``user`` asked for the state (at most every 5 seconds)."""
-    path = str(state_dir(config) / PAGES_FILE)
-    now = clock()
-    seen = atomic_store.read_json(path, {}) if os.path.exists(path) else {}
-    if now - seen.get(user, 0) < 5:
-        return
-    atomic_store.update_json(path, lambda data: data.__setitem__(user, now), default={})
+def _pages_of(config, req) -> list:
+    """The pages that show ``req`` and so can draw it: the agent's own for an agent with a key (``state._of_page``), else every page of the user."""
+    from . import store
+    grant = store.read(config)["grants"].get(req["grant"]) or {}
+    return [grant["page"]] if grant.get("key") else pages.of_user(config, req["user"])
 
 
-def page_open(config, user, now=None) -> bool:
-    path = str(state_dir(config) / PAGES_FILE)
-    try:
-        seen = atomic_store.read_json(path, {})
-    except ValueError:
-        return False
-    return (clock() if now is None else now) - seen.get(user, 0) <= PAGE_SEEN_S
+def page_open(config, req) -> bool:
+    return any(pages.is_open(config, req["user"], page) for page in _pages_of(config, req))
 
 
 # ---- the clock: expiry, lapsed leases, keeping -------------------------------------------------------------------------------
@@ -271,18 +259,11 @@ def _end(req, status, why, now, withheld=None):
     req["current"] = None
 
 
-def _page_seen_since(config, user, since) -> bool:
-    try:
-        seen = atomic_store.read_json(str(state_dir(config) / PAGES_FILE), {})
-    except ValueError:
-        return False
-    return seen.get(user, 0) >= since
-
-
 def _expiry_why(config, req, since) -> str:
     if not req["consent"]:
         return "The user did not answer in time."
-    return "The drawing did not start in time." if _page_seen_since(config, req["user"], since) else "No AnnZarro page of this user was open."
+    seen = any(pages.last_heard(config, req["user"], page) >= since for page in _pages_of(config, req))
+    return "The drawing did not start in time." if seen else "No AnnZarro page that could draw it was open."
 
 
 def sweep(config, data, now, dropped=None):
@@ -522,15 +503,14 @@ def _told_why(req, choice) -> str:
     return f"{why} {told.NO_FORM}".strip() if choice == told.NOTHING else why
 
 
-def shown(config, req, now=None, choice=told.RAW) -> dict:
+def shown(config, req, choice=told.RAW) -> dict:
     """The request as pages and agents are told it. The status adds what the clock and the other stores say. ``choice``: for an agent, what
     ``told.choose`` said for this answer; the user's own pages are told the set's ids and titles."""
-    now = clock() if now is None else now
     status = req["status"]
     if status == "queued":
         if not req["consent"]:
             status = "waiting_for_user"
-        elif not page_open(config, req["user"], now):
+        elif not page_open(config, req):
             status = "waiting_for_browser"
     elif status == "claimed":
         status = req["claim"].get("phase", "waiting_idle")
@@ -655,7 +635,9 @@ def claim(config, user, rid, kind):
             raise RenderError("needs_consent", 409)      # a claim is never consent
         if any(r["user"] == user and r["status"] == "claimed" for r in data["requests"].values()):
             raise RenderError("busy", 409)
-        first = min((r for r in data["requests"].values() if r["user"] == user and _claimable(config, r)), key=lambda r: r["created_ts"])
+        # one whose page is closed holds up no other page's; the one asked for has the page that asks
+        first = min((r for r in data["requests"].values() if r["user"] == user and _claimable(config, r) and (r is req or page_open(config, r))),
+                    key=lambda r: r["created_ts"])
         if first["id"] != rid:
             raise RenderError("not_your_turn", 409)
         wait = CLAIM_AFTER_S[kind] - (now - req["created_ts"])
@@ -981,8 +963,7 @@ def cancel_by_user(config, user, rid):
 
 def end_user(config, user, why, *, forget=False, which=None) -> None:
     """End every drawing of ``user`` that is queued or under way, for ``why``; with ``forget`` (the account is gone) remove every
-    request, its document and images, and the note of the user's open page. ``which(request)`` limits it to some of them. Creates
-    nothing, and writes nothing when there is none."""
+    request, its document and images. ``which(request)`` limits it to some of them. Writes nothing when there is none."""
     def mine(data):
         return [r for r in data["requests"].values() if r["user"] == user and (which is None or which(r))]
     if os.path.exists(_path(config)) and mine(_load(config)):
@@ -997,9 +978,6 @@ def end_user(config, user, why, *, forget=False, which=None) -> None:
             return [r["id"] for r in found] if forget else []
         for rid in update(config, run):
             shutil.rmtree(root_dir(config) / rid, ignore_errors=True)
-    pages = str(state_dir(config) / PAGES_FILE)
-    if forget and which is None and os.path.exists(pages):
-        atomic_store.update_json(pages, lambda data: data.pop(user, None), default={})
 
 
 # ---- reading results ------------------------------------------------------------------------------------------------------------

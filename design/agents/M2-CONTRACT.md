@@ -989,8 +989,8 @@ one statement of whom a request was meant for.
 - **The queue holds only requests that can run.** Every event that stops a grant (Pause, Revoke, the three
   Cancels, expiry, `DELETE /mcp`, Deny) ends its queued and waiting requests at once, each with its reason. The
   head of the queue is the oldest request whose `may_draw` is not `no`, a second guard so that one missed event
-  cannot block the lane. Resume starts nothing: the agent asks again. `expired` says "No AnnZarro page of this
-  user was open" only when no page of the user polled during the wait, otherwise "The drawing did not start in
+  cannot block the lane. Resume starts nothing: the agent asks again. `expired` says "No AnnZarro page that
+  could draw it was open" only when no page that shows the request polled during the wait, otherwise "The drawing did not start in
   time." Consent on a request whose grant is not allowed is `409 {"error": "grant_ended"}` and writes no
   record. The three Cancels are counted over one hour (chosen).
 - **An agent's set cannot speak for the user.** (a) The panel schema marks the keys that are the user's to give

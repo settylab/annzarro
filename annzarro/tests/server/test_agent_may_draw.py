@@ -15,7 +15,7 @@ from annzarro.server.policy import csp
 from annzarro.server.agent import activity, grants, limits, renders, store
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.test_agent_mcp import call, new_session, rpc
-from annzarro.tests.server.test_agent_renders import CLAIM, document, png, uri
+from annzarro.tests.server.test_agent_renders import CLAIM, SEEN, document, png, uri
 
 OFF = "Images were turned off for this dataset."
 
@@ -225,10 +225,10 @@ def test_a_drawing_nobody_started_in_time_does_not_claim_that_no_page_was_open(w
     unseen = w.render(ta)["id"]
     w.now += renders.WAIT_S + 1
     renders.update(w.app.config, lambda data: None)
-    assert w.record(unseen)["why"] == "No AnnZarro page of this user was open."
+    assert w.record(unseen)["why"] == "No AnnZarro page that could draw it was open."
     seen = w.render(ta)["id"]
     w.now += 5
-    assert w.page.get("state").status_code == 200
+    assert w.page.get(SEEN).status_code == 200
     w.now += renders.WAIT_S
     renders.update(w.app.config, lambda data: None)
     assert w.record(seen)["why"] == "The drawing did not start in time."

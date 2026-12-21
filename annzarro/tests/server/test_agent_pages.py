@@ -4,10 +4,11 @@ import json
 
 import pytest
 
-from annzarro.server.agent import activity, grants, key_grants, pages, store
+from annzarro.server.agent import activity, grants, key_grants, pages, renders, store
 from annzarro.tests.server.agent_helpers import upload
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 from annzarro.tests.server.test_agent_proposals import document
+from annzarro.tests.server.test_agent_renders import document as plots
 
 
 @pytest.fixture
@@ -401,3 +402,30 @@ def test_the_list_of_pages_stays_small(made):
         clock.on(1)
         pages.heard(app.config, grants.OWNER, "a" * 16, f"{n:016x}")
     assert len(pages.loads(app.config, grants.OWNER, "a" * 16)) == pages.MAX_LOADS
+
+
+# ---- drawings ------------------------------------------------------------------------------------------------------------------------
+
+def test_a_drawing_whose_page_is_closed_waits_for_it_and_holds_up_no_other_page(made, monkeypatch):
+    app, clock, tab = made
+    monkeypatch.setattr(renders, "clock", clock)
+    other = Tab(app, "b")
+
+    def queued(tab, name):
+        _, gid, _ = connected(app, tab, name)
+        assert tab.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "on"}).status_code == 200
+        with app.app_context():
+            return renders.create(app.config, grants.OWNER, store.read(app.config)["grants"][gid], dataset="a.zarr", document=plots(), purpose="figure",
+                                  panels=None, formats=None, width=None, height=None, scale=None, reason="")["id"]
+
+    def status(rid):
+        return renders.shown(app.config, renders.read(app.config)["requests"][rid])["status"]
+    first = queued(tab, "Agent A")
+    clock.on(1)
+    second = queued(other, "Agent B")
+    assert other.post(f"renders/{second}/claim", {"kind": "same"}).get_json()["error"] == "not_your_turn", "both pages are open: the older one is first"
+    tab.bye()
+    clock.on(pages.GONE_S)
+    assert [r["id"] for r in other.poll()["renders"]] == [second]
+    assert (status(first), status(second)) == ("waiting_for_browser", "queued")
+    assert other.post(f"renders/{second}/claim", {"kind": "same"}).status_code == 200

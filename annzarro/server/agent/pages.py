@@ -72,8 +72,16 @@ def is_open(config, user, page) -> bool:
     return not entry.get("before") and now - last < OPEN_S and last > (_gone(entry, now) or 0)
 
 
+def of_user(config, user) -> list:
+    return list(_all(config).get(user, {}))
+
+
+def last_heard(config, user, page) -> float:
+    return _last(_entry(config, user, page))
+
+
 def any_open(config, user) -> bool:
-    return any(is_open(config, user, page) for page in _all(config).get(user, {}))
+    return any(is_open(config, user, page) for page in of_user(config, user))
 
 
 def first_since(config, user, when):

@@ -258,12 +258,6 @@ def add_to(bp):
     for route in ROUTES:
         bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, page(route.view), methods=[route.method])
 
-    @bp.after_request
-    def _page_seen(response):
-        """A page that asked for the state is open (200 or 304): a request waits for a browser only while none has."""
-        if request.endpoint == "agent.state" and response.status_code in (200, 304) and hasattr(g, "agent_user"):
-            renders.touch_page(current_app.config, _user())
-        return response
     state_module.PROVIDERS["renders"] = _renders_for
     state_module.PROVIDERS["drawn"] = _drawn_for
     if renders.stamp not in state_module.STAMPS:

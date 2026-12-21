@@ -18027,6 +18027,7 @@
   "test_a_closed_tab_is_gone_thirty_seconds_after_its_goodbye",
   "test_a_collect_ten_seconds_after_the_goodbye",
   "test_a_decision_stands_where_the_list_of_pages_cannot_be_written",
+  "test_a_drawing_whose_page_is_closed_waits_for_it_and_holds_up_no_other_page",
   "test_a_goodbye_for_another_users_page",
   "test_a_goodbye_outlives_a_restart_and_no_page_is_open_after_one",
   "test_a_goodbye_that_ends_nothing",
