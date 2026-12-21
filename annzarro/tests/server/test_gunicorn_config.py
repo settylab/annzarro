@@ -125,7 +125,7 @@ def _behind_a_forwarder(base):
 
     class Behind(Client):
         def request(self, method, path, body=None, headers=None, form=None):
-            head = {"X-Forwarded-Proto": "https", **(headers or {})}
+            head = {"X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.7", **(headers or {})}
             if method != "GET":
                 head.setdefault("Origin", self.base.replace("http://", "https://"))
             return super().request(method, path, body=body, headers=head, form=form)
@@ -135,12 +135,13 @@ def _behind_a_forwarder(base):
     return client
 
 
-@pytest.mark.parametrize("extra,transport,hours", [("", "http", 24), ("  proxy_count: 1\n", "https", 30 * 24)],
-                         ids=["undeclared", "declared"])
-def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, monkeypatch, extra, transport, hours):
-    """A real server: the agent's transport and lifetime, and a page change through the same forwarder (CSRF, ``Secure`` cookie)."""
+@pytest.mark.parametrize("extra,declared", [("", False), ("  proxy_count: 1\n", True)], ids=["undeclared", "declared"])
+def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, monkeypatch, extra, declared):
+    """A real server: a one-time code is a hosted site's, so it is given and taken only where the proxy that says https is declared. A page
+    change through the same forwarder passes either way (CSRF, ``Secure`` cookie)."""
     import datetime
     import json
+    import urllib.error
     import urllib.request
     from annzarro.tests.server.multiworker_helpers import start_cluster, stop_all
     monkeypatch.setenv("ANNZARRO_AGENT_CONNECTIONS", "1")          # the master inherits it (test_listeners.py)
@@ -149,19 +150,26 @@ def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, monkeypatch, extr
     try:
         cluster = start_cluster(tmp_path, workers=1, extra_server=extra, procs=procs)
         page = _behind_a_forwarder(cluster.url).sign_in("root", admin_page=True)
+        assert page.post("/api/v1/agent/revoke-all", {}).status == 200          # the page's change passes CSRF as before
         made = page.post("/api/v1/agent/pairing", {})
-        assert made.status == 200, made.body          # the page's change passes CSRF as before
-        asked = urllib.request.Request(cluster.url + "/api/v1/agent/pair",      # an agent's program: no browser headers
-                                       data=json.dumps({"code": made.json()["code"], "name": "Claude"}).encode(),
-                                       headers={"Content-Type": "application/json", "X-Forwarded-Proto": "https"})
-        told = json.load(urllib.request.urlopen(asked, timeout=30))
+        code = made.json()["code"] if declared else "AAAA-AAAA-AAAA-AAAA"
+        asked = urllib.request.Request(cluster.url + "/api/v1/agent/pair", data=json.dumps({"code": code, "name": "Claude"}).encode(),
+                                       headers={"Content-Type": "application/json", "X-Forwarded-Proto": "https",      # no browser headers
+                                                "X-Forwarded-For": "198.51.100.7"})
+        if not declared:
+            assert made.status == 404
+            with pytest.raises(urllib.error.HTTPError) as refused:
+                urllib.request.urlopen(asked, timeout=30)
+            assert refused.value.code == 403
+            assert json.load(refused.value) == {"error": "insecure_transport", "reason": "undeclared_proxy"}
+            return
+        assert made.status == 200, made.body
+        assert "token" in json.load(urllib.request.urlopen(asked, timeout=30))
         (row,) = page.get("/api/v1/agent/state").json()["grants"]
     finally:
         stop_all(procs)
-    assert told["transport"] == transport and ("transport_note" in told) == (transport == "http")
     left = datetime.datetime.fromisoformat(row["expires"].replace("Z", "+00:00")) - datetime.datetime.now(datetime.timezone.utc)
-    assert abs(left.total_seconds() - hours * 3600) < 600, row["expires"]
-    assert row.get("plain_http", False) is (transport == "http")
+    assert abs(left.total_seconds() - 30 * 24 * 3600) < 600, row["expires"]
 
 
 def test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say(tmp_path):

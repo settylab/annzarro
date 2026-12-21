@@ -4,15 +4,11 @@ and the server (``annzarro/server/agent``) import these names, so a word changed
 Stdlib only, and no import from ``annzarro.server`` or ``annzarro.agent.bridge``, so either side can import it. The tests keep
 their own literals on purpose (``annzarro/tests/agent/test_wire_shared.py`` scans that no module of the two sides types one again)."""
 
-#: HMAC message of the grant proof key ``K = HMAC-SHA256(token, PROOF_MESSAGE)`` (amendment 5, Part A)
-PROOF_MESSAGE = b"annzarro server proof v1"
-
 # ---- routes ---------------------------------------------------------------------------------------------------------------
 API = "/api/v1/agent"
 MCP_PATH = "/mcp"
 HELLO_PATH = API + "/hello"
 PAIR_PATH = API + "/pair"
-PROVE_PATH = API + "/prove"
 LOCAL_HELLO_PATH = API + "/local/hello"
 LOCAL_UNLOCK_PATH = API + "/local/unlock"
 LOCAL_CONNECT_PATH = API + "/local/connect"
@@ -32,7 +28,7 @@ SIGNATURE_HEADER = "X-AnnZarro-Signature"
 # ---- ids ----------------------------------------------------------------------------------------------------------------------
 #: an instance id or a handshake nonce: 128 bits, 32 lowercase hex characters
 HEX32_PATTERN = r"^[0-9a-f]{32}$"
-#: a run file's secret or a certificate pin: 256 bits, 64 lowercase hex characters
+#: a run file's secret: 256 bits, 64 lowercase hex characters
 HEX64_PATTERN = r"^[0-9a-f]{64}$"
 
 # ---- the owner handshake (run file proof) -------------------------------------------------------------------------------------
@@ -47,7 +43,7 @@ PURPOSE_CONNECT = "connect"
 #: no I and O (and no 0 and 1): 32 characters
 PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 PAIRING_LENGTH = 16
-#: how long a code lives; the bridge's code file lives as long
+#: how long a code lives
 PAIRING_TTL_S = 600
 
 # ---- the fingerprint of a key (annzarro/agent/fingerprint.py makes and reads it) ------------------------------------------------

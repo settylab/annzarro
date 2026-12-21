@@ -132,7 +132,7 @@ def test_a_pairing_code_of_before_new_key_makes_no_request(here):      # noqa: F
     tab = Tab(app, "a")
 
     def pair(code):
-        return app.test_client().post(wire.PAIR_PATH, json={"code": code, "name": "By code"}, environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
+        return app.test_client().post(wire.PAIR_PATH, json={"code": code, "name": "By code"})
     old = tab.post("pairing").get_json()["code"]
     _now(app)
     data = store.read(app.config)
@@ -143,8 +143,7 @@ def test_a_pairing_code_of_before_new_key_makes_no_request(here):      # noqa: F
     assert pair(tab.post("pairing").get_json()["code"]).status_code == 200, "a code made after it works"
 
 
-@pytest.mark.parametrize("with_key", [True, False])
-def test_a_local_request_proven_just_before_new_key_is_not_stored(here, monkeypatch, with_key):      # noqa: F811
+def test_a_local_request_proven_just_before_new_key_is_not_stored(here, monkeypatch):      # noqa: F811
     app, _ = here
     client, run, real_ok = app.test_client(), _run(app), owner.client_proof_ok
 
@@ -152,8 +151,7 @@ def test_a_local_request_proven_just_before_new_key_is_not_stored(here, monkeypa
         now = _run(app)
         nonce = client.post(wire.LOCAL_HELLO_PATH, json={"nonce": "1" * 32}).get_json()["nonce"]
         proof = local.proof(bytes.fromhex(now["secret"]), wire.LABEL_CLIENT, now["instance"], nonce, wire.PURPOSE_CONNECT)
-        key = {"key": base64.b64encode(Agent(app).spki).decode()} if with_key else {}
-        return client.post(wire.LOCAL_CONNECT_PATH, json={"nonce": nonce, "proof": proof, "name": "Local", **key})
+        return client.post(wire.LOCAL_CONNECT_PATH, json={"nonce": nonce, "proof": proof, "name": "Local", "key": base64.b64encode(Agent(app).spki).decode()})
 
     def then_it_changes(*args):
         proven = real_ok(*args)

@@ -233,28 +233,15 @@ def pair(ctx, args):
         raise ToolError("session_required")
     if ctx.grant is not None:
         raise ToolError("already_paired")
-    from . import guard
-    failure, grant, _, wait = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True, secret=ctx.session,
-                                                  plain_http=guard.transport() == "http")
+    failure, grant, _, wait = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True, secret=ctx.session)
     if failure:
         raise ToolError(failure, "Too many tries. Wait a minute." if failure == "rate_limited" else codes.sentence("invalid_code"),
                         retry_after=wait)
     activity.record(ctx.config, user=grant["user"], text=activity.phrase('"{name}" asked to connect.', name=grant["name"]),
                     action="agent.pair", grant=grant["id"], agent=grant["name"], via="agent", address=ctx.address, detail={"how": "mcp"})
     return {"grant": grant["id"], "status": "pending",
-            "note": f"This session is paired {_session_lifetime(grant)} The user must allow this agent in the Agents panel before any "
-                    "other tool works.", **guard.transport_fields()}
-
-
-def _session_lifetime(grant) -> str:
-    """What the pair note says of this session's lifetime, from the grant's own record (shorter over plain HTTP)."""
-    def hours(seconds):
-        n = round(seconds / 3600)
-        return f"{n} hour" if n == 1 else f"{n} hours"
-    most = grant["expires_ts"] - grant["created_ts"]
-    idle = grant.get("idle_s")  # set only where the grant went over plain HTTP
-    unused = f" and ends after {hours(idle)} unused" if idle is not None and idle < most else ""
-    return f"for at most {hours(most)}{unused}."
+            "note": f"This session is paired for at most {grants.SESSION_HOURS} hours. The user must allow this agent in the Agents panel before any "
+                    "other tool works."}
 
 
 def whoami(ctx, args):
@@ -407,13 +394,9 @@ TOOLS = {
                  {"code": {"type": "string", "description": "The code, XXXX-XXXX-XXXX-XXXX."}, "name": {"type": "string", "description": "What you are, e.g. Claude Code."}},
                  ("code", "name"), None,
                  {"grant": "The grant's id.", "status": "`pending`: the user must still allow this agent.",
-                  "note": "How long this session lasts, and that the user must allow the agent in the Agents panel.",
-                  "transport": "How the request came: `https`, `loopback` or `http`.",
-                  "transport_reason": "Present where an undeclared proxy is why the transport is what it is.",
-                  "transport_note": "Over plain HTTP, one sentence for the user about the shorter lifetime."},
+                  "note": "How long this session lasts, and that the user must allow the agent in the Agents panel."},
                  ("name_required", "session_required", "already_paired", "invalid_code", "too_many_agents"),
-                 "The grant's id and `pending`: the user must still allow it. `transport` says how the request came (`https`, `loopback` "
-                 "or `http`); over plain HTTP `transport_note` is one sentence for the user about the shorter lifetime."),
+                 "The grant's id and `pending`: the user must still allow it."),
     "whoami": Tool(whoami, "Who this token is, whether the user has allowed it, and which datasets it may use.", {}, (), "read",
                    {"grant": "The grant's id.", "name": "What the agent called itself.", "status": "`pending`, `allowed` or another state of the grant.",
                     "paused": "Whether the user, or all of the user's agents, are paused.", "datasets": "The names of the datasets this agent was given.",
@@ -528,12 +511,13 @@ def _published(spec):
     return out
 
 
-def listing():
-    """``tools/list``: the tools this build has. (The drawing lane registers its own with :func:`register`.)"""
+def listing(keyed=False):
+    """``tools/list``: the tools this build has. (The drawing lane registers its own with :func:`register`.) ``keyed``: for an agent with a key,
+    which has nothing to pair."""
     return [{"name": name, "description": tool.description + _budget_sentence(name),
              "inputSchema": {"type": "object", "properties": {key: _published(spec) for key, spec in tool.arguments.items()},
                              "required": list(tool.required), "additionalProperties": False}}
-            for name, tool in TOOLS.items()]
+            for name, tool in TOOLS.items() if not (keyed and name == "pair")]
 
 
 def register(name, function, description, properties, required=(), *, budget, returns, errors=(), answers="", stats_budget=None):

@@ -218,17 +218,21 @@ def _view():
     return _reply(found)
 
 
-def local_connect(body, proven):
-    """``local/connect`` with a ``key``; the caller has proven the run secret of the run file ``proven``. The request has no token: its agent collects."""
-    sent = _key_sent(body["key"])
+def local_connect():
+    """``POST local/connect``, on the entrance: a program that proves it can read the run file asks for an agent with its key. No code and no
+    token: the user presses Allow, and the agent collects."""
+    body, config, address = guard.body(guard.PROOF_BODY), current_app.config, request.remote_addr or ""
+    instance = current_app.extensions["annzarro_agent"].instance
+    proven = owner.read_run(config, instance)
+    if not owner.client_proof_ok(config, instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_CONNECT):
+        return guard.refuse("bad_proof", 403)
+    sent = _key_sent(body.get("key"))
     if sent is None:
         return guard.refuse("bad_key", 400)
-    config, address = current_app.config, request.remote_addr or ""
-    instance = current_app.extensions["annzarro_agent"].instance
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
 
     def run(data):
-        if not owner.same_secret(config, instance, proven):          # as in pair.local_connect
+        if not owner.same_secret(config, instance, proven):          # under the store's lock: New key ends what was stored before it looks
             raise grants.GrantError("bad_proof", 403)
         before = set(data["grants"])
         row, status = key_grants.ask_here(data, grants.OWNER, sent[0], name or "Local agent", guard.way_in_use(), address, grants.clock())

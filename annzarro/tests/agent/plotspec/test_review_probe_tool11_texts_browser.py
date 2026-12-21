@@ -63,9 +63,9 @@ def lane(tmp_path_factory):
         proc.wait(10)
 
 
-def test_defect_get_render_tells_the_title_of_the_closed_table_the_plot_filters_by(lane, browser):
+def test_defect_get_render_tells_the_title_of_the_closed_table_the_plot_filters_by(lane, browser, tmp_path):
     root, state, store = lane
-    call, dataset, owner = _agent(root, state, store, False)
+    call, dataset, owner = _agent(root, state, store, False, tmp_path)
     spec = call("tools/call", {"name": "plot_spec", "arguments": {"dataset": dataset, "set": "stored"}})
     assert CELL not in json.dumps(spec), "control: plot_spec withholds the table's title"
     made = call("tools/call", {"name": "render", "arguments": {"dataset": dataset, "reason": "To look.", "formats": ["png"], "set": "stored"}})["result"]["structuredContent"]

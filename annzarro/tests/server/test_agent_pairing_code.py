@@ -44,7 +44,8 @@ def clock(monkeypatch):
     return at
 
 
-def _try(client, code, address="127.0.0.1", **kw):
+def _try(client, code, address="198.51.100.7", **kw):
+    kw.setdefault("base_url", "https://localhost")
     return client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": address}, **kw)
 
 
@@ -80,15 +81,15 @@ def test_a_code_of_eight_characters_is_invalid_and_costs_nothing(world, hashes):
     assert (reply.status_code, reply.get_json()) == (403, {"error": "invalid_code"}) and hashes == []
 
 
-@pytest.mark.parametrize("address,extra", [("127.0.0.1", {}), ("198.51.100.{n}", {"base_url": "https://localhost"})])
-def test_a_flood_of_wrong_codes_delays_nobody(world, hashes, clock, address, extra):
+@pytest.mark.parametrize("address", ["198.51.100.7", "198.51.100.{n}"], ids=["one address", "many"])
+def test_a_flood_of_wrong_codes_delays_nobody(world, hashes, clock, address):
     app, page = world
     client = app.test_client()
     code = _code(page)
     del hashes[:]
-    answers = {_try(client, _random(n), address.format(n=n % 250), **extra).status_code for n in range(600)}
+    answers = {_try(client, _random(n), address.format(n=n % 250)).status_code for n in range(600)}
     assert answers == {403} and hashes == []
-    assert _try(client, code, address.format(n=1), **extra).status_code == 200
+    assert _try(client, code, address.format(n=1)).status_code == 200
     assert len(hashes) == 1
 
 
@@ -111,7 +112,7 @@ def test_ten_tries_of_a_found_code_a_minute_then_429_and_the_code_stays(world, h
         assert (reply.status_code, reply.get_json()) == (403, {"error": "invalid_code"}), n
     assert len(hashes) == 10
     clock[0] += 15
-    reply = _try(client, code, "127.0.0.9")
+    reply = _try(client, code, "198.51.100.9")
     assert reply.status_code == 429 and reply.get_json() == {"error": "rate_limited"} and reply.headers["Retry-After"] == "45"
     assert len(hashes) == 10, "a limited try costs no slow hash"
     assert page.get("state").get_json()["pairing"]["live"] is True
@@ -360,7 +361,6 @@ NOT_A_COUNT.update({
     "files._files": "the cache of the agent files, read again when a file changes",
     "files._registry": "the lock of that cache",
     "limits._lock": "the lock of the counts",
-    "prove._PROCESS_SECRET": "a secret made once, not a count",
     "state.PROVIDERS": "filled at import by the lanes",
     "state.STAMPS": "filled at import by the lanes",
     "tools.TOOLS": "the registry of tools, filled at import",

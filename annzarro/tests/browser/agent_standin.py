@@ -1,4 +1,4 @@
-"""A stand-in for the agent's side (contract 0.10.0, 6.3), until the helper of ``annzarro agent connect`` speaks to the port for agents.
+"""A stand-in for the agent's side (contract 0.10.0, 6.3), for the tests of the page.
 
 It is given the command of the page's prompt, as an agent would run it, and does over the real port what the helper does: it reads the connect
 string, checks AnnZarro's key behind the port, prints a request code, and collects. The key, the codes and the signed texts are the helper's own
@@ -13,6 +13,7 @@ import ssl
 from urllib.parse import urlsplit
 
 from annzarro.agent import fingerprint, keys, messages, wire
+from annzarro.agent.bridge import local
 
 COMMAND = re.compile(r"`(annzarro agent connect [^`]+)`")
 
@@ -23,8 +24,23 @@ class StandIn:
         assert words[:3] == ["annzarro", "agent", "connect"] and words[5:] == ["--name", name], words
         self.address, self.name = words[3], name
         self.server_key, self.invitation, self.port = fingerprint.read_connect_string(words[4])
+        self._own(folder, key)
+
+    def _own(self, folder, key=None):
         self.key, self.folder, self.certificate, self.grant = key or keys.new_key(), folder, None, None
         self.spki = keys.spki(self.key.public_key())
+
+    @classmethod
+    def here(cls, state_dir, folder, name):
+        """An agent of the user's own account, as with ``annzarro agent connect --local``: it asked, and waits for Allow."""
+        run = local.read_run_file(state_dir)
+        self = cls.__new__(cls)
+        self.address, self.name, self.server_key, self.invitation, self.port = run.entrance, name, run.server_key, "", urlsplit(run.entrance).port
+        self._own(folder)
+        with local.LocalSession(run) as session:
+            session.verify_server()
+            self.grant = session.connect_key(name, base64.b64encode(self.spki).decode())["grant"]
+        return self
 
     @property
     def code(self):
@@ -65,3 +81,20 @@ class StandIn:
 
     def tool(self, name, **arguments):
         return self.ask("POST", wire.MCP_PATH, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})["result"]
+
+
+def connected(root, user, folder, name, page, datasets, see_view=False):
+    """An agent of the page with the id ``page``, connected as with the prompt. ``user(method, path, body)``: a call of the user's page."""
+    api = "/api/v1/agent"
+    connect = user("POST", f"{api}/prompt", {})["connect"]
+    agent = StandIn(f"`annzarro agent connect {root} {connect} --name <a short name for yourself>`", folder, name)
+    version = user("GET", f"{api}/state?page={page}&load={page}", None)["version"]
+    user("POST", f"{api}/requests", {"request": agent.code, "page": page, "datasets": datasets, "see_view": see_view, "replaces": None, "version": version})
+    assert agent.collect()["status"] == "allowed"
+    return agent
+
+
+def takes_page(context, instance, page):
+    """The first tab of this browser context is the page with the id ``page``: the tab's storage holds it as after a reload."""
+    name = json.dumps(f"annzarro-agent-page:{instance}")
+    context.add_init_script(f"if (!sessionStorage.getItem({name})) {{ sessionStorage.setItem({name}, {json.dumps(page)}); sessionStorage.setItem({name} + ':left', 'left'); }}")

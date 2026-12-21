@@ -96,13 +96,15 @@ def beside(app):
 def may_be_told(kind, path, caller, auth):
     """The answers AnnZarro has for a caller without a right, as ``(status, its word)``; None where the answer is no refusal (4.4).
     Under a name that is not this server's, without sign-in nothing is answered, and with it no agent route that a program calls."""
-    judged = {wire.COLLECT_PATH, wire.PROVE_PATH} | ({wire.HELLO_PATH} if "signature" in caller else set())
+    judged = {wire.COLLECT_PATH} | ({wire.HELLO_PATH} if "signature" in caller else set())
     if "another name" in caller and (not auth or kind in ("agent", "proof") or path in judged):
         return {(403, "unknown_host")}
     if path == TEXT:
         return None
     if kind is None:                                 # the administrator's, who is somebody signed in
         return {(401, "login_required")} if auth else {(404, "admin_requires_login")}
+    if path in (wire.LOCAL_HELLO_PATH, wire.LOCAL_UNLOCK_PATH, wire.LOCAL_CONNECT_PATH):
+        return {(404, "not_found")}                  # they are the entrance's
     if caller == "a token of nobody" and path not in (wire.MCP_PATH, wire.COLLECT_PATH, wire.GUIDE_PATH, API + "pair"):
         return {(403, "bearer_not_accepted")}
     if kind == "page":
@@ -111,12 +113,10 @@ def may_be_told(kind, path, caller, auth):
         return {(401, "unknown_agent")}
     if path in (wire.HELLO_PATH, wire.COLLECT_PATH):
         return None                                  # they tell everybody the same; below
-    if path == wire.LOCAL_HELLO_PATH and caller != "a browser's page":
-        return {(400, "bad_nonce")}                  # it proves the server, to a caller who sends a nonce
     if path == API + "owner" and caller != "a browser's page":
         return {(403, "invalid_key")}
     return {(400, "bad_request"), (400, "name_required"), (401, "no_certificate"), (401, "unauthorized"), (401, "unknown_agent"), (400, -32600),
-            (403, "browser_request"), (403, "bad_proof"), (403, "bad_key"), (404, "not_found")}
+            (403, "browser_request"), (403, "insecure_transport"), (403, "bad_proof"), (403, "bad_key"), (404, "not_found")}
 
 
 @pytest.mark.parametrize("auth", [True, False])
@@ -319,8 +319,6 @@ def test_a_right_proof_of_the_run_secret_opens_nothing_for_a_peer_that_is_not_on
 
 # ---- plain http with sign-in -------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="until the bearer tokens of the helper are removed (contract 0.10.0, section 9) a server "
-                                                             "with sign-in takes pairing and tokens over plain http; the removal takes this mark off")
 @pytest.mark.parametrize("what", ["gives", "takes"])
 def test_over_plain_http_with_sign_in_no_route_gives_or_takes_a_token(tmp_path, monkeypatch, what):
     app, _ = world(tmp_path, monkeypatch, auth=True)

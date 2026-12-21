@@ -101,7 +101,7 @@ def test_a_version_only_one_side_has_changes_nothing(made, stand_in, way):
 def test_an_agent_below_the_best_version_of_both_is_told_which(made, stand_in, way):
     app, _, agent = made
     stand_in(app)
-    for asked in (("POST", "/mcp"), ("DELETE", "/mcp"), ("GET", wire.GUIDE_PATH)):
+    for asked in (("POST", "/mcp"), ("GET", wire.GUIDE_PATH)):
         assert ask(agent, way, "1,9", *asked) == refused(9, [1, 9]), asked
     stand_in(app, used=9)
     assert ask(agent, way, "1,9")[0] == 200

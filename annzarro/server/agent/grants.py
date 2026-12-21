@@ -17,13 +17,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import hmac
 import secrets
 import time
 from datetime import datetime, timezone
 
 from annzarro.agent.messages import NAME_CHARS, clean_name  # noqa: F401  (their old home)
-from annzarro.agent.wire import PROOF_MESSAGE  # noqa: F401  (its old home: ``grants.PROOF_MESSAGE``)
 
 from annzarro.server.policy import agents as settings
 
@@ -115,14 +113,6 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-
-
-def proof_key(token: str) -> str:
-    """``K``: what both sides derive from a token so that a server can prove it knows the grant (amendment 5, Part A). It is not the
-    token and does not open ``/mcp``; the server keeps it, never the token."""
-    return hmac.new(token.encode("utf-8"), PROOF_MESSAGE, hashlib.sha256).hexdigest()
-
-
 def new_token() -> str:
     return "azagt_" + base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
 
@@ -133,7 +123,7 @@ def live(grant, now) -> bool:
         return False
     if now >= grant["expires_ts"] or now >= grant.get("request_ends_ts", now + 1):
         return False
-    return now < (grant.get("last_used_ts") or grant["created_ts"]) + grant.get("idle_s", IDLE_DAYS * 86400)
+    return now < (grant.get("last_used_ts") or grant["created_ts"]) + IDLE_DAYS * 86400
 
 
 def is_request(grant) -> bool:
@@ -178,21 +168,6 @@ def move(data, grant, event, now, page_open=False, why=None) -> machine.Step:
     return done
 
 
-def mark_plain_http(grant, now, max_s, idle_s):
-    """The grant went over plain HTTP (beyond loopback), at its making or at a use: from this moment it has the shorter lifetimes,
-    ``max_s`` counted from now and ``idle_s`` unused. Sticky: a later use over HTTPS gives nothing back, and the end never moves later."""
-    if grant.get("http_since_ts") is not None:
-        return
-    grant["http_since_ts"], grant["normal_expires_ts"] = now, grant["expires_ts"]
-    apply_http_limits(grant, max_s, idle_s)
-
-
-def apply_http_limits(grant, max_s, idle_s):
-    """The settings' ``max_s`` and ``idle_s`` on a marked grant (again at every start, so a changed setting holds for old grants)."""
-    grant["idle_s"] = min(idle_s, IDLE_DAYS * 86400)
-    grant["expires_ts"] = min(grant["normal_expires_ts"], grant["http_since_ts"] + max_s)
-
-
 _LOOK_ALIKE = str.maketrans({"I": "l", "1": "l", "|": "l", "0": "o"})
 
 
@@ -226,8 +201,6 @@ def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:
             "datasets": list(grant["datasets"]), **levels.of(config, grant), "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "paused": bool(grant["paused"] or user_paused),
             "expires": iso(grant["expires_ts"])}
-    if grant.get("http_since_ts") is not None:        # from the grant's record, whatever address the page itself uses
-        out["plain_http"] = True
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
         out["same_name_as"] = same_name_as(data, grant, clock())
@@ -270,11 +243,9 @@ def places(data, user, now, without=()) -> int:
     return len(held) - len(replaced)
 
 
-def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None, account=None, plain_http=None):
+def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None, account=None):
     """A pending grant and its token, or with ``secret`` (an MCP session id) bound to that instead and no token (``None``).
     ``GrantError('too_many_agents', 403)`` at the limit.
-
-    ``plain_http`` is ``(max_s, idle_s)`` where the request that asks came over plain HTTP, else None.
 
     A request that came from an agent's program (``via``) replaces the pending one of the same name from the same address: it is the
     same agent asking again, and its saved token is the new one. ``grant["replaced"]`` says how many ended."""
@@ -291,13 +262,20 @@ def create(data, user, name, address, now, *, session=False, secret=None, via=No
     lifetime = SESSION_HOURS * 3600 if session else TOKEN_DAYS * 86400
     data["grants"][gid] = {**new_row(gid, user, name, address, now, via=via, account=account), "expires_ts": now + lifetime,
                            "token_hash": token_hash(token), "session": bool(session) or secret is not None,
-                           "proof_key": None if secret is not None else proof_key(token), "code_made_ts": code_made,
-                           "made_from": address, "replaced": len(again)}
-    if plain_http is not None:
-        mark_plain_http(data["grants"][gid], now, *plain_http)
+                           "code_made_ts": code_made, "made_from": address, "replaced": len(again), "hosted": True}
     data["tokens"][token_hash(token)] = gid
     _forget_dead(data, now)
     return data["grants"][gid], (None if secret is not None else token)
+
+
+def end_older(data, now) -> int:
+    """At a start: end what an AnnZarro before 0.10 allowed, which is every live row without a key, and return how many. Not those with a
+    token of this version (``hosted``), nor those bound to an MCP session that never used it over plain HTTP."""
+    older = [g for g in data["grants"].values() if not g.get("key") and not g.get("hosted") and live(g, now)
+             and not (g.get("session") and g.get("http_since_ts") is None)]
+    for grant in older:
+        move(data, grant, "deny", now)
+    return len(older)
 
 
 def new_row(gid, user, name, address, now, via, account) -> dict:

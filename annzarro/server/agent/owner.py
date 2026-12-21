@@ -38,7 +38,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from annzarro.agent import wire
-from annzarro.server import atomic_store, request_token
+from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
 from annzarro.utils import process
 from annzarro.utils.loopback import is_loopback
@@ -382,16 +382,10 @@ def start_run(config, instance, entrance=None):
         url = local_url(config)
         record = {"instance": instance, "url": url, "port": urlsplit(url).port, "pid": owner_pid(),
                   "started": datetime.now(timezone.utc).isoformat(), "secret": secrets.token_hex(32),
-                  "machine": process.machine_id(), "host": socket.gethostname()}      # a client on another machine of a shared home skips this file
-        token = os.environ.get(request_token.ENV)
-        if token:        # a server that asks every request for a token tells the programs that read this owner-only file
-            record["request_token"] = token
+                  "host": socket.gethostname()}      # for a sentence to a program on another computer that shares this folder
         door = entrance and entrance.local_url()
         if door:
             record.update(entrance=door, server_key=entrance.fingerprint, versions=versions.offered(config))
-        if url.startswith("https:"):
-            from .reach import certificate_sha256
-            record["cert_sha256"] = certificate_sha256(config)
         atomic_store.write_json(str(path), record, mode=0o600)
         for name in (HANDSHAKE_FILE, TOKENS_FILE):
             atomic_store.write_json(str(run_dir(config) / name), {"tokens": []} if name == TOKENS_FILE else dict(_EMPTY), mode=0o600)
@@ -420,13 +414,16 @@ def start_views(config):
         same = False
     if not same:
         views.drop_all(config)
-        limits.clear(config)        # the counts and the decoy secret belong to one start
+        limits.clear(config)        # the counts belong to one start
         levels.drop_all(config)     # no level outlives the server that gave it
         remove_open_files(config)   # and so do the files that opened a page of an earlier run
         pages.restarted(config)
         nonces.start(config)
         if any(g["status"] == "pending" and g.get("key") for g in store.read(config)["grants"].values()):
             store.update(config, lambda data: key_grants.restarted(data, grants.clock()))
+        older = store.read(config)["grants"] and store.update(config, lambda data: grants.end_older(data, grants.clock()))
+        if older:
+            logger.warning("Agents: %d agents that were allowed by an AnnZarro before 0.10 were ended. Connect them again.", older)
         mark.write_text(str(owner_pid()))
         os.chmod(mark, 0o600)
         if owner_pid() == os.getpid():

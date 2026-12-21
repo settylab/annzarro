@@ -104,7 +104,7 @@ def test_the_endpoint_file_is_private_points_at_the_state_directory_and_holds_no
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
     data = json.loads(path.read_text())
-    assert set(data) == {"instance", "state_dir", "pid", "started", "machine", "host"}
+    assert set(data) == {"instance", "state_dir", "pid", "started", "host"}
     assert data["instance"] == app.extensions["annzarro_agent"].instance
     assert Path(data["state_dir"]) == tmp_path / "state" and data["pid"] == os.getpid()
     assert not {"url", "secret", "token", "key"} & set(data)

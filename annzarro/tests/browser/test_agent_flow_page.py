@@ -1,5 +1,5 @@
 """The agent interface as a user meets it, as one L1 test against a real server: a locked page, unlock with the key the CLI prints, an agent
-pairs, the user Allows it, the agent reads the dataset and asks for a drawing, the page draws it, the user Locks.
+of this computer asks, the user Allows it, the agent reads the dataset and asks for a drawing, the page draws it, the user Locks.
 
 It stands in L1 for the page tests of unlock, of Allow without a dataset and of Lock that run against the mocked routes (they stay in the full
 suite), and it is the only L1 test in which a drawing goes the whole way: the agent's set, the real dataset, the page's plots, the PNG the
@@ -24,6 +24,7 @@ else:
 
 from annzarro.headless.recipe import read_recipe  # noqa: E402
 from annzarro.server.agent import owner as owner_proof  # noqa: E402
+from annzarro.tests.browser.agent_standin import StandIn  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import agents  # noqa: E402,F401  (fixture: a server with agents on)
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
@@ -64,8 +65,6 @@ def _open_panel(page):
     if page.query_selector("#agents-panel:not([hidden])") is None:
         page.click("#btn-agents")
     page.wait_for_selector("#agents-panel:not([hidden])")
-    # the ways from before the request code are folded: the tests of this file use them
-    page.evaluate("() => { document.querySelector('#agents-panel .agents-older').open = true; }")
 
 
 def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
@@ -107,15 +106,12 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         proof = {"X-AnnZarro-Owner": owner}
         unlocked_from = len(sent)                    # what a locked page asks carries no proof: it has none
 
-        # -- an agent pairs; with no dataset open the user cannot Allow it
-        code = _http(root, "POST", "/api/v1/agent/pairing", {}, proof)["code"]
-        paired = _http(root, "POST", "/api/v1/agent/pair", {"code": code, "name": "Flow agent"})
-        token, grant_id = paired["token"], paired["grant"]
+        # -- an agent of this computer asks; with no dataset open the user cannot Allow it
+        agent = StandIn.here(state["state_dir"], tmp_path, "Flow agent")
+        grant_id = agent.grant
 
         def tool(name, **arguments):
-            reply = _http(root, "POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
-                          {"Authorization": f"Bearer {token}"})
-            return reply["result"]["structuredContent"]
+            return agent.tool(name, **arguments)["structuredContent"]
 
         _open_panel(page)
         page.click("button:has-text('Review…')")
@@ -140,6 +136,8 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         page.wait_for_selector(".agents-row[data-status=allowed]")
         posted = [r for r in sent if _path(r).endswith(f"grants/{grant_id}/allow")]
         assert len(posted) == 1 and posted[0].post_data_json["see_view"] is True and len(posted[0].post_data_json["datasets"]) == 1
+
+        assert agent.collect()["status"] == "allowed"
 
         # -- the agent reads: who it is, the dataset, the checker, the view
         me = tool("whoami")

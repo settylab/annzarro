@@ -13,12 +13,10 @@ SIDES = [ROOT / "agent" / "bridge", ROOT / "server" / "agent"]
 
 # (wire name, oracle value, [(module, attribute) that must hold the wire value])
 SHARED = [
-    ("PROOF_MESSAGE", b"annzarro server proof v1", [("annzarro.server.agent.grants", "PROOF_MESSAGE")]),
     ("MCP_PATH", "/mcp", []),
-    ("PROVE_PATH", "/api/v1/agent/prove", []),
     ("HELLO_PATH", "/api/v1/agent/hello", []),
     ("PAIR_PATH", "/api/v1/agent/pair", []),
-    ("API", "/api/v1/agent", [("annzarro.server.agent", "API"), ("annzarro.server.agent.pair", "BASE")]),
+    ("API", "/api/v1/agent", [("annzarro.server.agent", "API")]),
     ("LOCAL_HELLO_PATH", "/api/v1/agent/local/hello", []),
     ("LOCAL_UNLOCK_PATH", "/api/v1/agent/local/unlock", []),
     ("LOCAL_CONNECT_PATH", "/api/v1/agent/local/connect", []),
@@ -44,15 +42,14 @@ SHARED = [
 # Compiled patterns: both sides compile the wire's pattern.
 PATTERNS = [("annzarro.agent.bridge.local", "_INSTANCE", "HEX32_PATTERN"),
             ("annzarro.agent.bridge.local", "_HEX64", "HEX64_PATTERN"), ("annzarro.server.agent.owner", "_HEX32", "HEX32_PATTERN"),
-            ("annzarro.server.agent.owner", "_HEX64", "HEX64_PATTERN"), ("annzarro.server.agent.instance", "_VALID", "HEX32_PATTERN"),
-            ("annzarro.server.agent.prove", "NONCE", "HEX32_PATTERN")]
+            ("annzarro.server.agent.owner", "_HEX64", "HEX64_PATTERN"), ("annzarro.server.agent.instance", "_VALID", "HEX32_PATTERN")]
 
 # Occurrences that stay, with the reason. Key: (file name, wire name).
 ALLOWED = {}
 
 # The four handshake words are short and common (``via="server"``, a ``connect`` sub-command), so they are checked as call arguments
 # below, not as bare constants. Nothing else is allow-listed: a docstring is not scanned, and no other occurrence stays.
-SCANNED = ["PROOF_MESSAGE", "MCP_PATH", "PROVE_PATH", "HELLO_PATH", "PAIR_PATH", "LOCAL_HELLO_PATH", "LOCAL_UNLOCK_PATH",
+SCANNED = ["MCP_PATH", "HELLO_PATH", "PAIR_PATH", "LOCAL_HELLO_PATH", "LOCAL_UNLOCK_PATH",
            "LOCAL_CONNECT_PATH", "INSTANCE_HEADER", "OWNER_HEADER", "SIGNATURE_HEADER", "PAIRING_ALPHABET", "HEX32_PATTERN", "HEX64_PATTERN", "SERVER_KEY_PREFIX", "AGENT_KEY_PREFIX",
            "CONNECT_PREFIX"]
 

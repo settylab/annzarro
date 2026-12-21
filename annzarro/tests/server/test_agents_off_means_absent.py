@@ -11,7 +11,7 @@ import pytest
 
 from annzarro.server.policy import REGISTRY, load_declarations
 from annzarro.server.policy import agents
-from annzarro.server.agent import activity, desktop, instance, limits, owner, proposals, prove, renders, store
+from annzarro.server.agent import activity, desktop, instance, limits, owner, proposals, renders, store
 from annzarro.tests.server.admin_helpers import make_app
 from annzarro.tests.server.route_reach import agent_rules
 
@@ -79,7 +79,7 @@ def test_off_the_served_page_has_no_agent_ui(tmp_path, auth):
 
 #: every name the agent modules give a file or folder of their own, from the modules, and anything else that says agent or mcp
 AGENT_NAMES = (instance.FILE_NAME, store.FILE, limits.FILE, activity.FILE, desktop.ENDPOINT_FILE, renders.STORE_FILE, renders.PAGES_FILE,
-               renders.DIR, proposals.DIR, owner.TOKENS_FILE, owner.HANDSHAKE_FILE, prove.DECOY_FILE)
+               renders.DIR, proposals.DIR, owner.TOKENS_FILE, owner.HANDSHAKE_FILE)
 AGENT_FILE = re.compile(r"agent|mcp|(^|/)%s(/|$)|(^|/)(%s)" % (owner.RUN_DIR, "|".join(map(re.escape, AGENT_NAMES))), re.I)
 
 

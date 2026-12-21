@@ -213,7 +213,7 @@ def test_pins_come_first_with_their_reason_and_a_pin_that_is_not_a_test_stops_th
 #: what the 1553 worker-second pick budget holds, security first (DECISIONS, "L1 and the agent suites")
 AGENT_SUITES = ["annzarro/tests/server/test_%s.py" % name for name in (
     "agent_flow", "route_reach", "agents_off_means_absent", "host_rule", "agent_guards", "agent_owner", "agent_limits", "agent_budgets",
-    "agent_account_end", "agent_unknown_keys", "agent_pairing_code", "agent_prove", "agent_grants", "agent_liveness")]
+    "agent_account_end", "agent_unknown_keys", "agent_pairing_code", "agent_hosted_site", "agent_admin_routes", "agent_grants", "agent_liveness")]
 AGENT_SUITES += ["annzarro/tests/agent/test_%s.py" % name for name in ("error_text", "check", "docs_3h", "schema")]
 AGENT_SUITES += ["annzarro/tests/agent/bridge/test_%s.py" % name for name in ("transport", "local")]          # whom the helper talks to
 

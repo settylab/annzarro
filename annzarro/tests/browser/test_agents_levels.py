@@ -1,11 +1,13 @@
 """Levels above Ask, the owner's lifetime and "Add this dataset" in the page, against the real routes (M3 contract 8.5, 11, 9 and run 6 of
-section 12): a server with agents on, without sign-in (an unlocked page) and, for run 6, with it, a real grant made with a pairing code, proposals made by ``propose_view`` over ``/mcp``.
+section 12): a server with agents on, without sign-in (an unlocked page) and, for run 6, with it, an agent
+that connected with the prompt, proposals it made with ``propose_view``.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import glob
 import json
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -19,6 +21,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.server.agent import owner  # noqa: E402
+from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
 from annzarro.tests.browser.test_agents_proposals import P1, REPO, _store  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
@@ -92,7 +95,7 @@ def _http(root, method, path, body=None, headers=None):
 class World:
     """One agent of its own, and the pages of one user who owns the server."""
 
-    def __init__(self, server, browser, name):
+    def __init__(self, server, browser, name, folder):
         self.root, self.a, self.b, state, self.login = server
         self.browser, self.contexts = browser, []
         self.state_dir = state["state_dir"]
@@ -105,12 +108,12 @@ class World:
         for grant in self.state()["grants"]:
             if grant["status"] == "allowed":
                 self.user("POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {})
-        code = self.user("POST", "/api/v1/agent/pairing", {})["code"]
-        paired = _http(self.root, "POST", "/api/v1/agent/pair", {"code": code, "name": name})
-        self.token, self.gid = paired["token"], paired["grant"]
-        self.user("POST", f"/api/v1/agent/grants/{self.gid}/allow", {"datasets": [self.a], "see_view": False, "version": self.grant()["version"]})
+        self.page_id = secrets.token_hex(8)          # of the first tab ``page`` opens: the agent belongs to it
+        self.agent = connected(self.root, self.user, folder, name, self.page_id, [self.a])
+        self.gid = self.agent.grant
         with open(os.path.join(self.state_dir, "instance-id")) as handle:
-            self.key = f"annzarro-agent-owner:{handle.read().strip()}"
+            self.instance = handle.read().strip()
+        self.key = f"annzarro-agent-owner:{self.instance}"
 
     def _signed_in(self):
         ctx = self.browser.new_context(viewport={"width": 1500, "height": 1000})
@@ -144,9 +147,7 @@ class World:
         return next(g for g in self.state()["grants"] if g["id"] == self.gid)
 
     def tool(self, name, **arguments):
-        reply = _http(self.root, "POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
-                      {"Authorization": f"Bearer {self.token}"})
-        result = reply["result"]
+        result = self.agent.tool(name, **arguments)
         assert not result["isError"], result
         return result["structuredContent"]
 
@@ -164,6 +165,9 @@ class World:
             ctx = self.browser.new_context(viewport={"width": 1500, "height": 1000})
             self.contexts.append(ctx)
             ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(self.key)})) localStorage.setItem({json.dumps(self.key)}, {json.dumps(self.headers[owner.HEADER])});")
+        if self.page_id:
+            takes_page(ctx, self.instance, self.page_id)
+            self.page_id = None
         page = ctx.new_page()
         page.goto(link(self.root, dataset or self.a, {P1: plot(P1, pointSize=3, autoPointSize=False)}))
         page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
@@ -181,8 +185,8 @@ def _agent_name(request):
 
 
 @pytest.fixture
-def world(owner_server, browser, request):
-    w = World(owner_server, browser, _agent_name(request))
+def world(owner_server, browser, request, tmp_path):
+    w = World(owner_server, browser, _agent_name(request), tmp_path)
     yield w
     w.close()
 
@@ -269,9 +273,9 @@ def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
 
 
 @pytest.fixture(params=["owner", "login"])
-def either(request, browser):
+def either(request, browser, tmp_path):
     """Run 6 of section 12 holds with sign-in off (an unlocked page) and on."""
-    w = World(request.getfixturevalue(f"{request.param}_server"), browser, _agent_name(request))
+    w = World(request.getfixturevalue(f"{request.param}_server"), browser, _agent_name(request), tmp_path)
     yield w
     w.close()
 

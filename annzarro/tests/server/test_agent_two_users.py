@@ -154,7 +154,7 @@ def tries_everything(started, stranger):
     asked = [
         ("page", "GET", API + "state", None, 403, "locked"), ("page", "POST", API + "prompt", {}, 403, "locked"),
         ("page", "POST", API + "requests", {}, 403, "locked"), ("page", "POST", API + "revoke-all", {}, 403, "locked"),
-        ("page", "POST", wire.LOCAL_UNLOCK_PATH, guess, 403, "bad_proof"), ("page", "POST", wire.LOCAL_CONNECT_PATH, key, 403, "bad_proof"),
+        ("page", "POST", wire.LOCAL_UNLOCK_PATH, guess, 404, "not_found"), ("page", "POST", wire.LOCAL_CONNECT_PATH, key, 404, "not_found"),
         ("page", "POST", wire.COLLECT_PATH, {}, 200, None),
         ("entrance", "GET", API + "state", None, 404, "not_found"), ("entrance", "POST", API + "prompt", {}, 404, "not_found"),
         ("entrance", "GET", "/api/v1/config", None, 404, "not_found"),
