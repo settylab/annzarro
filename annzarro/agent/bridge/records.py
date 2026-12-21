@@ -36,7 +36,7 @@ except ImportError:                 # Windows
 HOME = "~/.annzarro-agent"
 LOCK_S = 120                        # chosen: another run may hold it for a ``collect`` that waits, and its questions before that
 MAX_INVITES = 64                    # chosen: the invitations an agent remembers; each lives an hour
-_NAMED = re.compile(r"^([0-9a-f]{32})\.([^.]+)(?:\.([A-Z2-9]{8,40}))?\.json$")
+_NAMED = re.compile(r"^([0-9a-f]{32})\.([^.]+)(?:\.([A-Z2-9]{8,40}))?(?:\.waiting)?\.json$")
 TAGS = (8, 16, 40)                  # how much of a key is in the name of its files: more, where another key has the same beginning
 _TEXTS = ("url", "instance", "server_key", "way")
 
@@ -261,7 +261,7 @@ def known(home: Optional[str] = None, broken: bool = False) -> list:
     records are none."""
     folder, found = agents_dir(home), {}
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else ():
-        match = _NAMED.match(path.name.replace(".waiting.json", ".json"))
+        match = _NAMED.match(path.name)
         if match:
             instance, name, tag = match.groups()
             found[match.groups()] = Files(instance, name, home, tag)         # the slug of a slug is itself

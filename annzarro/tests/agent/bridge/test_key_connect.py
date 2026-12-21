@@ -253,6 +253,11 @@ def test_two_runs_at_once_print_one_code(site):
     assert len(said) == 2 and len({CODE.search(one).group() for one in said}) == 1, said
 
 
+def test_an_agent_may_be_called_waiting(site):
+    site.connected("Waiting")
+    assert site.whoami("Waiting")["datasets"] == ["a.zarr"]
+
+
 def test_two_names_are_two_agents_with_a_key_each(site):
     text = site.prompt()
     codes = [site.code(text, name) for name in ("Agent A", "Agent B")]
