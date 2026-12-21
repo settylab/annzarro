@@ -46,7 +46,7 @@
 import { hw } from './host-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
 import { KIND_LABEL, KIND_CHIP, KIND_ORDER } from './coverage-kinds.js';
-import { count } from './count.js';
+import { countOrText as fmt } from './count.js';
 export const GAP = Object.freeze({
     /** The column/key exists and legitimately carries no values. */
     EMPTY: 'empty',
@@ -173,10 +173,6 @@ const SEVERITY_CLASS = Object.freeze({
     [GAP.FAILED]: 'error',
     [GAP.UNREPORTED]: 'unreported'
 });
-
-function fmt(n) {
-    return typeof n === 'number' && isFinite(n) ? count(n) : String(n);
-}
 
 /**
  * A count and its noun, singular for one: "1 gene", "2 genes". Units are

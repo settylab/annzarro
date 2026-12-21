@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { count } from '../../../static/js/utils/count.js';
+import { count, countOrText } from '../../../static/js/utils/count.js';
 
 const ROOT = new URL('../../../static/js/', import.meta.url).pathname;
 
@@ -43,4 +43,10 @@ test('no module formats a number by the language of the browser, or keeps its ow
 test('the page header writes the number of genes as a count', () => {
     const main = readFileSync(join(ROOT, 'main.js'), 'utf8');
     assert.match(main, /getElementById\('gene-count'\)\.textContent = count\(/);
+});
+
+test('a value that is not a number is written as it is', () => {
+    assert.equal(countOrText(16285), '16,285');
+    assert.equal(countOrText('many'), 'many');
+    assert.equal(countOrText(null), 'null');
 });

@@ -38,7 +38,6 @@ import { lastSessionElement } from './utils/last-session-card.js';
 import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { count } from './utils/count.js';
-import { createPopover } from './ui/popover.js';
 import { day, clock } from './utils/day.js';
 import { SubsetControl } from './subset-dialog.js';
 import { showSubsetLoading, hideSubsetLoading } from './utils/subset-loading.js';
@@ -100,7 +99,7 @@ import { MODEBAR_REMOVE } from './utils/plot-theme.js';
 import { startDesktopFrame } from './utils/desktop-frame.js';
 import { keepLast } from './utils/site-footer.js';
 import { panelSetDateText } from './utils/panelset-date.js';
-import { createLoadActions, createDatasetBadge, createStyleBadge, helpContent, clearTips } from './panelset-load-ui.js';
+import { createLoadActions, createDatasetBadge, createStyleBadge, setLoadHelp } from './panelset-load-ui.js';
 import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, notAvailableWords, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
 import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
@@ -130,7 +129,6 @@ const App = (function() {
     // Private variables
     let _isInitialized = false;
     let _closeAllAsking = false; // the Close all question is open
-    let _loadHelp = null;        // the Load dialog's help (ui/popover.js)
     let _sessionModal = null;
 
     /** Close the panel-set dialog (utils/dialog-close.js: also while it is still fading in). @private */
@@ -3419,7 +3417,7 @@ const App = (function() {
         document.getElementById('session-list-container').style.display = 'none';
         document.getElementById('btn-confirm-session').style.display = '';
         document.getElementById('session-cancel-btn').textContent = 'Cancel';
-        _setLoadHelp(false);
+        setLoadHelp(false);
         
         // Set modal data attribute for type
         document.getElementById('session-modal').dataset.modalType = 'save';
@@ -3513,7 +3511,7 @@ const App = (function() {
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
         document.getElementById('session-cancel-btn').textContent = 'Close';
-        _setLoadHelp(true);
+        setLoadHelp(true);
         _saveInDataset.close();
         _resetUploadCard();
         _locateCache.clear();
@@ -3956,36 +3954,6 @@ const App = (function() {
             else _dialogNote(host, said);
         }
         return result;
-    }
-
-    /**
-     * Show or hide the "?" in the dialog's header (the Load dialog only). Its
-     * help is the shared pop-over (ui/popover.js): hovering the "?" shows it, a
-     * click pins it (another click, the Esc key, a click elsewhere or closing
-     * the dialog hides it).
-     * @private
-     */
-    function _setLoadHelp(show) {
-        const button = document.getElementById('session-help-btn');
-        if (!button) return;
-        button.hidden = !show;
-        if (!show) { if (_loadHelp) _loadHelp.close('api'); return; }
-        if (_loadHelp) return;
-        let pinned = false;
-        _loadHelp = createPopover({ anchor: button, name: 'load-help', title: 'What the Load buttons do', wide: true, trigger: 'manual',
-            within: () => button.closest('.modal'),
-            render: (body, ctl) => { ctl.surface.classList.add('load-help-popover'); body.appendChild(helpContent()); },
-            onClose: () => { pinned = false; } });
-        const show_ = () => { if (!_loadHelp.isOpen()) _loadHelp.open(); };
-        button.addEventListener('mouseenter', show_);
-        button.addEventListener('mouseleave', () => { if (!pinned) _loadHelp.close('other'); });
-        button.addEventListener('click', () => {
-            pinned = !pinned;
-            if (pinned) show_(); else _loadHelp.close('anchor');
-        });
-        const modal = document.getElementById('session-modal');
-        modal.addEventListener('hidden.bs.modal', () => _loadHelp.close('api'));
-        modal.addEventListener('hide.bs.modal', clearTips);
     }
 
     /**
