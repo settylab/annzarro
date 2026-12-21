@@ -34,7 +34,8 @@ OPEN = """async ([n, text]) => {
     const obs = Array.from({ length: n }, (_, i) => ({ id: 'obs ' + i, text: 'obs ' + i, note: i % 3 ? '' : 'category' }));
     const pca = Array.from({ length: 50 }, (_, i) => ({ id: 'pca:' + i, text: 'pca:' + i }));
     window.__tl = openTickList({ anchor: b, label: 'Columns of the dataset',
-        groups: [{ heading: 'obs', items: obs }, { heading: 'obsm \\u00b7 pca', items: pca }, { heading: 'empty', items: [] }],
+        rows: 7.5, stateOf: (id) => (id === 'pca:2' ? 'reading\\u2026' : ''),
+        groups: [{ heading: 'obs', items: obs }, { heading: 'obsm \\u00b7 pca', short: 'pca', word: 'dimensions', all: true, items: pca }, { heading: 'empty', items: [] }],
         isOn: (id) => on.has(id), toggle: (id) => { window.__log.push(id); if (on.has(id)) on.delete(id); else on.add(id); },
         foot: () => on.size + ' in the table' });
 }"""
@@ -125,6 +126,9 @@ def test_filter_and_tick_three_by_keyboard_untick_by_mouse(page):
         page.keyboard.press("ArrowDown")
     assert log(page) == ["pca:4", "pca:14", "pca:24"]
     assert page.get_attribute(FIELD, "aria-activedescendant")
+    assert page.evaluate("(s) => { const f = document.querySelector(s); return f.selectionStart === 0 && f.selectionEnd === f.value.length; }", FIELD), \
+        "after Enter the field's text is selected, so the next name replaces it"
+    page.keyboard.press("ArrowRight")
     page.keyboard.press("Space")
     assert page.input_value(FIELD) == "pca 4 ", "Space types a space"
     assert page.locator(POP).count() == 1, "the list stays open"
@@ -135,6 +139,28 @@ def test_filter_and_tick_three_by_keyboard_untick_by_mouse(page):
     page.wait_for_function("() => document.querySelectorAll(\"[data-popover='tick-list'] [aria-selected=true]\").length === 2")
     assert foot(page).startswith("3 in the table")
     assert page.evaluate("(s) => document.activeElement === document.querySelector(s)", FIELD), "focus stays in the field"
+
+
+def test_all_row_ticks_what_is_shown_in_one_call_and_unticks_when_all_are_in(page):
+    open_list(page)
+    page.keyboard.type("pca 0-9")
+    page.wait_for_function("(s) => document.querySelector(s).textContent === '10 of 350'", arg=f"{POP} .az-sf-count")
+    all_row = page.locator(f"{ROWS}.az-tl-all")
+    assert all_row.inner_text().startswith("pca: dimensions 0 to 9 \u00b7 10 columns")
+    assert "az-sf-active" in all_row.get_attribute("class"), "the all row is the active row, so Enter takes the ten"
+    page.keyboard.press("Enter")
+    assert log(page) == [f"pca:{i}" for i in range(10)]
+    assert all_row.get_attribute("aria-selected") == "true"
+    assert foot(page).startswith("11 in the table")
+    assert page.locator(f"{ROWS}:not(.az-tl-all)").count() == 10 and page.locator(f"{ROWS}[aria-selected=true]").count() == 11
+    page.keyboard.press("Enter")
+    assert all_row.get_attribute("aria-selected") == "false" and foot(page).startswith("1 in the table")
+    assert page.evaluate("() => window.__on.size") == 1
+    page.keyboard.press("Enter")
+    page.fill(FIELD, "pca:2")
+    page.wait_for_function("(s) => document.querySelector(s).textContent.includes(' of ')", arg=f"{POP} .az-sf-count")
+    assert "reading\u2026" in page.inner_text(f"{ROWS}[title='pca:2']"), "a ticked row says its state"
+    assert page.locator(POP + " [role=listbox]").evaluate("(e) => e.clientHeight") <= 7.5 * 28 + 1
 
 
 def test_refresh_reads_the_outside_change_and_esc_gives_the_focus_back(page):

@@ -262,7 +262,7 @@ function markedText(text, ranges) {
  * the alternative text (shown when it was what matched, or always with `o.alwaysAlt`). Shared with the tick list (ui/tick-list.js).
  * @param {object} r  a row of `filterRows`
  * @param {number} i  its index in the rows
- * @param {{id: string, selected: boolean, active: boolean, setsize: number, posinset: number, alwaysAlt?: boolean}} o
+ * @param {{id: string, selected: boolean, active: boolean, setsize: number, posinset: number, alwaysAlt?: boolean, state?: string}} o
  */
 export function drawRow(r, i, o) {
     const row = document.createElement('div');
@@ -297,6 +297,12 @@ export function drawRow(r, i, o) {
         alt.className = 'az-sf-alt';
         alt.textContent = r.alt;
         row.appendChild(alt);
+    }
+    if (o.state) {
+        const state = document.createElement('span');
+        state.className = 'az-sf-alt az-tl-state';
+        state.textContent = o.state;
+        row.appendChild(state);
     }
     return row;
 }
