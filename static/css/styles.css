@@ -3061,7 +3061,8 @@ button.dtsb-button.dtsb-clear:hover {
     text-align: center;
 }
 
-/* The create-a-panel cards (the current panels are rows: panel-entry.css). A long label wraps inside the card. */
+/* The create-a-panel cards (the current panels are rows: panel-entry.css). A long label wraps inside the card.
+   A card is a button, so the keyboard reaches it; its icon and label are spans, laid out by this flex column. */
 .panel-type-option {
     min-height: 180px;
     min-width: 0;

@@ -14,6 +14,7 @@ import { freezeSelection } from '../../utils/closed-table.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { TableResolver } from '../../utils/table-resolver.js';
 import { lineSelectButton } from './line-select-ui.js';
+import { bindNameFocus } from './name-focus.js';
 import { isScoreColumn } from '../../utils/score-column.js';
 import { tableHalfOf, rowsOf } from '../../utils/table-source.js';
 import { getSource } from '../../utils/source-registry.js';
@@ -1110,25 +1111,8 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             // The DataTable instance is available as 'this' in the callback
             const api = this.api();
 
-            // Add event handlers for entity selection
-            // the name is text the user can select and copy, so it stays a span; Enter and Space do what a click does
-            api.on('keydown', '.entity-index-value', function(e) {
-                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); }
-            });
-            api.on('click', '.entity-index-value', function() {
-                // attr, not .data(): the name is filled in after the row is drawn
-                const entity = this.getAttribute('data-entity');
-                const token = this.getAttribute('data-token');
-                if (entityType === 'cells') {
-                    if (token && !entity) {
-                        DataManager.nameOfCell(token).then(name => { if (name) DataManager.setFocusedCell(name); }).catch(() => {});
-                    } else {
-                        DataManager.setFocusedCell(entity);
-                    }
-                } else {
-                    DataManager.setFocusedGene(entity);
-                }
-            });
+            // a row's name sets the focused cell or gene, by mouse and by keyboard
+            bindNameFocus(api, entityType);
             
             // Access the search container - find it relative to the table container
             const tableContainer = this.api().table().container();
@@ -1513,7 +1497,7 @@ export async function loadAllCellNames(dataTable) {
         note.className = 'az-names-note small text-muted';
         container.insertBefore(note, container.firstChild);
     }
-    note.textContent = 'Loading all cell names to search and sort on them...';
+    note.textContent = 'Loading all cell names to search and sort on them…';
     try {
         await cells.all();
     } catch (error) {
