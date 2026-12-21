@@ -15,7 +15,8 @@ from annzarro.tests.browser.test_memory_guard import until
 
 TABLES = {"cell-table-T": ("obs", "score"), "gene-table-T": ("var", "mean")}
 DRAWN = """(id) => { const t = $(`#table-container-${id} .dataTables_scrollBody table`);
-    return t.length === 1 && $.fn.DataTable.isDataTable(t[0]) && !!t.DataTable().settings()[0]._bInitComplete; }"""
+    return t.length === 1 && $.fn.DataTable.isDataTable(t[0]) && !!t.DataTable().settings()[0]._bInitComplete
+    && !document.querySelector(`#table-container-${id}.az-score-held`); }"""
 SHOWN = """([id, type, key]) => ({
     headers: [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th`)].map(th => th.textContent.trim()),
     passing: $(`#table-container-${id} .dataTables_scrollBody table`).DataTable().rows({ search: 'applied' }).count(),

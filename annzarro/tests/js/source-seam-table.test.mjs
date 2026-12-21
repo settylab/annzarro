@@ -9,6 +9,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadSettled } from './table-settled.mjs';
 
 // --- minimal DOM (as table-chooser.test.mjs) -------------------------------------------------
 
@@ -79,9 +80,9 @@ const R = await import('../../../static/js/utils/source-registry.js');
 const { DataManager } = await import('../../../static/js/data-manager.js');
 const { getColumnKey } = await import('../../../static/js/utils/column-key.js');
 const SC = await import('../../../static/js/utils/score-column.js');
-const { TableScores } = await import('../../../static/js/panels/table-utilities/table-scores.js');
+const { TableColumns } = await import('../../../static/js/panels/table-utilities/table-columns.js');
 const UI = await import('../../../static/js/panels/table-utilities/table-ui-make.js');
-const { getColumnDisplayName } = await import('../../../static/js/panels/table-utilities/table-data.js');
+const { getColumnDisplayName } = await import('../../../static/js/panels/table-utilities/column-read.js');
 
 const CATEGORIES = ['B cells', 'T cells', '<NK> cells'];
 const MISSING = 255;
@@ -188,8 +189,8 @@ test('with no entity the tab says so and offers the provider\'s way to make one'
 test('a source missing when the table is built appears later: the column says so, then fills in place', () => {
     entities = [];
     const seen = [];
-    TableScores.setSink('T3', (entry, changed) => seen.push([entry.reader.view.state, changed]));
-    const reader = TableScores.readerOf('T3', FAKE);
+    TableColumns.setSink('T3', (entry, changed) => seen.push([entry.reader.view.state, changed]));
+    const reader = TableColumns.readerOf('T3', FAKE);
     const handle = handles.at(-1);
     assert.equal(handle.host, 'T3');
     assert.equal(reader.view.kind, 'none', 'the entity is not there yet');
@@ -204,65 +205,65 @@ test('a source missing when the table is built appears later: the column says so
     assert.deepEqual([0, 1, 2, 3, 4].map(i => reader.render('filter', i)), ['B cells', 'T cells', '', '<NK> cells', 'T cells']);
     assert.deepEqual([0, 1, 2, 3, 4].map(i => reader.render('sort', i)), ['B cells', 'T cells', '', '<NK> cells', 'T cells']);
     assert.deepEqual([0, 1, 2, 3, 4].map(i => reader.render('export', i)), ['B cells', 'T cells', '', '<NK> cells', 'T cells']);
-    TableScores.release('T3');
+    TableColumns.release('T3');
     assert.equal(handle.released, true);
 });
 
 test('a provider that ranks its categories sorts in that order', () => {
-    const reader = TableScores.readerOf('T4', FAKE);
+    const reader = TableColumns.readerOf('T4', FAKE);
     handles.at(-1).push(ready({ rank: [2, 0, 1] }));
     const sorted = [0, 1, 3].map(i => [reader.render('sort', i), i]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(p => p[1]);
     assert.deepEqual(sorted, [1, 3, 0], 'T cells, then NK cells, then B cells');
-    TableScores.release('T4');
+    TableColumns.release('T4');
 });
 
 test('series of other cells than the rows are not shown', () => {
-    const reader = TableScores.readerOf('T5', FAKE);
+    const reader = TableColumns.readerOf('T5', FAKE);
     handles.at(-1).push(ready({ codes: Uint8Array.from([0, 1]) }));
     assert.equal(reader.view.kind, 'none');
     assert.equal(reader.view.state, 'failed');
-    TableScores.release('T5');
+    TableColumns.release('T5');
 });
 
 test('the gate of a filter that reads the column follows the column\'s state; entries leave with prune and release', () => {
     const cfg = { columns: [FAKE], searchBuilderConfig: { criteria: [{ origData: getColumnKey(FAKE), condition: '=', value: ['T cells'] }] } };
-    TableScores.readerOf('T6', FAKE);
+    TableColumns.readerOf('T6', FAKE);
     const handle = handles.at(-1);
     handle.push({ state: 'computing', title: 'Grouping A' });
-    const gate = TableScores.gateOf('T6', cfg);
+    const gate = TableColumns.gateOf('T6', cfg);
     assert.equal(gate.state, 'waiting');
     assert.equal(gate.reason, 'score');
     handle.push(ready());
-    assert.equal(TableScores.gateOf('T6', cfg), null);
-    assert.equal(TableScores.entries('T6').length, 1);
-    TableScores.prune('T6', []);
-    assert.equal(TableScores.entries('T6').length, 0);
+    assert.equal(TableColumns.gateOf('T6', cfg), null);
+    assert.equal(TableColumns.entries('T6').length, 1);
+    TableColumns.prune('T6', []);
+    assert.equal(TableColumns.entries('T6').length, 0);
     assert.equal(handle.released, true);
 });
 
 test('the table asks the provider for the notice of a column, and the notice goes with the column\'s state', () => {
-    TableScores.readerOf('T7', FAKE);
+    TableColumns.readerOf('T7', FAKE);
     const handle = handles.at(-1);
     handle.push({ state: 'failed', title: 'Grouping A' });
-    const [entry] = TableScores.entries('T7');
-    assert.deepEqual(TableScores.noticeOf(entry), { state: 'failed', headline: 'Fake says failed', text: '', actions: [] });
-    TableScores.release('T7');
+    const [entry] = TableColumns.entries('T7');
+    assert.deepEqual(TableColumns.noticeOf(entry), { state: 'failed', headline: 'Fake says failed', text: '', actions: [] });
+    TableColumns.release('T7');
 });
 
 test('an open table is told of new values even when a panel asked for its gate just before', () => {
     const id = 'cell-table-late';
     const config = { columns: [FAKE], searchBuilderConfig: { logic: 'AND', criteria: [{ condition: '=', data: 'Grouping A', origData: getColumnKey(FAKE), type: 'string', value: ['B cells'] }] } };
-    TableScores.readerOf(id, FAKE);
+    TableColumns.readerOf(id, FAKE);
     const handle = handles.at(-1);
     const told = [];
-    TableScores.setSink(id, (entry, changed) => told.push(changed));
+    TableColumns.setSink(id, (entry, changed) => told.push(changed));
     handle.push({ state: 'computing', title: 'Grouping A' });
-    assert.ok(TableScores.gateOf(id, config), 'the table holds its rows');
+    assert.ok(TableColumns.gateOf(id, config), 'the table holds its rows');
     told.length = 0;
     handle.snap = ready();                     // the values are there; another reader of them is told first, and asks the table
-    assert.ok(TableScores.gateOf(id, config), 'the table has not filtered by them yet: its rows are still held');
+    assert.ok(TableColumns.gateOf(id, config), 'the table has not filtered by them yet: its rows are still held');
     handle.push(handle.snap);
     assert.deepEqual(told, [true], 'the table hears of a change, and filters');
-    assert.equal(TableScores.gateOf(id, config), null);
-    TableScores.release(id);
+    assert.equal(TableColumns.gateOf(id, config), null);
+    TableColumns.release(id);
 });

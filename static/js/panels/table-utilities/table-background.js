@@ -18,9 +18,11 @@ import { freezeSelection, cellsKeyOf } from '../../utils/closed-table.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { tableCheck, refusalPanel } from '../../utils/memory-guard-ui.js';
 import { loadTableData, initializeDataTable, releaseTable, getColumnKey } from './table-data.js';
-import { TableScores, tileOnScreen } from './table-scores.js';
-import { usedScoreColumns, notReadyText } from '../../utils/score-column.js';
+import { TableColumns, tileOnScreen } from './table-columns.js';
+import { getColumnDisplayName } from './column-read.js';
+import { usedColumns, notReadyText } from '../../utils/score-column.js';
 import { dependsOn, usersOf, setReferenceHost } from '../../utils/panel-references.js';
+import { tableHalfOf } from '../../utils/table-source.js';
 
 const TABLE_KINDS = new Set(['cell-table', 'gene-table']);
 
@@ -72,8 +74,8 @@ export async function buildSelection({ id, kind, config, signal, check, enter })
     // the server has no names to match them by)
     const key = kind === 'cell-table' ? shownCellsKey() : null;
     const settings = {
-        // the scores the filter reads are the table's own (panels/table-utilities/table-scores.js)
-        _tableId: id,
+        // the scores the filter reads are the table's own (panels/table-utilities/table-columns.js)
+        _tableId: id || '',
         columns: neededColumns(config),
         searchBuilderConfig: config.searchBuilderConfig,
         searchText: config.searchText || '',
@@ -81,11 +83,13 @@ export async function buildSelection({ id, kind, config, signal, check, enter })
         searchSmart: config.searchSmart !== false,
         searchCaseInsensitive: config.searchCaseInsensitive !== false
     };
+    // the columns are read by the table itself: the filter is built over their values, not before
+    await TableColumns.settle(settings._tableId, settings.columns, entityType, signal);
     const tableData = await loadTableData(settings, entityType, signal);
-    // a score the filter reads must be there: the resolver builds only when every one is ready
-    for (const column of usedScoreColumns(settings.columns, settings.searchBuilderConfig, getColumnKey)) {
-        const entry = TableScores.entry(id, column);
-        if (!entry || !entry.reader.vec) throw new Error(notReadyText(column, entry && entry.snap));
+    // a column the filter reads must be there: the resolver builds only when every score is ready, and a column of the dataset may have failed
+    for (const column of usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName)) {
+        const entry = TableColumns.entry(settings._tableId, column);
+        if (!entry || !entry.reader.view.hasValues) throw new Error(notReadyText(column, entry && entry.snap));
     }
     // the step below cannot be interrupted: last look at whether anyone still wants it
     // the last step cannot be interrupted: the resolver says so first and lets the page paint it
@@ -178,12 +182,12 @@ const host = {
     depends: dependsOn,
     scoreGate(id, { open }) {
         const found = panelOf(id);
-        if (!found || found.kind !== 'cell-table' || typeof found.panel.scoreGate !== 'function') return null;
-        // a closed table's scores are computed for the dependants that can be seen
-        return found.panel.scoreGate(open ? {} : { visible: () => TableResolver.wantedBy(id).some(onScreen) });
+        if (!found) return null;
+        // a closed table's columns are read for the dependants that can be seen
+        return TableColumns.gateOf(id, found.panel.getConfig(), open ? {} : { visible: () => TableResolver.wantedBy(id).some(onScreen) });
     },
     releaseScores(id) {
-        TableScores.release(id);
+        TableColumns.release(id);
     },
     build: buildSelection,
     publish(id, selection) {
@@ -215,8 +219,9 @@ setReferenceHost({
 });
 
 // A score a closed table's filter reads arrived or changed: what was built from the old one is void
-TableScores.on((tableId, entry, changed) => {
-    if (!changed) return;
+TableColumns.on((tableId, entry, changed) => {
+    // a column of the dataset is read by the build itself (settle); only a provider's score arriving later makes a build void
+    if (!changed || !tableHalfOf(entry.column)) return;
     const found = panelOf(tableId);
     if (found && !isActive(found.panel)) TableResolver.scoreChanged(tableId);
 });

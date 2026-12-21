@@ -99,9 +99,10 @@ def remove_column(page, panel, name, **more):
 
 
 def wait_table_ready(page, panel):
-    """The table is drawn and no score column of it is still computing."""
+    """The table is drawn, no column of it is still being read or computed, and its rows are not held."""
     box = f"#table-container-{panel}"
     page.wait_for_selector(f"{box} .dataTables_scrollBody", state="attached")
     _until(page, """(box) => { const t = $(box + ' .dataTables_scrollBody table');
         return t.length === 1 && $.fn.DataTable.isDataTable(t[0]) && !!t.DataTable().settings()[0]._bInitComplete
+            && !document.querySelector(box + '.az-score-held')
             && [...document.querySelectorAll(box + ' .dataTables_scrollHead th[data-score-state]')].every(th => th.dataset.scoreState === 'ready'); }""", box, timeout=60)

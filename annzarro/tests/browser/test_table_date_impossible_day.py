@@ -82,7 +82,7 @@ def _open(page, server, condition, value, kind):
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
     page.goto(f"{root}/?dataset_path={store}#view={enc}")
     page.wait_for_function(f"() => {{ const t = document.querySelector('{TAB} .dataTables_scrollBody table');"
-                           f" return t && {DT}.columns().count() === 2 && {DT}.rows().count() === {N_CELLS}; }}", timeout=90000)
+                           f" return t && {DT}.columns().count() === 2 && {DT}.rows().count() === {N_CELLS} && !document.querySelector('.az-score-held') && !document.querySelector('th[data-score-state=reading]'); }}", timeout=90000)
     return sorted(page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).data().toArray().map(r => r._index)"))
 
 

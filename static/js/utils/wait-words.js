@@ -10,6 +10,8 @@ export const WAIT = Object.freeze({
     draw: (amount, unit) => `Drawing ${amount} ${unit}…`,
     recolor: (amount, unit) => `Recoloring ${amount} ${unit}…`,
     rows: (amount) => `Reading ${amount} rows…`,
+    /** A table whose columns are being read. */
+    columns: (n) => `Reading ${n} ${n === 1 ? 'column' : 'columns'}…`,
     /** A plot whose rows come from a table that is opening or being built. */
     source: (title) => `Reading the rows of '${title}'…`,
     /** In the server's line: the place, not a count that is not moving. */

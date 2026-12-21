@@ -50,7 +50,7 @@ import './utils/group-stat-source.js';
 import { forgetGroupResults } from './utils/group-host.js';
 import './utils/table-stat-source.js';
 import { actions as sourceActions } from './utils/source-actions.js';
-import { TableScores } from './panels/table-utilities/table-scores.js';
+import { TableColumns } from './panels/table-utilities/table-columns.js';
 import { canSnapshot, exportImage, setRecipeProvider } from './utils/plot-export.js';
 import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth,
     grantTry, clearCrashed, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
@@ -2081,9 +2081,9 @@ const App = (function() {
                 break;
             }
             case 'table-score-compute': case 'table-score-cancel': case 'table-score-retry': {
-                // the score a table's filter reads, asked of its own handles (panels/table-utilities/table-scores.js)
+                // the score a table's filter reads, asked of its own handles (panels/table-utilities/table-columns.js)
                 const table = _tableFilterOf(id);
-                if (table) TableScores[action === 'table-score-compute' ? 'compute' : action === 'table-score-cancel' ? 'cancel' : 'retry'](table);
+                if (table) TableColumns[action === 'table-score-compute' ? 'compute' : action === 'table-score-cancel' ? 'cancel' : 'retry'](table);
                 break;
             }
             case 'table-filter-off': {

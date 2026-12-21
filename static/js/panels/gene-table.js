@@ -18,8 +18,8 @@ import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
 import { commit as commitMemory, forget as forgetMemory } from '../utils/memory-guard-ui.js';
 import { tableMayLoad } from './table-utilities/table-memory.js';
 import { TableResolver } from '../utils/table-resolver.js';
-import { TableScores } from './table-utilities/table-scores.js';
-import { bindScoreColumns } from './table-utilities/table-score-ui.js';
+import { TableColumns } from './table-utilities/table-columns.js';
+import { bindColumns, releasePanelEvents } from './table-utilities/table-score-ui.js';
 import { sameScoreColumn } from '../utils/score-column.js';
 import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
 import './table-utilities/table-background.js';
@@ -204,15 +204,15 @@ const GeneTablePanel = (function() {
                 wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
                 if (inPlace && _dataTable) {
+                    await TableColumns.swap(_id, _settings.columns, _plotType, signal);
                     const tableData = preloaded = await loadTableData(_settings, _plotType, signal);
                     if (signal.aborted) {
                         throw new DOMException('Table refresh aborted after loading data', 'AbortError');
                     }
-                    TableScores.prune(_id, _settings.columns);
+                    TableColumns.prune(_id, _settings.columns);
                     if (replaceRowsInPlace(_dataTable, tableData)) {
                         renderCoverageNotice(_tableContainer, tableData.coverage, 'genes');
-                        // the columns of a provider (a group's statistic) say what they are for these genes
-                        bindScoreColumns(_dataTable, _settings, _tableContainer);
+                        bindColumns(_dataTable, _settings, _tableContainer, { rebuild: () => { refreshTable(); }, entityType: _plotType });
                         return;
                     }
                 }
@@ -231,7 +231,7 @@ const GeneTablePanel = (function() {
                 }
                 
                 // a provider's column taken out of the table stops wanting its series
-                TableScores.prune(_id, _settings.columns);
+                TableColumns.prune(_id, _settings.columns);
 
                 // Destroy existing DataTable if it exists
                 if (_dataTable) {
@@ -243,7 +243,7 @@ const GeneTablePanel = (function() {
                 
                 // Initialize DataTable
                 if (tableData.data.length > 0) {
-                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType);
+                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType, { rebuild: () => { refreshTable(); } });
                     claimed = false;       // initializeDataTable told the resolver and the plots
                     // its rows, in the browser memory guard's ledger (a subset change redraws them)
                     commitMemory(_id, { kind: 'gene-table', n: tableData.data.length });
@@ -322,8 +322,8 @@ const GeneTablePanel = (function() {
                 _dataTable = null;
             }
             forgetMemory(_id);
-            // a closed table wants no series
-            TableScores.release(_id);
+            TableColumns.release(_id);        // a closed table wants no series
+            releasePanelEvents(_container);
             // its filter is now its closed selection (set above); nothing is rebuilt
             TableResolver.panelClosed(_id);
             
@@ -635,7 +635,7 @@ const GeneTablePanel = (function() {
             // whether its rows are read (its DataTable built, or its first
             // load over): "not loaded yet" is not "no gene passes", and a
             // gene set panel reading it tells them apart
-            isReady: () => !!_dataTable || !_isFirstLoad,
+            isReady: () => (_dataTable ? !TableColumns.gateFor(_id, _settings) : !_isFirstLoad),
             refreshTable,
             applyLine,
             cleanup,

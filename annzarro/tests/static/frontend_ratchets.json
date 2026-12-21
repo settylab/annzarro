@@ -25,8 +25,9 @@
   "panels/gene-set-utilities/fetch-policy.js": 2,
   "panels/gene-set-utilities/runner.js": 1,
   "panels/gene-table.js": 3,
+  "panels/table-utilities/column-read.js": 1,
   "panels/table-utilities/listeners.js": 1,
-  "panels/table-utilities/table-data.js": 2,
+  "panels/table-utilities/table-data.js": 1,
   "utils/derived-store.js": 1,
   "utils/memory-guard.js": 1,
   "utils/notify-panels.js": 1,
@@ -51,7 +52,8 @@
   "panels/cell-table.js": 3,
   "panels/gene-set-utilities/fetch-policy.js": 1,
   "panels/gene-table.js": 3,
-  "panels/table-utilities/table-data.js": 6,
+  "panels/table-utilities/column-read.js": 1,
+  "panels/table-utilities/table-data.js": 2,
   "utils/host-binding.js": 3,
   "utils/table-resolver.js": 1
  },
@@ -208,8 +210,8 @@
   "panels/plot-utilities/plot-make-helper.js": 1207,
   "panels/plot-utilities/plot-make.js": 3280,
   "panels/plot-utilities/plot-update.js": 1719,
-  "panels/table-utilities/table-data.js": 1761,
-  "panels/table-utilities/table-ui-make.js": 1288,
+  "panels/table-utilities/table-data.js": 1244,
+  "panels/table-utilities/table-ui-make.js": 1284,
   "selection-tile.js": 1293,
   "session-manager.js": 1311,
   "subset-dialog.js": 898,
@@ -258,11 +260,6 @@
    "panels/plot-utilities/plot-aesthetics-menu.js",
    "panels/plot-utilities/plot-make.js",
    "panels/plot-utilities/plot-update.js"
-  ],
-  [
-   "panels/table-utilities/line-select-ui.js",
-   "panels/table-utilities/table-data.js",
-   "panels/table-utilities/table-ui-make.js"
   ],
   [
    "utils/subset-carry.js",

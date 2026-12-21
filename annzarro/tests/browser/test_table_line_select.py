@@ -230,16 +230,19 @@ def _wait_filtered(page, before):
 
 # Every row of the table (the filter is not applied to `data()`), put on the screen of plot A,
 # and which side of the mouse line it is on; with whether the table keeps it.
-SIDES = """([p1, p2]) => {
+SIDES = """async ([p1, p2]) => {
+  // the values of a column are the table's readers' (table-columns.js), not the fields of its rows
+  const { TableColumns } = await import('/static/js/panels/table-utilities/table-columns.js');
+  const at = (key, i) => TableColumns.entry('%s', { type: 'obsm', key: 'X_umap', column: key }).reader.render('sort', i);
   const dt = %s, geo = window.__azPts.geo;
   const px = (v, range, length, vertical) => { const [r0, r1] = range; return vertical
       ? (1 - (v - r0) / (r1 - r0)) * length : ((v - r0) / (r1 - r0)) * length; };
   const kept = new Set(dt.rows({search: 'applied'}).indexes().toArray());
   const out = {rightKept: 0, rightDropped: 0, leftKept: 0, leftDropped: 0, near: 0};
   dt.rows().every(function () {
-    const d = this.data(), i = this.index();
-    const sx = geo.left + geo.xo + px(d['obsm_X_umap_0'], geo.xr, geo.xl, false);
-    const sy = geo.top + geo.yo + px(d['obsm_X_umap_1'], geo.yr, geo.yl, true);
+    const i = this.index();
+    const sx = geo.left + geo.xo + px(at('0', i), geo.xr, geo.xl, false);
+    const sy = geo.top + geo.yo + px(at('1', i), geo.yr, geo.yl, true);
     const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     const cross = ((p2[0] - p1[0]) * (sy - p1[1]) - (p2[1] - p1[1]) * (sx - p1[0])) / len;
     if (Math.abs(cross) < 0.05) { out.near++; return; }
@@ -247,7 +250,7 @@ SIDES = """([p1, p2]) => {
     out[(right ? 'right' : 'left') + (isKept ? 'Kept' : 'Dropped')]++;
   });
   return out;
-}""" % _DT
+}""" % (TABLE, _DT)
 
 
 def _sides(page, p1, p2):
@@ -357,8 +360,10 @@ def test_shift_snaps_and_an_axis_parallel_line_needs_no_derived_column(server):
             # horizontal, left to right: the right (below on the screen) is dropped
             value = float(crit["value"][0])
             assert crit["condition"] == ">="
-            ys = page.evaluate(f"""() => {{ const dt = {_DT}, kept = new Set(dt.rows({{search: 'applied'}}).indexes().toArray());
-                return dt.rows().indexes().toArray().map(i => [dt.row(i).data()['obsm_X_umap_1'], kept.has(i)]); }}""")
+            ys = page.evaluate(f"""async () => {{ const dt = {_DT}, kept = new Set(dt.rows({{search: 'applied'}}).indexes().toArray());
+                const {{ TableColumns }} = await import('/static/js/panels/table-utilities/table-columns.js');
+                const y = TableColumns.entry('{TABLE}', {{ type: 'obsm', key: 'X_umap', column: '1' }}).reader;
+                return dt.rows().indexes().toArray().map(i => [y.render('sort', i), kept.has(i)]); }}""")
             assert all(k == (y >= value) for y, k in ys), "rows below the line are dropped, the rest kept"
             assert any(k for _, k in ys) and not all(k for _, k in ys)
             assert not errors, errors

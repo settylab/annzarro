@@ -97,6 +97,8 @@ function badge(host, now, rest = []) {
         state.timer = null;
         if (state.shown && state.anchor) setStatusTag(state.anchor, 'wait', null);
         state.shown = false;
+        state.now = null;            // the last wait is not kept: its Cancel closes over the panel
+        state.rest = null;
     } else if (state.shown) put();
     else if (!state.timer) state.timer = setTimeout(put, BADGE_AFTER_MS);
 }

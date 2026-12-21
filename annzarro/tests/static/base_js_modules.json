@@ -72,7 +72,7 @@
   "panels/table-utilities/table-data.js",
   "panels/table-utilities/table-memory.js",
   "panels/table-utilities/table-score-ui.js",
-  "panels/table-utilities/table-scores.js",
+  "panels/table-utilities/table-columns.js",
   "panels/table-utilities/table-ui-make.js",
   "panelset-load-ui.js",
   "policy.js",

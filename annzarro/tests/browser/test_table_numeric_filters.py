@@ -160,7 +160,8 @@ def test_numeric_column_offers_greater_than_and_filters(server, tile, column):
             page.wait_for_function(
                 f"() => {{ const t = document.querySelector('{tab} table[id^=DataTables_Table]');"
                 f" return t && jQuery(t).DataTable().columns().count() === 3"
-                f" && jQuery(t).DataTable().column(2).data().length > 0; }}", timeout=90000)
+                f" && jQuery(t).DataTable().column(2).data().length > 0"
+                f" && [...document.querySelectorAll('{tab} th[data-score-state]')].every(h => h.dataset.scoreState === 'ready'); }}", timeout=90000)
             title = f"{column['key']}: {column['column']}"
             page.click(f"{tab} .dtsb-add")
             page.select_option(f"{tab} select.dtsb-data", label=title)

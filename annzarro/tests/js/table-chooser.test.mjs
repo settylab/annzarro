@@ -15,6 +15,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadSettled } from './table-settled.mjs';
 
 // --- minimal DOM -----------------------------------------------------------
 
@@ -84,7 +85,7 @@ const { DataManager } = await import('../../../static/js/data-manager.js');
 const { PanelManager } = await import('../../../static/js/panel-manager.js');
 const { populateColumnsCellTable, populateColumnsGeneTable } =
     await import('../../../static/js/panels/table-utilities/table-ui-make.js');
-const { getColumnDisplayName } = await import('../../../static/js/panels/table-utilities/table-data.js');
+const { getColumnDisplayName } = await import('../../../static/js/panels/table-utilities/column-read.js');
 
 let focusedCell = 'cell_X';
 let focusedGene = 'S100a9';

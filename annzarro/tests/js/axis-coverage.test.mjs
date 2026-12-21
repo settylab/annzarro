@@ -30,6 +30,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadSettled } from './table-settled.mjs';
 
 // Minimal browser surface. plot-make.js reaches for `window` once at module
 // scope (guarded) and `document` through its loading indicator; neither is
@@ -88,7 +89,7 @@ async function bothSurfaces({ settings, tableColumn, patch, entityIndex }) {
             }
             plot = e.coverage;
         }
-        const table = (await loadTableData({ columns: [tableColumn] }, 'cells')).coverage;
+        const table = (await loadSettled({ columns: [tableColumn] }, 'cells')).coverage;
         return { plot, table };
     } finally { restore(); }
 }

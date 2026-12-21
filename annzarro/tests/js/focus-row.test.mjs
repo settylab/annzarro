@@ -17,6 +17,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadSettled } from './table-settled.mjs';
 
 globalThis.window = {
     addEventListener() {}, location: { href: 'http://localhost/' }, Config: {},
@@ -97,7 +98,7 @@ test('table and plot give the same sentence for the uncovered row', async () => 
     // so it says what a plot axis LOCKED on that gene says
     varpRow = Array(N).fill(null);
     const plot = (await loadAxisData({ ...COLOR, locked: true }, 'genes')).coverage;
-    const table = await loadTableData(
+    const table = await loadSettled(
         { columns: [{ type: 'varp', key: 'corr', column: 'GENE_0' }] }, 'genes');
     const tableText = table.coverage.lines().join('\n');
     const sentence = 'the gene "GENE_0" has no values in "corr"';

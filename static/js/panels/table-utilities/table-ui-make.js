@@ -5,7 +5,7 @@ import { DataManager } from '../../data-manager.js';
 import { tabChoices } from './panel-tracker.js';
 import { keepAddChoice } from './add-row-keep.js';
 import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
-import { getColumnDisplayName } from './table-data.js';
+import { getColumnDisplayName } from './column-read.js';
 import { isDerived, sameColumn } from '../../utils/line-select.js';
 import { isScoreColumn, subOf, nameDefaultSub } from '../../utils/score-column.js';
 import { getColumnKey } from '../../utils/column-key.js';
@@ -982,9 +982,6 @@ function createCheckboxList(container, items, id, settings) {
     }
 }
 
-/** Per-panel AbortController for the listeners setupColumnSelectionEvents adds. */
-const _columnSelectionControllers = new Map();
-
 /**
  * Setup event listeners for column selection
  * @param {string} id - The panel ID
@@ -1000,9 +997,8 @@ export function setupColumnSelectionEvents(id, settings, entityType) {
     // option controls below are NOT rebuilt in between. Without dropping the
     // previous registration, N focus changes meant N listeners on each control:
     // one Export click dispatched N export requests. Abort the previous set.
-    _columnSelectionControllers.get(id)?.abort();
-    const controller = new AbortController();
-    _columnSelectionControllers.set(id, controller);
+    tablePanel._selectionEvents?.abort();             // (released with the panel: table-score-ui.js releasePanelEvents)
+    const controller = tablePanel._selectionEvents = new AbortController();
     const signal = controller.signal;
     
     const checkboxes = tablePanel.querySelectorAll('.column-checkbox');

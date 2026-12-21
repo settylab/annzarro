@@ -1,10 +1,11 @@
 /**
- * The sources a Cell Table shows as columns (a gene score, or any provider with a table half,
- * utils/table-source.js): one handle per (table, column), shared by the open table (which draws them
- * and fills them in place, table-score-ui.js) and by the table resolver (which needs the scores a
- * CLOSED table's filter reads before it can build that filter, table-background.js). A score's values
- * live in the score store (utils/score-store.js) as a Float32Array; this module holds a reference to
- * the series, never a copy.
+ * The columns of a table: one entry per (table, column), shared by the open table (which draws them and fills them in place,
+ * table-score-ui.js) and by the table resolver (which needs the columns a CLOSED table's filter reads before it can build that
+ * filter, table-background.js). A column is a source of the dataset (obs, obsm, obsp, layer, var, varm, varp), a derived one (the
+ * line tool), or a provider's with a table half (a gene score, a group statistic, utils/table-source.js). Each is read by itself: the
+ * table is drawn at once and the column fills in when it is there. A provider's values live in its own store as a Float32Array;
+ * a column of the dataset is read here (one request, four at a time), as a Float64Array or as codes over its texts; this module holds
+ * a reference to the series, never a copy.
  *
  * What a table's render functions read is a `reader`: `{vec, view, render(type, row)}`. DataTables
  * keeps a row as an object with one property per column, which is what makes a 1M-row table
@@ -19,10 +20,21 @@ import { getColumnKey } from '../../utils/column-key.js';
 import { usersOf } from '../../utils/panel-references.js';
 import { everythingSeen } from '../../utils/host-binding.js';
 import { tableHalfOf, rowsOf } from '../../utils/table-source.js';
-import { isScoreColumn, sameScoreColumn, subOf, columnView, describeColumn, usedScoreColumns, filterGate, seriesOf } from '../../utils/score-column.js';
+import { isScoreColumn, columnView, describeColumn, usedColumns, rowsKey, filterGate, seriesOf, sameScoreColumn, subOf } from '../../utils/score-column.js';
+import { Coverage } from '../../utils/coverage.js';
+import { abortError, wasCancelled } from '../../utils/load-scope.js';
+import { COLUMN_HALF } from './column-half.js';
+import { getColumnDisplayName } from './column-read.js';
 
 /** tableId -> Map(columnKey -> entry) */
 const TABLES = new Map();
+/** tableId -> 'cells' | 'genes': what the table's rows are */
+const ROWS = new Map();
+/** tableId -> the key (utils/score-column.js rowsKey) of the rows the open table shows */
+const SHOWN = new Map();
+
+/** The table half of a column: its provider's, or the one for a column of the dataset. */
+const halfOf = (column) => tableHalfOf(column) || COLUMN_HALF;
 /** tableId -> fn(entry, changed): the open table's way to fill a column in place */
 const SINKS = new Map();
 /** fn(tableId, entry, changed): the resolver's way to hear of a score changing */
@@ -80,7 +92,7 @@ function watchTile(tableId) {
             const map = TABLES.get(tableId);
             if (!map) return;
             for (const entry of map.values()) {
-                const half = tableHalfOf(entry.column);
+                const half = halfOf(entry.column);
                 if (half.visibilityChanged) half.visibilityChanged();
             }
         });
@@ -118,15 +130,19 @@ function displayNumber(v) {
     return v.toFixed(4).replace(/\.?0+$/, '');
 }
 
+/** What a table is of: 'cells' or 'genes' (what the page said for a table of the dataset's columns, else what its provider says). */
+const rowsFor = (tableId, column) => (tableHalfOf(column) ? rowsOf(column) : ROWS.get(tableId) || 'cells');
+
 /** How many rows a column is one value of now: the cells of a cell table, or the genes of a gene table. */
-function rowsShown(column) {
-    const rows = rowsOf(column) === 'genes' ? DataManager.getGenes() : DataManager.getCells();
+function rowsShown(tableId, column) {
+    const rows = rowsFor(tableId, column) === 'genes' ? DataManager.getGenes() : DataManager.getCells();
     return rows ? Number(rows.length) || 0 : 0;
 }
 
 function makeReader() {
     const reader = {
         vec: null,
+        exact: false,           // the values are the dataset's own numbers (a column of the dataset), not a float32 shown at the precision it has
         codes: null,
         categories: null,
         MISSING: null,
@@ -135,6 +151,7 @@ function makeReader() {
         view: columnView(null),
         /** Hold the series the rows are shown from (or none). */
         hold(series, snap) {
+            reader.exact = !!(snap && snap.exact);
             reader.vec = series && series.kind === 'numerical' ? series.held : null;
             reader.codes = series && series.kind === 'categorical' ? series.held : null;
             reader.categories = reader.codes ? snap.categories : null;
@@ -171,25 +188,33 @@ function makeReader() {
             if (v !== v) return type === 'display' ? NO_VALUE_CELL : '';
             if (type === 'display') return displayNumber(v);
             if (type === 'sort') return v;
-            return Number(v.toPrecision(7));
+            return reader.exact ? v : Number(v.toPrecision(7));
         }
     };
     return reader;
 }
 
 function update(entry, snap, silent = false) {
+    // the cells of the table are changing: the new values wait for the rows that go with them (adopt)
+    if (entry.deferred && !silent) {
+        entry.waiting = snap;
+        for (const fn of [...LISTENERS]) {
+            try { fn(entry.tableId, entry, false); } catch (error) { console.error('Table column listener:', error); }
+        }
+        return;
+    }
     const previous = entry.reader.codes || entry.reader.vec;
     entry.snap = snap;
-    entry.title = tableHalfOf(entry.column).label(entry.column);
+    entry.title = halfOf(entry.column).label(entry.column);
     // sources.read() already states a score of another length as failed (or asks again): the values
     // here are the rows' own. A last look, in case the cells changed between that read and now.
     const series = seriesOf(snap);
-    const fits = !!series && series.length === rowsShown(entry.column);
+    const fits = !!series && series.length === rowsShown(entry.tableId, entry.column);
     entry.reader.hold(fits ? series : null, snap);
     entry.reader.view = columnView(fits || !series ? snap
         : { ...snap, state: 'failed', values: null, codes: null, message: 'the score is for other cells' }, entry.title);
     // the full label is the header's export name: a renamed grouping changes it, and nothing else of the column
-    const sig = [snap && snap.state, fits ? 1 : 0, entry.title, tableHalfOf(entry.column).fullLabel(entry.column)].join('|');
+    const sig = [snap && snap.state, fits ? 1 : 0, entry.title, halfOf(entry.column).fullLabel(entry.column)].join('|');
     const changed = sig !== entry.sig || previous !== (entry.reader.codes || entry.reader.vec);
     entry.sig = sig;
     if (silent) return;
@@ -223,23 +248,25 @@ function ensure(tableId, column, visible = null, { building = false } = {}) {
     const key = getColumnKey(column);
     const map = tableMap(tableId);
     let entry = map.get(key);
-    if (entry && !sameScoreColumn(entry.column, column)) {
+    if (entry && isScoreColumn(column) && !sameScoreColumn(entry.column, column)) {
         release(tableId, key);
         entry = null;
     }
     if (!entry) {
-        entry = { tableId, key, column, sub: subOf(column), handle: null, snap: null, title: '', sig: '',
-            reader: makeReader(), filters: false, visible: null };
+        entry = { tableId, key, column, sub: isScoreColumn(column) ? subOf(column) : '', handle: null, snap: null, title: '', sig: '',
+            reader: makeReader(), filters: false, visible: null, deferred: false, waiting: null };
         entry.visible = visible || (() => isWanted(entry));
-        entry.handle = tableHalfOf(column).watch(column, { host: tableId, visible: () => entry.visible(), onChange: (snap) => update(entry, snap) });
+        entry.handle = halfOf(column).watch(column, { host: tableId, rows: () => ROWS.get(tableId) || 'cells', visible: () => entry.visible(), onChange: (snap) => update(entry, snap) });
         map.set(key, entry);
-        if (!visible) watchTile(tableId);
+        if (!visible && isScoreColumn(column)) watchTile(tableId);
         update(entry, entry.handle.read(), true);
+    } else if (entry.deferred) {
+        return entry;           // its cells are being changed: the values it shows stay until adopt
     } else {
         entry.column = column;
         if (visible && entry.visible !== visible) {
             entry.visible = visible;
-            const half = tableHalfOf(column);
+            const half = halfOf(column);
             if (half.visibilityChanged) half.visibilityChanged();
         }
         // the cells may have changed since the table last built its rows: read where the score stands now. New values are not taken here
@@ -260,8 +287,13 @@ function release(tableId, key) {
     if (!map.size) { TABLES.delete(tableId); unwatchTile(tableId); }
 }
 
-export const TableScores = {
-    /** The reader a table's score column renders from (made, and the score asked for, when needed). */
+export const TableColumns = {
+    /** What the table's rows are ('cells' or 'genes'): said before its columns are asked for. */
+    use(tableId, rows) {
+        ROWS.set(tableId, rows);
+    },
+
+    /** The reader a table's column renders from (made, and the column asked for, when needed). */
     readerOf(tableId, column) {
         return ensure(tableId, column, null, { building: true }).reader;
     },
@@ -277,20 +309,21 @@ export const TableScores = {
         return map ? [...map.values()] : [];
     },
 
-    /** Keep only the entries for these columns; the others stop wanting their scores. */
+    /** Keep only the entries for these columns; the others stop wanting their values. */
     prune(tableId, columns) {
-        const keep = new Set((columns || []).filter(isScoreColumn).map(getColumnKey));
+        const keep = new Set((columns || []).map(getColumnKey));
         const map = TABLES.get(tableId);
         if (!map) return;
         for (const key of [...map.keys()]) if (!keep.has(key)) release(tableId, key);
     },
 
-    /** The table is gone (or closed and frozen): none of its scores is wanted. */
+    /** The table is gone (or closed and frozen): none of its columns is wanted. */
     release(tableId) {
         const map = TABLES.get(tableId);
-        if (!map) return;
-        for (const key of [...map.keys()]) release(tableId, key);
+        if (map) for (const key of [...map.keys()]) release(tableId, key);
         SINKS.delete(tableId);
+        ROWS.delete(tableId);
+        SHOWN.delete(tableId);
     },
 
     /** The open table fills its columns in place through this. */
@@ -301,27 +334,138 @@ export const TableScores = {
         if (SINKS.get(tableId) === fn) SINKS.delete(tableId);
     },
 
-    /** `fn(tableId, entry, changed)` on every change of any table's score. Returns the way to stop. */
+    /** `fn(tableId, entry, changed)` on every change of any table's column. Returns the way to stop. */
     on(fn) {
         LISTENERS.add(fn);
         return () => LISTENERS.delete(fn);
     },
 
+    /** The key of the rows the open table shows now (utils/score-column.js rowsKey), or null for a table with none. */
+    setShown(tableId, key) {
+        if (key === null) SHOWN.delete(tableId); else SHOWN.set(tableId, key);
+    },
+
+    /** The key the settings and the entries give now. */
+    keyOf(tableId, config) {
+        const columns = config.columns || [];
+        return rowsKey(config, columns, (column) => { const entry = this.entry(tableId, column); return !!entry && entry.reader.view.hasValues; }, getColumnKey, getColumnDisplayName);
+    },
+
     /**
-     * What stands between a table's filter and its rows, or null: the worst state of the score
-     * columns the filter has a condition on (utils/score-column.js filterGate).
+     * Asks for these columns and waits until each has ended its read: it has values, or it says why not.
      * @param {string} tableId
-     * @param {{columns?: Object[], searchBuilderConfig?: Object}} config
-     * @param {{visible?: () => boolean}} [opts] - for a closed table: who needs the scores
+     * @param {Object[]} columns
+     * @param {string} rows - 'cells' or 'genes'
+     * @param {AbortSignal} [signal]
+     */
+    settle(tableId, columns, rows, signal = null) {
+        ROWS.set(tableId, rows);
+        const entries = columns.filter((column) => !isScoreColumn(column)).map((column) => ensure(tableId, column, null, { building: true }));
+        // a provider's column is not waited for: the filter's gate does that, and its values come with its own store
+        const pending = (e) => (e.deferred ? e.waiting === null : e.reader.view.kind === 'pending');
+        return new Promise((resolve, reject) => {
+            let off = () => {};
+            const check = () => {
+                if (signal && signal.aborted) { off(); reject(abortError()); return; }
+                if (entries.some(pending)) return;
+                off();
+                resolve();
+            };
+            off = this.on((id) => { if (id === tableId) check(); });
+            if (signal) signal.addEventListener('abort', check, { once: true });
+            check();
+        });
+    },
+
+    /**
+     * The cells of the table changed: every column asks again, and what each shows now stays until `adopt` (the rows keep their
+     * values while the new ones are read; `settle` says when they are there).
+     */
+    refill(tableId, columns, rows) {
+        ROWS.set(tableId, rows);
+        for (const column of columns) {
+            if (isScoreColumn(column)) continue;
+            const entry = ensure(tableId, column, null, { building: true });
+            entry.deferred = true;
+            entry.waiting = null;
+            if (entry.handle.reread) entry.handle.reread();
+        }
+    },
+
+    /** The new values of a `refill` take the place of the old (silent: the caller redraws the rows). */
+    adopt(tableId) {
+        for (const entry of this.entries(tableId)) {
+            if (!entry.deferred) continue;
+            entry.deferred = false;
+            update(entry, entry.waiting || entry.handle.read(), true);
+            entry.waiting = null;
+        }
+    },
+
+    /** The cells changed: every column asks again, and the rows keep what they show until the new values are there, then take them. */
+    async swap(tableId, columns, rows, signal) {
+        this.refill(tableId, columns, rows);
+        try {
+            await this.settle(tableId, columns, rows, signal);
+        } catch (error) {
+            if (wasCancelled(signal)) this.undefer(tableId);          // a newer change has its own refill: only the user's Cancel ends this one
+            throw error;
+        }
+        this.adopt(tableId);
+    },
+
+    /** A `refill` that ended without `adopt` (cancelled): the columns go back to what they showed, and stop asking. */
+    undefer(tableId) {
+        for (const entry of this.entries(tableId)) {
+            if (!entry.deferred) continue;
+            entry.deferred = false;
+            entry.waiting = null;
+            if (entry.handle.halt) entry.handle.halt();
+        }
+    },
+
+    /** Stop one column's read; it stays as it is, stopped, with Retry. */
+    stop(tableId, column) {
+        const entry = this.entry(tableId, column);
+        return !!entry && entry.handle.cancel();
+    },
+
+    /** The coverage of the table's columns together: what each says of its values, a column still being read counted as whole. */
+    coverageOf(tableId, columns, rows, unit) {
+        const list = columns.map((column) => {
+            const entry = this.entry(tableId, column);
+            const snap = entry && entry.snap;
+            return snap && snap.coverage ? snap.coverage : Coverage.complete(rows, unit);
+        });
+        return Coverage.merge(list.length ? list : [Coverage.complete(rows, unit)], unit);
+    },
+
+    /**
+     * What stands between a table's filter and its rows, or null: the worst state of the columns the filter has a condition on
+     * (with search text also the columns being read), or the rows on screen not being what the columns now give
+     * (utils/score-column.js filterGate, rowsKey).
+     * @param {string} tableId
+     * @param {{columns?: Object[], searchBuilderConfig?: Object, searchText?: string}} config
+     * @param {{visible?: () => boolean}} [opts] - for a closed table: who needs the columns
      */
     gateOf(tableId, config, { visible = null } = {}) {
         if (!config) return null;
-        const used = usedScoreColumns(config.columns, config.searchBuilderConfig, getColumnKey);
+        const columns = config.columns || [];
+        let used = usedColumns(columns, config.searchBuilderConfig, getColumnKey, getColumnDisplayName);
+        // a closed table: its build reads the columns of the dataset itself, only a provider's score is waited for
+        if (visible) used = used.filter((column) => tableHalfOf(column));
+        if (config.searchText && !visible) {
+            // the search spans every shown column that has values: one still being read holds the rows (one at rest without values adds no text)
+            const named = new Set(used.map(getColumnKey));
+            for (const column of columns) {
+                const entry = this.entry(tableId, column);
+                if (entry && entry.reader.view.kind === 'pending' && !named.has(getColumnKey(column))) used = [...used, column];
+            }
+        }
         for (const entry of this.entries(tableId)) entry.filters = entry.filters && used.some((column) => getColumnKey(column) === entry.key);
-        if (!used.length) return null;
         const items = used.map((column) => {
             const entry = ensure(tableId, column, visible);
-            const half = tableHalfOf(column);
+            const half = halfOf(column);
             if (!entry.filters) {
                 entry.filters = true;             // it may be wanted from here on: its store looks again
                 if (half.visibilityChanged) half.visibilityChanged();
@@ -331,24 +475,35 @@ export const TableScores = {
         });
         const gate = filterGate(items);
         if (gate && !visible) watchDependants(tableId);
-        return gate;
+        if (gate || visible || !SHOWN.has(tableId)) return gate;
+        // the columns are as the filter needs them, but the rows were made when they were not: held until the table is built again
+        if (SHOWN.get(tableId) === this.keyOf(tableId, config)) return null;
+        const arrived = used.length ? used[used.length - 1] : null;
+        const entry = arrived && this.entry(tableId, arrived);
+        return { state: 'waiting', reason: 'score', title: entry ? entry.title : 'the filter', scoreState: 'reading', detail: '', columns: used.length,
+            words: { the: 'the column', none: 'no values', ready: 'the column is read' } };
     },
 
-    /** The commands of the notices, for every score column of a table. */
+    /** `gateOf` for a panel's settings (its columns, its filter and its search text). */
+    gateFor(tableId, settings, opts = {}) {
+        return this.gateOf(tableId, { columns: settings.columns, searchBuilderConfig: settings.searchBuilderConfig, searchText: settings.searchText }, opts);
+    },
+
+    /** The commands of the notices, for every column of a table. */
     compute(tableId) { return this.entries(tableId).some(e => e.handle.compute()); },
-    retry(tableId) { return this.entries(tableId).some(e => e.handle.retry()); },
-    cancel(tableId) { return this.entries(tableId).some(e => e.handle.cancel()); },
+    retry(tableId) { return this.entries(tableId).map(e => e.handle.retry()).some(Boolean); },
+    cancel(tableId) { return this.entries(tableId).map(e => e.handle.cancel()).some(Boolean); },
 
     /** The notice of a column, from its provider (the score's own words when it has none): null when it has nothing to say. */
     noticeOf(entry) {
-        const half = tableHalfOf(entry.column);
+        const half = halfOf(entry.column);
         const snap = { ...entry.snap, source: entry.snap && entry.snap.title, title: entry.title };
         const sharers = entry.handle.sharers();
         return half.describe ? half.describe(snap, { sharers }) : describeColumn(snap, { sharers });
     },
 
     /** A column's name in an export's header. */
-    fullLabelOf(entry) { return tableHalfOf(entry.column).fullLabel(entry.column); },
+    fullLabelOf(entry) { return halfOf(entry.column).fullLabel(entry.column); },
 
     /** Open the entity a column reads beside its table, when its provider can. */
     open(column, hostId) {

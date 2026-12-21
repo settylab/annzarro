@@ -16,8 +16,8 @@ import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
 import { commit as commitMemory, forget as forgetMemory } from '../utils/memory-guard-ui.js';
 import { tableMayLoad } from './table-utilities/table-memory.js';
-import { TableScores } from './table-utilities/table-scores.js';
-import { bindScoreColumns } from './table-utilities/table-score-ui.js';
+import { TableColumns } from './table-utilities/table-columns.js';
+import { bindColumns, releasePanelEvents } from './table-utilities/table-score-ui.js';
 import { isScoreColumn, sameScoreColumn } from '../utils/score-column.js';
 import { pinLayers, sourceInput } from '../utils/score-source.js';
 import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
@@ -263,15 +263,15 @@ const CellTablePanel = (function() {
                 wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getCells().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
                 if (inPlace && _dataTable) {
+                    await TableColumns.swap(_id, _settings.columns, _plotType, signal);
                     const tableData = preloaded = await loadTableData(_settings, _plotType, signal);
                     if (signal.aborted) {
                         throw new DOMException('Table refresh aborted after loading data', 'AbortError');
                     }
-                    TableScores.prune(_id, _settings.columns);
+                    TableColumns.prune(_id, _settings.columns);
                     if (replaceRowsInPlace(_dataTable, tableData)) {
                         renderCoverageNotice(_tableContainer, tableData.coverage, 'cells');
-                        // the score columns say what they are for these cells
-                        bindScoreColumns(_dataTable, _settings, _tableContainer);
+                        bindColumns(_dataTable, _settings, _tableContainer, { rebuild: () => { refreshTable(); }, entityType: _plotType });
                         return;
                     }
                 }
@@ -290,7 +290,7 @@ const CellTablePanel = (function() {
                 }
                 
                 // a score column taken out of the table stops wanting its score
-                TableScores.prune(_id, _settings.columns);
+                TableColumns.prune(_id, _settings.columns);
 
                 // Destroy existing DataTable if it exists
                 if (_dataTable) {
@@ -303,7 +303,7 @@ const CellTablePanel = (function() {
                 // Initialize DataTable
                 if (tableData.data.length > 0) {
                     _opened = true;        // its rows are told from inside the next call
-                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType);
+                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType, { rebuild: () => { refreshTable(); } });
                     claimed = false;       // initializeDataTable told the resolver and the plots
                     // its rows, in the browser memory guard's ledger (a subset change redraws them)
                     commitMemory(_id, { kind: 'cell-table', n: tableData.data.length });
@@ -381,8 +381,8 @@ const CellTablePanel = (function() {
             forgetMemory(_id);
             if (_methodsUi) { _methodsUi.destroy(); _methodsUi = null; }
             if (_undo) { _undo.dispose(); _undo = null; }
-            // a closed table wants its scores only when something that filters by it needs them
-            TableScores.release(_id);
+            TableColumns.release(_id);        // a closed table wants its columns only when something that filters by it needs them
+            releasePanelEvents(_container);
             // its filter is now its closed selection (set above); nothing is rebuilt
             TableResolver.panelClosed(_id);
             
@@ -608,7 +608,7 @@ const CellTablePanel = (function() {
          * @param {{visible?: () => boolean}} [opts]
          */
         function scoreGate(opts = {}) {
-            return TableScores.gateOf(_id, { columns: _settings.columns, searchBuilderConfig: _settings.searchBuilderConfig }, opts);
+            return TableColumns.gateFor(_id, _settings, opts);
         }
 
         // Public API

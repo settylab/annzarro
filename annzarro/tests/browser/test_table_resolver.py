@@ -449,6 +449,7 @@ def test_race_close_and_reopen(page, server):
     page.goto(_link(server, tables=(("cell_01", True),)))
     page.wait_for_selector(f"{tile(table_id(0))} .dataTables_scrollBody tbody tr", timeout=30000)
     wait_names(page, PASS)
+    page.wait_for_function("() => !document.querySelector('.az-score-held')")        # a table closed while its rows are held keeps no selection
     watch(page)
     for _ in range(2):
         page.evaluate("() => window.PanelManager.closePanel('cell-table-t0')")
@@ -456,6 +457,7 @@ def test_race_close_and_reopen(page, server):
         page.click('.panel-closed-btn[data-id="cell-table-t0"]')
         page.wait_for_selector(f"{tile(table_id(0))} .dataTables_scrollBody tbody tr", timeout=30000)
         wait_names(page, PASS)
+        page.wait_for_function("() => !document.querySelector('.az-score-held')")
     assert page.evaluate("() => window.__notices") == 0
     assert resolver(page, "(r) => r.buildsStarted") == 0, "its own rows became its selection: no rebuild"
 
