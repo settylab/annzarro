@@ -719,7 +719,7 @@ POPOVER_BOX = """() => {
     const corners = [[r.left + 1, r.top + 1], [r.right - 2, r.top + 1], [r.left + 1, r.bottom - 2], [r.right - 2, r.bottom - 2]]
         .map(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && m.contains(e); });
     return { inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, topmost: !!hit && m.contains(hit),
-             corners, w: r.width, h: r.height, inBody: m.parentElement === document.body };
+             corners, w: r.width, h: r.height, inBody: !m.closest('.tile') };
 }"""
 
 

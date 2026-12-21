@@ -1579,18 +1579,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-species--unconfirmed { border-color: var(--az-warn-border); background: var(--az-warn-bg); }
 .gs-species { position: relative; flex-wrap: wrap; }
 .gs-species input { flex: 1 1 12rem; min-width: 0; }
-.gs-sections-wrap { position: relative; }
-.gs-menu {
-    position: absolute; z-index: 20; top: calc(100% + 2px); right: 0;
-    min-width: 18rem; padding: 4px 0;
-    background: var(--az-surface); border: 1px solid var(--az-border-strong); border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-}
-.gs-menu__item {
-    display: flex; width: 100%; gap: 6px; align-items: baseline;
-    padding: 3px 10px; border: 0; background: none; text-align: left; font-size: 0.8125rem;
-}
-.gs-menu__item:hover, .gs-menu__item:focus { background: var(--az-surface-3); outline: none; }
-.gs-menu__check { flex: 0 0 1em; color: var(--az-link); }
 .gs-menu__warn { color: var(--az-warn-text); font-size: 0.75rem; }
 
 /* Gene Signature panel (panels/gene-signature.js): the status zone, the add
@@ -1635,9 +1623,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-scoring__params.az-pop-field { padding: 0; }
 .gsig-scoring__number.is-invalid { border-color: var(--az-danger-text); }
 .gsig-scoring__error[hidden] { display: none; }
-.gsig-menu-wrap { position: relative; }
-/* Add from: a fixed popover under body, above every panel (placed by the panel from its button) */
-.gsig-menu { position: fixed; right: auto; z-index: 3000; overflow-y: auto; max-width: calc(100vw - 8px); }
 .gsig-focused { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gsig-controls {
     padding: 6px 8px;
@@ -2304,19 +2289,6 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-help-btn[hidden] {
-    display: none;
-}
-
-.load-help-popover {
-    position: absolute;
-    width: 360px;
-    max-width: calc(100% - 16px);
-    font-size: 0.8rem;
-    z-index: 1090;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-}
-
-.load-help-popover[hidden] {
     display: none;
 }
 

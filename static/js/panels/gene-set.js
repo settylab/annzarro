@@ -29,6 +29,7 @@ import { refuseFile } from '../utils/load-scope.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { mountNamePicker } from '../utils/name-picker.js';
+import { createPopover } from '../ui/popover.js';
 import { makeDom, sci, toCsv } from './gene-set-utilities/dom.js';
 import {
     setHash, inputKey, readTableSelection, selectionIds, makeSnapshot, panelStaleness, fmt,
@@ -108,6 +109,7 @@ const GeneSetPanel = (function() {
         let _listFilter = '';
         let _initialized = false;
         let _picker = null;
+        let _sectionsPop = null;      // the Sections menu (ui/popover.js)
         const _blobUrls = new Map();  // section -> object URLs to revoke
         const _disposers = new Map(); // section -> render disposer
         // section -> view choices made in a drawn result (STRING's category,
@@ -147,7 +149,6 @@ const GeneSetPanel = (function() {
             listen(document, 'taxonomyIdChanged', onSpeciesChanged);
             listen(window, 'online', onOnline);
             listen(window, 'offline', paintAll);
-            listen(document, 'click', onDocumentClick);
             const loaded = DataManager.isDatasetLoaded();
             _dom.noData.style.display = loaded ? 'none' : 'flex';
             syncControlsWithDataset(_dom.controls, loaded);
@@ -169,6 +170,7 @@ const GeneSetPanel = (function() {
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             for (const sid of [..._blobUrls.keys()]) revokeSection(sid);
             if (_picker) _picker.close();
+            if (_sectionsPop) _sectionsPop.destroy();
             _snapshot = null;
             _pending = null;
             _initialized = false;
@@ -477,13 +479,6 @@ const GeneSetPanel = (function() {
         function onOnline() {
             paintAll();
             if (_settings.autoUpdate && _armed) runNow({ auto: true });
-        }
-
-        function onDocumentClick(e) {
-            // a menu item redraws the menu, so its click arrives here from a
-            // detached element: that click was inside, not outside
-            if (!e.target.isConnected) return;
-            if (_dom && !_dom.sectionsMenu.hidden && !_dom.sectionsWrap.contains(e.target)) closeSectionsMenu();
         }
 
         function scheduleAuto() {
@@ -868,11 +863,8 @@ const GeneSetPanel = (function() {
             const auto = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gs-auto',
                 aria: { pressed: String(_settings.autoUpdate) }, title: 'Refresh whenever the source table changes',
                 on: { click: toggleAuto } }, 'Auto-update');
-            const sectionsBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gs-sections-btn',
-                aria: { haspopup: 'true', expanded: 'false', controls: sid('menu') }, on: { click: toggleSectionsMenu } });
-            const sectionsMenu = el('div', { class: 'gs-menu', id: sid('menu'), role: 'menu', hidden: true,
-                on: { keydown: onMenuKey } });
-            const sectionsWrap = el('span', { class: 'gs-sections-wrap' }, sectionsBtn, sectionsMenu);
+            const sectionsBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gs-sections-btn' });
+            _sectionsPop = createPopover({ anchor: sectionsBtn, name: 'gs-sections', title: 'Sections', menu: true, render: fillSectionsMenu });
             const controls = el('div', { class: 'gs-controls' },
                 el('div', { class: 'ctl-grid gs-grid' },
                     el('div', { class: 'ctl-group', role: 'group', aria: { label: 'Source' } },
@@ -881,7 +873,7 @@ const GeneSetPanel = (function() {
                         el('div', { class: 'ctl-row' }, el('label', { class: 'ctl-label', for: sid('species'), text: 'Species' }),
                             el('div', { class: 'ctl-field gs-species' }, species, speciesErr))),
                     el('div', { class: 'ctl-group gs-run-group', role: 'group', aria: { label: 'Run' } },
-                        el('div', { class: 'gs-run-row' }, run, auto, sectionsWrap))));
+                        el('div', { class: 'gs-run-row' }, run, auto, sectionsBtn))));
             const barText = el('span', { class: 'gs-bar__text', role: 'status', aria: { live: 'polite' }, id: sid('bar') });
             const barActions = el('span', { class: 'gs-bar__actions' });
             const bar = el('div', { class: 'gs-bar' }, barText, barActions);
@@ -892,7 +884,7 @@ const GeneSetPanel = (function() {
             root.append(controls, bar, consent, sections);
             _container.innerHTML = '';
             _container.appendChild(root);
-            _dom = { root, controls, source, ids, idType, idTypeAuto, species, speciesErr, run, auto, sectionsBtn, sectionsMenu, sectionsWrap,
+            _dom = { root, controls, source, ids, idType, idTypeAuto, species, speciesErr, run, auto, sectionsBtn,
                 bar, barText, barActions, consent, sections, noData: root.querySelector(`#loading-screen-${_id}`), sectionEls: new Map() };
             _picker = mountNamePicker({ input: species, noun: 'species', search: searchSpeciesItems, onPick: pickSpecies });
             fillSourceOptions();
@@ -1023,42 +1015,19 @@ const GeneSetPanel = (function() {
             return `${a.label} · ${a.provider.name}`;
         }
 
-        function toggleSectionsMenu() {
-            if (_dom.sectionsMenu.hidden) openSectionsMenu();
-            else closeSectionsMenu();
-        }
-
-        function openSectionsMenu() {
-            const menu = _dom.sectionsMenu;
+        /** The rows of the Sections menu: one a section, ticked when shown. A tick leaves the menu open, so several can be set in one visit. */
+        function fillSectionsMenu(menu) {
             D.clear(menu);
             for (const sid of _settings.sectionOrder) {
                 const a = _adapters.find(x => x.id === sid);
                 if (!a && (sid !== 'links' || !_gs.links)) continue;
                 const visible = !!(_settings.sections[sid] && _settings.sections[sid].visible);
-                menu.appendChild(D.el('button', { type: 'button', role: 'menuitemcheckbox', class: 'gs-menu__item',
-                    aria: { checked: String(visible) }, data: { section: sid },
-                    on: { click: () => { setVisible(sid, !visible); openSectionsMenu(); menu.querySelector(`[data-section="${sid}"]`)?.focus(); } } },
-                D.el('span', { class: 'gs-menu__check', aria: { hidden: 'true' }, text: visible ? '✓' : '' }),
+                menu.appendChild(D.el('button', { type: 'button', role: 'menuitemcheckbox', aria: { checked: String(visible) }, data: { section: sid },
+                    on: { click: (e) => { e.stopPropagation(); setVisible(sid, !visible); fillSectionsMenu(menu); menu.querySelector(`[data-section="${sid}"]`)?.focus(); } } },
+                D.el('span', { class: 'az-menu-check', aria: { hidden: 'true' }, text: visible ? '✓' : '' }),
                 a ? sectionLabel(a) : 'Links',
                 a && a.privacy ? D.el('span', { class: 'gs-menu__warn', text: a.privacy.stores === 'public' ? ' (stores lists publicly)' : ' (keeps results under a guessable token)' }) : ''));
             }
-            menu.hidden = false;
-            _dom.sectionsBtn.setAttribute('aria-expanded', 'true');
-            const first = menu.querySelector('button');
-            if (first && document.activeElement === _dom.sectionsBtn) first.focus();
-        }
-
-        function closeSectionsMenu() {
-            _dom.sectionsMenu.hidden = true;
-            _dom.sectionsBtn.setAttribute('aria-expanded', 'false');
-        }
-
-        function onMenuKey(e) {
-            const items = [..._dom.sectionsMenu.querySelectorAll('button')];
-            const i = items.indexOf(document.activeElement);
-            if (e.key === 'Escape') { closeSectionsMenu(); _dom.sectionsBtn.focus(); e.preventDefault(); }
-            else if (e.key === 'ArrowDown') { items[(i + 1) % items.length]?.focus(); e.preventDefault(); }
-            else if (e.key === 'ArrowUp') { items[(i - 1 + items.length) % items.length]?.focus(); e.preventDefault(); }
         }
 
         /** Show or hide a section. Hiding aborts it; showing fetches it when a Run made its input. */

@@ -150,3 +150,21 @@ def test_a_dialog_that_opens_withdraws_a_question_still_asked(page, server):
     # the question would lie over the dialog's corner, outside its focus: it is withdrawn, as by its cross, and nothing was closed
     page.locator(".notification-ask").wait_for(state="detached")
     assert page.locator('.tile[data-tile-id="cell-plot-A"]').count() == 1
+
+
+def test_sections_add_from_and_the_load_help_are_the_shared_pop_over(page, server):
+    _open(page, server, ("gene-set-G", "gene-signature-S"))
+    for button, name in ((".tile .gs-sections-btn", "gs-sections"), (".tile .gsig-addfrom", "gsig-add-from")):
+        page.locator(button).click()
+        surface = page.locator(f"[data-popover='{name}']")
+        surface.wait_for()
+        # the one layer of every pop-over, the shared look of an open one's button, and Escape, which gives the focus back
+        assert surface.evaluate("e => e.classList.contains('az-popover-menu') && !e.closest('.tile')")
+        assert page.locator(button).evaluate("b => b.classList.contains('az-popover-anchor-open') && b.getAttribute('aria-expanded') === 'true'")
+        page.keyboard.press("Escape")
+        surface.wait_for(state="detached")
+        assert page.locator(button).evaluate("b => document.activeElement === b")
+    page.locator("#btn-load-session").click()
+    page.locator("#session-modal.show").wait_for()
+    page.locator("#session-help-btn").click()
+    page.locator("#session-modal [data-popover='load-help'] .load-help-list").wait_for()

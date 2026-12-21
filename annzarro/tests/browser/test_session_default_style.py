@@ -434,7 +434,7 @@ def test_a_set_with_no_panel_can_be_only_a_style(page, served):
     assert card.locator(".load-icon-btn:not(.session-export):not(.session-delete):not(.session-lock):visible").count() == 0, "no ablation icon; Download and Delete stay, as on every card"
     assert "not found" not in card.inner_text()
     other.click("#session-help-btn")
-    assert "Style only" in other.inner_text("#session-help-pop") and "panels open" in other.inner_text("#session-help-pop")
+    assert "Style only" in other.inner_text(".load-help-popover") and "panels open" in other.inner_text(".load-help-popover")
     other.click("#session-help-btn")                                     # unpin it
     card.locator(".session-load").click()
     other.wait_for_selector("#session-modal", state="hidden", timeout=30000)

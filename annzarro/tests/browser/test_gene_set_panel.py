@@ -376,7 +376,7 @@ def test_a_hidden_section_is_not_fetched_and_fetches_when_shown(env):
     assert "string-svg" not in endpoints and "string-ppi" not in endpoints, endpoints
     # shown again (through the Sections menu): it fetches, for the current snapshot
     page.click(f"{GS} .gs-sections-btn")
-    page.click(f'{GS} .gs-menu [data-section="string-network"]')
+    page.click(f'[data-popover="gs-sections"] [data-section="string-network"]')
     _all_ok(page, ["string-network"])
     endpoints = [c[0] for c in services.calls[before:]]
     assert endpoints.count("string-svg") == 1 and endpoints.count("string-ppi") == 1
@@ -1013,9 +1013,9 @@ def test_the_sections_label_follows_hiding_and_showing(env):
     page.click(f'{GS} .gs-section[data-section="string-network"] .gs-section__toggle')
     until(page, "() => /Sections 5\\/10/.test(document.querySelector('%s .gs-sections-btn').textContent)" % GS)
     page.click(f"{GS} .gs-sections-btn")
-    page.click(f'{GS} .gs-menu [data-section="gprofiler-gost"]')
+    page.click(f'[data-popover="gs-sections"] [data-section="gprofiler-gost"]')
     until(page, "() => /Sections 4\\/10/.test(document.querySelector('%s .gs-sections-btn').textContent)" % GS)
-    page.click(f'{GS} .gs-menu [data-section="gprofiler-gost"]')
+    page.click(f'[data-popover="gs-sections"] [data-section="gprofiler-gost"]')
     until(page, "() => /Sections 5\\/10/.test(document.querySelector('%s .gs-sections-btn').textContent)" % GS)
     assert services.calls == []
 
@@ -1053,7 +1053,7 @@ def test_every_gene_string_did_not_know_is_in_the_breakdown(browser, species_ser
         until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().source.count === 170")
         page.click(f"{GS} .gs-sections-btn")
         for sid in ("gprofiler-gost", "string-network", "mygene-mapping", "mygene-card"):
-            page.click(f'{GS} .gs-menu [data-section="{sid}"]')
+            page.click(f'[data-popover="gs-sections"] [data-section="{sid}"]')
         page.click(f"{GS} .gs-sections-btn")
         page.click(f"{GS} .gs-run")
         page.click(f"{GS} .gs-consent button:has-text('Send')")

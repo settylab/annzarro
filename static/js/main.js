@@ -38,6 +38,7 @@ import { lastSessionElement } from './utils/last-session-card.js';
 import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { count } from './utils/count.js';
+import { createPopover } from './ui/popover.js';
 import { day, clock } from './utils/day.js';
 import { SubsetControl } from './subset-dialog.js';
 import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
@@ -128,6 +129,7 @@ const App = (function() {
     // Private variables
     let _isInitialized = false;
     let _closeAllAsking = false; // the Close all question is open
+    let _loadHelp = null;        // the Load dialog's help (ui/popover.js)
     let _sessionModal = null;
 
     /** Close the panel-set dialog (utils/dialog-close.js: also while it is still fading in). @private */
@@ -3967,57 +3969,32 @@ const App = (function() {
 
     /**
      * Show or hide the "?" in the dialog's header (the Load dialog only). Its
-     * popover is drawn here, not by Bootstrap's: hovering the "?" shows it, a
-     * click pins it (another click, the Esc key or closing the dialog hides it).
+     * help is the shared pop-over (ui/popover.js): hovering the "?" shows it, a
+     * click pins it (another click, the Esc key, a click elsewhere or closing
+     * the dialog hides it).
      * @private
      */
     function _setLoadHelp(show) {
         const button = document.getElementById('session-help-btn');
         if (!button) return;
         button.hidden = !show;
-        let pop = document.getElementById('session-help-pop');
-        if (!show) { if (pop) pop.hidden = true; return; }
-        if (pop) return;
-        const host = document.querySelector('#session-modal .modal-content');
-        pop = document.createElement('div');
-        pop.id = 'session-help-pop';
-        pop.className = 'popover bs-popover-auto load-help-popover';
-        pop.setAttribute('role', 'tooltip');
-        pop.hidden = true;
-        const head = document.createElement('h3');
-        head.className = 'popover-header';
-        head.textContent = 'What the Load buttons do';
-        const body = document.createElement('div');
-        body.className = 'popover-body';
-        body.appendChild(helpContent());
-        pop.append(head, body);
-        host.appendChild(pop);
+        if (!show) { if (_loadHelp) _loadHelp.close('api'); return; }
+        if (_loadHelp) return;
         let pinned = false;
-        const place = () => {
-            const box = host.getBoundingClientRect();
-            const at = button.getBoundingClientRect();
-            pop.style.left = `${Math.max(8, at.left - box.left - 16)}px`;
-            pop.style.top = `${at.bottom - box.top + 8}px`;
-        };
-        const open = () => { place(); pop.hidden = false; };
-        const close = () => { if (!pinned) pop.hidden = true; };
-        button.addEventListener('mouseenter', open);
-        button.addEventListener('focus', open);
-        button.addEventListener('mouseleave', close);
-        button.addEventListener('blur', close);
+        _loadHelp = createPopover({ anchor: button, name: 'load-help', title: 'What the Load buttons do', wide: true, trigger: 'manual',
+            within: () => button.closest('.modal'),
+            render: (body, ctl) => { ctl.surface.classList.add('load-help-popover'); body.appendChild(helpContent()); },
+            onClose: () => { pinned = false; } });
+        const show_ = () => { if (!_loadHelp.isOpen()) _loadHelp.open(); };
+        button.addEventListener('mouseenter', show_);
+        button.addEventListener('mouseleave', () => { if (!pinned) _loadHelp.close('other'); });
         button.addEventListener('click', () => {
             pinned = !pinned;
-            button.setAttribute('aria-pressed', String(pinned));
-            if (pinned) open(); else pop.hidden = true;
+            if (pinned) show_(); else _loadHelp.close('anchor');
         });
-        const reset = () => {
-            pinned = false;
-            button.setAttribute('aria-pressed', 'false');
-            pop.hidden = true;
-        };
-        document.getElementById('session-modal').addEventListener('hidden.bs.modal', reset);
-        document.getElementById('session-modal').addEventListener('hide.bs.modal', clearTips);
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) reset(); });
+        const modal = document.getElementById('session-modal');
+        modal.addEventListener('hidden.bs.modal', () => _loadHelp.close('api'));
+        modal.addEventListener('hide.bs.modal', clearTips);
     }
 
     /**

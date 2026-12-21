@@ -196,7 +196,7 @@ def add_from(page, sig_tile, table_title, side=None):
         page.wait_for_timeout(300)
     page.locator(f"{sig_tile} button", has_text="Add from").first.click()
     page.wait_for_timeout(500)
-    page.locator("button.gs-menu__item:visible").filter(has_text=table_title).first.click()
+    page.locator(".gsig-menu [role=menuitem]:visible").filter(has_text=table_title).first.click()
     page.wait_for_timeout(2000)
 
 
