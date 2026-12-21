@@ -20,7 +20,7 @@ import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { createViewKeeper } from '../../ui/keep-view.js';
-import { markOverCap } from './over-cap-marks.js';
+import { pickAnother } from './over-cap-marks.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
@@ -467,27 +467,6 @@ export function createControls({ D, id, model, on }) {
         if (!entry || entry.kind !== wanted.what) return;
         wanted = null;
         setTimeout(() => { if (entry.btn.isConnected && !entry.pop.isOpen()) entry.pop.open(); }, 0);
-    }
-
-    /**
-     * "Split by another column": the input's own select is focused and opened, and each column that is over the cap the
-     * refusal named is greyed with its count ("sample: 46 levels, at most 8"). Choosing one is the input's ordinary change.
-     */
-    function pickAnother(field) {
-        const row = rows.get(field);
-        const m = model();
-        if (!row) return;
-        const cap = m.levelCap ? m.levelCap(field) : null;
-        // a row on a layer picks in its item list (a grouping under Cell groupings); any other row, in its key list or its columns
-        const onGrouping = !!(row.setting && row.column.__aggregate && !row.numeric && isGroupingSetting(row.setting));
-        const onList = onGrouping || !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
-        const select = !m.config[field] ? row.type : onList ? row.column : (row.setting && row.setting.type === 'obs' ? row.key : row.column);
-        if (cap !== null && m.levelCountOf && row.setting) markOverCap({ select, row, m, cap, onGrouping, onList });
-        setTimeout(() => {
-            if (!select.isConnected) return;
-            select.focus();
-            try { select.showPicker(); } catch { /* a select that cannot open itself is focused */ }
-        }, 0);
     }
 
     /** The search text of each input's long list of levels, kept while the pop-over is open. */
@@ -1199,7 +1178,7 @@ export function createControls({ D, id, model, on }) {
          *   cap greyed and saying their number of levels (T-CAP)
          */
         reveal(field, what) {
-            if (what === 'picker') { pickAnother(field); return; }
+            if (what === 'picker') { if (rows.get(field)) pickAnother(rows.get(field), model(), field); return; }
             wanted = { field, what };
             flushReveal();
         },
