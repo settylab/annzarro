@@ -4839,6 +4839,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
     position: absolute; right: 0; bottom: 0; flex: none; height: auto; border: 0; background: transparent; line-height: 1.6;
 }
 .dataTables_info + .plot-status .ps-summary, .az-badge-anchor + .plot-status .ps-summary { display: none; }
+.dataTables_info + .plot-status .ps-pop--tag, .az-badge-anchor + .plot-status .ps-pop--tag { width: max-content; max-width: 320px; }      /* the strip is as wide as the tag: the pop-over is not */
 .az-badge-anchor { position: absolute; right: 0; bottom: 0; width: 0; height: 0; }
 .az-wait { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
 @keyframes az-wait-in { to { visibility: visible; } }
