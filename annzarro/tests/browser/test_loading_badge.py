@@ -113,7 +113,7 @@ def test_the_badge_pop_over_holds_the_sentence_and_cancel_stops_the_work(page, s
     page.wait_for_selector(f"{C} .score-notice[data-state='cancelled']")
     assert page.evaluate(BADGE, C) is None, "a cancelled computation keeps its card, and the badge is gone with the work"
     until(page, "(t) => !!document.querySelector(t + ' .ps-tag[data-tag=\"score\"]')", C)
-    assert gs._tag(page) == "Score cancelled"
+    assert gs._tag(page) == "Score canceled"
 
 
 def test_a_question_on_a_drawn_plot_is_an_out_of_date_badge_with_compute_and_the_tick(page, served):
@@ -167,7 +167,7 @@ def test_a_cancelled_question_is_not_a_plot_that_looks_up_to_date(page, served):
     gs._action(page, "cancel")
     page.wait_for_selector(f"{C} .score-notice[data-state='cancelled']")
     until(page, "(t) => !!document.querySelector(t + ' .ps-tag[data-tag=\"score\"]')", C)
-    assert gs._tag(page) == "Score cancelled"
+    assert gs._tag(page) == "Score canceled"
     until(page, "(t) => !document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]')", C)       # the plot's own redraw says "Drawing" for a moment
     assert gs._drawn(page) and page.locator(f"{C} .colorbar").count() == 0, "the plot is still the plot without colour, and says so"
 
