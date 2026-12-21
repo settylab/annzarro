@@ -369,6 +369,17 @@ def test_a_signature_with_no_genes_is_a_step_to_take_not_an_error(page, served):
     assert "az-card__note--quiet" in note.get_attribute("class")
 
 
+def test_sections_without_one_usable_gene_give_a_card_and_no_figure(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=_sections(1)), S1: _sig(S1, "Nothing", ["NOPE1"])})
+    card = page.locator(f"{TP} .coverage-placeholder")
+    card.wait_for(timeout=20000)
+    assert card.locator(".coverage-placeholder__headline").inner_text() == "No genes to show"
+    assert "No gene of Nothing is in this dataset." in card.inner_text()
+    assert page.locator(f"{TP} .main-svg").count() == 0
+    card.get_by_role("button", name="Choose genes").click()
+    page.wait_for_selector(".cgene-add-pop, .cgene-pop, [data-popover]", timeout=10000)
+
+
 def test_a_section_reads_its_count_whole_in_a_narrow_panel(page, served):
     _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "All genes of this dataset", GENES[:10])}, open_ids=(P, S1))
     summary = page.locator(f"{TP} .cgene-section .az-card__summary")

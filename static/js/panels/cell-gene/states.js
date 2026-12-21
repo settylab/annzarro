@@ -19,6 +19,7 @@
  * worded from counts the panel made once per plan or per drawing.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { hw } from '../../utils/host-words.js';
 import { describeSource, durationText, timeLeftText, queueOf, isCostRefusal, startLimitText } from '../../utils/source-notices.js';
 import { matrixLimits, boxLimits, restCounts, fewCells, MOMENT_STRIDE } from '../../utils/cell-gene-model.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
@@ -26,6 +27,15 @@ import { compactCount, exactCount } from '../../utils/coverage.js';
 import { createSteps } from '../../ui/steps.js';
 
 const S = VOCABULARY.cellGene.states;
+const W = VOCABULARY.word;
+
+/** The words of the generic source notice for this plot (utils/source-notices.js). */
+export const NOTICE_WORDS = Object.freeze({
+    thing: W.grouping, source: W.grouping, result: 'plot', Computing: 'Computing',
+    progressUnit: 'values', found: 'cells', act: { to: 'group', ing: W.grouping },
+    tags: { computing: 'Computing…' }, cycleKind: W.grouping,
+    off: `Cell Grouping is turned off${hw.offSuffix}.`
+});
 const SRC = VOCABULARY.cellGene.sources;
 const P = VOCABULARY.progress;
 
