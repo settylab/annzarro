@@ -416,7 +416,7 @@ def _subset_key(subset, ctx):
 
 
 def _size(answer):
-    return len(json.dumps(answer, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    return len(json.dumps(answer, separators=(",", ":"), ensure_ascii=False).encode("utf-8", "surrogatepass"))
 
 
 def _cut_to_size(answer, registry, max_bytes, todo):

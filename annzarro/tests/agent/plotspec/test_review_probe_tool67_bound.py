@@ -42,9 +42,8 @@ def test_cli_spec_prints_at_most_the_bound(store, monkeypatch, capsys, tmp_path)
     assert len(out.encode("utf-8")) <= MAX_ANSWER_BYTES, len(out.encode("utf-8"))
 
 
-@pytest.mark.xfail(strict=True, reason="lane 10: the evaluator's own _size is unguarded (minor 2)")
 def test_a_lone_surrogate_in_a_column_name_does_not_raise(store):
-    """evaluate.py:204 calls its own unguarded ``_size`` (evaluate.py:415): UnicodeEncodeError escapes plot_spec (the tool answers ``failed``)."""
+    """The evaluator's own ``_size`` measures such a name too: no UnicodeEncodeError leaves plot_spec."""
     document = case_module.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap(color={"type": "obs", "key": "pop\ud800"})}})
     try:
         answer = plot_spec(store, document, numbers=True, values=True)
