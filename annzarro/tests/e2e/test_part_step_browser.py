@@ -347,6 +347,29 @@ def test_the_box_the_arrows_and_the_panels_answer_at_once(two_datasets):
             s.close()
 
 
+def test_a_part_number_typed_while_a_step_ends_is_kept(two_datasets):
+    base, dataset = two_datasets
+    with sync_api.sync_playwright() as pw:
+        s = _Page(pw, base, dataset)
+        try:
+            s.delay(1500)
+            s.page.click("#subset-part-next")
+            s.page.fill("#subset-part-input", "4")
+            assert s.page.get_attribute("#subset-parts", "aria-busy") == "true", "the step ended before the number was typed"
+            s.delay(0)
+            s.page.wait_for_function("() => document.querySelector('#subset-parts').getAttribute('aria-busy') === 'false'",
+                                     timeout=30_000)
+            assert s.page.input_value("#subset-part-input") == "4", "the end of the step replaced the typed number"
+            s.page.press("#subset-part-input", "Enter")
+            s.wait_part(4)
+            # typed and left with no Enter: the box asks for the number, as before
+            s.page.fill("#subset-part-input", "2")
+            s.page.press("#subset-part-input", "Tab")
+            s.wait_part(2)
+        finally:
+            s.close()
+
+
 def test_clicking_on_loads_only_the_last_part(two_datasets):
     base, dataset = two_datasets
     with sync_api.sync_playwright() as pw:

@@ -165,3 +165,58 @@ def test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands
     until(page, one, DRAFT)
     assert page.input_value(search) == gstore.gene(17)
     assert page.evaluate("(q) => document.activeElement === document.querySelector(q)", search)
+
+
+def _draw_held_while(page, served, typed):
+    """Open set B (`pseudotime > 0.5`), change its column, and hold the drawing that follows while `typed()` types in the pop-over.
+    Ends when the drawing is done: its count stands in the row of the set."""
+    cond = {"source": {"type": "obs", "key": "pseudotime"}, "member": {"op": ">", "value": 0.5}}
+    cc._open(page, served, {CC: cc._count(mode="venn", sets=[LEVELS, cond]), GA: GROUPING, SIG: SIGNATURE}, open_ids=(CC, GA))
+    count = f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__count"
+    until(page, "(c) => !!(document.querySelector(c) || {}).title", count)
+    page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
+    page.wait_for_selector(f"{DRAFT} .axis-key-select")
+    held, holding = [], [True]
+    page.route("**/data/cell_groups*", lambda route: held.append(route) if holding[0] else route.continue_())
+    with page.expect_request("**/data/cell_groups*"):                   # sent a moment after the change
+        page.select_option(f"{DRAFT} .axis-key-select", "score")
+    until(page, "(c) => !document.querySelector(c).title", count)       # the row waits for the size of the new set
+    typed()
+    assert held, "the drawing waits for its counts"
+    holding[0] = False
+    for route in held:
+        route.continue_()
+    until(page, "(c) => !!document.querySelector(c).title", count)
+
+
+def _field(page, field):
+    return page.evaluate("""([d, f]) => { const e = document.querySelector(`${d} input[data-field='${f}']`);
+        return { text: e.value, focused: document.activeElement === e, caret: e.selectionStart }; }""", [DRAFT, field])
+
+
+def test_a_gene_being_typed_is_kept_when_a_drawing_ends(page, served):
+    """The end of a drawing builds the open pop-over again: the search field came back empty, without the focus, and the gene was never listed."""
+    def typed():
+        page.select_option(f"{DRAFT} .axis-type-select", "layer")
+        page.locator(f"{DRAFT} input[data-field='item-search']").press_sequentially("GENE01")
+    _draw_held_while(page, served, typed)
+    assert _field(page, "item-search") == {"text": "GENE01", "focused": True, "caret": 6}
+    until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 10", DRAFT)
+    page.keyboard.type("7")
+    until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1", DRAFT)
+    page.click(f"{DRAFT} .name-picker-option")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.column === '{gstore.gene(17)}'")
+
+
+def test_a_number_being_typed_is_kept_and_not_stored_when_a_drawing_ends(page, served):
+    """The same for the number of the condition: half of it was stored, as a step of its own, when the drawing ended."""
+    def typed():
+        number = page.locator(f"{DRAFT} input[data-field='value']")
+        number.select_text()
+        number.press_sequentially("0.7")
+    _draw_held_while(page, served, typed)
+    assert cc._config(page)["sets"][1]["member"] == {"op": ">", "value": 0.5}, "an unfinished number is not stored"
+    assert _field(page, "value") == {"text": "0.7", "focused": True, "caret": 3}
+    page.keyboard.type("5")
+    page.keyboard.press("Enter")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].member.value === 0.75")

@@ -4761,11 +4761,31 @@
   "test_x_runs_left_to_right_in_list_order"
  ],
  "annzarro/tests/browser/test_count_set_conditions.py": [
+  "test_a_gene_being_typed_is_kept_when_a_drawing_ends",
   "test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells",
+  "test_a_number_being_typed_is_kept_and_not_stored_when_a_drawing_ends",
   "test_a_signature_is_a_condition_under_layer_and_a_grouping_is_not_listed",
   "test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step",
   "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings",
   "test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands"
+ ],
+ "annzarro/tests/browser/test_count_set_typing.py": [
+  "test_a_new_condition_set_is_added_when_it_is_left_with_the_focus_in_the_field",
+  "test_a_new_neighbors_set_is_added_when_it_is_left_and_not_by_escape",
+  "test_a_number_confirmed_is_stored_as_one_step",
+  "test_a_number_is_stored_when_the_pop_over_is_left_with_the_focus_in_the_field",
+  "test_a_number_kept_over_the_end_of_a_drawing_is_stored_on_leaving_and_undone_alone",
+  "test_a_number_not_confirmed_is_not_stored_when_the_pop_over_goes",
+  "test_a_number_stored_with_enter_can_be_typed_on",
+  "test_escape_adds_no_condition_set_from_a_number_not_confirmed",
+  "test_space_twice_ticks_a_level_and_unticks_it",
+  "test_the_arrow_keys_go_on_through_the_operators",
+  "test_the_filter_of_a_long_list_of_groups_is_kept",
+  "test_the_number_of_a_new_condition_set_adds_it_on_leaving",
+  "test_the_number_typed_for_a_set_that_goes_is_not_given_to_the_next_one",
+  "test_the_regular_expression_button_pressed_by_keyboard_keeps_the_text_over_a_rebuild",
+  "test_the_regular_expression_button_stays_on_over_a_rebuild",
+  "test_what_is_typed_outlives_two_rebuilds_in_one_task"
  ],
  "annzarro/tests/browser/test_count_sets.py": [
   "test_a_group_set_says_group_changed_once_and_keep_makes_it_follow_silently",
@@ -6854,6 +6874,31 @@
  "annzarro/tests/browser/test_plot_options_sliders_panels.py": [
   "test_a_cell_gene_largest_dot_drag_follows_the_thumb_and_is_one_undo_step",
   "test_a_count_plot_bar_footprint_drag_is_one_undo_step"
+ ],
+ "annzarro/tests/browser/test_plot_spec_page.py": [
+  "test_a_body_without_the_subset_is_reported",
+  "test_a_cell_in_the_trace_of_another_group_is_reported",
+  "test_a_count_plot_draws_the_computed_heights_at_the_computed_places",
+  "test_a_dot_plot_draws_the_computed_matrix",
+  "test_a_height_off_by_one_cell_and_a_dot_off_by_a_millionth_are_reported",
+  "test_a_name_at_the_wrong_place_is_reported",
+  "test_a_plot_coloured_by_a_grouping_draws_each_cell_in_its_group",
+  "test_a_plot_with_a_numerical_colour_draws_the_computed_points_in_the_computed_order",
+  "test_a_table_filters_on_an_obs_column_whose_entry_has_no_column_key",
+  "test_an_unsorted_draw_order_and_a_moved_point_are_reported",
+  "test_another_colour_range_and_an_order_past_the_locked_ends_are_reported",
+  "test_another_threshold_of_a_gene_is_reported",
+  "test_bars_without_widths_and_a_script_without_counts_are_reported",
+  "test_edges_from_all_cells_for_the_cells_shown_is_reported",
+  "test_groups_folded_before_the_palette_ends_are_reported",
+  "test_hide_nan_leaves_out_the_cells_without_a_category",
+  "test_hide_nan_leaves_out_the_same_cells_of_a_colour_with_infinities",
+  "test_infinities_are_all_that_differs_in_a_colour_that_holds_them",
+  "test_many_of_the_rectangles_compared_have_two_most_frequent_levels",
+  "test_the_most_frequent_levels_compared_are_not_all_the_same",
+  "test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_computed",
+  "test_the_page_resolves_the_documents_subset",
+  "test_the_page_sends_the_bodies_the_evaluator_builds"
  ],
  "annzarro/tests/browser/test_plot_text_colour.py": [
   "test_a_3d_count_plot_colours_its_scene_axes_with_the_text_colour",
@@ -9456,6 +9501,7 @@
   "test_a_cell_plot_made_after_the_dataset_opened_also_reads_the_next_part_ahead",
   "test_a_cell_table_does_not_download_the_names_when_the_settings_arrive_late",
   "test_a_cell_table_names_the_rows_it_shows_and_loads_all_names_only_to_search_them",
+  "test_a_part_number_typed_while_a_step_ends_is_kept",
   "test_a_part_step_during_a_dataset_load_does_not_close_the_panels",
   "test_a_part_step_overtaken_by_the_refresh_load_is_asked_again",
   "test_a_step_stops_the_read_ahead_of_another_part",
@@ -16161,6 +16207,8 @@
   "the stage frame neither reads nor writes the user's kept filter"
  ],
  "annzarro/tests/js/subset-parts.test.mjs": [
+  "a number being typed stays in the box while the header is written again",
+  "an emptied box asks for no part and says the part shown again",
   "deep links record the part; an old link without it is part 0",
   "stepping keeps the spec and changes only the part; part 0 is written without it",
   "the badge says which part, counted from 1",

@@ -98,8 +98,10 @@ def _open_page(browser, url, width=1400, height=900, **ctx):
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(url)
-    page.wait_for_selector(f"{OPENER} {ROW}", timeout=30000)
-    page.wait_for_load_state("networkidle")       # start-up builds the opener's list more than once: a test acts on the last one
+    # the closed panels of a link are listed first, and the list is built again once the open ones stand: every row is there then
+    code = url.split("#view=")[1]
+    count = len(json.loads(base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)))["layout"]["panelConfigs"])
+    page.wait_for_function("([rows, n]) => document.querySelectorAll(rows).length === n", arg=[f"{OPENER} {ROW}", count], timeout=30000)
     return page, context
 
 
@@ -252,6 +254,7 @@ def _wait_in_view(page, pid):
 
 
 def _off_screen_first(page):
+    page.wait_for_load_state("networkidle")       # start-up builds the opener's list more than once: scroll to a row of the last one
     page.locator(f"{OPENER} {ROW}").last.scroll_into_view_if_needed()
     assert not _in_view(page, "cell-plot-O1"), "the layout must put the first plot above the opener"
 

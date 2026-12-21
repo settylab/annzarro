@@ -1,0 +1,1 @@
+**A gene or number you type for a Venn or UpSet set stays in its field.** When the plot finished drawing while you typed, the search field came back empty and listed nothing, and half of a number could be stored as the set's limit.

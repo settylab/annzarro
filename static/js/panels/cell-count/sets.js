@@ -22,7 +22,6 @@
  *
  * Nothing here runs per paint of the plot: the list is drawn again only when what it shows changes.
  */
-import { focusOf, giveBack } from './row-focus.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
@@ -52,6 +51,7 @@ import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE, obspKeys } from '../cell-grou
 import { shareText } from '../cell-grouping/group-rows.js';
 import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
+import { createTypingKeeper } from './set-typing.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createAddMenu } from '../../ui/add-menu.js';
 import { categoriesOf, obsColumns, settleCondition } from './set-categories.js';
@@ -130,6 +130,7 @@ function mount(host, ctx) {
     /** set index -> what its open row holds before it is committed (a grouping chosen, a condition's selects) */
     const holders = new Map();
     let draft = null;
+    const typed = createTypingKeeper();
     let reviewing = false;
     let renaming = -1;
     /** what the name field of the row being renamed holds, kept across a redraw */
@@ -207,6 +208,7 @@ function mount(host, ctx) {
     // ---------------------------------------------------------------- commits
 
     function commitSets(sets, label) {
+        typed.taken();
         ctx.commit({ ...ctx.config(), sets }, label);
     }
 
@@ -546,11 +548,13 @@ function mount(host, ctx) {
     /** The letter of a row: a button that opens the pop-over with the set's definition (what the kind's editor holds). */
     function letterButton(at, letter, kind, row) {
         const chip = el('button', { type: 'button', class: 'ccnt-set__letter', data: { ctl: 'letter' }, title: W.buttons.definition, aria: { label: `${W.buttons.definition}: ${letter}` } }, letter);
+        let content = null;
         const pop = createPopover({
             anchor: chip, name: 'set-definition', title: W.setTitle(letter), wide: true,
             render: (body) => {
                 const wrap = el('div', { class: 'ccnt-set__pop az-pop-options', data: { kind } });
                 const section = el('div', { class: 'az-pop-section__body' });
+                content = typed.watch(wrap);
                 wrap.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: SET_EDIT.definition }), section));
                 const current = at === 'draft' ? draft : ctx.config().sets[at];
                 if (!current) return;
@@ -560,9 +564,12 @@ function mount(host, ctx) {
                     if (keepAction) section.append(el('div', { class: 'ctl-row ccnt-set__actions az-pop-buttons' }, actionButton(keepAction, at)));
                 }
                 body.append(wrap);
+                return content.close;
             },
             onClose: (reason) => {
                 if (reason !== 'api' && popAt === at) popAt = -1;
+                // before an empty draft is dropped: what was typed may be all it has
+                if (['outside', 'button', 'anchor', 'other'].includes(reason) && content) content.left();
                 // a draft closed with nothing chosen leaves no row behind
                 if (at === 'draft' && reason !== 'api' && draft && !(draft.source || draft.grouping || (draft.setting && (draft.setting.key || draft.setting.column)))) {
                     // only the draft's row goes: drawing the list again between a press and its click would take the control pressed from under it
@@ -687,7 +694,6 @@ function mount(host, ctx) {
 
     // ---------------------------------------------------------------- paint
 
-    /** Which control of an open pop-over has the focus: its field name (or a level's value) and kind. */
     function paint(force = false) {
         if (!alive) return;
         const config = ctx.config();
@@ -722,8 +728,8 @@ function mount(host, ctx) {
 
         // the rows are drawn again, so the open definition goes with its letter and comes back on the new one, its focus kept
         const open = popAt !== -1 && pops.get(popAt) && pops.get(popAt).isOpen() ? pops.get(popAt) : null;
-        const focus = open ? focusOf(open.surface) : null;
-        for (const pop of pops.values()) pop.destroy();
+        const same = popAt === 'draft' || (holders.get(popAt) || {}).sig === JSON.stringify(sets[popAt]);
+        typed.leave(open && open.surface, same, () => { for (const pop of pops.values()) pop.destroy(); });
         pops.clear();
         for (const m of rowMoves) m.destroy();
         rowMoves = [];
@@ -735,10 +741,10 @@ function mount(host, ctx) {
         if (draft) list.append(draftRow());
         if (popAt !== -1) {
             const pop = pops.get(popAt);
-            if (!pop) popAt = -1;
+            if (!pop) { popAt = -1; typed.comeBack(null); }
             else {
                 pop.open();
-                if (focus && pop.surface) giveBack(pop.surface, focus);
+                typed.comeBack(pop);
             }
         }
         if (pendingFocus && popAt === -1) {
