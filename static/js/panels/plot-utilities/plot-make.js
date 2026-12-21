@@ -5,7 +5,7 @@ import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
-import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, axisTitle, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
 import { autoPointCount, debounced, plotArea, prefitArea, restyleDone } from '../../utils/view-point-style.js';
 import { highlightFocusedEntity, noteFocusOutside, restyleMarkers } from './plot-update.js';
@@ -1607,16 +1607,24 @@ export function formatHoverValue(v) {
   return String(v);
 }
 
+/** The colour's name in a hover label, on one line; '' when nothing colours the points. */
+function hoverColourName(settings) {
+  return colourTitle(settings.color).replace(/<br>/g, ' · ');
+}
+
 export function hoverTemplateFor(trace, settings, data) {
-  let t = '%{text}<br>x: %{x:.4~g}<br>y: %{y:.4~g}';
-  if (settings.z) t += '<br>z: %{z:.4~g}';
+  // each value under the name its axis or colour bar has
+  const axis = (a) => axisTitle(settings, a);
+  const colour = hoverColourName(settings);
+  let t = `%{text}<br>${axis('x')}: %{x:.4~g}<br>${axis('y')}: %{y:.4~g}`;
+  if (settings.z) t += `<br>${axis('z')}: %{z:.4~g}`;
   if (trace.marker && Array.isArray(trace.marker.color) && trace.marker.colorscale !== undefined) {
-    t += data.colorLog ? '<br>log10 c: %{marker.color:.4~g}' : '<br>c: %{marker.color:.4~g}';
+    t += `<br>${data.colorLog ? 'log10 ' : ''}${colour || 'c'}: %{marker.color:.4~g}`;
   } else if (Array.isArray(trace._azLabels)) {
     // a colour group's trace (many categories): each point's category is in hovertext
     return t + '%{hovertext}<extra></extra>';
   } else if (data.colorType === 'categorical' && trace.name && trace.name !== 'Not in table') {
-    t += `<br>${trace.name}`;
+    t += `<br>${colour ? `${colour}: ` : ''}${trace.name}`;
   }
   if (data.hoverExtra && data.hoverExtra.length) t += '%{hovertext}';
   return t + '<extra></extra>';
@@ -1646,9 +1654,10 @@ export async function applyHoverInfo(plotContainer, data, settings) {
     // a point is found by the id the data holds (a name, or a token when the
     // names are fetched when needed), which customdata keeps in step with it
     const ids = Array.isArray(trace.customdata) ? trace.customdata : trace.text;
+    const colour = hoverColourName(settings);
     const hovertext = rowOf || labels ? ids.map((name, j) => {
       const r = rowOf ? rowOf.get(name) : undefined;
-      const own = labels ? `<br>${plotlyText(labels[j])}${trace._azNote ? ` ${plotlyText(trace._azNote)}` : ''}` : '';   // _azNote: how the category's colour entry is drawn
+      const own = labels ? `<br>${colour ? `${colour}: ` : ''}${plotlyText(labels[j])}${trace._azNote ? ` ${plotlyText(trace._azNote)}` : ''}` : '';   // _azNote: how the category's colour entry is drawn
       return own + (r === undefined ? '' : extra.map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
     }) : null;
     // A restyle recomputes the whole figure (1.3 s at 1M points with a

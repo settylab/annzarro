@@ -132,12 +132,18 @@ export function flipRelayout(settings, fl) {
  * are text, not Plotly's tags (utils/escape-html.js).
  */
 export function axisTitle(settings, axis) {
+  return plotlyText(axisName(settings, axis));
+}
+
+/** The same name as plain text, for the page itself (a tooltip); the axis letter when nothing is on it. */
+export function axisName(settings, axis) {
   const custom = settings[`${axis}axisTitle`];
-  if (custom) return plotlyText(custom);
+  if (custom) return custom;
   const a = settings[axis];
+  if (!a || !a.key) return axis;
   // a provider's source (a gene score) is named by its entity's title, not by the panel id it is stored under
-  if (isProviderType(a.type)) return plotlyText(settingTitle(a, ' · '));
-  return plotlyText(`${a.type}.${a.key}` + (a.column ? `.${a.column}` : ''));
+  if (isProviderType(a.type)) return settingTitle(a, ' · ');
+  return `${a.type}.${a.key}` + (a.column ? `.${a.column}` : '');
 }
 
 

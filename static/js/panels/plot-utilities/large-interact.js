@@ -26,6 +26,7 @@
  * (`plotly_hover`, `plotly_click` give a trace and a point number, which the trace's place in the drawn buffer turns into the
  * drawn point and its row), and the tooltip below is the same. Its state has `kind: '3d'`.
  */
+import { axisName } from './plot-make-helper.js';
 import { isProviderType } from '../../utils/source-registry.js';
 import { DataManager } from '../../data-manager.js';
 import { nearestPoint, pointOfRow } from '../../utils/point-index.js';
@@ -203,7 +204,7 @@ function coordsOf(st, p) {
 
 function showTip(gd, st, hit, clientX, clientY) {
   const tip = tooltip();
-  const lines = coordsOf(st, hit.p).map((v, i) => `${'xyz'[i]}: ${_fmt(v)}`);
+  const lines = coordsOf(st, hit.p).map((v, i) => `${axisName(st.settings, 'xyz'[i])}: ${_fmt(v)}`);
   const colour = st.settings.color;
   // a colour the plot holds is read now; another one arrives with the row's name
   const held = st.colourAt ? st.colourAt(hit.row) : null;

@@ -650,10 +650,10 @@ def test_large_plot_mode_colours_by_a_score_and_its_tooltip_reads_the_vector(lar
     large_page.mouse.move(spot["x"] + 1, spot["y"] + 1, steps=4)
     # The pointer passes over cells 20 to 29 on its way (X_umap puts every cell on one diagonal), and each move is
     # read a moment later: on a busy machine the tooltip can first show a cell passed on the way. Wait for the
-    # tooltip of the cell under the pointer's end, cell 30 (its x line), not for the first tooltip.
+    # tooltip of the cell under the pointer's end, cell 30 (its first coordinate), not for the first tooltip.
     until(large_page, """() => { const t = document.querySelector('.large-plot-tip');
         const lines = t ? Array.from(t.children).map(c => c.textContent) : [];
-        return !!(t && t.style.display !== 'none' && lines.includes('x: 30') && lines.includes('y: -30')
+        return !!(t && t.style.display !== 'none' && lines.includes('obsm.X_umap.0: 30') && lines.includes('obsm.X_umap.1: -30')
             && lines.some(c => c.startsWith('T cell score · z-score mean · X: '))); }""")
     tip = large_page.evaluate("() => Array.from(document.querySelector('.large-plot-tip').children).map(c => c.textContent)")
     line = [t for t in tip if t.startswith("T cell score · z-score mean · X: ")][0]

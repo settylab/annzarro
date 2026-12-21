@@ -39,6 +39,14 @@ test('templates format x, y, z and colour; categorical traces name their categor
     assert.match(cat, /z: %\{z:\.4~g\}<br>HSC%\{hovertext\}/);
 });
 
+test('the hover label names its values as the axes and the colour are named', () => {
+    const settings = { x: { type: 'obsm', key: 'X_umap', column: '0' }, y: { type: 'obsm', key: 'X_umap', column: '1' }, color: { type: 'obs', key: 'leiden' } };
+    const num = hoverTemplateFor({ marker: { color: [1], colorscale: 'RdBu' } }, settings, { colorType: 'numerical' });
+    assert.equal(num, '%{text}<br>obsm.X_umap.0: %{x:.4~g}<br>obsm.X_umap.1: %{y:.4~g}<br>leiden: %{marker.color:.4~g}<extra></extra>');
+    const cat = hoverTemplateFor({ name: '0', marker: { color: '#f00' } }, settings, { colorType: 'categorical' });
+    assert.match(cat, /<br>leiden: 0<extra><\/extra>$/);
+});
+
 test('hoverInfo columns become per-point hovertext, matched by name', async () => {
     restyles.length = 0;
     const gd = { data: [

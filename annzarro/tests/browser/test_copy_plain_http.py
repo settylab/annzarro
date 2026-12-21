@@ -176,7 +176,7 @@ def test_c_copies_on_plain_http(pages, server):
     copied = page.evaluate("window.__copied")
     assert len(copied) == 1 and copied[0].startswith("cell_"), copied
     assert _read(reader) == copied[0]
-    assert "x: " in copied[0] and "cell_type: " in copied[0]
+    assert "obsm.X_umap.0: " in copied[0] and "cell_type: " in copied[0]
     # the hidden textarea is gone and the focus is where it was
     assert page.locator("textarea[readonly][aria-hidden]").count() == 0
 
