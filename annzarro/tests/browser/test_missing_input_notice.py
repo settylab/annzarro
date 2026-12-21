@@ -74,6 +74,10 @@ def test_a_missing_column_is_not_a_size_refusal(server):
 
 
 SIG, TABLE = "gene-signature-A", "cell-table-A"
+#: The table has its rows (the score column says "computing"), so what the panel waits for is the badge in its bottom bar, and its
+#: pop-over holds the sentence (amendment-badge.md); the line and the old notice box are for a panel with nothing drawn.
+NOTICE = '.ps-pop[data-pop="wait"] .ps-pop-text'
+GONE = "id => !document.querySelector(`.tile[data-tile-id=\"${id}\"] .ps-tag[data-tag=\"wait\"], .tile[data-tile-id=\"${id}\"] .az-wait`)"
 
 
 def _offscreen_link(root, store):
@@ -97,7 +101,7 @@ def _open_offscreen(pw, root, store):
     page = browser.new_page(viewport={"width": 1400, "height": 800})
     page.goto(_offscreen_link(root, store))
     tile = page.locator(f'.tile[data-tile-id="{TABLE}"]')
-    tile.locator(".filter-notice").first.wait_for(state="attached", timeout=60_000)
+    tile.locator(NOTICE).first.wait_for(state="attached", timeout=60_000)
     waits.expect_stays(lambda: "computing" in _first_row(tile),
                        "nothing may start for a table nobody can see, so there is no event to wait for",
                        page=page, seconds=1.5)
@@ -112,12 +116,12 @@ def test_a_score_off_screen_says_it_has_not_started_and_starts_when_scrolled_to(
     root, store = server
     with playwright.sync_playwright() as pw:
         browser, page, tile = _open_offscreen(pw, root, store)
-        before = [e.inner_text() for e in tile.locator(".filter-notice").all()]
+        before = [e.text_content() for e in tile.locator(NOTICE).all()]
         assert before == ["'Signature 1' starts when it is on screen."], before
         assert "computing" in _first_row(tile)
         tile.scroll_into_view_if_needed()
         page.wait_for_function(
-            "id => !document.querySelector(`.tile[data-tile-id=\"${id}\"] .filter-notice`)", arg=TABLE, timeout=30_000)
+            GONE, arg=TABLE, timeout=30_000)
         row = _first_row(tile)
         browser.close()
     assert "computing" not in row, row
@@ -130,7 +134,7 @@ def test_a_score_starts_when_the_panel_above_it_closes(server):
         assert "computing" in _first_row(tile)
         page.evaluate("id => window.PanelManager.closePanel(id)", SIG)
         page.wait_for_function(
-            "id => !document.querySelector(`.tile[data-tile-id=\"${id}\"] .filter-notice`)", arg=TABLE, timeout=30_000)
+            GONE, arg=TABLE, timeout=30_000)
         row = _first_row(tile)
         browser.close()
     assert "computing" not in row, row
