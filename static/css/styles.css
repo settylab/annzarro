@@ -3765,6 +3765,8 @@ button.dtsb-button.dtsb-clear:hover {
     line-height: calc(4.5 * var(--ps-u) - 2px);
     cursor: pointer;
 }
+.plot-status span.ps-tag { cursor: default; }
+.plot-status span.ps-tag:not(.ps-tag--warning, .ps-tag--error) { border-color: transparent; background: none; color: inherit; }
 .plot-status .ps-tag--warning { background: var(--az-warn-bg); border-color: var(--az-warn-border); color: var(--az-warn-text); }
 .plot-status .ps-tag--error { background: var(--az-danger-bg); border-color: var(--az-danger-border); color: var(--az-danger-text); }
 /* A nudge (a click the mode does not take): an outline, nothing moves */

@@ -249,8 +249,11 @@ function stripHtml(host, s) {
     // the panel's own tick "Runs without asking" sits first, beside the count
     for (const [kind, tag] of [...s.tags].sort((a, b) => (b[0] === 'unasked') - (a[0] === 'unasked'))) {
         const sev = escapeHtml(tag.severity || 'notice');
-        tags += `<button type="button" class="ps-tag ps-tag--${sev}" data-tag="${escapeHtml(kind)}"`
-            + ` aria-expanded="${s.open === kind}" title="${escapeHtml(tag.title || tag.text)}">${escapeHtml(tag.text)}</button>`;
+        // a tag with nothing to open is text, not a button
+        const el = tag.pop ? 'button' : 'span';
+        tags += `<${el} class="ps-tag ps-tag--${sev}" data-tag="${escapeHtml(kind)}"`
+            + (tag.pop ? ` type="button" aria-expanded="${s.open === kind}"` : '')
+            + ` title="${escapeHtml(tag.title || tag.text)}">${escapeHtml(tag.text)}</${el}>`;
         if (tag.pop) {
             tagPops += tagPopHtml({ kind, tag, open: s.open === kind, esc: escapeHtml, buttons: actionButtons(tag.pop.actions, host),
                 tick: tag.pop.tick ? tickHtml(tag.pop.tick, !!tag.pop.ticked) : '' });
@@ -475,7 +478,7 @@ function wireStrips() {
             _actions.run(action.dataset.psAction, host);
             return;
         }
-        const tag = e.target.closest('.ps-tag');
+        const tag = e.target.closest('button.ps-tag');
         if (tag) { setOpen(host, s.open === tag.dataset.tag ? null : tag.dataset.tag); return; }
         if (e.target.closest('.ps-summary')) setOpen(host, s.open === 'main' ? null : 'main');
     });

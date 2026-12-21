@@ -55,6 +55,7 @@ import {
 
 /** Search runs this long after the last key, so a long list is not searched on every key. */
 const SEARCH_DELAY_MS = 90;
+const DISTRIBUTION_TIP = 'Open a Cell Count Plot of this score (z-score mean of X) beside the panel';
 
 /**
  * Ways to add genes beyond the ones built in, from later steps (paste and
@@ -535,7 +536,7 @@ const GeneSignaturePanel = (function() {
             _scoreOptions = createScoreOptions({ id: _id, D, getOptions: getRecipe, setOptions: storeOptions, directions: true });
             // the score's toolbar: the settings of each method, and the score's distribution in a Count Plot (Inspect's job)
             const distributionBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-distribution',
-                data: { distribution: '' }, title: 'Open a Cell Count Plot of this score (z-score mean of X) beside the panel',
+                data: { distribution: '' },
                 on: { click: openDistribution } }, 'Distribution');
             const tools = el('span', { class: 'gsig-status__tools ctl-bar', role: 'toolbar', aria: { label: 'Score' } },
                 _scoreOptions.methods.button, distributionBtn);
@@ -633,6 +634,8 @@ const GeneSignaturePanel = (function() {
             _dom.summary.textContent = n ? '' : 'Tick genes to build a score.';
             _dom.summary.hidden = !!n;
             paintBanner(loaded);
+            _dom.distributionBtn.disabled = !n;
+            _dom.distributionBtn.title = n ? DISTRIBUTION_TIP : 'A score needs genes. Tick at least one first.';
             // no single definition here: each plot or table chooses its method and layer (the Methods pop-over holds their settings)
             const sides = loaded ? emptySideNote() : '';
             // genes not in this dataset are a note of the banner at the bottom (paintBanner), so this line rarely appears

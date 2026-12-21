@@ -47,7 +47,7 @@ class El {
 }
 
 const { wait } = await import('../../../static/js/utils/wait.js');
-const { renderCoverageNotice } = await import('../../../static/js/utils/panel-surface.js');
+const { renderCoverageNotice, setStatusTag } = await import('../../../static/js/utils/panel-surface.js');
 const { Coverage } = await import('../../../static/js/utils/coverage.js');
 
 /** A panel with a plot host: `drawn` says whether Plotly has drawn it. */
@@ -106,6 +106,18 @@ test('progress frames do not postpone the badge', () => {
         const { host, tag } = setup({ drawn: true });
         for (let i = 1; i <= 5; i++) { wait(host, { text: 'Computing…', count: `${i} of 5 genes` }, 'k'); mock.timers.tick(60); }
         assert.equal(tag(), 'Updating… 5 of 5 genes', 'the last count, 300 ms after the first');
+    } finally { mock.timers.reset(); }
+});
+
+test('a strip tag is a button only when it has something to open', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const { host, strip } = setup({ drawn: true });
+        setStatusTag(host, 'matrix', { text: '6 groups × 5 genes' });
+        setStatusTag(host, 'why', { text: 'Not drawn', pop: { text: 'because' } });
+        const html = strip()._body.innerHTML;
+        assert.match(html, /<span class="ps-tag ps-tag--notice" data-tag="matrix" title="6 groups × 5 genes">/);
+        assert.match(html, /<button class="ps-tag ps-tag--notice" data-tag="why" type="button" aria-expanded="false"/);
     } finally { mock.timers.reset(); }
 });
 
