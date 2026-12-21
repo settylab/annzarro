@@ -114,10 +114,6 @@
     position: absolute;
     inset: 0;
 }
-.cgene-checklist { margin: 0; padding-left: 1.4rem; font-size: 0.875rem; }
-.cgene-checklist li { padding: 2px 0; color: var(--az-page-text); }
-.cgene-checklist li[data-done="true"] { color: var(--az-muted); }
-.cgene-checklist li[data-done="true"]::after { content: " \2713"; color: var(--az-ok-text); }
 
 /* narrow: the groups stack */
 

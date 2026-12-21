@@ -166,7 +166,7 @@ test('Venn with a fourth set offers UpSet', () => {
 });
 
 test('nothing chosen yet: the sentences of UX 4.7, with no button', () => {
-    assert.deepEqual(said({ mode: 'bar' }), { state: 'empty', reason: 'choose_x', text: 'Choose X to count cells.', actions: [] });
+    assert.deepEqual(said({ mode: 'bar' }), { state: 'empty', reason: 'choose_x', text: 'Choose X to count cells.', actions: [['picker:x', 'X ▾']] });
     assert.equal(said({ mode: 'heatmap', x: obs('cell_type') }).text, 'Choose Y to count cells.');
     const venn = S.describePlan(M.planGrid(norm({ mode: 'venn' }), page), { config: norm({ mode: 'venn' }), isNumeric: page.isNumeric, nameOf: () => '' });
     assert.equal(venn.text, 'Add two or more sets.');
@@ -411,4 +411,9 @@ test('without the plan the notice is what it was', () => {
     const c = norm({ mode: 'hist2d', x: obs('depth'), y: obs('score'), split: obs('age') });
     const out = S.describePlan(M.planGrid(c, page), { config: c, isNumeric: page.isNumeric, nameOf: () => 'age' });
     assert.deepEqual(out.actions.map(([a]) => a), ['remove:split']);
+});
+
+test('an empty plot offers the control of its step: the input is opened in place', () => {
+    assert.deepEqual(said({ mode: 'bar' }).actions, [['picker:x', 'X ▾']]);
+    assert.deepEqual(S.wayOut('picker:x', norm({ mode: 'bar' })), { reveal: { field: 'x', what: 'picker' } });
 });

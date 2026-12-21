@@ -155,7 +155,7 @@
 .ccnt-state[data-state="failed"] .ccnt-state__text,
 .ccnt-state[data-state="refused"] .ccnt-state__text,
 .ccnt-state[data-state="cycle"] .ccnt-state__text { color: var(--az-danger-text); }
-.ccnt-state[data-state="empty"] .ccnt-state__text, .ccnt-state[data-state="unavailable"] .ccnt-state__text { color: var(--az-muted); }
+.ccnt-state[data-state="unavailable"] .ccnt-state__text { color: var(--az-muted); }
 .ccnt-state__actions { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 /* Save as grouping (CNT-7): a dialog over the plot area, which stays as it is */
 .ccnt-save {

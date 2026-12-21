@@ -346,7 +346,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             buildDom();
             listen(document, 'click', (e) => {
                 const tile = `.tile[data-tile-id="${CSS.escape(_id)}"]`;
-                if (!_dom || e.target.closest(`${tile} .az-card__more, ${tile} .cgene-checklist__go, [data-popover="card-menu"]`)) return;
+                if (!_dom || e.target.closest(`${tile} .az-card__more, ${tile} .az-steps__go, [data-popover="card-menu"]`)) return;
                 _sections.closeMenus();
             });
             listen(window, THEME_EVENT, () => { _shown = null; redraw(); });

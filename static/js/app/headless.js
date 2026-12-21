@@ -71,10 +71,10 @@ function asksFor(tile) {
     if (count && text(count)) return { state: noticeEnd(count.dataset.state) || 'nodata', message: text(count) };
     const empty = tile && tile.querySelector('.cgene-area--empty');
     if (!empty) return null;
-    const steps = [...empty.querySelectorAll('.cgene-checklist li[data-done="false"] .cgene-checklist__text')].map(text);
+    const steps = [...empty.querySelectorAll('.az-steps li[data-done="false"] .az-steps__text')].map(text);
     const levels = text(empty.querySelector('.cgene-inactive:not([hidden]) .cgene-inactive__text'));
     if (!steps.length && !levels) return null;
-    return { state: 'nodata', message: steps.length ? `${empty.querySelector('.cgene-checklist').getAttribute('aria-label')}: ${steps.join(', ')}.` : levels };
+    return { state: 'nodata', message: steps.length ? `${empty.querySelector('.az-steps__list').getAttribute('aria-label')}: ${steps.join(', ')}.` : levels };
 }
 
 /**

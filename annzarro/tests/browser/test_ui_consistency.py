@@ -208,3 +208,33 @@ def test_every_panel_has_one_control_size_and_one_label_look(page, server):
         sizes[tile], labels[tile] = found["sizes"], found["labels"]
     assert all(s == ["28px, text 13px"] for s in sizes.values()), sizes
     assert len({look for looks in labels.values() for look in looks}) == 1, labels
+
+
+def test_an_empty_panel_names_its_step_in_the_middle_with_the_button_that_does_it(page, server):
+    _open(page, server, ("cell-count-K", "cell-grouping-C", "cell-gene-H", "gene-set-G"))
+    middle = """([tile, step]) => { const t = document.querySelector(tile).getBoundingClientRect(), s = document.querySelector(tile + ' ' + step).getBoundingClientRect();
+        return Math.abs((s.left + s.right) / 2 - (t.left + t.right) / 2) < t.width / 6 && s.top > t.top + 60; }"""
+    count, grouping, cellgene, geneset = (f'.tile[data-tile-id="{i}"]' for i in ("cell-count-K", "cell-grouping-C", "cell-gene-H", "gene-set-G"))
+    # the Count Plot: its sentence and the input it names
+    go = page.locator(f"{count} .ccnt-action")
+    go.wait_for()
+    assert (page.inner_text(f"{count} .ccnt-state__text"), go.inner_text()) == ("Choose X to count cells.", "X ▾")
+    assert page.evaluate(middle, [count, ".ccnt-state__text"])
+    go.click()
+    page.wait_for_function("t => document.activeElement === document.querySelector(t + ' [data-row=x] .axis-type-select')", arg=count)
+    page.keyboard.press("Escape")
+    # the Cell Grouping: its one step opens Add factor
+    step = page.locator(f"{grouping} .cgrp-empty .az-steps li")
+    assert step.count() == 1 and step.locator(".az-steps__text").inner_text() == "Add a factor to divide the cells into groups."
+    assert page.evaluate(middle, [grouping, ".az-steps"])
+    step.locator(".az-steps__go").click()
+    page.locator(f"{grouping} .cgrp-add[aria-expanded='true']").wait_for()
+    page.keyboard.press("Escape")
+    # the Cell-Gene Plot: the same list, two steps
+    assert page.locator(f"{cellgene} .az-steps li .az-steps__go").count() == 2
+    assert page.evaluate(middle, [cellgene, ".az-steps"])
+    # a Gene Set with no gene table: the button makes one, and the panel follows it
+    add = page.locator(f"{geneset} .gs-bar button", has_text="Add Gene Table")
+    add.click()
+    page.wait_for_function("() => window.PanelManager.getPanelsByType('gene-table').length === 1")
+    add.wait_for(state="detached")

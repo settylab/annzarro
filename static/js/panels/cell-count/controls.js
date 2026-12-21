@@ -481,7 +481,7 @@ export function createControls({ D, id, model, on }) {
         // a row on a layer picks in its item list (a grouping under Cell groupings); any other row, in its key list or its columns
         const onGrouping = !!(row.setting && row.column.__aggregate && !row.numeric && isGroupingSetting(row.setting));
         const onList = onGrouping || !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
-        const select = onList ? row.column : (row.setting && row.setting.type === 'obs' ? row.key : row.column);
+        const select = !m.config[field] ? row.type : onList ? row.column : (row.setting && row.setting.type === 'obs' ? row.key : row.column);
         if (cap !== null && m.levelCountOf && row.setting) markOverCap({ select, row, m, cap, onGrouping, onList });
         setTimeout(() => {
             if (!select.isConnected) return;

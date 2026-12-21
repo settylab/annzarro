@@ -91,17 +91,17 @@ def _sections(n, source=S1):
 
 def test_the_checklist_ticks_each_step_and_its_buttons_go_to_the_controls(page, served):
     _open(page, served, {P: {"id": P, "title": "Cell-Gene Plot 1"}})
-    steps = page.locator(f"{TP} .cgene-checklist li")
+    steps = page.locator(f"{TP} .az-steps li")
     assert steps.count() == 2
-    assert [steps.nth(i).locator(".cgene-checklist__go").inner_text() for i in range(2)] == ["Groups ▾", "Add genes ▾"]
-    steps.nth(0).locator(".cgene-checklist__go").click()
+    assert [steps.nth(i).locator(".az-steps__go").inner_text() for i in range(2)] == ["Groups ▾", "Add genes ▾"]
+    steps.nth(0).locator(".az-steps__go").click()
     until(page, "(s) => document.activeElement === document.querySelector(s + ' .cgene-axis-type')", TP)
-    steps.nth(1).locator(".cgene-checklist__go").click()
+    steps.nth(1).locator(".az-steps__go").click()
     until(page, "() => !!document.querySelector('[data-popover=add-genes]')")
     page.keyboard.press("Escape")
     page.select_option(f"{TP} .cgene-axis-type", "obs")
     page.select_option(f"{TP} .cgene-axis-key", "cell_type")
-    until(page, "(s) => document.querySelector(s + ' .cgene-checklist li').dataset.done === 'true'", TP)
+    until(page, "(s) => document.querySelector(s + ' .az-steps li').dataset.done === 'true'", TP)
     assert steps.nth(1).get_attribute("data-done") == "false"
     _settle(page, "an empty plot asks nothing; the absence of a request cannot be waited on")
     assert page.asked == []

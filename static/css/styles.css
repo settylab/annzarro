@@ -3228,6 +3228,15 @@ button.dtsb-button.dtsb-clear:hover {
                   the points.
    With a constant colour the Colour group is hidden and .ctl-no-colour
    (updateColorControlsVisibility) drops its area, so it leaves no hole. */
+/* An empty panel's steps (ui/steps.js), in the middle of its drawing area: each with its button, ticked when done. */
+.az-steps { font-size: 0.875rem; color: var(--az-page-text); }
+.az-steps__list { margin: 0; padding-left: 1.4rem; }
+.az-steps__list > li { padding: 2px 0; }
+.az-steps__list > li:only-child { list-style: none; margin-left: -1.4rem; }
+.az-steps__list > li[data-done="true"] { color: var(--az-muted); }
+.az-steps__list > li[data-done="true"]::after { content: " \2713"; color: var(--az-ok-text); }
+.az-steps__note { margin: 4px 0 0; max-width: 32rem; color: var(--az-muted); }
+
 /* Every panel's controls (.ctl-bar on its container): one control height, one text size, one label look. */
 .ctl-bar {
     --ctl-u: 4px;

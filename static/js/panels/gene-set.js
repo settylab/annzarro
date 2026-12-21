@@ -1201,9 +1201,9 @@ const GeneSetPanel = (function() {
             const tag = _source.status === 'closed' ? ' (source table closed: its selection when it closed)' : '';
             if (g === 'no-dataset') text = 'No dataset loaded.';
             else if (g === 'no-source') {
-                text = sourcePanels().length ? 'Choose a gene table as the source.'
-                    : 'No gene table yet. Add one with Create New Panel (the panel chooser) → Gene Table; '
-                        + 'this panel then analyzes the genes passing its filter.';
+                // no table to choose: the step still to do, with the button that does it (as every empty panel)
+                text = sourcePanels().length ? 'Choose a gene table as the source.' : 'No gene table yet. This panel analyzes the genes passing a gene table\'s filter.';
+                if (!sourcePanels().length) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id)));
             }
             else if (g === 'waiting' && _source.said) {
                 text = `${_source.said.text.replace(/ No cells are drawn[^.]*\./, '')}`;

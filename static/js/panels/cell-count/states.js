@@ -111,7 +111,9 @@ export function describePlan(snap, ctx) {
     const { reason } = snap;
     const mode = C.modes[snap.mode] || snap.mode;
     const out = (text, actions = []) => ({ state: snap.state, reason, text, actions });
-    if (snap.state === 'empty') return out(C.empty[reason] || '');
+    // an empty plot names its step and offers the control that does it (choose_x: X ▾), as every empty panel does
+    const input = snap.state === 'empty' && AXES.find((axis) => reason === `choose_${axis}`);
+    if (snap.state === 'empty') return out(C.empty[reason] || '', input ? [[`picker:${input}`, `${C.rows[input]} ▾`]] : []);
     if (reason === 'needs_numeric') {
         const twin = CATEGORICAL_TWIN[snap.mode];
         return out(C.needsNumeric(mode, C.rows[snap.input], ctx.nameOf(snap.input)), twin ? [[`mode:${twin}`, C.wayOut.showAs(C.modes[twin])]] : []);
@@ -160,7 +162,7 @@ export function wayOut(action, config) {
         case 'levels':
             return (AXES.includes(arg) || arg === 'split') && config[arg] ? { reveal: { field: arg, what: 'levels' } } : null;
         case 'picker':
-            return COLOR_BY.includes(arg) ? { reveal: { field: arg, what: 'picker' } } : null;
+            return COLOR_BY.includes(arg) || AXES.includes(arg) ? { reveal: { field: arg, what: 'picker' } } : null;
         case 'fewer': {
             const bins = {};
             for (const part of String(arg).split(',')) {
