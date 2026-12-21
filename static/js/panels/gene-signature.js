@@ -800,7 +800,7 @@ const GeneSignaturePanel = (function() {
                 text = `This score will take ${durationText(st.estimate && st.estimate.seconds)}.`;
                 action = btn('Compute', 'compute');
             } else if (st.dependants && st.state === 'cancelled') {
-                text = 'The score was cancelled.';
+                text = 'The score was canceled.';
                 action = btn('Compute', 'compute');
             } else if (st.dependants && st.state === 'failed') {
                 text = `Score not computed${st.message ? `: ${st.message.replace(/[.\s]+$/, '')}` : ''}.`;

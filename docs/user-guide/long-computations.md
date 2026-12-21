@@ -45,7 +45,7 @@ an axis, where nothing can be drawn without the value, the plot area shows the s
 | Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." | **Compute**, **Fewer genes**, and the box **Don't ask again for this panel** |
 | Refused for time | "Not run: it is estimated at about 25 minutes (runs over 10 minutes are not started by themselves)." and the way out | **Try anyway** where the server allows it |
 | Stopped | "'T cell score' was stopped after 30 minutes, the server's limit for a tried run." | **Try again** |
-| Cancelled | "'T cell score' was cancelled." | **Compute** |
+| Cancelled | "'T cell score' was canceled." | **Compute** |
 | Failed | "Could not be computed: the server stopped responding." | **Retry** |
 | Refused for size | The limit, the count and the cap (next section) | Ways out (below) |
 
@@ -118,7 +118,7 @@ server unasked.
 
 ```{figure} ../_static/screens/user-guide/longcomp-runs-without-asking.png
 :class: screenshot
-:alt: The status strip of a Cell-Gene Plot with the tag Runs without asking and its pop-over: "Long computations in this panel start without asking. Each can be cancelled and stops by itself after 2 minutes." with the link Ask again.
+:alt: The status strip of a Cell-Gene Plot with the tag Runs without asking and its pop-over: "Long computations in this panel start without asking. Each can be canceled and stops by itself after 2 minutes." with the link Ask again.
 
 A panel with the box ticked: the tag **Runs without asking**, and its pop-over with **Ask again**.
 ```

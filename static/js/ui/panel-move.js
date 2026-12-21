@@ -116,7 +116,7 @@ export function installPanelMove({ container, reveal }) {
         return finished;
     }
 
-    function cancel(say = 'Move cancelled.') {
+    function cancel(say = 'Move canceled.') {
         const finished = end();
         if (finished) announce(say);
         return !!finished;
@@ -174,7 +174,7 @@ export function installPanelMove({ container, reveal }) {
     function frame(now) {
         if (!mode) return;
         const m = mode;
-        if (!container.contains(m.tile)) { cancel('Move cancelled: the panel is gone.'); return; }
+        if (!container.contains(m.tile)) { cancel('Move canceled: the panel is gone.'); return; }
         const dt = Math.min(64, now - m.last) / 1000;
         m.last = now;
         let changed = false;
@@ -229,9 +229,9 @@ export function installPanelMove({ container, reveal }) {
         const say = zone ? describeZone(zone, titles(), m.targets.rows.length) : '';
         const name = titleOf(m.tile);
         end();
-        if (!zone) { announce('Move cancelled.'); return; }
-        if (!unchanged) { announce('The layout changed. Move cancelled.'); return; }
-        announce(move(m.id, zone.place) ? `Moved ${name}. ${say}.` : 'Move cancelled.');
+        if (!zone) { announce('Move canceled.'); return; }
+        if (!unchanged) { announce('The layout changed. Move canceled.'); return; }
+        announce(move(m.id, zone.place) ? `Moved ${name}. ${say}.` : 'Move canceled.');
     }
 
     // ---- pointer -------------------------------------------------------------------------------------------
@@ -378,7 +378,7 @@ export function installPanelMove({ container, reveal }) {
     // ---- anything else that ends it ------------------------------------------------------------------------
 
     window.addEventListener('blur', () => { if (mode) cancel(); });
-    window.addEventListener('popstate', () => { if (mode) cancel('Move cancelled.'); });
+    window.addEventListener('popstate', () => { if (mode) cancel('Move canceled.'); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && mode) cancel(); });
     container.addEventListener('scroll', () => { if (mode && mode.how !== 'key' && mode.point) evaluate(); }, { passive: true });
 

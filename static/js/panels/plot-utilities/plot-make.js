@@ -62,7 +62,7 @@ const OPERATION_TEXT = {
   'axis-data': 'Reading coordinates…',
   'names': 'Reading cell names…',
   'full-plot': 'Drawing…',
-  'recolour': 'Recolouring…',
+  'recolour': 'Recoloring…',
   'refresh': 'Refreshing…',
   'table-data': 'Reading table…'
 };

@@ -139,7 +139,7 @@ def test_robots_security_txt_storage_and_credits_follow_the_admin(app, admin):
     config = admin.get("/api/v1/config").get_json()
     assert config["site"]["storage"]["persistent_convenience"] is False
     home = admin.get("/").get_data(as_text=True)
-    assert "The development of AnnZarro is supported by" not in home and "MIT licence" in home
+    assert "The development of AnnZarro is supported by" not in home and "MIT license" in home
     assert "kept only until the tab closes" in app.test_client().get("/site/data").get_data(as_text=True)
 
 

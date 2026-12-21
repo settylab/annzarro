@@ -50,8 +50,8 @@ function placeOnBars(values, rows, groups, bars) {
     for (const { rows: members, lo, hi } of bars) {
         const span = hi - lo;
         for (const r of members) {
-            if (!(r >= 0 && r < rows)) throw new Error(`Colour bars: there is no row ${r}.`);
-            if (seen[r]) throw new Error(`Colour bars: row ${r} is on two bars.`);
+            if (!(r >= 0 && r < rows)) throw new Error(`Color bars: there is no row ${r}.`);
+            if (seen[r]) throw new Error(`Color bars: row ${r} is on two bars.`);
             seen[r] = 1;
             for (let i = r * groups, end = i + groups; i < end; i++) {
                 const v = values[i];
@@ -60,7 +60,7 @@ function placeOnBars(values, rows, groups, bars) {
         }
     }
     const missing = seen.indexOf(0);
-    if (missing >= 0) throw new Error(`Colour bars: row ${missing} is on no bar.`);
+    if (missing >= 0) throw new Error(`Color bars: row ${missing} is on no bar.`);
     return placed;
 }
 

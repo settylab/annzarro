@@ -63,7 +63,7 @@ def test_link_names_every_tile_from_the_start(server, page):
     page.goto(link, wait_until="commit")
     page.wait_for_selector(SKEL, timeout=60000)
     names = page.eval_on_selector_all(f"{SKEL} .az-skel-name", "els => els.map(e => e.textContent)")
-    assert names == ["Cell plot · UMAP · coloured by cell_type", "Gene plot", "Cell table"], names
+    assert names == ["Cell plot · UMAP · colored by cell_type", "Gene plot", "Cell table"], names
     line = page.inner_text("#load-progress")
     assert "fixture_small.zarr" in line and "3 panels" in line, line
     # nothing is covered or disabled that the load does not need

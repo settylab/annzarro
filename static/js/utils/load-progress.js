@@ -45,7 +45,7 @@ export function panelLabel(type, config = {}) {
         if (x && y && x.type === 'obsm' && y.type === 'obsm' && x.key === y.key) parts.push(embeddingName(x.key));
         else if (axisKey(x) && axisKey(y)) parts.push(`${axisKey(x)} vs ${axisKey(y)}`);
         const colour = axisKey(c.color);
-        if (colour) parts.push(`coloured by ${colour}`);
+        if (colour) parts.push(`colored by ${colour}`);
     }
     return parts.join(' · ');
 }

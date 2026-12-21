@@ -282,11 +282,11 @@ A time refusal, with the limit lowered to 300 s for the picture.
     The last way out ("a layer stored by gene (CSC)") is for stores kept by cell; `X` here is already stored by gene, so only
     the first two apply. Ticking **Don't ask again for this panel** starts the read, and the strip under the plot then
     carries the tag **Runs without asking**. Its pop-over says "Long computations in this panel start without asking. Each can
-    be cancelled and stops by itself after 30 minutes." and has **Ask again**, which brings the question back.
+    be canceled and stops by itself after 30 minutes." and has **Ask again**, which brings the question back.
 
 ```{figure} ../_static/screens/tutorials/millions-080-runs-without-asking.png
 :class: screenshot
-:alt: The strip under a Cell-Gene Plot with the tags Runs without asking and 50 groups × 200 rows, and the pop-over of the first tag: "Long computations in this panel start without asking. Each can be cancelled and stops by itself after 30 minutes." with the link Ask again.
+:alt: The strip under a Cell-Gene Plot with the tags Runs without asking and 50 groups × 200 rows, and the pop-over of the first tag: "Long computations in this panel start without asking. Each can be canceled and stops by itself after 30 minutes." with the link Ask again.
 :width: 60%
 
 The panel that runs without asking, and the way back.

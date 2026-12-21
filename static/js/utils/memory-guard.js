@@ -314,8 +314,8 @@ export const DEFAULT_MODEL = {
     tableRow: { heap: 650 },
     /** Numbers still to be measured (listed by the docs and the report). */
     provisional: [
-        'large.off split from the client cache', 'regular resident (all colours)', 'regular categorical/none peak',
-        'regular 3D factor (categorical, numeric)', 'normal plots above 1M: recolor, hover read and subset change not measured', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
+        'large.off split from the client cache', 'regular resident (all colors)', 'regular categorical/none peak',
+        'regular 3D factor (categorical, numeric)', 'normal plots above 1M: recolor, hover read and subset change not measured', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolor transient (both paths)', 'table row peak'
     ]
 };
 

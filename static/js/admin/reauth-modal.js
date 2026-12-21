@@ -71,7 +71,7 @@ export function createReauthModal({ api, parent, controller = bootstrapControlle
         input.value = '';
         error.hidden = true;
         if (ok) resolve();
-        else reject(new Error('Password confirmation was cancelled.'));
+        else reject(new Error('Password confirmation was canceled.'));
     }
 
     form.addEventListener('submit', async (event) => {

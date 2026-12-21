@@ -535,7 +535,7 @@ def test_strong_on_top_is_off_in_3d(server):
             page.wait_for_timeout(500)
             s = page.evaluate(SORT_STATE)
             assert (s["sorted"], s["ascending"], s["disabled"], s["active"]) == (True, True, False, True), s
-            assert s["title"] == "Draw the largest |colour| values on top"
+            assert s["title"] == "Draw the largest |color| values on top"
 
             # off in 2D stays off through a 3D round trip
             page.click(f"#sort-by-color-{PID}")

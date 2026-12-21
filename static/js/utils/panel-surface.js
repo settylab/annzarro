@@ -1005,10 +1005,10 @@ export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
 export function showCancelled(host, unit, kept) {
     const actions = [['redraw', 'Load']];
     if (kept) {
-        const text = 'The load was cancelled, so what is shown may not match the settings. Load reads the data again.';
-        setStatusTag(host, 'cancelled', { text: 'Loading cancelled', severity: 'warning', title: text, pop: { text, actions } });
+        const text = 'The load was canceled, so what is shown may not match the settings. Load reads the data again.';
+        setStatusTag(host, 'cancelled', { text: 'Loading canceled', severity: 'warning', title: text, pop: { text, actions } });
     } else {
-        drawPlaceholder(host, null, unit, { actions, say: { severity: 'notice', kind: 'cancelled', headline: 'Loading cancelled',
+        drawPlaceholder(host, null, unit, { actions, say: { severity: 'notice', kind: 'cancelled', headline: 'Loading canceled',
             lines: ['Load reads the data again.'] } });
     }
 }

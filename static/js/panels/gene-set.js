@@ -1232,7 +1232,7 @@ const GeneSetPanel = (function() {
             else if (g === 'no-source') {
                 text = sourcePanels().length ? 'Pick a gene table as the source.'
                     : 'No gene table yet. Add one with Create New Panel (the panel chooser) → Gene Table; '
-                        + 'this panel then analyses the genes passing its filter.';
+                        + 'this panel then analyzes the genes passing its filter.';
             }
             else if (g === 'waiting' && _source.said) {
                 text = `${_source.said.text.replace(/ No cells are drawn[^.]*\./, '')}`;

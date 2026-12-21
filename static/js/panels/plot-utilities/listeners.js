@@ -645,8 +645,8 @@ export function setupColorControls(
             if (!(v > floor)) low++;
         }
         if (!low) return;
-        _logHint(`Log colour scale: ${low.toLocaleString('en-US')} of ${finite.toLocaleString('en-US')} cells have a ${provider.vocabulary.result} at or below ${Number(floor.toPrecision(3))} `
-            + 'and are all drawn in the lowest colour. A log scale cannot tell them apart.');
+        _logHint(`Log color scale: ${low.toLocaleString('en-US')} of ${finite.toLocaleString('en-US')} cells have a ${provider.vocabulary.result} at or below ${Number(floor.toPrecision(3))} `
+            + 'and are all drawn in the lowest color. A log scale cannot tell them apart.');
     }
     $logColorButton.on('click', () => {
         if (!settings.color) return;

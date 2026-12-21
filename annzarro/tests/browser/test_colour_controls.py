@@ -680,7 +680,7 @@ def test_center_on_a_locked_range(request, mode, lo, hi, m):
             assert _range(page) == ((-m, m), (str(-m), str(m)))
             c = page.evaluate(CENTER)
             assert c["on"] and not c["disabled"], c
-            assert f"Centred on the locked range: {lo} to {hi}" in c["title"], c
+            assert f"Centered on the locked range: {lo} to {hi}" in c["title"], c
             cfg = _saved(page)
             assert (cfg["colorMin"], cfg["colorMax"], cfg["centeringActive"]) == (lo, hi, True), cfg
 
@@ -756,7 +756,7 @@ def test_center_disabled_on_a_zero_locked_range(server):
         try:
             page, errors = _open(browser, _link(server, color=SIGNED, colorMin=0, colorMax=0, lockColorRange=True))
             c = page.evaluate(CENTER)
-            assert c["disabled"] and "Nothing to centre" in c["title"], c
+            assert c["disabled"] and "Nothing to center" in c["title"], c
             _click(page, "lock-range")                       # unlocked: centring means the data's range again
             assert not page.evaluate(CENTER)["disabled"]
             _click(page, "lock-range")
@@ -829,7 +829,7 @@ def test_log_then_lock_then_center(server):
             m = math.log10(HI)
             assert _range(page)[0] == (pytest.approx(-m), pytest.approx(m))
             c = page.evaluate(CENTER)
-            assert "Centred on the locked range" in c["title"] and "decades around 1" in c["title"], c
+            assert "Centered on the locked range" in c["title"] and "decades around 1" in c["title"], c
             _click(page, "center-colormap")
             assert _range(page) == ((pytest.approx(math.log10(LO)), pytest.approx(m)), ("103", "9950"))
             assert not errors, errors

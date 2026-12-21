@@ -193,7 +193,7 @@ test('the notes say fewer bins made, cells with no bin, degenerate data and clam
 });
 
 test('the help under Range depends on who asks', () => {
-    assert.equal(C.rangeHelp(B.GROUPING_PROFILE), 'Values outside go into the first or last bin, labelled ≤ and ≥.');
+    assert.equal(C.rangeHelp(B.GROUPING_PROFILE), 'Values outside go into the first or last bin, labeled ≤ and ≥.');
     assert.equal(C.rangeHelp(countProfile('histogram', 'x')), 'Values outside are left out and counted.');
 });
 

@@ -28,7 +28,7 @@ export function recordRow(r) {
 }
 
 const PROBLEMS = {
-    tampered: 'a record no longer fits its neighbours',
+    tampered: 'a record no longer fits its neighbors',
     truncated: 'the log ends before its recorded end, so records are missing',
     head_unreadable: 'the log\'s end marker cannot be read',
 };

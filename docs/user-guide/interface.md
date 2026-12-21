@@ -524,25 +524,25 @@ links, so a shared layout opens with the same proportions on any screen.
 ## Loading, and stopping a load
 
 A share link or a loaded panel set shows what it is opening from the start: each panel appears as a
-named tile ("Cell plot · UMAP · coloured by cell_type") with a status line, and the dataset bar
+named tile ("Cell plot · UMAP · colored by cell_type") with a status line, and the dataset bar
 carries one line ("Opening link: pbmc.zarr, 4 panels (2 ready)") until everything is drawn. Nothing is
 covered: the header, the dataset browser and the other panels stay usable while it loads, and
 choosing another dataset ends the load you no longer want. Only the controls that depend on data
 still being read (a panel's axis and colour pickers) are off until it arrives.
 
 While a panel reads its data or builds its plot, a small box at the top left of the plot says what
-it is doing ("Reading coordinates…", "Drawing…", "Recolouring…"). A table shows a spinner, or the same box when it keeps its rows while it
+it is doing ("Reading coordinates…", "Drawing…", "Recoloring…"). A table shows a spinner, or the same box when it keeps its rows while it
 loads other cells. A load that takes longer than about a second and a half adds a **Cancel**
 button to the box (a quick load never flashes it).
 
 **Cancel** stops that panel's requests and the work on them, and leaves only that panel changed:
 other panels go on loading.
 
-- A panel that already showed a plot keeps it, with a tag **Loading cancelled** at the right of
+- A panel that already showed a plot keeps it, with a tag **Loading canceled** at the right of
   its status line. The plot may not match the controls (you had changed the colour, say). Click
   the tag and press **Load** to read the data again.
 - A panel with nothing shown yet, and a table whose rows were replaced by the spinner, shows
-  "Loading cancelled" with a **Load** button.
+  "Loading canceled" with a **Load** button.
 - A gene set analysis section has its own **Cancel**; it returns to what it showed before.
 
 Changing what a panel shows stops the load it is running without a click: another x, y, z or

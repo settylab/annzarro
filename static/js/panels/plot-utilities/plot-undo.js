@@ -27,8 +27,8 @@ const TRANSIENT = Object.freeze(['controlsVisible', 'viewport2D', 'viewport3D', 
  */
 const NAMES = Object.freeze({
     equalAspect: 'equal aspect', z: '3D', tableFilter: 'table filter', subsettedCells: 'subset',
-    x: 'x axis', y: 'y axis', color: 'colour', colorScale: 'colour map', colorReversed: 'reverse colours',
-    colorMin: 'colour minimum', colorMax: 'colour maximum', lockColorRange: 'lock colour range', logColor: 'log colour',
+    x: 'x axis', y: 'y axis', color: 'color', colorScale: 'color map', colorReversed: 'reverse colors',
+    colorMin: 'color minimum', colorMax: 'color maximum', lockColorRange: 'lock color range', logColor: 'log color',
     categoryPalette: 'palette', colorsPast: 'colors past 64', hideNan: 'hide NaN', pointSize: 'point size',
     autoPointSize: 'point size', pointOpacity: 'opacity', autoPointOpacity: 'opacity',
     hoverInfo: 'hover', title: 'title', drawMode: 'drawing mode'

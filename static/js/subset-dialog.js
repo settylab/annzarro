@@ -519,9 +519,9 @@ const SubsetControl = (function() {
         const upTo = samples.reduce((m, x) => Math.max(m, x.n), 0);
         q('subset-estimate-note').innerHTML = samples.length
             ? `Load times are estimates from this session's ${samples.length} timed plot${samples.length === 1 ? '' : 's'}
-               (up to ${fmt(upTo)} points); <span class="sp-extrapolated">grey</span> ones are extrapolated.`
+               (up to ${fmt(upTo)} points); <span class="sp-extrapolated">gray</span> ones are extrapolated.`
             : `Load times are defaults from a laptop benchmark until this session has drawn a plot;
-               <span class="sp-extrapolated">grey</span> ones are extrapolated.`;
+               <span class="sp-extrapolated">gray</span> ones are extrapolated.`;
     }
 
     /** The largest subset that fits next to what the open panels hold (memory-guard-ui.js). */

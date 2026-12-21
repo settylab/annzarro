@@ -260,7 +260,7 @@ test('each state has its sentence, tag and actions (design 7.3)', () => {
     assert.equal(t('queued').headline, "'T cell score' is waiting for another score to finish. This plot has no color.");
     assert.equal(t('awaiting', { estimate: { seconds: 125 } }).headline, "'T cell score' will take about 2 minutes. This plot has no color.");
     assert.deepEqual(t('awaiting', { estimate: { seconds: 125 } }).actions[0], ['score-compute', 'Compute']);
-    assert.equal(t('cancelled').headline, "'T cell score' was cancelled. This plot has no color.");
+    assert.equal(t('cancelled').headline, "'T cell score' was canceled. This plot has no color.");
     const refused = t('refused', { estimate: { seconds: 1500 }, message: 'This score would take about 25 minutes; the limit is 10. Use fewer genes.' });
     assert.equal(refused.headline, "'T cell score' was not run: it is estimated at about 25 minutes.");
     assert.match(refused.text, /Use fewer genes/);

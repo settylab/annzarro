@@ -540,7 +540,7 @@ def test_software_credits_off_leaves_name_version_licence_and_two_links(tmp_path
     modal = html[html.index('id="about-modal"'):html.index('id="session-modal"')]
     for needle in CREDIT:
         assert needle not in modal
-    assert 'id="about-version"' in modal and "AnnZarro is released under the MIT licence." in modal
+    assert 'id="about-version"' in modal and "AnnZarro is released under the MIT license." in modal
     assert 'href="https://annzarro.readthedocs.io"' in modal and 'href="https://github.com/settylab/annzarro"' in modal
     assert 'id="about-this-site"' in modal, "the site's own block is unaffected"
     assert "site-footer" in html, "so is the footer"
@@ -570,7 +570,7 @@ def test_fred_hutch_logo_on_shows_the_sign_post_linked_with_one_alt(tmp_path):
     assert modal.index("about-dev") < modal.index("about-brand") < modal.index("about-lab") < modal.index("about-funding")
     assert "</a> at<br><a" in modal, "the text credit stays beside the logo"
     assert "about-logos" not in modal
-    assert TRADEMARK_LINE in modal and modal.index("MIT licence.") < modal.index(TRADEMARK_LINE)
+    assert TRADEMARK_LINE in modal and modal.index("MIT license.") < modal.index(TRADEMARK_LINE)
 
 
 def test_fred_hutch_logo_needs_the_software_credit(tmp_path):

@@ -220,7 +220,7 @@ export function createAdminApi({
                 await reauthOnce(data);
             } catch (e) {
                 if (e instanceof AdminError) throw e;
-                throw new AdminError('Password confirmation was cancelled.', { status: 403, reason: 'reauth_cancelled', body: data });
+                throw new AdminError('Password confirmation was canceled.', { status: 403, reason: 'reauth_cancelled', body: data });
             }
             return adminFetch(path, { method, body, query, noReauth }, true);
         } else if (response.status === 429 && onSlowDown) {

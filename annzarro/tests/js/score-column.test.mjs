@@ -79,7 +79,7 @@ test('the notice has the plot\'s words, no "Choose another", and Remove column w
     assert.equal(failed.headline, "'T cell score' could not be computed: the server stopped responding.");
     assert.deepEqual(failed.actions.map(a => a[0]), ['score-retry', 'score-open', 'score-remove']);
     const cancelled = describeColumn(snap('cancelled'));
-    assert.equal(cancelled.headline, "'T cell score' was cancelled.", 'a table has no colour to lose');
+    assert.equal(cancelled.headline, "'T cell score' was canceled.", 'a table has no colour to lose');
     assert.deepEqual(cancelled.actions.map(a => a[0]), ['score-compute', 'score-remove']);
     const deleted = describeColumn({ state: 'deleted', title: 'T cell score' });
     assert.equal(deleted.headline, "Signature 'T cell score' was deleted.");

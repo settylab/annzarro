@@ -39,7 +39,7 @@ registerPanelSourceType(TYPE);
 
 /** What a plot's notice calls a table. */
 const VOCAB = Object.freeze({
-    thing: 'cell table', source: 'cell table', result: 'table colour', Computing: 'Reading', found: 'rows', act: { to: 'color by', ing: 'coloring by' },
+    thing: 'cell table', source: 'cell table', result: 'table color', Computing: 'Reading', found: 'rows', act: { to: 'color by', ing: 'coloring by' },
     off: `Cell Table is turned off${hw.offSuffix}.`,
     states: {
         notcells(snap, f) { return f.out('notcells', 'notice', 'Not a cell source', 'A cell table is a cell source; not available in a Gene Plot.', '', []); },
@@ -201,7 +201,7 @@ registerSource({
     axes: ['x', 'y', 'z', 'color'],
     // a large plot draws a table as colour, never as an axis, as it draws a grouping (the points of an axis are numbers)
     largeAxes: ['color'],
-    largeAxesReason: 'A large plot draws a cell table as its colour, not as an axis.',
+    largeAxesReason: 'A large plot draws a cell table as its color, not as an axis.',
     defaultSub: '',
     entities: () => [],
     keyEntries: () => [],
@@ -218,5 +218,5 @@ registerSource({
     titleOf: (setting) => `cell table ${tableTitleOf(setting)}`,
     placeholder: drawTablePlaceholder,
     releaseHost: (host) => { HOSTS.delete(host); },
-    vocabulary: { result: 'table colour' }
+    vocabulary: { result: 'table color' }
 });

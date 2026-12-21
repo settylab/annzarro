@@ -217,7 +217,7 @@ def test_cancel_on_the_first_load_leaves_placeholders_with_load(server):
             for tile in ("cell-plot-A", "cell-table-A"):
                 s.page.wait_for_selector(f'.tile[data-tile-id="{tile}"] .coverage-placeholder', timeout=5000)
                 text = s.page.inner_text(f'.tile[data-tile-id="{tile}"] .coverage-placeholder')
-                assert "cancelled" in text.lower(), f"{tile}: {text!r}"
+                assert "canceled" in text.lower(), f"{tile}: {text!r}"
                 assert s.page.locator(f'.tile[data-tile-id="{tile}"] .ps-action[data-ps-action="redraw"]').count() == 1
             s.shot("cancelled-placeholder-plot.png", "cell-plot-A")
             s.shot("cancelled-placeholder-table.png", "cell-table-A")

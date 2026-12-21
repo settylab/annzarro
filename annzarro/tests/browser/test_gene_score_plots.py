@@ -430,8 +430,8 @@ def test_computing_shows_progress_and_cancel_stops_it_and_compute_starts_it_agai
     _action(page, "score-cancel")
     page.wait_for_selector(f"{C} .score-notice[data-state='cancelled']")
     note = _notice(page)
-    assert "'T cell score' was cancelled. This plot has no color." in note["text"]
-    assert _tag(page) == "Score cancelled"
+    assert "'T cell score' was canceled. This plot has no color." in note["text"]
+    assert _tag(page) == "Score canceled"
     assert _box(page) == box
     # the request was aborted: its stream is errored; nothing was computed
     _action(page, "score-compute")
@@ -1153,7 +1153,7 @@ def test_log_colour_scale_on_a_score_says_how_many_cells_sit_at_the_floor(page, 
     until(page, "() => { const h = document.getElementById('color-log-hint-cell-plot-C'); return !!h && !h.hidden && h.textContent.length > 0; }")
     hint = page.inner_text("#color-log-hint-cell-plot-C")
     assert "36 of 60 cells have a score at or below 1" in hint, hint
-    assert "lowest colour" in hint
+    assert "lowest color" in hint
     drawn = page.evaluate("""(t) => { const g = document.querySelector(t + ' .js-plotly-plot');
         const d = g.data.find(d => d.marker && d.marker.colorscale && (d.marker.color || []).length > 1);
         return Array.from(d.marker.color).map(Number); }""", C)

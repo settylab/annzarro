@@ -223,7 +223,7 @@ export function colorBoundToData(v, log) {
 export function colorBoundFromData(v, log, which, floor = null) {
   if (!log || v === null || v === undefined || !Number.isFinite(v)) return { value: v ?? null };
   if (v > 0) return { value: Math.log10(v) };
-  if (which === 'max') return { value: null, refused: `Max must be above 0 on a log colour scale (${v} has no log).` };
+  if (which === 'max') return { value: null, refused: `Max must be above 0 on a log color scale (${v} has no log).` };
   const f = typeof floor === 'number' && floor > 0 ? floor : null;
   return {
     value: f === null ? null : Math.log10(f),

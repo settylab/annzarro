@@ -99,7 +99,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
              toggles under them. A hidden group leaves no gap. -->
         <div class="ctl-grid ctl-no-colour">
           <!-- What is plotted: the axes and the colour source -->
-          <div class="ctl-group ctl-axes" role="group" aria-label="Axes and colour">
+          <div class="ctl-group ctl-axes" role="group" aria-label="Axes and color">
             ${['x', 'y'].map(axis => axisRow(axis, axis.toUpperCase(), id, { plotType, consumer, roles: [axis] })).join('')}
             ${axisRow('z', 'Z', id, { plotType, consumer, roles: ['z'] }, `id="z-axis-container-${id}" style="display:none;"`)}
             ${axisRow('color', 'Color', id, { plotType, consumer, roles: ['color'] }, 'class="color-selector-container ctl-row"')}
@@ -150,9 +150,9 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="lock-range-${id}" aria-pressed="false">Lock Range</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-outliers-${id}" aria-pressed="false">Hide Outliers</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-nan-${id}" aria-pressed="false">Hide NaN</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="sort-by-color-${id}" aria-pressed="false" title="Draw the largest |colour| values on top">Strong on top</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="sort-by-color-${id}" aria-pressed="false" title="Draw the largest |color| values on top">Strong on top</button>
                 <span class="ctl-log">
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="log-color-${id}" aria-pressed="false" title="log10 colour scale; values at or below the floor share its colour">Log</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="log-color-${id}" aria-pressed="false" title="log10 color scale; values at or below the floor share its color">Log</button>
                   <input type="number" class="form-control form-control-sm log-floor-input" id="log-floor-${id}" placeholder="floor: auto" title="Floor for the log colour scale (empty: smallest positive value)" aria-label="Log floor">
                 </span>
               </div>
@@ -187,7 +187,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                   <option value="none">None</option>
                   <!-- Options populated by external logic -->
                 </select>
-                <button class="btn btn-sm btn-outline-secondary" id="remove-non-table-entries-${id}" aria-pressed="false" title="Toggle between colouring non-table entries in grey or completely removing them">
+                <button class="btn btn-sm btn-outline-secondary" id="remove-non-table-entries-${id}" aria-pressed="false" title="Toggle between coloring non-table entries in gray or completely removing them">
                   <i class="fas fa-eye-slash"></i>
                 </button>
               </div>

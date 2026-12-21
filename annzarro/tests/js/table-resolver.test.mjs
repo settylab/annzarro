@@ -377,7 +377,7 @@ test('the last step cannot be cancelled, and the notice says so', async () => {
     assert.equal(t.resolver.status('A').frozen, true);
     assert.equal(t.resolver.cancel('A'), false);
     const said = describeUnresolved(t.resolver.status('A'), 'T');
-    assert.match(said.text, /cannot be cancelled/);
+    assert.match(said.text, /cannot be canceled/);
     assert.ok(!said.actions.some(a => a[0] === 'cancel-filter'));
     await entering;
     assert.ok(describeUnresolved({ state: 'building' }, 'T').actions.some(a => a[0] === 'cancel-filter'));

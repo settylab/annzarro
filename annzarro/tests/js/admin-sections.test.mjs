@@ -465,7 +465,7 @@ test("the re-auth modal: Cancel rejects and hides it", async () => {
   const pending = modal.request();
   const cancel = find(modal.element, (n) => n.tagName === "BUTTON" && n.textContent === "Cancel");
   await cancel.dispatch("click");
-  await assert.rejects(pending, /cancelled/);
+  await assert.rejects(pending, /canceled/);
   assert.equal(modal.element.classes().includes("show"), false);
   // and it can be opened again
   const again = modal.request();

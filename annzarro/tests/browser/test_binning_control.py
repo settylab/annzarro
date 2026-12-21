@@ -304,7 +304,7 @@ def test_a_range_on_equal_width_bins_clamps_and_says_how_many(page, served):
     _open_binned(page, served, [{"source": {"type": "obs", "key": "score"}, "binning": {"method": "equal_width"}}])
     _ready(page)
     _ctrl_ready(page)
-    assert page.inner_text(f"{CTRL} .pbc-range-help") == "Values outside go into the first or last bin, labelled ≤ and ≥."
+    assert page.inner_text(f"{CTRL} .pbc-range-help") == "Values outside go into the first or last bin, labeled ≤ and ≥."
     page.fill(f"{CTRL} .pbc-range-lo", "3")
     page.press(f"{CTRL} .pbc-range-lo", "Enter")
     _wait_binning(page, {"method": "equal_width", "range": [3, None]})

@@ -345,7 +345,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
                 [['score-compute', 'Try again'], open, choose]);
         }
         case 'cancelled':
-            return out('cancelled', 'notice', tagOf('cancelled', `${Result} cancelled`), `${t} was cancelled.${none}`, '',
+            return out('cancelled', 'notice', tagOf('cancelled', `${Result} canceled`), `${t} was canceled.${none}`, '',
                 [['score-compute', 'Compute'], choose]);
         case 'noscore':
             return out('noscore', 'warning', tagOf('noscore', `No ${result}`), snap.message || `${t} has no ${result}.`, '', [open, choose]);
@@ -561,7 +561,7 @@ export function paintUnasked(host, level) {
     setStatusTag(host, 'unasked', level && {
         text: 'Runs without asking', severity: 'notice',
         title: `This panel starts long computations without asking (each stops after ${after}). Click to change.`,
-        pop: { text: `Long computations in this panel start without asking. Each can be cancelled and stops by itself after ${after}.`,
+        pop: { text: `Long computations in this panel start without asking. Each can be canceled and stops by itself after ${after}.`,
             actions: [['ask-again', 'Ask again']] }
     });
 }

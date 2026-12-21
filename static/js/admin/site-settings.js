@@ -45,7 +45,7 @@ export const FIELDS = {
 
 const GROUPS = [
     ['Who runs the site', ['operator', 'contact', 'contact_label', 'security_contact', 'languages']],
-    ['Behaviour', ['footer_links', 'robots', 'software_credits', 'fred_hutch_logo', 'storage.persistent_convenience']],
+    ['Behavior', ['footer_links', 'robots', 'software_credits', 'fred_hutch_logo', 'storage.persistent_convenience']],
 ];
 
 const SOURCE_TEXT = { admin: 'set here', config: 'config file', env: 'environment', default: 'default' };

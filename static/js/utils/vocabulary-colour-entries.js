@@ -11,7 +11,7 @@ export const COLOUR_ENTRY_WORDS = Object.freeze({
     }),
     pastHelp: Object.freeze({
         similar: 'Categories with similar dataset colors are drawn together, in a blend of their colors.',
-        other: 'The largest categories keep a color of their own; the smallest are drawn together in grey.',
+        other: 'The largest categories keep a color of their own; the smallest are drawn together in gray.',
         repeat: 'Colors repeat: the largest category shares its color with the 65th, and so on.'
     }),
     /** The select in Plot Options and the pop-over's choice, shown only for a column with more than 64 categories. */

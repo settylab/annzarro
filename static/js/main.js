@@ -1847,7 +1847,7 @@ const App = (function() {
     function _cancelSubsetChange() {
         _subsetCancelledSeq = _subsetRequestSeq;      // requests made so far, also those still waiting
         _subsetQueued = null;
-        if (_subsetController) _subsetController.abort(new DOMException('Subset change cancelled', 'AbortError'));
+        if (_subsetController) _subsetController.abort(new DOMException('Subset change canceled', 'AbortError'));
         PanelManager.abortUpdates();
     }
 

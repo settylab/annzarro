@@ -294,7 +294,7 @@ export function cancelLoads(host, byUser = false) {
     // each controller's abort listener removes it from `_live` and from the host's table
     for (const controller of [...loads.values()]) {
         if (byUser) _cancelled.add(controller.signal);
-        controller.abort(abortError(byUser ? 'Loading cancelled' : 'Panel closed'));
+        controller.abort(abortError(byUser ? 'Loading canceled' : 'Panel closed'));
     }
     _loads.delete(host);
     _changed(host);
@@ -343,7 +343,7 @@ export function abortAllLoads(why = 'Dataset changed') {
  * Error that says so: the open fails and is reverted like any failure, instead of passing as a superseded load.
  */
 export function asCancelled(error, signal) {
-    return signal && signal.aborted && signal.reason && signal.reason.message === 'Opening cancelled' ? new Error('Opening was cancelled') : error;
+    return signal && signal.aborted && signal.reason && signal.reason.message === 'Opening canceled' ? new Error('Opening was canceled') : error;
 }
 
 /** Whether `signal` was aborted by the Cancel button (not by a newer load). */

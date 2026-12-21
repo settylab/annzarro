@@ -284,7 +284,7 @@ test("names, descriptions and values reach the page as text, never as markup", (
 });
 
 test("a refused or cancelled change puts the input back as it was", async () => {
-  const refuse = async () => { throw new Error("Password confirmation was cancelled."); };
+  const refuse = async () => { throw new Error("Password confirmation was canceled."); };
   const bool = renderPolicyRow(key("panel.cell-plot.enabled"), { onChange: refuse });
   const box = find(bool, (n) => n.tagName === "INPUT");
   box.checked = false;

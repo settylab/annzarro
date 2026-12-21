@@ -1092,7 +1092,7 @@ export function showColorSortControl(id, settings) {
   const is3D = !!settings.z;
   $button.prop('disabled', is3D).attr('title', is3D
     ? 'In 3D, depth decides which points are in front'
-    : 'Draw the largest |colour| values on top');
+    : 'Draw the largest |color| values on top');
   $.updateButtonState($button, settings.sortByColor !== false);
 }
 
@@ -1191,8 +1191,8 @@ export function showCenterButton($container, id, settings) {
   if (!$button.length) return;
   const nothing = locked && !on && settings.colorMin === 0 && settings.colorMax === 0;
   let title;
-  if (nothing) title = `Nothing to centre: the locked range is ${range}. Change Min/Max or unlock the range`;
-  else if (on && locked) title = `Centred on the locked range: ${range} - click to disable`;
+  if (nothing) title = `Nothing to center: the locked range is ${range}. Change Min/Max or unlock the range`;
+  else if (on && locked) title = `Centered on the locked range: ${range} - click to disable`;
   else if (on) title = 'Centering active - click to disable';
   else title = 'Center color scale at 0';
   if (log) title += '. Under Log: log10 0, i.e. symmetric in decades around 1';

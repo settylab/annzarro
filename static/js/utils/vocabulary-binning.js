@@ -84,7 +84,7 @@ export const EDITOR_WORDS = Object.freeze({
     /** The help under Range: who asks decides what happens to values outside (SHR-45). */
     rangeHelp: Object.freeze({
         count: 'Values outside are left out and counted.',
-        grouping: 'Values outside go into the first or last bin, labelled ≤ and ≥.'
+        grouping: 'Values outside go into the first or last bin, labeled ≤ and ≥.'
     }),
     /** The Cell Count Plot's choice for values outside a stored range (A2): none is dropped without being said. */
     outside: Object.freeze({

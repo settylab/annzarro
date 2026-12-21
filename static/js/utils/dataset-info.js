@@ -278,7 +278,7 @@ export function drawAbout(container, about, { compact = false, copy = null } = {
         container.appendChild(empty);
         versionNote();
         if (!compact) {
-            const how = el(doc, 'p', 'dsi-hint dsi-muted', 'Its owner can add a licence, a citation and a DOI to uns["annzarro"] (');
+            const how = el(doc, 'p', 'dsi-hint dsi-muted', 'Its owner can add a license, a citation and a DOI to uns["annzarro"] (');
             const a = link(doc, DOCS_URL, 'how');
             how.appendChild(a);
             how.appendChild(doc.createTextNode(').'));
@@ -302,7 +302,7 @@ export function drawAbout(container, about, { compact = false, copy = null } = {
     if (about.license) {
         const holder = doc.createDocumentFragment();
         holder.appendChild(link(doc, about.license_url, about.license));
-        add('Licence', holder, 'dsi-license');
+        add('License', holder, 'dsi-license');
     }
     if (Array.isArray(about.authors) && about.authors.length) {
         const holder = doc.createDocumentFragment();
