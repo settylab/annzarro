@@ -2835,6 +2835,7 @@
   "test_subset_findings_never_error_and_carry_the_column_and_a_hint",
   "test_subset_not_applied",
   "test_the_allowed_list_of_a_missing_slot_entry_carries_clean_labels_only",
+  "test_the_cells_of_a_subset_with_conditions_are_told_as_the_most_there_can_be",
   "test_the_check_adds_no_path_bearing_key",
   "test_the_check_command_gives_the_process_its_logging_back",
   "test_the_share_links_of_the_docs_decode_to_checkable_views",

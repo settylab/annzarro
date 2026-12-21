@@ -354,6 +354,16 @@ def test_a_condition_on_the_cell_names_is_counted_as_applied(facts):
     assert ("note", "default_subset") not in got and {("warning", "large_plot_mode"), ("warning", "asks_first")} <= got
 
 
+def test_the_cells_of_a_subset_with_conditions_are_told_as_the_most_there_can_be(facts):
+    big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
+
+    def told(subset):
+        return [f["message"] for f in found(with_subset(subset), big)[0] if f["code"] in ("large_plot_mode", "asks_first")]
+    some, every = told({"where": [{"col": "cell_type", "op": "in", "values": ["B"]}]}), told(None)
+    assert len(some) == len(every) == 2
+    assert all("Up to 2,000,000 cells open" in m for m in some) and not any("Up to" in m for m in every)
+
+
 def test_a_condition_on_the_index_is_a_column_the_server_applies(facts):
     """Review M1-fim1 M1: the server lists `_index` among the obs columns and applies it, so it is not "missing" and the default is not forced."""
     for subset in ({"where": [{"col": "_index", "op": "in", "values": ["c1"]}]}, {"balance": "_index"}):

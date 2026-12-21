@@ -1163,13 +1163,15 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
         effective = facts.n_obs
     elif isinstance(subset, dict) and isinstance(subset.get("n"), int):
         effective = min(facts.n_obs, subset["n"])
+    conditions = isinstance(subset, dict) and subset.get("where") and not page_would_not_apply      # what they leave is not counted here
+    at_most = f" Up to {effective:,} cells open: the conditions of the subset may leave fewer." if conditions else ""
     large = {t for t, e in schema["panelTypes"].items() if e.get("largeMode")}      # the types that draw in large-plot mode
     n_cell_plots = sum(1 for _, t, _, _ in panels if t in large)
     if n_cell_plots and effective > defaults["large_plot_points"]:
         add(finding("warning", "large_plot_mode", f"Cell Plots draw above {defaults['large_plot_points']:,} cells in large-plot mode: "
-                    "no table filter and no extra hover columns.", path=pointer("view", "subset"), value=effective))
+                    "no table filter and no extra hover columns." + at_most, path=pointer("view", "subset"), value=effective))
     if effective > defaults["subset_threshold"] and effective > defaults["large_plot_points"]:
-        add(finding("warning", "asks_first", "A link that opens this many cells asks before loading them (\"Load all?\").",
+        add(finding("warning", "asks_first", "A link that opens this many cells asks before loading them (\"Load all?\")." + at_most,
                     path=pointer("view", "subset"), value=effective, hint="Choose a subset of at most the large-plot line to open without a question."))
 
 
