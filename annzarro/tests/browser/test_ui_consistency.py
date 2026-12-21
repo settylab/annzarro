@@ -81,3 +81,14 @@ def test_collect_into_is_one_run_of_text(page, server):
     # the radio and ONE element holding the words and the name: as two flex children they stood in two narrow columns
     assert label.evaluate("e => [...e.children].map(c => c.tagName)") == ["INPUT", "SPAN"]
     assert label.locator("> span").inner_text().startswith("Collect into ")
+
+
+def test_a_bare_checkbox_is_the_size_of_a_bootstrap_one(page, server):
+    _open(page, server, ("cell-count-K",))
+    bare = page.locator(".tile input.ccnt-log")
+    bare.wait_for()
+    page.locator(".tile .az-plot-options-btn").click()
+    styled = page.locator("[data-popover='plot-options'] input.form-check-input[type=checkbox]").first
+    styled.wait_for(state="attached")
+    size = "e => { const s = getComputedStyle(e); return [s.width, s.height]; }"
+    assert bare.evaluate(size) == styled.evaluate(size) == ["14px", "14px"]
