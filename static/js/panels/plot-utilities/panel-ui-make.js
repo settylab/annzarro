@@ -130,12 +130,12 @@ export function createPanelStructure(container, id, settings, { plotType, consum
               <div class="color-range-sliders">
                 <div class="color-min-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-min-${id}">Min</label>
-                  <input type="range" class="form-range" id="color-min-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="0" title="Percentile of the coloured values" aria-label="Colour minimum (percentile)">
+                  <input type="range" class="form-range" id="color-min-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="0" title="Percentile of the colored values" aria-label="Color minimum (percentile)">
                   <input type="number" step="any" class="form-control form-control-sm" id="color-min-${id}" value="${escapeHtml(colorBoundToData(settings.colorMin, !!settings.color?.log) ?? 0)}">
                 </div>
                 <div class="color-max-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-max-${id}">Max</label>
-                  <input type="range" class="form-range" id="color-max-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="${SLIDER_STEPS}" title="Percentile of the coloured values" aria-label="Colour maximum (percentile)">
+                  <input type="range" class="form-range" id="color-max-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="${SLIDER_STEPS}" title="Percentile of the colored values" aria-label="Color maximum (percentile)">
                   <input type="number" step="any" class="form-control form-control-sm" id="color-max-${id}" value="${escapeHtml(colorBoundToData(settings.colorMax, !!settings.color?.log) ?? 100)}">
                 </div>
               </div>
@@ -153,7 +153,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="sort-by-color-${id}" aria-pressed="false" title="Draw the largest |color| values on top">Strong on top</button>
                 <span class="ctl-log">
                   <button type="button" class="btn btn-sm btn-outline-secondary" id="log-color-${id}" aria-pressed="false" title="log10 color scale; values at or below the floor share its color">Log</button>
-                  <input type="number" class="form-control form-control-sm log-floor-input" id="log-floor-${id}" placeholder="floor: auto" title="Floor for the log colour scale (empty: smallest positive value)" aria-label="Log floor">
+                  <input type="number" class="form-control form-control-sm log-floor-input" id="log-floor-${id}" placeholder="floor: auto" title="Floor for the log color scale (empty: smallest positive value)" aria-label="Log floor">
                 </span>
               </div>
             </div>

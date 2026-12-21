@@ -32,6 +32,11 @@ function walk(dir, ext, out = []) {
 
 const isProse = (text) => /\s/.test(text) || /^[A-Z][a-z]/.test(text);
 const isCode = (text) => /^\.{1,2}\//.test(text) || /^[#.[]/.test(text) || /[<>{}=;]|\$\(|=>/.test(text) && !/[.!?…]$|^[A-Z]/.test(text.trim());
+/** What a reader sees of a piece of HTML: its text (comments, tags and attributes left out) and the attributes that are read out. */
+const readable = (html) => {
+    const plain = html.replace(/\{#.*?#\}|<!--[\s\S]*?-->/g, '');
+    return [plain.replace(/<[^>]*>?/g, ' ').replace(/^[^<]*>/, ' '), ...[...plain.matchAll(/\b(?:title|aria-label|placeholder|alt)="([^"]*)"/g)].map((m) => m[1])];
+};
 const british = (text, names = false) => { const m = BRITISH.exec(text.replace(US_FORMS, '').replace(names ? NAMES : US_FORMS, '')); return m ? m[0] : null; };
 
 test('the scan sees a British word in prose and not in an identifier', () => {
@@ -48,8 +53,10 @@ test('no string of the interface is spelled the British way', () => {
         const src = readFileSync(file, 'utf8');
         const lines = src.split('\n');
         for (const { line, text } of literalsOf(src)) {
-            if (!isProse(text) || isCode(text) || CONSOLE.test(lines[line - 1])) continue;
-            const word = british(text, rel === 'utils/colour-info.js' || rel === 'config.js');
+            if (!isProse(text) || CONSOLE.test(lines[line - 1])) continue;
+            // a piece of markup is read as the page shows it: the text between its tags and its title, label and placeholder
+            const read = /<[a-z!/]/i.test(text) ? readable(text) : (isCode(text) ? [] : [text]);
+            const word = read.map((t) => british(t, rel === 'utils/colour-info.js' || rel === 'config.js')).find(Boolean);
             if (word) bad.push(`${rel}:${line}: ${word}: ${text.trim().slice(0, 90)}`);
         }
     }
@@ -61,9 +68,7 @@ test('no template is spelled the British way', () => {
     for (const file of walk(TEMPLATES, '.html')) {
         readFileSync(file, 'utf8').split('\n').forEach((raw, i) => {
             // what is read: text between tags and the title, label and placeholder attributes (comments and class names are not)
-            const line = raw.replace(/\{#.*?#\}|<!--.*?-->/g, '');
-            const read = [line.replace(/<[^>]*>/g, ' '), ...[...line.matchAll(/\b(?:title|aria-label|placeholder|alt)="([^"]*)"/g)].map((m) => m[1])];
-            for (const text of read) { const word = british(text); if (word) bad.push(`${relative(TEMPLATES, file)}:${i + 1}: ${word}: ${text.trim().slice(0, 90)}`); }
+            for (const text of readable(raw)) { const word = british(text); if (word) bad.push(`${relative(TEMPLATES, file)}:${i + 1}: ${word}: ${text.trim().slice(0, 90)}`); }
         });
     }
     assert.deepEqual(bad, []);
