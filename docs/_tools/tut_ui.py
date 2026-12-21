@@ -119,6 +119,44 @@ def plot_data(page, pid: str):
             text: a(d.text), hover: a(d.hovertext)})); }""", T(pid))
 
 
+def open_tab(page, t: str, name: str) -> None:
+    """Show a tab of a table's column chooser (the one place the scripts name the chooser's tabs)."""
+    page.locator(f"{t} .nav-link", has_text=name).first.click()
+    page.wait_for_timeout(400)
+
+
+def tick_label(page, t: str, label: str) -> None:
+    """Tick the column labelled `label` in the shown tab."""
+    loc = page.locator(f"{t} label:text-is('{label}')")
+    if loc.count() == 0:
+        fail(f"the column chooser offers no '{label}': " + controls_dump(page, t)[:800])
+    loc.first.click()
+    page.wait_for_timeout(300)
+
+
+def choose_column(page, t: str, tab: str, label: str) -> None:
+    """A ticked column: its tab, then its label."""
+    open_tab(page, t, tab)
+    tick_label(page, t, label)
+
+
+def add_entity_column(page, t: str, item: str, key: str) -> None:
+    """The add row of the shown tab (Layers, obsp, varp: an item, a layer or matrix, Add column)."""
+    row = page.locator(f"{t} .tab-pane.active .az-score-add")
+    if row.locator(f".az-entity-item option[value='{item}']").count() == 0:
+        offered = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-item option')].map(o => o.value)")
+        fail(f"the add row offers no '{item}'; it offers " + json.dumps(offered[:40]))
+    row.locator(".az-entity-item").select_option(value=item)
+    row.locator(".az-entity-key").select_option(value=key)
+    row.locator(".az-entity-add-btn").click()
+    page.wait_for_timeout(300)
+
+
+def press_apply(page, t: str) -> None:
+    """Press Apply Changes of a table."""
+    page.locator(f"{t} button", has_text="Apply Changes").click()
+
+
 def make_gene_table(page, title: str, columns: list[tuple[str, str]], conditions: list[tuple[str, str, str]] | None = None, log=print) -> str:
     """A Gene Table with ticked columns (tab, label) and filter conditions (column label, condition, value), built through
     the column chooser and Advanced Search; returns its id and logs how many genes pass."""
@@ -126,14 +164,8 @@ def make_gene_table(page, title: str, columns: list[tuple[str, str]], conditions
     t = T(pid)
     page.wait_for_selector(f"{t} .nav-link", timeout=30000)
     for tab, label in columns:
-        page.locator(f"{t} .nav-link", has_text=tab).first.click()
-        page.wait_for_timeout(400)
-        loc = page.locator(f"{t} label:text-is('{label}')")
-        if loc.count() == 0:
-            fail(f"the column chooser offers no '{label}' on {tab}: " + controls_dump(page, t)[:800])
-        loc.first.click()
-        page.wait_for_timeout(300)
-    page.locator(f"{t} button", has_text="Apply Changes").click()
+        choose_column(page, t, tab, label)
+    press_apply(page, t)
     page.wait_for_timeout(2500)
     rename(page, pid, title)
     for i, (col, cond, val) in enumerate(conditions or []):

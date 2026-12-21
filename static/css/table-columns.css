@@ -1,0 +1,3 @@
+/* The tick list (static/js/ui/tick-list.js) borrows the filterable menu's look (css/select-filter.css); these are its own parts. */
+.az-tl-foot { padding: 5px 8px 4px; border-top: 1px solid var(--az-border); color: var(--az-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-popover="tick-list"] .az-sf-row .az-menu-check { color: var(--az-link); }

@@ -33,6 +33,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser import axis_sets  # noqa: E402
 from annzarro.tests.browser import test_gene_score_tables as T  # noqa: E402
+from annzarro.tests.browser.table_columns import apply_columns  # noqa: E402
 
 SIG = "gene-signature-S1"
 PLOT = "cell-plot-C"
@@ -188,7 +189,7 @@ def test_a_cell_table_adds_mean_logged_without_the_chooser_listing_pairs(page, s
     assert page.is_checked(box)
     assert page.locator(f"{group} input.column-checkbox").count() == 1, "only the column added is listed"
     _shot(page.locator(group), "cell-table-add-row.png")
-    page.click(f"#apply-columns-{TABLE}")
+    apply_columns(page, TABLE)
     until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(c => c.type === 'gene-score')", TABLE)
     cols = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", TABLE)
     score = [c for c in cols if c["type"] == "gene-score"]

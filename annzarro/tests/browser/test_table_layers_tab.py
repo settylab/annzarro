@@ -30,6 +30,7 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.server.test_focus_rows import _array, _dataframe  # noqa: E402
 from annzarro.tests.zarr_compat import open_group  # noqa: E402
+from annzarro.tests.browser.table_columns import apply_columns  # noqa: E402
 
 N_OBS = 60
 GENES = [f"GENE{i:03d}" for i in range(30)]
@@ -145,7 +146,7 @@ def test_add_focused_on_layer_stores_the_old_form(page, served, kind):
     page.select_option(f"{row} .az-entity-key", "logged")
     page.click(f"{row} .az-entity-add-btn")
     assert page.is_checked(f"#checkbox-layer-logged-{c}-{k['tid']}")
-    page.click(f"#apply-columns-{k['tid']}")
+    apply_columns(page, k['tid'])
     until(page, "([id, c]) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(x => x.type === 'layer' && x.column === c)", [k["tid"], c])
     assert [x for x in _columns(page, k) if x["type"] == "layer"] == [{"type": "layer", "key": "logged", "column": c}]
 
@@ -162,7 +163,7 @@ def test_old_link_columns_are_ticked(page, served, kind):
     texts = page.evaluate("(p) => [...document.querySelectorAll(p + ' .form-check label')].map(l => l.textContent)", _pane(k))
     assert texts == [b, a], "X first, then the layers in the dataset's order"
     # the old form is read as it was: the same columns come back after Apply
-    page.click(f"#apply-columns-{k['tid']}")
+    apply_columns(page, k['tid'])
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().columns.length === 3", k["tid"])
     assert sorted(x["key"] + x["column"] for x in _columns(page, k) if x["type"] == "layer") == sorted([f"logged{a}", f"X{b}"])
 
@@ -215,7 +216,7 @@ def test_the_focused_entry_of_the_add_row_follows_the_focus_after_a_column_was_a
     assert page.input_value(f"{row} .az-entity-item") == a
     page.select_option(f"{row} .az-entity-key", "logged")
     page.click(f"{row} .az-entity-add-btn")
-    page.click(f"#apply-columns-{k['tid']}")
+    apply_columns(page, k['tid'])
     until(page, "([id, c]) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(x => x.type === 'layer' && x.column === c)", [k["tid"], a])
     setter = "setFocusedGene" if kind == "cell" else "setFocusedCell"
     page.evaluate("async ([f, n]) => { const { DataManager } = await import('/static/js/data-manager.js'); DataManager[f](n); }", [setter, b])

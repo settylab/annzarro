@@ -257,6 +257,50 @@ function markedText(text, ranges) {
     return frag;
 }
 
+/**
+ * One row of the windowed list, placed at `i * ROW_HEIGHT`: a heading, or an option with its check mark, its text with the hits marked and
+ * the alternative text (shown when it was what matched, or always with `o.alwaysAlt`). Shared with the tick list (ui/tick-list.js).
+ * @param {object} r  a row of `filterRows`
+ * @param {number} i  its index in the rows
+ * @param {{id: string, selected: boolean, active: boolean, setsize: number, posinset: number, alwaysAlt?: boolean}} o
+ */
+export function drawRow(r, i, o) {
+    const row = document.createElement('div');
+    row.style.top = `${i * ROW_HEIGHT}px`;
+    row.dataset.i = String(i);
+    if (r.type === 'group') {
+        row.className = 'az-sf-heading az-menu-title';
+        row.setAttribute('role', 'presentation');
+        row.textContent = r.label;
+        return row;
+    }
+    row.id = o.id;
+    row.className = 'az-sf-row';
+    row.setAttribute('role', 'option');
+    row.dataset.value = r.value;
+    row.title = r.title;
+    row.setAttribute('aria-setsize', String(o.setsize));
+    row.setAttribute('aria-posinset', String(o.posinset));
+    row.setAttribute('aria-selected', String(o.selected));
+    if (o.selected) row.classList.add('az-sf-selected');
+    if (r.disabled) row.setAttribute('aria-disabled', 'true');
+    if (o.active) row.classList.add('az-sf-active');
+    const check = document.createElement('span');
+    check.className = 'az-menu-check';
+    check.textContent = o.selected ? '✓' : '';
+    const text = document.createElement('span');
+    text.className = 'az-sf-text';
+    text.appendChild(markedText(r.text, r.ranges || []));
+    row.append(check, text);
+    if (r.alt && (r.viaAlt || o.alwaysAlt)) {
+        const alt = document.createElement('span');
+        alt.className = 'az-sf-alt';
+        alt.textContent = r.alt;
+        row.appendChild(alt);
+    }
+    return row;
+}
+
 function open(select, initial) {
     if (current && current.select === select) return;
     let entries = readEntries(select);
@@ -287,41 +331,7 @@ function open(select, initial) {
         const sel = select.selectedIndex;
         for (let i = start; i < end; i++) {
             const r = model.rows[i];
-            const row = document.createElement('div');
-            row.style.top = `${i * ROW_HEIGHT}px`;
-            row.dataset.i = String(i);
-            if (r.type === 'group') {
-                row.className = 'az-sf-heading az-menu-title';
-                row.setAttribute('role', 'presentation');
-                row.textContent = r.label;
-            } else {
-                row.id = `${id}-${i}`;
-                row.className = 'az-sf-row';
-                row.setAttribute('role', 'option');
-                row.dataset.value = r.value;
-                row.title = r.title;
-                row.setAttribute('aria-setsize', String(model.count));
-                row.setAttribute('aria-posinset', String(view.ord[i]));
-                const selected = r.index === sel;
-                row.setAttribute('aria-selected', String(selected));
-                if (selected) row.classList.add('az-sf-selected');
-                if (r.disabled) row.setAttribute('aria-disabled', 'true');
-                if (i === active) row.classList.add('az-sf-active');
-                const check = document.createElement('span');
-                check.className = 'az-menu-check';
-                check.textContent = selected ? '✓' : '';
-                const text = document.createElement('span');
-                text.className = 'az-sf-text';
-                text.appendChild(markedText(r.text, r.ranges || []));
-                row.append(check, text);
-                if (r.viaAlt) {
-                    const alt = document.createElement('span');
-                    alt.className = 'az-sf-alt';
-                    alt.textContent = r.alt;
-                    row.appendChild(alt);
-                }
-            }
-            frag.appendChild(row);
+            frag.appendChild(drawRow(r, i, { id: `${id}-${i}`, selected: r.index === sel, active: i === active, setsize: model.count, posinset: view.ord[i] }));
         }
         spacer.replaceChildren(frag);
         if (active >= start && active < end && active >= 0) view.field.setAttribute('aria-activedescendant', `${id}-${active}`);

@@ -35,6 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, panelset_file, split, start_link, tile  # noqa: E402
+from tut_ui import add_entity_column, choose_column, open_tab, press_apply  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -182,32 +183,10 @@ def shoot(sh, store: str) -> None:
     # 1. The set: two volcano thresholds, the DE label, and a column from a chosen cell
     toggle_controls(sh, page, TBL)
 
-    def tab(name):
-        page.locator(f"{t} .nav-link", has_text=name).first.click()
-        page.wait_for_timeout(400)
-
-    def tick(label):
-        loc = page.locator(f"{t} label:text-is('{label}')")
-        if loc.count() == 0:
-            fail(f"the column chooser offers no '{label}'")
-        loc.first.click()
-        page.wait_for_timeout(300)
-
-    def add(item, key):
-        """The Layers tab lists only ticked columns and one add row (cell, layer, Add column)."""
-        row = page.locator(f"{t} .tab-pane.active .az-score-add")
-        if row.locator(f".az-entity-item option[value='{item}']").count() == 0:
-            fail(f"the add row offers no '{item}'")
-        row.locator(".az-entity-item").select_option(value=item)
-        row.locator(".az-entity-key").select_option(value=key)
-        row.locator(".az-entity-add-btn").click()
-        page.wait_for_timeout(300)
-
-    tab("var")
-    tick(ISDE)
-    tab("layers")
-    add(CELL, FC)
-    page.locator(f"{t} button", has_text="Apply Changes").click()
+    choose_column(page, t, "var", ISDE)
+    open_tab(page, t, "layers")
+    add_entity_column(page, t, CELL, FC)
+    press_apply(page, t)
     sh.ready(page)
     toggle_controls(sh, page, TBL)
     for i, (col, cond, val) in enumerate([(MAHAL, "Greater Than", 5), (LFC, "Greater Than", 0.05),

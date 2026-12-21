@@ -15,6 +15,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 from annzarro.tests.browser.test_group_table_column import (  # noqa: E402,F401
     BOX, OBS_TYPE, SIZES, T, TA, TYPES, _headers, _open, _table, equals, key_of, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.table_columns import add_column  # noqa: E402
 
 UNDO = f"{T} .table-undo"
 
@@ -29,8 +30,7 @@ def _ready(page, columns=None):
 
 
 def _tick_condition(page):
-    page.evaluate("""(id) => { const b = document.querySelector('.tile[data-tile-id="' + id + '"] .column-checkbox[data-key="condition"]'); b.click(); }""", TA)
-    page.click(f"#apply-columns-{TA}")
+    add_column(page, TA, "tick", "condition")
     until(page, "(box) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim().startsWith('condition'))", BOX)
 
 

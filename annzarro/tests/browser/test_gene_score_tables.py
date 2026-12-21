@@ -26,6 +26,7 @@ from annzarro.tests.browser.test_gene_score_plots import (  # noqa: E402,F401
 )
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.table_columns import add_column, apply_columns, pick_method  # noqa: E402
 
 T = '.tile[data-tile-id="cell-table-T"]'
 TID = "cell-table-T"
@@ -89,18 +90,13 @@ def add_row_entries(page, group):
 
 def pick_add_method(page, group, method):
     """Choose a method in the add row's aggregation button."""
-    page.click(f"{group} .az-score-add-agg")
-    page.locator(AGG_MENU).wait_for(state="visible")
-    page.click(f"{AGG_MENU} [data-agg='{method}']")
+    pick_method(page, group, method)
 
 
 def _add_score(page, sig=SIG, method="zscore_mean", layer="X", tid=TID):
     """Tick a score column through the chooser's add row, `[layer] [aggregation button] [Add column]` (decision 31):
     the tab lists a source's ticked columns only, never every method x layer pair."""
-    group = f"#gene-score-content-{tid} .az-score-group[data-entity='{sig}']"
-    page.select_option(f"{group} .az-score-add-layer", layer)
-    pick_add_method(page, group, method)
-    page.click(f"{group} .az-score-add-btn")
+    add_column(page, tid, "gene-score", sig, apply=False, layer=layer, method=method)
     assert page.is_checked(f"#checkbox-gene-score-{sig}-{method}-of-{layer}-{tid}")
 
 
@@ -209,7 +205,7 @@ def test_the_chooser_lists_each_signature_with_an_add_row_and_takes_several_at_o
     assert methods == [6, 6], "every method, in each source's add row"
     for sig, sub in ((SIG, "zscore_mean"), (SIG, "mean"), ("gene-signature-U", "zscore_mean")):
         _add_score(page, sig, sub, "X")
-    page.click(f"#apply-columns-{TID}")
+    apply_columns(page, TID)
     until(page, "(box) => document.querySelectorAll(box + ' .dataTables_scrollHead th').length === 5", BOX)
     heads = _headers(page)
     assert heads[2:] == ["T cell score (computing)", "T cell score · mean (computing)", "Other score (computing)"], heads
@@ -664,7 +660,7 @@ def test_the_column_chooser_adds_the_score_to_a_cell_table_and_a_table_that_has_
     assert page.locator(f"{S} .gsig-usein").count() == 0, "the signature panel has no Use in menu"
     page.click(f"#gene-score-tab-{TID}")
     _add_score(page)
-    page.click(f"#apply-columns-{TID}")
+    apply_columns(page, TID)
     until(page, "(box) => document.querySelectorAll(box + ' .dataTables_scrollHead th').length === 3", BOX)
     assert _headers(page)[2] == "T cell score (computing)"
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", TID)
@@ -787,7 +783,7 @@ def test_a_score_column_on_a_table_the_memory_guard_refuses_asks_for_nothing_unt
     # the column is added, in the chooser, to a table that no longer fits: the refusal is the table's answer
     page.click(f"#gene-score-tab-{TID}")
     _add_score(page)
-    page.click(f"#apply-columns-{TID}")
+    apply_columns(page, TID)
     page.wait_for_selector(f"{BOX} .coverage-placeholder", timeout=30000)
     text = page.inner_text(f"{BOX} .coverage-placeholder")
     assert text.startswith("Not loaded: not enough JS memory"), text
@@ -853,11 +849,11 @@ def test_added_column_is_stored_as_before(page, served):
     assert page.is_checked(f"#checkbox-gene-score-{SIG}-mean-of-X-{TID}"), "the old column is listed as ticked"
     # remove it from the table, then add the same pair through the new row
     page.uncheck(f"#checkbox-gene-score-{SIG}-mean-of-X-{TID}")
-    page.click(f"#apply-columns-{TID}")
+    apply_columns(page, TID)
     until(page, "(id) => !(window.PanelManager.getPanel(id).getConfig().columns || []).some(c => c.type === 'gene-score')", TID)
     page.click(f"#gene-score-tab-{TID}")
     _add_score(page, SIG, "mean", "X")
-    page.click(f"#apply-columns-{TID}")
+    apply_columns(page, TID)
     until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(c => c.type === 'gene-score')", TID)
     cols = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", TID)
     assert [c for c in cols if c["type"] == "gene-score"] == [old]
