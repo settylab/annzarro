@@ -9,13 +9,27 @@ LINE = {"type": "derived", "key": "a - 2·b", "column": "", "expr": {"y": SCORE,
 OF_THE_TABLE = {**FORMULA, "formula": {"f": "$0 + 1", "of": [{"col": "obs_score_main"}], "text": "score + 1"}}
 
 
+def formula_of(*operands):
+    return {**FORMULA, "formula": {"f": "$0 * 2", "of": list(operands), "text": "t"}}
+
+
 def found(column, **more):
     return codes({"cell-table-a": {"columns": [column], **more}})
 
 
-@pytest.mark.parametrize("column", [FORMULA, LINE, {**FORMULA, "name": "Twice"}, {**SCORE, "name": "Counts"}, OF_THE_TABLE])
+@pytest.mark.parametrize("column", [FORMULA, LINE, {**FORMULA, "name": "Twice"}, {**SCORE, "name": "Counts"}, {**SCORE, "name": None},
+                                    formula_of(LINE), {**FORMULA, "formula": {"f": "[$7] * $0", "of": [SCORE], "text": "t"}}])
 def test_a_computed_column_is_a_column(column):
     assert found(column) == []
+
+
+def test_a_formula_reads_another_column_of_the_table():
+    assert codes({"cell-table-a": {"columns": [SCORE, OF_THE_TABLE]}}) == []
+
+
+def test_a_formula_that_reads_itself_is_an_error():
+    itself = {**FORMULA, "key": "a", "formula": {"f": "$0 + 1", "of": [{"col": "derived_a_main"}], "text": "a"}}
+    assert codes({"cell-table-a": {"columns": [itself]}}) == [("error", "reference_loop", "cell-table-a/columns/0/formula/of/0/col")]
 
 
 def test_the_fold_of_the_filter_is_a_known_key():
@@ -30,7 +44,12 @@ def formula(**changes):
     ({k: v for k, v in FORMULA.items() if k != "formula"}, "missing_key", "formula"),
     (formula(f=2), "wrong_type", "formula/f"),
     (formula(f=None), "missing_key", "formula/f"),
+    (formula(f=""), "missing_key", "formula/f"),
+    (formula(f="$0 + $1"), "bad_format", "formula/f"),
+    (formula(of=[]), "bad_format", "formula/f"),
     (formula(of=None), "missing_key", "formula/of"),
+    (OF_THE_TABLE, "reference_missing", "formula/of/0/col"),
+    (formula_of(FORMULA), "missing_key", "formula/of/0/expr"),
     (formula(of=["score"]), "wrong_type", "formula/of/0"),
     (formula(of=[{**SCORE, "key": "gone"}]), "field_missing", "formula/of/0/key"),
     (formula(of=[{"type": "var", "key": "symbol"}]), "bad_source_type", "formula/of/0/type"),

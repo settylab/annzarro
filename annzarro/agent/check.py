@@ -101,7 +101,7 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "bin or group the levels, or take a coarser column"),
     Row(("numeric_without_binning",), ("warning",), "a numeric column groups cells only when it is binned", "add `binning` to the factor"),
     Row(("reference_missing", "reference_wrong_type", "reference_loop"), ("error",),
-        "a panel reference points at nothing, at the wrong type, or in a circle", "fix the id"),
+        "a panel reference points at nothing, at the wrong type, or in a circle; or a formula reads a column that the table lacks, or itself", "fix the id, or the column's key"),
     Row(("reference_closed",), ("warning",), "a table it points at is not open: the page builds a closed table in the background when the set opens, and asks first "
         "or refuses when it is large (a closed grouping or signature is read as it was, and says nothing)", "open the table (give it a tile)"),
     Row(("asks_first", "large_plot_mode"), ("warning",), "more cells would open than the \"Load all?\" line allows (the user is asked first), or than "
@@ -632,6 +632,28 @@ class _Walker:
                 self.say("warning", "unknown_key", f"{self.label} has no such configuration key; the panel ignores it.", key,
                          hint=(f'Did you mean "{near}"?' if near else f"Run `annzarro panel-sets schema {self.ptype}` for the keys."),
                          value=key, has_value=True)
+        if (keys.get("columns", {}).get("items") or {}).get("computed") and isinstance(cfg.get("columns"), list):
+            self._formulas(cfg["columns"])
+
+    def _formulas(self, columns: List[Any]) -> None:
+        """What a formula reads: ``$0``, ``$1`` are its operands, and ``{col}`` is another column of the table (the page refuses one that is not
+        there, and the column itself; a circle over other columns is left to the page). The formula's own text is not read."""
+        from annzarro.agent.plotspec.elements import column_key
+        formulas = [c["formula"] if isinstance(c, dict) and c.get("type") == "derived" and isinstance(c.get("formula"), dict) else {} for c in columns]
+        keys = [column_key(c) if isinstance(c, dict) else None for c in columns]
+        for i, (key, formula) in enumerate(zip(keys, formulas)):
+            operands = [o.get("col") if isinstance(o, dict) else None for o in formula["of"]] if isinstance(formula.get("of"), list) else []
+            for n, col in enumerate(operands):
+                at = ("columns", i, "formula", "of", n, "col")
+                if isinstance(col, str) and col and col not in keys:
+                    self.say("error", "reference_missing", "The table has no such column.", *at, value=col, has_value=True, allowed=sorted(k for k in keys if k)[:MAX_ALLOWED])
+                if col is not None and col == key:
+                    self.say("error", "reference_loop", "The formula reads itself.", *at)
+            f = formula.get("f")
+            slots = re.findall(r"\$(\d+)", re.sub(r"\[(?:[^\]]|\]\])*\]", "", f)) if isinstance(f, str) and isinstance(formula.get("of"), list) else []
+            if any(len(s) > 6 or int(s) >= len(operands) for s in slots):
+                self.say("error", "bad_format", "The formula names an operand that is not in `of`.", "columns", i, "formula", "f", value=f, has_value=True,
+                         hint="`$0` is the first one.")
 
     def look_value(self, key: str, value: Any, parts: Tuple[Any, ...]) -> None:
         dotted = ".".join(str(p) for p in parts)
@@ -834,7 +856,7 @@ class _Walker:
             self.say("error", "wrong_type", "A number must be finite.", *parts, "column")
         own = spec.get("keys") or {}                               # what a table's column holds beside a data reference
         if kind == spec.get("computed"):
-            self._computed(ref, parts)
+            self._computed(ref, parts, "formula" in own)
         for sub, inner in ref.items():                             # every key of a data reference the schema describes
             if sub in own and (inner is not None or sub == "name"):
                 self.value(own[sub], inner, parts + (sub,), ref)
@@ -854,14 +876,16 @@ class _Walker:
                                     "new": kind not in _READ_BEFORE["sources"], "reads_closed": bool(source.get("readsClosed"))})
 
 
-    def _computed(self, ref: Dict[str, Any], parts: Tuple[Any, ...]) -> None:
-        """A computed column holds a formula, or the line of the selection tool, and each of these its parts (the page computes nothing else)."""
-        how = "formula" if ref.get("formula") else "expr" if ref.get("expr") else None
+    def _computed(self, ref: Dict[str, Any], parts: Tuple[Any, ...], column: bool) -> None:
+        """A computed column holds a formula, or the line of the selection tool, and each of these its parts (the page computes nothing else); an
+        operand (not ``column``) may be a line only."""
+        how = "formula" if column and ref.get("formula") else "expr" if ref.get("expr") else None
         if how is None:
-            self.say("error", "missing_key", "A computed column holds its `formula` (or `expr`, a line).", *parts, "formula", value=None, has_value=True)
+            say = "A computed column holds its `formula` (or `expr`, a line)." if column else "An operand that is computed is a line: it holds `expr`."
+            self.say("error", "missing_key", say, *parts, "formula" if column else "expr", value=None, has_value=True)
         elif isinstance(ref[how], dict):
             for part in ("f", "of") if how == "formula" else ("y", "x", "m"):
-                if ref[how].get(part) is None:
+                if ref[how].get(part) in (None, ""):
                     self.say("error", "missing_key", f"A computed column names `{part}` in `{how}`.", *parts, how, part, value=None, has_value=True)
 
 

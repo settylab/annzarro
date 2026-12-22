@@ -380,6 +380,8 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
         if it["present"] and spec.get("kind") in ("dataRef", "factor", "panelRef") and not spec.get("transient"):
             if _take_source(schema, nodes, refs, it, nid, values, entry.get("entity")):
                 taken.add(it["norm"])
+            if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["value"].get("name"):
+                nodes[nid]["name"] = it["value"]["name"]                  # the user's own title
         if spec.get("family"):
             if it["present"]:
                 nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": _scope(it["norm"]), "norm": it["norm"]})
@@ -529,6 +531,11 @@ def _take_source(schema, nodes, refs, it, nid, values=True, entity=None):
         if it["norm"].endswith("value.factor"):
             nodes[nid]["keeps"] = _page_keeps_source(value["source"])   # the page's own rule, decided here from the stored document
         return True                                      # read through its ``source``, an item of its own
+    of = it["toks"][2:] if it["norm"].startswith(COLUMNS_KEY + "[].") else ()         # ("formula", "of", n), or ("expr", "y")
+    operand = {"operand": f"${of[-1]}" if isinstance(of[-1], int) else of[-1]} if of else {}
+    if operand and value.get("col"):
+        nodes[nid]["sources"].append({"slot": "column", "key": value["col"], "axis": None, **operand})      # another column of the table, by its key
+        return True
     if not isinstance(value.get("type"), str):
         return False
     slot = value["type"]
@@ -543,8 +550,10 @@ def _take_source(schema, nodes, refs, it, nid, values=True, entity=None):
         return True
     info = schema["slots"].get(slot) or {}
     record = {"slot": slot, "key": value.get("key"), "axis": info.get("axis")}
-    if slot == "derived" and isinstance(value.get("formula"), dict):
-        record["formula"] = value["formula"].get("text")      # what it reads follows it as sources of its own
+    if slot == "derived" and isinstance(value.get("formula"), dict):       # what it reads follows it, each a source that says which operand it is
+        record.update(formula=value["formula"].get("f"), text=value["formula"].get("text"))
+    elif slot == "derived" and isinstance(value.get("expr"), dict):
+        record.update(formula="y - m * x", m=value["expr"].get("m"))
     named = info.get("axis") if info.get("axis") in ("cells", "genes") else ("genes" if entity == "cells" else "cells")   # as check's _config_ref_entity
     withheld = not values and info.get("column") == "name" and named == "cells"       # a cell's name, locked or the last one focused, is a value (Q65 (a))
     if value.get("column") not in (None, "") and not withheld:
@@ -552,5 +561,5 @@ def _take_source(schema, nodes, refs, it, nid, values=True, entity=None):
     if info.get("column") == "name" and not value.get("locked"):
         record["follows"] = "focus"
         refs.append({"to": nid, "kind": "focus", "target": None, "source_type": slot, "via": None, "norm": it["norm"], "types": []})
-    nodes[nid]["sources"].append(record)
+    nodes[nid]["sources"].append({**record, **operand})
     return True

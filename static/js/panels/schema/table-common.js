@@ -11,9 +11,9 @@ const COMPUTED = 'derived';
 function columnKeys(columnSlots) {
     const operand = (doc, extra) => dataRef(doc, columnSlots, { computed: COMPUTED, role: 'any', ...extra });
     return {
-        name: string('The column\'s title, the user\'s own; absent: the title the table gives it.', { plots: 'none', why: 'a title; a filter finds its column by the column\'s key first' }),
+        name: string('The column\'s title, the user\'s own; absent: the title the table gives it.', { nullable: true, plots: 'none', why: 'a title; a filter finds its column by the column\'s key first' }),
         formula: object('`derived`: the formula the column is computed by.', {
-            f: string('The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max.', { plots: 'none', why: 'no plot reads a computed column' }),
+            f: string('The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max. The check reads only its operands: a formula that cannot be read fails on the page.', { plots: 'none', why: 'no plot reads a computed column' }),
             of: list('The operands.', operand('A column of the dataset, or `{col: <column key>}` for another column of this table.', { keys: {
                 col: string('The key of another column of this table.', { plots: 'none', why: 'no plot reads a computed column' }) } })),
             text: string('The formula as it was written; the column\'s title when it has no `name`.', { plots: 'none', why: 'a title' })

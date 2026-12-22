@@ -3215,6 +3215,7 @@
               "name": {
                 "kind": "string",
                 "doc": "The column's title, the user's own; absent: the title the table gives it.",
+                "nullable": true,
                 "plots": "none",
                 "why": "a title; a filter finds its column by the column's key first"
               },
@@ -3224,7 +3225,7 @@
                 "keys": {
                   "f": {
                     "kind": "string",
-                    "doc": "The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max.",
+                    "doc": "The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max. The check reads only its operands: a formula that cannot be read fails on the page.",
                     "plots": "none",
                     "why": "no plot reads a computed column"
                   },
@@ -3536,6 +3537,7 @@
               "name": {
                 "kind": "string",
                 "doc": "The column's title, the user's own; absent: the title the table gives it.",
+                "nullable": true,
                 "plots": "none",
                 "why": "a title; a filter finds its column by the column's key first"
               },
@@ -3545,7 +3547,7 @@
                 "keys": {
                   "f": {
                     "kind": "string",
-                    "doc": "The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max.",
+                    "doc": "The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max. The check reads only its operands: a formula that cannot be read fails on the page.",
                     "plots": "none",
                     "why": "no plot reads a computed column"
                   },

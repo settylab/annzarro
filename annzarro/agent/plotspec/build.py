@@ -338,6 +338,8 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
         out["source"] = node["sources"][0]
     elif node["sources"]:
         out["sources"] = node["sources"]
+    if "name" in node:
+        out["name"] = node["name"]
     out["steps"] = steps
     if node.get("choice"):
         out["choice"] = node["choice"]

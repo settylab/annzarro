@@ -108,7 +108,7 @@ function placeholderOf(tile) {
     if (held) {
         const { state, scoreState } = held.dataset, message = text(held);
         if (scoreState === 'awaiting') return { state: noticeEnd(scoreState), message, noYes: true };
-        return state === 'waiting' ? { pending: message } : { state: noticeEnd(state), message };
+        return state === 'waiting' ? { pending: message } : { state: noticeEnd(scoreState || state), message };
     }
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return asksFor(tile);

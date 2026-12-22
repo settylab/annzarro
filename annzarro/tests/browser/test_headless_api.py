@@ -195,7 +195,7 @@ HELD = """([id, state, score]) => {
 }"""
 
 
-@pytest.mark.parametrize("held,score,state", [("failed", "failed", "error"), ("refused", "refused", "refused"), ("waiting", "awaiting", "question")])
+@pytest.mark.parametrize("held,score,state", [("failed", "failed", "error"), ("failed", "stopped", "refused"), ("refused", "refused", "refused"), ("waiting", "awaiting", "question")])
 def test_a_table_whose_rows_are_held_is_not_ready(page, held, score, state):
     pid, words = "cell-table-fake", "Filter not applied. Words of the table"
     page.evaluate(HELD, [pid, held, score])
