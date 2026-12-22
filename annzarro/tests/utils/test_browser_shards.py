@@ -13,7 +13,7 @@ from annzarro.tests.shards import (MAX_UNRECORDED, load_durations, parse_shard, 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 BROWSER = sorted(os.path.relpath(p, REPO).replace(os.sep, "/")
                  for p in glob.glob(os.path.join(REPO, "annzarro", "tests", "browser", "test_*.py")))
-SHARDS = 4      # .github/workflows/full-suite.yml: matrix shard
+SHARDS = 8      # .github/workflows/full-suite.yml: matrix shard
 
 
 @pytest.mark.parametrize("n", [1, 2, 3, SHARDS, 7, len(BROWSER) + 3],
