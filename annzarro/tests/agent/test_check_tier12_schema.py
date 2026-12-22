@@ -176,7 +176,7 @@ PINS = {
     "bad_format": (
         {"cell-count-a": {"height": "nonsense"}},
         [F("error", "bad_format", "cell-count-a", "cell-count-a/height", "The text is not in the format this key reads (see the key's description in the schema).",
-           "The format is the expression ^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore|pct_above))$",
+           "The format is the expression ^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore))$",
            value="nonsense")]),
     "too_long": (
         {"cell-plot-a": {"scaleBarUnit": "x" * 30}},
