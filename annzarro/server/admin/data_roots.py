@@ -148,7 +148,8 @@ def _own_folders(config):
     own = [_real(p) for p in [state_dir(config), panel_sets.directory(config),
                               *(os.path.join(state, name) for name in _STATE_FOLDERS),
                               *(os.path.join(cache, name) for name in _CACHE_FOLDERS)]]
-    # the configuration folders, ~/.annzarro and the default folders, which are AnnZarro's also when the settings name others
+    # the configuration folders, ~/.annzarro and the default folders, which are AnnZarro's also when the settings name others.
+    # One of them that is the state, cache or users directory now is judged by the folders in it alone: a new folder in it may be added
     return own + [place for place in map(_real, confinement.own_places(config)[0]) if place not in may_hold_data]
 
 
