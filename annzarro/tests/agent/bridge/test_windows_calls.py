@@ -1,13 +1,15 @@
 """AnnZarro and the helper on Windows, as far as another system can show it: without the calls Python lacks there, and with access lists for modes."""
 import builtins
+import io
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from annzarro.agent.bridge import app, local, records
+from annzarro.agent.bridge import app, key_mcp, local, records
 from annzarro.server import atomic_store
 from annzarro.server.agent import identity, owner
 from annzarro.tests.agent.bridge import prompt_world as world
@@ -90,6 +92,14 @@ def test_elsewhere_a_refusal_is_final(monkeypatch, tmp_path):
     with pytest.raises(PermissionError):
         atomic_store.write_json(str(tmp_path / "x.json"), {})
     assert len(calls) == 1
+
+
+def test_a_byte_that_is_no_utf_8_is_treated_as_the_system_says(monkeypatch):
+    line = json.dumps({"id": 1, "x": "?"}).encode().replace(b"?", b"\xff") + b"\n"
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(line), encoding="ascii", errors="surrogateescape"))
+    asked = []
+    assert key_mcp.pump(type("Keep", (), {"forward": lambda self, message: asked.append(message)})(), None, io.StringIO()) == 0
+    assert [m["id"] for m in asked] == [1]
 
 
 @pytest.fixture()
