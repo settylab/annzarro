@@ -957,9 +957,18 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
 }
 .table-container > [id$="_wrapper"] .dataTables_scroll .dataTables_scrollHead {
   flex: 0 0 auto;
+  /* scrolls sideways like the rows (trackpad, Shift+wheel, touch), which follow it (table-score-ui.js); no scrollbar of
+     its own. DataTables hides the overflow inline. */
+  overflow: auto hidden !important;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.table-container > [id$="_wrapper"] .dataTables_scroll .dataTables_scrollHead::-webkit-scrollbar {
+  display: none;
 }
 .table-container > [id$="_wrapper"] .dataTables_scroll .dataTables_scrollBody {
   flex: 1 1 0;
+  overscroll-behavior-x: contain;       /* a swipe past the last column is not the browser's Back */
   /* a small panel still shows about five rows; the panel then grows or the
      page scrolls, as before */
   min-height: var(--az-table-body-min, 170px);

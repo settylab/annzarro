@@ -177,3 +177,29 @@ def test_no_id_of_a_column_of_barcodes_is_cut_or_wraps(engine, server, width):
     assert (rows, cut) == (N, 0)
     assert len(heights) == 1 and heights[0] < 45, heights                                             # one line each
     assert _in_step(page, "every row shown")[0] == first[0], "the first page had already given the column its width"
+
+
+def test_a_sideways_wheel_over_the_header_scrolls_the_table_to_its_end_and_back(engine, server):
+    page = _open(engine, server, 500)
+    height = page.evaluate(f"() => document.querySelector('{BOX} .dataTables_scrollHead').getBoundingClientRect().height")
+    at = f"() => ['Head', 'Body'].map(p => Math.round(document.querySelector('{BOX} .dataTables_scroll' + p).scrollLeft))"
+    most = page.evaluate(f"() => {{ const b = document.querySelector('{BOX} .dataTables_scrollBody'); return b.scrollWidth - b.clientWidth; }}")
+    assert most > 100, "the columns do not fit"
+    head = page.locator(f"{BOX} .dataTables_scrollHead")
+    for delta, end in ((60, 60), (5000, most), (-60, most - 60), (-5000, 0)):
+        head.hover()
+        page.mouse.wheel(delta, 0)
+        page.wait_for_function(f"(x) => Math.abs(({at})()[1] - x) <= 1", arg=end, timeout=5_000)
+        _in_step(page, f"wheel {delta} over the header")
+        assert abs(page.evaluate(at)[0] - end) <= 1
+    assert page.evaluate(f"() => document.querySelector('{BOX} .dataTables_scrollHead').getBoundingClientRect().height") == height
+    head.hover()
+    page.mouse.wheel(5000, 0)
+    page.wait_for_function(f"(x) => Math.abs(({at})()[1] - x) <= 1", arg=most, timeout=5_000)
+    th = page.locator(f"{BOX} .dataTables_scrollHead th").last
+    th.locator(".az-col-more").click()                                        # the menu, then a sort, where the header now stands
+    page.locator("[data-popover='column-menu']").wait_for()
+    page.keyboard.press("Escape")
+    th.click(position={"x": 8, "y": 8})
+    page.wait_for_function(f"(box) => jQuery(document.querySelector(box + ' .dataTables_scrollBody table')).DataTable().order()[0][0] === 3", arg=BOX)
+    _in_step(page, "sorted at the right end")
