@@ -211,3 +211,25 @@ def wait_until_settled(page, *, timeout=60_000):
     """
     page.wait_for_function("() => !!(window.annzarroHeadless && window.annzarroPlots)", timeout=timeout)
     page.evaluate(_AT_REST, timeout)
+
+
+# ---- the header at rest ----
+
+# fonts loaded, and the header, the bar and the focus inputs unmoved and unchanged for `frames` frames
+_HEADER_STILL = """async (frames) => {
+  await document.fonts.ready;
+  const seen = () => JSON.stringify([...document.querySelectorAll('#app-header, #app-header *, #dataset-stats, #dataset-stats *')]
+    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.getAttribute('class'), e.value, e.scrollLeft, e.childElementCount ? '' : e.textContent]; }));
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  let last = seen();
+  for (let still = 0; still < frames; still += 1) {
+    await frame();
+    const now = seen();
+    if (now !== last) { still = 0; last = now; }
+  }
+}"""
+
+
+def wait_header_still(page, frames=10):
+    """For layout measurements of the header and the dataset bar: after what the test waits for has arrived."""
+    page.evaluate(_HEADER_STILL, frames)

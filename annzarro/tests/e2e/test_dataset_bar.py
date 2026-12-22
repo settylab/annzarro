@@ -12,7 +12,8 @@ import os
 import pytest
 
 from annzarro.tests.ui_helpers import (
-    BUTTON, button_state, button_text, dataset_path, open_dataset, start_open_dataset, wait_for_open)
+    BUTTON, button_state, button_text, dataset_path, open_dataset, start_open_dataset, wait_for_open,
+    wait_header_still)
 
 from .dsb_servers import (  # noqa: F401  (fixtures)
     NAMES, SHOTS, SUBSTORE, SUBSTORE_LONG, Session, empty_server, server, single_server, sync_api)
@@ -35,30 +36,11 @@ def _shot(page, name, **kw):
         page.screenshot(path=os.path.join(SHOTS, name), **kw)
 
 
-# fonts loaded, and the header, the bar and the focus inputs unmoved and unchanged for `frames` frames
-_STILL = """async (frames) => {
-  await document.fonts.ready;
-  const seen = () => JSON.stringify([...document.querySelectorAll('#app-header, #app-header *, #dataset-stats, #dataset-stats *')]
-    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.getAttribute('class'), e.value, e.scrollLeft, e.childElementCount ? '' : e.textContent]; }));
-  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  let last = seen();
-  for (let still = 0; still < frames; still += 1) {
-    await frame();
-    const now = seen();
-    if (now !== last) { still = 0; last = now; }
-  }
-}"""
-
-
-def _still(page, frames=10):
-    page.evaluate(_STILL, frames)
-
-
 def _loaded(page):
     """The open dataset has put its counts in the bar and focused its first cell and gene (both come after `open`)."""
     page.wait_for_function("""() => /Cells:/.test(document.getElementById('dataset-stats').innerText)
         && !!document.getElementById('focused-cell').value && !!document.getElementById('focused-gene').value""", timeout=60_000)
-    _still(page)
+    wait_header_still(page)
 
 
 def _geometry(page):
@@ -246,7 +228,7 @@ def test_focus_inputs_show_a_whole_gene_and_cell_name(server, width, badge, whic
         _loaded(page)                  # or the dataset's own first cell and gene replace the ones set here
         page.evaluate("""([g, c]) => { document.getElementById('focused-gene').value = g;
             document.getElementById('focused-cell').value = c; }""", [ENSG, BARCODE])
-        _still(page)
+        wait_header_still(page)
         for sel, value, least in (("#focused-gene", ENSG, 168), ("#focused-cell", BARCODE, 190)):
             size = page.eval_on_selector(sel, "e => ({w: e.getBoundingClientRect().width, sw: e.scrollWidth, cw: e.clientWidth})")
             assert size["w"] >= least, f"{sel} is {size['w']:.0f}px wide"
@@ -272,7 +254,7 @@ def test_a_real_cell_name_is_shown_whole_and_a_too_long_one_ends_visibly(server,
         page.wait_for_function("() => document.getElementById('focused-cell').value !== ''", timeout=60_000)
         _loaded(page)
         page.evaluate("v => { document.getElementById('focused-cell').value = v; }", real)
-        _still(page)
+        wait_header_still(page)
         assert page.eval_on_selector("#focused-cell", "e => e.value") == real
         size = page.eval_on_selector("#focused-cell", "e => ({w: e.getBoundingClientRect().width, sw: e.scrollWidth, cw: e.clientWidth, title: e.title})")
         if width >= 1440:
@@ -281,7 +263,7 @@ def test_a_real_cell_name_is_shown_whole_and_a_too_long_one_ends_visibly(server,
             assert size["sw"] <= size["cw"] or size["title"] == real, size
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "page scrolls sideways"
         page.evaluate("v => { document.getElementById('focused-cell').value = v; }", long)
-        _still(page)
+        wait_header_still(page)
         info = page.eval_on_selector("#focused-cell", "e => ({w: e.getBoundingClientRect().width, title: e.title, left: e.scrollLeft, sw: e.scrollWidth, cw: e.clientWidth})")
         assert info["w"] <= 421, info
         assert info["title"] == long, "the whole value is in the tooltip"
@@ -308,7 +290,7 @@ def test_the_header_gives_way_in_steps_and_the_focus_inputs_last(server):
         seen = set()
         for width in range(1920, 799, -24):
             page.set_viewport_size({"width": width, "height": 1000})
-            _still(page, 5)
+            wait_header_still(page, 5)
             st = page.evaluate("""() => { const h = document.getElementById('app-header');
                 const cell = document.getElementById('focused-cell'), gene = document.getElementById('focused-gene');
                 return {cls: h.className.split(' '), value: cell.value, geneCut: gene.scrollWidth > gene.clientWidth + 1,
@@ -370,7 +352,7 @@ def test_the_focus_inputs_follow_the_font_they_are_drawn_in(server, width, lette
         _loaded(page)
         page.evaluate("""([g, c]) => { document.getElementById('focused-gene').value = g;
             document.getElementById('focused-cell').value = c; }""", [ENSG, BARCODE])
-        _still(page)
+        wait_header_still(page)
         for sel, value in (("#focused-gene", ENSG), ("#focused-cell", BARCODE)):
             size = page.eval_on_selector(sel, "e => ({sw: e.scrollWidth, cw: e.clientWidth})")
             assert size["sw"] <= size["cw"], f"{sel} cuts {value}: {size}"
