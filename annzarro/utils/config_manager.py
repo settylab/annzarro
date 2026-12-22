@@ -772,17 +772,20 @@ class ConfigManager:
     #: switches for which a wrong word stops the start, with an error that names the setting
     STRICT_SWITCHES = ("server.follow_symlinks_outside", "site.")
     #: switches that are policy keys: the policy ignores a wrong word, with a line of its own (policy/resolver.py)
-    POLICY_SWITCHES = ("server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled")
+    POLICY_SWITCHES = ("server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled",
+                       "agent.connections", "agent.entrance", "agent.plain_http", "agent.visitors")
 
     def _say_wrong_word(self, env_var: str, raw: str, name: str, value: Any) -> None:
         """Log what a word that is neither on nor off is taken as: what the reader of the setting makes of ``value``."""
         if name.startswith(self.STRICT_SWITCHES) or name in self.POLICY_SWITCHES:
             return
-        from ..server import metrics, update_check
-        if name == "server.metrics_enabled":            # these two know the words for on, and take any other as off
+        from ..server import confinement, metrics, update_check
+        if name == "server.metrics_enabled":            # these know the words for on, and take any other as off
             on = metrics.enabled({"metrics_enabled": value})
         elif name == "server.update_check":
             on = update_check.enabled({"update_check": value})
+        elif name == "server.follow_h5ad_external_files":
+            on = confinement.follows_h5ad_external_files({"follow_h5ad_external_files": value})
         else:
             on = bool(value)
         logger.warning(f"{env_var}={raw!r} is neither on nor off: {name} is taken as {'on' if on else 'off'}. Write on or off.")
