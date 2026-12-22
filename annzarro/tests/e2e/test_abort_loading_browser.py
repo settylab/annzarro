@@ -20,6 +20,8 @@ import base64
 import json
 import os
 
+from annzarro.tests.ui_helpers import wait_until_settled
+
 from .test_subset_parts_browser import (  # noqa: F401  (server is a fixture)
     _skip_or_fail, server, sync_api)
 
@@ -109,13 +111,23 @@ class _Page:
 
     def wait_drawn(self, pid, timeout=40_000):
         self.page.wait_for_function(f"(id) => ({STATE})(id).drawn", arg=pid, timeout=timeout)
-        self.page.wait_for_timeout(500)
+        wait_until_settled(self.page)       # what was still to be drawn is drawn
 
     def hold(self, ms, only=None):
         """Hold the data requests (those whose URL contains `only`) for `ms`."""
         cond = f"u.includes({json.dumps(only)})" if only else "true"
         self.page.evaluate(f"() => {{ window.__hold = u => ({cond}) ? {ms} : 0; window.__net = []; }}")
         self.requests.clear()
+
+    def wait_held(self, *parts):
+        """Until a held request is under way for each of `parts` (of its URL): the load it belongs to has begun."""
+        self.page.wait_for_function("parts => parts.every(p => window.__net.some(r => r.url.includes(p)))",
+                                    arg=list(parts), timeout=20_000)
+
+    def wait_answered(self):
+        """Until every held request has been answered or aborted (none of them can bring anything later) and the page is at rest."""
+        self.page.wait_for_function("() => window.__net.every(r => r.settled)", timeout=20_000)
+        wait_until_settled(self.page)
 
     def net(self):
         return self.page.evaluate("() => window.__net")
@@ -264,10 +276,10 @@ def test_a_newer_colour_aborts_the_older_load_and_wins(server):
         try:
             s.hold(3000, only="cell_type")             # the older choice is the slow one
             s.pick_colour("cell-plot-A", "cell_type")
-            s.page.wait_for_timeout(300)
+            s.wait_held("cell_type")
             s.pick_colour("cell-plot-A", "total_counts")
             s.page.wait_for_function(f"(id) => ({STATE})(id).numeric", arg="cell-plot-A", timeout=20_000)
-            s.page.wait_for_timeout(5000)              # the slow reply would be here by now
+            s.wait_answered()                          # the slow reply has come by now, or never will
             assert s.state("cell-plot-A")["numeric"], "the older colour was drawn over the newer"
             older = [r for r in s.net() if "cell_type" in r["url"]]
             assert older and all(r["aborted"] for r in older), "the older colour's request was not aborted"
@@ -282,9 +294,10 @@ def test_a_colour_change_during_a_whole_plot_load_is_not_overwritten(server):
         try:
             s.hold(3000, only="leiden")                # the whole load, which reads leiden
             s.refresh("cell-plot-A")
-            s.page.wait_for_timeout(500)
+            s.wait_held("leiden")
             s.pick_colour("cell-plot-A", "cell_type")
-            s.page.wait_for_timeout(6000)              # the whole load would be done by now
+            s.page.wait_for_function(f"(id) => ({STATE})(id).names.some(n => {json.dumps(sorted(CELL_TYPES))}.includes(n))", arg="cell-plot-A", timeout=20_000)
+            s.wait_answered()                          # the whole load has had its replies by now, or never will
             names = set(map(str, s.state("cell-plot-A")["names"]))
             assert names & CELL_TYPES and not names & LEIDEN, f"the plot is coloured by {sorted(names)}, not by cell_type"
         finally:
@@ -299,9 +312,9 @@ def test_closing_a_loading_panel_aborts_its_requests_and_the_other_goes_on(serve
             s.hold(4000)
             s.refresh("cell-plot-A")
             s.refresh("cell-plot-B")
-            s.page.wait_for_timeout(600)
+            s.wait_held("leiden", "cell_type", "X_umap")
             s.page.evaluate("""() => document.querySelector('.tile[data-tile-id="cell-plot-A"] .tile-close').click()""")
-            s.page.wait_for_timeout(6000)
+            s.wait_answered()
             net = s.net()
             mine = [r for r in net if "leiden" in r["url"]]
             theirs = [r for r in net if "cell_type" in r["url"]]
