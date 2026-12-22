@@ -7,7 +7,7 @@ import { openDialog } from './modal.js';
 import { ownerKeyFromPaste } from './owner.js';
 import { commands, limits } from './contract.js';
 import { minutes } from './connect-prompt.js';
-import { AS_VISITOR, OWNER_ONLY, TOO_MANY_VISITORS, UNLOCK_ELSEWHERE } from './connect-words.js';
+import { AS_VISITOR, OWNER_ONLY, TOO_MANY_VISITORS, UNLOCK_ELSEWHERE, UNLOCK_OFF } from './connect-words.js';
 
 // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 export const UNLOCK_WORDS = Object.freeze({
@@ -33,18 +33,18 @@ export function unlockProblem(error) {
  * @param {(key: string, accepted: () => boolean) => Promise<void>} unlock - throws when the key is refused; calls `accepted` once the server took
  *     it, before anything is unlocked. The dialog closes there, so Cancel is offered only while it still means something; false: cancelled
  * @param {string|null} [note] - what Lock could not do (it got no answer), told on the locked state
- * @param {{visitors?: boolean, goOn?: ((wanted: () => boolean) => Promise<void>)|null, mayUnlock?: boolean}} [visiting] - whether visitors may have agents here,
- *     what goes on as one, and whether a key may be sent from this page at all
+ * @param {{visitors?: boolean, goOn?: ((wanted: () => boolean) => Promise<void>)|null, mayUnlock?: boolean, unlockOff?: boolean}} [visiting] - whether visitors may have agents here,
+ *     what goes on as one, whether a key may be sent from this page at all, and whether no command gives one
  */
-export function openUnlockDialog(unlock, note = null, { visitors = false, goOn = null, mayUnlock = true } = {}) {
+export function openUnlockDialog(unlock, note = null, { visitors = false, goOn = null, mayUnlock = true, unlockOff = false } = {}) {
     const field = h('input', { class: 'form-control', attrs: { type: 'text', id: 'agents-unlock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Unlock key' } });
     const byKey = [h('p', { class: 'small mb-1', text: UNLOCK_WORDS.how }),
         h('pre', { class: 'border rounded p-2 user-select-all' }, h('code', { text: UNLOCK_WORDS.command })), field,
         h('details', { class: 'small mt-2' }, h('summary', { text: 'Using an SSH tunnel?' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.tunnel }))];
     const dialog = openDialog({
         title: UNLOCK_WORDS.title,
-        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: visitors ? UNLOCK_WORDS.why : OWNER_ONLY }),
-            ...(mayUnlock ? byKey : [h('p', { class: 'small', text: UNLOCK_ELSEWHERE })])],
+        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: visitors || unlockOff ? UNLOCK_WORDS.why : OWNER_ONLY }),
+            ...(mayUnlock ? byKey : [h('p', { class: 'small', text: unlockOff ? UNLOCK_OFF : UNLOCK_ELSEWHERE })])],
         footer: [],
         stays: true,
     });

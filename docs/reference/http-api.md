@@ -1053,7 +1053,7 @@ request is refused (`403` `insecure_transport`); where a proxy that `server.prox
 | `GET /agent` | plain text for an agent that was given a prompt: what to run, what to ask the user for, where the guide is; or that agents are off here. The same for everybody, without sign-in |
 | `POST /mcp` | JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/read` ({doc}`mcp-tools`). An allowed agent for everything but the first three and `pair` |
 | `DELETE /mcp` | ends the grant of the `Mcp-Session-Id` sent (`204`); not for an agent with a key |
-| `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, protocol}`: which server this is. Open. At the address for agents, and signed at the page's port, also AnnZarro's protection versions and a nonce |
+| `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, protocol}`: which server this is; with `unlock: false` where `annzarro agent unlock` gives no key. Open. At the address for agents, and signed at the page's port, also AnnZarro's protection versions and a nonce |
 | `POST /api/v1/agent/pair` | `{"code", "name"}`, on a hosted site over HTTPS: spends a pairing code for a token of a grant that still needs **Allow** |
 | `POST /api/v1/agent/collect` | an agent with a key of its own, at the address for agents or signed at the page's port: a signed question whether the user has pasted its request code; the answer is `waiting`, `allowed` with its certificate, or `ended` with the reason |
 | `GET /api/v1/agent/guide` | at the address for agents or signed at the page's port, for an allowed agent: how to use the tools, and what to do next |

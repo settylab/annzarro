@@ -54,6 +54,7 @@ function notDone(error) {
  * @param {object} env.button - mountAgentsButton's result
  * @param {object|null} env.ownerStore - null when login is on and no owner token is used
  * @param {object|null} [env.visitorStore] - of a visitor's secret; null where visitors may have no agents
+ * @param {boolean} [env.unlockOff] - no command gives an unlock key here
  * @param {() => {path: string, label: string}[]} env.openDatasets
  * @param {{hostname: string}} [env.location]
  * @param {() => number} [env.now]
@@ -64,7 +65,7 @@ function notDone(error) {
  * @param {(state: object) => void} [env.reportLane] - the desktop app is told when a drawing window is wanted
  */
 export function createController(env) {
-    const { api, button, ownerStore, visitorStore = null, instance } = env;
+    const { api, button, ownerStore, visitorStore = null, unlockOff = false, instance } = env;
     const loc = env.location || globalThis.location;
     const now = env.now || Date.now;
     let latest = null;
@@ -336,11 +337,11 @@ export function createController(env) {
     }
 
     /** An unlock key is not sent where the connection is open to everyone on the way (L2). */
-    const mayUnlock = loc.protocol !== 'http:' || isLoopbackHost(loc.hostname);
+    const mayUnlock = !unlockOff && (loc.protocol !== 'http:' || isLoopbackHost(loc.hostname));
 
     function openUnlock() {
         if (!ownerStore || document.querySelector('.agents-dialog')) return;
-        openUnlockDialog(unlockAndOpen, lockNote, { visitors: !!visitorStore, mayUnlock, goOn: visitorStore && mode === 'locked' ? goOn : null });
+        openUnlockDialog(unlockAndOpen, lockNote, { visitors: !!visitorStore, mayUnlock, unlockOff, goOn: visitorStore && mode === 'locked' ? goOn : null });
     }
 
     button.onOpen(() => {

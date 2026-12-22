@@ -10225,6 +10225,7 @@
   "an owner whose token ended keeps the visitor\\u2019s secret; one press goes on, also where that secret ended meanwhile",
   "an unlock key is never asked for where the connection is open to everyone on the way",
   "on the computer itself a visitor can still unlock the page, and is the owner from then on",
+  "where no command gives a key, the locked page says what does and asks for none",
   "where the places are taken the dialog says so and the page stays locked",
   "where visitors may have none, nothing is offered: away from the computer no button, on it whose agents they are"
  ],
@@ -17747,6 +17748,7 @@
   "test_a_run_directory_that_refuses_the_write_gives_the_plain_address_the_sentence_and_no_key",
   "test_a_run_file_of_an_earlier_start_with_the_same_pid_is_not_kept",
   "test_a_second_start_invalidates_the_first_secret_and_every_token_and_key",
+  "test_a_start_and_the_page_advise_the_unlock_command_only_where_it_works",
   "test_a_start_beside_a_running_one_leaves_its_files_alone_at_the_start_and_at_the_stop",
   "test_a_start_in_a_state_folder_another_computer_used_last_says_so",
   "test_a_wrong_proof_spends_nothing_and_writes_nothing",

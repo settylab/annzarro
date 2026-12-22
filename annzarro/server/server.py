@@ -53,7 +53,7 @@ def open_in_browser(app, config, protocol, port, wait=1.5):
         page = owner.unlock_file(app.config, url)
         if page is not None:
             target = page.resolve().as_uri()
-        print(owner.LOCKED_SENTENCE)        # said whenever the browser is asked to open: a confined browser may not read the run directory
+        print(owner.UNLOCK_OFF if owner.unlock_off(app.config) else owner.LOCKED_SENTENCE)        # said whenever the browser is asked to open: a confined browser may not read the run directory
     logger.info("Opening browser to %s", shown)
     try:
         if not webbrowser.open(target):

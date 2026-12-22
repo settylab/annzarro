@@ -145,7 +145,7 @@ def test_a_restricted_user_is_not_told_a_folder_above_their_grant(tmp_path, monk
 
 def test_the_start_says_how_to_unlock_a_page():
     from annzarro.server import agent
-    assert "run `annzarro agent unlock` and paste the key into the page." in agent.NO_SIGN_IN
+    assert "run `annzarro agent unlock` and paste the key into the page." in agent.UNLOCK
 
 
 def test_a_later_account_of_the_same_name_replaces_nothing_of_the_earlier_one():

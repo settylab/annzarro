@@ -975,6 +975,19 @@ def test_a_browser_that_does_not_open_the_file_leaves_no_file_and_no_key(tmp_pat
     assert not any("#owner=" in line or "azown" in line for line in server_log)
 
 
+@pytest.mark.parametrize("entrance", [True, False])
+def test_a_start_and_the_page_advise_the_unlock_command_only_where_it_works(tmp_path, monkeypatch, capsys, entrance):
+    from annzarro.server import agent
+    said = []
+    monkeypatch.setattr(agent.logger, "warning", lambda text, *args: said.append(text))
+    app = make_agent_app(tmp_path, auth=False, agent={"connections": True, "entrance": entrance})
+    assert _open(app, monkeypatch, result=True)[0].startswith("file:"), "the tab of the start is unlocked either way"
+    printed = capsys.readouterr().out
+    assert [owner.UNLOCK_OFF in text for text in (said[-1], printed)] == [not entrance] * 2
+    assert [("run `annzarro agent unlock`" in text.lower()) for text in (said[-1], printed)] == [entrance] * 2
+    assert ("unlock" in app.test_client().get("/api/v1/agent/hello").get_json()) is not entrance
+
+
 def test_login_on_opens_the_plain_address_and_makes_no_file(tmp_path, monkeypatch, capsys):
     app = make_agent_app(tmp_path, auth=True)
     assert _open(app, monkeypatch, result=True) == ["http://127.0.0.1:8765/"]

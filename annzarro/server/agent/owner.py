@@ -624,6 +624,13 @@ def lock(config) -> None:
 
 OPEN_PREFIX = "open-"
 LOCKED_SENTENCE = "This page opens locked. Run `annzarro agent unlock` and paste the key into the page."
+UNLOCK_OFF = ("`annzarro agent unlock` does not work while `agent.entrance` is off: only the browser tab that `annzarro start` opens is "
+              "unlocked. To unlock other pages, turn `agent.entrance` on and start AnnZarro again.")
+
+
+def unlock_off(config) -> bool:
+    """Whether no command gives a key for a page: the command goes to the address for agents only."""
+    return not config.get("auth_enabled", False) and not settings.setting(config, "agent.entrance")
 
 
 def _open_files(config):
