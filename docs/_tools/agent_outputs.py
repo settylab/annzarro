@@ -112,4 +112,4 @@ class AgentCommand(Directive):
 
 def setup(app):
     app.add_directive("agent-command", AgentCommand)
-    return {"parallel_read_safe": False, "parallel_write_safe": False, "version": "1"}
+    return {"parallel_read_safe": True, "parallel_write_safe": True, "version": "1"}

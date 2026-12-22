@@ -365,4 +365,4 @@ def setup(app):
 
     app.add_role("limit", limit_role)
     app.add_role("names", names_role)
-    return {"parallel_read_safe": False, "parallel_write_safe": False, "version": "1"}
+    return {"parallel_read_safe": True, "parallel_write_safe": True, "version": "1"}
