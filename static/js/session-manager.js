@@ -39,6 +39,7 @@ const SessionManager = (function() {
     let _currentSession = null; // Stores the current panel set
     let _autosaveTimer = null; // Timer for autosave
     let _autosaveHeld = false; // set while the browser's storage is being cleared: nothing may write it back
+    const _viewOnItsWay = () => !!globalThis.document?.getElementById('tile-container')?.inert;      // another view's dataset is being read (app/view-arrival.js)
     // main.js registers how a view is applied (dataset switch, focus, layout);
     // see setViewApplier. Without one, loading falls back to closed panels.
     let _viewApplier = null;
@@ -793,7 +794,7 @@ const SessionManager = (function() {
      * @returns {Promise<Object>} - Save result
      */
     async function saveToLocalStorage() {
-        if (globalThis.document?.getElementById('tile-container')?.inert || (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0))) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way (its dataset being read, or none of its panels there yet): what is on screen is not to be kept
+        if (_viewOnItsWay() || (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0))) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way (its dataset being read, or none of its panels there yet): what is on screen is not to be kept
         try {
             // Only autosave if we have panels to save
             const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
@@ -1192,7 +1193,7 @@ const SessionManager = (function() {
     ledger.onChange(_scheduleSettle);
     // a step back is no draw to hold back: its reload opens a view the tab has shown before
     dropMarkerWhenQuiet(window, { quiet: () => !!_marker && !outOfMemoryPanels().length
-        && (!!_marker.known || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });
+        && (!!_marker.known || _viewOnItsWay() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });      // on its way: nothing of it is drawn yet
 
     /** The page is back from the back/forward cache: where it goes on restoring or drawing, the marker it left without (`left`) stands again. */
     function _takeMarkerBack(left) {
