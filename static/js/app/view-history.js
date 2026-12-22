@@ -302,7 +302,8 @@ export function createViewHistory(host) {
         createUndoControls({ history: api }).start();
     }
     // from the page's start: a link put in the address while the first view still opens reloads too, or that view would write over it
-    watchLinkNavigation({ behind: _addressBehindView, stop: () => { _left = true; _urlSyncOn = false; _urlSyncTimer = clearTimeout(_urlSyncTimer); } });
+    watchLinkNavigation({ behind: () => !_urlSyncOn || _addressBehindView(),      // (still opening: not known to be there)
+        stop: () => { _left = true; _urlSyncOn = false; _urlSyncTimer = clearTimeout(_urlSyncTimer); } });
     function _syncUrlSoon() {
         if (!_urlSyncOn) return;
         const now = Date.now();

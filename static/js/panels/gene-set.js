@@ -40,7 +40,7 @@ import { createRunner } from './gene-set-utilities/runner.js';
 import { createConsent } from './gene-set-utilities/consent.js';
 import { Policy, geneSetPolicy } from '../policy.js';
 import { TableResolver, describeUnresolved } from '../utils/table-resolver.js';
-import { carried, carriedSource } from '../utils/closed-restore.js';
+import { withStandIn } from '../utils/closed-restore.js';
 import './table-utilities/table-background.js';
 import { readRunPolicy, turnedOffNotice } from './gene-set-utilities/policy-gate.js';
 import { enabledAdapters, hostsOf } from './gene-set-utilities/registry.js';
@@ -428,7 +428,7 @@ const GeneSetPanel = (function() {
 
         /** The panels that can be the source: gene tables, and gene signatures (their genes are the selection). */
         function sourcePanels() {
-            return [...PanelManager.getPanelsByType('gene-table'), ...PanelManager.getPanelsByType('gene-signature'), ...carriedSource(_settings.tableFilter)];
+            return withStandIn([...PanelManager.getPanelsByType('gene-table'), ...PanelManager.getPanelsByType('gene-signature')], _settings);
         }
 
         /** Tables were added, closed, reopened or renamed. */
@@ -920,7 +920,7 @@ const GeneSetPanel = (function() {
         }
 
         function setSource(id) {
-            _settings.tableFilter = id || 'none';
+            _settings.tableFilter = id || 'none'; sourcePanels();      // (noted as there: removing it later is a removal)
             if (_runner) _runner.abortAll();
             _snapshot = null;
             _armed = false;
@@ -1195,9 +1195,9 @@ const GeneSetPanel = (function() {
             if (g === 'no-dataset') text = 'No dataset loaded.';
             else if (g === 'no-source') {
                 // no table to choose: the step still to do, with the button that does it (as every empty panel)
-                text = carried.has(_settings.tableFilter) ? `'${carriedSource(_settings.tableFilter)[0].getTitle()}' is a type of table that is switched off or not available${hw.offSuffix}. Choose another gene table as the source.`
-                    : sourcePanels().length ? 'Choose a gene table as the source.' : 'No gene table yet. This panel analyzes the genes passing a gene table\'s filter.';
-                if (!sourcePanels().length) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id), 'btn-outline-primary az-empty-action'));
+                const sources = sourcePanels(), gone = sources.find(t => t.why), none = sources.length === (gone ? 1 : 0);
+                text = gone ? `${gone.why} Choose another gene table as the source.` : none ? 'No gene table yet. This panel analyzes the genes passing a gene table\'s filter.' : 'Choose a gene table as the source.';
+                if (none) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id), 'btn-outline-primary az-empty-action'));
             }
             else if (g === 'waiting' && _source.said) {
                 text = `${_source.said.text.replace(/ No cells are drawn[^.]*\./, '')}`;

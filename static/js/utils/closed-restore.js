@@ -15,6 +15,7 @@
  */
 import { collectTileIds, panelTypeFromTileId, DERIVED_CONFIG_KEYS } from './deeplink.js';
 import { DatasetState } from './dataset-state.js';
+import { hw } from './host-words.js';
 
 /** Keys of a saved config that are about the page, not the panel. */
 const NOT_CONFIGURATION = ['_closed', 'active'];
@@ -79,8 +80,24 @@ export function createCarried() {
 /** The page's own. */
 export const carried = createCarried();
 
-/** The table `id` of the view that cannot be built here, as the one entry a list of sources keeps for it; [] otherwise. */
-export const carriedSource = (id) => (carried.has(id) ? [{ getId: () => id, getTitle: () => carried.get(id).title || id, selectionIsLive: true }] : []);
+const sourcesSeen = new WeakMap();      // a panel's settings -> the source that was there
+
+/**
+ * The sources a panel may choose: `real`, and a stand-in for the one its settings name that was never among them (its type
+ * cannot be built here, or the view came without it), so that it stays the choice until the user makes another. One that
+ * was there and is removed gets none.
+ * @param {Array<{getId: () => string}>} real
+ * @param {{tableFilter: ?string}} settings
+ */
+export function withStandIn(real, settings) {
+    const id = settings.tableFilter;
+    if (real.some((table) => table.getId() === id)) sourcesSeen.set(settings, id);
+    if (!id || id === 'none' || sourcesSeen.get(settings) === id) return real;
+    const off = carried.get(id);
+    const title = off ? off.title || id : `Not in this view (${id})`;
+    const why = off ? `'${title}' is a type of table that is switched off or not available${hw.offSuffix}.` : 'The source of this analysis is not in this view.';
+    return [...real, { getId: () => id, getTitle: () => title, selectionIsLive: true, why }];
+}
 DatasetState.subscribe((state) => carried.follow(state));
 
 /**
