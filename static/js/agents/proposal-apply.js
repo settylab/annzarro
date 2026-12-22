@@ -86,7 +86,7 @@ export function createProposals(env) {
     let running = Promise.resolve();      // the preview step under way: a switch waits for it
     let asking = 0;                     // requests the step under way waits on, not answered yet (a report sent aside does not count)
     const ask = async (request) => { asking += 1; try { return await request; } finally { asking -= 1; } };
-    let gaveUp = 0;                     // switches that did not wait: a step begun before one does not go on
+    let gaveUp = 0;                     // switches and locks that did not wait: a step begun before one does not go on
     const tracked = (step) => (...args) => {
         const done = step(...args);
         running = done.catch(() => {});
@@ -212,6 +212,7 @@ export function createProposals(env) {
             }
             if (done.status !== 'ok') { endPreview(); return; }
             preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, pruned: done.pruned, subset: done.subset };
+            if (mine !== gaveUp) { busy = false; await discard({ tell: false }); return; }      // a lock did not wait for it
             outline(outlineIds(diff));
             bar.show(from(proposal), [...done.losses, done.tooMany ? `It has ${done.tiles} panels, so they are listed closed; reopen the ones you want.` : ''].filter(Boolean));
             stopStep = host().onStep(() => left());
@@ -242,7 +243,8 @@ export function createProposals(env) {
     }
 
     async function discard({ say: sentence = null, tell = true, then = null } = {}) {
-        if (!preview || busy) return;
+        if (busy) { gaveUp += 1; return; }      // the step under way asks
+        if (!preview) return;
         busy = true;
         try {
             const ended = clear();

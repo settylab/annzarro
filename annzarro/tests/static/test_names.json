@@ -10363,6 +10363,7 @@
   "Keep without an answer leaves the preview up and says that it is not known; a second Keep that hears \"accepted\" keeps it",
   "a Decline that fails is said",
   "a Keep whose answer was lost is kept once the server says that the proposal is accepted",
+  "a page locked while a preview ${name} does not stay on it",
   "a preview that fails to open says so, and the view before it comes back",
   "a refusal is said in the words the server gives for what to do next, of Accept and of Decline",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent"
