@@ -20363,7 +20363,8 @@
   "test_the_ceiling_only_falls_from_the_base_run"
  ],
  "annzarro/tests/static/test_md_build_incremental.py": [
-  "test_llms_full_keeps_its_pages_after_an_incremental_build"
+  "test_llms_full_keeps_its_pages_after_an_incremental_build",
+  "test_the_markdown_copy_of_a_page_in_a_folder_links_its_picture_and_its_file"
  ],
  "annzarro/tests/static/test_method_parity.py": [
   "test_facts_reader",

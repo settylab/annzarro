@@ -57,9 +57,10 @@ class Writer:
         return path + hash_ + frag
 
     def _image(self, uri: str) -> str:
-        name = self.builder.images.get(uri)
-        if not name:
+        # the environment knows every picture; the builder learns of a page's only after the page was resolved
+        if uri not in self.builder.env.images:
             return uri
+        name = self.builder.env.images[uri][1]
         here = posixpath.dirname(self.docname)
         return posixpath.relpath(posixpath.join("_images", name), here or ".")
 
@@ -81,6 +82,9 @@ class Writer:
             return f"**{self.inline(node)}**"
         if isinstance(node, (nodes.emphasis, nodes.title_reference)):
             return f"*{self.inline(node)}*"
+        if isinstance(node, addnodes.download_reference) and "filename" in node:      # before `reference`, which it also is
+            here = posixpath.dirname(self.docname)
+            return f"[{self.inline(node)}]({posixpath.relpath(posixpath.join('_downloads', node['filename']), here or '.')})"
         if isinstance(node, nodes.reference):
             text = self.inline(node) or node.get("name", "")
             if "refuri" in node:
@@ -90,12 +94,6 @@ class Writer:
             return text
         if isinstance(node, nodes.image):
             return f"![{node.get('alt', '')}]({self._image(node['uri'])})"
-        if isinstance(node, addnodes.download_reference):
-            target = self.builder.dlfiles.get(node.get("reftarget", ""))
-            if target:
-                here = posixpath.dirname(self.docname)
-                return f"[{self.inline(node)}]({posixpath.relpath(posixpath.join('_downloads', target[1]), here or '.')})"
-            return self.inline(node)
         if isinstance(node, nodes.math):
             return f"${node.astext()}$"
         if isinstance(node, nodes.raw):
