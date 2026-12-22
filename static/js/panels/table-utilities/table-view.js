@@ -9,6 +9,7 @@ import { createPopover } from '../../ui/popover.js';
 import { dropConditions, sameScoreColumn, isScoreColumn } from '../../utils/score-column.js';
 import { referencedKeys, isDerived, isFormula } from '../../utils/line-select.js';
 import { columnWays } from './table-score-ui.js';
+import { followNames } from './table-formula-ui.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { getColumnDisplayName } from './column-read.js';
 import { escapeAttr } from './table-definitions.js';
@@ -216,11 +217,14 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         const wanted = text.trim();
         if (wanted && wanted !== getColumnDisplayName(next)) next.name = wanted;
         if (next.name === column.name) return;
-        const name = getColumnDisplayName(next);
-        commit(`rename to ${name}`, () => {
-            settings().columns = columns().map((c) => (c === column ? next : c));
-            TableColumns.rename(id, next);
-            paintName(key, name);
+        commit(`rename to ${getColumnDisplayName(next)}`, () => {
+            const was = columns();
+            settings().columns = followNames(was, was.map((c) => (c === column ? next : c)));
+            for (const [i, now] of columns().entries()) {
+                if (now === was[i]) continue;
+                TableColumns.rename(id, now);
+                paintName(keyOf(now), getColumnDisplayName(now));
+            }
         }, { build: false });
     }
 

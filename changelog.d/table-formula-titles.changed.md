@@ -1,0 +1,1 @@
+- A formula column without a name of its own is titled by its formula under the columns' present names: renaming a column it reads renames it too.

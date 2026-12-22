@@ -172,3 +172,24 @@ def test_a_lines_column_keeps_its_values_when_its_operand_columns_are_removed(pa
         apply_columns(page, TID)
     _heads(page, [line["key"]])
     _values(page, line["key"], before)
+
+
+def test_a_formulas_title_follows_a_renamed_operand_and_a_name_of_its_own_stays(page, served):
+    _open(page, served)
+    _formula(page)
+    for text, name, count in (("n00 * 2", "", 4), ("[n00 * 2] + 1", "", 5), ("n00 + n01", "sum", 6)):
+        _write(page, text, name=name)
+        page.press(f"{FX} .az-fx-text", "Enter")
+        _head_count(page, count)
+    apply_columns(page, TID)
+    _head(page, "n00").locator(".az-col-more").click()
+    page.click("[data-popover='column-menu'] [data-op='rename']")
+    field = page.locator(f"{SURFACE} .az-card__rename-input")
+    field.fill("first")
+    field.press("Enter")
+    apply_columns(page, TID)
+    _heads(page, ["first", "n01", "first * 2", "[first * 2] + 1", "sum"])
+    _values(page, "[first * 2] + 1", ["1", "3", "21"])
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns[4].formula.text", TID) == "first + n01"
+    page.click(UNDO)
+    _heads(page, ["n00", "n01", "n00 * 2", "[n00 * 2] + 1", "sum"])

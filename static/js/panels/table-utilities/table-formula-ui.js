@@ -30,11 +30,36 @@ export function formulaOf(column, columns) {
         return { f: line.f, of: line.of.map((ref) => (isDerived(ref) ? { col: getColumnKey(ref) } : ref)) };
     })();
     const nameOf = (ref) => {
-        if (!ref.col) return bare(ref);
+        if (!ref.col) {                                    // a column of the dataset: under the name the table shows it by, if it has its own
+            const own = columns.find((c) => c.name && !isDerived(c) && !isFormula(c) && getColumnKey(c) === getColumnKey(ref));
+            return own ? own.name : bare(ref);
+        }
         const held = columns.find((c) => getColumnKey(c) === ref.col);
         return held ? bare(held) : ref.col;
     };
     return { text: fromSlots(expr, nameOf), of: new Map(expr.of.map((ref) => [nameOf(ref), ref])) };
+}
+
+/**
+ * The columns with every formula that reads a renamed column written under the new name: without a name of its own a formula column
+ * is titled by what was written, which must name columns that exist. A formula that reads such a title follows in turn.
+ * @param {Object[]} before - the columns under the old names
+ * @param {Object[]} after - the same columns, in the same order, one of them renamed
+ */
+export function followNames(before, after) {
+    let list = after;
+    for (let round = 0; round < after.length; round++) {       // bounded: formulas that read each other have no last title
+        let moved = false;
+        list = list.map((column, i) => {
+            if (!isFormula(column)) return column;
+            const { text } = formulaOf(column, list);
+            if (text === column.formula.text || text === formulaOf(before[i], before).text) return column;
+            moved = true;
+            return { ...column, formula: { ...column.formula, text } };
+        });
+        if (!moved) break;
+    }
+    return list;
 }
 
 /**
