@@ -397,3 +397,15 @@ def test_cli_link_save_open_print_json(dataset, tmp_path, capsys, no_window):
     assert set(opened) == {"url", "server", "browser_opened", "note"} and opened["server"] == "would_start"
     assert main(["panel-sets", "link", dataset, "nothing", "--config", cfg, "--json"]) == 2
     assert capsys.readouterr().out == ""                                       # a failure prints no document
+
+
+def test_a_start_that_takes_too_long_is_said_and_has_the_time_the_command_itself_takes(tmp_path, monkeypatch):
+    from annzarro.server.server import DETACH_WAIT_S
+
+    def slow(command, timeout=None, **more):
+        assert timeout > DETACH_WAIT_S
+        raise subprocess.TimeoutExpired(command, timeout)
+    monkeypatch.setenv("ANNZARRO_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(subprocess, "run", slow)
+    with pytest.raises(handoff.HandoffError, match="did not start within"):
+        handoff._start(make_store("v2", tmp_path, name="mine"), 1)
