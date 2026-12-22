@@ -4,6 +4,7 @@ The extension used to collect each page on ``doctree-resolved``, which fires onl
 after a second build that rewrote one other page, the file held its title and nothing else.
 """
 import os
+import re
 import sys
 import time
 
@@ -42,3 +43,19 @@ def test_llms_full_keeps_its_pages_after_an_incremental_build(tmp_path):
     _build(src, out, doctrees)
     assert "B changed" in (out / "pageb.md").read_text(), "the second build was incremental and rewrote the other page"
     assert (out / "llms-full.txt").read_text() == first
+
+
+def test_the_markdown_copy_of_a_page_in_a_folder_links_its_picture_and_its_file(tmp_path):
+    src, out = tmp_path / "src", tmp_path / "out"
+    (src / "paper").mkdir(parents=True)
+    (src / "files").mkdir()
+    (src / "files" / "one.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (src / "files" / "set.json").write_text("{}")
+    (src / "conf.py").write_text("project = 'p'\n")
+    (src / "index.rst").write_text("Index\n=====\n\n.. toctree::\n\n   paper/pagea\n")
+    (src / "paper" / "pagea.rst").write_text(
+        "Page A\n======\n\n.. figure:: ../files/one.svg\n\n   A picture.\n\nThe :download:`set <../files/set.json>`.\n")
+    _build(src, out, tmp_path / "doctrees")
+    links = re.findall(r"\]\(([^)]+)\)", (out / "paper" / "pagea.md").read_text())
+    assert [os.path.basename(link) for link in links] == ["one.svg", "set.json"]
+    assert [link for link in links if not (out / "paper" / link).is_file()] == []

@@ -117,8 +117,8 @@ draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. Th
 
 ## Pause and Revoke
 
-**Pause** holds one agent, **Pause all agents** every one. **Revoke** disconnects it at once; to use
-it again you connect and allow it again.
+**Pause** holds one agent, **Pause all agents** every one. **Revoke** asks once and then
+disconnects it at once; to use it again you connect and allow it again.
 
 ## Activity
 
