@@ -9349,6 +9349,7 @@
  "annzarro/tests/integration/test_page_present_state.py": [
   "test_a_change_estimated_to_take_long_is_computed_all_the_same",
   "test_a_link_opens_with_the_numbers_of_the_store",
+  "test_a_panel_says_something_by_its_places_and_not_by_its_words",
   "test_a_plot_follows_an_edit_of_the_table",
   "test_an_answer_that_never_comes_is_said_and_nothing_old_is_saved",
   "test_opening_a_link_never_counts_a_table_that_is_not_read",
