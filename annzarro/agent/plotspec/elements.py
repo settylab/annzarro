@@ -43,6 +43,10 @@ def column_title(ref):
     """``getColumnDisplayName`` of the page for a column it names from its reference alone (a filter condition may name its column by it: its
     ``data``), without the words for a cell that is not shown; None for a column the page names from something else (a panel's title)."""
     slot, key, column = ref.get("type"), ref.get("key"), ref.get("column")
+    if ref.get("name"):
+        return f"{ref['name']}"                               # the user's own
+    if slot == "derived" and isinstance(ref.get("formula"), dict):
+        return f"{ref['formula'].get('text')}"
     if slot == "derived" and ref.get("expr"):
         return f"{key}"
     if slot in ("obs", "var"):
@@ -79,13 +83,13 @@ class Titles:
         """Whether the column's title is ``text``: True, False, or None where it may be (the page's answer is not known here)."""
         if not isinstance(text, str):
             return False
-        if ref.get("column") in PLACEHOLDERS:
-            return None if text.startswith(f"{ref.get('key')}: ") else False
         title = column_title(ref)
+        if ref.get("column") in PLACEHOLDERS:
+            return None if text.startswith(f"{ref.get('key')}: ") or (ref.get("name") and text == title) else False
         if title is None:                                     # named after a panel: its title, what it was called, its id, and more words behind a dot
             return None if text in (self.panel_title(ref.get("key")), ref.get("label"), ref.get("key")) or TITLE_JOIN in text else False
         info = self.slots.get(ref.get("type")) or {}
-        if info.get("column") == "name" and ref.get("column"):
+        if info.get("column") == "name" and ref.get("column") and not ref.get("name"):
             if text == title + NOT_SHOWN:
                 return None
             of_a_cell = info["axis"] == "cells" or (info["axis"] == "both" and self.entity == "genes")
@@ -156,7 +160,8 @@ def decide(config, columns, titles):
         if any(nodes.count(n) > 1 and len({c["key"] for c in columns if c["node"] == n}) > 1 for n in found.values()):
             return undecided("two columns of the table have one name here", **named)
         if not (titles.stored(first["ref"]) and titles.stored(tested["ref"])):
-            return undecided("its column is not computed here", **found)
+            computed = "derived" in (first["ref"].get("type"), tested["ref"].get("type"))
+            return undecided("a filter on a computed column is not evaluated" if computed else "its column is not computed here", **found)
         return {"is": "bound", **found}
 
     def visit(group, path):
@@ -196,7 +201,7 @@ def _walk(schema, spec, value, toks, norm, above, out):
             _walk(schema, spec["items"], item, toks + (i,), norm + "[]", chain, out)
     elif kind in ("object", "factor", "dataRef") and isinstance(value, dict):
         if kind == "dataRef" or (kind == "factor" and "source" not in value and "type" in value):
-            children = schema["dataRef"]["keys"]
+            children = {**schema["dataRef"]["keys"], **(spec.get("keys") or {})} if kind == "dataRef" else schema["dataRef"]["keys"]
         else:
             children = spec.get("keys") or {}
         for key, child in children.items():
@@ -538,6 +543,8 @@ def _take_source(schema, nodes, refs, it, nid, values=True, entity=None):
         return True
     info = schema["slots"].get(slot) or {}
     record = {"slot": slot, "key": value.get("key"), "axis": info.get("axis")}
+    if slot == "derived" and isinstance(value.get("formula"), dict):
+        record["formula"] = value["formula"].get("text")      # what it reads follows it as sources of its own
     named = info.get("axis") if info.get("axis") in ("cells", "genes") else ("genes" if entity == "cells" else "cells")   # as check's _config_ref_entity
     withheld = not values and info.get("column") == "name" and named == "cells"       # a cell's name, locked or the last one focused, is a value (Q65 (a))
     if value.get("column") not in (None, "") and not withheld:

@@ -471,6 +471,12 @@
   "test_the_mask_keeps_the_hidden_levels_as_its_setting",
   "test_the_page_decides_on_numbers_as_the_reference_does"
  ],
+ "annzarro/tests/agent/plotspec/test_computed_columns.py": [
+  "test_a_column_has_the_title_the_page_gives_it",
+  "test_a_filter_finds_a_renamed_column_by_its_new_name_alone",
+  "test_a_filter_on_a_computed_column_says_why_it_is_not_evaluated",
+  "test_the_element_of_a_computed_column_names_its_formula_and_what_it_reads"
+ ],
  "annzarro/tests/agent/plotspec/test_depth_cap.py": [
   "test_at_the_limit_the_set_is_read_untouched",
   "test_the_limit_is_the_schemas",
@@ -1915,6 +1921,12 @@
   "test_with_values_off_a_present_cell_and_an_absent_cell_get_the_same_answer",
   "test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_structure",
   "test_write_keeps_the_subset_whole"
+ ],
+ "annzarro/tests/agent/test_check_computed_columns.py": [
+  "test_a_computed_column_is_a_column",
+  "test_a_computed_column_is_one_of_a_table_only",
+  "test_a_computed_column_the_page_cannot_compute_is_an_error",
+  "test_the_fold_of_the_filter_is_a_known_key"
  ],
  "annzarro/tests/agent/test_check_reference_chains.py": [
   "test_a_group_statistic_column_that_is_only_shown_is_no_loop",

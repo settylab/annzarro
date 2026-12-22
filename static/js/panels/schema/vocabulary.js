@@ -52,6 +52,7 @@ export const boolean = (doc, extra = {}) => spec('boolean', doc, extra);
 export const enumOf = (doc, values, extra = {}) => spec('enum', doc, { values: Object.freeze([...values]), ...extra });
 export const list = (doc, items, extra = {}) => spec('list', doc, { items, ...extra });
 export const object = (doc, keys, extra = {}) => spec('object', doc, { keys: Object.freeze({ ...keys }), ...extra });
+/** `computed` (optional): the type of a column the panel computes itself, taken beside the slots (schema/table-common.js). */
 export const dataRef = (doc, slots, extra = {}) => spec('dataRef', doc, { slots: Object.freeze([...slots]), ...extra });
 /** `types`: one panel type or a list of them; the spec always carries `panelTypes`, a non-empty list (the one encoding every reader uses). */
 export const panelRef = (doc, types, extra = {}) => spec('panelRef', doc, { panelTypes: Object.freeze([].concat(types)), ...extra });

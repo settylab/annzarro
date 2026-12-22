@@ -814,7 +814,10 @@ class _Walker:
         if not isinstance(ref, dict):
             self.wrong(spec, ref, parts, "a data reference {type, key, ...}")
             return
-        slots = list(spec.get("slots") or [])
+        if ref.get("col") and "col" in (spec.get("keys") or {}):    # an operand that is another column of the table
+            self.value(spec["keys"]["col"], ref["col"], parts + ("col",), ref)
+            return
+        slots = list(spec.get("slots") or []) + ([spec["computed"]] if spec.get("computed") else [])
         allowed = ["none"] + slots + sorted(t for t in self.provider_types if t not in slots)
         kind = ref.get("type")
         if not isinstance(kind, str):
@@ -829,7 +832,12 @@ class _Walker:
         column = ref.get("column")
         if _is_number(column) and (column != column or column in (float("inf"), float("-inf"))):
             self.say("error", "wrong_type", "A number must be finite.", *parts, "column")
+        own = spec.get("keys") or {}                               # what a table's column holds beside a data reference
+        if kind == spec.get("computed"):
+            self._computed(ref, parts)
         for sub, inner in ref.items():                             # every key of a data reference the schema describes
+            if sub in own and (inner is not None or sub == "name"):
+                self.value(own[sub], inner, parts + (sub,), ref)
             ds = self.schema["dataRef"]["keys"].get(sub)
             if ds is None or sub in ("type", "key") or ds.get("transient"):
                 continue
@@ -844,6 +852,17 @@ class _Walker:
         if source is not None and isinstance(ref.get("key"), str) and ref["key"]:
             self.panel_refs.append({"parts": parts + ("key",), "target": ref["key"], "types": list(source["panelTypes"]),
                                     "new": kind not in _READ_BEFORE["sources"], "reads_closed": bool(source.get("readsClosed"))})
+
+
+    def _computed(self, ref: Dict[str, Any], parts: Tuple[Any, ...]) -> None:
+        """A computed column holds a formula, or the line of the selection tool, and each of these its parts (the page computes nothing else)."""
+        how = "formula" if ref.get("formula") else "expr" if ref.get("expr") else None
+        if how is None:
+            self.say("error", "missing_key", "A computed column holds its `formula` (or `expr`, a line).", *parts, "formula", value=None, has_value=True)
+        elif isinstance(ref[how], dict):
+            for part in ("f", "of") if how == "formula" else ("y", "x", "m"):
+                if ref[how].get(part) is None:
+                    self.say("error", "missing_key", f"A computed column names `{part}` in `{how}`.", *parts, how, part, value=None, has_value=True)
 
 
 def _json_type(value: Any) -> str:

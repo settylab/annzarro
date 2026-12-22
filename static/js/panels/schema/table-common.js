@@ -4,11 +4,33 @@
  */
 import { string, number, boolean, object, list, dataRef } from './vocabulary.js';
 
+/** The type of a column the table computes itself (utils/line-select.js): of no slot, so no other panel takes one. */
+const COMPUTED = 'derived';
+
+/** What a table's column holds beside a data reference: the user's own name, and how a computed column is computed (one of the two). */
+function columnKeys(columnSlots) {
+    const operand = (doc, extra) => dataRef(doc, columnSlots, { computed: COMPUTED, role: 'any', ...extra });
+    return {
+        name: string('The column\'s title, the user\'s own; absent: the title the table gives it.', { plots: 'none', why: 'a title; a filter finds its column by the column\'s key first' }),
+        formula: object('`derived`: the formula the column is computed by.', {
+            f: string('The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max.', { plots: 'none', why: 'no plot reads a computed column' }),
+            of: list('The operands.', operand('A column of the dataset, or `{col: <column key>}` for another column of this table.', { keys: {
+                col: string('The key of another column of this table.', { plots: 'none', why: 'no plot reads a computed column' }) } })),
+            text: string('The formula as it was written; the column\'s title when it has no `name`.', { plots: 'none', why: 'a title' })
+        }),
+        expr: object('`derived`: y - m * x, the line of the selection tool.', {
+            y: operand('The column y.'),
+            x: operand('The column x.'),
+            m: number('The slope m.', { plots: 'none', why: 'no plot reads a computed column' })
+        })
+    };
+}
+
 /** The keys both tables have; `columns` takes the slots of its table (`columnSlots` of each descriptor). */
 export function tableKeys(columnSlots) {
     return {
-        columns: list('The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits).',
-            dataRef('One column.', columnSlots, { role: 'any' }), { default: [], plots: 'data', label: 'Extra columns' }),
+        columns: list('The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits), or a column the table computes (`derived`).',
+            dataRef('One column.', columnSlots, { computed: COMPUTED, role: 'any', keys: columnKeys(columnSlots) }), { default: [], plots: 'data', label: 'Extra columns' }),
         searchBuilderEnabled: boolean('Whether the filter builder is on; always on.', { default: true, plots: 'none', why: 'the filter builder is always on; the filter is `searchBuilderConfig`', label: 'Filter builder' }),
         responsive: boolean('Whether the table is responsive; off: it uses the panel\'s size.', { default: false, plots: 'none', why: 'the table is built with `responsive: false` whatever this says; it changes nothing', label: 'Responsive layout' }),
         fixedHeader: boolean('Whether the header stays while scrolling; not used: the table is built without a fixed header whatever this says.', { default: true, plots: 'none', why: 'the table is built with `fixedHeader: false` whatever this says; it changes nothing', label: 'Fixed header' }),
@@ -16,6 +38,7 @@ export function tableKeys(columnSlots) {
             logic: string('How the criteria join: AND or OR.'),
             criteria: list('The conditions and groups.', object('One condition or group.', {}, { open: true }))
         }, { spellings: true, default: () => ({ criteria: [] }), defaultNote: 'no filter', plots: 'data', rule: 'table.filter', param: 'conditions', label: 'Filter' }),
+        filterFolded: boolean('Whether the filter\'s conditions are folded to one line; absent: they are not.', { plots: 'none', why: 'the rows that pass are the same', label: 'Fold the filter' }),
         searchText: string('The search box\'s text.', { default: '', plots: 'data', rule: 'table.filter', param: 'search', label: 'Search text' }),
         searchRegex: boolean('The search box reads its text as a regular expression.', { default: false, plots: 'data', rule: 'table.filter', param: 'regex', label: 'Regex search' }),
         searchSmart: boolean('The search box matches words in any order.', { default: true, plots: 'data', rule: 'table.filter', param: 'smart', label: 'Smart search' }),

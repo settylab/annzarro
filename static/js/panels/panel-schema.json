@@ -3196,7 +3196,7 @@
       "keys": {
         "columns": {
           "kind": "list",
-          "doc": "The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits).",
+          "doc": "The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits), or a column the table computes (`derived`).",
           "plots": "data",
           "label": "Extra columns",
           "default": [],
@@ -3209,7 +3209,94 @@
               "obsp",
               "layer"
             ],
-            "role": "any"
+            "computed": "derived",
+            "role": "any",
+            "keys": {
+              "name": {
+                "kind": "string",
+                "doc": "The column's title, the user's own; absent: the title the table gives it.",
+                "plots": "none",
+                "why": "a title; a filter finds its column by the column's key first"
+              },
+              "formula": {
+                "kind": "object",
+                "doc": "`derived`: the formula the column is computed by.",
+                "keys": {
+                  "f": {
+                    "kind": "string",
+                    "doc": "The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max.",
+                    "plots": "none",
+                    "why": "no plot reads a computed column"
+                  },
+                  "of": {
+                    "kind": "list",
+                    "doc": "The operands.",
+                    "items": {
+                      "kind": "dataRef",
+                      "doc": "A column of the dataset, or `{col: <column key>}` for another column of this table.",
+                      "slots": [
+                        "obs",
+                        "obsm",
+                        "obsp",
+                        "layer"
+                      ],
+                      "computed": "derived",
+                      "role": "any",
+                      "keys": {
+                        "col": {
+                          "kind": "string",
+                          "doc": "The key of another column of this table.",
+                          "plots": "none",
+                          "why": "no plot reads a computed column"
+                        }
+                      }
+                    }
+                  },
+                  "text": {
+                    "kind": "string",
+                    "doc": "The formula as it was written; the column's title when it has no `name`.",
+                    "plots": "none",
+                    "why": "a title"
+                  }
+                }
+              },
+              "expr": {
+                "kind": "object",
+                "doc": "`derived`: y - m * x, the line of the selection tool.",
+                "keys": {
+                  "y": {
+                    "kind": "dataRef",
+                    "doc": "The column y.",
+                    "slots": [
+                      "obs",
+                      "obsm",
+                      "obsp",
+                      "layer"
+                    ],
+                    "computed": "derived",
+                    "role": "any"
+                  },
+                  "x": {
+                    "kind": "dataRef",
+                    "doc": "The column x.",
+                    "slots": [
+                      "obs",
+                      "obsm",
+                      "obsp",
+                      "layer"
+                    ],
+                    "computed": "derived",
+                    "role": "any"
+                  },
+                  "m": {
+                    "kind": "number",
+                    "doc": "The slope m.",
+                    "plots": "none",
+                    "why": "no plot reads a computed column"
+                  }
+                }
+              }
+            }
           }
         },
         "searchBuilderEnabled": {
@@ -3264,6 +3351,13 @@
               }
             }
           }
+        },
+        "filterFolded": {
+          "kind": "boolean",
+          "doc": "Whether the filter's conditions are folded to one line; absent: they are not.",
+          "plots": "none",
+          "why": "the rows that pass are the same",
+          "label": "Fold the filter"
         },
         "searchText": {
           "kind": "string",
@@ -3423,7 +3517,7 @@
       "keys": {
         "columns": {
           "kind": "list",
-          "doc": "The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits).",
+          "doc": "The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits), or a column the table computes (`derived`).",
           "plots": "data",
           "label": "Extra columns",
           "default": [],
@@ -3436,7 +3530,94 @@
               "varp",
               "layer"
             ],
-            "role": "any"
+            "computed": "derived",
+            "role": "any",
+            "keys": {
+              "name": {
+                "kind": "string",
+                "doc": "The column's title, the user's own; absent: the title the table gives it.",
+                "plots": "none",
+                "why": "a title; a filter finds its column by the column's key first"
+              },
+              "formula": {
+                "kind": "object",
+                "doc": "`derived`: the formula the column is computed by.",
+                "keys": {
+                  "f": {
+                    "kind": "string",
+                    "doc": "The formula with its operands as `$0`, `$1`, in the order of `of`: + - * / ^, brackets, abs, sqrt, exp, log, log2, log10, log1p, min, max.",
+                    "plots": "none",
+                    "why": "no plot reads a computed column"
+                  },
+                  "of": {
+                    "kind": "list",
+                    "doc": "The operands.",
+                    "items": {
+                      "kind": "dataRef",
+                      "doc": "A column of the dataset, or `{col: <column key>}` for another column of this table.",
+                      "slots": [
+                        "var",
+                        "varm",
+                        "varp",
+                        "layer"
+                      ],
+                      "computed": "derived",
+                      "role": "any",
+                      "keys": {
+                        "col": {
+                          "kind": "string",
+                          "doc": "The key of another column of this table.",
+                          "plots": "none",
+                          "why": "no plot reads a computed column"
+                        }
+                      }
+                    }
+                  },
+                  "text": {
+                    "kind": "string",
+                    "doc": "The formula as it was written; the column's title when it has no `name`.",
+                    "plots": "none",
+                    "why": "a title"
+                  }
+                }
+              },
+              "expr": {
+                "kind": "object",
+                "doc": "`derived`: y - m * x, the line of the selection tool.",
+                "keys": {
+                  "y": {
+                    "kind": "dataRef",
+                    "doc": "The column y.",
+                    "slots": [
+                      "var",
+                      "varm",
+                      "varp",
+                      "layer"
+                    ],
+                    "computed": "derived",
+                    "role": "any"
+                  },
+                  "x": {
+                    "kind": "dataRef",
+                    "doc": "The column x.",
+                    "slots": [
+                      "var",
+                      "varm",
+                      "varp",
+                      "layer"
+                    ],
+                    "computed": "derived",
+                    "role": "any"
+                  },
+                  "m": {
+                    "kind": "number",
+                    "doc": "The slope m.",
+                    "plots": "none",
+                    "why": "no plot reads a computed column"
+                  }
+                }
+              }
+            }
           }
         },
         "searchBuilderEnabled": {
@@ -3491,6 +3672,13 @@
               }
             }
           }
+        },
+        "filterFolded": {
+          "kind": "boolean",
+          "doc": "Whether the filter's conditions are folded to one line; absent: they are not.",
+          "plots": "none",
+          "why": "the rows that pass are the same",
+          "label": "Fold the filter"
         },
         "searchText": {
           "kind": "string",

@@ -168,7 +168,7 @@ def _kind_text(spec: Dict[str, Any]) -> str:
         words = "".join(f', or "{w}"' for w in spec.get("orValues") or ())
         return ("integer" if spec.get("integer") else "number") + bounds + words
     if kind == "dataRef":
-        return "data reference (" + ", ".join(spec.get("slots", [])) + ")"
+        return "data reference (" + ", ".join(spec.get("slots", []) + ([spec["computed"]] if spec.get("computed") else [])) + ")"
     if kind == "panelRef":
         return "id of a " + " or ".join(f"`{t}`" for t in spec.get("panelTypes") or []) + " panel"
     if kind == "list":
