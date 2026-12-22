@@ -1216,8 +1216,10 @@ def test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up(s
 
 # ------------------------------------------------------------------------- the user's last session, cells and closed panels after a preview
 
-#: the autosave's tick, then the views that the next start offers
-SAVED = """async () => { await window.sessionManager.saveToLocalStorage(); return window.sessionManager.lastSessions().map((s) => s.session.view.layout); }"""
+#: the autosave's tick, then the layout of every session stored: the page's own save, which `lastSessions()` leaves out, and the last sessions
+SAVED = """async () => { const manager = window.sessionManager; await manager.saveToLocalStorage();
+    const own = Object.keys(localStorage).filter((k) => k.startsWith('annzarro_autosave')).map((k) => JSON.parse(localStorage.getItem(k)));
+    return [...own, ...manager.lastSessions().map((s) => s.session)].map((d) => d.view).filter(Boolean).map((v) => v.layout); }"""
 #: the view before the preview fails, but only after longer than a Discard waits for it (5 s)
 FAIL_LATE = """() => { for (const k of ['applyLayoutStep', 'restoreLayout', 'replacePanel'])
     window.PanelManager[k] = async () => { await new Promise((r) => setTimeout(r, 7000)); throw new Error('test'); }; }"""
@@ -1225,6 +1227,12 @@ FAIL_LATE = """() => { for (const k of ['applyLayoutStep', 'restoreLayout', 'rep
 SOON = """(ms) => new MutationObserver((_, me) => { const press = () => [...document.querySelectorAll('#agents-preview-bar button')].find((b) => b.textContent.trim() === 'Discard');
     if (press()) { me.disconnect(); setTimeout(() => { const b = press(); if (b) b.click(); }, ms); } }).observe(document.body, { childList: true, subtree: true })"""
 FEWER = {"n": None, "seed": 0, "where": [{"col": "grp", "op": "<", "value": 50}]}
+
+
+def _own_saved(page):
+    """What is stored is the user's view: P1 in their size, and not the proposal's P3."""
+    saved = page.evaluate(SAVED)
+    return bool(saved) and all(P3 not in json.dumps(v["hierarchy"]) and v["panelConfigs"][P1]["pointSize"] == 3 for v in saved)
 
 
 def test_an_undecided_proposal_is_never_the_users_last_session(server, browser):
@@ -1236,13 +1244,10 @@ def test_an_undecided_proposal_is_never_the_users_last_session(server, browser):
     page.click(f"{card} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
 
-    def own():
-        saved = page.evaluate(SAVED)
-        return len(saved) == 1 and P3 not in json.dumps(saved[0]["hierarchy"]) and saved[0]["panelConfigs"][P1]["pointSize"] == 3
-    assert own(), "the last session is the user's view from just before the preview"
+    assert _own_saved(page), "the last session is the user's view from just before the preview"
     page.evaluate(FAIL_LATE)
     page.go_back()
-    expect_stays(own, "nor is it while the view before is awaited, and once that has failed", page=page, seconds=9.0, interval=0.5)
+    expect_stays(lambda: _own_saved(page), "nor is it while the view before is awaited, and once that has failed", page=page, seconds=9.0, interval=0.5)
     assert page.query_selector(STUCK) and P3 in _tiles(page), "the case: the proposal is still on screen"
     ctx.close()
 
@@ -1309,4 +1314,31 @@ def test_a_panel_the_user_had_closed_keeps_its_settings_when_the_discard_needs_a
     page.wait_for_selector("#agents-preview-bar", state="detached", timeout=40000)
     _wait(page, lambda: _tiles(page) == [P2], "the user's own view is back")
     assert page.evaluate(CONFIGS)[P1]["pointSize"] == 3
+    ctx.close()
+
+
+#: The view before the preview comes after `wait` ms, or never (0); a step that is never applied is given up on after 8 s instead of 30 s.
+SLOW_BACK = """(wait) => { const later = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => later.call(window, fn, ms === 30000 ? 8000 : ms, ...rest); window.whole = {};
+    for (const k of ['applyLayoutStep', 'restoreLayout', 'replacePanel']) { const real = window.whole[k] = window.PanelManager[k];
+        window.PanelManager[k] = async (...args) => { await new Promise((r) => { if (wait) later(r, wait); }); return real.apply(window.PanelManager, args); }; } }"""
+
+
+@pytest.mark.parametrize("wait", [7000, 0], ids=["late", "never"])
+def test_until_the_view_before_is_back_after_discard_the_proposal_is_not_the_users(server, browser, wait):
+    """It takes longer than a step the browser refused is waited for (5 s). One that never comes brings the bar back."""
+    ctx, page, mock, _ = _previewing(server, browser)
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    page.evaluate(SLOW_BACK, wait)
+    since = len(mock.views)
+    _discard(page)
+
+    def own():
+        return _own_saved(page) and not _open_in_uploads(mock, P3, since)
+    expect_stays(own, "the proposal is neither the last session nor uploaded", page=page, seconds=12.0, interval=0.5)
+    if not wait:
+        page.wait_for_selector(STUCK, timeout=10000)
+        page.evaluate(MEND)
+        _discard(page)
+    _wait(page, lambda: _tiles(page) == [P1] and not page.query_selector("#agents-preview-bar"), "the user's own view is back", timeout=60)
+    expect_stays(own, "and is what is saved from now on", page=page, seconds=2.0)
     ctx.close()

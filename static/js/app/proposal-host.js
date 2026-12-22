@@ -9,7 +9,7 @@ import { panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
-import { stepLanded, viewBusyWhen } from './preview-entry.js';
+import { stepLanded, stepUnderWay, viewBusyWhen } from './preview-entry.js';
 import { DatasetState } from '../utils/dataset-state.js';
 
 let host = null;
@@ -22,7 +22,7 @@ export function noteViewFilterWrite() { viewWrites += 1; }
 export const proposalHost = () => host;
 
 const position = () => (window.history.state || {}).azIdx || 0;
-/** A step that never lands (the browser refused it) is not waited for longer than this. */
+/** A step the browser refused is not waited for longer than this; one being applied is, until preview-entry.js gives it up (30 s). */
 const STEP_WAIT_MS = 5000;
 
 /**
@@ -89,14 +89,15 @@ export function createProposalHost(page) {
             if (after) entries.record(at, entry.before, after);
         },
 
-        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load. */
+        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
         back(at, before) {
             const by = at ? at - 1 - position() : 0;
             if (!at) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false });
             if (!by) return Promise.resolve();
             return new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });
-                const timer = setTimeout(finish, STEP_WAIT_MS, true);
+                const late = (applied) => { if (stepUnderWay()) timer = setTimeout(late, STEP_WAIT_MS, true); else finish(!applied); };
+                let timer = setTimeout(late, STEP_WAIT_MS, false);
                 function finish(shown) { clearTimeout(timer); stop(); resolve(shown); }
                 window.history.go(by);
             });
