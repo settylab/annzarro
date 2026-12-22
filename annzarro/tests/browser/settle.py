@@ -4,9 +4,10 @@ Contract
     `count_due(page)` (or a context's `add_init_script(INFLIGHT + DUE)`) before the page's first goto, then
     `wait_state(page, state, ready)`: returns `state()` (a JS function, JSON-able) once no request or response body is in
     flight, no timer of up to TIMER_LIMIT_MS is pending, `ready(state)` holds and the state has not changed for QUIET_MS
-    over three looks. It does not wait for a change to START: after an action that the page takes up in a later task that no
-    counter sees, make `ready` name the change. A page just opened must have something in `ready` that only the loaded view
-    satisfies.
+    over three looks, with every tile and pop-over in the same place and no finite CSS animation or transition running
+    (a smooth scroll to a new tile is neither a timer nor a change of the plot). It does not wait for a change to START:
+    after an action that the page takes up in a later task that no counter sees, make `ready` name the change. A page just
+    opened must have something in `ready` that only the loaded view satisfies.
 
 What is counted: fetch and XHR, `Response` body reads, one-shot `setTimeout` of at most TIMER_LIMIT_MS (the app's debounces
 and delayed redraws; clearTimeout and clearInterval take them off). The real functions are called with the same arguments
@@ -64,14 +65,20 @@ DUE = """(() => {
   addEventListener('mousedown', () => { window.__azPressed = performance.now(); }, true);
 })();""" % TIMER_LIMIT_MS
 
+# where the tiles and pop-overs stand (a scroll or a motion under way moves one of them), and whether an animation that
+# will end is still running
+PLACES = """[...document.querySelectorAll('.tile, [data-popover]')].map((e) => { const r = e.getBoundingClientRect();
+    return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }).join(';')"""
+MOVING = """document.getAnimations().some((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity)"""
+
 # `state` (a JS function) once nothing loads or is due, `ready(state)`
 # holds and the state has not changed for QUIET_MS over three looks. The page needs INFLIGHT + DUE.
 STATE_AT_REST = """() => {
   const s = (%s)();
-  const fp = JSON.stringify(s);
+  const fp = JSON.stringify(s) + %s;
   const now = performance.now();
   const was = window.__azState;
-  if (!was || was.fp !== fp || was.key !== %s || window.__azInflight > 0 || window.__azDue() > 0) {
+  if (!was || was.fp !== fp || was.key !== %s || window.__azInflight > 0 || window.__azDue() > 0 || %s) {
     window.__azState = { key: %s, fp, since: now, looks: 0 }; return false; }
   was.looks++;
   return (%s)(s) && was.looks >= 2 && now - was.since >= %d && { s };
@@ -82,7 +89,7 @@ def wait_state(page, state, ready="(s) => true", timeout=60000):
     """`state()` of the page at rest (see STATE_AT_REST)."""
     page.evaluate("() => { delete window.__azState; }")
     key = json.dumps(ready)
-    js = STATE_AT_REST % (state, key, key, ready, QUIET_MS)
+    js = STATE_AT_REST % (state, PLACES, key, MOVING, key, ready, QUIET_MS)
     return page.wait_for_function(js, timeout=timeout, polling=50).json_value()["s"]
 
 

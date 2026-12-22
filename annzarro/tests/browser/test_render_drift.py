@@ -44,7 +44,7 @@ else:
 
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
-from annzarro.tests.browser.settle import DUE, INFLIGHT, QUIET_MS, count_due, wait_state  # noqa: E402,F401
+from annzarro.tests.browser.settle import DUE, INFLIGHT, MOVING, PLACES, QUIET_MS, count_due, wait_state  # noqa: E402,F401
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
@@ -253,14 +253,14 @@ AT_REST = """([sel, ready]) => {
   const tile = document.querySelector(sel);
   if (!tile) return false;
   const ok = (%%s)(tile);
-  const fp = JSON.stringify((%%s)(sel)) + '|' + ok;
+  const fp = JSON.stringify((%%s)(sel)) + '|' + ok + %s;
   const now = performance.now();
   const S = (window.__azStable = window.__azStable || {});
   const was = S[sel];
-  if (!was || was.fp !== fp || window.__azInflight > 0 || window.__azDue() > 0) { S[sel] = { fp, since: now, looks: 0 }; return false; }
+  if (!was || was.fp !== fp || window.__azInflight > 0 || window.__azDue() > 0 || %s) { S[sel] = { fp, since: now, looks: 0 }; return false; }
   was.looks++;
   return ok && was.looks >= 2 && now - was.since >= %d;
-}""" % QUIET_MS
+}""" % (PLACES, MOVING, QUIET_MS)
 
 
 def _at_rest(page, pid, kind, timeout=60000):
