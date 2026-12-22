@@ -126,3 +126,42 @@ def test_save_rules_pressed_right_after_typing_saves_the_rules(advanced, owner):
     _changed(page, rules)
     _changed(page, "dataset.refresh")
     assert [r["pattern"] for r in owner.stored()[rules]] == ["^(?<cell>typed)$"]
+
+
+def test_a_rule_left_with_tab_stays_until_it_is_saved(advanced, owner):  # noqa: F811
+    page, _ = advanced
+    rules, held = "ui.paste_focus.rules", []
+    _open(page, owner, "features", f'.policy-row[data-key="{rules}"]')
+    page.route(ROUTE, lambda r: held.append(r) if r.request.method == "GET" and not held else r.continue_())
+    with page.expect_request(lambda r: r.method == "GET" and r.url.endswith("/admin/policy")):
+        _row(page, "dataset.refresh").locator("input[role=switch]").uncheck()
+    pattern = _row(page, rules).locator(".paste-rule-pattern").first
+    pattern.fill("^(?<cell>typed)$")
+    held[0].continue_()
+    expect_stays(lambda: pattern.input_value() == "^(?<cell>typed)$", "the answer must not touch the field", page=page)
+    page.keyboard.press("Tab")
+    _changed(page, "dataset.refresh")
+    assert pattern.input_value() == "^(?<cell>typed)$"
+    assert _row(page, rules).evaluate("row => row.contains(document.activeElement)"), "Tab went on inside the row"
+    _row(page, rules).locator("button", has_text="Save rules").click()
+    _changed(page, rules)
+    assert [r["pattern"] for r in owner.stored()[rules]] == ["^(?<cell>typed)$"]
+    assert _row(page, rules).locator("button", has_text="Save rules").is_disabled(), "the saved row is drawn anew"
+
+
+def test_a_kept_rule_put_back_shows_the_one_saved_elsewhere(advanced, owner):  # noqa: F811
+    page, _ = advanced
+    rules, elsewhere = "ui.paste_focus.rules", "^(?<gene>elsewhere)$"
+    _open(page, owner, "features", f'.policy-row[data-key="{rules}"]')
+    pattern = _row(page, rules).locator(".paste-rule-pattern").first
+    before = pattern.input_value()
+    pattern.fill(before + "x")
+    assert page.context.request.put(owner.url + "/api/v1/admin/policy", data=json.dumps({rules: [{"pattern": elsewhere, "dataset_match": "prefix", "enabled": True}]}),
+                                    headers={"Content-Type": "application/json", "Origin": owner.url}).status == 200
+    _row(page, "dataset.refresh").locator("input[role=switch]").uncheck()
+    _changed(page, "dataset.refresh")
+    assert pattern.input_value() == before + "x", "the row that is not saved stays"
+    pattern.fill(before)
+    page.keyboard.press("Tab")
+    _changed(page, rules)
+    assert pattern.input_value() == elsewhere and [r["pattern"] for r in owner.stored()[rules]] == [elsewhere]

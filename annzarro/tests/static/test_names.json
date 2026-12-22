@@ -3149,6 +3149,7 @@
   "test_a_locked_key_and_a_read_only_limit",
   "test_a_refused_change_is_shown_and_not_applied",
   "test_add_pressed_right_after_typing_adds_the_entry",
+  "test_an_entry_left_with_tab_stays_until_it_is_added",
   "test_an_unknown_stored_key_is_flagged_and_can_be_removed",
   "test_change_a_value_then_reset_it",
   "test_dataset_refresh_off_is_kept_after_a_reload"
@@ -7055,9 +7056,11 @@
  ],
  "annzarro/tests/browser/test_settings_typing_kept.py": [
   "test_a_half_typed_number_is_not_sent_when_its_pane_is_taken_away",
+  "test_a_kept_rule_put_back_shows_the_one_saved_elsewhere",
   "test_a_number_the_page_refuses_is_said_after_its_row_is_drawn_anew",
   "test_a_number_typed_while_another_is_answered_is_saved_whole",
   "test_a_refusal_is_said_after_its_pane_is_left",
+  "test_a_rule_left_with_tab_stays_until_it_is_saved",
   "test_save_rules_pressed_right_after_typing_saves_the_rules",
   "test_the_steps_of_an_arrow_key_are_one_change"
  ],
