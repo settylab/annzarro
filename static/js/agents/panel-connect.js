@@ -166,5 +166,5 @@ export function createConnectSection(env) {
         timer = setInterval(tick, 1000);
     }
 
-    return { el, refresh: render, stop: () => { if (timer) clearInterval(timer); } };
+    return { el, refresh: render };
 }

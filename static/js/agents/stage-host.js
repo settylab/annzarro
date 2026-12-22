@@ -125,5 +125,5 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
         };
     }
 
-    return { open, close, active: () => claimed };
+    return { open, close };
 }

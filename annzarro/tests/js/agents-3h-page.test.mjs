@@ -155,7 +155,6 @@ test("the pairing code is shown once: after a reload the panel has a sentence an
     const t = text(section.el);
     assert.doesNotMatch(t, /K7QF/);
     assert.match(t, /A pairing code is live until \d\d:\d\d\. It was shown once\. Make a new one if you no longer have it\./);
-    section.stop();
 });
 
 // F2 (review of 3h-page): the records below have the shapes the server writes (`activity.record` call sites): the user's own records
