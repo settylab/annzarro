@@ -265,8 +265,8 @@ def _entry_hidden(ctx, values, codes, group_panel, levels, hidden):
         keys = [json.dumps(list(g["key"]), ensure_ascii=False, separators=(",", ":")) for g in _grouping(ctx, group_panel).groups]
         missing, entries, levels = "Not in any group", [keys[int(c)] if c >= 0 else None for c in codes.tolist()], len(keys)
     else:
-        named = {v: str(v).replace("&", "&amp;").replace("<", "&lt;").replace("%{", "%\u200b{") for v in set(values.tolist())}
-        missing, entries, levels = "NA", [named[v] for v in values.tolist()], max(levels or 0, len(named))
+        named = {v: ref_rows._js_string(v).replace("&", "&amp;").replace("<", "&lt;").replace("%{", "%\u200b{") for v in set(values.tolist())}
+        missing, entries, levels = "NA", [named[v] for v in values.tolist()], max(levels or 0, len(named) - (None in named))
     if levels > GROUP_COLOURS:
         raise Refused("hidden_levels_many", "Above 64 levels one legend entry stands for several levels: which are hidden is not computed.")
     return np.asarray([(missing if page._missing_category(v) else e) in hidden for v, e in zip(values.tolist(), entries)], dtype=bool)
@@ -294,7 +294,7 @@ def _colour(ctx, panel, n, entries_off=()):
             categories = list(column.categories)
             values, kind, levels = np.asarray(_cells_of(column)[0], dtype=object), "categorical", len(categories)
         elif column.kind in ("bool", "text"):
-            values, kind = np.asarray([None if v is None else str(v) for v in column.values.tolist()], dtype=object), "categorical"
+            values, kind = np.asarray([None if v is None else ref_rows._js_string(v) for v in column.values.tolist()], dtype=object), "categorical"
         else:
             raise Refused("source_kind", f"A colour of kind {column.kind!r} is not read by the evaluator.")
         # a stored text column has levels here too, but the server sends the page none, so the page looks at the texts. It keeps them as texts: a limit

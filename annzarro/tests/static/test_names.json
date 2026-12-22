@@ -452,6 +452,7 @@
   "test_two_stores_written_from_one_seed_hold_the_same_bytes"
  ],
  "annzarro/tests/agent/plotspec/test_colour_levels.py": [
+  "test_64_levels_and_cells_with_no_value_have_an_entry_each",
   "test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts",
   "test_a_categorical_column_with_numbers_for_names_stays_categorical",
   "test_a_group_turned_off_and_hidden_is_left_out_once",
@@ -463,6 +464,7 @@
   "test_an_entry_is_known_by_its_name_as_the_page_writes_it",
   "test_hidden_levels_of_a_numerical_colour_do_nothing",
   "test_hide_nan_counts_the_same_cells_with_and_without_a_hidden_entry",
+  "test_levels_that_are_no_text_are_known_by_the_page_s_text",
   "test_more_than_64_levels_share_entries_and_are_refused_only_with_a_hidden_one",
   "test_the_cells_with_no_value_are_an_entry_of_their_own",
   "test_the_mask_keeps_the_hidden_levels_as_its_setting",

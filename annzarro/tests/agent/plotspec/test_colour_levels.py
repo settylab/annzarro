@@ -28,7 +28,8 @@ POPULATION = {"type": "obs", "key": "population"}
 def data():
     i = np.arange(st.N_OBS)
     base = st.make_data(st.SEED)
-    return st.PlotData(base.obs.assign(twelve=(i % 12).astype(str).astype(object), gaps=np.where(i % 9 == 0, "", "4").astype(object), digit_levels=pd.Categorical((i % 10).astype(str)), marked=pd.Categorical(np.where(i % 3 == 0, "a<b", "NA"))),
+    return st.PlotData(base.obs.assign(twelve=(i % 12).astype(str).astype(object), gaps=np.where(i % 9 == 0, "", "4").astype(object), digit_levels=pd.Categorical((i % 10).astype(str)), flag=i % 3 == 0,
+                                         levels64=pd.Categorical([None if k % 10 == 0 else f"n{k % 64:02d}" for k in i]), marked=pd.Categorical(np.where(i % 3 == 0, "a<b", "NA"))),
                        base.x, base.counts, base.obsm)
 
 
@@ -59,6 +60,17 @@ def grouping(*columns, **extra):
 BY_GROUP = {"type": "cell-group", "key": "cell-grouping-a"}
 
 
+def stored_levels(path, data, **columns):
+    """The store with the levels of these categorical columns written as numbers or booleans (``_write_store`` writes them as text)."""
+    path = st._write_store(str(path), "csc", data)
+    for key, levels in columns.items():
+        group = zarr_compat.open_group(path, mode="r+")["obs"][key]
+        del group["categories"]
+        zarr_compat.write_array(group, "categories", levels, chunks=levels.shape).attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
+    zarr_compat.consolidate(path)
+    return path
+
+
 def test_the_mask_keeps_the_hidden_levels_as_its_setting():
     hidden = build(plot(POPULATION, ["group_a", 3]))["nodes"]["cell-plot-a#mask"]
     assert hidden["settings"]["hiddenLevels"] == ["group_a"]
@@ -78,6 +90,13 @@ def test_an_entry_is_known_by_its_name_as_the_page_writes_it(path, data):
     a = int((data.obs["marked"] == "a<b").sum())
     assert drawn(plot({"type": "obs", "key": "marked"}, ["a&lt;b"]), path) == nh.held("int", st.N_OBS - a)
     assert drawn(plot({"type": "obs", "key": "marked"}, ["a<b"]), path) == nh.held("int", st.N_OBS)
+
+
+def test_levels_that_are_no_text_are_known_by_the_page_s_text(tmp_path, data):
+    """String(v) of the page: true for True, 1 for 1.0."""
+    path = stored_levels(tmp_path / "plot.zarr", data, digit_levels=np.arange(10) / 2, marked=np.array([False, True]))
+    told = {key: drawn(plot({"type": "obs", "key": key}, [name]), path)["value"] for key, name in (("flag", "true"), ("marked", "true"), ("digit_levels", "1"))}
+    assert told == {"flag": 6000, "marked": 6000, "digit_levels": 8100}
 
 
 def test_a_hidden_group_of_a_grouping_is_known_by_its_key(path, data):
@@ -119,6 +138,12 @@ def test_more_than_64_levels_share_entries_and_are_refused_only_with_a_hidden_on
     assert drawn(plot(color, ["level_01"]), path) == {"value": None, "why": "refused", "reason": "hidden_levels_many"}
 
 
+def test_64_levels_and_cells_with_no_value_have_an_entry_each(path, data):
+    level = data.obs["levels64"]
+    assert level.nunique() == 64 and level.isna().any()
+    assert drawn(plot({"type": "obs", "key": "levels64"}, ["n01"]), path) == nh.held("int", int((level != "n01").sum()))
+
+
 # ------------------------------------------------------------------------------------------------ a text column of numbers
 
 def test_a_text_column_the_page_reads_as_numbers_has_a_range_and_outliers(path):
@@ -137,11 +162,7 @@ def test_a_text_column_of_numbers_with_empty_texts_is_refused(path):
 
 
 def test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts(tmp_path, data):
-    path = st._write_store(str(tmp_path / "plot.zarr"), "csc", data)
-    group = zarr_compat.open_group(path, mode="r+")["obs"]["digit_levels"]
-    del group["categories"]
-    zarr_compat.write_array(group, "categories", np.arange(10), chunks=(10,)).attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
-    zarr_compat.consolidate(path)
+    path = stored_levels(tmp_path / "plot.zarr", data, digit_levels=np.arange(10))
     assert drawn(plot({"type": "obs", "key": "digit_levels"}, ["3"]), path) == nh.held("int", 8100)
 
 

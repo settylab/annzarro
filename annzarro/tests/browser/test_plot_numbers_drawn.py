@@ -6,6 +6,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import os
 
 import numpy as np
+import pandas as pd
 import pytest
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -16,6 +17,7 @@ else:
 from annzarro.tests.agent.plotspec import cases as cs  # noqa: E402
 from annzarro.tests.agent.plotspec import numbers_helpers as nh  # noqa: E402
 from annzarro.tests.agent.plotspec import store as st  # noqa: E402
+from annzarro.tests.agent.plotspec.test_colour_levels import stored_levels  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import C, GA, P, TA, _grouping, _open, _plot, by, page  # noqa: E402,F401
@@ -30,8 +32,9 @@ TRACES = """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
 
 def _make_store(path):
     base = st.make_data(st.SEED)
-    twelve = (np.arange(st.N_OBS) % 12).astype(str).astype(object)
-    return st._write_store(str(path), "csc", st.PlotData(base.obs.assign(twelve=twelve), base.x, base.counts, base.obsm))
+    i = np.arange(st.N_OBS)
+    more = base.obs.assign(twelve=(i % 12).astype(str).astype(object), decimals=pd.Categorical((i % 3).astype(str)))
+    return stored_levels(path, st.PlotData(more, base.x, base.counts, base.obsm), decimals=np.array([0.0, 1.0, 2.5]))
 
 
 @pytest.fixture(scope="module")
@@ -62,7 +65,8 @@ def drawn(page, served, configs, traces):
     (obs("population", hiddenLevels=["group_a"]), {}, 2, 5000),
     (obs("with_na", hiddenLevels=["NA", "group_b"]), {}, 2, 5400),
     ({**by(GA), "hiddenLevels": ['["c:group_c"]']}, {GA: _grouping(partitionings=({"source": cs.obs("population")},))}, 2, 7000),
-], ids=["column", "no-value", "grouping"])
+    (obs("decimals", hiddenLevels=["1"]), {}, 2, 6000),
+], ids=["column", "no-value", "grouping", "decimal-levels"])
 def test_the_hidden_entries_are_left_out_of_the_number_as_of_the_page(page, served, color, extra, traces, want):
     got, told, _ = drawn(page, served, {P: _plot(color=color), **extra}, traces)
     assert sum(t["n"] for t in got) == want
