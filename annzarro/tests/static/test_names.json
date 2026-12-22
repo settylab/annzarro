@@ -948,6 +948,7 @@
  "annzarro/tests/agent/plotspec/test_redact_spellings.py": [
   "test_a_column_is_not_withheld_for_a_cell_that_is_only_called_like_it",
   "test_a_column_of_the_dataset_is_no_spelling_of_a_name",
+  "test_a_column_whose_name_only_reads_like_a_cells_stays",
   "test_a_filter_on_a_cells_own_column_names_it_in_no_answer",
   "test_a_formula_that_reads_a_cell_names_it_in_no_answer",
   "test_a_formula_that_reads_a_formula_names_the_cell_in_no_answer",
@@ -955,7 +956,8 @@
   "test_a_short_name_is_known_where_a_text_is_nothing_else",
   "test_a_text_that_still_says_a_name_is_withheld_whole",
   "test_a_text_written_over_more_often_than_is_read_back_is_withheld_whole",
-  "test_another_spelling_of_a_name_is_found_and_withheld"
+  "test_another_spelling_of_a_name_is_found_and_withheld",
+  "test_two_columns_side_by_side_or_a_longer_one_are_no_reason_to_show_a_name"
  ],
  "annzarro/tests/agent/plotspec/test_redact_stored.py": [
   "test_a_cell_name_cut_at_the_value_limit_of_a_wrong_typed_value_in_a_stored_set_leaves_no_prefix",

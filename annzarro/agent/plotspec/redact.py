@@ -91,7 +91,7 @@ def _one_spelling_less(t: str) -> Iterable[str]:
     if "\u241e" in t:
         yield _KEY_CODE.sub(lambda m: chr(min(int(m[1], 16), 0x10FFFF)), t)
     if "%" in t:
-        yield unquote(t)
+        yield from {unquote(t), unquote(t.replace("+", " "))}             # an address may write a space as ``+``
     if "&" in t or "%\u200b{" in t:
         yield html.unescape(t).replace("%\u200b{", "%{")
     if "\\" in t:
@@ -103,10 +103,9 @@ def _one_spelling_less(t: str) -> Iterable[str]:
 
 
 def _read_back(s: str) -> Optional[Set[str]]:
-    """What ``s`` says once its spellings are read, also where one is written over another (a ``_`` is read as a space too, as a key writes one);
+    """What ``s`` says once its spellings are read, also where one is written over another (a ``_`` and a ``+`` are read as a space too, as a key and an address write one);
     None for a text that is still not plain after :data:`READ_BACK_ROUNDS` rounds: nobody knows what it says, so it is withheld whole."""
-    seen = {s, s.replace("+", " ")}                                       # an address writes a space as ``+``
-    new = set(seen)
+    seen, new = {s}, {s}
     for _ in range(READ_BACK_ROUNDS):
         new = {r for t in new for r in _one_spelling_less(t)} - seen
         if not new:
@@ -115,6 +114,7 @@ def _read_back(s: str) -> Optional[Set[str]]:
     else:
         if any(r not in seen for t in new for r in _one_spelling_less(t)):
             return None
+    seen |= {t.replace("+", " ") for t in seen}
     return (seen | {t.replace("_", " ") for t in seen}) - {s}
 
 
@@ -590,8 +590,10 @@ def stored_table(document: Any, names: Any, *, extra: Iterable[str] = (), struct
     hits = find_names(strings, names)
     read = {s: _read_back(s) for s in strings if s not in structure and not is_protected(s)}
     table: Dict[str, str] = {s: CELL_LABEL for s, back in read.items() if back is None}
+    columns = {t for c in structure for t in (c, *(_read_back(c) or ()))}
     for hit in find_names({t for back in read.values() for t in back or ()}, names):
-        if structure.isdisjoint(_forms(hit)):                                     # a cell only called like a column is no reason to withhold the column
+        # a column that reads like a cell's name, or holds what does, stays: the name is left out where only a spelling says it
+        if hit not in columns and not (len(hit) >= SUBSTRING_MIN and any(hit in c for c in columns)):
             hits.add(hit)
     for hit in hits:
         if hit and not is_protected(hit) and hit not in structure:

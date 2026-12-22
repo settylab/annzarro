@@ -70,6 +70,7 @@ UNLISTED = {
     "address of a form": quote_plus(NAME), "address in small letters": quote(NAME, safe="").lower().replace("qx", "QX"),
     "html by number": "".join(f"&#{ord(c)};" for c in NAME), "html by hexadecimal number": "".join(f"&#x{ord(c):x};" for c in NAME),
     "html, the quotes as they are": html.escape(NAME, quote=False), "json, every letter": ESCAPED, "json in json": json.dumps(json.dumps(NAME)),
+    "address of a form in an address": quote(quote_plus(NAME)),
     "a piece of json": json.dumps({"cell": NAME}), "html in json": json.dumps(html.escape(NAME)), "an address in html": html.escape(quote(NAME)),
 }
 
@@ -99,6 +100,22 @@ def test_a_short_name_is_known_where_a_text_is_nothing_else():
 def test_a_column_is_not_withheld_for_a_cell_that_is_only_called_like_it():
     document = {"key": "T_cell", "title": "T_cell_marker plot"}
     assert rd.stored_table(document, {"T cell"}, structure=frozenset(["T_cell"])) == {}
+
+
+@pytest.mark.parametrize("cell,column,beside", [
+    ("T cell", "T_cell_type", "obs_T_cell_type_main"), ("CD4 T", "CD4_T_score", "mean CD4_T_score"), ("CD4 T", "CD4+T", "CD4+T cells"),
+    ("CD4 T", "CD4%20T", "mean CD4%20T")])
+def test_a_column_whose_name_only_reads_like_a_cells_stays(cell, column, beside):
+    document = {"key": column, "title": beside}
+    assert rd.redactor(rd.stored_table(document, {cell}, structure=frozenset([column, "other"])))(document) == document
+    document["cell"] = cell                                               # where the name itself stands, it is withheld as ever
+    assert rd.redactor(rd.stored_table(document, {cell}, structure=frozenset([column, "other"])))(document)["cell"] == rd.CELL_LABEL
+
+
+def test_two_columns_side_by_side_or_a_longer_one_are_no_reason_to_show_a_name():
+    columns = frozenset(["QXY", "ZW", "a_b_c"])
+    for cell, text in (("QXY\nZW", "QXY&#10;ZW"), ("ZW\nQXY", "ZW&#10;QXY"), ("b]c", "b&#93;c"), ("b c", "b%20c")):
+        assert rd.redactor(rd.stored_table({"t": text}, {cell}, structure=columns))({"t": text}) == {"t": rd.CELL_LABEL}, cell
 
 
 def test_a_label_says_no_name():
