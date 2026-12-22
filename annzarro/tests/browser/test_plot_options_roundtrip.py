@@ -116,7 +116,7 @@ def _context(browser, scheme):
     """A context whose pages count what is still due (drift.DUE), for `_at_rest`."""
     ctx = browser.new_context(viewport={"width": 1500, "height": 1000}, color_scheme=scheme)
     ctx.add_init_script(drift.INFLIGHT + drift.DUE)
-    return ctx
+    return drift.watch(ctx)
 
 
 def _at_rest(page, *pids):
@@ -268,6 +268,7 @@ def browser(server):
         b = p.chromium.launch()
         try:
             yield b
+            drift.check_late(b)
         finally:
             b.close()
 
@@ -302,7 +303,7 @@ def test_first_draw_equals_the_live_change(server, browser, case, scheme):
         page.screenshot(path=os.path.join(os.environ.get("ANNZARRO_DEBUG_DIR", "/tmp"), f"nodraw-{case['key']}-{scheme}.png"))
         pytest.fail(f"the plot did not draw: {errors}")
     finally:
-        ctx.close()
+        drift.retire(ctx)
 
 
 # the options that leave out cells need cells to leave out: Hide NaN needs NaN in the coloured column, which the committed fixture has none of
@@ -348,7 +349,7 @@ def test_an_option_that_redraws_the_data_changes_the_first_draw(request, server,
         assert _diff(page.evaluate(LOOK, pid), drawn) != [], f"{case['key']} does nothing on the first draw"
         assert not errors, errors
     finally:
-        ctx.close()
+        drift.retire(ctx)
 
 
 # ---- every option at once through the four routes ----
@@ -526,8 +527,8 @@ def test_every_option_survives_the_route(own_server, browser, route, scheme, to)
         assert not errors, errors
     finally:
         if ctx2:
-            ctx2.close()
-        ctx.close()
+            drift.retire(ctx2)
+        drift.retire(ctx)
 
 
 # ---- the Publication preset, as reported: axes gone on another machine and in a copy ----
@@ -584,8 +585,8 @@ def test_publication_preset_opens_with_its_axes_on_another_machine(own_server, b
         assert not errors, errors
     finally:
         if ctx2:
-            ctx2.close()
-        ctx.close()
+            drift.retire(ctx2)
+        drift.retire(ctx)
 
 
 # a link as 0.5.5 wrote it: the Publication preset's settings, with the colour model marker and its pinned colours
@@ -609,4 +610,4 @@ def test_a_link_made_by_0_5_5_opens_with_its_axes(own_server, browser, scheme):
         assert look["paper_bgcolor"] == "#ffffff" and look["xaxis.showgrid"] is False
         assert not errors, errors
     finally:
-        ctx.close()
+        drift.retire(ctx)

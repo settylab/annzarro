@@ -41,6 +41,7 @@ TURNED = camera_at(45, 30)          # looking from (+x, +y): the labels of both 
 def _new_page(browser):
     ctx = browser.new_context(viewport={"width": 1500, "height": 1100}, color_scheme="light")
     ctx.set_default_timeout(60000)
+    drift.watch(ctx)
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -51,7 +52,7 @@ def _new_page(browser):
 def page(browser, served):
     ctx, page = _new_page(browser)
     yield page
-    ctx.close()
+    drift.retire(ctx)
     assert not page.errors, page.errors
 
 

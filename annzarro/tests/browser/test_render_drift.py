@@ -44,7 +44,7 @@ else:
 
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
-from annzarro.tests.browser.settle import DUE, INFLIGHT, MOVING, PLACES, QUIET_MS, count_due, wait_state  # noqa: E402,F401
+from annzarro.tests.browser.settle import DUE, INFLIGHT, MOVING, PLACES, QUIET_MS, check_late, count_due, retire, wait_state, watch  # noqa: E402,F401
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
@@ -98,6 +98,7 @@ def browser():
         b = p.chromium.launch()
         try:
             yield b
+            check_late(b)
         finally:
             b.close()
 
@@ -325,15 +326,18 @@ def borrowed(browser):
         def new_context(self, **kwargs):
             ctx = browser.new_context(**kwargs)
             ctx.add_init_script(INFLIGHT + DUE)
-            made.append(ctx)
+            made.append(watch(ctx))
             return ctx
 
         def new_page(self, **kwargs):
-            return self.new_context(**kwargs).new_page()
+            ctx = self.new_context(**kwargs)
+            page = ctx.new_page()
+            page.close = lambda **kw: retire(ctx)
+            return page
 
         def close(self):
             while made:
-                made.pop().close()
+                retire(made.pop())
 
     own = Own()
     try:
@@ -352,6 +356,7 @@ def _new_page(browser):
     ctx = browser.new_context(viewport={"width": 1500, "height": 1000}, color_scheme="light")
     ctx.set_default_timeout(60000)
     ctx.add_init_script(INSTRUMENT)
+    watch(ctx)
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -464,7 +469,7 @@ class Harness:
             edited, opened = _snap(self.page, self.pid), _snap(page, self.pid)
             errors = list(page.errors)
         finally:
-            ctx.close()
+            retire(ctx)
         return _diff_records(edited, opened), errors, opened
 
     def check(self, label):
@@ -479,7 +484,7 @@ class Harness:
         return unknown, known, errors, msg
 
     def close(self):
-        self.ctx.close()
+        retire(self.ctx)
 
 
 def _verdict(h, label, final):
