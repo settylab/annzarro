@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 from annzarro.agent.plotspec.build import build
-from annzarro.agent.plotspec.reference import page
+from annzarro.agent.plotspec.reference import rows
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import numbers_helpers as nh
 from annzarro.tests import zarr_compat
@@ -224,7 +224,7 @@ def test_the_page_reads_a_text_as_a_number_as_the_reference_does(tmp_path):
     out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr[-2000:]
     want, read = json.loads(out.stdout)
-    assert [page.number_of(t) for t in numeric] == [float(r.replace("Infinity", "inf")) for r in read[:len(numeric)]] and "NaN" not in read[:len(numeric)]
-    assert {str(page.number_of(t)) for t in text} == {"nan"} and set(read[len(numeric):]) == {"NaN"}
+    assert [rows.number_of(t) for t in numeric] == [float(r.replace("Infinity", "inf")) for r in read[:len(numeric)]] and "NaN" not in read[:len(numeric)]
+    assert {str(rows.number_of(t)) for t in text} == {"nan"} and set(read[len(numeric):]) == {"NaN"}
     assert {"numerical", "categorical"} == set(want)
-    assert [page.text_reads_as_numbers(c) for c in columns] == [w == "numerical" for w in want]
+    assert [rows.text_reads_as_numbers(c) for c in columns] == [w == "numerical" for w in want]

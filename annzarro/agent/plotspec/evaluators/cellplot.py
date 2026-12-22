@@ -275,9 +275,9 @@ def _text_numbers(ctx, node, column):
     if column.kind not in ("category", "text") or ctx.reader.get_obs_var_codes("cells", ctx.path, column_name=node["source"]["key"], indices=[0]) is not None:
         return None
     texts = [None if v is None else ref_rows._js_string(v) for v in _cells_of(column)[0]]
-    if not page.text_reads_as_numbers(texts):
+    if not ref_rows.text_reads_as_numbers(texts):
         return None
-    read = {t: math.nan if t is None else page.number_of(t) for t in set(texts)}
+    read = {t: math.nan if t is None else ref_rows.number_of(t) for t in set(texts)}
     return np.asarray([read[t] for t in texts], dtype=np.float64)
 
 

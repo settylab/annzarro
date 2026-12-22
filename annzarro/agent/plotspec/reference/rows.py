@@ -125,6 +125,24 @@ def js_to_number(text):
     return math.nan
 
 
+_THOUSANDS = re.compile("[%s]*[+-]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]*)?[%s]*" % (_JS_SPACE, _JS_SPACE))
+
+
+def number_of(text):
+    """The number the page takes a text for, NaN when not all of it is one (array-stats.js ``numberOf``): ``Number(text)``, thousands commas allowed,
+    and a blank text is none."""
+    if not text.strip(_JS_SPACE):
+        return math.nan
+    return js_to_number(text.replace(",", "") if _THOUSANDS.fullmatch(text) else text)
+
+
+def text_reads_as_numbers(values, sample=1000):
+    """Whether the page takes a column of texts (None missing) for a numerical one: 80 % or more of the first ``sample`` present values of every
+    ``n // (4 * sample)``-th are numbers (:func:`number_of`; array-stats.js ``inferValueType``)."""
+    present = [v for v in values[::max(1, len(values) // (4 * sample))] if v is not None][:sample]
+    return bool(present) and sum(1 for v in present if not math.isnan(number_of(v))) / len(present) >= 0.8
+
+
 def parse_num_fmt(text):
     """The vendored file's ``parseNumFmt``: everything but digits, points and a leading minus removed, then read as a number."""
     return js_to_number(_NOT_NUMBER_PART.sub("", text))
