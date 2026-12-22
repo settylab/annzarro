@@ -4437,6 +4437,11 @@
  "annzarro/tests/browser/test_figure_is_of_the_present_state.py": [
   "test_an_old_figure_never_counts_as_the_present_state"
  ],
+ "annzarro/tests/browser/test_filter_typed_while_column_arrives.py": [
+  "test_after_a_pause_in_the_field_the_rows_come_and_the_keys_stay_in_the_filter",
+  "test_the_rest_of_a_word_typed_as_the_column_arrives_counts_when_the_field_is_left",
+  "test_the_search_box_keeps_its_text_and_the_focus_too"
+ ],
  "annzarro/tests/browser/test_first_change_history.py": [
   "test_a_change_after_the_first_write_is_one_more_entry",
   "test_a_change_before_the_first_write_is_the_second_entry",

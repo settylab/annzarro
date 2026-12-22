@@ -31,6 +31,31 @@ export const FILTER_COLUMNS = `:not(.${FILTER_OFF})`;
 /** Milliseconds a burst of progress frames waits before the notice is drawn again. */
 const NOTICE_MS = 120;
 
+/** Milliseconds without an edit after which the table is built again although the focus is still in a field of its filter. */
+const PAUSE_MS = 5000;
+/** Milliseconds after an edit in which the filter library may not have passed the typed text on (it waits 100). */
+const PASSED_MS = 250;
+/** The fields of a table's filter: its conditions and the search box. */
+const FILTER_FIELDS = '.dtsb-searchBuilder input, .dtsb-searchBuilder select, .dataTables_filter input';
+/** container -> the field that had the focus when the table was built again, and its caret */
+const FOCUSED = new WeakMap();
+
+/** The field of the filter the user is in, or -1. */
+const fieldAt = (container) => [...container.querySelectorAll(FILTER_FIELDS)].indexOf(document.activeElement);
+
+/** The focus goes into the same field of the table built again. A list keeps its keys, as the text field did: the page has shortcuts on letters. */
+function giveFocusBack(container) {
+    const was = FOCUSED.get(container);
+    FOCUSED.delete(container);
+    const field = was && document.activeElement === document.body && container.querySelectorAll(FILTER_FIELDS)[was.at];
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    if (field.tagName === 'INPUT') { field.setSelectionRange(...was.caret); return; }
+    const keep = (e) => e.stopPropagation();
+    field.addEventListener('keydown', keep);
+    field.addEventListener('blur', () => field.removeEventListener('keydown', keep), { once: true });
+}
+
 /** The tables' provider: its notices on the page's painter and its actions in the registry. */
 const TABLE_PROVIDER = 'table-score';
 
@@ -86,6 +111,8 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     let lastHold = '';
     let adjustTimer = null;
     let rebuildTimer = null;
+    let owed = false;              // the values the filter waited for are there: the table is to be built again
+    let edited = false;            // something was typed or chosen in the filter
     const listening = [];          // how to take off the handlers on the table's own elements: they close over its settings
     const listen = (el, type, fn) => { el.addEventListener(type, fn, true); listening.push(() => el.removeEventListener(type, fn, true)); };
 
@@ -225,7 +252,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 note.innerHTML = '';
                 const strong = document.createElement('strong');
                 strong.textContent = words.headline;
-                note.append(strong, ' ', words.text);
+                note.append(strong, ' ', owed && fieldAt(container) >= 0 ? 'Rows appear when you stop editing the filter.' : words.text);
             }
         } else if (note) {
             note.remove();
@@ -299,11 +326,24 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         }, NOTICE_MS);
     };
 
-    /** The table is built again from its settings, once, when every column the filter waited for has arrived. */
+    /**
+     * The table is built again from its settings, once, when every column the filter waited for has arrived. A field being edited is not
+     * taken from under the user: the build waits until the focus leaves the filter, or for a pause, and gives the focus back.
+     */
     const askRebuild = () => {
-        if (rebuildTimer || !rebuild) return;
-        rebuildTimer = setTimeout(() => { rebuildTimer = null; rebuild(); }, 0);
+        if (!owed || !rebuild) return;
+        clearTimeout(rebuildTimer);
+        rebuildTimer = setTimeout(() => {
+            owed = false;
+            const at = fieldAt(container), field = document.activeElement;
+            if (at >= 0) FOCUSED.set(container, { at, caret: [field.selectionStart, field.selectionEnd] });
+            rebuild();
+        }, fieldAt(container) >= 0 ? PAUSE_MS : edited ? PASSED_MS : 0);
+        hold();
     };
+    listen(container, 'input', () => { edited = true; askRebuild(); });
+    listen(container, 'focusin', askRebuild);
+    listen(container, 'focusout', askRebuild);
 
     const sink = (entry, changed) => {
         if (!container.isConnected) return;
@@ -312,9 +352,10 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             if (waitedFor.has(entry.key) && entry.reader.view.hasValues) {
                 // never filled in place: the filter was built over an empty column, and is built again with the values
                 const pending = [...waitedFor].some((key) => { const e = TableColumns.entries(id).find((x) => x.key === key); return !e || e.reader.view.kind === 'pending'; });
+                owed = !pending;
                 hold();
                 sayColumns();
-                if (!pending) askRebuild();
+                askRebuild();
                 return;
             }
             invalidate(entry);
@@ -371,6 +412,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     };
     st._azScoreSync = syncAll;
     syncAll();
+    giveFocusBack(container);
 }
 
 // ---------------------------------------------------------------------------
