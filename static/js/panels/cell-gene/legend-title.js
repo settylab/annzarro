@@ -32,7 +32,7 @@ export function fitTitle(lines, chars, most = TITLE_LINES) {
         if (out.length < most) { out.push(line); return; }
         cut = true;
         const last = out[most - 1];
-        out[most - 1] = `${last.slice(0, Math.max(chars - 1, 1))}…`;
+        out[most - 1] = cutOff(last, chars);
     };
     for (const line of lines) {
         let now = '';
@@ -45,8 +45,19 @@ export function fitTitle(lines, chars, most = TITLE_LINES) {
         }
         push(now);
     }
-    if (cut && out.length === most && !out[most - 1].endsWith('…')) out[most - 1] = `${out[most - 1].slice(0, Math.max(chars - 1, 1))}…`;
+    if (cut && out.length === most && !out[most - 1].endsWith('…')) out[most - 1] = cutOff(out[most - 1], chars);
     return { text: out.map(esc).join('<br>'), full: cut ? lines.join(' · ') : null };
+}
+
+/** A line with its ellipsis; the dot that joins a statistic to its layer never stands before it. */
+const cutOff = (line, chars) => `${line.slice(0, Math.max(chars - 1, 1)).replace(/[\s·]+$/, '')}…`;
+
+/** Give the slots that are `short` of title lines what the column has left over, in order, a whole line (`line`, paper) at a time. */
+export function growForTitles(slots, total, line, short) {
+    let spare = total - slots.reduce((a, s) => a + s, 0);
+    short.forEach((lines, i) => {
+        for (let k = 0; k < lines && spare >= line + 1e-6; k += 1) { slots[i] += line + 1e-6; spare -= line + 1e-6; }
+    });
 }
 
 /** A line's words for wrapping: a bracketed part such as "(> 0)" is one word, so it never breaks inside. */

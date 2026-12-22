@@ -52,7 +52,7 @@ import { CHAR_EM, esc, fmt, labelOptions3d, sceneFigure } from '../../utils/scen
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';
 import { boxFigure } from './draw-box.js';
 import { fitStripLegend } from './legend-fit.js';
-import { TITLE_LINES, legendChars, fitTitle, sizeTitle } from './legend-title.js';
+import { TITLE_LINES, legendChars, fitTitle, sizeTitle, growForTitles } from './legend-title.js';
 
 const W = VOCABULARY.cellGene;
 
@@ -551,6 +551,8 @@ function legendStack(model, P, dots, th, keepMin = true, without = []) {
         const sumWant = wants.reduce((a, w, i) => a + (needy[i] ? w : 0), 0);
         items.forEach((it, i) => { slots[i] = needy[i] ? Math.max(fits ? base : floor, fits ? wants[i] : (left * wants[i]) / sumWant) : otherSlot(it); });
     }
+    // room no legend took goes to a color bar or size legend whose title it would otherwise cut
+    growForTitles(slots, total, TITLE_LINE_PX / plotPx / LEGEND_SLOT_FILL, items.map((it, i) => titleShort(it, slots[i], P, chars, plotPx)));
     let top = 1 - reserve;
     items.forEach((it, i) => {
         it.top = top;
@@ -565,6 +567,15 @@ function legendStack(model, P, dots, th, keepMin = true, without = []) {
     const empty = items.filter((it) => it.kind === 'strip' && !stripRoom(model, strips[it.index], it).shown.length).map((it) => it.index);
     if (empty.length) return legendStack(model, P, dots, th, keepMin, [...without, ...empty]);
     return items;
+}
+
+/** The title lines a color bar or a size legend cannot hold in its slot now; 0 for the rest. */
+function titleShort(it, slot, P, chars, plotPx) {
+    const k = (it.kind === 'bar' ? P.colour : it.kind === 'size' ? P.size : []).find((key) => key.key === it.key);
+    if (!k) return 0;
+    const rest = it.kind === 'bar' ? 2 * BAR_PAD_PX + BAR_MIN_PX : 4 + 2 * REFERENCE_LINE_PX;
+    const held = Math.floor((slot * LEGEND_SLOT_FILL * plotPx - rest) / TITLE_LINE_PX);
+    return Math.max(0, fitTitle(k.lines, chars).text.split('<br>').length - held);
 }
 
 /** The share of the column a size legend with a set count asks for (0: none, the equal share): its dots and title. */
