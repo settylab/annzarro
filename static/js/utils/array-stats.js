@@ -79,6 +79,18 @@ export function formatRangeValue(v) {
 }
 
 /**
+ * The number a value stands for; NaN when it is none. A text counts only when all of it is a number (thousands commas
+ * allowed): a date or a barcode that begins with digits is no number.
+ * @param {*} v
+ * @returns {number}
+ */
+export function numberOf(v) {
+  if (typeof v === 'number') return v;
+  if (typeof v !== 'string' || !v.trim()) return NaN;
+  return Number(/^\s*[+-]?\d{1,3}(,\d{3})+(\.\d*)?\s*$/.test(v) ? v.replaceAll(',', '') : v);
+}
+
+/**
  * Whether a column of values is numerical or categorical.
  *
  * Judged on PRESENT values (null, undefined and NaN are missing, not
@@ -101,7 +113,7 @@ export function inferValueType(arr, maxSample = 1000) {
     if (v === null || v === undefined || (typeof v === 'number' && Number.isNaN(v))) continue;
     present++;
     if (v === true || v === false) bool++;
-    else if (!Number.isNaN(parseFloat(v))) numeric++;
+    else if (!Number.isNaN(numberOf(v))) numeric++;
   }
   if (present === 0) return 'categorical';
   if (bool / present >= 0.8) return 'categorical';

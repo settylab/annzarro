@@ -86,6 +86,8 @@ test("labels, booleans and empty columns stay categorical", async () => {
   assert.equal(inferValueType([null, undefined, NaN]), "categorical");
   assert.equal(inferValueType([]), "categorical");
   assert.equal(inferValueType(["1.5", "2", null]), "numerical");
+  assert.equal(inferValueType(["2021-02-05", "2021-02-06"]), "categorical");
+  assert.equal(inferValueType(["17_AAAC401-1", "18_AAAC402-1"]), "categorical");
 });
 
 // --- log colour scale with a floor -----------------------------------------
@@ -158,4 +160,10 @@ test("log colour: saved views store data values; older views (log10 under Log) s
   assert.deepEqual(storedColorRange({ color: {}, colorMin: -1, colorMax: 3 }), { colorMin: -1, colorMax: 3, colorRangeUnits: "data" });
   // a stored bound at or below 0 under Log draws from the data's end
   assert.equal(restoreColorRange({ color: { log: true }, colorMin: 0, colorRangeUnits: "data" }).colorMin, null);
+});
+
+test("numberOf: a text is a number only when all of it is one", async () => {
+  const { numberOf } = await import(pathToFileURL(MODULE_PATH).href);
+  for (const [v, n] of [[2.5, 2.5], ["2.5", 2.5], [" -3 ", -3], ["1e3", 1000], ["1,401", 1401], ["-1,234,567.5", -1234567.5]]) assert.equal(numberOf(v), n, String(v));
+  for (const v of ["2021-02-05", "17_AAAC401-1", "24h", "1,5", "12,34", "", " ", "nan", null, undefined, true]) assert.ok(Number.isNaN(numberOf(v)), String(v));
 });

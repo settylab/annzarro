@@ -15,7 +15,7 @@ import { getPositioningByLocation, initializeAestheticsSettings } from './plot-a
 import { tickKeys, axisPaths, plotMargins } from './plot-options.js';
 import { colourBar } from './colour-bar.js';
 import { plotColour, modebarColours, constantColour, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
-import { inferValueType, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
+import { inferValueType, numberOf, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
 import { colourRange } from './color-bound.js';
 import {
   Coverage, GAP, classifyColumn, classifyValues, classifyMatrixColumn,
@@ -277,16 +277,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
 
     // Convert values to numbers when possible while preserving the array length.
     function processNumericValues(arr) {
-      return arr.map(v => {
-        if (v === null || v === undefined) return NaN;
-        if (typeof v === 'number') return v;
-        if (typeof v === 'object' && v && 'value' in v) return v.value;
-        if (typeof v === 'string') {
-          const parsed = parseFloat(v);
-          return isNaN(parsed) ? NaN : parsed;
-        }
-        return NaN;
-      });
+      return arr.map(v => (typeof v === 'object' && v && 'value' in v ? v.value : numberOf(v)));
     }
 
     // SPECIAL CASE: 'none' type (constant color).
@@ -400,8 +391,8 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
           dataType = determineDataType(values);
           if (dataType === 'categorical') {
             values = convertBooleans(values);
-          } else if (values.some(v => typeof v === 'string')) {
-            values = processNumericValues(values);      // numbers stored as text
+          } else if ((role || axis) && values.some(v => typeof v === 'string')) {
+            values = processNumericValues(values);      // numbers stored as text; the hover shows the text
           }
         }
         break;
@@ -572,11 +563,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
             if (sample.every(v => typeof v === 'object')) {
               values = processNumericValues(values);
             } else if (sample.every(v => typeof v === 'string')) {
-              values = values.map(v => {
-                if (v === null || v === undefined) return NaN;
-                const parsed = parseFloat(v);
-                return isNaN(parsed) ? NaN : parsed;
-              });
+              values = processNumericValues(values);
             }
           }
           dataType = 'numerical';
