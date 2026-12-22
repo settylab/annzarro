@@ -46,6 +46,13 @@ test('the app: its own program, under the user\'s account without a code, under 
     assert.deepEqual(places(facts(app)).map(([answer]) => answer), [PLACE.mine, PLACE.here]);
     assert.match(firstPrompt({ facts: facts(app), place: PLACE.mine }).text, / agent connect --app --instance /);
     assert.equal(at(firstPrompt({ facts: facts(app), place: PLACE.here, connect: CONNECT })), 'http://127.0.0.1:5001');
+    const windows = { ...app, cli: 'C:\\AnnZarro\\annzarro-server.exe', platform: 'win32' };
+    for (const place of [PLACE.mine, PLACE.here]) {
+        const { text } = firstPrompt({ facts: facts(windows), place, connect: CONNECT });
+        assert.match(text, /run `"C:\\AnnZarro\\annzarro-server\.exe" agent connect [^`]*`/);
+        assert.match(text, /In PowerShell, put `& ` in front of it\./);
+        assert.doesNotMatch(firstPrompt({ facts: facts(app), place, connect: CONNECT }).text, /PowerShell/);
+    }
 });
 
 test('a value of another form never reaches the command', () => {

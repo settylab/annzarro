@@ -294,6 +294,19 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/bridge/test_windows_calls.py": [
+  "test_a_byte_that_is_no_utf_8_is_treated_as_the_system_says",
+  "test_a_file_another_program_has_open_is_written_and_read_a_moment_later",
+  "test_a_file_that_stayed_refused_is_asked_for_again_at_the_next_look",
+  "test_a_file_that_stays_refused_is_waited_for_once_a_minute",
+  "test_an_agent_connects_and_calls_a_tool",
+  "test_elsewhere_a_refusal_is_final",
+  "test_the_helper_uses_no_key_and_no_run_file_that_others_can_open",
+  "test_the_server_makes_no_key_where_others_can_open_the_folder",
+  "test_the_state_folder_may_be_read_and_not_changed_by_others",
+  "test_two_programs_that_change_one_file_lose_nothing",
+  "test_what_no_command_repairs_has_the_advice_for_its_folder"
+ ],
  "annzarro/tests/agent/plotspec/test_answer_bound_fuzz.py": [
   "test_a_redactor_is_applied_after_the_cut_and_what_it_grows_is_cut_again",
   "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted"
@@ -398,8 +411,11 @@
   "test_x_y_and_z_are_inputs_of_the_point_mask"
  ],
  "annzarro/tests/agent/plotspec/test_build_subset.py": [
+  "test_a_balance_that_is_no_text_is_the_text_the_page_makes_of_it",
   "test_a_balance_the_page_ignores_is_no_balance_in_the_step",
   "test_a_balance_without_a_number_of_cells_is_a_subset_the_page_drops_and_the_evaluator_is_refused",
+  "test_a_filter_written_by_hand_is_sent_as_the_page_sends_it_or_refused_in_words",
+  "test_a_number_condition_keeps_as_number_and_nothing_else_there",
   "test_a_numeric_zero_part_is_no_part_in_the_step_and_in_the_request",
   "test_a_stored_form_the_page_never_writes_means_the_same_cells",
   "test_a_stored_subset_is_canonicalised_twice_and_the_second_pass_drops_an_empty_balance",
@@ -408,6 +424,7 @@
   "test_check_bad_subset_warns_exactly_where_the_page_drops_the_subset",
   "test_every_non_numeric_or_bad_part_is_written_and_the_page_drops_it",
   "test_the_builder_carries_a_stored_part_of_the_subset_and_writes_none_for_part_zero",
+  "test_the_check_says_in_words_what_the_page_or_the_server_refuses_of_a_subset",
   "test_the_evaluator_asks_for_the_cells_the_page_asks_for"
  ],
  "annzarro/tests/agent/plotspec/test_cases.py": [
@@ -723,6 +740,7 @@
  "annzarro/tests/agent/plotspec/test_numbers_subset.py": [
   "test_a_balance_without_a_count_is_refused_with_the_products_reason",
   "test_a_different_seed_takes_different_rows",
+  "test_a_filter_the_page_can_send_is_not_too_long_for_the_evaluator",
   "test_a_later_node_reads_only_the_shown_cells",
   "test_a_part_of_a_stepped_subset",
   "test_an_unknown_column_is_refused",
@@ -1853,10 +1871,11 @@
   "test_a_gene_plot_may_filter_by_a_gene_signature_and_a_cell_plot_may_not_name_a_plot",
   "test_a_hierarchy_nested_past_the_limit_is_a_finding_not_a_crash",
   "test_a_misspelt_key_names_its_nearest_key",
+  "test_a_number_of_cells_written_as_a_float_is_that_number",
   "test_a_repeated_slip_is_listed_25_times_then_counted",
   "test_a_subset_the_page_applied_exactly_is_not_flagged_whatever_its_spelling",
   "test_a_subset_the_page_would_not_apply_is_counted_as_the_default",
-  "test_a_subset_the_server_would_refuse_is_not_applied",
+  "test_a_subset_the_server_would_refuse_is_not_applied_and_a_key_the_page_does_not_know_changes_nothing",
   "test_a_tile_id_with_control_characters_is_an_error_and_never_reaches_a_render",
   "test_a_valid_small_set_is_clean_on_both_zarr_versions",
   "test_a_value_not_allowed_lists_what_is",
@@ -1875,6 +1894,7 @@
   "test_negative_set_gives_its_finding",
   "test_normal_form_writes_the_hierarchy_in_normal_form_and_stamps_the_version",
   "test_only_ascii_digits_are_a_position",
+  "test_only_the_key_of_a_group_that_the_page_reads_is_looked_up",
   "test_render_records_are_cleaned_and_cut_and_stems_are_unique",
   "test_subset_findings",
   "test_subset_findings_never_error_and_carry_the_column_and_a_hint",
@@ -2085,6 +2105,7 @@
   "test_a_record_of_a_server_on_another_address_is_not_used",
   "test_a_remote_dataset_cannot_be_opened_from_here",
   "test_a_running_server_whose_data_directory_lacks_the_dataset_is_not_used",
+  "test_a_start_that_takes_too_long_is_said_and_has_the_time_the_command_itself_takes",
   "test_cli_link_save_open",
   "test_cli_link_save_open_print_json",
   "test_link_and_save_pass_the_subset_whole",
@@ -4143,7 +4164,8 @@
  ],
  "annzarro/tests/browser/test_desktop_words.py": [
   "test_a_walk_of_the_desktop_app_never_says_server_host_upload_or_remote",
-  "test_the_walk_does_see_the_words_on_the_web"
+  "test_the_walk_does_see_the_words_on_the_web",
+  "test_the_welcome_list_names_its_place_before_the_server_has_said_who_asks"
  ],
  "annzarro/tests/browser/test_disabled_panels.py": [
   "test_disabled_panel_is_a_placeholder_and_not_in_the_menu",
@@ -4314,6 +4336,7 @@
   "test_a_link_opened_and_not_changed_is_one_entry",
   "test_a_toggle_before_the_first_write_is_one_entry_and_the_late_draw_adds_none",
   "test_another_dataset_before_the_first_write_leaves_the_first_one_to_go_back_to",
+  "test_back_while_the_address_takes_a_control_s_memory_is_one_step",
   "test_options_edited_before_the_first_draw_are_drawn_by_it_and_are_one_entry",
   "test_two_changes_before_the_first_write_never_make_back_leave_the_app"
  ],
@@ -14152,6 +14175,9 @@
   "the first matching rule wins; a rule that extracts nothing is skipped",
   "trailing spaces and a newline are trimmed"
  ],
+ "annzarro/tests/js/place-facts.test.mjs": [
+  "the desktop app says \"On this computer\" from the start, and other facts do not change that"
+ ],
  "annzarro/tests/js/plane-zoom.test.mjs": [
   "a drawing takes the zoom made on its plane, with the axes it follows, and no other",
   "a stored zoom is kept only when it names its plane and has a range",
@@ -16397,6 +16423,7 @@
   "test_a_failure_nobody_foresaw_is_in_the_log_only_for_an_agent",
   "test_a_page_that_is_not_on_loopback_has_an_entrance_there",
   "test_a_place_is_given_back_when_no_thread_can_be_had",
+  "test_a_port_chosen_for_a_test_is_given_to_nobody_else",
   "test_a_port_that_is_set_is_the_only_one",
   "test_a_request_that_arrives_byte_by_byte_is_ended_at_the_deadline",
   "test_a_request_with_a_certificate_goes_on_while_strangers_hold_every_place_they_can_get",
@@ -16438,6 +16465,7 @@
   "test_the_pages_own_port_is_not_taken",
   "test_the_port_after_the_pages_is_tried_first_and_then_the_next",
   "test_the_port_and_the_version_are_numbers_in_the_environment",
+  "test_the_port_is_free_when_the_loops_thread_is_in_the_middle_of_closing_it",
   "test_the_port_is_free_when_the_stop_returns_however_late_the_loops_thread_is",
   "test_the_port_is_given_back_at_the_stop_and_when_agents_stay_off",
   "test_the_port_must_be_free_on_loopback_too",
@@ -19757,6 +19785,14 @@
   "test_stale_consolidated_metadata_is_reported",
   "test_stale_metadata_is_reported_for_binary_replies_too"
  ],
+ "annzarro/tests/server/test_start_detach.py": [
+  "test_a_port_that_another_server_holds_is_said_and_no_server_is_noted",
+  "test_a_server_that_listens_and_ends_before_it_answers_did_not_start",
+  "test_a_server_that_listens_and_is_slow_to_answer_is_left_running",
+  "test_a_started_server_listens_when_the_command_returns_and_stop_ends_it",
+  "test_an_interrupted_wait_leaves_no_server_behind",
+  "test_where_nobody_may_look_the_server_is_left_running"
+ ],
  "annzarro/tests/server/test_stateless_api.py": [
   "TestStatelessAPI::test_get_X",
   "TestStatelessAPI::test_get_anndata_structure",
@@ -20468,6 +20504,7 @@
  "annzarro/tests/utils/test_browser_shards.py": [
   "test_a_file_without_a_recorded_duration_still_runs",
   "test_a_malformed_shard_is_refused",
+  "test_a_recording_replaces_the_times_of_the_tests_it_holds",
   "test_every_browser_file_is_in_exactly_one_shard",
   "test_the_recorded_durations_balance_the_shards",
   "test_the_shards_collect_every_browser_test_once"
@@ -20512,12 +20549,18 @@
   "test_a_repeated_section_makes_every_run_and_fails_if_one_failed",
   "test_an_empty_list_fails_the_plan_step",
   "test_an_id_is_matched_against_a_strict_pattern",
+  "test_every_job_that_sets_up_annzarro_has_the_same_node",
   "test_every_sudo_of_the_second_user_action_is_one_that_is_needed_and_says_why",
+  "test_every_test_of_the_desktop_app_runs_from_the_checkout_and_on_the_packaged_app",
   "test_fail_on_skip",
   "test_no_other_workflow_fires_on_a_targeted_branch",
+  "test_read_the_docs_may_build_with_every_extension_of_ours",
   "test_stock_zlib_is_required_only_under_the_switch",
   "test_targeted_runs_on_its_branches_only",
   "test_targeted_workflow_reads_the_list_and_sets_up_what_it_asks",
+  "test_the_agents_on_windows_block_nothing",
+  "test_the_agents_run_on_macos_and_the_verdict_waits_for_them",
+  "test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_and_with_one_that_has_not",
   "test_the_browser_tests_of_this_tree_are_recognised",
   "test_the_command_of_a_section",
   "test_the_committed_list_is_the_demonstration",
@@ -20525,6 +20568,7 @@
   "test_the_l1_check_fails_unless_both_jobs_passed",
   "test_the_list_is_capped",
   "test_the_macos_job_runs_without_the_alias_first_then_with_it",
+  "test_the_nightly_runs_no_branch_unless_the_repository_names_one",
   "test_the_queued_jobs_name_their_tests",
   "test_the_suites_own_conftest_has_the_fail_on_skip_hooks",
   "test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
@@ -21018,5 +21062,14 @@
  "annzarro/tests/utils/test_view_rounding.py": [
   "test_cameras",
   "test_ranges"
+ ],
+ "annzarro/tests/utils/test_windows_access.py": [
+  "test_a_folder_only_this_account_and_administrators_open_is_closed",
+  "test_a_path_a_shell_would_read_otherwise_gets_no_command",
+  "test_reading_is_no_writing_and_each_right_to_change_is",
+  "test_the_bytes_are_read_as_windows_writes_them",
+  "test_the_command_leaves_the_folder_to_this_account_and_administrators",
+  "test_what_others_can_open_or_nobody_can_read_is_said",
+  "test_windows_itself_a_new_folder_is_closed_an_opened_one_is_not_and_the_command_closes_it"
  ]
 }

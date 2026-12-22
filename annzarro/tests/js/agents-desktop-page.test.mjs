@@ -68,7 +68,9 @@ test("the program the app ships is named, quoted for the shell", () => {
     }
     assert.equal(shellWord('/usr/bin/annzarro', 'linux'), '/usr/bin/annzarro');
     assert.equal(shellWord('C:\\Program Files\\AnnZarro\\resources\\server\\annzarro-server.exe', 'win32'), '"C:\\Program Files\\AnnZarro\\resources\\server\\annzarro-server.exe"');
-    assert.equal(shellWord('C:\\AnnZarro\\annzarro-server.exe', 'win32'), 'C:\\AnnZarro\\annzarro-server.exe');
+    const plain = shellWord('C:\\AnnZarro\\annzarro-server.exe', 'win32');
+    assert.equal(plain, '"C:\\AnnZarro\\annzarro-server.exe"');
+    assert.equal(execFileSync('sh', ['-c', `printf %s ${plain}`], { encoding: 'utf8' }), 'C:\\AnnZarro\\annzarro-server.exe', 'Git Bash takes a bare backslash away');
     for (const bad of [null, '', 'a\nb', '/x/`id`/annzarro', 'x'.repeat(2000)]) assert.equal(shellWord(bad, 'linux'), 'annzarro', String(bad));
     for (const bad of ['C:\\%TEMP%\\a.exe', 'C:\\a"b\\a.exe', 'C:\\$x\\a.exe']) assert.equal(shellWord(bad, 'win32'), 'annzarro', bad);
 });

@@ -15,6 +15,7 @@ import json
 import multiprocessing
 import os
 import random
+import sys
 import threading
 
 import pytest
@@ -473,6 +474,7 @@ def test_the_users_last_word_holds_in_every_order(app):
     check(Server(app), RUNS)
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="forks a process that has threads: not safe on macOS, not there on Windows")
 @pytest.mark.filterwarnings("ignore:.*multi-threaded, use of fork:DeprecationWarning")
 def test_the_users_last_word_holds_with_two_workers(two_workers):
     check(two_workers, PAIR_RUNS, pairs=True)

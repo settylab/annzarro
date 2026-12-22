@@ -29,7 +29,7 @@ class Site:
 
     def start(self, **agent):
         limits.reset()
-        self.port = free_port(4)                # the page is where the run file says
+        self.port = free_port()                # the page is where the run file says
         self.app = make_world(self.folder, auth=self.auth, port=self.port, agent={**self.agent, **agent}, **{listeners.SERVES_ENTRANCE: True})
         self.door = self.app.extensions.get(entrance.EXTENSION)
         if self.door:
