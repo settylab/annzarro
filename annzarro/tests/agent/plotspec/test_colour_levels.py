@@ -1,0 +1,172 @@
+"""Which points a Cell Plot draws of a categorical colour: the legend entries hidden by a click (``color.hiddenLevels``), and a text column
+the page takes for numbers.
+
+The page hides the traces of the hidden entries (legend-entries.js ``applyLevels``): an entry's id is its group's key, else its escaped name.
+Points that have another trace (greyed by a table) stay, and no other count changes. Expected numbers are counted in numpy.
+"""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from annzarro.agent.plotspec.build import build
+from annzarro.agent.plotspec.reference import page
+from annzarro.tests.agent.plotspec import cases as cs
+from annzarro.tests.agent.plotspec import numbers_helpers as nh
+from annzarro.tests import zarr_compat
+from annzarro.tests.agent.plotspec import store as st
+
+ARRAY_STATS = Path(__file__).resolve().parents[4] / "static" / "js" / "utils" / "array-stats.js"
+POPULATION = {"type": "obs", "key": "population"}
+
+
+@pytest.fixture(scope="module")
+def data():
+    i = np.arange(st.N_OBS)
+    base = st.make_data(st.SEED)
+    return st.PlotData(base.obs.assign(twelve=(i % 12).astype(str).astype(object), gaps=np.where(i % 9 == 0, "", "4").astype(object), digit_levels=pd.Categorical((i % 10).astype(str)), marked=pd.Categorical(np.where(i % 3 == 0, "a<b", "NA"))),
+                       base.x, base.counts, base.obsm)
+
+
+@pytest.fixture(scope="module")
+def path(tmp_path_factory, data):
+    return st._write_store(str(tmp_path_factory.mktemp("colour_levels") / "plot.zarr"), "csc", data)
+
+
+def plot(color, hidden=None, others=None, **settings):
+    if hidden is not None:
+        color = {**color, "hiddenLevels": hidden}
+    return cs.panel_set("levels", {"cell-plot-a": {"id": "cell-plot-a", **cs.umap(color=color), **settings}, **(others or {})})
+
+
+def counts(document, path):
+    answer = nh.run(document, path)
+    return {k: nh.number(answer, "cell-plot-a#mask", "points.drop", k) for k in ("drawn", "no_xyz", "no_color", "outliers", "color_nan")}
+
+
+def drawn(document, path):
+    return counts(document, path)["drawn"]
+
+
+def grouping(*columns, **extra):
+    return {"cell-grouping-a": {"id": "cell-grouping-a", "version": 1, "partitionings": [{"source": cs.obs(c)} for c in columns], **extra}}
+
+
+BY_GROUP = {"type": "cell-group", "key": "cell-grouping-a"}
+
+
+def test_the_mask_keeps_the_hidden_levels_as_its_setting():
+    hidden = build(plot(POPULATION, ["group_a", 3]))["nodes"]["cell-plot-a#mask"]
+    assert hidden["settings"]["hiddenLevels"] == ["group_a"]
+    assert "hiddenLevels" not in build(plot(POPULATION, []))["nodes"]["cell-plot-a#mask"].get("settings", {})
+
+
+@pytest.mark.parametrize("hidden,left_out", [(["group_a"], 4000), (["group_a", "group_c"], 6000), (["gone"], 0)], ids=["one", "two", "no-such-level"])
+def test_a_hidden_level_of_a_column_is_not_drawn(path, hidden, left_out):
+    assert drawn(plot(POPULATION, hidden), path) == nh.held("int", st.N_OBS - left_out)
+
+
+def test_the_cells_with_no_value_are_an_entry_of_their_own(path):
+    assert drawn(plot({"type": "obs", "key": "with_na"}, ["NA"]), path) == nh.held("int", st.N_OBS - 900)
+
+
+def test_an_entry_is_known_by_its_name_as_the_page_writes_it(path, data):
+    a = int((data.obs["marked"] == "a<b").sum())
+    assert drawn(plot({"type": "obs", "key": "marked"}, ["a&lt;b"]), path) == nh.held("int", st.N_OBS - a)
+    assert drawn(plot({"type": "obs", "key": "marked"}, ["a<b"]), path) == nh.held("int", st.N_OBS)
+
+
+def test_a_hidden_group_of_a_grouping_is_known_by_its_key(path, data):
+    pop, na = data.obs["population"].astype(str), data.obs["with_na"].astype(object)
+    both = int(((pop == "group_b") & (na == "group_a")).sum())
+    assert both > 0
+    others = grouping("population", "with_na")
+    assert drawn(plot(BY_GROUP, ['["c:group_b","c:group_a"]'], others), path) == nh.held("int", st.N_OBS - both)
+    assert drawn(plot(BY_GROUP, ["group_b"], others), path) == nh.held("int", st.N_OBS)
+
+
+def test_a_group_turned_off_and_hidden_is_left_out_once(path):
+    others = grouping("population", visible={"mode": "except", "keys": [["c:group_a"]]})
+    assert drawn(plot(BY_GROUP, ['["c:group_a"]', '["c:group_b"]'], others), path) == nh.held("int", 2000)
+
+
+def test_a_point_greyed_by_a_table_is_no_point_of_the_entry(path, data):
+    pop, rare = data.obs["population"].astype(str), data.obs["with_na"].astype(object)
+    table = {"cell-table-a": {"id": "cell-table-a", "columns": [POPULATION], "searchBuilderEnabled": True, "searchBuilderConfig": cs.rows_where("population", "group_b")}}
+    gone = int(((pop == "group_b") & (rare == "group_a")).sum())
+    grey = plot({"type": "obs", "key": "with_na"}, ["group_a"], table, tableFilter="cell-table-a", removeNonTableEntries=False)
+    assert drawn(grey, path) == nh.held("int", st.N_OBS - gone)
+
+
+def test_hide_nan_counts_the_same_cells_with_and_without_a_hidden_entry(path):
+    color = {"type": "obs", "key": "with_na"}
+    plain, hidden = counts(plot(color, hideNaN=True), path), counts(plot(color, ["group_a", "NA"], hideNaN=True), path)
+    assert plain["no_color"] == nh.held("int", 900) and {**plain, "drawn": hidden["drawn"]} == hidden
+    assert hidden["drawn"] == nh.held("int", st.N_OBS - 900 - 3600)
+
+
+def test_hidden_levels_of_a_numerical_colour_do_nothing(path):
+    assert drawn(plot({"type": "obs", "key": "signed"}, ["0", "NA", "group_a"]), path) == nh.held("int", st.N_OBS)
+
+
+def test_more_than_64_levels_share_entries_and_are_refused_only_with_a_hidden_one(path):
+    color = {"type": "obs", "key": "levels70"}
+    assert drawn(plot(color), path) == nh.held("int", st.N_OBS)
+    assert drawn(plot(color, ["level_01"]), path) == {"value": None, "why": "refused", "reason": "hidden_levels_many"}
+
+
+# ------------------------------------------------------------------------------------------------ a text column of numbers
+
+def test_a_text_column_the_page_reads_as_numbers_has_a_range_and_outliers(path):
+    """0 to 11 as text: a number everywhere but under Log, where the page finds none, and in the draw order, which stays the points' own."""
+    twelve = {"type": "obs", "key": "twelve"}
+    answer = nh.run(plot(twelve), path)
+    assert [nh.number(answer, "cell-plot-a#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [0.0, 11.0]
+    assert nh.number(answer, "cell-plot-a#draw", "draw.order", "order") == nh.held("cells:int64", np.arange(st.N_OBS))
+    cut = counts(plot(twelve, ["3"], hideOutliers=True, colorMin=0, colorMax=4), path)
+    assert (cut["drawn"], cut["outliers"]) == (nh.held("int", 3750), nh.held("int", 5250))
+    assert drawn(plot({**twelve, "log": True}, hideNaN=True), path) == nh.held("int", 0)
+
+
+def test_a_text_column_of_numbers_with_empty_texts_is_refused(path):
+    assert drawn(plot({"type": "obs", "key": "gaps"}), path) == {"value": None, "why": "refused", "reason": "text_colour_blank"}
+
+
+def test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts(tmp_path, data):
+    path = st._write_store(str(tmp_path / "plot.zarr"), "csc", data)
+    group = zarr_compat.open_group(path, mode="r+")["obs"]["digit_levels"]
+    del group["categories"]
+    zarr_compat.write_array(group, "categories", np.arange(10), chunks=(10,)).attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
+    zarr_compat.consolidate(path)
+    assert drawn(plot({"type": "obs", "key": "digit_levels"}, ["3"]), path) == nh.held("int", 8100)
+
+
+def test_a_categorical_column_with_numbers_for_names_stays_categorical(path):
+    """The server sends its categories, so the page does not look at the texts."""
+    assert drawn(plot({"type": "obs", "key": "digit_levels"}, ["3"], hideOutliers=True, colorMin=0, colorMax=4), path) == nh.held("int", 8100)
+
+
+def test_the_page_decides_on_numbers_as_the_reference_does(tmp_path):
+    numeric = ["12.5", "-3", "0", "1e5", ".5", "5.", "+7", "12abc", "0x1F", "1,5", "Infinity", "-Infinityx", " 12", "\t12", "\u30003", "\ufeff3"]
+    text = ["", " ", "abc", "NaN", "infinity", "e5", ".", "-", "--5", "\u0661\u0662", "\u200b3", "true", "+.", "- 5"]
+    columns = [[t] for t in numeric + text] + [[], [None, None], [None] * 95 + ["1"] * 4 + ["x"], [None] * 95 + ["1"] * 3 + ["x"] * 2]
+    for n in (100, 1000, 7999, 8000, 12001):                                    # the 80 % line, and where the stride changes
+        for share in (79, 80, 81):
+            columns.append([numeric[i % 16] if i * 100 < n * share else "x" for i in range(n)])
+        step = max(1, n // 4000)
+        columns += [["1" if (i % step == 0) == on else "x" for i in range(n)] for on in (True, False)]
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not on PATH")
+    (tmp_path / "columns.json").write_text(json.dumps(columns), encoding="utf-8")
+    script = (f"import fs from 'node:fs'; import {{ inferValueType }} from {json.dumps(ARRAY_STATS.as_uri())};\n"
+              f"console.log(JSON.stringify(JSON.parse(fs.readFileSync({json.dumps(str(tmp_path / 'columns.json'))}, 'utf8')).map((c) => inferValueType(c))));")
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr[-2000:]
+    want = json.loads(out.stdout)
+    assert {"numerical", "categorical"} == set(want)
+    assert [page.text_reads_as_numbers(c) for c in columns] == [w == "numerical" for w in want]

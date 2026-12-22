@@ -17,6 +17,8 @@ reads the inputs the page would hold and hands them over:
 
 * a grouping that is the colour: the groups its ``visible`` field turns off are not drawn (``group-shown-codes.js hiddenCells``, counted by the
   page apart from every other reason, so they only lower ``drawn`` and leave the range out); an inner grouping with off levels is refused.
+* the entries of the legend hidden by a click (``color.hiddenLevels``): the points of those levels are not drawn, and no other count changes.
+  Grey points have a trace of their own and stay. A numerical colour has no entries.
 * a plot above the site's ``large_plot_points`` is drawn by the page's large-plot mode (a colour range over every cell, binned draw order, no
   table filter): not modelled, refused (``large_plot_mode``).
 
@@ -24,6 +26,7 @@ A colour that follows the focus without a stored gene, or any ``z`` that the pag
 decision at open: ``Refused("decided_at_open")``.
 """
 import decimal
+import json
 import math
 
 import numpy as np
@@ -171,6 +174,9 @@ def _plot(ctx, node):
     if key in ctx.columns:
         return ctx.columns[key]
     made = _make_plot(ctx, panel)
+    if made.entry_off is not None:                                  # the hidden legend entries: of the table's points only, the grey ones have none
+        made.counts["drawn"] -= int(np.count_nonzero(made.mask & made.entry_off))
+        made.mask &= ~made.entry_off
     ctx.columns[key] = made
     return made
 
@@ -252,13 +258,29 @@ def _group_hidden(ctx, node_id, codes):
     return np.isin(np.asarray(codes), off) if off else None
 
 
-def _colour(ctx, panel, n):
+def _entry_hidden(ctx, values, codes, group_panel, levels, hidden):
+    """The cells whose legend entry the plot hides, as a mask (legend-entries.js ``legendKey``): an entry is known by its group's key as JSON,
+    else by its name as Plotly text (escape-html.js); the cells with no value are the entry ``NA``, or ``Not in any group`` for a grouping."""
+    if group_panel is not None:
+        keys = [json.dumps(list(g["key"]), ensure_ascii=False, separators=(",", ":")) for g in _grouping(ctx, group_panel).groups]
+        missing, entries, levels = "Not in any group", [keys[int(c)] if c >= 0 else None for c in codes.tolist()], len(keys)
+    else:
+        named = {v: str(v).replace("&", "&amp;").replace("<", "&lt;").replace("%{", "%\u200b{") for v in set(values.tolist())}
+        missing, entries, levels = "NA", [named[v] for v in values.tolist()], max(levels or 0, len(named))
+    if levels > GROUP_COLOURS:
+        raise Refused("hidden_levels_many", "Above 64 levels one legend entry stands for several levels: which are hidden is not computed.")
+    return np.asarray([(missing if page._missing_category(v) else e) in hidden for v, e in zip(values.tolist(), entries)], dtype=bool)
+
+
+def _colour(ctx, panel, n, entries_off=()):
     """``(values over the shown cells, kind 'numerical'|'categorical'|None, log floor or None, the colour node's step, the cells of the
-    groups turned off or None, the number of levels of a stored category)``. A category is held as the page holds it: level text."""
+    groups turned off or None, the number of levels of a stored category, the cells of the legend entries ``entries_off`` or None, whether
+    the numbers are texts on the page)``.
+    A category is held as the page holds it: level text."""
     node_id, node = _aspect(ctx, panel, "color")
     if node is None:
-        return None, None, None, None, None, None
-    hidden, levels = None, None
+        return None, None, None, None, None, None, None, False
+    hidden, levels, codes, group_panel, text = None, None, None, None, False
     source = node.get("source")
     step = _step(node, "color.log10")
     values, kind = None, None
@@ -275,6 +297,16 @@ def _colour(ctx, panel, n):
             values, kind = np.asarray([None if v is None else str(v) for v in column.values.tolist()], dtype=object), "categorical"
         else:
             raise Refused("source_kind", f"A colour of kind {column.kind!r} is not read by the evaluator.")
+        # a stored text column has levels here too, but the server sends the page none, so the page looks at the texts. It keeps them as texts: a limit
+        # reads them as numbers, the log scale and the draw order find no number in them (array-stats.js logColorValues, color-scales.js)
+        if source.get("slot") == "obs" and column.kind in ("category", "text") \
+                and ctx.reader.get_obs_var_codes("cells", ctx.path, column_name=source["key"], indices=[0]) is None \
+                and page.text_reads_as_numbers(values.tolist()):
+            if "" in values:
+                raise Refused("text_colour_blank", "The page reads an empty text as 0 for the outliers and as missing for the range: not computed.")
+            read = {v: math.nan if v is None else ref_rows.js_to_number(v) for v in set(values.tolist())}
+            text, kind, levels = True, "numerical", None
+            values = np.asarray([math.nan if step is not None and step.get("on") else read[v] for v in values.tolist()], dtype=np.float64)
     else:
         for i in node.get("inputs") or []:
             groups, score = ctx.result(i, "groups.build"), None
@@ -289,7 +321,7 @@ def _colour(ctx, panel, n):
                 if codes.size and int(codes.max()) >= len(names):
                     raise Refused("input_not_ok", "The grouping's codes name a group it does not list.")
                 values = np.asarray([None if c < 0 else names[int(c)] for c in codes.tolist()], dtype=object)    # group names, as the page holds them
-                kind, hidden = "categorical", _group_hidden(ctx, i, codes)
+                kind, hidden, group_panel = "categorical", _group_hidden(ctx, i, codes), _nodes(ctx)[i]["panel"]
             elif score is not None:
                 values, kind = np.asarray(score["score"], dtype=np.float32).astype(np.float64), "numerical"
             elif any(s["rule"].startswith(("groups.build", "score.")) for s in (_nodes(ctx).get(i) or {}).get("steps") or []):
@@ -302,7 +334,8 @@ def _colour(ctx, panel, n):
     if step is not None and step.get("on") and kind == "numerical":
         values, floor = page.log_color_values(values, step.get("floor"))
         floor = None if floor is None else float(floor)
-    return values, kind, floor, step, hidden, levels
+    off = _entry_hidden(ctx, values, codes, group_panel, levels, set(entries_off)) if entries_off and kind == "categorical" else None
+    return values, kind, floor, step, hidden, levels, off, text
 
 
 def _locked_limits(config, log):
@@ -338,7 +371,8 @@ def _make_plot(ctx, panel):
     for a in m.axes + ([m.z] if m.z is not None else []):
         if len(a) != m.n:
             raise Refused("input_not_ok", "An axis does not cover the shown cells.")
-    m.colour, m.kind, m.floor, m.log_step, m.hidden, m.levels = _colour(ctx, panel, m.n)
+    m.colour, m.kind, m.floor, m.log_step, m.hidden, m.levels, m.entry_off, m.text = _colour(
+        ctx, panel, m.n, ((ids["mask"][1] or {}).get("settings") or {}).get("hiddenLevels") or ())
     mask_step = _step(ids["mask"][1], "points.drop") or {}
     if m.kind == "categorical" and m.levels and m.levels > GROUP_COLOURS and mask_step.get("hide_nan"):
         raise Refused("decided_at_open", "A colour of more than 64 categories may be held by the page as ranks, which Hide NaN does not read.")
@@ -482,7 +516,7 @@ def draw_order(ctx, node_id, node, step):
     scale = ctx.config(node["panel"]).get("colorScale")
     order = page.draw_order(
         m.colour[drawn], scale=scale, centred=bool(m.scale_step.get("center")), color_min=m.drawn_min, color_max=m.drawn_max,
-        by_color=bool(step.get("by_color", True)), three_d=m.three_d)
+        by_color=bool(step.get("by_color", True)) and not m.text, three_d=m.three_d)
     return {"order": order}
 
 

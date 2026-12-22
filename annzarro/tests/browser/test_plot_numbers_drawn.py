@@ -1,0 +1,91 @@
+"""The points a Cell Plot draws, read off the page's own traces, against the number the plot's specification gives for the same document
+(agent/plotspec/evaluators/cellplot.py): legend entries hidden by a click, by column and by grouping, and a text column of numbers.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import numpy as np
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.agent.plotspec import cases as cs  # noqa: E402
+from annzarro.tests.agent.plotspec import numbers_helpers as nh  # noqa: E402
+from annzarro.tests.agent.plotspec import store as st  # noqa: E402
+from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
+from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.test_cell_group_plots import C, GA, P, TA, _grouping, _open, _plot, by, page  # noqa: E402,F401
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
+
+# every trace of points: a level's, the grey ones, or the one trace of a colour scale; a legend entry has no point (x is [null])
+TRACES = """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
+    return ((gd && gd.data) || []).filter((d) => d.meta !== 'az-legend' && d.customdata && d.customdata.length && d.visible !== 'legendonly' && d.visible !== false)
+        .map((d) => ({ meta: d.meta || null, n: d.x.length, cmin: d.marker && d.marker.cmin, cmax: d.marker && d.marker.cmax, first: Array.from((d.marker && d.marker.color) || []).slice(0, 5) })); }"""
+
+
+def _make_store(path):
+    base = st.make_data(st.SEED)
+    twelve = (np.arange(st.N_OBS) % 12).astype(str).astype(object)
+    return st._write_store(str(path), "csc", st.PlotData(base.obs.assign(twelve=twelve), base.x, base.counts, base.obsm))
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory):
+    original, _focus._make_store = _focus._make_store, _make_store
+    try:
+        proc, root, store = _serve(tmp_path_factory)
+    finally:
+        _focus._make_store = original
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
+def obs(key, **extra):
+    return {"type": "obs", "key": key, "column": "", **extra}
+
+
+def drawn(page, served, configs, traces):
+    """The page's points and the specification's numbers, of the same panels."""
+    _open(page, served, configs, open_ids=tuple(configs))
+    until(page, f"(t) => ({TRACES})(t).length === {traces}", C)
+    answer = nh.run(cs.panel_set("drawn", configs), served[1])
+    return page.evaluate(TRACES, C), nh.number(answer, f"{P}#mask", "points.drop", "drawn"), answer
+
+
+@pytest.mark.parametrize("color,extra,traces,want", [
+    (obs("population", hiddenLevels=["group_a"]), {}, 2, 5000),
+    (obs("with_na", hiddenLevels=["NA", "group_b"]), {}, 2, 5400),
+    ({**by(GA), "hiddenLevels": ['["c:group_c"]']}, {GA: _grouping(partitionings=({"source": cs.obs("population")},))}, 2, 7000),
+], ids=["column", "no-value", "grouping"])
+def test_the_hidden_entries_are_left_out_of_the_number_as_of_the_page(page, served, color, extra, traces, want):
+    got, told, _ = drawn(page, served, {P: _plot(color=color), **extra}, traces)
+    assert sum(t["n"] for t in got) == want
+    assert told == nh.held("int", want)
+
+
+def test_a_grey_cell_of_a_hidden_level_stays(page, served):
+    table = {"id": TA, "columns": [obs("population")], "searchBuilderEnabled": True, "searchBuilderConfig": cs.rows_where("population", "group_b")}
+    configs = {P: _plot(color=obs("with_na", hiddenLevels=["group_a"]), tableFilter=TA, removeNonTableEntries=False), TA: table}
+    got, told, _ = drawn(page, served, configs, 4)                               # grey, group_b, group_c and the cells with no value
+    assert 5000 < sum(t["n"] for t in got) < st.N_OBS
+    assert told == nh.held("int", sum(t["n"] for t in got))
+
+
+def test_a_text_column_of_numbers_is_a_scale(page, served):
+    """0 to 11 as text: the points 0 to 4, the range, the order of the points (the texts are not sorted), and no colour at all under Log."""
+    color = obs("twelve")
+    got, told, _ = drawn(page, served, {P: _plot(color=color, hideOutliers=True, colorMin=0, colorMax=4)}, 1)
+    assert [t["n"] for t in got] == [3750] and got[0]["meta"] is None and told == nh.held("int", 3750)
+    got, _, answer = drawn(page, served, {P: _plot(color=color)}, 1)
+    assert [got[0]["cmin"], got[0]["cmax"]] == [0, 11] == [nh.number(answer, f"{P}#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")]
+    waits.expect_stays(lambda: page.evaluate(TRACES, C)[0]["first"] == [str(i) for i in range(5)], "the texts stay in the order of the cells", page=page, seconds=1.0)
+    assert nh.number(answer, f"{P}#draw", "draw.order", "order") == nh.held("cells:int64", np.arange(st.N_OBS))
+    _, told, _ = drawn(page, served, {P: _plot(color={**color, "log": True}, hideOutliers=False)}, 1)
+    assert told == nh.held("int", st.N_OBS)
+    assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data[0].marker.color.every((v) => v === null || Number.isNaN(v))", C)
