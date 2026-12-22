@@ -109,9 +109,9 @@ def test_a_valid_small_set_is_clean_on_both_zarr_versions(tmp_path, capsys):
         assert result.exit_code(strict=True) == 0 and result.tiers == [0, 1, 2]
     if ZARR_LIBRARY_MAJOR >= 3:
         return
-    said = (f"{STORE_V3} is a zarr format 3 store (it has zarr.json and no .zgroup), and this server's zarr {zarr.__version__} "
+    said = (f"{STORE_V3} is a zarr format 3 store (it has zarr.json and no .zgroup), and the installed zarr {zarr.__version__} "
             "reads only format 2. Rewrite it as format 2 -- in an environment with zarr>=3: `import anndata as ad; "
-            "ad.settings.zarr_write_format = 2; ad.read_zarr(src).write_zarr(dst)` -- or run the server with zarr>=3 "
+            "ad.settings.zarr_write_format = 2; ad.read_zarr(src).write_zarr(dst)` -- or run AnnZarro with zarr>=3 "
             "(Python 3.11 or newer).")
     with pytest.raises(InfoError) as refused:
         DatasetFacts.read(STORE_V3)
