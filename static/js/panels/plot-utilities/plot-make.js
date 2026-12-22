@@ -400,6 +400,8 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
           dataType = determineDataType(values);
           if (dataType === 'categorical') {
             values = convertBooleans(values);
+          } else if (values.some(v => typeof v === 'string')) {
+            values = processNumericValues(values);      // numbers stored as text
           }
         }
         break;
