@@ -20,7 +20,7 @@ The tool works from the table and draws on plots of its own rows: a cell table o
 
 ## 1. Arm the tool
 
-Click **Line filter**, the button before the table's search box (marked 1 below; on a narrow
+Click **Line filter**, the button next to **Filter** in the table's controls (marked 1 below; on a narrow
 table only its icon shows, and its tooltip gives the name). The tool is on while three things are red: the button, a frame round the table the lines will go to, and a badge **Line filter on: Cells** in the bar under the header. Hover over the badge for what to do. Click it, press **Esc** or click the button again to stop. The UMAP shows a short hint.
 
 ```{figure} ../_static/screens/tutorials/line-select-armed.png

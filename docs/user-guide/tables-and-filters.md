@@ -130,7 +130,7 @@ and each gene gets the same number. A column is named *group*: *statistic* · *l
 
 **Undo** in the table's controls takes back the last change to the table's
 settings: the columns, the filter, the search and its options, the rows per page, **Methods ▾** (a Cell Table), and **Score
-methods ▾** (a Gene Table). A Cell Table's controls read **Columns**, **Methods ▾**, **Undo**, **Export CSV**; a Gene Table's read **Columns**, **Undo**, **Export CSV**, then **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
+methods ▾** (a Gene Table). A Cell Table's controls read **Columns**, **Filter**, **Line filter**, **Methods ▾**, **Undo**, **Export CSV**; a Gene Table's read **Columns**, **Filter**, **Line filter**, **Undo**, **Export CSV**, then **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
 nothing to undo. Changes of one kind made close together, such as typing in the search box, are one step, and a table keeps
 its last 50 steps. The table is built again from the settings it had, as a link would build it.
 
@@ -144,7 +144,8 @@ which also starts its steps afresh, and an undo is recorded in the address like 
 
 - Click a column header to sort ascending; click again for descending. Here, two clicks on
   `kompot_de_Young_to_Old_mahalanobis` put H2-Q7 (15.2217) first.
-- The search box above the table filters rows by text in any column. The buttons next to it
+- **Filter**, in the table's controls, opens the table's filter: a field that filters rows by text in any column, and the
+  conditions of **Advanced search** under it. The buttons next to the field
   switch on regular expressions (`.*`), smart search (the wand; on by default) and case
   sensitivity (`Aa`). Smart search finds rows holding every word typed, in any order; it does not
   apply to a regular expression, which is searched as written: `Mid|Old` finds rows with either
@@ -155,12 +156,15 @@ which also starts its steps afresh, and an undo is recorded in the address like 
 
 ## Filter with AND, OR and nested groups
 
-The conditions are under **Advanced search**. Click that title to fold them to one line that says what they are; the
-fold is kept in links and panel sets.
+**Advanced search**, in the pop-over that **Filter** opens, builds conditions on any column. Press **F** to open the filter of
+the table under the pointer. The pop-over stays open while you click into the table or a plot; **Esc**, **Enter** in the
+search field, its **×** or the **Filter** button close it. It grows as wide as its conditions need.
 
-The **Advanced search** box above the table builds conditions on any column.
+While a filter is in effect, a line under the table's controls says what it is and how many rows pass, with **Clear** to
+take it all off (one step of **Undo**). The line stays when the controls are hidden, and clicking its text opens the filter.
+The **Filter** button carries the number of conditions, the search text counting as one.
 
-1. Click **Add condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
+1. Click **Filter**, then **Add condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
    **Greater than** and type `5`. The table shows 369 of 16,285 genes.
 2. Click **Add condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater than**, `0.05`.
    Both conditions are joined by **AND**: 109 genes.
@@ -211,7 +215,7 @@ print(((m > 5) & ((l > 0.05) | (l < -0.05))).sum())   # 159
 
 ## Filter with a line drawn on a plot
 
-The **Line filter** button before the table's search box (icon only on a narrow table) lets you draw a line on a
+The **Line filter** button next to **Filter** (icon only on a narrow table) lets you draw a line on a
 plot of its own rows (a cell table: plots of cells; a gene table: plots of genes). The side to the
 **right** of the line, looking from where you press the mouse towards where you release it, is
 filtered out of the table. The tutorial {doc}`../tutorials/line-select` shows it on a UMAP.

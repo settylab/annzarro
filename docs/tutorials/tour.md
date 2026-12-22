@@ -336,7 +336,7 @@ distance), a volcano, a fold-change map and a cell table. From the grid of secti
     one now holds the same view.
 20. Click **Split top and bottom** on the top-right volcano and choose **Cell Table**. In its
     **Columns**, choose **obs** and tick `Age`, `highres_celltype` and
-    `kompot_da_Young_to_Old_lfc_zscore` (type part of a name to find them). In "Advanced search" click **Add condition** and set
+    `kompot_da_Young_to_Old_lfc_zscore` (type part of a name to find them). In "Advanced search" (in the table's **Filter**) click **Add condition** and set
     `highres_celltype` · `Equals` · `HSC`.
 21. Close all controls.
 
@@ -403,9 +403,9 @@ z-score is above 2, all in the HSC cluster. Edit a condition and the mask follow
 **Paper, interface, panel c.** This view is panel c of the paper figure.
 :::
 
-The search box above the table (top right) narrows the rows further, on top of the conditions.
+The search field at the top of the table's **Filter** narrows the rows further, on top of the conditions.
 
-27. Click **.\*** ("Regular expression mode") under the search box, so the search is a regular
+27. In **Filter**, click **.\*** ("Regular expression mode") next to the search field, so the search is a regular
     expression, and type `(Mid|Old)`. The footer reads "Showing 1 to 25 of 286 entries": the
     HSCs above z = 2 from Mid and Old mice. The plot follows: 286 cells "In table", 7,804
     grey.

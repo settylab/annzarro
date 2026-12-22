@@ -44,7 +44,7 @@ cut-off: how much the gene changes in monocytes, and how many monocytes express 
    `kompot_de_Young_to_Old_fold_change`; the button holds `x̄`. Press **Add**. Then choose the group `Monocyte` and the
    layer `logged_counts`, open the button and choose **Fraction of cells**, and press **Add** again. The columns are named "Monocyte: mean · kompot_de_Young_to_Old_fold_change" and "Monocyte: fraction of cells ·
    logged_counts".
-4. In **Advanced search** add three conditions: `kompot_de_Young_to_Old_is_de` **Equals** `Yes`; the mean fold change column
+4. In **Advanced search** (in the table's **Filter**) add three conditions: `kompot_de_Young_to_Old_is_de` **Equals** `Yes`; the mean fold change column
    **Greater than** `0.15`; the fraction column **Greater than** `0.1`. The first leaves the 190 called genes, the second 18
    of them, the third 17. The strip reads "Showing 1 to 17 of 17 entries (filtered from 16,285 total entries)". A fold change in a gene that few cells
    of the group express rests on few counts; the third condition keeps the list to genes the monocytes express (it drops

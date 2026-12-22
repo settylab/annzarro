@@ -129,7 +129,7 @@ shows which cells each state is close to, and how many.
    cell".
 3. Click **Split side by side** in the tile header and choose **Cell Table**. In its **Columns**,
    choose **obs** and tick `trajectory_path_step`, `trajectory_focus_cells` and `highres_celltype`.
-4. In "Advanced search" click **Add condition** and set `trajectory_focus_cells` · `Not` ·
+4. In "Advanced search" (in the table's **Filter**) click **Add condition** and set `trajectory_focus_cells` · `Not` ·
    `not on path`. The footer reads "Showing 1 to 13 of 13 entries (filtered from 8,090 total
    entries)". Click the `trajectory_path_step` header to sort the path from 0 (the HSC) to 12 (the
    monocyte). Close both panels' controls.
