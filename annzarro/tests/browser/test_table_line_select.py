@@ -31,6 +31,8 @@ import urllib.request
 
 import pytest
 
+from annzarro.tests.browser.table_columns import SURFACE, apply_columns, open_columns
+
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
@@ -303,7 +305,7 @@ def test_line_drawn_on_a_plot_filters_the_right_side(server):
             assert page.evaluate(f"document.querySelector('#table-filter-{PLOT_A}').value") == TABLE
             # the tool stays armed for the next line; the chooser lists the derived column
             assert page.evaluate("document.querySelector('.az-line-select-btn').classList.contains('active')")
-            assert page.locator(f'.tile[data-tile-id="{TABLE}"] .derived-column').count() == 1
+            assert _listed(page) == 1
             assert not errors, errors
         finally:
             browser.close()
@@ -818,7 +820,15 @@ def _columns(page):
 
 
 def _listed(page):
-    return page.locator(f'.tile[data-tile-id="{TABLE}"] .derived-column').count()
+    """The formula columns the Columns list shows (the list is closed again)."""
+    button = page.locator(f"#columns-btn-{TABLE}")
+    if not button.is_visible():                 # these views start with the panels' controls folded
+        page.click(f'.tile[data-tile-id="{TABLE}"] .tile-toggle-controls')
+    open_columns(page, TABLE)
+    page.wait_for_selector(f"{SURFACE} .az-col-cards")
+    n = page.locator(f"{SURFACE} .az-col-cards .az-card", has_text="formula").count()
+    apply_columns(page, TABLE)
+    return n
 
 
 def _count_rebuilds(page):

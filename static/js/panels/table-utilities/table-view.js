@@ -1,0 +1,251 @@
+/**
+ * What the Cell Table and the Gene Table do with their columns once one is there: every edit goes through `commit` (the settings change,
+ * one Undo step, then one rebuild of the table), a rebuild keeps where the user was (sort, page, scroll, selected rows), and a column's
+ * header and its card in the Columns list share one menu (`itemsOf`, `run`).
+ */
+import { notify } from '../../utils/notify.js';
+import { isAbort } from '../../utils/load-scope.js';
+import { createPopover } from '../../ui/popover.js';
+import { dropConditions, sameScoreColumn, isScoreColumn } from '../../utils/score-column.js';
+import { referencedKeys } from '../../utils/line-select.js';
+import { getColumnKey } from '../../utils/column-key.js';
+import { getColumnDisplayName } from './column-read.js';
+import { TableColumns } from './table-columns.js';
+
+/** Milliseconds after the last of a burst of edits before the table is built. */
+const BURST_MS = 250;
+
+/**
+ * The state of a column in words, and the one thing to do about it: `{text, op, fraction, failed}` (empty text while it is there).
+ * @param {Object|null} entry - table-columns.js; null for a column the table has not been built with yet
+ */
+export function stateOf(entry) {
+    if (!entry) return { text: 'reading…', op: 'stop' };
+    const view = entry.reader.view;
+    const snap = entry.snap || {};
+    if (view.kind === 'ready') return { text: '', op: null };
+    if (view.state === 'reading') return { text: 'reading…', op: 'stop' };
+    const notice = TableColumns.noticeOf(entry);
+    const actions = notice ? notice.actions.map(([a]) => a) : [];
+    const has = (action) => actions.includes(action);
+    if (view.state === 'absent') return { text: 'not in this dataset', op: 'remove' };
+    if (view.state === 'deleted') return { text: notice && notice.headline ? `deleted: ${notice.headline}` : 'deleted', op: 'remove' };
+    if (view.state === 'stopped' || view.state === 'cancelled') return { text: 'stopped', op: 'retry' };
+    if (view.state === 'failed' || view.state === 'refused') return { text: `failed: ${snap.message || (notice && notice.headline) || 'no values'}`, op: 'retry', failed: true };
+    if (has('score-compute')) return { text: `not computed${notice.text ? ` · ${notice.text}` : ''}`, op: 'compute' };
+    if (view.kind === 'updating') return { text: 'updating…', op: has('score-cancel') ? 'stop' : null };
+    if (view.kind === 'pending') {
+        const fraction = snap.progress && snap.progress.total ? snap.progress.done / snap.progress.total : null;
+        const count = snap.progress && snap.progress.total ? ` ${snap.progress.done} of ${snap.progress.total}` : '';
+        return { text: `computing…${count}`, op: has('score-cancel') ? 'stop' : null, fraction };
+    }
+    return { text: notice ? notice.headline : view.suffix, op: has('score-retry') ? 'retry' : null };
+}
+
+const OPS = { stop: 'Stop', retry: 'Retry', compute: 'Compute', remove: 'Remove' };
+export const OP_LABELS = Object.freeze(OPS);
+
+/**
+ * @param {Object} o
+ * @param {string} o.id - the panel
+ * @param {() => Object} o.settings
+ * @param {() => ?HTMLElement} o.container - the table container
+ * @param {() => ?Object} o.dataTable
+ * @param {() => Promise<void>} o.rebuild - builds the table from the settings (the panel's refreshTable)
+ * @param {() => ?Object} o.undo - the panel's Undo (ui/panel-undo.js)
+ */
+export function createTableView({ id, settings, container, dataTable, rebuild, undo }) {
+    let timer = null;
+    let disposed = false;
+    let menu = null;
+    const changes = new Set();        // fn(): the columns of the settings changed
+
+    const columns = () => (Array.isArray(settings().columns) ? settings().columns : []);
+    const keyOf = (column) => getColumnKey(column);
+    const find = (key) => columns().find((c) => keyOf(c) === key) || null;
+    const changed = () => { for (const fn of [...changes]) fn(); };
+
+    /** Where the user is, in terms that survive a rebuild. */
+    function viewOf(dt) {
+        const st = dt.settings()[0];
+        const body = dt.table().container().querySelector('.dataTables_scrollBody');
+        return {
+            order: dt.order().map(([i, dir]) => [st.aoColumns[i] && st.aoColumns[i].mData, dir]).filter(([key]) => key),
+            start: dt.page.info().start,
+            top: body ? body.scrollTop : 0,
+            left: body ? body.scrollLeft : 0,
+            selected: dt.rows({ selected: true }).indexes().toArray()
+        };
+    }
+
+    function giveViewBack(dt, was) {
+        const st = dt.settings()[0];
+        const order = was.order.map(([key, dir]) => [st.aoColumns.findIndex((c) => c.mData === key), dir]).filter(([i]) => i >= 0);
+        if (order.length) dt.order(order);
+        if (was.selected.length) dt.rows(was.selected).select();
+        st._iDisplayStart = was.start < dt.page.info().recordsDisplay ? was.start : 0;
+        dt.draw(false);
+        const body = dt.table().container().querySelector('.dataTables_scrollBody');
+        if (body) { body.scrollTop = was.top; body.scrollLeft = was.left; }
+    }
+
+    /** A condition the user is in the middle of writing is not taken from under them: the build waits until the focus leaves the builder. */
+    const writing = () => {
+        const box = container();
+        const at = document.activeElement;
+        return !!(box && at && box.contains(at) && at.closest('.dtsb-searchBuilder') && at.matches('input, select'));
+    };
+
+    async function build() {
+        timer = null;
+        if (disposed) return;
+        if (writing()) { timer = setTimeout(build, BURST_MS); return; }
+        const before = dataTable();
+        const was = before ? viewOf(before) : null;
+        try {
+            await rebuild();
+        } catch (error) {
+            if (!isAbort(error)) console.error(`Table ${id}: building it again failed:`, error);
+            return;
+        }
+        const after = dataTable();
+        if (!disposed && was && after && after !== before) giveViewBack(after, was);
+        if (!timer) container()?.removeAttribute('data-az-pending');
+        changed();
+    }
+
+    function ask(now) {
+        container()?.setAttribute('data-az-pending', '');       // the table shown is not yet the one the settings describe
+        clearTimeout(timer);
+        timer = setTimeout(build, now ? 0 : BURST_MS);
+    }
+
+    /**
+     * One edit of the columns: `change()` writes the settings, Undo gets one step named `label`, the table is built once for a burst
+     * (at once when the edit changes the filter).
+     */
+    function commit(label, change, { now = false } = {}) {
+        change();
+        const steps = undo();
+        if (steps) steps.observe(label);
+        changed();
+        ask(now);
+    }
+
+    function add(wanted) {
+        const have = new Set(columns().map(keyOf));
+        const fresh = wanted.filter((c) => !have.has(keyOf(c)));
+        if (!fresh.length) return;
+        commit(fresh.length === 1 ? `add ${getColumnDisplayName(fresh[0])}` : `add ${fresh.length} columns`,
+            () => { settings().columns = [...columns(), ...fresh]; });
+    }
+
+    /** The column goes, and with it the conditions on it, in the same step. */
+    function remove(wanted) {
+        const gone = columns().filter((c) => wanted.some((w) => keyOf(w) === keyOf(c) || (isScoreColumn(w) && sameScoreColumn(c, w))));
+        if (!gone.length) return;
+        const dt = dataTable();
+        const keys = gone.map(keyOf);
+        let details = dt && dt.searchBuilder ? dt.searchBuilder.getDetails() : null;
+        const named = details ? keys.filter((key) => referencedKeys(details).has(key)) : [];
+        const label = gone.length === 1 ? `remove ${getColumnDisplayName(gone[0])}` : `remove ${gone.length} columns`;
+        commit(label, () => {
+            settings().columns = columns().filter((c) => !gone.includes(c));
+            if (named.length) {
+                const count = (node) => (node.criteria ? node.criteria.reduce((n, c) => n + count(c), 0) : 1);
+                const was = count(details);
+                for (const key of named) details = dropConditions(details, key);
+                dt.searchBuilder.rebuild(details);
+                const dropped = was - (details && details.criteria ? count(details) : 0);
+                notify(`Removed ${gone.map(getColumnDisplayName).join(', ')}`, `and ${dropped} ${dropped === 1 ? 'condition' : 'conditions'} on it. Undo brings them back.`, 'info');
+            }
+        }, { now: named.length > 0 });
+    }
+
+    /** What the column's menu offers: what its state asks for, then Remove. */
+    function itemsOf(column) {
+        const { op } = stateOf(TableColumns.entry(id, column));
+        return [...(op && op !== 'remove' ? [{ op, label: OPS[op] }] : []), { op: 'remove', label: OPS.remove }];
+    }
+
+    function run(op, column) {
+        const entry = TableColumns.entry(id, column);
+        if (op === 'remove') remove([column]);
+        else if (op === 'stop') TableColumns.stop(id, column);
+        else if (entry && op === 'retry') entry.handle.retry();
+        else if (entry && op === 'compute') entry.handle.compute();
+        changed();
+    }
+
+    /** The menu of a header's button. */
+    function openMenu(button, key) {
+        const column = find(key);
+        if (!column) return;
+        if (menu) menu.destroy();
+        menu = createPopover({
+            anchor: button, name: 'column-menu', title: `${getColumnDisplayName(column)}: column menu`, menu: true, trigger: 'manual',
+            render: (body) => {
+                for (const { op, label } of itemsOf(column)) {
+                    const item = body.appendChild(document.createElement('button'));
+                    Object.assign(item, { type: 'button', className: 'az-card__op', textContent: label });
+                    item.setAttribute('role', 'menuitem');
+                    item.dataset.op = op;
+                    item.addEventListener('click', () => run(op, column));
+                }
+            }
+        });
+        menu.open();
+    }
+
+    // The header's ⋯ sits in a cell DataTables sorts by on a click or Enter: what happens on it is taken on the way down, so it never sorts.
+    const headerButton = (e) => e.target && e.target.closest && e.target.closest('.az-col-more');
+    const keyOfHeader = (th) => {
+        const dt = dataTable();
+        if (!dt || !th) return null;
+        const i = dt.column(th).index();
+        return i === undefined ? null : dt.settings()[0].aoColumns[i].mData;
+    };
+    const onHeader = (e) => {
+        const button = headerButton(e);
+        if (e.type === 'keydown') {
+            const th = e.target.closest && e.target.closest('th');
+            if (!th || !th.querySelector('.az-col-more') || !((e.altKey && e.key === 'ArrowDown') || e.key === 'ContextMenu')) {
+                if (button) e.stopPropagation();
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            openMenu(th.querySelector('.az-col-more'), keyOfHeader(th));
+            return;
+        }
+        if (!button) return;
+        e.stopPropagation();
+        if (e.type === 'click') openMenu(button, keyOfHeader(button.closest('th')));
+    };
+    const EVENTS = ['click', 'keydown', 'keypress'];
+    let listening = null;
+
+    return {
+        commit, add, remove, itemsOf, run,
+        columns,
+        /** `fn()` after every change of the columns. Returns the way to stop. */
+        on(fn) { changes.add(fn); return () => changes.delete(fn); },
+        /** Called after each build of the table: the header buttons listen, and the count and lists are painted again. */
+        built() {
+            const box = container();
+            if (box && listening !== box) {
+                listening = box;
+                for (const type of EVENTS) box.addEventListener(type, onHeader, true);
+            }
+            changed();
+        },
+        dispose() {
+            disposed = true;
+            clearTimeout(timer);
+            if (listening) for (const type of EVENTS) listening.removeEventListener(type, onHeader, true);
+            listening = null;
+            changes.clear();
+            if (menu) menu.destroy();
+        }
+    };
+}

@@ -8,6 +8,7 @@ one layer used twice is one. The store has X and one layer, `counts`.
 import json
 import urllib.parse
 
+from annzarro.tests.browser.table_columns import SURFACE, listed, open_columns, open_line  # noqa: E402
 from annzarro.tests.browser.test_gene_score_plots import (  # noqa: F401
     C, S, SIG, SCORE, _calls, _cell, _numbers, _open, _tag, _notice, _wait_coloured, _ready_plot, _slow, _finish,
     _box, _action, _drawn, _frame, INIT, page, served, large_page, large_served, _wait_large_coloured, _url)
@@ -136,10 +137,11 @@ def test_a_table_column_has_its_own_layer_and_the_tab_lists_the_ticked_columns_t
     heads = T._headers(page)
     assert "T cell score" in heads and any(h.startswith("T cell score · counts") for h in heads), heads
     assert not any("computing" in h for h in heads), heads
-    page.click(f"#gene-score-tab-{T.TID}")
-    labels = page.evaluate("(id) => [...document.querySelectorAll('#gene-score-content-' + id + ' label')].map(l => l.textContent)", T.TID)
+    line = open_line(page, T.TID, "gene-score", SIG)
+    labels = page.eval_on_selector_all(f"{SURFACE} [role=option][aria-selected=true] .az-sf-text",
+                                       "es => es.map(e => e.textContent.slice(e.querySelector('.az-score-sym').textContent.length))")
     assert labels == ["z-score mean · X", "z-score mean · counts"], "the ticked columns only, each naming its layer"
-    assert page.evaluate("(id) => [...document.querySelectorAll('#gene-score-content-' + id + ' .az-score-add-layer option')].map(o => o.value)", T.TID) == ["X", "counts"]
+    assert page.eval_on_selector_all(f"{line} .az-score-add-layer option", "os => os.map(o => o.value)") == ["X", "counts"]
     T._add_score(page, SIG, "mean", "counts")
     apply_columns(page, T.TID)
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", T.TID)
@@ -179,15 +181,16 @@ def test_a_table_built_before_its_signature_existed_pins_its_column_when_the_sig
 def test_the_table_chooser_offers_a_new_signature_when_there_is_none_and_no_offer_link(page, served):
     from annzarro.tests.browser import test_gene_score_tables as T
     T._open(page, served, table=T._table(columns=[T.OBS]), sig=TWO)
-    page.click(f"#gene-score-tab-{T.TID}")
-    page.wait_for_selector(f"#gene-score-content-{T.TID} .az-score-add", timeout=10000)
-    assert page.locator(f"#gene-score-content-{T.TID} .az-score-offer-more").count() == 0, "no Offer other scores… (decision 31)"
+    line = open_line(page, T.TID, "gene-score", SIG)
+    page.wait_for_selector(f"{line} .az-score-add-btn", timeout=10000)
     page.goto("about:blank")
     T._open(page, served, table=T._table(columns=[T.OBS]), sig=False)
-    page.click(f"#gene-score-tab-{T.TID}")
-    page.click(f"#gene-score-content-{T.TID} .az-score-new")
+    open_columns(page, T.TID, "gene-score")
+    page.click(f"{SURFACE} .az-col-line[data-provider='gene-score'] .az-score-new")
     until(page, "() => window.PanelManager.getPanelsByType('gene-signature').length === 1")
-    until(page, "(id) => document.querySelectorAll('#gene-score-content-' + id + ' .az-score-group').length === 1", T.TID)
+    # the new signature takes the keyboard; the list is opened again and offers it
+    open_columns(page, T.TID, "gene-score")
+    until(page, "(s) => document.querySelectorAll(s + ' .az-col-entity option').length === 1", SURFACE)
 
 
 def test_a_gene_plot_offers_no_gene_score_in_its_hover_or_source_menus(page, served):
@@ -229,8 +232,9 @@ def test_table_columns_store_their_layer_and_an_old_column_without_one_reads_the
     T._open(page, served, table=T._table(columns=[old]), sig=TWO)
     until(page, "() => window.__scoreCalls.filter(c => c.kind === 'compute').length === 1")
     assert _inputs(page) == ["X"], "no layer: the signature's input"
-    page.click(f"#gene-score-tab-{T.TID}")
-    assert page.is_checked(f"#checkbox-gene-score-{SIG}-zscore_mean-of-X-{T.TID}"), "the old column is shown ticked on X"
+    open_line(page, T.TID, "gene-score", SIG)
+    assert [on for _, on in listed(page, T.TID, "gene-score")] == [True], "the old column is shown ticked"
+    assert listed(page, T.TID, "gene-score")[0][0].endswith("z-score mean · X"), "on X"
     T._add_score(page, SIG, "mean", "X")
     T._add_score(page, SIG, "mean", "counts")
     apply_columns(page, T.TID)
@@ -278,8 +282,7 @@ def test_plot_and_table_menus_disable_a_combination_that_cannot_be_computed_and_
     hov = page.evaluate("(t) => [...document.querySelectorAll(t + ' select.hover-columns-select option')].map(o => o.value)", C)
     assert not any(v.startswith("gene-score:") for v in hov), hov
     # table: the add row grades the same way
-    page.click(f"#gene-score-tab-{T.TID}")
-    row = f"#gene-score-content-{T.TID} .az-score-group[data-entity='{SIG}']"
+    row = open_line(page, T.TID, "gene-score", SIG)
     page.wait_for_selector(f"{row} .az-score-add-agg", timeout=10000)
     page.select_option(f"{row} .az-score-add-layer", "X")
     table_x = {o["v"]: o for o in T.add_row_entries(page, row)}

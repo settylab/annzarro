@@ -11,6 +11,7 @@
  * Style: static/css/select-filter.css. Test hooks: `[data-popover=select-filter]`, `.az-sf-field`, `.az-sf-list`, `[role=option]`.
  */
 import { createPopover } from './popover.js';
+import { symbolSpan } from '../utils/aggregation-symbols.js';
 
 /** A select with more options than this opens the picker (D1; the alphabetical sort of the key menus starts above the same number). */
 // export-unused-ok: the threshold the Node tests and the browser tests hold; flip it here to change D1
@@ -291,6 +292,7 @@ export function drawRow(r, i, o) {
     const text = document.createElement('span');
     text.className = 'az-sf-text';
     text.appendChild(markedText(r.text, r.ranges || []));
+    if (r.symbol) text.prepend(symbolSpan(r.symbol, 'az-score-sym'));
     row.append(check, text);
     if (r.alt && (r.viaAlt || o.alwaysAlt)) {
         const alt = document.createElement('span');

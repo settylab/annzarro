@@ -21,13 +21,12 @@ else:
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import DATA, GENES, _url, page, served  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
-from annzarro.tests.browser.table_columns import add_column, apply_columns, pick_method  # noqa: E402
+from annzarro.tests.browser.table_columns import NEXT_TASK, SURFACE, add_column, apply_columns, listed, open_columns, open_line, pick_method  # noqa: E402
 
 TID, GA, GB = "gene-table-T", "cell-grouping-A", "cell-grouping-B"
 T = f'.tile[data-tile-id="{TID}"]'
 BOX = f"#table-container-{TID}"
-TAB = f"#group-stat-tab-{TID}"
-PANE = f"#group-stat-content-{TID}"
+LINE = f"{SURFACE} .az-col-line[data-provider='group-stat']"
 CELL_TYPE = {"source": {"type": "obs", "key": "cell_type"}}
 CONDITION = {"source": {"type": "obs", "key": "condition"}}
 B_KEY = json.dumps(["c:B cell"], separators=(",", ":"))
@@ -69,11 +68,12 @@ def _values(page, index):
 
 
 def _group_group(entity=GA):
-    return f"{PANE} .az-score-group[data-entity='{entity}']"
+    """The Cell groupings line; it shows one grouping at a time (`_open_tab` chooses it)."""
+    return LINE
 
 
 def _open_tab(page, entity=GA):
-    page.click(TAB)
+    open_line(page, TID, "group-stat", entity)
     page.wait_for_selector(f"{_group_group(entity)} .az-score-add-btn", timeout=30000)
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.value)", f"{_group_group(entity)} .az-score-add-group", timeout=30)
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.value === 'logged')", f"{_group_group(entity)} .az-score-add-layer", timeout=30)
@@ -136,20 +136,20 @@ def _column_values(page, header_part):
 
 def test_tab_lists_groupings_open_and_closed_by_title(page, served):
     _open(page, served, groupings={GA: _grouping(), GB: _grouping(GB, "Condition", [CONDITION])})
-    labels = page.evaluate("(t) => [...document.querySelectorAll(t + ' .nav-tabs .nav-link')].map(b => b.textContent.trim())", T)
-    assert labels == ["var", "varm", "varp", "layers", "Cell groupings"], labels
-    page.click(TAB)
-    page.wait_for_selector(f"{PANE} .az-score-group", timeout=30000)
-    titles = page.eval_on_selector_all(f"{PANE} .az-score-group-title", "els => els.map(e => e.textContent)")
+    open_columns(page, TID)
+    labels = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
+    assert labels == ["All", "var", "varm", "varp", "layers", "Cell groupings"], labels
+    open_line(page, TID, "group-stat")
+    titles = page.eval_on_selector_all(f"{LINE} .az-col-entity option", "os => os.map(o => o.textContent.replace(/ \\(closed\\)$/, ''))")
     assert titles == ["Cell types", "Condition"], "both groupings are closed (only the table is open), listed by title"
-    assert page.locator(f"{PANE} .column-search").count() == 0, "no search field on this tab"
+    assert page.locator(f"{LINE} input").count() == 0, "no search field in the grouping's line"
 
 
 def test_add_row_is_group_layer_aggregation_then_add(page, served):
     _open(page, served)
     _open_tab(page)
     g = _group_group()
-    order = page.evaluate("(g) => [...document.querySelector(g + ' .az-score-add').children].map(e => e.className.split(' ').filter(c => c.startsWith('az-score-add-'))[0])", g)
+    order = page.evaluate("(g) => [...document.querySelector(g).children].map(e => e.className.split(' ').filter(c => c.startsWith('az-score-add-'))[0]).filter(c => c && c !== 'az-score-add-note')", g)
     assert order == ["az-score-add-group", "az-score-add-layer", "az-score-add-agg", "az-score-add-btn"], order
     groups = page.eval_on_selector_all(f"{g} .az-score-add-group option", "os => os.map(o => [o.value, o.textContent, o.disabled])")
     assert groups[1] == [B_KEY, "B cell", False] and len(groups) == 7, groups
@@ -235,7 +235,8 @@ def test_column_names(page, served):
     exported = page.evaluate("(box) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].map(th => th.dataset.exportTitle || '')", BOX)
     assert "Cell types › B cell: mean · logged" in exported, exported
     _open_tab(page)
-    rows = page.eval_on_selector_all(f"{_group_group()} .form-check label", "ls => ls.map(l => l.textContent)")
+    rows = page.eval_on_selector_all(f"{SURFACE} [role=option][aria-selected=true] .az-sf-text",
+                                     "es => es.map(e => e.textContent.slice((e.querySelector('.az-score-sym') || {textContent: ''}).textContent.length))")
     assert rows == ["B cell: mean · logged", "B cell: fraction of cells · counts"], rows
 
 
@@ -361,8 +362,9 @@ def test_tab_has_no_search_field(page, served):
     """Replaces the search tests: the tab lists ticked columns and one add row, so there is nothing to search."""
     _open(page, served)
     _open_tab(page)
-    assert page.locator(f"{PANE} input[type=text], {PANE} .column-search").count() == 0
-    assert page.locator(f"#var-content-{TID} .column-search").count() == 1, "var keeps its search"
+    assert page.locator(f"{LINE} input").count() == 0
+    open_columns(page, TID, "var")
+    assert page.locator(f"{SURFACE} .az-sf-field").count() == 1, "var keeps its search"
 
 
 def test_grouping_rename_follows_in_the_tab_and_the_export_name(page, served):
@@ -370,8 +372,8 @@ def test_grouping_rename_follows_in_the_tab_and_the_export_name(page, served):
     _wait_column(page, "B cell: mean")
     page.evaluate("(id) => window.PanelManager.getPanel(id).setTitle('Renamed types')", GA)
     until(page, """(box) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => (th.dataset.exportTitle || '') === 'Renamed types \\u203a B cell: mean \\u00b7 logged')""", BOX)
-    page.click(TAB)
-    until(page, "(pane) => [...document.querySelectorAll(pane + ' .az-score-group-title')].some(e => e.textContent === 'Renamed types')", PANE)
+    open_line(page, TID, "group-stat")
+    until(page, "(line) => [...document.querySelectorAll(line + ' .az-col-entity option')].some(e => e.textContent.startsWith('Renamed types'))", LINE)
 
 
 def test_loop_grouping_not_filterable_with_note(page, served):
@@ -379,9 +381,10 @@ def test_loop_grouping_not_filterable_with_note(page, served):
     loop = _grouping(GB, "Scored", [{"source": {"type": "gene-score", "key": TID, "column": "zscore_mean", "layer": "logged"},
                                      "binning": {"method": "equal_count", "bins": 3}}])
     _open(page, served, groupings={GA: _grouping(), GB: loop})
-    page.click(TAB)
-    page.wait_for_selector(f"{PANE} .az-score-group", timeout=30000)
-    notes = page.eval_on_selector_all(f"{PANE} .az-entity-note", "els => els.map(e => e.closest('.az-score-group').dataset.entity + '|' + e.textContent)")
+    notes = []
+    for entity in (GA, GB):
+        open_line(page, TID, "group-stat", entity)
+        notes += [f"{entity}|{t}" for t in page.locator(f"{LINE} .az-entity-note").all_text_contents()]
     assert notes == [f"{GB}|Can't be filtered here: Scored depends on this table"], notes
     assert page.evaluate("""async ([a, b, t]) => { const R = await import('/static/js/utils/source-registry.js');
         const half = R.getSource('group-stat').table;
@@ -400,23 +403,26 @@ def test_add_row_survives_a_panels_changed_event_mid_pick(page, served):
     page.select_option(f"{g} .az-score-add-group", NK_KEY)
     page.select_option(f"{g} .az-score-add-layer", "counts")
     _pick_agg(page, GA, "sum")
-    read = """(g) => { const row = document.querySelector(g + ' .az-score-add');
+    read = """(g) => { const row = document.querySelector(g);
         window.__addRow = window.__addRow || row;
         return { same: window.__addRow === row, group: row.querySelector('.az-score-add-group').value,
             layer: row.querySelector('.az-score-add-layer').value, agg: row.querySelector('.az-score-add-agg').getAttribute('aria-label') }; }"""
     page.evaluate(read, g)                                                          # remembers this row
     page.evaluate("() => document.dispatchEvent(new CustomEvent('annzarro:panels-changed'))")
+    page.evaluate(NEXT_TASK)      # the surface reads the offer on the next task
     same = page.evaluate(read, g)
     assert same["same"] is True, "nothing changed: the tab is left alone"
     page.evaluate("(id) => { window.PanelManager.getPanel(id).setTitle('Renamed'); document.dispatchEvent(new CustomEvent('annzarro:panels-changed')); }", GA)
-    now = page.evaluate(read, f"{PANE} .az-score-group[data-entity='{GA}']")
+    page.evaluate(NEXT_TASK)
+    now = page.evaluate(read, g)
     assert now["same"] is False, "the grouping was renamed: the tab is built again"
     assert now["group"] == NK_KEY and now["layer"] == "counts" and "Sum" in now["agg"], now
     page.click(f"{_group_group()} .az-score-add-btn")
-    assert page.locator("input[data-type='group-stat'][data-layer='counts']:checked").count() == 1
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().columns.filter(c => c.type === 'group-stat' && c.layer === 'counts').length === 1", TID)
 
 
 def test_gene_table_tab_order(page, served):
     _open(page, served)
-    tabs = page.evaluate("(t) => [...document.querySelectorAll(t + ' .nav-tabs .nav-link')].map(b => b.textContent.trim())", T)
-    assert tabs == ["var", "varm", "varp", "layers", "Cell groupings"], tabs
+    open_columns(page, TID)
+    chips = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
+    assert chips == ["All", "var", "varm", "varp", "layers", "Cell groupings"], chips

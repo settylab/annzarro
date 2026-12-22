@@ -9,7 +9,6 @@ import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
 import { RemoteNames } from '../../utils/remote-names.js';
-import { populateColumnsCellTable, populateColumnsGeneTable, setupColumnSelectionEvents, syncSelectedColumns, cellTableSources, geneTableSources } from './table-ui-make.js'
 import { freezeTableState, keptSelection, selectionStands, keepForReopen } from './table-selection.js';
 import { forget as forgetMemory } from '../../utils/memory-guard-ui.js';
 
@@ -19,7 +18,7 @@ import { TableResolver } from '../../utils/table-resolver.js';
 import { lineSelectButton } from './line-select-ui.js';
 import { bindNameFocus } from './name-focus.js';
 import { TableColumns } from './table-columns.js';
-import { bindColumns, releasePanelEvents, FILTER_COLUMNS } from './table-score-ui.js';
+import { bindColumns, FILTER_COLUMNS } from './table-score-ui.js';
 import { columnDefinition, escapeAttr, heldAsSaved, heldPending } from './table-definitions.js';
 import { FOCUSED_CELL_COLUMNS, FOCUSED_GENE_COLUMNS, getColumnDisplayName } from './column-read.js';
 import { Coverage, GAP } from '../../utils/coverage.js';
@@ -246,15 +245,13 @@ export { getColumnKey };
  * the columns it wanted and its listeners go. Its filter is then its closed selection; nothing is rebuilt.
  * @param {Object|null} dataTable
  * @param {Object} settings - the panel's settings
- * @param {HTMLElement} container - the panel's container
  * @param {ArrayLike<string>} rowNames - the name of each row, in row order
  */
-export function closeTable(dataTable, settings, container, rowNames) {
+export function closeTable(dataTable, settings, rowNames) {
     if (dataTable) releaseTable(dataTable, settings, { rowNames, rows: dataTable.rows().count() });
     forgetMemory(settings.id);
     keepForReopen(settings.id, settings.closedSelection);
     TableColumns.release(settings.id);        // a closed table wants its columns only when something that filters by it needs them
-    releasePanelEvents(container);
     TableResolver.panelClosed(settings.id);
 }
 
@@ -377,8 +374,7 @@ export function releaseTable(dataTable, settings, opts = {}) {
  * condition uses any more. SearchBuilder says every change of its conditions (a condition deleted
  * or its column changed, a group deleted, Clear all) on its container; each time, the derived
  * columns still named by the filter are worked out, and any other is removed from the table's
- * columns and from the column chooser's list, with ONE rebuild of the table (the same event the
- * Apply changes button sends). Nothing else changes: a table with no derived column, or none
+ * columns, with ONE rebuild of the table. Nothing else changes: a table with no derived column, or none
  * orphaned, does nothing here. Ordinary columns, the axes a line added included, always stay.
  * @param {HTMLElement} tableContainer
  * @param {Object} dataTable - DataTables API instance
@@ -398,7 +394,6 @@ function watchDerivedColumns(tableContainer, dataTable, settings) {
         const gone = orphanedDerived(settings.columns, referencedKeys(details), getColumnKey);
         if (!gone.length) return;
         settings.columns = settings.columns.filter(c => !gone.includes(c));
-        syncSelectedColumns(settings.id, settings);
         document.dispatchEvent(new CustomEvent('columnsUpdated', { detail: { id: settings.id, columns: settings.columns } }));
     };
     // a deleted condition or group, a column changed (SearchBuilder's events on its box)
@@ -473,7 +468,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         order: tableData.data && tableData.data.length && RemoteNames.isToken(tableData.data[0]._index) ? [] : [[0, 'asc']],
         info: true,
         searching: true,
-        lengthChange: false, // Hide default length selector as we have our own
+        lengthChange: true, // the rows per page, at the foot beside the pager
         pageLength: settings.pageLength || 25,
         lengthMenu: [10, 25, 50, 100, 250],
         // Default search options
@@ -490,7 +485,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         // and its label overflowed onto the builder.
         dom: '<"row az-sb-row"<"col-12"Q>><"row az-search-row"<"col-12"f>>' +
              '<"row az-table-row"<"col-sm-12"tr>>' +
-             '<"row"<"col-sm-12 col-md-7"i><"col-sm-12 col-md-5"p>>',
+             '<"row az-foot-row"<"col-12"<"az-foot-info"i>lp>>',
         responsive: false, // Never use responsive mode
         scrollX: true, // Always enable horizontal scrolling
         // The body's height is the panel's (styles.css overrides the inline
@@ -505,6 +500,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         autoWidth: true, // essential for column name alignment with content
         // Use Bootstrap 5 styling
         language: {
+            lengthMenu: '_MENU_ rows',
             searchBuilder: {
                 button: {
                     0: '<i class="fas fa-filter"></i> Filter',
@@ -747,7 +743,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         if (!tableOptions.dom.includes('Q')) {
             tableOptions.dom = '<"row az-sb-row"<"col-12"Q>><"row az-search-row"<"col-12"f>>' +
                                '<"row az-table-row"<"col-sm-12"tr>>' +
-                               '<"row"<"col-sm-12 col-md-7"i><"col-sm-12 col-md-5"p>>';
+                               '<"row az-foot-row"<"col-12"<"az-foot-info"i>lp>>';
         }
         
         // Initialize with SearchBuilder extension explicitly; it applies the
@@ -804,6 +800,9 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
           }
         }
       });
+
+    // the rows per page are the table's own control: kept with the panel
+    dataTable.on('length.dt', (e, st, length) => { settings.pageLength = length; });
 
     // Keep track of previous entries to detect changes
     let previousEntries = [];
@@ -1080,101 +1079,6 @@ export function applyLineToSettings(settings, { x, y, cond }) {
     settings.searchBuilderConfig = addCriterion(settings.searchBuilderConfig,
         numberCriterion(getColumnDisplayName(target), getColumnKey(target), cond.op, value));
     return { columns: found, column: target };
-}
-
-/**
- * The column chooser after columns were added from outside it: it lists them
- * and ticks them, so the next tick in the chooser keeps them (the chooser
- * rebuilds the table's columns from its ticks).
- * @param {Object} settings - the table panel's settings
- * @param {string} tableRows - 'cells' or 'genes'
- */
-export async function settleColumnChooser(settings, tableRows) {
-    await refreshColumnChooser(settings, tableRows);
-    syncSelectedColumns(settings.id, settings);
-}
-
-/**
- * Rebuild a table's column chooser: its lists of focused and locked entities
- * change with the focus and with every lock in every plot.
- * @param {Object} panelSettings - The table panel's settings
- * @param {string} tableRows - The table's rows ('cells' or 'genes')
- */
-export async function refreshColumnChooser(panelSettings, tableRows) {
-    if (!panelSettings?.id) return;
-    const datasetStructure = await DataManager.getDatasetStructure(DataManager.getCurrentDataset());
-    if (!datasetStructure) return;
-    // Which tabs exist depends on the TABLE, not on the focus.
-    const sources = tableRows === 'cells' ? cellTableSources() : geneTableSources();
-
-    //Make everything blank to start fresh
-    for (const source of sources) {
-        const contentContainer = document.getElementById(`${source.id}-content-${panelSettings.id}`);
-        if (contentContainer == null) return;
-        // the add row's choice goes with the rebuild (table-ui-make.js buildEntityTab puts it back)
-        const addState = contentContainer.querySelector('.az-entity-add');
-        contentContainer.__keptAdd = addState && addState.__state ? addState.__state() : null;
-        contentContainer.innerHTML = '';
-
-        // a search field only on the long column lists (see createDataTabs)
-        if (['obs', 'obsm', 'var', 'varm'].includes(source.id)) {
-            const searchContainer = document.createElement('div');
-            searchContainer.className = 'input-group input-group-sm mb-2';
-
-            const searchIcon = document.createElement('span');
-            searchIcon.className = 'input-group-text';
-            searchIcon.innerHTML = '<i class="fas fa-search"></i>';
-
-            const searchInput = document.createElement('input');
-            searchInput.type = 'text';
-            searchInput.className = 'form-control column-search';
-            searchInput.placeholder = `Search ${source.label.toLowerCase()}...`;
-            searchInput.setAttribute('data-tab', source.id);
-
-            searchContainer.appendChild(searchIcon);
-            searchContainer.appendChild(searchInput);
-            contentContainer.appendChild(searchContainer);
-        }
-
-        //Add back the checkboxList element
-        const checkboxList = document.createElement('div');
-        checkboxList.className = 'checkbox-list';
-        contentContainer.appendChild(checkboxList);
-    }
-
-    //Add them back
-    if (tableRows === 'cells') {
-        populateColumnsCellTable(sources, datasetStructure, panelSettings.id, panelSettings);
-    }
-    else {
-        populateColumnsGeneTable(sources, datasetStructure, panelSettings.id, panelSettings);
-    }
-
-    // Set up event listeners for column selection
-    setupColumnSelectionEvents(panelSettings.id, panelSettings, tableRows);
-}
-
-/**
- * Update table when focus changes
- *
- * Only the column chooser is rebuilt, since it offers the new focused
- * entity. The table itself never changes: every column names its cell or
- * gene (issue #9), so a focus change cannot move a column, its values or the
- * filter conditions on it.
- * @param {Object} dataTable - The DataTables instance
- * @param {string} entity - The focused entity
- * @param {string} entityType - Which focus changed ('cells' or 'genes')
- * @param {string} [tableEntityType] - The table's own rows ('cells' or 'genes').
- *     Defaults to the opposite of `entityType`, the only pairing that existed
- *     before tables listened to both foci.
- */
-export async function updateTableOnFocusChange(dataTable, entity, entityType, tableEntityType) {
-    const panelSettings = dataTable.settings()[0]._panelSettings;
-    if (!panelSettings || !panelSettings.columns) {
-        return;
-    }
-    const tableRows = tableEntityType || (entityType === 'genes' ? 'cells' : 'genes');
-    await refreshColumnChooser(panelSettings, tableRows);
 }
 
 /**

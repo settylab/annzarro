@@ -26,7 +26,7 @@ from annzarro.tests.browser.test_gene_score_plots import (  # noqa: E402,F401
 )
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
-from annzarro.tests.browser.table_columns import add_column, apply_columns, pick_method  # noqa: E402
+from annzarro.tests.browser.table_columns import NEXT_TASK, SURFACE, add_column, apply_columns, listed, open_columns, open_line, pick_method  # noqa: E402
 
 T = '.tile[data-tile-id="cell-table-T"]'
 TID = "cell-table-T"
@@ -52,7 +52,7 @@ def page(served):
             browser.close()
 
 
-def _table(columns=(SCORE_COL, OBS), **extra):
+def _table(columns=(OBS, SCORE_COL), **extra):
     return {"id": TID, "title": "Cell Table 1", "columns": list(columns), **extra}
 
 
@@ -97,7 +97,8 @@ def _add_score(page, sig=SIG, method="zscore_mean", layer="X", tid=TID):
     """Tick a score column through the chooser's add row, `[layer] [aggregation button] [Add column]` (decision 31):
     the tab lists a source's ticked columns only, never every method x layer pair."""
     add_column(page, tid, "gene-score", sig, apply=False, layer=layer, method=method)
-    assert page.is_checked(f"#checkbox-gene-score-{sig}-{method}-of-{layer}-{tid}")
+    until(page, """([tid, sig, method, layer]) => window.PanelManager.getPanel(tid).getConfig().columns
+        .some(c => c.type === 'gene-score' && c.key === sig && c.column === method && c.layer === layer)""", [tid, sig, method, layer])
 
 
 def _headers(page):
@@ -197,12 +198,15 @@ def test_the_chooser_lists_each_signature_with_an_add_row_and_takes_several_at_o
     second = {"id": "gene-signature-U", "title": "Other score", "genes": ["GENE0010", "GENE0011"]}
     _open(page, served, table=_table(columns=[OBS]), extra={"gene-signature-U": second})
     assert _headers(page)[:2] == ["Cell ID", "score"]
-    page.click(f"#gene-score-tab-{TID}")
-    groups = page.evaluate("(id) => [...document.querySelectorAll('#gene-score-content-' + id + ' .az-score-group')].map(g => ({ title: g.querySelector('.az-score-group-title').textContent, subs: [...g.querySelectorAll('label')].map(l => l.textContent) }))", TID)
-    assert sorted(g["title"] for g in groups) == ["Other score", "T cell score"]
-    assert all(g["subs"] == [] for g in groups), "nothing ticked: no method x layer pair is listed"
-    methods = [len(add_row_entries(page, f"#gene-score-content-{TID} .az-score-group[data-entity='{sig}']")) for sig in (SIG, "gene-signature-U")]
-    assert methods == [6, 6], "every method, in each source's add row"
+    line = open_line(page, TID, "gene-score")
+    titles = page.eval_on_selector_all(f"{line} .az-col-entity option", "os => os.map(o => o.textContent.replace(/ \\(closed\\)$/, ''))")
+    assert sorted(titles) == ["Other score", "T cell score"]
+    methods = []
+    for sig in (SIG, "gene-signature-U"):
+        open_line(page, TID, "gene-score", sig)
+        assert listed(page, TID, "gene-score") == [], "nothing ticked: no method x layer pair is listed"
+        methods.append(len(add_row_entries(page, line)))
+    assert methods == [6, 6], "every method, in each source's line"
     for sig, sub in ((SIG, "zscore_mean"), (SIG, "mean"), ("gene-signature-U", "zscore_mean")):
         _add_score(page, sig, sub, "X")
     apply_columns(page, TID)
@@ -292,7 +296,7 @@ def test_a_failed_score_offers_retry_and_remove_and_remove_takes_the_column_out(
     until(page, "(box) => ![...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.includes('T cell score'))", BOX)
     assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns.map(c => c.type)", TID) == ["obs"]
     assert page.locator(f"{BOX} .score-notice, {BOX} .az-wait").count() == 0
-    assert page.evaluate(f"() => document.getElementById('checkbox-gene-score-{SIG}-zscore_mean-of-X-{TID}').checked") is False
+    assert listed(page, TID, "gene-score") == []
 
 
 def test_a_refused_score_and_one_that_asks_first(page, served):
@@ -484,6 +488,7 @@ def test_a_plot_filtered_by_a_table_whose_filter_waits_for_a_score_waits_and_dra
     _open(page, served, table=_table(searchBuilderConfig=sb), plots=(_plot(),))
     until(page, "() => window.__ctls.length === 1")
     page.wait_for_selector(f"{P} .filter-notice[data-state='unresolved']", timeout=30000)
+    page.wait_for_selector(f"{P} .ps-tag[data-tag='table-unresolved']", timeout=30000)        # the tag is painted after the notice
     st = _plot_state(page)
     assert st["tag"] == "Waiting for score", st
     assert "Filtering by 'Cell Table 1' needs 'T cell score', which is not ready yet. No cells are drawn until it is." in st["text"]
@@ -658,7 +663,6 @@ def test_the_column_chooser_adds_the_score_to_a_cell_table_and_a_table_that_has_
     _open(page, served, table=_table(columns=[OBS]), sig_open=True)
     page.wait_for_selector(f"{S} .gsig-grid .gsig-row", timeout=30000)
     assert page.locator(f"{S} .gsig-usein").count() == 0, "the signature panel has no Use in menu"
-    page.click(f"#gene-score-tab-{TID}")
     _add_score(page)
     apply_columns(page, TID)
     until(page, "(box) => document.querySelectorAll(box + ' .dataTables_scrollHead th').length === 3", BOX)
@@ -668,7 +672,8 @@ def test_the_column_chooser_adds_the_score_to_a_cell_table_and_a_table_that_has_
     until(page, "() => window.__ctls.length === 1")
     _finish(page, 0)
     _wait_ready(page)
-    assert page.evaluate(f"() => document.getElementById('checkbox-gene-score-{SIG}-zscore_mean-of-X-{TID}').checked") is True
+    open_line(page, TID, "gene-score", SIG)
+    assert [on for _, on in listed(page, TID, "gene-score")] == [True]
 
 
 def test_new_cells_keep_the_table_and_the_column_asks_for_its_own_score(page, served):
@@ -781,7 +786,6 @@ def test_a_score_column_on_a_table_the_memory_guard_refuses_asks_for_nothing_unt
     _open(page, served, table=_table(columns=[OBS]))
     page.evaluate(SET_TABLE_ROWS_LIMIT, 45)
     # the column is added, in the chooser, to a table that no longer fits: the refusal is the table's answer
-    page.click(f"#gene-score-tab-{TID}")
     _add_score(page)
     apply_columns(page, TID)
     page.wait_for_selector(f"{BOX} .coverage-placeholder", timeout=30000)
@@ -811,7 +815,7 @@ def test_a_score_column_on_a_table_the_memory_guard_refuses_asks_for_nothing_unt
 
 # ------------------------------------------------------------------ T1: the shared add row (table-chooser-080.md 3)
 
-ADD_ROW = f"#gene-score-content-{TID} .az-score-group[data-entity='{SIG}']"
+ADD_ROW = f"{SURFACE} .az-col-line[data-provider='gene-score']"
 # METHOD_INFO's order, each with its symbol (utils/aggregation-symbols.js SCORE_SYMBOLS)
 METHOD_SYMBOLS = [("zscore_mean", "z"), ("mean", "x"), ("sum", "Σ"), ("control_adjusted", "Δ"), ("fraction_of_genes", "g⁺"), ("fraction_of_total", "%")]
 
@@ -820,11 +824,11 @@ def test_add_row_is_layer_then_aggregation_button(page, served):
     """No method select: the layer select, then the shared aggregation button, then Add column; the button lists every
     method as symbol and name in METHOD_INFO's order, and a pair that cannot be computed is greyed with its reason."""
     _open(page, served, table=_table(columns=[OBS]))
-    page.click(f"#gene-score-tab-{TID}")
+    open_line(page, TID, "gene-score", SIG)
     page.wait_for_selector(f"{ADD_ROW} .az-score-add-agg", timeout=10000)
     assert page.locator(f"{ADD_ROW} .az-score-add-method").count() == 0, "the method select is gone"
     assert page.locator(f"{ADD_ROW} .az-score-add-on").count() == 0, "so is the word 'on'"
-    order = page.evaluate("(g) => [...document.querySelector(g + ' .az-score-add').children].map(e => e.className.split(' ').filter(c => c.startsWith('az-score-add-'))[0])", ADD_ROW)
+    order = page.evaluate("(g) => [...document.querySelector(g).children].map(e => e.className.split(' ').filter(c => c.startsWith('az-score-add-'))[0]).filter(c => c && c !== 'az-score-add-note')", ADD_ROW)
     assert order == ["az-score-add-layer", "az-score-add-agg", "az-score-add-btn"], order
     entries = add_row_entries(page, ADD_ROW)
     assert [(e["v"], e["sym"]) for e in entries] == METHOD_SYMBOLS
@@ -845,13 +849,12 @@ def test_added_column_is_stored_as_before(page, served):
     row stores a column deep-equal to the old form."""
     old = {"type": "gene-score", "key": SIG, "column": "mean", "layer": "X", "label": "T cell score"}
     _open(page, served, table=_table(columns=[OBS, old]))
-    page.click(f"#gene-score-tab-{TID}")
-    assert page.is_checked(f"#checkbox-gene-score-{SIG}-mean-of-X-{TID}"), "the old column is listed as ticked"
-    # remove it from the table, then add the same pair through the new row
-    page.uncheck(f"#checkbox-gene-score-{SIG}-mean-of-X-{TID}")
+    open_line(page, TID, "gene-score", SIG)
+    assert [on for _, on in listed(page, TID, "gene-score")] == [True], "the old column is listed as ticked"
+    # remove it from the table, then add the same pair through the line
+    page.click(f"{SURFACE} [role=option][aria-selected=true]")
     apply_columns(page, TID)
     until(page, "(id) => !(window.PanelManager.getPanel(id).getConfig().columns || []).some(c => c.type === 'gene-score')", TID)
-    page.click(f"#gene-score-tab-{TID}")
     _add_score(page, SIG, "mean", "X")
     apply_columns(page, TID)
     until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(c => c.type === 'gene-score')", TID)
@@ -863,42 +866,46 @@ def test_ticked_row_shows_symbol(page, served):
     """A ticked row starts with the method's symbol, and a column just added gets its row with the symbol too."""
     mean = {"type": "gene-score", "key": SIG, "column": "mean", "layer": "X", "label": "T cell score"}
     _open(page, served, table=_table(columns=[OBS, mean]))
-    page.click(f"#gene-score-tab-{TID}")
-    label = f"{ADD_ROW} .form-check label"
-    page.wait_for_selector(label)
-    assert page.locator(label).count() == 1
-    assert page.inner_text(f"{ADD_ROW} .form-check .az-score-sym") == "x"
-    assert page.inner_text(label).strip() == "mean · X", "the label stays the column's words"
+    open_line(page, TID, "gene-score", SIG)
+    ticked = f"{SURFACE} [role=option][aria-selected=true]"
+    page.wait_for_selector(ticked)
+    assert page.locator(ticked).count() == 1
+    assert page.inner_text(f"{ticked} .az-score-sym") == "x"
+    words = page.eval_on_selector(f"{ticked} .az-sf-text", "e => e.textContent.slice(e.querySelector('.az-score-sym').textContent.length).trim()")
+    assert words == "mean · X", "the label stays the column's words"
     _add_score(page, SIG, "zscore_mean", "X")
-    rows = page.evaluate("(g) => [...document.querySelectorAll(g + ' .form-check')].map(d => [d.querySelector('.az-score-sym').textContent, d.querySelector('label').textContent.trim()])", ADD_ROW)
-    assert [r[0] for r in rows] == ["x", "z"], rows
-    assert page.locator(f"{ADD_ROW} .form-check .az-score-sym.agg-sym--over").count() == 2, "x and z carry their bar"
+    until(page, "(s) => document.querySelectorAll(s + ' .az-score-sym').length === 2", ticked)
+    assert page.eval_on_selector_all(f"{ticked} .az-score-sym", "es => es.map(e => e.textContent)") == ["x", "z"]
+    assert page.locator(f"{ticked} .az-score-sym.agg-sym--over").count() == 2, "x and z carry their bar"
 
 
 def test_add_row_survives_a_panels_changed_event_mid_pick(page, served):
-    """A "panels changed" that changes nothing here leaves the tab as it is; one that does (the signature renamed) builds it
+    """A "panels changed" that changes nothing here leaves the line as it is; one that does (the signature renamed) builds it
     again with the layer and aggregation chosen kept."""
     _open(page, served, table=_table(columns=[OBS]))
-    page.click(f"#gene-score-tab-{TID}")
+    open_line(page, TID, "gene-score", SIG)
     page.wait_for_selector(f"{ADD_ROW} .az-score-add-agg", timeout=10000)
     layers = page.eval_on_selector_all(f"{ADD_ROW} .az-score-add-layer option", "os => os.filter(o => !o.disabled).map(o => o.value)")
     assert len(layers) > 1, layers
     page.select_option(f"{ADD_ROW} .az-score-add-layer", layers[-1])
     pick_add_method(page, ADD_ROW, "mean")
-    read = """(g) => { const row = document.querySelector(g + ' .az-score-add');
+    read = """(g) => { const row = document.querySelector(g);
         window.__addRow = window.__addRow || row;
         return { same: window.__addRow === row, layer: row.querySelector('.az-score-add-layer').value,
             agg: row.querySelector('.az-score-add-agg').getAttribute('aria-label') }; }"""
     page.evaluate(read, ADD_ROW)
     page.evaluate("() => document.dispatchEvent(new CustomEvent('annzarro:panels-changed'))")
+    page.evaluate(NEXT_TASK)      # the surface reads the offer on the next task
     assert page.evaluate(read, ADD_ROW)["same"] is True
     page.evaluate("(id) => { window.PanelManager.getPanel(id).setTitle('Renamed score'); document.dispatchEvent(new CustomEvent('annzarro:panels-changed')); }", SIG)
-    now = page.evaluate(read, f"#gene-score-content-{TID} .az-score-group[data-entity='{SIG}']")
+    page.evaluate(NEXT_TASK)
+    now = page.evaluate(read, ADD_ROW)
     assert now["same"] is False and now["layer"] == layers[-1] and "Mean" in now["agg"], now
 
 
 def test_cell_table_tab_order(page, served):
     """obs, obsm, obsp, layers, then Gene score, then Cell groupings."""
     _open(page, served, table=_table(columns=[OBS]))
-    tabs = page.evaluate("(t) => [...document.querySelectorAll(t + ' .nav-tabs .nav-link')].map(b => b.textContent.trim())", T)
-    assert tabs == ["obs", "obsm", "obsp", "layers", "Gene score", "Cell groupings"], tabs
+    open_columns(page, TID)
+    chips = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
+    assert chips == ["All", "obs", "obsm", "obsp", "layers", "Gene score", "Cell groupings"], chips

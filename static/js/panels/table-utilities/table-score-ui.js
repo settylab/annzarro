@@ -103,12 +103,19 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         try { th = dataTable.column(idx).header(); } catch { return; }
         if (!th) return;
         const view = entry.reader.view;
+        // the column's menu (table-view.js): after the name and its state, out of the tab order (Alt+Down on the header opens it); its sign is CSS, so a header's text is the name
+        let more = th.querySelector('.az-col-more');
+        if (!more) {
+            more = Object.assign(document.createElement('button'), { type: 'button', className: 'az-col-more', tabIndex: -1 });
+            th.appendChild(more);
+        }
+        more.setAttribute('aria-label', `${entry.title}${view.suffix ? `, ${view.suffix.replace(/[()]/g, '')}` : ''}: column menu`);
         let span = th.querySelector('.az-score-state');
         if (view.suffix) {
             if (!span) {
                 span = document.createElement('span');
                 span.className = 'az-score-state';
-                th.appendChild(span);
+                th.insertBefore(span, more);
             }
             const text = ` ${view.suffix}`;
             if (span.textContent !== text) {
@@ -230,7 +237,8 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         const entries = TableColumns.entries(id).filter((e) => !isScoreColumn(e.column));
         const pending = entries.filter((e) => e.reader.view.kind === 'pending').length;
         wait(container, pending ? { text: WAIT.columns(pending), count: `${entries.length - pending} of ${entries.length} columns`,
-            done: entries.length - pending, total: entries.length, cancel: () => { TableColumns.cancel(id); } } : null, 'columns');
+            done: entries.length - pending, total: entries.length, cancel: () => { TableColumns.cancel(id); },
+            also: [['Show columns', () => { const b = document.getElementById(`columns-btn-${id}`); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); }]] } : null, 'columns');
     };
 
     /** The merged coverage of the columns over the table: what is not in the dataset or could not be read, as the plot says it. */
@@ -399,13 +407,3 @@ actions.register(createTableActions({
     filtersOn: (host, entry) => { const dt = TABLES.get(host); return !!dt && referencedKeys(dt.searchBuilder.getDetails()).has(entry.key); },
     unfilter: (host, entry) => { const dt = TABLES.get(host); if (dt) dt.searchBuilder.rebuild(dropConditions(dt.searchBuilder.getDetails(), entry.key)); }
 }));
-
-/**
- * A table panel is closed: the listeners of its column chooser go (table-ui-make.js setupColumnSelectionEvents), and Bootstrap's tabs, which keep
- * the elements and the settings their handlers close over.
- * @param {HTMLElement} root - the panel's container
- */
-export function releasePanelEvents(root) {
-    for (const panel of root.querySelectorAll('.table-panel')) panel._selectionEvents?.abort();
-    for (const el of root.querySelectorAll('[data-bs-toggle="tab"]')) window.bootstrap?.Tab.getInstance(el)?.dispose();
-}

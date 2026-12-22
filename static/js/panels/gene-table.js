@@ -5,8 +5,9 @@
 import { readsCellSubset } from '../utils/subset-reads.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
-import { createTablePanelStructure, initializeTableUIState, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
-import { loadTableData, initializeDataTable, releaseTable, closeTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
+import { createTablePanelStructure, settleSavedColumns, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
+import { mountColumns } from './table-utilities/columns-surface.js';
+import { loadTableData, initializeDataTable, releaseTable, closeTable, keptSelection, applyLineToSettings, replaceRowsInPlace, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
 import { Coverage, GAP, compactCount } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../utils/load-scope.js';
@@ -20,8 +21,6 @@ import { tableMayLoad } from './table-utilities/table-memory.js';
 import { TableResolver } from '../utils/table-resolver.js';
 import { TableColumns } from './table-utilities/table-columns.js';
 import { bindColumns } from './table-utilities/table-score-ui.js';
-import { sameScoreColumn } from '../utils/score-column.js';
-import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
 import './table-utilities/table-background.js';
 import { keepForReopen, takeKept } from './table-utilities/table-selection.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
@@ -48,6 +47,7 @@ const GeneTablePanel = (function() {
         let _dataTable = null;
         let _tableListenersCleanup = null;
         let _isFirstLoad = true;
+        let _view = null;                   // the columns: edits, header menus, the Columns list (table-utilities/columns-surface.js)
         let _undo = null;                 // Undo of the table's settings (table-utilities/table-undo.js)
         let _scoreOptions = null;         // Score methods ▾ and the layers' kinds (panels/score-options/score-options.js), shared with the gene signature
         
@@ -83,11 +83,14 @@ const GeneTablePanel = (function() {
         async function init() {
             try {
                 // Create panel structure with settings
-                const { tableContainer, controlsContainer, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
+                const { tableContainer, controlsContainer, columnsButton, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
                 
                 // Store references for later use
                 _tableContainer = tableContainer;
                 _controlsContainer = controlsContainer;
+                if (_view) _view.dispose();
+                _view = mountColumns({ id: _id, rows: _plotType, button: columnsButton, settings: () => _settings, container: () => _tableContainer,
+                    dataTable: () => _dataTable, rebuild: () => refreshTable(), undo: () => _undo });
                 mountScoreOptions(controlsContainer);
                 mountUndo();
                 
@@ -132,7 +135,7 @@ const GeneTablePanel = (function() {
                 }
                 
                 // Initialize UI state with the dataset
-                await initializeTableUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer);
+                settleSavedColumns(_settings);
                 if (_scoreOptions) _scoreOptions.datasetChanged();
                 
                 // Always initialize the table, even if no columns are selected
@@ -306,6 +309,7 @@ const GeneTablePanel = (function() {
             } finally {
                 wait(_tableContainer, null, 'table-data');
                 endLoad(_tableContainer, signal);
+                if (_view) _view.built();
             }
         }
         
@@ -317,9 +321,11 @@ const GeneTablePanel = (function() {
             if (_scoreOptions) _scoreOptions.destroy();
             _scoreOptions = null;
             if (_undo) { _undo.dispose(); _undo = null; }
-            closeTable(_dataTable, _settings, _container, DataManager.getGenes());
+            closeTable(_dataTable, _settings, DataManager.getGenes());
             _dataTable = null;
             
+            if (_view) { _view.dispose(); _view = null; }
+
             _container.innerHTML = '';
         }
         
@@ -378,12 +384,7 @@ const GeneTablePanel = (function() {
                     if (!datasetStructure) {
                         throw new Error('Failed to load dataset structure');
                     }
-                    // The chooser keeps only the columns it can tick in this
-                    // dataset; keep asking for the rest so the table says
-                    // which are missing instead of dropping them unannounced.
-                    const requested = Array.isArray(_settings.columns) ? _settings.columns.slice() : [];
-                    await initializeTableUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer);
-                    _settings.columns = requested;
+                    settleSavedColumns(_settings);
                     // rows swapped into the table shown when the columns match
                     await refreshTable(signal, { inPlace: true });
                     // what another dataset (or the first one, for a panel made before it) made of the settings is no step of the user's
@@ -559,10 +560,7 @@ const GeneTablePanel = (function() {
             giveBack(_settings, config, ['scoreOptions']);
             updateConfig({ scoreOptions: config.scoreOptions === undefined ? null : config.scoreOptions });
             if (_scoreOptions) _scoreOptions.paint();
-            const length = document.getElementById(`table-length-${_id}`);
-            if (length) length.value = String(_settings.pageLength || 25);
             await refreshTable();
-            await settleColumnChooser(_settings, _plotType);
         }
 
         function mountScoreOptions(controlsContainer) {
@@ -574,8 +572,8 @@ const GeneTablePanel = (function() {
                 on: { click: openDistribution } }, 'Distribution');
             const tools = D.el('div', { class: 'az-score-options', role: 'toolbar', aria: { label: 'Gene score' }, data: { scoreOptions: '' } },
                 D.el('span', { class: 'az-score-options__label', text: 'Gene score' }), _scoreOptions.methods.button, distribution);
-            const actions = controlsContainer.querySelector('.column-actions');
-            (actions || controlsContainer).append(tools);
+            const actions = controlsContainer.querySelector('.action-buttons');
+            (actions || controlsContainer).prepend(tools);
             _scoreOptions.paint();
         }
 
@@ -594,7 +592,6 @@ const GeneTablePanel = (function() {
         async function applyLine(line) {
             const added = applyLineToSettings(_settings, line);
             await refreshTable();
-            await settleColumnChooser(_settings, _plotType);
             if (_undo) _undo.rebase();             // another panel's change
             return added;
         }
@@ -617,8 +614,7 @@ const GeneTablePanel = (function() {
          * @param {Object} column
          */
         async function removeColumn(column) {
-            removeColumnFromChooser(_id, _settings, column, sameScoreColumn);
-            await refreshTable();
+            if (_view) _view.remove([column]);
         }
 
         // Public API

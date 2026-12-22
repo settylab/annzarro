@@ -26,7 +26,7 @@ function entriesOf(groups) {
         entries.push({ type: 'group', label: g.heading, all: !!g.all, short: g.short || g.heading, word: g.word || 'columns' });
         for (const it of g.items) {
             const text = String(it.text), alt = it.note || '', n = it.n ?? ((/(\d+)\s*$/.exec(text) || [])[1]);
-            entries.push({ type: 'option', value: it.id, text, lower: text.toLowerCase(), alt, altLower: alt.toLowerCase(), inGroup: true, disabled: false, title: text, placeholder: false,
+            entries.push({ type: 'option', value: it.id, text, lower: text.toLowerCase(), alt, altLower: alt.toLowerCase(), inGroup: true, disabled: false, title: text, placeholder: false, symbol: it.symbol,
                 n: n === undefined ? null : Number(n) });
         }
     }
@@ -74,7 +74,7 @@ function modelOf(entries, query) {
  * Puts the list into `body`.
  * @param {HTMLElement} body
  * @param {object} o
- * @param {Array<{heading: string, items: Array<{id: *, text: string, note?: string, n?: number}>, all?: boolean, short?: string, word?: string}>} o.groups
+ * @param {Array<{heading: string, items: Array<{id: *, text: string, note?: string, n?: number, symbol?: object}>, all?: boolean, short?: string, word?: string}>} o.groups
  * @param {function(*): boolean} o.isOn
  * @param {function(*): void} o.toggle  called on a choice; the row shows `isOn(id)` afterwards
  * @param {function(Array<*>, boolean): void} [o.toggleMany]  called by an all row with the ids shown and whether to turn them on; one change

@@ -1,7 +1,7 @@
 """The shared helper for adding and removing table columns (table_columns.py), driven for the sources the other tests do not.
 
 Gene-score, group-stat, a ticked cell grouping and a plain tick are the set-up of the tests that use them. Here, in both tables: a layer
-column, a tick removed and ticked again, two ticks taken with one press of Apply Changes, and the wait.
+column, a tick removed and ticked again, two ticks taken as one burst, and the wait.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -11,7 +11,6 @@ from annzarro.tests.browser.table_columns import add_column, apply_columns, remo
 from annzarro.tests.browser.test_memory_guard import until
 from annzarro.tests.browser.test_table_layers_tab import BOTH, KINDS, _columns, _open, page, served  # noqa: F401
 
-HEADS = "(id) => document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th`).length"
 SAVED = "(id) => window.PanelManager.getPanel(id).getConfig().columns.map(c => c.type + ':' + c.key + ':' + c.column)"
 
 
@@ -27,7 +26,7 @@ def test_a_layer_column_is_added(page, served, kind):  # noqa: F811
 
 
 @BOTH
-def test_a_tick_is_removed_and_added_again_and_two_go_in_with_one_apply(page, served, kind):  # noqa: F811
+def test_a_tick_is_removed_and_added_again_and_two_go_in_with_the_surface_open(page, served, kind):  # noqa: F811
     k = KINDS[kind]
     tid, first = k["tid"], k["first"]
     key = f"{first['type']}:{first['key']}:"
@@ -38,7 +37,6 @@ def test_a_tick_is_removed_and_added_again_and_two_go_in_with_one_apply(page, se
     until(page, "([id, n]) => document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th`).length === n", [tid, 1])
     add_column(page, tid, "layer", k["items"][0], apply=False, layer="X")
     add_column(page, tid, "tick", first["key"], apply=False, type=first["type"])
-    assert page.evaluate(HEADS, tid) == 1, "the table does not change before the press"
     apply_columns(page, tid)
     until(page, "([id, n]) => document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th`).length === n", [tid, 3])
     assert sorted(page.evaluate(SAVED, tid)) == sorted([key, "layer:X:" + k["items"][0]])

@@ -1,3 +1,53 @@
 /* The tick list (static/js/ui/tick-list.js) borrows the filterable menu's look (css/select-filter.css); these are its own parts. */
 .az-tl-foot { padding: 5px 8px 4px; border-top: 1px solid var(--az-border); color: var(--az-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-popover="tick-list"] .az-sf-row .az-menu-check { color: var(--az-link); }
+
+/* A table's toolbar: Columns at the left, the table's own buttons and Export CSV at the right. One row at every width it fits in;
+   no state is written in it, so reading columns never changes its height. */
+.az-table-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; width: 100%; }
+.table-controls .az-table-bar .action-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 0 0 auto; }
+.table-controls .az-table-bar .action-buttons .btn { min-width: 0; }
+.az-columns-btn { white-space: nowrap; }
+.az-bar-short { display: none; }
+@container table-controls (max-width: 479px) {
+    .az-bar-long, .az-table-bar .az-score-options__label { display: none; }
+    .az-bar-short { display: inline-block; }
+}
+
+/* The foot of a table: what is shown, the rows per page, the pager. */
+.table-container .az-foot-row > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.table-container .az-foot-row .dataTables_info, .table-container .az-foot-row .dataTables_length { margin: 0; padding: 0; }
+.table-container .az-foot-row .az-foot-info { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: 8px; }
+.table-container .az-foot-info .dataTables_info + .plot-status { flex: 0 0 auto; width: max-content; height: auto; margin: 0 0 0 auto; padding: 0; container-type: normal; }
+.table-container .az-foot-row .dataTables_info { white-space: normal; }
+.table-container .az-foot-row .dataTables_length label { margin: 0; }
+.table-container .az-foot-row .dataTables_length select { width: auto; display: inline-block; }
+.table-container .az-foot-row .dataTables_paginate { margin: 0 0 0 auto; }
+.table-container .az-foot-row .pagination { margin: 0; flex-wrap: wrap; }
+
+/* The column's menu in its header: a small target after the name and its state. */
+.az-col-more { margin-left: 4px; padding: 0; min-width: 24px; min-height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--az-muted); font: inherit; line-height: 1; cursor: pointer; vertical-align: middle; }
+.az-col-more:hover, .az-col-more[aria-expanded="true"] { background: var(--az-surface-3); color: var(--az-text); }
+.az-col-more::before { content: "\22ef"; }
+.dataTables_sizing .az-col-more { visibility: hidden; }
+
+/* The Columns surface (columns-surface.js): the source chips and line under the field, the tick list, the cards under it. */
+/* What can be added stays on top; the cards scroll under it. */
+.az-popover[data-popover="columns"] .az-popover-body { padding: 8px 0 4px; display: flex; flex-direction: column; }
+.az-col-surface .az-col-add.az-sf-body { padding: 0; overflow: visible; flex: 0 0 auto; }
+.az-col-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
+.az-col-chip { padding: 0 8px; min-height: 24px; border: 1px solid var(--az-control-border); border-radius: 12px; background: transparent; color: var(--az-text); font-size: 0.8125rem; }
+.az-col-chip[aria-checked="true"] { background: var(--az-accent-bg); border-color: var(--az-link); color: var(--az-link); font-weight: 600; }
+.az-col-source:empty { display: none; }
+.az-col-source { padding: 0 8px 6px; }
+.az-col-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; }
+.az-col-line .form-select { width: auto; flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 0.8125rem; }
+.az-col-line > .az-score-add-agg { flex: 0 0 auto; align-self: stretch; min-width: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; line-height: 1; color: var(--az-text); border-color: var(--az-control-border); opacity: 1; }
+.az-col-line__note { flex: 0 0 100%; color: var(--az-muted); font-size: 0.75rem; }
+.az-col-line .az-score-add-note { flex: 0 0 100%; margin: 0; font-size: 0.75rem; }
+.az-col-line .az-score-add-note:empty { display: none; }
+.az-cards.az-col-cards { border-top: 1px solid var(--az-border); padding: 6px 8px; flex: 0 1 auto; min-height: 7rem; overflow-y: auto; }
+.az-col-cards > .az-card { flex: 0 0 auto; }
+.az-col-cards:empty { display: none; }
+.az-col-cards .az-col-op { flex: 0 0 auto; margin: 0 2px; padding: 0 8px; font-size: 0.75rem; }
+.az-col-progress { border-bottom: 2px solid transparent; border-image: linear-gradient(to right, var(--az-link) var(--az-col-done), var(--az-border) var(--az-col-done)) 1; }

@@ -18,6 +18,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_columns import SURFACE, listed, open_columns  # noqa: E402
 from annzarro.tests.browser.test_gene_score_plots import N_OBS, _url, served  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
@@ -118,12 +119,11 @@ def _ready(page):
 
 def test_the_chooser_lists_the_provider_as_a_tab_with_its_entities(page, served):
     _open(page, served, columns=(OBS,))
-    until(page, "(id) => !!document.querySelector('#fake-group-content-' + id + ' .column-checkbox')", TID)
-    labels = page.evaluate("(id) => [...document.querySelectorAll('.table-panel .data-type-tabs .nav-tabs button')].map(b => b.textContent.trim())", TID)
-    assert "fake groups" in labels, labels
-    boxes = page.evaluate("""(id) => [...document.querySelectorAll('#fake-group-content-' + id + ' .column-checkbox')]
-        .map(b => [b.dataset.type, b.dataset.key, b.dataset.column, b.checked])""", TID)
-    assert boxes == [["fake-group", "grp-1", "", False]]
+    open_columns(page, TID, "fake-group")
+    chips = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
+    assert "fake groups" in chips, chips
+    until(page, "(s) => !!document.querySelector(s + ' [role=option]')", SURFACE)
+    assert listed(page, TID, "fake-group") == [["Grouping A", False]]
 
 
 def test_a_column_of_a_source_that_is_missing_is_built_and_fills_in_place_when_it_appears(page, served):

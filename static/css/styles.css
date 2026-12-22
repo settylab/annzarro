@@ -888,16 +888,6 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
 }
 
 
-/* Table Control Layout */
-.table-controls .control-row {
-    display: flex;
-    flex-direction: row;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-    max-height: 260px;
-    min-height: 100px;
-    height: auto;
-}
 
 /* 1) Make your “panel” wrapper a flex‑column so its children can shrink/grow */
 .table-container {
@@ -1357,153 +1347,6 @@ button.dtsb-button.dtsb-clear:hover {
     right: 0;
     transform: none;
 }
-
-/* Column Selector (Left Side) */
-.column-selector {
-    flex: 1;
-    width: 60%;
-    display: flex;
-    flex-direction: column;
-    min-height: 0; /* Allow shrinking */
-    overflow: hidden;
-}
-
-.column-selector h6,
-.column-actions h6 {
-    margin-bottom: 0.25rem;
-    font-size: 0.9rem;
-}
-
-.data-type-tabs {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
-}
-
-.data-type-tabs .nav-tabs {
-    font-size: 0.9rem;
-}
-
-.data-type-tabs .tab-content {
-    flex: 1;
-    overflow-y: auto;
-    font-size: 0.9rem;
-    min-height: 0;
-    padding: 0.25rem;
-    border: 1px solid var(--az-border);
-    border-top: none;
-    border-bottom-left-radius: 0.25rem;
-    border-bottom-right-radius: 0.25rem;
-    margin-bottom: 0.25rem;
-}
-
-/* Column Checkboxes */
-.checkbox-list {
-    padding: 0.25rem;
-}
-
-.form-check.py-0 {
-    padding-top: 0;
-    padding-bottom: 0;
-    font-size: 0.85rem;
-    margin-bottom: 0.25rem;
-}
-
-/* Selected columns (Right Side) */
-.column-actions {
-    width: 40%; /* Balanced width - more than 50% but not too dominant */
-    display: flex;
-    flex-direction: column;
-    min-height: 0; /* Allow shrinking */
-    padding-left: 0.5rem; /* Add a bit of padding for separation */
-}
-
-/* The selected list and its buttons give way instead of pushing the panel
-   wider (they used to need 250 px plus two 120 px buttons); below 520 px the
-   two columns stack. */
-.table-controls .selected-columns { min-width: 0; }
-.table-controls .action-buttons {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-top: 0.5rem;
-}
-.table-controls .action-buttons .btn { min-width: 0; }
-
-@container table-controls (max-width: 519px) {
-    .table-controls .control-row {
-        flex-direction: column;
-        max-height: none;
-    }
-    .table-controls .column-selector,
-    .table-controls .column-actions {
-        width: 100%;
-        padding-left: 0;
-    }
-    .table-controls .column-selector { max-height: 220px; }
-}
-
-/* Table length control in panel */
-.table-length {
-    display: flex;
-    align-items: center;
-    margin-top: 0.5rem;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-    position: relative;
-}
-
-.table-length label {
-    margin-bottom: 0;
-    font-size: 0.85rem;
-    font-weight: 500;
-}
-
-.table-length select {
-    width: 70px;
-    display: inline-block;
-    padding-right: 20px; /* Space for the dropdown arrow */
-    text-align: left; /* Align text to the left */
-}
-
-.selected-columns {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    min-width: 250px;
-}
-
-.selected-columns-list {
-    flex: 1;
-    overflow-y: auto;
-    font-size: 0.85rem;
-    min-height: 0;
-    border: 1px solid var(--az-border);
-    border-radius: 0.25rem;
-    margin-bottom: 0.5rem;
-}
-
-.selected-columns-list .list-group-item {
-    padding: 0.25rem 0.5rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.selected-columns-list .list-group-item .text-truncate {
-    max-width: 85%;
-    margin-right: 0.5rem;
-}
-
-/* Remove Button in Selected columns */
-.selected-columns-list .btn-xs {
-    padding: 0 0.25rem;
-    font-size: 0.7rem;
-}
-
 
 /* Gene Set Analysis panel (panels/gene-set.js): controls in the plot
    controls' grid idiom, a freshness bar, then the sections, which scroll.
@@ -4851,21 +4694,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 /* A filter that reads a score that is not ready holds the rows: nothing is shown, nothing is counted */
 .az-score-held .dataTables_wrapper > .row:not(.az-sb-row):not(.az-search-row) { display: none; }
 .az-score-held-note { margin: 0.5rem 0; padding: 0.5rem 0.75rem; font-size: 0.875rem; }
-.az-score-group-title { font-size: 0.8125rem; margin-top: 0.25rem; }
-/* A source's add row in the Cell Table chooser: [method] on [layer] [Add column] (decision 31) */
-.az-score-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin: 0.125rem 0 0.25rem; }
-.az-score-add .form-select { width: auto; flex: 0 1 auto; min-width: 0; font-size: 0.8125rem; }
 .az-score-sym { margin-right: 0.125rem; }
-/* the add row's aggregation button: as tall as the layer select beside it */
-.az-score-add > .az-score-add-agg { flex: 0 0 auto; align-self: stretch; min-width: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; line-height: 1; color: var(--az-text); border-color: var(--az-control-border); opacity: 1; }
-.az-score-add-note { margin-left: 1rem; font-size: 0.75rem; }
-.az-score-add-note:empty { display: none; }
-
-/* A Gene Table's gene score (panels/score-options): Score methods ▾ and Distribution beside the column chooser's
-   buttons; the pop-over folds nothing open in the panel, so the table stays a table first */
-.table-controls { flex-wrap: wrap; }                                  /* the tables' controls wrap, as before SO-2 */
-.az-score-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 0.5rem; }
-.az-score-options__label { font-size: 0.8125rem; font-weight: 600; margin-right: 4px; }
 
 /* The aggregation of a set on an axis row (axis-aggregate-picker-080): a compact button after the item picker holding the
    aggregation's symbol, and the menu it opens: a check column, a symbol column of one width, then the name, so every name

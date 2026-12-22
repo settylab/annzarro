@@ -10,6 +10,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import pytest
 
+from annzarro.tests.browser.table_columns import listed  # noqa: E402
 from annzarro.tests.browser.test_gene_score_plots import _url, page, served  # noqa: F401
 from annzarro.tests.browser.test_memory_guard import until
 
@@ -19,8 +20,7 @@ DRAWN = """(id) => { const t = $(`#table-container-${id} .dataTables_scrollBody 
     && !document.querySelector(`#table-container-${id}.az-score-held`); }"""
 SHOWN = """([id, type, key]) => ({
     headers: [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th`)].map(th => th.textContent.trim()),
-    passing: $(`#table-container-${id} .dataTables_scrollBody table`).DataTable().rows({ search: 'applied' }).count(),
-    ticked: [...document.querySelectorAll(`.tile[data-tile-id="${id}"] .column-checkbox:checked`)].map(b => [b.dataset.type, b.dataset.key]) })"""
+    passing: $(`#table-container-${id} .dataTables_scrollBody table`).DataTable().rows({ search: 'applied' }).count() })"""
 
 
 @pytest.mark.parametrize("column", [
@@ -34,4 +34,5 @@ def test_a_column_saved_without_its_column_key_is_shown_and_filters(page, served
         "searchBuilderEnabled": True, "searchBuilderConfig": {"logic": "AND", "criteria": [below]}}}))
     until(page, DRAWN, table)
     shown = page.evaluate(SHOWN, [table, slot, key])
-    assert {**shown, "headers": shown["headers"][1:]} == {"headers": [key], "passing": 5, "ticked": [[slot, key]]}
+    assert {**shown, "headers": shown["headers"][1:]} == {"headers": [key], "passing": 5}
+    assert [name for name, on in listed(page, table, slot) if on] == [key], "and it is ticked in the list"

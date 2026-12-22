@@ -81,7 +81,8 @@ const { DataManager } = await import('../../../static/js/data-manager.js');
 const { getColumnKey } = await import('../../../static/js/utils/column-key.js');
 const SC = await import('../../../static/js/utils/score-column.js');
 const { TableColumns } = await import('../../../static/js/panels/table-utilities/table-columns.js');
-const UI = await import('../../../static/js/panels/table-utilities/table-ui-make.js');
+const { cellTableSources, geneTableSources, providerColumn, sameTableColumn } = await import('../../../static/js/panels/table-utilities/column-sources.js');
+const { providerLine } = await import('../../../static/js/panels/table-utilities/provider-line.js');
 const { getColumnDisplayName } = await import('../../../static/js/panels/table-utilities/column-read.js');
 
 const CATEGORIES = ['B cells', 'T cells', '<NK> cells'];
@@ -139,51 +140,28 @@ test('a column of a provider with a table half is a source column, keyed like an
     assert.equal(getColumnDisplayName(FAKE), 'Grouping Grouping A', 'the title is the provider\'s');
 });
 
-test('the chooser lists a provider that accepts tables as a tab, after the built-in ones', () => {
-    const ids = UI.cellTableSources().map(s => s.id);
+test('a provider that accepts tables is a source of the Columns list, after the built-in ones', () => {
+    const ids = cellTableSources().map(s => s.id);
     assert.deepEqual(ids.slice(0, 4), ['obs', 'obsm', 'obsp', 'layer']);
     assert.ok(ids.includes('fake-group'));
-    assert.equal(UI.cellTableSources().find(s => s.id === 'fake-group').label, 'fake groups');
-    assert.ok(!UI.geneTableSources().some(s => s.id === 'fake-group'), 'a gene table has no cells to group');
+    assert.equal(cellTableSources().find(s => s.id === 'fake-group').label, 'fake groups');
+    assert.ok(!geneTableSources().some(s => s.id === 'fake-group'), 'a gene table has no cells to group');
 });
 
-function chooser(id, settings) {
-    const panel = body.appendChild(new El('div'));
-    panel.className = 'table-panel';
-    const box = panel.appendChild(new El('div'));
-    box.id = `table-container-${id}`;
-    const selected = panel.appendChild(new El('ul'));
-    selected.id = `selected-columns-list-${id}`;
-    const pane = panel.appendChild(new El('div'));
-    pane.id = 'fake-group-content-' + id;
-    pane.appendChild(new El('div')).appendChild(Object.assign(new El('input'), { className: 'form-control column-search' }));
-    pane.appendChild(Object.assign(new El('div'), { className: 'checkbox-list' }));
-    UI.populateColumnsCellTable([{ id: 'fake-group' }], {}, id, settings);
-    return { pane, selected, items: () => pane.querySelectorAll('.column-checkbox') };
-}
-
-test('the chooser makes a group per entity, ticks the columns the table has and builds the entry of a tick from the provider', () => {
-    entities = [{ id: 'g1', title: 'Grouping A', open: true }, { id: 'g2', title: 'Grouping B', open: false }];
-    const settings = { columns: [{ ...FAKE }] };
-    const { pane, selected, items } = chooser('T1', settings);
-    assert.equal(pane.querySelectorAll('.az-score-group').length, 2);
-    const boxes = items();
-    assert.deepEqual(boxes.map(b => [b.getAttribute('data-type'), b.getAttribute('data-key'), b.getAttribute('data-column'), b.checked]),
-        [['fake-group', 'g1', '', true], ['fake-group', 'g2', '', false]]);
-    boxes[1].checked = true;
-    boxes[1].dispatch('change');
-    assert.deepEqual(settings.columns, [
-        { type: 'fake-group', key: 'g1', column: '', label: 'Grouping A' },
-        { type: 'fake-group', key: 'g2', column: '', label: 'Grouping B' }]);
-    assert.ok(selected.querySelectorAll('li').length >= 2, 'both are listed as selected');
+test('the column a provider\'s row stands for carries the entity\'s title, and is told from another entity\'s', () => {
+    const provider = cellTableSources().find(s => s.id === 'fake-group').provider;
+    const column = providerColumn(provider, { id: 'g2', title: 'Grouping B' }, { column: '' });
+    assert.deepEqual(column, { type: 'fake-group', key: 'g2', column: '', label: 'Grouping B' });
+    assert.equal(sameTableColumn(column, { ...column, label: 'renamed' }), true);
+    assert.equal(sameTableColumn(column, FAKE), false);
 });
 
-test('with no entity the tab says so and offers the provider\'s way to make one', () => {
+test('with no entity the line says so and offers the provider\'s way to make one', () => {
     entities = [];
-    const { pane } = chooser('T2', { columns: [] });
-    const list = pane.querySelector('.checkbox-list');
-    assert.equal(list.querySelector('.alert').textContent, 'No groupings yet.');
-    assert.equal(list.querySelector('.az-score-new').textContent, 'New grouping…');
+    const provider = cellTableSources().find(s => s.id === 'fake-group').provider;
+    const { element } = providerLine({ provider, tableId: 'T2', kept: {}, onAdd() {}, onEntity() {} });
+    assert.equal(element.querySelector('.az-col-line__note').textContent, 'No groupings yet.');
+    assert.equal(element.querySelector('.az-score-new').textContent, 'New grouping…');
 });
 
 test('a source missing when the table is built appears later: the column says so, then fills in place', () => {

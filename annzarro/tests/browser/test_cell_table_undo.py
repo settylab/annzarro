@@ -49,14 +49,14 @@ def test_two_changes_two_undos_back_to_the_start_and_the_button_says_what_it_und
     assert page.is_disabled(UNDO) and page.get_attribute(UNDO, "title") == "Nothing to undo"
     start = _config(page)
     _tick_condition(page)
-    _enabled(page, "Undo: change the columns")
+    _enabled(page, "Undo: add condition")
     page.fill(f'{T} input[type="search"]', "Monocyte")
     _enabled(page, "Undo: search")
     assert "condition" in _config(page)["columns"]
     assert _config(page)["searchText"] == "Monocyte"
     page.click(UNDO)
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().searchText === ''", TA)
-    _enabled(page, "Undo: change the columns")
+    _enabled(page, "Undo: add condition")
     assert "condition" in _config(page)["columns"], "the columns stay while only the search is undone"
     page.click(UNDO)
     until(page, "(box) => ![...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim().startsWith('condition'))", BOX)
@@ -81,7 +81,7 @@ def test_a_filter_and_the_rows_per_page_are_steps(page, served):
     _enabled(page, "Undo: change the filter")
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count() === %d" % SIZES["Monocyte"], BOX)
     # the rows per page
-    page.select_option(f"#table-length-{TA}", "50")
+    page.select_option(f"#table-container-{TA} .dataTables_length select", "50")
     _enabled(page, "Undo: change the rows per page")
     assert _config(page)["pageLength"] == 50
     page.click(UNDO)
@@ -104,7 +104,7 @@ def test_back_and_forward_still_work_and_forget_the_steps_so_undo_never_jumps(pa
     _open(page, served, {TA: _table([OBS_TYPE])})
     _ready(page)
     _tick_condition(page)
-    _enabled(page, "Undo: change the columns")
+    _enabled(page, "Undo: add condition")
     page.fill(f'{T} input[type="search"]', "Monocyte")
     _enabled(page, "Undo: search")
     until(page, "() => (history.state && history.state.azIdx || 0) >= 2")
