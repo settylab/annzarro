@@ -186,7 +186,7 @@ def test_the_page_decides_on_numbers_as_the_reference_does(tmp_path):
     (tmp_path / "columns.json").write_text(json.dumps(columns), encoding="utf-8")
     script = (f"import fs from 'node:fs'; import {{ inferValueType }} from {json.dumps(ARRAY_STATS.as_uri())};\n"
               f"console.log(JSON.stringify(JSON.parse(fs.readFileSync({json.dumps(str(tmp_path / 'columns.json'))}, 'utf8')).map((c) => inferValueType(c))));")
-    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr[-2000:]
     want = json.loads(out.stdout)
     assert {"numerical", "categorical"} == set(want)

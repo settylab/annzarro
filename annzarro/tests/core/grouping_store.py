@@ -185,6 +185,8 @@ def _write_obs(root, obs):
             dtype = np.int8 if len(col.cat.categories) < 127 else np.int16
             zarr_compat.write_array(g, "codes", col.cat.codes.to_numpy().astype(dtype), chunks=(512,))
             _enc(zarr_compat.write_strings(g, "categories", list(col.cat.categories)), "string-array", "0.2.0")
+        elif col.dtype == object:                                # a text column, as anndata writes it
+            _enc(zarr_compat.write_strings(obs_g, name, col.to_numpy(), chunks=(512,)), "string-array", "0.2.0")
         else:
             _enc(zarr_compat.write_array(obs_g, name, col.to_numpy(), chunks=(512,)), "array", "0.2.0")
 
