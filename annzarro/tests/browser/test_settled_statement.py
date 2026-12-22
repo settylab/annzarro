@@ -9,8 +9,11 @@ test_headless_work_under_way.py does the same for the work of a Count Plot's gro
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import base64
+import json
 import os
 import re
+import urllib.parse
 
 import pytest
 
@@ -20,6 +23,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_plot_options import A, B, _link, page, server  # noqa: E402,F401  (fixtures)
+from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 from annzarro.tests.ui_helpers import wait_until_settled  # noqa: E402
 
@@ -55,11 +59,11 @@ def _track(page):
     return under_way, asked
 
 
-def _is_final_in_fact(page, under_way, asked):
+def _is_final_in_fact(page, under_way, asked, plots=2):
     """Called as soon as the app has said so."""
     assert not under_way, [r.url for r in under_way]
     figures, count = page.evaluate(FIGURES), len(asked)
-    assert len(figures) == 2 and all(f["axes"] and f["points"] and any(t[2] > 1 for t in f["traces"]) for f in figures), figures
+    assert len(figures) == plots and all(f["axes"] and f["points"] and any(t[2] > 1 for t in f["traces"]) for f in figures), figures
 
     def unchanged():
         assert page.evaluate(FIGURES) == figures, "a figure changed after the app had called it final"
@@ -118,3 +122,33 @@ def test_a_drawn_plot_is_not_final_while_the_reply_for_its_redraw_is_held_back(p
     wait_until_settled(page)
     _is_final_in_fact(page, under_way, asked)
     assert page.evaluate(FIGURES) != before, "the new colours were never drawn"
+
+
+GENES_PLOT, SIGNATURE = "cell-gene-a", "gene-signature-a"
+
+
+def test_a_cell_gene_plot_is_not_final_while_its_groups_reply_is_held_back(page, server):
+    """A Cell-Gene Plot is computed by another route than a Cell Plot's points."""
+    under_way, asked = _track(page)
+    held, released = [], []
+    groups = re.compile(r"/api/v1/data/cell_groups")
+    page.route(groups, lambda route: route.continue_() if released else held.append(route))
+    plot = {"id": GENES_PLOT, "version": 1, "mode": "dots", "cellAxis": {"type": "obs", "key": "cell_type"},
+            "sections": [{"source": SIGNATURE, "rows": "genes"}], "color": {"stat": "mean", "layer": "X"},
+            "size": {"stat": "fraction_of_cells", "layer": "X"}}
+    signature = {"id": SIGNATURE, "title": "Markers", "genes": [f"GENE{i:03d}" for i in range(4)]}
+    ids = [GENES_PLOT, SIGNATURE]
+    layout = {"v": 1, "hierarchy": [{"type": "tile", "id": i} for i in ids], "controlState": {},
+              "panelConfigs": {GENES_PLOT: plot, SIGNATURE: signature}}
+    enc = base64.urlsafe_b64encode(json.dumps({"v": 1, "layout": layout}).encode()).decode().rstrip("=")
+    with page.expect_request(groups, timeout=60000):
+        page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}")
+    page.wait_for_function(STARTED, arg=ids, timeout=30000)
+    early = page.evaluate(ASK, [[GENES_PLOT], 2000])
+    assert held and early["ok"] is False, f"called final with its groups' reply held back: {early}"
+    released.append(True)
+    for route in held:
+        route.continue_()
+    wait_until_settled(page)
+    assert page.evaluate("() => window.annzarroPlots()") == [GENES_PLOT]
+    _is_final_in_fact(page, under_way, asked, plots=1)
