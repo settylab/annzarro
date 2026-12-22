@@ -21,7 +21,7 @@ NOT_RUNNING = "The AnnZarro app is not running, or it was started by another use
 def _not_writable_by_others(directory: Path) -> None:
     """``~/.annzarro`` must be the user's and not writable by group or others (0755 is fine; the server's rule)."""
     st = directory.stat()
-    if st.st_uid != os.getuid() or st.st_mode & 0o022:
+    if hasattr(os, "getuid") and (st.st_uid != os.getuid() or st.st_mode & 0o022):
         raise PermissionError(str(directory))
 
 

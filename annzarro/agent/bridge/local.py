@@ -88,7 +88,7 @@ def proof(key: bytes, *fields: str) -> str:
 def _private(path: Path, directory: bool) -> None:
     st = path.stat()
     # a folder on a shared disk may have the setgid bit of the one above it (2700), which gives nobody access
-    if st.st_uid != os.getuid() or st.st_mode & (0o077 if directory else 0o177):
+    if hasattr(os, "getuid") and (st.st_uid != os.getuid() or st.st_mode & (0o077 if directory else 0o177)):
         raise PermissionError(str(path))
 
 

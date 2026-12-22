@@ -294,6 +294,10 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/bridge/test_windows_calls.py": [
+  "test_an_agent_connects_and_calls_a_tool",
+  "test_the_folder_of_the_running_app_is_looked_at_without_owners"
+ ],
  "annzarro/tests/agent/plotspec/test_answer_bound_fuzz.py": [
   "test_a_redactor_is_applied_after_the_cut_and_what_it_grows_is_cut_again",
   "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted"
