@@ -1,6 +1,6 @@
 """Review probes (tool r5, shared code): build's subset `n`/`seed` against what the server applies, and cell names without Values.
 
-1, 2: the evaluator (evaluators/subset.py ``_body``) and the export read the subset from build's ``view.subset``, not from the document. The
+1, 2: the evaluator (evaluators/subset.py ``_body``) reads the subset from build's ``view.subset``, not from the document. The
 server's ``core.subset.parse_spec`` (what the page's request reaches; JS has no int/float split, so a page sends 3000.0 as 3000) takes a
 whole float and refuses a fraction, a bool or a string. Build must hand the evaluator the same cells, or a refusal that makes it fall back.
 3: without Values, a table criterion's ``origData``/``data`` that names a column for a cell still carries the cell's name.

@@ -1,7 +1,7 @@
 """Reference functions of a Gene Signature's score: the definition in Python of what ``annzarro/core/gene_score.py``
 computes. The page computes no score; these are the rules ``signature.genes`` and ``score.<method>``.
 
-They work on a dense float array of cells by genes (the export reads the matrix with anndata) and return the score of
+They work on a dense float array of cells by genes and return the score of
 each cell shown, in float32, or ``None`` where the product has none (no gene of the signature is in the dataset, none
 is usable, no control gene could be drawn). Plain definitions, written for reading, with three places where the product's
 own rounding is followed so that the two agree to the last bit where the plot specification asks for it (11.5):

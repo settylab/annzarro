@@ -416,7 +416,7 @@ def test_array_sha256_of_nothing_is_the_hash_of_nothing():
 
 
 def forbidden_imports(source):
-    """Every import of a module that the export could not carry: anything but numpy, the standard library and
+    """Every import a reference module may not have: anything but numpy, the standard library and
     ``from . import rule``, at any depth of the module."""
     import ast
     import sys
@@ -650,3 +650,12 @@ def test_the_grouping_text_is_the_products(value):
             return "raises", type(error).__name__
     assert outcome(R.value_text) == outcome(S.value_text)
     assert outcome(R._is_missing) == outcome(S._is_missing)
+
+
+@pytest.mark.parametrize("bad", [10 ** 400, -10 ** 400, float("inf"), float("nan")])
+def test_the_product_and_the_reference_refuse_a_threshold_too_large_as_bad_number(bad):
+    with pytest.raises(B.BinningError) as caught:
+        B._finite_number(bad, "thresholds")
+    assert caught.value.reason == "bad_number"
+    with pytest.raises(ValueError, match="bad_number"):
+        R._finite_number(bad, "thresholds")

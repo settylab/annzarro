@@ -1,5 +1,5 @@
-"""``table.filter@2`` through the NUMBERS: a table column has the type the page's DataTables gives it, from the one emulation (lane 12's
-``adapters.rows._typed``), not a type of the evaluator's own. Date, html, az-text and numeric-label columns give the numbers of the page; a column
+"""``table.filter@2`` through the NUMBERS: a table column has the type the page's DataTables gives it, from the one emulation
+(``evaluators/_table_columns.py``), not a type of the evaluator's own. Date, html, az-text and numeric-label columns give the numbers of the page; a column
 whose type is not known is refused (``table_column_type``), never a number. A grouping and a count plot built from the table read the same rows.
 
 The date expectations are independent day counts (not the reference); the others state the type the page gives the column and hold the reference's
@@ -9,8 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from annzarro.agent.plotspec.adapters import rows as adapter_rows
-from annzarro.agent.plotspec.evaluators import cellplot
+from annzarro.agent.plotspec.evaluators import _table_columns, cellplot
 from annzarro.agent.plotspec.reference import rows as ref_rows
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import numbers_helpers as nh
@@ -192,7 +191,7 @@ def test_a_named_column_has_the_type_the_page_gives_it(monkeypatch, store_path, 
 
 
 def test_a_column_over_the_distinct_value_line_is_az_text(monkeypatch, store_path, data):
-    monkeypatch.setattr(adapter_rows, "VALUE_LIST_MAX", 2)             # the fixture has 9,000 cells: the line is lowered to reach it
+    monkeypatch.setattr(_table_columns, "VALUE_LIST_MAX", 2)             # the fixture has 9,000 cells: the line is lowered to reach it
     seen, _ = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("population",))
     assert seen == {"population": "az-text"}, seen
 
@@ -228,7 +227,7 @@ def test_an_az_text_column_has_no_value_list_so_an_empty_equals_is_not_filled(mo
     assert 0 < empties < N
     document = doc([crit("blanks", "=", [""])], columns=("blanks", "population"))
     assert passing(run(document, store_path)) == nh.held("int", empties)          # a list column: the empty option is chosen
-    monkeypatch.setattr(adapter_rows, "VALUE_LIST_MAX", 2)
+    monkeypatch.setattr(_table_columns, "VALUE_LIST_MAX", 2)
     assert passing(run(document, store_path)) == nh.held("int", N)                # a typed box: an empty value filters nothing
 
 
@@ -237,7 +236,7 @@ def test_an_az_text_column_has_no_value_list_so_an_empty_equals_is_not_filled(mo
 @pytest.mark.parametrize("column,condition,value,kind", [
     ("hexy", "=", ["12"], "string"), ("formatted", "=", ["12"], "string"), ("impossible", "<", [CUT], "date")], ids=["hex", "formatted", "impossible-day"])
 def test_a_column_of_an_unknown_type_is_refused_everywhere_it_is_read(store_path, column, condition, value, kind):
-    assert adapter_rows._typed(f"obs_{column}_main", [str(v) for v in _extra()[column]], "string") is None     # lane 12 stops on it too
+    assert _table_columns.column_type("obs", [str(v) for v in _extra()[column]], "string") is None
     answer = run(doc([crit(column, condition, value, kind)], columns=(column, "population"), grouping=True), store_path)
     for element, rule, output in (("cell-table-a#filter", "table.filter", "passing"), ("cell-plot-b#mask", "points.drop", "drawn"), ("cell-count-d#counts", "grid.counts", "counts")):
         made = nh.number(answer, element, rule, output)
