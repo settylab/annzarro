@@ -30,7 +30,7 @@ class Site(Served):
     """``annzarro serve`` with three workers, and Served's client for its entrance."""
 
     def __init__(self, tmp_path, sign_in=False, **env):
-        self.page, self.state, self.log = free_port(4), tmp_path / "state", tmp_path / "serve.log"
+        self.page, self.state, self.log = free_port(), tmp_path / "state", tmp_path / "serve.log"
         self.state.mkdir(mode=0o700)
         (tmp_path / "data").mkdir()
         clean = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
