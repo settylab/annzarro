@@ -57,6 +57,6 @@
 .az-fx { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .az-fx-text { font-family: var(--bs-font-monospace); resize: vertical; }
 .az-fx-said { min-height: 1.4em; font-size: 0.8rem; color: var(--bs-secondary-color); }
-.az-fx-said.is-wrong { color: var(--bs-danger-text-emphasis); }
+.az-fx-said.is-wrong { color: var(--bs-danger); }
 .az-fx-foot { display: flex; gap: 8px; justify-content: space-between; }
 .az-fx-foot .form-select { max-width: 60%; }
