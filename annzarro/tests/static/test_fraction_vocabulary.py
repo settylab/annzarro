@@ -7,7 +7,7 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 OLD = re.compile(r"% expressing|raction detected|Detected above|pct_expressing|%⁺|\bn/N\b")
 # the old ids are read, by name, in the places that read old links
-READS_OLD_IDS = {"static/js/utils/cell-grouping.js", "static/js/utils/signature-options.js", "annzarro/core/gene_score.py"}
+READS_OLD_IDS = {"static/js/utils/signature-options.js", "annzarro/core/gene_score.py"}
 
 
 def _files():
@@ -31,7 +31,6 @@ def test_the_old_words_are_gone_from_the_docs_and_the_page():
 
 
 def test_the_old_ids_are_read_in_one_place_each():
-    for rel, wanted in (("static/js/utils/cell-grouping.js", "pct_expressing"), ("static/js/utils/signature-options.js", "detected"),
-                        ("annzarro/core/gene_score.py", "detected")):
+    for rel, wanted in (("static/js/utils/signature-options.js", "detected"), ("annzarro/core/gene_score.py", "detected")):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert wanted in text and "ALIASES" in text, rel

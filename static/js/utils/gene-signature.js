@@ -79,8 +79,7 @@ export function normalizeRecipe(raw) {
 export function normalizeSettings(src, hasDown) {
     return {
         down_weight: cleanDownWeight(src.down_weight),
-        // how to score: one schema, shared with the gene table (utils/signature-options.js). A stored `offered` or
-        // `layers` (links made before decision 31) is read only for the method and layer it meant, and kept nowhere
+        // how to score: one schema, shared with the gene table (utils/signature-options.js)
         ...writableOptions(src),
         // the panel's own switch (Score some genes as down): on whenever there are down genes, and kept on when
         // it was left on with none. Not a score setting: it is in no cache key and not sent to the server.
@@ -104,8 +103,7 @@ export function serverRecipe(recipe) {
 
 /**
  * The recipe as a link, a panel set and a history entry carry it: the score route's fields, the panel's switch and the
- * reserved custom methods. Configuration only. Nothing is "offered" since decision 31, so `offered` and `layers` are
- * not written; `method` and `input` stay, as the pair a consumer saved without a layer resolves to.
+ * reserved custom methods. Configuration only. `method` and `input` are written, as the pair a consumer saved without a layer resolves to.
  */
 export function storedRecipe(recipe) {
     const stored = serverRecipe(recipe);

@@ -4,7 +4,7 @@
  * Top to bottom: Mode; X (Slices for a pie); Y; Color by with its arrangement; Height or Color, with the source of a
  * statistic or the factor of the most frequent level under it; Labels, Sort by height, Reverse, Horizontal, Log axis and
  * Ring; the density row (Smoothing, Scale by level size, Image); and the toolbar: Save as grouping, Color, Undo and
- * Plot Options (the shared pop-over, WP-5a, with Download CSV in its Export). A row the mode does not read is hidden, and what it holds stays stored: one muted line lists it ("Kept for
+ * Plot options (the shared pop-over, WP-5a, with Download CSV in its Export). A row the mode does not read is hidden, and what it holds stays stored: one muted line lists it ("Kept for
  * other modes"). A numeric input carries the compact binning line, which opens the shared binning control in a pop-over;
  * a categorical one offers Choose levels in a pop-over; Color opens the colour map, its range and the level palette in
  * one. A pop-over never changes the size or flow of the panel (ui/popover.js, WP-6a). What each choice writes is controls-model.js's; panels/cell-count.js commits
@@ -20,7 +20,7 @@ import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { createViewKeeper } from '../../ui/keep-view.js';
-import { markOverCap } from './over-cap-marks.js';
+import { pickAnother } from './over-cap-marks.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
@@ -469,27 +469,6 @@ export function createControls({ D, id, model, on }) {
         setTimeout(() => { if (entry.btn.isConnected && !entry.pop.isOpen()) entry.pop.open(); }, 0);
     }
 
-    /**
-     * "Split by another column": the input's own select is focused and opened, and each column that is over the cap the
-     * refusal named is greyed with its count ("sample: 46 levels, at most 8"). Choosing one is the input's ordinary change.
-     */
-    function pickAnother(field) {
-        const row = rows.get(field);
-        const m = model();
-        if (!row) return;
-        const cap = m.levelCap ? m.levelCap(field) : null;
-        // a row on a layer picks in its item list (a grouping under Cell groupings); any other row, in its key list or its columns
-        const onGrouping = !!(row.setting && row.column.__aggregate && !row.numeric && isGroupingSetting(row.setting));
-        const onList = onGrouping || !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
-        const select = onList ? row.column : (row.setting && row.setting.type === 'obs' ? row.key : row.column);
-        if (cap !== null && m.levelCountOf && row.setting) markOverCap({ select, row, m, cap, onGrouping, onList });
-        setTimeout(() => {
-            if (!select.isConnected) return;
-            select.focus();
-            try { select.showPicker(); } catch { /* a select that cannot open itself is focused */ }
-        }, 0);
-    }
-
     /** The search text of each input's long list of levels, kept while the pop-over is open. */
     const levelSearch = new Map();
 
@@ -741,8 +720,7 @@ export function createControls({ D, id, model, on }) {
     const sortBtn = pressed('ccnt-sort', C.buttons.sort, 'sort', 'height');
     const reverseBtn = pressed('ccnt-reverse', C.buttons.reverse, 'reverse', true);
     const horizontalBtn = pressed('ccnt-horizontal', C.buttons.horizontal, 'horizontal', true);
-    const logBox = el('input', { type: 'checkbox', class: 'ccnt-log',
-        on: { change: () => { const next = { ...model().config }; if (logBox.checked) next.log = true; else delete next.log; commit(next, logBox.checked ? 'log count axis' : 'linear count axis'); } } });
+    const logBtn = pressed('ccnt-log', C.buttons.log, 'log', true);
     const ringBox = el('input', { type: 'checkbox', class: 'ccnt-ring',
         on: { change: () => { const next = { ...model().config }; if (ringBox.checked) next.ring = true; else delete next.ring; commit(next, ringBox.checked ? 'hole' : 'no hole'); } } });
     // a pie's slice names (with Labels' numbers, or alone when Labels is None)
@@ -762,10 +740,9 @@ export function createControls({ D, id, model, on }) {
         on: { change: () => { const next = { ...model().config }; if (areaBox.checked) next.vennArea = true; else delete next.vennArea; commit(next, areaBox.checked ? 'area reflects counts' : 'equal circles'); } } });
     const areaWrap = el('label', { class: 'ccnt-opt', title: C.venn.areaTitle }, areaBox, ` ${C.venn.area}`);
     const namesWrap = el('label', { class: 'ccnt-opt', title: C.slices.namesTitle }, namesBox, ` ${C.slices.names}`);
-    const logWrap = el('label', { class: 'ccnt-opt' }, logBox, ` ${C.buttons.log}`);
     const ringWrap = el('label', { class: 'ccnt-opt' }, ringBox, ` ${C.buttons.ring}`);
     const labelsRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--labels' },
-        el('label', { class: 'ctl-label', for: `ccnt-labels-${id}`, text: C.rows.labels }), labelsSelect, sortBtn, reverseBtn, horizontalBtn, logWrap, ringWrap, namesWrap, areaWrap);
+        el('label', { class: 'ctl-label', for: `ccnt-labels-${id}`, text: C.rows.labels }), labelsSelect, sortBtn, reverseBtn, horizontalBtn, logBtn, ringWrap, namesWrap, areaWrap);
 
     // the density row: Smoothing, Scale by level size, Image, and what the bandwidth and the floor were
     const adjust = el('input', { type: 'text', class: 'form-control form-control-sm ccnt-adjust', inputmode: 'decimal', placeholder: '1',
@@ -829,13 +806,13 @@ export function createControls({ D, id, model, on }) {
         labelsRow.querySelector('label.ctl-label').hidden = !(shownRows.labels || venn);
         const show = (btn, visible, isOn) => { btn.hidden = !visible; btn.setAttribute('aria-pressed', String(!!isOn)); btn.classList.toggle('active', !!isOn); };
         show(sortBtn, shownRows.sort, o.sort === 'height');
+        sortBtn.textContent = shownRows.slices ? C.buttons.sortSlices : C.buttons.sort;      // a pie has slices, not heights
         // beside a grouping on X the button says how it relates to the grouping's order (UX 4.3)
         const gx = m.config.x && m.infos.x && isGroupingAxis(m.infos.x) ? (m.titleOf(m.config.x.source) || m.config.x.source.key) : null;
         sortBtn.title = gx ? (o.sort === 'height' ? O.sortTitle.on(gx) : O.sortTitle.off(gx)) : '';
         show(reverseBtn, shownRows.reverse, o.reverse);
         show(horizontalBtn, shownRows.horizontal, o.horizontal);
-        logWrap.hidden = !shownRows.log;
-        logBox.checked = o.log;
+        show(logBtn, shownRows.log, o.log);
         ringWrap.hidden = !shownRows.ring;
         ringBox.checked = o.ring;
         namesWrap.hidden = !(shownRows.names || venn);
@@ -859,11 +836,11 @@ export function createControls({ D, id, model, on }) {
         densityNotes.hidden = !densityNotes.textContent;
     }
 
-    // ---------------------------------------------------------------- the toolbar: Save as grouping, Color, Undo, Plot Options
+    // ---------------------------------------------------------------- the toolbar: Save as grouping, Color, Undo, Plot options
     const saveBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-save-btn', on: { click: () => on.saveAsGrouping() } },
         C.saveGrouping.button);
     const colorBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-color-btn' }, `${CL.button} ▾`);
-    // Plot Options: the shared pop-over (WP-5a, plot-utilities/options-popover.js), mounted by the panel on this button;
+    // Plot options: the shared pop-over (WP-5a, plot-utilities/options-popover.js), mounted by the panel on this button;
     // Download CSV is in its Export section
     const optionsBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-options-btn' }, C.buttons.options);
     const undoBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-undo', disabled: true, on: { click: () => on.undo() } }, C.buttons.undo);
@@ -878,7 +855,7 @@ export function createControls({ D, id, model, on }) {
     // the shared plot toolbar (ui/plot-toolbar.js): the same order, styles and places in every plot panel
     const toolbar = createPlotToolbar({ className: 'ccnt-toolbar', actions: [saveBtn, view3dBtn], menus: [colorBtn], undo: undoBtn, options: optionsBtn }).element;
 
-    // Values: the colour map, Reverse, the range, the level palette (the Cell points are Plot Options' Points section). Every edit applies
+    // Values: the colour map, Reverse, the range, the level palette (the Cell points are Plot options' Points section). Every edit applies
     // live as one undoable step. The body is built once per open and painted in place (A5 V0), so the node a user holds (a slider
     // being dragged, a box being typed in) is never replaced by a draw.
     const colorPop = createPopover({
@@ -984,7 +961,7 @@ export function createControls({ D, id, model, on }) {
         // the level palette
         v.palette = el('select', { class: 'form-select form-select-sm ccnt-color-palette', id: idOf('palette'),
             on: { change: () => withColor((o) => { if (v.palette.value) o.palette = v.palette.value; else delete o.palette; }, `level palette ${v.palette.value || 'default'}`) } });
-        buildPaletteMenu(v.palette, { first: 'default', firstValue: '', discrete: listAvailableColormaps()['Discrete Palettes'] }, '');
+        buildPaletteMenu(v.palette, { first: 'default', firstValue: '', discrete: listAvailableColormaps()['Discrete palettes'] }, '');
         // a strip per palette (ui/palette-picker.js); the select stays as its value holder. Inline: this pop-over is the one open
         v.paletteMenu = createPaletteMenu(v.palette, { mode: 'inline', name: 'ccnt-palette', label: VOCABULARY.palette.label });
         v.chips = createChips({ el, id: idOf('palette-says') });
@@ -1130,7 +1107,7 @@ export function createControls({ D, id, model, on }) {
     splitRow.extra.after(arrangement);
     const setsSlot = el('div', { class: 'ccnt-sets', hidden: true });
     const kept = el('div', { class: 'ccnt-kept', role: 'note' });
-    const element = el('div', { class: 'ccnt-controls', 'data-panel-controls': '' },
+    const element = el('div', { class: 'ccnt-controls ctl-bar', 'data-panel-controls': '' },
         modeRow, xRow.wrap, yRow.wrap, splitRow.wrap, setsSlot, valueRow, measureRow.element, factorRow.element, heightRow, labelsRow, densityRow, kept, toolbar);
 
     function commit(next, label, how) {
@@ -1189,17 +1166,19 @@ export function createControls({ D, id, model, on }) {
         },
         /** Where the sets of Venn and UpSet are drawn (V1). */
         setsElement: setsSlot,
-        /** The Plot Options button: the panel mounts the shared pop-over on it (WP-5a). */
+        /** The Plot options button: the panel mounts the shared pop-over on it (WP-5a). */
         optionsButton: optionsBtn,
         paint,
         /**
          * Open an input's Choose levels or binning pop-over and focus it: the way out of a refusal (UX 4.3).
-         * @param {string} field - 'x' or 'y'
-         * @param {'levels'|'binning'|'picker'} what - `picker`: the input's own column select, with the columns over the
-         *   cap greyed and saying their number of levels (T-CAP)
+         * @param {string} field - 'x' or 'y'; 'sets' for `add`
+         * @param {'levels'|'binning'|'picker'|'add'} what - `picker`: the input's own column select, with the columns over the
+         *   cap greyed and saying their number of levels (T-CAP); `add`: the Add set menu of a Venn or UpSet
          */
         reveal(field, what) {
-            if (what === 'picker') { pickAnother(field); return; }
+            if (what === 'picker') { if (rows.get(field)) pickAnother(rows.get(field), model(), field); return; }
+            // Add set, opened after the click that asked has finished bubbling (the menu's click-away would take it for a click outside)
+            if (what === 'add') { setTimeout(() => setsSlot.querySelector('.ccnt-sets__add').click(), 0); return; }
             wanted = { field, what };
             flushReveal();
         },

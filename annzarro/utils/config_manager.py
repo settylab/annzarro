@@ -110,9 +110,6 @@ class ConfigManager:
         ("server", "workers"),
     )
 
-    # Keys that hold whole numbers only: their environment value is never read as a yes or a no ("1" is one hour, not True).
-    INT_ENV_KEYS = {("agent", "owner_max_age_h"), ("agent", "owner_idle_h"), ("agent", "port"), ("agent", "min_version"), ("agent", "max_visitors")}
-
     # Keys whose environment value is a comma-separated list.
     LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "allowed_hosts"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
 
@@ -407,9 +404,10 @@ class ConfigManager:
             elif key_path == ["auth", "secret_key"]:
                 value = raw  # a key that looks like a number is still a string
             else:
-                value = self._convert_value(raw)
-                if tuple(key_path) in self.INT_ENV_KEYS:
-                    value = int(raw) if raw.strip().isdecimal() else raw   # anything else is refused by the start check, as written
+                kind = self._value_kind(key_path)
+                value = self._convert_value(raw, kind)
+                if kind == "switch" and value and value is not True:
+                    self._say_wrong_word(env_var, raw, ".".join(key_path), value)
             self._set_override(key_path, value, f"env:{env_var}")
             self.sources[f"env_var_{'_'.join(key_path)}"] = env_var
             applied.append(env_var)
@@ -612,20 +610,40 @@ class ConfigManager:
         # Set the value at the final location
         current[path[-1]] = value
     
-    def _convert_value(self, value: str) -> Any:
+    def _value_kind(self, path: List[str]) -> Optional[str]:
+        """``"number"`` or ``"switch"`` for a setting that is one, by its type in schema.yaml (else by its default), or None:
+        a text, a list, or a setting that takes a switch or a text."""
+        if tuple(path) == ("server", "hosted"):          # in neither the schema nor the defaults
+            return "switch"
+        node = (self._load_schema() or {}).get(path[0])
+        for name in path[1:]:
+            node = ((node if isinstance(node, dict) else {}).get("properties") or {}).get(name)
+        types = node.get("type") if isinstance(node, dict) else None
+        if types is None:
+            default = self._get_nested(path)
+            types = "boolean" if isinstance(default, bool) else "number" if isinstance(default, (int, float)) else None
+        types = {types} if isinstance(types, str) else set(types or ())
+        types.discard("null")
+        if types and types <= {"integer", "number"}:
+            return "number"
+        return "switch" if types == {"boolean"} else None
+
+    def _convert_value(self, value: str, kind: Optional[str] = None) -> Any:
         """
         Convert a string value to an appropriate type.
         
         Args:
             value: String value to convert
+            kind: ``"number"`` (0 and 1 are numbers), ``"switch"`` (on and off are read too), or None (_value_kind)
             
         Returns:
             Converted value
         """
         # Check for boolean values
-        if value.lower() in ('true', 'yes', '1'):
+        word = value.lower()
+        if word in ('true', 'yes') or (word == '1' and kind != "number") or (word == 'on' and kind == "switch"):
             return True
-        elif value.lower() in ('false', 'no', '0'):
+        elif word in ('false', 'no') or (word == '0' and kind != "number") or (word == 'off' and kind == "switch"):
             return False
             
         # Check for numeric values
@@ -721,11 +739,12 @@ class ConfigManager:
 
         from ..server.limits import deprecated_settings, validate_limits
         errors.extend(validate_limits(server_section))
-        from ..server.limits import validate_cost_limits
+        from ..server.limits import removed_cost_limits, validate_cost_limits
         errors.extend(validate_cost_limits(self.config.get("limits")))
         from ..server.policy.agents import lifetime_problems, unknown_keys
         errors.extend(lifetime_problems(self.config))
         warnings.extend(unknown_keys(self.config))
+        warnings.extend(removed_cost_limits(self.config.get("limits")))
         warnings.extend(deprecated_settings(server_section))
 
         port = self.config.get("server", {}).get("port") if isinstance(self.config.get("server"), dict) else None
@@ -749,6 +768,24 @@ class ConfigManager:
             logger.warning(f"Configuration warning: {warning}")
 
         return len(errors) == 0, errors
+
+    #: switches for which a wrong word stops the start, with an error that names the setting
+    STRICT_SWITCHES = ("server.follow_symlinks_outside", "site.")
+    #: switches that are policy keys: the policy ignores a wrong word, with a line of its own (policy/resolver.py)
+    POLICY_SWITCHES = ("server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled")
+
+    def _say_wrong_word(self, env_var: str, raw: str, name: str, value: Any) -> None:
+        """Log what a word that is neither on nor off is taken as: what the reader of the setting makes of ``value``."""
+        if name.startswith(self.STRICT_SWITCHES) or name in self.POLICY_SWITCHES:
+            return
+        from ..server import metrics, update_check
+        if name == "server.metrics_enabled":            # these two know the words for on, and take any other as off
+            on = metrics.enabled({"metrics_enabled": value})
+        elif name == "server.update_check":
+            on = update_check.enabled({"update_check": value})
+        else:
+            on = bool(value)
+        logger.warning(f"{env_var}={raw!r} is neither on nor off: {name} is taken as {'on' if on else 'off'}. Write on or off.")
 
     MASK = "********"
 

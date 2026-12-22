@@ -89,6 +89,8 @@ class Services:
         self.probes = []       # the panel's no-cors checks of a failed host's root
         self.hosts_answer = set()  # hosts whose root answers that check
         self.bodies = {}       # endpoint -> reply body to use instead of the recording
+        self.hold = set()      # endpoints whose requests wait in `held` until the test lets them go
+        self.held = []
 
     def handle(self, route):
         req = route.request
@@ -104,6 +106,9 @@ class Services:
         for endpoint, pattern, name, ctype in REPLIES:
             if re.search(pattern, url):
                 self.calls.append((endpoint, req.method, url))
+                if endpoint in self.hold:
+                    self.held.append(route)
+                    return None
                 queued = self.fail.get(endpoint)
                 if queued:
                     outcome = queued.pop(0)
@@ -282,6 +287,7 @@ def test_run_asks_then_fetches_and_states_coverage(env):
     for host in ("version-12-5.string-db.org", "biit.cs.ut.ee", "mygene.info"):
         assert host in consent
     assert services.calls == [], "nothing before the answer"
+    assert page.inner_text(f"{GS} .gs-run").startswith("⟳ Run"), "nothing was sent: there is nothing to refresh"
     page.click(f"{GS} .gs-consent button:has-text('Send')")
     _all_ok(page)
     counts = services.counts()
@@ -310,6 +316,22 @@ def test_run_asks_then_fetches_and_states_coverage(env):
     assert page.get_attribute(f'{GS} .gs-links__focus a:has-text("NCBI Gene")', "href") == "https://www.ncbi.nlm.nih.gov/gene/7157"
 
 
+def test_no_selected_gene_leaves_nothing_to_run_and_says_why(env):
+    page, services, root = env
+    page.goto(_link(root))
+    _ready(page)
+    _search(page, "no such gene")
+    until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().source.count === 0")
+    until(page, f"() => document.querySelector('{GS} .gs-run').disabled")
+    assert page.get_attribute(f"{GS} .gs-run", "title") == bar(page) == "No genes are selected in the source. Tick or filter genes there first."
+    assert page.eval_on_selector(f"{GS} .gs-run", "b => getComputedStyle(b).pointerEvents") == "auto"
+    assert page.locator(f"{GS} .gs-bar__actions button").count() == 0
+    _search(page, "GENE00")
+    until(page, f"() => !document.querySelector('{GS} .gs-run').disabled")
+    assert page.get_attribute(f"{GS} .gs-run", "title") == ""
+    assert services.calls == []
+
+
 def test_a_changed_selection_is_stale_without_a_request_and_refresh_fetches_once(env):
     page, services, root = env
     page.goto(_link(root))
@@ -322,7 +344,8 @@ def test_a_changed_selection_is_stale_without_a_request_and_refresh_fetches_once
     page.wait_for_timeout(1200)
     assert len(services.calls) == before, "auto-update is off: nothing is fetched"
     for sid in ("string-enrichment", "gprofiler-gost", "string-network", "mygene-mapping"):
-        assert "stale" in page.inner_text(f'{GS} .gs-section[data-section="{sid}"] .gs-badge'), sid
+        assert "out of date" in page.inner_text(f'{GS} .gs-section[data-section="{sid}"] .gs-badge'), sid
+        assert page.eval_on_selector(f'{GS} .gs-section[data-section="{sid}"] .gs-section__result', "e => getComputedStyle(e).opacity") == "1"
         assert "gs-section--stale" in page.get_attribute(f'{GS} .gs-section[data-section="{sid}"]', "class")
     page.click(f'{GS} .gs-bar__actions button:has-text("Refresh")')
     _all_ok(page)
@@ -376,7 +399,7 @@ def test_a_hidden_section_is_not_fetched_and_fetches_when_shown(env):
     assert "string-svg" not in endpoints and "string-ppi" not in endpoints, endpoints
     # shown again (through the Sections menu): it fetches, for the current snapshot
     page.click(f"{GS} .gs-sections-btn")
-    page.click(f'{GS} .gs-menu [data-section="string-network"]')
+    page.click(f'[data-popover="gs-sections"] [data-section="string-network"]')
     _all_ok(page, ["string-network"])
     endpoints = [c[0] for c in services.calls[before:]]
     assert endpoints.count("string-svg") == 1 and endpoints.count("string-ppi") == 1
@@ -399,6 +422,7 @@ def test_a_failing_service_fails_its_section_only(env):
     assert "Could not get enrichment from STRING. Other sections are not affected." in text
     assert "HTTP 503" in text and "2 attempts" in text
     assert page.locator(f"{section} .coverage-placeholder--error").count() == 1
+    assert "1 failed" in bar(page) and not bar(page).startswith("✓"), "no green check beside a failure"
     # the table still filters while the section is failed
     _search(page, "GENE01")
     page.wait_for_selector(f'{TABLE} td:has-text("GENE015")')
@@ -650,7 +674,7 @@ def test_no_gene_table_says_so_and_binds_to_the_first_one_made(env):
     page.goto(_link_without_table(root))
     until(page, "() => !!window.PanelManager.getPanel('gene-set-G')")
     until(page, "() => /No gene table yet/.test(document.querySelector('%s .gs-bar__text').textContent)" % GS)
-    assert "Create New Panel" in bar(page) and "Gene Table" in bar(page)
+    assert page.inner_text(f"{GS} .gs-bar button") == "Add Gene Table", "the step still to do, with the button that does it"
     assert page.inner_text(f"{GS} #gs-source-gene-set-G") == "No gene table yet"
     assert page.is_disabled(f"{GS} #gs-source-gene-set-G")
     page.evaluate("""() => window.PanelManager.createPanelInLayout('gene-table', {id: 'gene-table-N', title: 'New genes',
@@ -673,7 +697,7 @@ def test_the_id_column_is_found_and_its_type_can_be_switched(env):
     _run_and_send(page)
     # read as Entrez ids: stale, and g:Profiler is then told the namespace
     page.select_option(f"{GS} #gs-idtype-gene-set-G", "entrez")
-    until(page, "() => /IDs changed to gene_name as Entrez ids/.test(document.querySelector('%s .gs-bar__text').textContent)" % GS)
+    until(page, "() => /IDs changed to gene_name as Entrez IDs/.test(document.querySelector('%s .gs-bar__text').textContent)" % GS)
     before = len(services.calls)
     page.click(f'{GS} .gs-bar__actions button:has-text("Refresh")')
     until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().runs['gprofiler-gost'].status !== 'loading'"
@@ -1013,9 +1037,9 @@ def test_the_sections_label_follows_hiding_and_showing(env):
     page.click(f'{GS} .gs-section[data-section="string-network"] .gs-section__toggle')
     until(page, "() => /Sections 5\\/10/.test(document.querySelector('%s .gs-sections-btn').textContent)" % GS)
     page.click(f"{GS} .gs-sections-btn")
-    page.click(f'{GS} .gs-menu [data-section="gprofiler-gost"]')
+    page.click(f'[data-popover="gs-sections"] [data-section="gprofiler-gost"]')
     until(page, "() => /Sections 4\\/10/.test(document.querySelector('%s .gs-sections-btn').textContent)" % GS)
-    page.click(f'{GS} .gs-menu [data-section="gprofiler-gost"]')
+    page.click(f'[data-popover="gs-sections"] [data-section="gprofiler-gost"]')
     until(page, "() => /Sections 5\\/10/.test(document.querySelector('%s .gs-sections-btn').textContent)" % GS)
     assert services.calls == []
 
@@ -1053,7 +1077,7 @@ def test_every_gene_string_did_not_know_is_in_the_breakdown(browser, species_ser
         until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().source.count === 170")
         page.click(f"{GS} .gs-sections-btn")
         for sid in ("gprofiler-gost", "string-network", "mygene-mapping", "mygene-card"):
-            page.click(f'{GS} .gs-menu [data-section="{sid}"]')
+            page.click(f'[data-popover="gs-sections"] [data-section="{sid}"]')
         page.click(f"{GS} .gs-sections-btn")
         page.click(f"{GS} .gs-run")
         page.click(f"{GS} .gs-consent button:has-text('Send')")
@@ -1157,3 +1181,47 @@ def test_a_rerun_keeps_the_category_and_the_full_table(env):
     v = _enrichment_view(page)
     assert v["filter"] == "Process" and v["note"] is None, v
     assert not services.unmocked, services.unmocked
+
+
+def test_a_reload_that_keeps_its_result_says_it_in_a_badge_and_the_result_stays_as_it_is(env):
+    page, services, root = env
+    page.goto(_link(root))
+    _ready(page)
+    _run_and_send(page)
+    services.hold.add("string-enrichment")
+    _search(page, "GENE01")
+    until(page, "() => /Selection changed/.test(document.querySelector('%s .gs-bar__text').textContent)" % GS)
+    look = """(s) => { const sec = document.querySelector(s); const r = sec.getBoundingClientRect();
+        const old = [...sec.querySelectorAll('table, .gs-result')][0]; const c = old && getComputedStyle(old);
+        return { size: [Math.round(r.width), Math.round(r.height)], old: !!old, opacity: c && c.opacity, filter: c && c.filter, pointer: c && c.pointerEvents,
+                 line: !!sec.querySelector('.az-wait'), badge: (sec.querySelector('.ps-tag[data-tag="wait"]') || {textContent: null}).textContent }; }"""
+    before = page.evaluate(look, ENRICH)
+    page.click(f'{GS} .gs-bar__actions button:has-text("Refresh")')
+    until(page, "(s) => !!document.querySelector(s + ' .ps-tag[data-tag=\"wait\"]')", ENRICH)
+    got = page.evaluate(look, ENRICH)
+    assert got["badge"].startswith("Updating") and got["line"] is False, got
+    assert (got["old"], got["opacity"], got["filter"], got["pointer"]) == (True, "1", "none", "auto"), "the result stays as it is"
+    assert got["size"] == before["size"], "the badge moves and resizes nothing"
+    services.hold.clear()
+    for route in services.held:
+        services.handle(route)
+    _all_ok(page)
+    until(page, "(s) => !document.querySelector(s + ' .az-wait, ' + s + ' .ps-tag[data-tag=\"wait\"]')", ENRICH)
+
+
+def test_a_running_section_takes_its_own_room_and_no_check_stands_beside_it(env):
+    page, services, root = env
+    page.goto(_link(root))
+    _ready(page)
+    services.hold.add("string-enrichment")
+    page.click(f"{GS} .gs-run")
+    page.click(f"{GS} .gs-consent button:has-text('Send')")
+    _all_ok(page, ["string-network", "gprofiler-gost", "mygene-mapping", "mygene-card"])
+    section = f'{GS} .gs-section[data-section="string-enrichment"]'
+    page.wait_for_selector(f"{section} .az-wait")
+    assert not bar(page).startswith("✓") and "1 loading" in bar(page), bar(page)
+    overflow = page.eval_on_selector(section, """s => s.querySelector('.az-wait').getBoundingClientRect().bottom
+        - s.getBoundingClientRect().bottom""")
+    assert overflow <= 0.5, overflow
+    services.hold.clear()
+

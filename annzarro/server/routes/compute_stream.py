@@ -46,6 +46,7 @@ from flask import Response, jsonify, request
 from ...core import cancel, cost_limits, read_guard
 from ...core.gene_score import ScoreCancelled
 from annzarro.utils.host_words import hw
+from .. import request_body
 
 #: Bytes of a binary block written at once, so a closed connection is noticed between writes.
 WRITE_CHUNK = 1 << 20
@@ -96,7 +97,7 @@ def read_body(fields: Iterable[str], max_bytes: int, flags: Iterable[str] = ("es
     if len(raw) > max_bytes:
         return None, too_large
     try:
-        body = json.loads(raw.decode("utf-8"))
+        body = request_body.parse(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         return None, (400, "bad_request", "The body must be a JSON object.")
     if not isinstance(body, dict):
@@ -779,9 +780,15 @@ def respond(lane: str, *, nbytes: int, keep_bytes: int, what: str, wait_s: float
         yield from work(job)
 
     def body():
+        # the reads look for a closed connection between their blocks (core/cancel.py), also those that scan a whole matrix
+        # stored by cell for a few genes; the request's own probe is cleared when the view returns
+        cancel.set_probe(None if job.watch is None else lambda: job.watch.gone() and not (job.depended_on is not None and job.depended_on()))
         try:
             yield from (work(job) if ready else waited())
+        except cancel.ClientGone:
+            return                                  # nobody reads the rest
         finally:
+            cancel.set_probe(None)
             release()
 
     costs = cost_limits.snapshot()                  # the request's limits, wherever the server iterates the body

@@ -34,6 +34,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
@@ -116,6 +117,7 @@ def page(server):
             page.on("pageerror", lambda e: page.errors.append(str(e)))
             page.add_init_script(f"({SLOW})({SLOW_MS})")
             yield page
+            wait_for_late_errors(page)
             assert not page.errors, page.errors
         finally:
             browser.close()
@@ -169,7 +171,7 @@ def test_a_later_subset_shows_at_once_and_replaces_the_earlier(page, server):
     assert page.get_attribute("#subset-button", "aria-busy") == "true"
     assert page.get_attribute("#cell-count", "data-pending") == "true"
     page.wait_for_timeout(800)
-    assert page.evaluate("() => document.querySelector('.subset-loading-pill')") is not None   # still loading
+    assert page.evaluate("() => !!document.querySelector('.tile-content > .az-wait, .tile-content .ps-tag[data-tag=wait], .tile-content [aria-busy=true]')")   # still loading
 
     _apply(page, 50)
     # at once, while the first is still in flight and the second has read nothing
@@ -178,7 +180,7 @@ def test_a_later_subset_shows_at_once_and_replaces_the_earlier(page, server):
 
     page.wait_for_function("() => { const g = document.querySelector('%s'); return !!(g && g._fullLayout && g._pointCount === 50); }" % GD,
                            timeout=40000)
-    page.wait_for_function("() => !document.querySelector('.subset-loading-pill, .subset-loading')", timeout=20000)
+    page.wait_for_function("() => !document.querySelector('.tile-content > .az-wait, .tile-content .ps-tag[data-tag=wait], .tile-content [aria-busy=true]')", timeout=20000)
     assert page.get_attribute("#subset-button", "aria-busy") == "false"
     assert page.get_attribute("#cell-count", "data-pending") == "false"
     page.wait_for_timeout(SLOW_MS + 1500)       # the earlier request's own time passes: its cells must not come

@@ -34,8 +34,8 @@ export function populateColormapSelectorGrouped(selectElement, colormapGroups, s
   const $select = jQuery(selectElement);
   buildPaletteMenu($select[0], {
     first: 'default', firstValue: 'uns', hue: true,
-    discrete: colormapGroups['Discrete Palettes'] || [], continuous: colormapGroups['Continuous Palettes'] || [],
-    chroma: colormapGroups['Chroma Palettes'] || []
+    discrete: colormapGroups['Discrete palettes'] || [], continuous: colormapGroups['Continuous palettes'] || [],
+    chroma: colormapGroups['Chroma palettes'] || []
   }, selected);
   $select.prop('disabled', false);
 }
@@ -64,10 +64,10 @@ function axisRow(axis, label, id, { plotType, consumer, roles }, attrs = 'class=
                   ${types}
                 </select>
                 <select class="form-select form-select-sm axis-key-select" data-axis="${axis}" disabled>
-                  <option value="">Loading...</option>
+                  <option value="">Loading…</option>
                 </select>
                 <select class="form-select form-select-sm axis-column-select" data-axis="${axis}" disabled>
-                  <option value="">Loading...</option>
+                  <option value="">Loading…</option>
                 </select>
               </div>
             </div>`;
@@ -95,13 +95,13 @@ export function createPanelStructure(container, id, settings, { plotType, consum
   $container.html(`
     <div class="plot-panel">
       ${noDatasetScreenHtml(id)}
-      <div class="plot-controls">
+      <div class="plot-controls ctl-bar">
         <!-- One grid (styles.css, "Plot controls"): three groups that sit side
              by side, two up or stacked as the panel narrows, and a row of
              toggles under them. A hidden group leaves no gap. -->
         <div class="ctl-grid ctl-no-colour">
           <!-- What is plotted: the axes and the colour source -->
-          <div class="ctl-group ctl-axes" role="group" aria-label="Axes and colour">
+          <div class="ctl-group ctl-axes" role="group" aria-label="Axes and color">
             ${['x', 'y'].map(axis => axisRow(axis, axis.toUpperCase(), id, { plotType, consumer, roles: [axis] })).join('')}
             ${axisRow('z', 'Z', id, { plotType, consumer, roles: ['z'] }, `id="z-axis-container-${id}" style="display:none;"`)}
             ${axisRow('color', 'Color', id, { plotType, consumer, roles: ['color'] }, 'class="color-selector-container ctl-row"')}
@@ -122,7 +122,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <span class="az-map-picker-host" id="color-scale-picker-${id}"></span>
                 <span class="az-map-picker-host" id="category-palette-picker-${id}" style="display:none;"></span>
                 <select class="form-select form-select-sm category-palette-selector" id="category-palette-${id}" style="display:none;">
-                  <option value="">Loading palettes...</option>
+                  <option value="">Loading palettes…</option>
                   <!-- Options populated by external logic -->
                 </select>
               </div>
@@ -132,12 +132,12 @@ export function createPanelStructure(container, id, settings, { plotType, consum
               <div class="color-range-sliders">
                 <div class="color-min-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-min-${id}">Min</label>
-                  <input type="range" class="form-range" id="color-min-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="0" title="Percentile of the coloured values" aria-label="Colour minimum (percentile)">
+                  <input type="range" class="form-range" id="color-min-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="0" title="Percentile of the colored values" aria-label="Color minimum (percentile)">
                   <input type="number" step="any" class="form-control form-control-sm" id="color-min-${id}" value="${escapeHtml(colorBoundToData(settings.colorMin, !!settings.color?.log) ?? 0)}">
                 </div>
                 <div class="color-max-slider-container ctl-row ctl-slider">
                   <label class="ctl-label" for="color-max-${id}">Max</label>
-                  <input type="range" class="form-range" id="color-max-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="${SLIDER_STEPS}" title="Percentile of the coloured values" aria-label="Colour maximum (percentile)">
+                  <input type="range" class="form-range" id="color-max-slider-${id}" min="0" max="${SLIDER_STEPS}" step="1" value="${SLIDER_STEPS}" title="Percentile of the colored values" aria-label="Color maximum (percentile)">
                   <input type="number" step="any" class="form-control form-control-sm" id="color-max-${id}" value="${escapeHtml(colorBoundToData(settings.colorMax, !!settings.color?.log) ?? 100)}">
                 </div>
               </div>
@@ -149,13 +149,13 @@ export function createPanelStructure(container, id, settings, { plotType, consum
               <div class="ctl-toggle-set" role="group">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="center-colormap-${id}" aria-pressed="false">Center at 0</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="reverse-colormap-${id}" aria-pressed="false">Reverse</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="lock-range-${id}" aria-pressed="false">Lock Range</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-outliers-${id}" aria-pressed="false">Hide Outliers</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="lock-range-${id}" aria-pressed="false">Lock range</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-outliers-${id}" aria-pressed="false">Hide outliers</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="hide-nan-${id}" aria-pressed="false">Hide NaN</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="sort-by-color-${id}" aria-pressed="false" title="Draw the largest |colour| values on top">Strong on top</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="sort-by-color-${id}" aria-pressed="false" title="Draw the largest |color| values on top">Strong on top</button>
                 <span class="ctl-log">
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="log-color-${id}" aria-pressed="false" title="log10 colour scale; values at or below the floor share its colour">Log</button>
-                  <input type="number" class="form-control form-control-sm log-floor-input" id="log-floor-${id}" placeholder="floor: auto" title="Floor for the log colour scale (empty: smallest positive value)" aria-label="Log floor">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="log-color-${id}" aria-pressed="false" title="log10 color scale; values at or below the floor share its color">Log</button>
+                  <input type="number" class="form-control form-control-sm log-floor-input" id="log-floor-${id}" placeholder="floor: auto" title="Floor for the log color scale (empty: smallest positive value)" aria-label="Log floor">
                 </span>
               </div>
             </div>
@@ -170,7 +170,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                        title="Marker size in px (log scale)" aria-label="Point size (log scale)">
                 <input type="number" class="form-control form-control-sm" min="0" step="any" value="${escapeHtml(settings.pointSize)}" id="point-size-input-${id}" title="Marker size in px">
                 <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-size-auto-${id}"
-                      title="Automatic size: follows the number of points drawn (in view when zoomed)">auto</button></span>
+                      title="Automatic size: follows the number of points drawn (in view when zoomed)">Auto</button></span>
               </div>
               <div class="point-opacity-control ctl-row ctl-slider">
                 <label class="ctl-label" for="point-opacity-input-${id}">Opacity</label>
@@ -178,7 +178,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                        title="Marker opacity (log scale)" aria-label="Point opacity (log scale)">
                 <input type="number" class="form-control form-control-sm" min="0" max="1" step="any" value="${escapeHtml(settings.pointOpacity)}" id="point-opacity-input-${id}" title="Marker opacity, 0 to 1">
                 <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-opacity-auto-${id}"
-                      title="Automatic opacity: follows the number of points drawn (in view when zoomed)">auto</button></span>
+                      title="Automatic opacity: follows the number of points drawn (in view when zoomed)">Auto</button></span>
               </div>
             </div>
 
@@ -189,7 +189,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                   <option value="none">None</option>
                   <!-- Options populated by external logic -->
                 </select>
-                <button class="btn btn-sm btn-outline-secondary" id="remove-non-table-entries-${id}" aria-pressed="false" title="Toggle between colouring non-table entries in grey or completely removing them">
+                <button class="btn btn-sm btn-outline-secondary" id="remove-non-table-entries-${id}" aria-pressed="false" title="Toggle between coloring non-table entries in gray or completely removing them">
                   <i class="fas fa-eye-slash"></i>
                 </button>
               </div>
@@ -208,11 +208,11 @@ export function createPanelStructure(container, id, settings, { plotType, consum
             <span class="ctl-actions-toggles" role="group" aria-label="View">
               <button class="btn btn-sm btn-outline-secondary" id="z-axis-toggle-${id}" aria-pressed="false" title="${VOCABULARY.plotPanel.view3dHelp}">${VOCABULARY.plotPanel.view3d}</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" id="equal-aspect-${id}" aria-pressed="false" title="Same scale on x and y (spatial coordinates)">Equal aspect</button>
-              <button class="btn btn-sm active btn-primary" id="highlight-focused-cell-${id}" aria-pressed="true" style="display:none;">Highlight Focused Cell</button>
-              <button class="btn btn-sm active btn-primary" id="highlight-focused-gene-${id}" aria-pressed="true" style="display:none;">Highlight Focused Gene</button>
+              <button class="btn btn-sm active btn-primary" id="highlight-focused-cell-${id}" aria-pressed="true" style="display:none;">Highlight focused cell</button>
+              <button class="btn btn-sm active btn-primary" id="highlight-focused-gene-${id}" aria-pressed="true" style="display:none;">Highlight focused gene</button>
             </span>
             <span class="ctl-actions-end" role="group" aria-label="Plot actions">
-              <button class="btn btn-sm btn-outline-secondary" id="aesthetics-menu-btn-${id}" title="Plot options" aria-label="Plot options"><i class="fas fa-sliders-h"></i> <span class="ctl-btn-text">Plot Options</span></button>
+              <button class="btn btn-sm btn-outline-secondary" id="aesthetics-menu-btn-${id}" title="Plot options" aria-label="Plot options"><i class="fas fa-sliders-h"></i> <span class="ctl-btn-text">Plot options</span></button>
             </span>
           </div>
         </div>
@@ -236,7 +236,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
 
   // The shared plot toolbar (ui/plot-toolbar.js; design note options-ux-080 section 4, WP-5b): the panel's actions
   // first (the view toggles, Refresh last of them, so that it can go on its own), then Undo (plot-undo.js) and Plot
-  // Options at the row's right end, the same places as in every plot panel. The buttons are the ones drawn above (their
+  // options at the row's right end, the same places as in every plot panel. The buttons are the ones drawn above (their
   // ids and listeners stay); the row ends the control grid.
   const actionsRow = $container.find('.ctl-actions')[0];
   if (actionsRow) {
@@ -337,8 +337,8 @@ export function checkDatasetLoadingStatus(id) {
           // If the select doesn't have a loading option yet, add one
           if ($select.find('option').length === 0 ||
               $select.find('option:first').val() !== '' ||
-              $select.find('option:first').text() !== 'Loading...') {
-            $select.prepend('<option value="">Loading...</option>');
+              $select.find('option:first').text() !== 'Loading…') {
+            $select.prepend('<option value="">Loading…</option>');
             $select.val('');
           }
         }
@@ -346,9 +346,9 @@ export function checkDatasetLoadingStatus(id) {
         // Disabled above while there was no dataset: a panel made then is
         // checked again when the dataset comes, and its selects that the
         // panel's own setup does not refill (palettes, hover columns, the
-        // table filter) were left disabled, still showing "Loading...".
+        // table filter) were left disabled, still showing "Loading…".
         const $loading = $select.find('option:first');
-        if ($loading.val() === '' && $loading.text() === 'Loading...') $loading.remove();
+        if ($loading.val() === '' && $loading.text() === 'Loading…') $loading.remove();
         $select.val(JSON.parse(this.dataset.noDatasetValue));
         $select.prop('disabled', false);
         delete this.dataset.noDatasetValue;

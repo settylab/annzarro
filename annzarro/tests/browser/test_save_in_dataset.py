@@ -1,4 +1,4 @@
-"""Save Panel Set > Save to > "In this dataset" (design 4.2 and design-091-panel-set-places.md section 4): saves the view inside
+"""Save panel set > Save to > "In this dataset" (design 4.2 and design-091-panel-set-places.md section 4): saves the view inside
 the open dataset, after one question.
 
 "In this dataset" is one of the three destinations; it is shown disabled, with the reason, where saving is off, and the primary
@@ -141,7 +141,7 @@ def test_the_save_to_group_chips_and_the_footer(server, page):
     assert page.locator("#dataset-existing-sessions").is_hidden()
     _ready(page)
     footer = page.locator("#session-modal-footer button:visible").all_inner_texts()
-    assert footer == ["Cancel", "Save in dataset"]
+    assert footer == ["Save in dataset", "Cancel"]
     assert page.locator("#btn-confirm-session").get_attribute("class").count("btn-primary") == 1
     assert "In this dataset:" in page.locator("#dataset-existing-sessions").inner_text()
     assert page.locator("#existing-sessions").is_hidden()          # one chip row: the chosen place's
@@ -246,7 +246,8 @@ def test_a_style_alone_cannot_be_saved_in_a_dataset(server, page):
     _open(page, root, data, panel=False)
     _dialog(page)
     page.wait_for_function("() => document.getElementById('save-dest-dataset').disabled")
-    assert page.locator("#save-destinations [data-dest='dataset'] .save-dest-sentence").inner_text() == "A style alone is not tied to a dataset."
+    assert page.locator("#save-destinations [data-dest='dataset'] .save-dest-sentence").inner_text() == "No panels are open, so there is nothing to store in the dataset."
+    assert "text-warning-emphasis" not in page.get_attribute("#save-destinations [data-dest='dataset'] .save-dest-sentence", "class")
     page.fill("#session-name", "Style")
     assert page.inner_text("#btn-confirm-session") == "Save on this server"       # Save keeps the style, on the server
     assert "Style" not in [s["key"] for s in _sets(root, data, "atlas.zarr")["sets"]]

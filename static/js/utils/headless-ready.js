@@ -16,8 +16,8 @@
 export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'cancelled', 'nodata']); // export-unused-ok: the vocabulary annzarro/export.py reads
 
 /** What a notice's kind (a source's state, or a placeholder's kind) means: work that is queued or under way, which is waited for. */
-const WORKING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'held', 'drawing']);
-const ENDS = Object.freeze({ failed: 'error', error: 'error', ask: 'question', refused: 'refused', stopped: 'refused', warning: 'refused', cancelled: 'cancelled' });
+const WORKING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'drawing']);
+const ENDS = Object.freeze({ failed: 'error', error: 'error', ask: 'question', awaiting: 'question', refused: 'refused', stopped: 'refused', warning: 'refused', cancelled: 'cancelled' });
 
 /**
  * What a panel's notice (the placeholder where its graph would be) comes to, by its kind and never by its words.
@@ -41,6 +41,8 @@ export function noticeEnd(kind, { asks = false } = {}) {
  * @param {boolean} facts.noData         the page shows its no-data view: nothing will draw
  * @param {number}  facts.loads          loads in flight on the page (utils/load-scope.js loadsInFlight)
  * @param {number}  [facts.asking]       how many of those loads are parked on a question to the user
+ * @param {string[]} [facts.work]        work under way that will change a figure, in words (utils/settle-bus.js workUnderWay): a plot that
+ *    keeps its old drawing meanwhile is not final
  * @param {boolean} facts.fonts          the page's fonts are in
  * @param {Object<string, {drawn: boolean, pending: boolean, terminal: ({state: string, message?: string}|null)}>} facts.panels
  *    `drawn`: the graph has a layout; `pending`: an automatic size or opacity is waiting or being applied;
@@ -61,11 +63,12 @@ export function settledVerdict(facts) {
     if (f.loadingDataset) waiting.push({ panel: null, why: 'the dataset is loading' });
     const busy = Math.max(0, (Number(f.loads) || 0) - (Number(f.asking) || 0));
     if (busy > 0) waiting.push({ panel: null, why: `${busy} load${busy === 1 ? '' : 's'} in flight` });
+    for (const why of f.work || []) waiting.push({ panel: null, why });
     if (!f.fonts) waiting.push({ panel: null, why: 'the fonts are loading' });
     for (const id of ids) {
         const p = f.panels[id] || {};
         if (p.terminal) {
-            panels[id] = { state: p.terminal.state, message: p.terminal.message || '' };
+            panels[id] = { state: p.terminal.state, message: p.terminal.message || '', ...(p.terminal.noYes ? { noYes: true } : {}) };
             continue;
         }
         if (!p.drawn) { waiting.push({ panel: id, why: p.note ? `not drawn yet: ${p.note}` : 'not drawn yet' }); continue; }
@@ -88,9 +91,8 @@ export function settledVerdict(facts) {
  * @returns {Promise<Object<string, {state: string, message: string}>>}
  */
 export async function settled(ids, { facts, subscribe, frame, deadline = null }) {
-    let version = 0;
     let wake = null;
-    const unsubscribe = subscribe(() => { version += 1; if (wake) { const w = wake; wake = null; w(); } });
+    const unsubscribe = subscribe(() => { if (wake) { const w = wake; wake = null; w(); } });
     let last = null;
     let late = false;
     if (deadline) deadline.then(() => { late = true; if (wake) { const w = wake; wake = null; w(); } });

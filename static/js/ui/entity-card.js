@@ -42,7 +42,7 @@ let descriptions = 0;     // ids of the hidden descriptions
  * @param {boolean} [o.horizontalKeys] - Alt+Left and Alt+Right move it too (a chip in a wrapping row)
  * @returns {{element: HTMLLIElement, head: HTMLElement, more: HTMLButtonElement, destroy: () => void}}
  */
-export function createEntityCard({ el, index, title, summary = '', preview = '', note = '', missing = false, kind, className = '', dragType,
+export function createEntityCard({ el, index, title, summary = '', preview = '', note = '', quietNote = false, missing = false, kind, className = '', dragType,
     headLabel, headTitle = '', controls = [], menu, rename = null, onOpen = null, onMove = null, horizontalKeys = false, description = '' }) {
     const describedBy = description ? `az-card-description-${++descriptions}` : null;
     let destroyed = false;
@@ -69,7 +69,7 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
     const more = el('button', { type: 'button', class: 'btn btn-sm btn-link az-card__more', aria: { label: menu.label } }, '⋯');
     const bar = el('div', { class: 'az-card__bar' }, head, ...controls, el('span', { class: 'az-card__menu-wrap' }, more));
     const li = el('li', { class: `az-card${missing ? ' is-missing' : ''}${className ? ` ${className}` : ''}`,         data: { index, ...(kind ? { kind } : {}) } },
-    bar, el('div', { class: 'az-card__note', role: 'note', hidden: !note, text: note }), ...(describedBy ? [el('span', { id: describedBy, class: 'visually-hidden', text: description })] : []));
+    bar, el('div', { class: `az-card__note${quietNote ? ' az-card__note--quiet' : ''}`, role: 'note', hidden: !note, text: note }), ...(describedBy ? [el('span', { id: describedBy, class: 'visually-hidden', text: description })] : []));
 
     /** The title edited in place, where the head is: the shared editor (ui/inline-rename.js), saving once. */
     function startRename(value, report) {
@@ -97,9 +97,11 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
     // Rename starts once the menu has closed: closing gives the focus back to ⋯, and an editor opened before that would lose it at once,
     // which a click-away takes for a way out (it saved and closed "briefly")
     let renameWanted = false;
-    const pop = createPopover({ anchor: more, name: 'card-menu', title: menu.label, menu: true,
+    // (parent: a card inside a pop-over opens its menu without closing that)
+    const pop = createPopover({ anchor: more, parent: more, name: 'card-menu', title: menu.label, menu: true,
         render: (body) => {
-            for (const { op, label, disabled } of items) {
+            for (const { op, label, disabled, note } of items) {
+                if (note) { body.appendChild(el('div', { class: 'az-card__why' }, label)); continue; }
                 body.appendChild(el('button', { type: 'button', role: 'menuitem', class: 'az-card__op', data: { op }, disabled: !!disabled,
                     on: { click: () => { if (op === 'rename') renameWanted = true; else menu.onOp(op); } } }, label));
             }

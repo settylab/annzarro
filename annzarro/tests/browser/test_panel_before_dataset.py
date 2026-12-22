@@ -90,7 +90,7 @@ STATE_JS = """(tile) => {
   return {screen: screen ? getComputedStyle(screen).display : null,
           controls: controls ? getComputedStyle(controls).display : null,
           disabled: all.filter(e => e.disabled).map(name).sort(),
-          loading: all.filter(e => e.options && [...e.options].some(o => o.text === 'Loading...')).map(name).sort()};
+          loading: all.filter(e => e.options && [...e.options].some(o => o.text === 'Loading…')).map(name).sort()};
 }"""
 
 DRAWN = {"cell-plot": ".js-plotly-plot .main-svg", "gene-plot": ".js-plotly-plot .main-svg",

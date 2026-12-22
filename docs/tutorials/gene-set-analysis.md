@@ -47,17 +47,17 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 The set: genes that go up with age in the volcano's upper right corner, that Kompot calls
 differentially expressed, and that also rise in one chosen monocyte.
 
-1. Open `bm_aging_annzarro.zarr`. Set **Focused Gene** to `H2-Q7` and **Focused Cell** to
+1. Open `bm_aging_annzarro.zarr`. Set **Focused gene** to `H2-Q7` and **Focused cell** to
    `Mature_Young_2#TCAATTCAGTGAGGCT-1` (type `TCAATTCAGTGAGGCT` and pick it).
 2. Add a **Gene Table** with the `var` columns `kompot_de_Young_to_Old_mahalanobis` and
    `kompot_de_Young_to_Old_mean_lfc`, and a **Gene Plot** volcano (**X** the mean log fold
    change, **Y** the Mahalanobis distance) whose **Table** is the gene table
    ({doc}`../user-guide/tables-and-filters`). The start link has both.
-3. Open the table's controls. On the `var` tab tick `kompot_de_Young_to_Old_is_de`. On the
-   `layers` tab use the add row: choose `Mature_Young_2#TCAATTCAGTGAGGCT-1 (focused)` and
-   `kompot_de_Young_to_Old_fold_change`, then **Add column**. Press **Apply Changes**. The new column is named after the cell and keeps it when you focus
+3. Open the table's **Columns**. Under **var** tick `kompot_de_Young_to_Old_is_de`. Under **layers**
+   choose `kompot_de_Young_to_Old_fold_change` and tick `Mature_Young_2#TCAATTCAGTGAGGCT-1`, listed as `(focused)`.
+   The new column is named after the cell and keeps it when you focus
    another one ({doc}`gene-groups`).
-4. In **Advanced Search**, add four conditions, one with each **Add Condition**:
+4. In **Advanced search**, add four conditions, one with each **Add condition**:
 
 | Column | Condition | Value | Genes left |
 |---|---|---|---|

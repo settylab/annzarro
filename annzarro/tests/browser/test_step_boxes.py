@@ -1,4 +1,4 @@
-"""The number boxes of Plot Options' sliders step like the boxes of the other sliders (ui/step-box.js; design 0.9.1).
+"""The number boxes of Plot options' sliders step like the boxes of the other sliders (ui/step-box.js; design 0.9.1).
 
 Up/Down is one step of the slider (its `step`, counted from its `min`), Shift and Page Up/Down ten, the wheel never changes a focused
 box, and a box without a slider keeps the browser's own spinner. Every slider row's box sits in the arrow wrapper, so a slider added

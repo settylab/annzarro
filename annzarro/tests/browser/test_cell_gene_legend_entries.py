@@ -1,4 +1,4 @@
-"""Cell-Gene Plot Options > Legend > "Entries, at most" does what its name says (0.8.0, operator 2026-11-24).
+"""Cell-Gene Plot options > Legend > "Entries, at most" does what its name says (0.8.0, operator 2026-11-24).
 
 The operator set it to 100 for a 17-level category and the strip legend still listed 7 levels and "+ 10 more". The setting was read
 and wired; a second, unnamed limit won: the lines the legend's slot holds at the tile's height. The legend now takes the legend column's

@@ -79,7 +79,7 @@ test('the notice has the plot\'s words, no "Choose another", and Remove column w
     assert.equal(failed.headline, "'T cell score' could not be computed: the server stopped responding.");
     assert.deepEqual(failed.actions.map(a => a[0]), ['score-retry', 'score-open', 'score-remove']);
     const cancelled = describeColumn(snap('cancelled'));
-    assert.equal(cancelled.headline, "'T cell score' was cancelled.", 'a table has no colour to lose');
+    assert.equal(cancelled.headline, "'T cell score' was canceled.", 'a table has no colour to lose');
     assert.deepEqual(cancelled.actions.map(a => a[0]), ['score-compute', 'score-remove']);
     const deleted = describeColumn({ state: 'deleted', title: 'T cell score' });
     assert.equal(deleted.headline, "Signature 'T cell score' was deleted.");
@@ -88,7 +88,6 @@ test('the notice has the plot\'s words, no "Choose another", and Remove column w
     assert.equal(computing.headline, "Computing 'T cell score': 31 of 50 genes.");
     assert.deepEqual(computing.actions.map(a => a[0]), ['score-cancel'], 'no Remove while it computes');
     assert.equal(describeColumn(snap('ready', { values })), null, 'a ready score says nothing');
-    assert.deepEqual(describeColumn(snap('ready', { values, held: { edits: 2, seconds: 40 } })).actions.map(a => a[0]), ['score-update']);
     assert.equal(describeColumn(snap('computing'), { sharers: 3 }).actions[0][1], 'Cancel for 3 plots');
 });
 
@@ -98,7 +97,8 @@ const item = (s, title = 'T cell score') => ({ title, snap: s, view: columnView(
 
 test('a filter on scores that can be read is not held', () => {
     assert.equal(filterGate([]), null);
-    assert.equal(filterGate([item(snap('ready', { values })), item(snap('updating', { values }))]), null);
+    assert.equal(filterGate([item(snap('ready', { values }))]), null);
+    assert.equal(filterGate([item(snap('ready', { values })), item(snap('updating', { values }))]).state, 'waiting', 'a score being updated is waited for, not filtered by its earlier values');
 });
 
 test('a filter on a score that is not ready holds the rows and says waiting', () => {
@@ -161,6 +161,20 @@ test('a link follows a signature to its new id: the column and the conditions th
     assert.equal(cfg.searchBuilderConfig.criteria[0].origData, now);
     assert.equal(cfg.searchBuilderConfig.criteria[1].criteria[0].origData, now);
     assert.equal(cfg.columns[1].label, 'T cell score', 'the title it was last seen under stays');
+});
+
+test('a column that leaves out its method gets the default one, and the filter still knows it, also once its layer is written', async () => {
+    const { nameDefaultSub, pinScoreLayers } = await import('../../../static/js/utils/score-column.js');
+    const column = col('gene-signature-1', '');
+    const other = { condition: '=', data: 'x', origData: 'obs_x_main', type: 'string', value: ['a'] };
+    const cfg = { columns: [{ type: 'obs', key: 'x', column: '' }, column], searchBuilderConfig: { logic: 'AND', criteria: [other,
+        { logic: 'OR', criteria: [{ condition: '>', data: 'T cell score', origData: getColumnKey(column), type: 'num', value: ['2'] }] }] } };
+    for (const c of cfg.columns) nameDefaultSub(c, cfg.searchBuilderConfig, getColumnKey);
+    assert.equal(column.column, 'zscore_mean');
+    assert.deepEqual(usedScoreColumns(cfg.columns, cfg.searchBuilderConfig, getColumnKey), [column]);
+    assert.equal(pinScoreLayers(cfg, () => 'X', getColumnKey), true);
+    assert.deepEqual(usedScoreColumns(cfg.columns, cfg.searchBuilderConfig, getColumnKey), [column]);
+    assert.deepEqual([cfg.columns[0].column, cfg.searchBuilderConfig.criteria[0].origData], ['', 'obs_x_main'], 'another column is left alone');
 });
 
 test('an obs column that happens to be named like a signature is not renamed, and a config with no columns is left alone', () => {

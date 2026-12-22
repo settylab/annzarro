@@ -64,7 +64,7 @@ test('a sum draws the empty tile at 0, and the hover names the sum', () => {
     assert.match(t.hover, /sum of score: 0/);
 });
 
-for (const stat of ['mean', 'sd', 'pct_above', 'zscore']) {
+for (const stat of ['mean', 'sd', 'fraction_of_cells', 'zscore']) {
     test(`${stat} leaves the empty tile empty: it has no value`, () => {
         const f = figure(measure(stat), true);
         assert.equal(empty(f).z, null);

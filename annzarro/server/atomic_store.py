@@ -48,7 +48,10 @@ DEFAULT_LOCK_TIMEOUT = 10.0
 
 
 class LockTimeout(RuntimeError):
-    """A lock stayed taken for the whole timeout (another process or thread holds it)."""
+    """A lock stayed taken for the whole timeout (another process or thread holds it). The message names the file, for the log; a
+    request that meets it is answered 503 busy by the app's handler (server/core.py)."""
+
+    public = "it is busy; try again in a moment"        # user_error.public_message
 
 
 def set_default_lock_timeout(seconds):

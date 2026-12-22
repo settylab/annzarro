@@ -1,5 +1,5 @@
 /**
- * The Cell Plot and the Gene Plot on the shared Plot Options (WP-5b; design note options-ux-080 sections 2f, 3.1, 4;
+ * The Cell Plot and the Gene Plot on the shared Plot options (WP-5b; design note options-ux-080 sections 2f, 3.1, 4;
  * operator decisions 25 and 39): their two kinds declared in the schema (options-schema.js `registerKind`,
  * `registerPanelFields`), with the settings keys they have always stored, so a link from before keeps every aesthetic.
  *
@@ -117,15 +117,15 @@ const FIELDS = Object.freeze([
         choices: [['auto', 'Auto (large-plot mode for many cells)'], ['normal', 'Normal plot']],
         when: (c, kind, env) => kind === 'cell-plot' && Number(env.normalMax) > Number(env.largeAbove), help: drawModeHelp }),
     f('notInTableScale', 'panel:points', 'number', 'Not in table: size (x auto)', 1, { min: 0.1, max: 20, step: 0.1, domId: 'not-in-table-scale',
-        help: 'The grey points a table filter leaves in the plot, relative to the size their count gets automatically.' }),
+        help: 'The gray points a table filter leaves in the plot, relative to the size their count gets automatically.' }),
     f('notInTableOpacity', 'panel:points', 'number', 'Not in table: opacity', null, { min: 0.05, max: 1, step: 0.05, domId: 'not-in-table-opacity',
         placeholder: 'auto', shown: (c, env) => drawnGreyOpacity(env.panelId), stepFrom: 1 }),
     themed('notInTableColor', 'panel:points', 'Not in table: color', 'not-in-table-color'),
-    // Focused cell / gene: the marker on the focused entity, while Highlight Focused is on; size and edge width are sliders (a
+    // Focused cell / gene: the marker on the focused entity, while Highlight focused is on; size and edge width are sliders (a
     // drag hides the pop-over), and their boxes, as the number boxes did, ignore a value under the least
     f('focusedScale', 'panel:focused', 'range', 'Size (x points)', null, { shown: () => FOCUS_DEFAULTS.scale, min: 0.1, max: FOCUS_SCALE_MAX, step: 0.1, ignoreBelow: true, live: true, domId: 'focused-scale',
-        help: { 'cell-plot': 'The marker on the focused cell, while Highlight Focused Cell is on. 5 is five times the point size.',
-            'gene-plot': 'The marker on the focused gene, while Highlight Focused Gene is on. 5 is five times the point size.' } }),
+        help: { 'cell-plot': 'The marker on the focused cell, while Highlight focused cell is on. 5 is five times the point size.',
+            'gene-plot': 'The marker on the focused gene, while Highlight focused gene is on. 5 is five times the point size.' } }),
     f('focusedOpacity', 'panel:focused', 'number', 'Opacity', FOCUS_DEFAULTS.opacity, { min: 0.05, max: 1, step: 0.05, domId: 'focused-opacity' }),
     f('focusedEdgeWidth', 'panel:focused', 'range', 'Edge width (px)', null, { shown: () => FOCUS_DEFAULTS.edgeWidth, min: 0, max: FOCUS_EDGE_MAX, step: 0.5, ignoreBelow: true, live: true, domId: 'focused-edge-width',
         help: '0: no edge. With No fill the edge stays at least 1 px.' }),
@@ -140,8 +140,8 @@ const FIELDS = Object.freeze([
     f('legendTitleSize', 'legend', 'number', 'Title size (px)', null, { min: TITLE_SIZE_MIN, max: TITLE_SIZE_MAX, step: 1, domId: 'legend-title-size',
         placeholder: (c) => legendTitleSize({ fontSize: c.fontSize }), stepFrom: true, help: 'Empty: 2 px above the text size.' }),
     f('legendTitleAlign', 'legend', 'select', 'Title align', null, { domId: 'legend-title-align',
-        choices: [[null, 'Auto'], ['markers', 'Markers'], ['labels', 'Labels'], ['centre', 'Centre'], ['right', 'Right']],
-        help: 'Auto: centred over a legend above or below the plot, at the markers beside it. Centre and Right are across all the columns.' }),
+        choices: [[null, 'Auto'], ['markers', 'Markers'], ['labels', 'Labels'], ['centre', 'Center'], ['right', 'Right']],
+        help: 'Auto: centered over a legend above or below the plot, at the markers beside it. Center and Right are across all the columns.' }),
     f('legendTitleGap', 'legend', 'number', 'Title gap (px)', null, { min: 0, max: TITLE_GAP_MAX, step: 1, domId: 'legend-title-gap',
         placeholder: (c) => defaultTitleGap({ fontSize: c.fontSize }), stepFrom: true, help: 'Empty: one blank line.' }),
     f('legendDotSize', 'legend', 'number', 'Dot size (px)', null, { min: DOT_SIZE_MIN, max: DOT_SIZE_MAX, step: 1, domId: 'legend-dot-size',

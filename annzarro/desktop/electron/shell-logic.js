@@ -5,6 +5,7 @@
  *
  *   - samePath        whether two dataset paths name the same place
  *   - routeOpen       which window a dataset from outside opens in
+ *   - opensLast       whether a starting window reopens the dataset opened last
  *   - cascadePosition where a new window goes, beside the one it was made from
  *   - menuTemplate    the application menu per platform, with the enabled state of each item
  *   - enabledById     the enabled flag of every item that has an id (to update a built menu in place)
@@ -60,6 +61,17 @@ function routeOpen({ windows, targetId, path, platform }) {
     const target = list.find((w) => w && w.id === targetId);
     if (target && !target.dataset) return { action: 'use', id: target.id };
     return { action: 'new' };
+}
+
+/**
+ * Whether the window `id` may open the dataset opened last by itself when its page starts: only the app's one
+ * window does, and only when no dataset from outside is on its way there (a claim, which `windows`, as in
+ * routeOpen, counts as its dataset). Any other window starts on Welcome; a dataset opened in it unasked would
+ * also be what its back button offers after the user's first choice.
+ */
+function opensLast({ windows, id }) {
+    const list = Array.isArray(windows) ? windows : [];
+    return list.length === 1 && list[0].id === id && !list[0].dataset;
 }
 
 /**
@@ -565,6 +577,6 @@ module.exports = {
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
     SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
-    normalisePath, samePath, routeOpen, cascadePosition,
+    normalisePath, samePath, routeOpen, opensLast, cascadePosition,
     docsBase, helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,
 };

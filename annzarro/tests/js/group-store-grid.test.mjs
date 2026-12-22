@@ -16,7 +16,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 function world() {
     const calls = { estimate: [], compute: [] };
     const api = {
-        async estimate({ recipe }) { calls.estimate.push(recipe); return { estimate: { seconds: 0.1, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } }; },
+        async estimate({ recipe }) { calls.estimate.push(recipe); return { estimate: { seconds: 0.1, tier: 'live', auto_max_s: 60, max_s: 600 } }; },
         compute(req) { calls.compute.push(req.recipe); return new Promise(() => {}); }
     };
     const store = S.createGroupStore({ api, limiter: createLimiter(2), codes: { hold() {}, pin() {}, release() {} } });

@@ -26,7 +26,7 @@ import { levelState, change, swapTo, staleOf, withLevelState, keptOf } from '../
 import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
 
 const W = VOCABULARY.word;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 
 /**
  * The source types of plan 1.6 whose `key` is another panel's id: a factor's source is part of the grouping's frozen
@@ -549,7 +549,8 @@ export function forgetLevels(p, ids) {
     }
     if (out.colors && out.colors.overrides) {
         const overrides = Object.fromEntries(Object.entries(out.colors.overrides).filter(([id]) => !gone.has(id)));
-        const { overrides: _was, ...rest } = out.colors;
+        const rest = { ...out.colors };
+        delete rest.overrides;
         const colors = Object.keys(overrides).length ? { ...rest, overrides } : rest;
         out = withField(out, 'colors', Object.keys(colors).length ? colors : undefined);
     }

@@ -1,6 +1,6 @@
 """A panel set loaded while the page is still starting waits until it can be applied (FX-S).
 
-Start-up exposes window.sessionManager and binds the Load Panel Set button (main.js, _initUI) before it has read
+Start-up exposes window.sessionManager and binds the Load panel set button (main.js, _initUI) before it has read
 the policy and installed the view applier (SessionManager.setViewApplier). A load in that window used to take the
 closed-panels fallback: it said "success" and left the set's panels closed and never drawn. Here the policy read is
 held in the page until the test releases it, so the window is open for as long as the test needs, on any machine.

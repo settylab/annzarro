@@ -51,7 +51,9 @@ def test_a_started_server_listens_when_the_command_returns_and_stop_ends_it(tmp_
 
 
 @pytest.mark.skipif(os.name == "nt", reason="sends SIGINT")
-def test_an_interrupted_wait_leaves_no_server_behind(tmp_path):
+def test_an_interrupted_wait_leaves_no_server_behind(tmp_path, request):
+    was = signal.signal(signal.SIGINT, signal.default_int_handler)            # a shell's `&` has its jobs ignore it, and theirs in turn
+    request.addfinalizer(lambda: signal.signal(signal.SIGINT, was))
     with socket.create_server(("127.0.0.1", 0)) as free:
         port = free.getsockname()[1]
     (tmp_path / "data").mkdir()

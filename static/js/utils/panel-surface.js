@@ -37,7 +37,7 @@
  * cannot be routed around without the guard going red.
  */
 
-import { tagPopHtml } from './status-tag-pop.js';
+import { tagHtml, tagPopHtml } from './status-tag-pop.js';
 import { copyText } from './clipboard.js';
 import { makeStrip } from './status-strip-element.js';
 import { oitTag } from './oit-status.js';
@@ -46,12 +46,14 @@ import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.j
 import { keepTitlesFitted } from './plot-titles.js';
 import { releasePlot } from './release-plot.js';
 import { forget } from './memory-guard-ui.js';
-import { withShownCamera } from './scene-camera.js';
+import { withShownCamera, withHomeCamera } from './scene-camera.js';
+import { hoverLabel } from './plot-theme.js';
 import { installGlColors } from './scattergl-calc.js';
 import { withLegendInvariant, withLegendState, traceUid } from './legend-entries.js';
 import { watchModebarAnchor } from './modebar-anchor.js';
 import { watchBelowLegend } from './legend-below.js';
 import { syncLegendColumns, watchLegendColumns, withLegendColumns } from './legend-options.js';
+import { duringWork } from './settle-bus.js';
 
 /** Class of the status strip; styled in static/css/styles.css. */
 const STRIP_CLASS = 'plot-status';
@@ -78,6 +80,7 @@ const KIND_ACTIONS = Object.freeze({
     table: [['stop-table', 'Stop filtering']],
     nan: [['show-nan', 'Show NaN']], outliers: [['show-outliers', 'Show outliers']],
     'no-group': [['count-open-grouping', 'Open grouping']],
+    absent: [['choose-missing', 'Choose another']],      // offered where a chooser still holds what the dataset lacks
     memory: [['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']]
 });
 
@@ -148,12 +151,15 @@ function findStrip(anchor) {
     return null;
 }
 
-/** What each host's strip states: {coverage, unit, persistent, tags, open, progress}. */
+/** What each host's strip states: {coverage, unit, persistent, tags, open}. */
 const _state = new WeakMap();
 
 function stateOf(host) {
     let s = _state.get(host);
-    if (!s) _state.set(host, s = { coverage: null, unit: 'values', persistent: false, verb: 'shown', tags: new Map(), open: null, progress: null, noCount: false });
+    if (!s) {
+        s = { coverage: null, unit: 'values', persistent: false, verb: 'shown', tags: new Map(), open: null, noCount: false };
+        _state.set(host, s);
+    }
     return s;
 }
 
@@ -178,7 +184,7 @@ export function registerStatusActions(actions) {
 
 function actionButtons(list, host) {
     return (list || [])
-        .filter(([action]) => _actions.available(action, host))
+        .filter(([action, , own]) => own || _actions.available(action, host))      // `own`: a button with its own function (utils/wait.js)
         .map(([action, label]) => `<button type="button" class="ps-action" data-ps-action="${escapeHtml(action)}">${escapeHtml(label)}</button>`)
         .join('');
 }
@@ -192,7 +198,7 @@ const NAMES_SEARCH_AT = 50;
  */
 function namesHtml(names) {
     const search = names.length > NAMES_SEARCH_AT
-        ? `<input type="search" class="ps-names-find" placeholder="Find" aria-label="Find a name in the list">` : '';
+        ? `<input type="search" class="ps-names-find" placeholder="Search" aria-label="Find a name in the list">` : '';
     return `<div class="ps-names" data-count="${names.length}">`
         + `<div class="ps-names-tools"><button type="button" class="ps-action" data-ps-copy="1">Copy ${exactCount(names.length)}</button>`
         + `${search}<span class="ps-names-said" role="status"></span></div>`
@@ -205,7 +211,7 @@ function tickHtml(tick, ticked) {
         + 'Don\'t ask again for this panel</label>';
 }
 
-/** What a strip with no count shows: nothing in the summary (its tags and progress still say the state). */
+/** What a strip with no count shows: nothing in the summary (its tags still say the state). */
 const NO_COUNT = Object.freeze({ unit: '', headline: '', headlineExact: '', rows: [], notes: [], hidden: 0, total: 0 });
 
 function stripHtml(host, s) {
@@ -216,7 +222,7 @@ function stripHtml(host, s) {
     const headline = escapeHtml(b.headline).replace(` ${unitWord} ${verb}`, ` <span class="ps-unit">${unitWord} </span>${verb}`);
     const chips = [
         ...b.rows.map(r => `${compactCount(r.count)} ${r.chip}`),
-        ...b.notes.map(n => n.label.split(' -- ')[0])
+        ...b.notes.map(n => n.short)
     ];
     const chipHtml = chips.slice(0, MAX_CHIPS)
         .map(c => `<span class="ps-chip">${escapeHtml(c)}</span>`).join('');
@@ -229,7 +235,7 @@ function stripHtml(host, s) {
         ? `<tr class="ps-total"><td>Not ${verb}</td><td class="ps-n">${exactCount(b.hidden)}</td><td></td></tr>` : '';
     const notes = b.notes.length
         ? `<ul class="ps-notes">${b.notes.map(n => `<li data-reason="${escapeHtml(n.reason)}">${escapeHtml(n.label)}`
-            + `${n.kind === 'memory' ? ` <span class="ps-do">${actionButtons(KIND_ACTIONS.memory, host)}</span>` : ''}</li>`).join('')}</ul>` : '';
+            + `${n.kind === 'memory' || n.reason === GAP.UNAVAILABLE ? ` <span class="ps-do">${actionButtons(KIND_ACTIONS[n.kind === 'memory' ? 'memory' : 'absent'], host)}</span>` : ''}</li>`).join('')}</ul>` : '';
     const title = b.hidden
         ? `Why ${exactCount(b.hidden)} of ${exactCount(b.total)} ${b.unit} are not ${s.verb}`
         : b.headlineExact;
@@ -247,40 +253,24 @@ function stripHtml(host, s) {
     // the panel's own tick "Runs without asking" sits first, beside the count
     for (const [kind, tag] of [...s.tags].sort((a, b) => (b[0] === 'unasked') - (a[0] === 'unasked'))) {
         const sev = escapeHtml(tag.severity || 'notice');
-        tags += `<button type="button" class="ps-tag ps-tag--${sev}" data-tag="${escapeHtml(kind)}"`
-            + ` aria-expanded="${s.open === kind}" title="${escapeHtml(tag.title || tag.text)}">${escapeHtml(tag.text)}</button>`;
+        tags += tagHtml({ kind, tag, sev, open: s.open === kind, esc: escapeHtml });
         if (tag.pop) {
             tagPops += tagPopHtml({ kind, tag, open: s.open === kind, esc: escapeHtml, buttons: actionButtons(tag.pop.actions, host),
                 tick: tag.pop.tick ? tickHtml(tag.pop.tick, !!tag.pop.ticked) : '' });
         }
     }
-    const progress = s.progress ? progressHtml(s.progress) : '';
     return `<button type="button" class="ps-summary" aria-haspopup="dialog" aria-expanded="${s.open === 'main'}"`
         + `${hasDetail ? '' : ' disabled'}>`
         + `<span class="ps-text"><b class="ps-headline">${headline}</b>`
         + `<span class="ps-chips">${chipHtml}</span></span>`
         + (hasDetail ? '<span class="ps-details">details</span>' : '')
         + '</button>'
-        + `<span class="ps-tags">${progress}${tags}</span>`
+        + `<span class="ps-tags">${tags}</span>`
         + mainPop + tagPops;
 }
 
-/** A slim progress bar in the strip (setStatusProgress), its fill's width set by `fillProgress` after it is written. */
-function progressHtml(p) {
-    const mode = p.determinate ? 'determinate' : 'indeterminate';
-    return `<span class="ps-progress"><span class="source-progress source-progress--strip" role="progressbar" data-mode="${mode}"`
-        + ` aria-valuemin="0" aria-valuemax="100"${p.determinate ? ` aria-valuenow="${p.pct}"` : ''}`
-        + ` aria-valuetext="${escapeHtml(p.sentence)}"><span class="source-progress__fill"></span></span>`
-        + (p.text ? `<span class="ps-progress-text">${escapeHtml(p.text)}</span>` : '') + '</span>';
-}
-
-function fillProgress(el, p) {
-    const fill = p && p.determinate && el.querySelector('.ps-progress .source-progress__fill');
-    if (fill) fill.style.width = `${p.pct}%`;
-}
-
 /**
- * What the strip's live region says: the count and its reasons, the tags and the progress, as one line. A quiet tag (`quiet: true`,
+ * What the strip's live region says: the count and its reasons and the tags, as one line. A quiet tag (`quiet: true`,
  * a state that comes and goes with every pan: a large plot's preview and hold) is shown in the strip but not said.
  */
 function saidText(s) {
@@ -288,7 +278,6 @@ function saidText(s) {
     const b = s.noCount ? NO_COUNT : breakdown(cov, { verb: s.verb });
     const parts = [b.headline, ...b.rows.map(r => `${compactCount(r.count)} ${r.chip}`)];
     for (const tag of s.tags.values()) if (!tag.quiet) parts.push(tag.text);
-    if (s.progress && s.progress.sentence) parts.push(s.progress.sentence);
     return parts.filter(Boolean).join('. ');
 }
 
@@ -310,7 +299,7 @@ function paint(host) {
         if (el) el.remove();
         return null;
     }
-    if (!s.persistent && cov.isComplete && s.tags.size === 0 && !s.progress) {
+    if (!s.persistent && cov.isComplete && s.tags.size === 0) {
         if (el) el.remove();
         return null;
     }
@@ -325,7 +314,6 @@ function paint(host) {
     if (el._html !== html) {
         el._body.innerHTML = html;
         el._html = html;
-        fillProgress(el, s.progress);
     }
     const said = saidText(s);
     if (el._said && el._said.textContent !== said) el._said.textContent = said;
@@ -380,21 +368,6 @@ export function clearCoverageNotice(host) {
     if (!stripAnchor(host)) return null;
     const s = stateOf(host);
     s.noCount = true;
-    return paint(host);
-}
-
-/**
- * Put (or with null take away) a slim progress bar at the right of the strip, before the tags: a long wait of a plot
- * that keeps its drawing meanwhile (utils/host-binding.js), so the plot is not covered. `pct` is 0 to 100 while
- * determinate; `sentence` is the notice's whole sentence (aria-valuetext), `text` what is written beside the bar.
- * @param {HTMLElement} host
- * @param {{determinate: boolean, pct?: number, sentence: string, text?: string}|null} progress
- */
-export function setStatusProgress(host, progress) {
-    if (!stripAnchor(host)) return null;
-    const s = stateOf(host);
-    if (!progress && !s.progress) return findStrip(stripAnchor(host));
-    s.progress = progress || null;
     return paint(host);
 }
 
@@ -505,7 +478,7 @@ function wireStrips() {
             _actions.run(action.dataset.psAction, host);
             return;
         }
-        const tag = e.target.closest('.ps-tag');
+        const tag = e.target.closest('button.ps-tag');
         if (tag) { setOpen(host, s.open === tag.dataset.tag ? null : tag.dataset.tag); return; }
         if (e.target.closest('.ps-summary')) setOpen(host, s.open === 'main' ? null : 'main');
     });
@@ -519,7 +492,7 @@ function wireStrips() {
         const box = e.target.closest && e.target.closest('[data-ps-tick]');
         if (!box) return;
         const strip = box.closest(`.${STRIP_CLASS}`);
-        const card = box.closest('.filter-notice');
+        const card = box.closest('.filter-notice, .az-wait');
         const host = strip && strip._host ? strip._host : (card && card.parentNode) || null;
         if (host) _actions.run(box.checked ? `ask-tick:${box.dataset.psTick}` : 'ask-again', host);
     });
@@ -792,7 +765,9 @@ function watchOIT(gd) {
  *
  * @returns {Promise<*>} Whatever `Plotly.react` resolves to.
  */
-export async function drawPlot(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
+export const drawReady = async () => { if (typeof Plotly !== 'undefined' && typeof Plotly.newPlot === 'function') await installGlColors(scatterglModule); };   // once per page
+export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawNow(...args), args[0]);
+async function drawNow(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
     const cov = coerce(coverage, unit);
     // The notice and status strip first: it takes height from the graph, and
     // drawn after the graph it made a second, full render once the graph was
@@ -800,8 +775,7 @@ export async function drawPlot(plotContainer, traces, layout, config, coverage, 
     renderCoverageNotice(plotContainer, cov, unit, { persistent: true });
     // a fresh draw clears a lost-context tag; before the draw, for the same reason
     setStatusTag(plotContainer, 'webgl', null);
-    // per-point colours without Plotly's colour strings (once per page)
-    if (typeof Plotly !== 'undefined' && typeof Plotly.newPlot === 'function') await installGlColors(scatterglModule);
+    await drawReady();
     // a large plot a subset made regular is freed here, after the last await before the draw:
     // released earlier, the panel showed no plot for as long as the new one took to load
     if (plotContainer.__releaseBeforeDraw) {
@@ -817,7 +791,7 @@ export async function drawPlot(plotContainer, traces, layout, config, coverage, 
     withLegendColumns(traces, layout);
     // a graph redrawn in place keeps the camera the user turned it to; the
     // camera saved in the settings is for a new graph
-    let drawnLayout = withShownCamera(plotContainer, withCoverageAnnotation(layout, cov));
+    let drawnLayout = withHomeCamera({ ...withShownCamera(plotContainer, withCoverageAnnotation(layout, cov)), hoverlabel: hoverLabel() });
     if (legendFirst && drawnLayout.showlegend !== false) {
         // a large plot: the legend is drawn and placed first, on its own (its column's width and the plot's margin come from
         // the drawn legend: legend-options.js syncLegendColumns), so the points are drawn once, into the settled layout. Placed
@@ -868,17 +842,17 @@ export function clearForDraw(plotContainer) {
     const live = plotContainer._fullLayout && plotContainer.querySelector(':scope > .plot-container');
     if (live) {
         for (const child of Array.from(plotContainer.children)) {
-            if (!child.classList.contains('plot-container') && !child.classList.contains('loading-overlay')
+            if (!child.classList.contains('plot-container') && !child.classList.contains('az-wait')
                 && !child.classList.contains('filter-notice')) child.remove();
         }
         return;
     }
     // the WebGL side too: Plotly.purge leaves it to the garbage collector
     if (plotContainer._fullLayout) releasePlot(plotContainer);
-    // the notice over the plot (setFilterNotice) outlives the drawing under it
-    const notice = Array.from(plotContainer.children).find(c => c.classList && c.classList.contains('filter-notice'));
+    // the notice over the plot (setFilterNotice) and the loading display outlive the drawing under it
+    const kept = Array.from(plotContainer.children).filter(c => c.classList && (c.classList.contains('filter-notice') || c.classList.contains('az-wait')));
     plotContainer.innerHTML = '';
-    if (notice) plotContainer.appendChild(notice);
+    for (const el of kept) plotContainer.appendChild(el);
 }
 
 /**
@@ -959,8 +933,7 @@ export { traceUid };
 export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
     if (!host) return;
     const cov = coerce(coverage, unit);
-    // the browser ran out of memory: offer fewer cells, as the strip does
-    if (!actions && cov.gaps.some(g => g.kind === 'memory')) actions = KIND_ACTIONS.memory;
+    if (!actions) actions = cov.gaps.some(g => g.kind === 'memory') ? KIND_ACTIONS.memory : KIND_ACTIONS.absent;      // out of memory: fewer cells
     // `say`: {severity, headline, lines} for a state that is not a coverage (a load that was cancelled)
     const { severity, headline, lines } = say || cov.describe();
 
@@ -1003,10 +976,10 @@ export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
 export function showCancelled(host, unit, kept) {
     const actions = [['redraw', 'Load']];
     if (kept) {
-        const text = 'The load was cancelled, so what is shown may not match the settings. Load reads the data again.';
-        setStatusTag(host, 'cancelled', { text: 'Loading cancelled', severity: 'warning', title: text, pop: { text, actions } });
+        const text = 'The load was canceled, so what is shown may not match the settings. Load reads the data again.';
+        setStatusTag(host, 'cancelled', { text: 'Loading canceled', severity: 'warning', title: text, pop: { text, actions } });
     } else {
-        drawPlaceholder(host, null, unit, { actions, say: { severity: 'notice', kind: 'cancelled', headline: 'Loading cancelled',
+        drawPlaceholder(host, null, unit, { actions, say: { severity: 'notice', kind: 'cancelled', headline: 'Loading canceled',
             lines: ['Load reads the data again.'] } });
     }
 }

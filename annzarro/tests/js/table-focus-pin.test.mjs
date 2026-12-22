@@ -16,6 +16,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadSettled } from './table-settled.mjs';
 
 const doc = new EventTarget();
 doc.getElementById = () => null;
@@ -30,8 +31,9 @@ globalThis.CustomEvent = class extends Event {
 globalThis.fetch = async () => ({ ok: false, status: 404, headers: new Map(), json: async () => ({}) });
 
 const { DataManager } = await import('../../../static/js/data-manager.js');
-const { pinFocusPlaceholders, getColumnKey, getColumnDisplayName, loadTableData } =
+const { pinFocusPlaceholders, getColumnKey } =
     await import('../../../static/js/panels/table-utilities/table-data.js');
+const { getColumnDisplayName } = await import('../../../static/js/panels/table-utilities/column-read.js');
 const { setupTableEventListeners } = await import('../../../static/js/panels/table-utilities/listeners.js');
 const { GeneTablePanel } = await import('../../../static/js/panels/gene-table.js');
 const { CellTablePanel } = await import('../../../static/js/panels/cell-table.js');
@@ -149,7 +151,7 @@ test('settings without a placeholder come back as the same objects', () => {
 
 test('an unresolved placeholder never reads the focus', async () => {
     reads.length = 0;
-    const t = await loadTableData({ columns: [{ ...VARP }] }, 'genes');
+    const t = await loadSettled({ columns: [{ ...VARP }] }, 'genes');
     assert.deepEqual(reads, []);
     assert.match(t.coverage.lines().join('\n'), /names no gene/);
     assert.equal(getColumnDisplayName(VARP), 'corr: no gene (unresolved placeholder)');
@@ -168,8 +170,8 @@ async function changeFocus(settings, tableEntityType, cell, gene) {
         column: () => ({ header: () => ({}) })
     };
     const cleanup = setupTableEventListeners({
-        id: settings.id, settings, tableContainer: null, dataTable: dt, entityType: tableEntityType,
-        title: 't', refreshTable: () => { rebuilt++; }
+        id: settings.id, settings, dataTable: dt, entityType: tableEntityType,
+        refreshTable: () => { rebuilt++; }
     });
     focusedCell = cell;
     focusedGene = gene;
@@ -199,7 +201,7 @@ test('gene table restored from a view: a later focus change leaves its columns a
 
     // and the table, built after the focus moved, still reads the pinned entities
     reads.length = 0;
-    const t = await loadTableData(after, 'genes');
+    const t = await loadSettled(after, 'genes');
     assert.deepEqual(reads, ['varp:g1', 'layer:c1']);
     assert.deepEqual(t.columns.map(c => c.title), ['Gene ID', 'means', 'corr: g1', 'X: c1']);
 });
@@ -225,8 +227,8 @@ test('cell table restored from a view: pinned the same way, never follows', asyn
     assert.equal(rebuilt + written, 0);
     assert.deepEqual({ columns: panel.getConfig().columns, sb: panel.getConfig().searchBuilderConfig }, before);
     reads.length = 0;
-    await loadTableData(panel.getConfig(), 'cells');
-    assert.deepEqual(reads, ['obsp:c2', 'layer:g0']);
+    await loadSettled(panel.getConfig(), 'cells');
+    assert.deepEqual([...reads].sort(), ['layer:g0', 'obsp:c2']);      // the columns are read at once: no order
 });
 
 test('restored with nothing focused: the placeholder is removed, said once, and focusing later adds nothing', async () => {

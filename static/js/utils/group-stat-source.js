@@ -18,10 +18,9 @@
  * changed (Keep, Choose another) and one that is gone (Choose another).
  */
 import { hw } from './host-words.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { announcePanelsChanged } from './panels-changed.js';
 import { Coverage, GAP } from './coverage.js';
-import { describeSource, paintProgress, sentenceOf, coverageKindOf, durationText, timeLeftText, queueOf } from './source-notices.js';
+import { describeSource, sentenceOf, coverageKindOf, drawSourcePlaceholder, durationText, timeLeftText, queueOf } from './source-notices.js';
 import { actions, chooseLevelsAction } from './source-actions.js';
 import { createHostBinding, isVisible, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
@@ -314,7 +313,7 @@ export const KEPT_STATES = Object.freeze({
     },
     // the reply found the layer changed on disk and brought the reference up to date: said in the strip, not over the plot
     ready(snap, f) {
-        const ref = snap.held ? null : snap.header && snap.header.reference;
+        const ref = snap.header && snap.header.reference;
         if (!ref || ref.state !== 'updated') return restNotice(snap, f);
         const layer = snap.layer || 'X';
         const made = f.out('refreshed', 'notice', VOCABULARY.reference.tags.updated, VOCABULARY.reference.updated(layer), '', []);
@@ -381,19 +380,7 @@ function refreshPanel(host) {
 }
 
 function drawGroupPlaceholder(host, notice) {
-    if (!host) return;
-    const unit = 'genes';
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: 'group statistic', unit, total: null, kind: coverageKindOf(notice) });
-    drawPlaceholder(host, cov, unit, {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline, lines: notice.text ? [notice.text] : [] }
-    });
-    const box = host.querySelector('.coverage-placeholder');
-    if (box) {
-        box.dataset.scoreState = notice.state;
-        paintProgress(box, notice.progress || null, sentenceOf(notice));
-    }
-    host.__sourcePlaceholder = true;
+    drawSourcePlaceholder(host, notice, { unit: 'genes', source: 'group statistic' });
 }
 
 /** The id of this provider: its notices on the painter, its actions in the registry. */
@@ -467,7 +454,7 @@ function openRecord(host, role, setting, onChange, opts = {}) {
                 visible, onChange: () => note() });
         }
         const out = moments.read();
-        const extra = { title, layer: M.layerOf(s), group: found, held: g.held, groupName: groupNameOf(s), keepAsking: !series.exhausted(), vsRest: rec.vsRest };
+        const extra = { title, layer: M.layerOf(s), group: found, groupName: groupNameOf(s), keepAsking: !series.exhausted(), vsRest: rec.vsRest };
         if (!plan) { dropSides(); waiting = null; return { ...out, ...extra }; }
         const wanted = new Map(plan.others.map((k) => [JSON.stringify(k), k]));
         for (const [k, h] of [...sides]) if (!wanted.has(k)) { h.release(); sides.delete(k); }
@@ -646,7 +633,6 @@ actions.register({
         'score-compute': { target: (host) => (binding().recordsOf(host).size ? host : null), run: (host) => { for (const r of binding().recordsOf(host).values()) r.handle.compute(); } },
         'score-cancel': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { rec.handle.cancel(); } },
         'score-retry': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { rec.handle.retry(); } },
-        'score-update': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { groupSources().sources.update(rec.groupId); } },
         'score-open': { target: (host) => { const rec = binding().shownRecord(host); return rec && groupingPanel(rec.groupId) ? rec : null; },
             run: (rec, host) => { openGrouping(rec.groupId, panelIdOf(host)); } },
         'score-choose': { target: (host) => { const rec = binding().shownRecord(host); return rec ? chooser(host, rec.role) : null; }, run: (place) => { place.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding().shownRecord(host); return rec ? rec.groupId : null; }, panelOf: groupingPanel, open: (id, host) => { openGrouping(id, panelIdOf(host)); } }),
@@ -783,8 +769,6 @@ const COLUMN_WORDS = Object.freeze({ the: 'the group statistic', none: 'no value
 /** A column's snapshot as a table reads it: the moments' statistic of every gene as one series, or the state it is in. */
 function columnSnapshot(raw, column) {
     const out = { state: raw.state, title: raw.title || groupingTitle(column), words: COLUMN_WORDS, raw };
-    // what the column's names (the export header) are made of: a renamed grouping is a change the table redraws for
-    out.held = { edits: [raw.held && raw.held.edits, groupingTitle(column), columnLabel(column)].join('|') };
     if (raw.values && raw.values.moments) {
         out.values = seriesOf(raw.values.moments, M.statOf(column), Number(raw.values.reply.n_var), raw.rest || null);
         if (out.state !== 'updating') out.state = 'ready';
@@ -871,7 +855,6 @@ const groupTable = {
         };
     },
     visibilityChanged: () => groupSources().sources.visibilityChanged(),
-    update: (column) => { groupSources().sources.update(column.key); return true; },
     label: columnLabel,
     fullLabel: (column) => `${groupingTitle(column)} \u203a ${columnLabel(column)}`,
     // the notice of a column that is not ready: the plot's own, but a table has no other grouping to choose

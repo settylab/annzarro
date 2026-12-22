@@ -12,7 +12,7 @@
  */
 import { hw } from './host-words.js';
 import { Coverage, GAP } from './coverage.js';
-import { describeSource, sentenceOf } from './source-notices.js';
+import { describeSource, sentenceOf, drawSourcePlaceholder } from './source-notices.js';
 import { actions } from './source-actions.js';
 import { painter, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
@@ -23,7 +23,6 @@ import { PanelManager } from '../panel-manager.js';
 import { VOCABULARY } from './vocabulary.js';
 import { generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { plotColour } from './plot-theme.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { DataManager } from '../data-manager.js';
 import { Config } from '../config.js';
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
@@ -39,7 +38,7 @@ registerPanelSourceType(TYPE);
 
 /** What a plot's notice calls a table. */
 const VOCAB = Object.freeze({
-    thing: 'cell table', source: 'cell table', result: 'table colour', Computing: 'Reading', found: 'rows', act: { to: 'color by', ing: 'coloring by' },
+    thing: 'cell table', source: 'cell table', result: 'table color', Computing: 'Reading', found: 'rows', act: { to: 'color by', ing: 'coloring by' },
     off: `Cell Table is turned off${hw.offSuffix}.`,
     states: {
         notcells(snap, f) { return f.out('notcells', 'notice', 'Not a cell source', 'A cell table is a cell source; not available in a Gene Plot.', '', []); },
@@ -71,12 +70,7 @@ painter.register({
 });
 
 function drawTablePlaceholder(host, notice) {
-    if (!host) return;
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: 'cell table', unit: 'cells', total: null, kind: 'stopped' });
-    drawPlaceholder(host, cov, 'cells', {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline, lines: notice.text ? [notice.text] : [] }
-    });
+    drawSourcePlaceholder(host, notice, { unit: 'cells', source: 'cell table', kind: 'stopped' });
 }
 
 /** The snapshot a table that cannot give its rows is in, from the gate `tableUpstream` returned. */
@@ -201,7 +195,7 @@ registerSource({
     axes: ['x', 'y', 'z', 'color'],
     // a large plot draws a table as colour, never as an axis, as it draws a grouping (the points of an axis are numbers)
     largeAxes: ['color'],
-    largeAxesReason: 'A large plot draws a cell table as its colour, not as an axis.',
+    largeAxesReason: 'A large plot draws a cell table as its color, not as an axis.',
     defaultSub: '',
     entities: () => [],
     keyEntries: () => [],
@@ -218,5 +212,5 @@ registerSource({
     titleOf: (setting) => `cell table ${tableTitleOf(setting)}`,
     placeholder: drawTablePlaceholder,
     releaseHost: (host) => { HOSTS.delete(host); },
-    vocabulary: { result: 'table colour' }
+    vocabulary: { result: 'table color' }
 });

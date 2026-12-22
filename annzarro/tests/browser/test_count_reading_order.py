@@ -85,7 +85,7 @@ def test_a_stack_has_the_first_group_on_top_and_its_legend_lists_them_top_to_bot
 def test_the_stack_and_the_legend_follow_a_reorder(page, served):
     _open(page, served, x=cc.CONDITION, split={"source": GROUPING})
     _wait_legend(page, 6)
-    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ order: { keys: [['c:Platelet'], ['c:Dendritic']] } })", GA)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ order: { mode: 'manual', anchors: [{ key: ['c:Platelet'], after: null }, { key: ['c:Dendritic'], after: ['c:Platelet'] }] } })", GA)
     until(page, "(g) => [...document.querySelectorAll(g + ' .cgg-row .cgg-name')][0].textContent === 'Platelet'", G)
     want = _list(page)
     until(page, "([s, want]) => [...document.querySelectorAll(s + ' .ccnt-plot .legend .traces')].map((e) => [e.getBoundingClientRect().top, e.textContent.trim()]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join() === want.join()", [S, want])

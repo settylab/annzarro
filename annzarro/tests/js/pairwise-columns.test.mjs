@@ -3,7 +3,7 @@
  *
  * /data/dataset_structure sends `varp: {keys: ['spearman_fold_change', ...]}`
  * (a list). panel-tracker.js iterated Object.keys() of that list, so the
- * varp tab listed "0: Focused Gene", "1: Focused Gene", and a column
+ * varp tab listed "0: Focused gene", "1: Focused gene", and a column
  * {type: 'varp', key: 'spearman_fold_change', column: 'focused_gene'} from a
  * deep link or panel set matched no item and was silently dropped.
  *

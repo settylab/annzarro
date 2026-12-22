@@ -179,7 +179,7 @@ INFO = f'.tile[data-tile-id="{TABLE}"] .dataTables_info'
 
 STATE = """() => {
   const gd = %s;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   if (!gd || !gd.data || !gd.data.length || !gd._fullLayout || !gd._fullLayout.xaxis) return {busy: busy || 1};
   let n = 0;
   for (const t of gd.data) if (t.hoverinfo !== 'skip' && t.x && t.x.length > 1) n += t.x.length;
@@ -225,7 +225,8 @@ def test_landing_filters_the_rows_once(server):
             assert f"of {in_cluster:,} entries (filtered from {N_CELLS:,} total" in info, info
             c = page.evaluate("window.__azTable")
             assert c["rows"] == N_CELLS, f"the filter ran over {c['rows'] / N_CELLS:g} times the rows: {c}"
-            assert c["rebuild"] <= 1, c
+            # the table is drawn before the column its filter names arrives, and built again with the values: two builds of the builder, the rows tested once
+            assert c["rebuild"] <= 2, c
             assert c["settings"] <= 1, f"{c['settings']} settings() calls in {c['rows']} row tests"
             # every row kept or dropped as SearchBuilder's own row test does
             same = page.evaluate("""() => {

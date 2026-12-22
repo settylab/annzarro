@@ -34,6 +34,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
@@ -86,6 +87,7 @@ def page(served):
             page.on("request", lambda r: page.calls.append(json.loads(r.post_data or "{}"))
                     if "/data/cell_groups" in r.url and r.method == "POST" else None)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -318,7 +320,7 @@ def test_job5_a_link_carries_the_recipe_and_nothing_computed_open_and_closed(pag
           open_ids=(GA, TA))
     _ready(page)
     cfg = page.evaluate("() => window.sessionManager.captureView()")["layout"]["panelConfigs"][GA]
-    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "offered", "layers", "detect_above"}, sorted(cfg)
+    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "detect_above"}, sorted(cfg)
     assert cfg["partitionings"] == [renamed, CONDITION] and cfg["separator"] == " / " and cfg["small"] == {"mode": "collect"}
     assert "groups" not in json.dumps(cfg) and "n_shown" not in json.dumps(cfg)
 
@@ -570,30 +572,35 @@ def _hold_recomputes(page):
     return held
 
 
-def test_a_slow_recompute_dims_the_groups_and_says_updating(page, served):
+def _equal_width_compute(request):
+    """The compute of the picked method: opening the editor sends one of its own for the method before."""
+    body = request.post_data or ""
+    return "cell_groups" in request.url and '"equal_width"' in body and "estimate_only" not in body
+
+
+def test_a_slow_recompute_leaves_the_groups_as_they_are_and_says_it_in_the_loading_line(page, served):
     _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+    with page.expect_request(_equal_width_compute):
+        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'computing'", A)
-    # past 300 ms: the groups of the last result stay, dimmed, with "Updating…" and a Cancel in the status strip
+    # past 250 ms (a CSS delay): the groups of the last result stay as they are, with the loading line and its Cancel in the status zone
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
-    assert page.is_visible(f"{A} .cgg__busy") and page.inner_text(f"{A} .cgg__busy") == "Updating…"
     assert page.get_attribute(f"{A} .cgg", "aria-busy") == "true"
-    until(page, "(s) => getComputedStyle(document.querySelector(s + ' .cgg__gridhost')).opacity === '0.5'", A)
+    grid = page.evaluate("(s) => { const g = getComputedStyle(document.querySelector(s + ' .cgg__gridhost')); return [g.opacity, g.filter, g.pointerEvents]; }", A)
+    assert grid == ["1", "none", "auto"], "the groups are readable and usable"
+    until(page, "(s) => { const w = document.querySelector(s + ' .cgrp-status > .az-wait'); return !!w && getComputedStyle(w).visibility === 'visible'; }", A)
     assert _status(page)["actions"] == ["Cancel"]
-    assert held, "the recompute was asked for"
-    # the shared progress bar of the other panels comes once the wait passes progress_bar_s (10 s); before it there is none
-    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None
-    until(page, "(s) => !!document.querySelector(s + ' .cgrp-status .source-progress')", A, timeout=30)
-    assert page.get_attribute(f"{A} .cgrp-status .source-progress", "role") == "progressbar"
+    assert any(_equal_width_compute(route.request) for route in held), "the recompute was asked for"
+    # the line has its bar at once: no clock decides it (the old rule showed it after 10 s)
+    assert page.get_attribute(f"{A} .cgrp-status .az-wait__bar", "role") == "progressbar"
     for route in held:
         route.continue_()
     _ready(page)
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy')", A)
-    assert not page.is_visible(f"{A} .cgg__busy")
-    assert page.query_selector(f"{A} .cgrp-status .source-progress") is None, "the bar goes with the result"
+    assert page.query_selector(f"{A} .cgrp-status .az-wait") is None, "the line goes with the result"
     assert page.get_attribute(f"{A} .cgg", "aria-busy") == "false"
     assert _recipe(page)["partitionings"][0]["binning"]["method"] == "equal_width"
 
@@ -603,24 +610,64 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+    with page.expect_request(_equal_width_compute):
+        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
-    page.click(f"{A} .cgrp-action[data-action='cancel']")
+    width = [route.request for route in held if _equal_width_compute(route.request)]
+    assert width, "the recompute was asked for"
+    with page.expect_event("requestfailed", lambda request: request == width[0]):
+        page.click(f"{A} .cgrp-status .az-wait button")
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy') && document.querySelector(s + ' .cgrp-status').dataset.state !== 'computing'", A)
-    assert not page.is_visible(f"{A} .cgg__busy")
+    assert page.query_selector(f"{A} .cgrp-status .az-wait") is None
 
 
-def test_a_fast_recompute_does_not_flash_the_busy_state(page, served):
-    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
-    _ready(page)
-    page.evaluate("""(s) => { window.__busySeen = false;
-        new MutationObserver(() => { if (document.querySelector(s + ' .cgg--busy')) window.__busySeen = true; })
-            .observe(document.querySelector(s), { subtree: true, attributes: true, attributeFilter: ['class'] }); }""", A)
-    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
-    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
-    _ready(page)
-    assert page.evaluate("() => window.__busySeen") is False
+def _replay_recomputes(page):
+    """Ask the server each groups request once, then answer the same request from that reply, at once however busy the server is."""
+    replies, asked = {}, []
+
+    def handler(route):
+        body = route.request.post_data
+        asked.append(body in replies)
+        if body not in replies:
+            reply = route.fetch()
+            headers = {k: v for k, v in reply.headers.items() if k not in ("content-encoding", "content-length")}
+            replies[body] = {"status": reply.status, "headers": headers, "body": reply.body()}
+        route.fulfill(**replies[body])
+
+    page.route("**/api/v1/data/cell_groups*", handler)
+    return asked
+
+
+def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
+    asked = _replay_recomputes(page)
+
+    def recompute():
+        page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+        with page.expect_response(lambda response: _equal_width_compute(response.request)):
+            pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+        _ready(page, text=f"10 groups · {N:,} of {N:,} cells in a group")     # the ten bins' reply is shown
+
+    # once against the server, for its replies; then the same again in a fresh page, answered from them
+    for watched in (False, True):
+        _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+        _ready(page)
+        if watched:
+            break
+        recompute()
+    del asked[:]
+    # is the line ever visible? as it enters the page, and on every frame (the CSS holds it back for a quarter second)
+    page.evaluate("""(s) => { window.__line = false; window.__flash = false;
+        const look = () => { const w = document.querySelector(s + ' .az-wait');
+            if (!w) return;
+            window.__line = true;
+            if (getComputedStyle(w).visibility === 'visible') window.__flash = true; };
+        new MutationObserver(look).observe(document.querySelector(s), { childList: true, subtree: true });
+        const tick = () => { look(); requestAnimationFrame(tick); };
+        tick(); }""", A)
+    recompute()
+    assert asked and all(asked), "every reply of the watched recompute was at hand"
+    assert page.evaluate("() => window.__line"), "a loading line was there to be shown"
+    assert page.evaluate("() => window.__flash") is False
 
 
 # ------------------------------------------------------------------ 8. states from rewritten replies
@@ -631,42 +678,27 @@ def _rewrite_estimate(page, seconds, tier="live"):
         if not body.get("estimate_only"):
             return route.continue_()
         reply = route.fetch().json()
-        reply["estimate"] = {**reply.get("estimate", {}), "seconds": seconds, "tier": tier, "live_max_s": 5}
+        reply["estimate"] = {**reply.get("estimate", {}), "seconds": seconds, "tier": tier}
         route.fulfill(status=200, body=json.dumps(reply), headers={"Content-Type": "application/json"})
     page.route("**/api/v1/data/cell_groups*", handler)
 
 
-def test_a_slow_edit_waits_for_update_groups_and_asks_first_when_large(page, served):
+def test_a_slow_edit_is_applied_by_itself_and_one_past_a_minute_asks_first(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
     _ready(page)
     _rewrite_estimate(page, 40)
     _add(page, "column", type_="obs", key="condition")
-    until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'held'", A)
-    st = _status(page)
-    assert st["text"] == "1 change not applied. About 40 s." and st["actions"] == ["Update groups"]
-    page.click(f"{A} .cgrp-action[data-action='update']")
     _ready(page, text=f"{_groups_of('cell_type', 'condition')} groups · {N:,} of {N:,} cells in a group")
+    assert page.locator(f"{A} .cgrp-action[data-action='update']").count() == 0
     # an estimate in the confirm tier asks first
     page.unroute("**/api/v1/data/cell_groups*")
     _rewrite_estimate(page, 120, tier="confirm")
     page.evaluate("() => window.PanelManager.getPanel('%s').addFactor({source: {type: 'obs', key: 'is_doublet'}})" % GA)
-    until(page, "(s) => ['held', 'awaiting'].includes(document.querySelector(s + ' .cgrp-status').dataset.state)", A)
-    if _status(page)["state"] == "held":
-        page.click(f"{A} .cgrp-action[data-action='update']")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'awaiting'", A)
     st = _status(page)
     assert st["text"] == f"Grouping {N:,} cells will take about 2 minutes." and st["actions"] == ["Compute", "Not now"]
     page.click(f"{A} .cgrp-action[data-action='compute']")
     _ready(page)
-
-
-def test_an_obsm_factor_in_the_update_tier_says_it_reads_the_whole_matrix(page, served):
-    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
-    _ready(page)
-    _rewrite_estimate(page, 20)
-    _add(page, "column", type_="obsm", key="X_wide", column="3")
-    until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'held'", A)
-    assert _status(page)["text"] == "X_wide 3 reads all 50 columns of X_wide: about 20 s."
 
 
 def test_too_many_groups_is_refused_with_the_count_and_the_way_out(page, served):
@@ -743,7 +775,7 @@ def test_a_new_grouping_is_titled_grouping_1_and_other_types_keep_their_label(pa
     assert got == ["Grouping 1", "Grouping 2", "Cell Table 1"]
 
 
-# ------------------------------------------------------------------ 11. Toggle Controls
+# ------------------------------------------------------------------ 11. Toggle controls
 
 def test_the_grouping_tile_has_no_hide_controls_and_a_table_still_toggles(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE]), TA: _table()}, open_ids=(GA, TA))

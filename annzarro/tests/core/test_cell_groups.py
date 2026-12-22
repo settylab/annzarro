@@ -728,7 +728,7 @@ def test_the_estimate_of_columns_is_per_million_cells_and_partitioning(store):
     assert p.seconds == pytest.approx(gsc.BASE_SECONDS + 2 * cg.RESOLVE_SECONDS_PER_MCELL * gs.N_OBS / 1e6)
     est = p.estimate()
     assert est["tier"] == "auto" and est["lane"] == "light" and est["n_cells"] == gs.N_OBS
-    for k in ("seconds", "live_max_s", "auto_max_s", "max_s", "entries", "layout", "parts"):
+    for k in ("seconds", "auto_max_s", "max_s", "entries", "layout", "parts"):
         assert k in est
     assert len(est["parts"]) == 2
 

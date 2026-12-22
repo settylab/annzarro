@@ -66,7 +66,7 @@ MOMENTS = gf.MOMENTS
 READ_AHEAD_ENTRIES = gs.MOMENT_READ_AHEAD_ENTRIES
 
 #: The cost tiers are the score engine's, from the limits in force (``gene_score.tier_of``, ``tier_limits``): asked first
-#: above ``limits.ask_first_s``, refused above ``limits.refuse_s``, light lane up to ``limits.live_update_s``. The most
+#: above ``limits.ask_first_s``, refused above ``limits.refuse_s``, light lane up to ``gene_score.LIGHT_LANE_S``. The most
 #: thresholds a request is compared with is ``limits.thresholds``.
 
 
@@ -390,7 +390,7 @@ def estimate(plan_: Plan, cover: Dict[str, Any], *, resolve: bool = False) -> Di
     if resolve and plan_.groups is not None:
         seconds += max(plan_.groups.seconds - gs.BASE_SECONDS, 0.0)
     whole = cover["entries"] >= plan_.layer_entries and plan_.layer_entries > 0
-    live = seconds <= gs.live_max_s() and not whole
+    live = seconds <= gs.LIGHT_LANE_S and not whole
     light = live and (plan_.groups is None or not resolve or plan_.groups.lane == "light")
     out = {"seconds": round(seconds, 2), "tier": gs.tier_of(seconds), **gs.tier_limits(), "try": gs.try_info(seconds), "entries": cover["entries"], "layout": plan_.layout,
            "n_cells": plan_.n_cells, "lane": "light" if light else "heavy", "coverage": cover,

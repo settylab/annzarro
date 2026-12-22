@@ -28,7 +28,7 @@ from flask import current_app, jsonify, request
 from ...core import dataset_panel_sets as ps
 from ...core import cancel, h5ad_gate, remote, store_confine
 from ...core.user_error import UserFacingError
-from .. import access, atomic_store, confinement, permissions
+from .. import access, atomic_store, confinement, permissions, request_body
 from .. import dataset_sets_policy as policy_keys
 from ..policy import requires
 
@@ -251,7 +251,7 @@ def register_dataset_panel_sets_routes(app_, api_version):
             return _error(refusal[0], refusal[1])
         if (request.content_length or 0) > MAX_BODY:
             return _error("request_too_large", "That request is too large.")
-        body = request.get_json(silent=True)
+        body = request_body.json_value()
         if not isinstance(body, dict):
             return _error("bad_request", "The request body must be a JSON object.", 400)
         try:
@@ -260,6 +260,8 @@ def register_dataset_panel_sets_routes(app_, api_version):
             return _from_exception(exc)
         except atomic_store.LockTimeout:
             return _error("busy", "This dataset is busy; try again in a moment.")
+        except RecursionError:                       # the body was read; the set in it, sent as a text or written out, is too deep
+            raise request_body.NestedTooDeeply(request_body.TOO_DEEP) from None
         except ValueError as exc:
             if isinstance(exc, UserFacingError):          # our own sentence about the request
                 return _error("bad_request", str(exc), 400)
@@ -385,7 +387,7 @@ def register_write_flag_routes(app_, api_version):
         bad = local_file(path)
         if bad is not None:
             return bad
-        body = request.get_json(silent=True)
+        body = request_body.json_value()
         if not isinstance(body, dict) or body.get("confirm") is not True:
             return _error("confirm_required", "This changes the file; the request must carry confirm: true.", 400)
         try:

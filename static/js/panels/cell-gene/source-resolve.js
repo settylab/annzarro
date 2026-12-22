@@ -4,7 +4,7 @@
  */
 import { serverRecipe } from '../../utils/gene-signature.js';
 import { titleOfPanel } from '../../utils/group-host.js';
-import { withoutLegacy } from '../../utils/options-model.js';
+import { WAIT } from '../../utils/wait-words.js';
 import { sectionGenes, tooManyGenesText } from './sections.js';
 
 /**
@@ -28,15 +28,19 @@ export function resolveSourceOf(id, { panelId, cache, adapter, hasGene, perGroup
             const counted = sectionGenes(recipe, hasGene);
             // a box per group holds every gene of its section: genes_per_section bounds the boxes of a box per gene, not these (A7b)
             const over = perGroup() ? null : tooManyGenesText(src.title, counted.total);
+            // nothing chosen yet is a step to take, not a fault: said in a neutral colour
+            const blank = !counted.total;
+            const none = !blank ? `No gene of ${src.title} is in this dataset.`
+                : src.kind === 'signature' ? `${src.title} has no genes yet. Tick genes in it.` : `No gene passes the filter of ${src.title}.`;
             out = { key: JSON.stringify([recipe.genes, recipe.down, recipe.input, recipe.method]), kind: src.kind, title: src.title, recipe,
                 total: counted.total, missing: counted.missing, down: counted.down, genes: over ? [] : counted.genes, note: over,
                 // over the cap, a section drawn gene by gene shows none; as one row it may read them all (oneRowFits)
                 over: !!over, allGenes: counted.genes,
-                empty: over || (counted.genes.length ? null : `No gene of ${src.title} is in this dataset.`) };
+                blank, empty: over || (counted.genes.length ? null : none) };
         }
     }
-    // a score parameter (clip, bins, …) changes what a score aggregation reads; the retired offer does not
-    out.optionsKey = out.recipe ? JSON.stringify(withoutLegacy(out.recipe)) : '';
+    // a score parameter (clip, bins, …) changes what a score aggregation reads
+    out.optionsKey = out.recipe ? JSON.stringify(out.recipe) : '';
     const scored = new Map();
     out.scoreRecipe = (column, layer, extra = null) => {
         if (!out.recipe) return null;
@@ -54,4 +58,14 @@ export function resolveSourceOf(id, { panelId, cache, adapter, hasGene, perGroup
     };
     cache.set(id, out);
     return out;
+}
+
+/**
+ * What the plot waits for while a section's table is opening or being built: the loading display's sentence, or null.
+ * @param {Array<{source: string}>} sections - the plot's sections
+ * @param {(id: string) => {key: string, title: string}} resolveSource - resolveSourceOf, for this plot
+ */
+export function waitingOnTable(sections, resolveSource) {
+    const held = sections.filter((s) => s.source).map((s) => resolveSource(s.source)).find((r) => r.key === 'gate|building');
+    return held ? { text: WAIT.source(held.title) } : null;
 }

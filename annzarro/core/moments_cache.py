@@ -56,6 +56,7 @@ import numpy as np
 
 from . import cost_limits, store_confine
 from . import gene_score as gs
+from .user_error import client_text
 from .remote import is_remote_path
 from annzarro.utils import private_files
 
@@ -1480,7 +1481,8 @@ def _inspect(dataset_path: str) -> Dict[str, Any]:
             with open_layer(get_reader(dataset_path), dataset_path, layer_name) as view:
                 found = assess(view, fresh=True)
         except Exception as exc:                       # the layer is gone or no longer readable: that is a change too
-            moved[layer_name] = {"blocks": None, "of": None, "signature": None, "error": str(exc)[:200]}
+            moved[layer_name] = {"blocks": None, "of": None, "signature": None,
+                                 "error": client_text(exc, "The layer cannot be read")}
             continue
         if found.state != "valid":
             moved[layer_name] = {"blocks": found.stale, "of": found.blocks, "signature": found.signature}

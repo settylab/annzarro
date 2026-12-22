@@ -72,13 +72,11 @@ test('stopped says the limit of a tried run, the way on and [Try again]; nothing
     assert.ok(SN.PRIORITY.includes('stopped'));
 });
 
-test('a tried run says it stops by itself, and shows its bar at once', () => {
+test('a tried run says it stops by itself, and has its count', () => {
     const snap = { state: 'computing', title: 'T', forced: true, progress: { done: 0, total: 10, deadline_s: 1800, queue: { ahead: 0, sharing: 0 } },
         estimate: { seconds: 840, try: { allowed: true, max_s: 1800 } } };
     assert.match(SN.describeSource(snap, {}, VOC).text, /Stops by itself after 30 minutes\./);
-    assert.ok(SN.progressBar({ ...snap, state: 'computing' }, 0), 'a tried run shows a bar with no clock');
-    assert.equal(SN.progressBar({ state: 'computing', progress: { done: 1, total: 10 }, estimate: { seconds: 2 } }, 0), null, 'an ordinary short one does not');
-    assert.ok(SN.progressBar({ state: 'computing', unasked: true, progress: { done: 1, total: 10 }, estimate: { seconds: 2 } }, 0), 'one run by the tick does');
+    assert.deepEqual(SN.progressBar({ ...snap, state: 'computing' }), { done: 0, total: 10 });
 });
 
 test('limitText is exact', () => {

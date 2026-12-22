@@ -15,6 +15,7 @@ from flask import request, jsonify, current_app as app
 
 from .. import access
 from . import dataset_folders
+from ..forwarded import came_through_proxy
 from ...data.manager import data_manager
 from ...data.scan import DEFAULT_MAX_ENTRIES as DEFAULT_SCAN_ENTRIES, count_stores
 
@@ -182,7 +183,7 @@ def register_core_routes(app, api_version):
     def _host_memory_bytes():
         """This computer's RAM in bytes for a browser on it, else None."""
         from annzarro.utils.loopback import is_loopback
-        if not is_loopback(request.remote_addr) or request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded"):
+        if not is_loopback(request.remote_addr) or came_through_proxy(request):
             return None
         try:
             return int(psutil.virtual_memory().total)

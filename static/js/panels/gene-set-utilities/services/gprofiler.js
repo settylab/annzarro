@@ -139,7 +139,7 @@ export const gprofilerGost = {
                     { label: 'p (adj., within source)', cls: 'gs-num', title: 'Adjusted by g:Profiler within each source' }],
                 result.terms.map(t => [t.source, { text: t.name, title: `${t.native}${t.genes.length ? `: ${t.genes.join(', ')}` : ''}` },
                     { text: `${t.hits} / ${t.termSize}`, cls: 'gs-num' }, { text: ctx.sci(t.p), cls: 'gs-num' }]), 'terms') : '',
-            result.ambiguous.length ? ctx.el('p', { class: 'gs-note', text: `Ambiguous (g:Profiler picked one gene for each): ${result.ambiguous.join(', ')}` }) : '',
+            result.ambiguous.length ? ctx.el('p', { class: 'gs-note', text: `Ambiguous (g:Profiler chose one gene for each): ${result.ambiguous.join(', ')}` }) : '',
             attribution(ctx, { ...PROVIDER, version: result.version }, `background: ${result.domain === 'custom' ? "this dataset's genes" : 'annotated genes'}`));
     },
     openUrl: (input, result) => gostUrl(result ? result.organism : GPROFILER_ORGANISMS[input.taxonomyId], input.genes, input.params.sources),

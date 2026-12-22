@@ -4,8 +4,10 @@ path it is and wherever it came from. A path the server has and any other path t
 """
 import html
 import json
+import os
 import random
 import re
+from urllib.parse import quote
 
 import pytest
 from flask import Flask, Response
@@ -76,9 +78,11 @@ def test_any_first_letter_of_a_name_counts(replied, path):
     assert json.loads(replied({"error": f"no {path}"})) == {"error": TEXT}
 
 
-def test_a_reply_too_deep_to_walk_is_the_sentence(replied):
-    deep = '{"error": ' + "[" * 100_000 + f'"{ROOT}"' + "]" * 100_000 + "}"
-    assert ROOT not in replied(deep) and TEXT in replied(deep)
+@pytest.mark.parametrize("levels", [2_000, 100_000])
+def test_a_reply_too_deep_to_walk_is_the_sentence(replied, levels):
+    """2,000 levels are read as JSON (by Python 3.12 and later) and are too deep to walk; 100,000 are too deep to read."""
+    deep = '{"error": ' + "[" * levels + f'"{ROOT}"' + "]" * levels + "}"
+    assert replied(deep) in (TEXT, json.dumps({"error": TEXT}))
 
 
 def test_no_error_and_no_restriction_leave_other_paths(replied):
@@ -100,6 +104,40 @@ def test_whatever_is_cut_from_a_reply_counts_as_a_full_path(replied, monkeypatch
     assert cut > 1000 and not missed, missed[:5]
 
 
+WINDOWS = {"drive": ("C:\\srv\\new data", "D:\\other\\x"), "share": ("\\\\host\\tab\\data", "\\\\other\\x\\y"),
+           "long share": ("\\\\?\\UNC\\host\\tab", "\\\\?\\UNC\\other\\x")}
+
+
+@pytest.mark.parametrize("text", HELD.values(), ids=HELD)
+@pytest.mark.parametrize("root, other", WINDOWS.values(), ids=WINDOWS)
+def test_a_windows_folder_and_any_other_windows_path_read_alike(replied, monkeypatch, root, other, text):
+    if text == HELD["after a name"]:
+        text = "a {}"                                  # a drive letter that goes on from a name is not one
+    monkeypatch.setattr(path_display, "_roots", lambda: [root])
+    for spell in (str, lambda path: path.replace("\\", "/"), lambda path: json.dumps(path)[1:-1], lambda path: quote(path, safe="")):
+        said = {replied({"error": text.format(spell(path)), "reason": "not_found"}) for path in (root, other)}
+        assert [json.loads(reply) for reply in said] == [{"error": TEXT, "reason": "not_found"}]
+
+
+@pytest.mark.parametrize("text", ["one\\ntwo", "file:\\n", "a\\b", "ratio 1:2", "gene:CD4"])
+def test_a_backslash_alone_is_no_windows_path(replied, text):
+    assert json.loads(replied({"error": text})) == {"error": text}
+
+
+@pytest.mark.parametrize("root", [root for root, _ in WINDOWS.values()], ids=WINDOWS)
+def test_whatever_is_cut_of_a_windows_folder_counts_as_a_full_path(replied, monkeypatch, root):
+    monkeypatch.setattr(path_display, "_grant_rules", lambda user: [])
+    monkeypatch.setattr(path_display, "_roots", lambda: [root])
+    pieces = [root, root.replace("\\", "/"), quote(root, safe=""), json.dumps(root)[1:-1], "/", "\\", "\\n", "%41", ".", "-", " ", '"', ":", "a", "é", "\n", "x\\y"]
+    chosen, missed, cut = random.Random(2), [], 0
+    for _ in range(5_000):
+        text = "".join(chosen.choices(pieces, k=chosen.randint(1, 5)))
+        if path_display.hide(text, "bob") != text:
+            cut += 1
+            missed += [] if path_display._holds_a_path(text) else [text]
+    assert cut > 500 and not missed, missed[:5]
+
+
 def test_a_request_a_route_refuses(hosted):  # noqa: F811
     """Through the app: the server's data folder, a folder beside it, and one that is nowhere."""
     bob, data = login(hosted, "bob"), hosted.data
@@ -111,11 +149,48 @@ def test_a_request_a_route_refuses(hosted):  # noqa: F811
     assert bob.get("/logout").status_code == 405 and b"<form" in bob.get("/logout").data
 
 
+SIGN_IN = {
+    "opened": lambda client, field, sent: client.get("/login", query_string={field: sent}),
+    "a form that expired": lambda client, field, sent: client.post("/login", data={field: sent, "username": "bob", "login_csrf": "wrong"}),
+    "a wrong password": lambda client, field, sent: client.post("/login", data={field: sent, "username": "bob", "password": "wrong"}),
+}
+
+
+@pytest.mark.parametrize("ask", SIGN_IN.values(), ids=SIGN_IN)
 @pytest.mark.parametrize("field, lead", [("next", ""), ("fragment", "#")])
-def test_the_sign_in_page_gives_back_what_was_sent(hosted, field, lead):  # noqa: F811
-    """With status 400 it repeats two fields in its form: as they came, whatever path they hold."""
+def test_the_sign_in_page_gives_back_what_was_sent(hosted, field, lead, ask):  # noqa: F811
+    """It repeats two fields in its form: as they came, whatever path they hold."""
     bob, data = login(hosted, "bob"), hosted.data
-    pages = [bob.post("/login", data={field: f"{lead}{path}/q", "username": "bob", "login_csrf": "wrong"}) for path in (data, data[:-1] + "b", "/zz/none")]
-    assert {page.status_code for page in pages} == {400}
-    shown = {page.get_data(as_text=True).replace(html.escape(f"{lead}{path}/q"), "<P>") for page, path in zip(pages, (data, data[:-1] + "b", "/zz/none"))}
-    assert len({re.sub(r'name="[a-z_]*csrf[a-z_]*" value="[^"]*"', "", page) for page in shown}) == 1 and all("<P>" in page for page in shown)
+    paths = (data, data[:-1] + "b", "/zz/none")
+    pages = [ask(bob, field, f"{lead}{path}/q") for path in paths]
+    assert len({page.status_code for page in pages}) == 1 and pages[0].status_code in (200, 400)
+    shown = [page.get_data(as_text=True).replace(html.escape(f"{lead}{path}/q"), "<P>") for page, path in zip(pages, paths)]
+    assert len({re.sub(r'name="[a-z_]*csrf[a-z_]*" value="[^"]*"', "", page) for page in shown}) == 1
+    if not (ask is SIGN_IN["opened"] and field == "fragment"):         # a browser never sends a fragment with the address
+        assert all("<P>" in page for page in shown)
+
+
+@pytest.mark.parametrize("ask", ["get", "post"])
+def test_the_sign_in_page_names_no_folder_whatever_else_the_request_holds(hosted, tmp_path, ask):  # noqa: F811
+    pub = os.path.join(hosted.data, "sub", "pub")
+    os.makedirs(pub)
+    (tmp_path / "elsewhere").mkdir()
+    os.symlink(tmp_path / "elsewhere", os.path.join(pub, "link"))
+    access.add_grant(hosted.config, "bob", "dir", pub, actor="alice")
+    reply = getattr(login(hosted, "bob"), ask)("/login", query_string={"dir": "pub/link"})
+    assert reply.status_code == {"get": 200, "post": 400}[ask] and hosted.data not in reply.get_data(as_text=True)
+
+
+def test_a_route_that_reads_no_path_answers_alike_for_every_path(hosted):  # noqa: F811
+    """Its status must not tell a folder of the server's from another. What another route refuses, it still refuses."""
+    bob, data, asked = login(hosted, "bob"), hosted.data, 0
+    for rule in hosted.url_map.iter_rules():
+        if "GET" not in rule.methods or rule.arguments or access.gate_of(hosted, rule.endpoint) not in ("public", "panelset"):
+            continue
+        for name in ("dataset_path", "dataset_id", "dir"):
+            replies = {bob.get(str(rule), query_string={name: path}).status_code for path in (data + "/q", data[:-1] + "b/q", "/zz/q")}
+            assert len(replies) == 1, (str(rule), name, replies)
+            asked += 1
+    assert asked > 20
+    for path in (f"{data}/out.zarr", "/etc"):
+        assert bob.get("/api/v1/data/info", query_string={"dataset_path": path}).status_code == 404

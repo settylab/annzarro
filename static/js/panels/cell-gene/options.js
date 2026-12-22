@@ -1,5 +1,5 @@
 /**
- * The Cell-Gene Plot's Cluster ▾, Values ▾ and Plot Options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
+ * The Cell-Gene Plot's Cluster ▾, Values ▾ and Plot options (0.8.0 step X5, pop-overs since WP-2; UX 3.1, 3.3, 3.4
  * and 7; CXG-6, CXG-10, CXG-12 to CXG-14, CXG-20 to CXG-26; requirements 5.3, the scanpy extras).
  *
  * TWO HALVES.
@@ -11,16 +11,15 @@
  * - The menus (`OPTIONS_PART`), three buttons mounted by panels/cell-gene.js in the control grid's Layout group, each
  *   opening a pop-over (ui/popover.js; design note options-ux-080 section 5): Cluster ▾ (scopes, Sort groups, Linkage,
  *   Distance, the Ward note, the two Dendrograms), Values ▾ (map, Reverse, Min, Max, Center, Print values; in dots the
- *   largest dot as a share of its cell, the smallest dot in px, and Size min and max) and Plot Options (dots' outline and opacity, sections, labels, legends,
+ *   largest dot as a share of its cell, the smallest dot in px, and Size min and max) and Plot options (dots' outline and opacity, sections, labels, legends,
  *   totals, Export with Download CSV from the CSV's rows, utils/cell-gene-model.js `longRows`; UX 7, CXG-20). A
  *   pop-over never changes the size of the panel. Every change applies live as one undoable step of the panel
  *   (`ctx.set(patch, label)`). Before them, the `3D` toggle (UX 6b, WP-12): `view: '3d'`, disabled with its reason
- *   over the bar cap (`view3dGate`); in 3D, Plot Options' Export greys SVG ("3D exports as an image only").
+ *   over the bar cap (`view3dGate`); in 3D, Plot options' Export greys SVG ("3D exports as an image only").
  *
  * STYLE FIELDS (plan 1.6: additive, default when absent, never frozen): `colorScale`, `reverse`, `limits: [min, max]`, `center`,
  * `printValues`, `heightLimits: [min, max]` (the 3D bars' range), `dotScale` (10 to 1000: the % of its cell the largest dot fills, the slider to 200; absent, 100), `dotSmallest` (px),
- * `dotOpacity` (0.1 to 1; absent, 1), `dotSizes: [smallest, largest]` (px; written before the dots filled their cells, still read: a link that has it draws
- * those px until Largest dot is moved), `dotMin`, `dotMax` (% at the smallest and largest dot), `gap`
+ * `dotOpacity` (0.1 to 1; absent, 1), `dotMin`, `dotMax` (% at the smallest and largest dot), `gap`
  * (0 to 3 cells), `sectionTitles`, `labels: {genes, groups}`, `titles: {plot, color, size}`, `legend: {colorBar,
  * sizeLegend, strips}`, `totals`, `sortGroups`, and `cluster.dendrograms: {genes, groups}` beside the frozen cluster
  * fields (a stored `true` or `false` reads as both). A field at its default is written as absent, so links stay short.
@@ -33,7 +32,8 @@ import { SIGNED_SCALE, isSignedStatistic } from '../../utils/signed-colour.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { view3dFields } from '../plot-utilities/option-groups.js';
-import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
+import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES, scaleStops, trackGradient } from '../../utils/color-scales.js';
+import { refuseSave } from '../plot-utilities/plot-aesthetics-menu.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { GAP_COLOUR } from '../../utils/plot-theme.js';
 import { limit } from '../../utils/limits.js';
@@ -52,7 +52,6 @@ import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import { createRangeSlider } from '../../ui/range-slider.js';
 import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider-gesture.js';
 import { colorTrackScales, quantileScale } from '../../utils/slider-scales.js';
-import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { drawnColourRange } from './draw.js';
 import { mountCenterSlider, mountReferenceLine } from './value-sliders.js';
 import { dendrogramBlocks } from './draw-annotations.js';
@@ -71,11 +70,11 @@ const Z_SCALINGS = Object.freeze(['z_groups', 'z_pooled']);
 const isSignedColour = (c) => Z_SCALINGS.includes(c.scale) || (!!c.color && isSignedStatistic(c.color.stat));
 const DEFAULT_OUTLINE = Object.freeze({ color: '#000', width: 0.5 });
 const OUTLINE_MAX = 3;
-/** Color strips in Plot Options: one per factor (the default), the Group band of each group's own colour, or none. */
+/** Color strips in Plot options: one per factor (the default), the Group band of each group's own colour, or none. */
 const COLOR_STRIPS = Object.freeze(['factors', 'group', 'none']);
 /** Dot opacity: the slider's ends and step; 1 (the default) is opaque. */
 const DOT_OPACITY = Object.freeze({ min: 0.1, max: 1, step: 0.05 });
-/** The gap between sections, in columns (rows when swapped): none by default; a fraction of a column is fine (0 to GAP_MAX, 0.25 steps in Plot Options). */
+/** The gap between sections, in columns (rows when swapped): none by default; a fraction of a column is fine (0 to GAP_MAX, 0.25 steps in Plot options). */
 const DEFAULT_GAP = 0;
 const GAP_MAX = 3;
 const GAP_STEP = 0.25;
@@ -100,29 +99,21 @@ const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);
  * The clustering's settings: the stored ones, scanpy's defaults where absent (complete linkage, Pearson correlation,
  * OD 16), and Ward only with Euclidean distance (CXG-21).
  * @param {Object} config - the plot's configuration
- * Dendrograms are two switches, genes and groups (WP-2); a stored `true` or `false` (before 0.8.0) reads as both.
+ * Dendrograms are two switches, genes and groups (WP-2), both on where absent.
  * @returns {{genes: string, groups: string, linkage: string, distance: string, dendrograms: {genes: boolean, groups: boolean}}}
  */
 function clusterOf(config) {
     const c = isObject(config && config.cluster) ? config.cluster : {};
-    const d = c.dendrograms;
+    const d = isObject(c.dendrograms) ? c.dendrograms : {};
     const out = {
         genes: pick(c.genes, GENE_SCOPES, DEFAULT_CLUSTER.genes),
         groups: pick(c.groups, GROUP_SCOPES, DEFAULT_CLUSTER.groups),
         linkage: pick(c.linkage, LINKAGES, DEFAULT_CLUSTER.linkage),
         distance: pick(c.distance, DISTANCES, DEFAULT_CLUSTER.distance),
-        dendrograms: isObject(d) ? { genes: d.genes !== false, groups: d.groups !== false } : { genes: d !== false, groups: d !== false }
+        dendrograms: { genes: d.genes !== false, groups: d.groups !== false }
     };
     if (out.linkage === 'ward') out.distance = 'euclidean';
     return out;
-}
-
-/** A [lo, hi] pair of numbers within [min, max], lo < hi, or null. */
-function rangeOf(v, min, max) {
-    if (!Array.isArray(v) || v.length !== 2 || !isNumber(v[0]) || !isNumber(v[1])) return null;
-    const lo = Math.max(min, Math.min(max, v[0]));
-    const hi = Math.max(min, Math.min(max, v[1]));
-    return lo < hi ? [lo, hi] : null;
 }
 
 /** Size legend dots, spacing and orientation (design cellgene-box-legend-083 B.2); the first of each list is the default. */
@@ -158,7 +149,6 @@ function styleOf(config) {
         },
         printValues: c.printValues === true,
         dotOpacity: isNumber(c.dotOpacity) ? Math.max(DOT_OPACITY.min, Math.min(DOT_OPACITY.max, c.dotOpacity)) : DOT_OPACITY.max,
-        dotSizes: rangeOf(c.dotSizes, DOT_PX.min, DOT_PX.max),
         dotScale: isNumber(c.dotScale) ? Math.max(DOT_SCALE.min, Math.min(DOT_SCALE.typedMax, c.dotScale)) : null,
         dotSmallest: isNumber(c.dotSmallest) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.dotSmallest)) : null,
         legendDotMin: isNumber(c.legendDotMin) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.legendDotMin)) : null,
@@ -170,7 +160,7 @@ function styleOf(config) {
         legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups !== false },
         // the size legend's dots (design cellgene-box-legend-083 B.2): a count 2 to 10 (null: automatic), the spacing, the orientation
         sizeDots: {
-            // held to 2 to 10 and rounded, as the Plot Options box reads it (options-schema.js clean); not a number: automatic
+            // held to 2 to 10 and rounded, as the Plot options box reads it (options-schema.js clean); not a number: automatic
             count: isNumber(legend.sizeCount) ? Math.max(SIZE_COUNT.min, Math.min(SIZE_COUNT.max, Math.round(legend.sizeCount))) : null,
             spacing: SIZE_SPACINGS.includes(legend.sizeSpacing) ? legend.sizeSpacing : SIZE_SPACINGS[0],
             orientation: SIZE_ORIENTATIONS.includes(legend.sizeOrientation) ? legend.sizeOrientation : SIZE_ORIENTATIONS[0]
@@ -212,7 +202,7 @@ function scalingNotes(config) {
     return scale === 'z_pooled' ? [WO.scalingNote, WO.pooledNote] : [WO.scalingNote];
 }
 
-// ================================================================================================ Plot Options' fields
+// ================================================================================================ Plot options' fields
 
 const dotsMode = (config) => !config || config.mode === 'dots';
 const boxMode = (config) => !!config && isDistributionMode(config.mode), shapeMode = (config) => boxMode(config) && config.mode !== 'swarm';
@@ -224,7 +214,7 @@ const WCells = VOCABULARY.cellGene.box.cells;
 const DEFAULT_BOX_COLOR = paletteColours('default', 1)[0];
 
 /**
- * The Cell-Gene Plot's own fields of the shared Plot Options (WP-5a, plot-utilities/options-schema.js), at the keys
+ * The Cell-Gene Plot's own fields of the shared Plot options (WP-5a, plot-utilities/options-schema.js), at the keys
  * they always had: the dots' outline, the sections' gap and titles, the gene and group labels (in Axes), the legends'
  * switches and titles (in Legend), the totals (Annotations). The plot title is the common Text section's (`titles.plot`).
  */
@@ -235,14 +225,13 @@ const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'dotOpacity', section: 'panel:dots', type: 'range', path: 'dotOpacity', label: WO.dotOpacity, dflt: DOT_OPACITY.max,
         min: DOT_OPACITY.min, max: DOT_OPACITY.max, step: DOT_OPACITY.step, when: dotsMode },
     // the largest dot as a share of its cell, the smallest in px. Largest dot unset: the dot fills its cell, the slider
-    // stands at 100 and the empty box says what is drawn (placeholder): 100, or a link from before's largest dot in px,
-    // which it keeps (`dotSizes`) until Largest dot is moved (panels/cell-gene.js commit)
+    // stands at 100 and the empty box says what is drawn (placeholder)
     { id: 'dotScale', section: 'panel:dots', type: 'range', path: 'dotScale', label: WO.largestDotOfCell, dflt: null,
         // the slider to 200 % (dots larger than their cell overlap their neighbours), a typed share to 1000 % (operator,
         // 2026-11-25); the help says where typing stops
         min: DOT_SCALE.min, max: DOT_SCALE.max, typedMax: DOT_SCALE.typedMax, step: DOT_SCALE.step, when: dotsMode, stepFrom: DOT_SCALE.full,
         help: WO.largestDotHelp(DOT_SCALE.max, DOT_SCALE.typedMax),
-        placeholder: (c) => { const s = styleOf(c); return s.dotSizes && s.dotScale === null ? WO.largestPx(s.dotSizes[1]) : DOT_SCALE.full; } },
+        placeholder: () => DOT_SCALE.full },
     { id: 'dotSmallest', section: 'panel:dots', type: 'range', path: 'dotSmallest', label: WO.smallestDotPx, dflt: DOT_PX.smallest,
         min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode },
     // Box and Violin (design A.6): the Boxes section, and Value axis title and Group legend in Axes and Legend
@@ -397,10 +386,8 @@ export function figureExtras(config, { reply, recipe, order, titleOf, colors, gr
     if (s.reverse) color.reversescale = true;
     if (config && config.mode === 'heatmap' && s.printValues) color.printValues = true;
     const size = {};
-    // the largest dot fills a share of its cell (draw.js), unless a link from before gives it in px and Largest dot
-    // was not moved since
-    if (s.dotSizes) [size.smallest, size.largest] = s.dotSizes;
-    if (s.dotScale !== null) { delete size.largest; size.scale = s.dotScale / 100; }
+    // the largest dot fills a share of its cell (draw.js)
+    if (s.dotScale !== null) size.scale = s.dotScale / 100;
     if (s.dotSmallest !== null) size.smallest = s.dotSmallest;
     if (s.legendDotMin !== null) size.legendMin = s.legendDotMin;
     // only what differs from the default reaches the drawing, so an unset legend draws exactly as before
@@ -700,7 +687,7 @@ function mount(slot, ctx) {
     const sizeSlider = rangeSlider({ boxes: sizeRange, thumbs: [{ key: 'min', label: RS.sizeMin, side: 'low' }, { key: 'max', label: RS.sizeMax, side: 'high' }],
         label: (key) => (key === 'min' ? 'size minimum' : 'size maximum'),
         next: (key, value, cfg) => patchOf(cfg, { [key === 'min' ? 'dotMin' : 'dotMax']: value === null ? undefined : value }) });
-    // Largest dot and Smallest dot are Plot Options ▸ Dots fields (PLOT_OPTION_FIELDS); Values ▾ keeps the size's range
+    // Largest dot and Smallest dot are Plot options ▸ Dots fields (PLOT_OPTION_FIELDS); Values ▾ keeps the size's range
     const dotSizes = section(WO.heading.dotSizeRange, sizeSlider.element, sizeRange.element);
     const printSection = section(WO.heading.printValues, check('printValues', WO.printValues, (on) => flat('printValues', on, false, onOff(on, WO.printValues))));
     const resetColor = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgene-color-reset', title: WO.resetColorHelp,
@@ -740,11 +727,11 @@ function mount(slot, ctx) {
         heightSection,
         el('div', { class: 'az-pop-section__foot' }, resetColor));
 
-    // ---------------------------------------------------------------- Plot Options: the shared pop-over (WP-5a)
+    // ---------------------------------------------------------------- Plot options: the shared pop-over (WP-5a)
     const optionsBtn = button('cgene-options-btn', WO.plotOptions);
 
     // the shared plot toolbar (ui/plot-toolbar.js) when the panel gives one: 3D an action, Cluster and Color its menus,
-    // Plot Options last
+    // Plot options last
     if (ctx.toolbar) ctx.toolbar.add({ actions: [view3dBtn], menus: [clusterBtn, colorBtn], options: optionsBtn });
     else slot.append(view3dBtn, clusterBtn, colorBtn, optionsBtn);
 
@@ -779,7 +766,7 @@ function mount(slot, ctx) {
 
     function downloadCsv() {
         const drawn = ctx.drawn();
-        if (!drawn) return;
+        if (!drawn || refuseSave(ctx.plot(), 'downloaded')) return;
         const text = drawn.model.boxView ? boxCsv(drawn.model.boxView.items, drawn.model.mode === 'swarm') : longCsv(tableOf(drawn.model));
         const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
         const a = el('a', { href: url, download: fileName(ctx.title()) });

@@ -20,7 +20,8 @@ def _read_umask() -> int:
     return old
 
 
-#: The process umask, read once: sets are created as ``open('w')`` created them (gunicorn's 027 gives 0640).
+#: The process umask, read once: sets are created as ``open('w')`` creates them (0644 at systemd's default 022;
+#: the ``umask`` of gunicorn_config.py does not reach it).
 _UMASK = _read_umask()
 
 
@@ -82,7 +83,7 @@ def assign_owner(file_path: str, owner: str) -> Optional[str]:
     if not isinstance(data, dict):
         raise Unreadable(file_path)
     previous = data.get("owner")
-    permissions.stamp_session(data, existing=dict(data))
+    permissions.stamp_session(data, existing=dict(data), texts_by=permissions.texts_writer(data))
     data["owner"] = owner
     write(file_path, data)
     return previous

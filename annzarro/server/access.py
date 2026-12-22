@@ -109,6 +109,8 @@ GATE_KINDS = ("public", "dataset", "remote", "listing", "panelset", "admin")
 
 #: Kinds whose replies depend on who asks, so a shared cache must key on the cookie.
 DATA_KINDS = ("dataset", "remote", "listing", "panelset")
+#: The kinds whose routes read the paths a request names.
+PATH_KINDS = ("dataset", "remote", "listing")
 
 #: Extra argument that carries a path or URL, by endpoint (the rest is in confinement).
 URL_ENDPOINTS = {"validate_zarr_url": "url"}
@@ -481,15 +483,15 @@ def display_path(user, real):
     The directories above a grant are not theirs to learn.
     """
     from . import path_display
-    active = grants_of(user).active()
-    best = None
-    for grant in active:
-        if _inside(real, grant["real"]) and (best is None or len(grant["real"]) > len(best)):
-            best = grant["real"]
-    if best is None:
-        return os.path.basename(real)
-    kept = path_display.anchors(active)
-    return os.path.relpath(real, path_display.above(best.rstrip(os.sep), kept.get(best.rstrip(os.sep), 0)) or os.sep)
+    kept = path_display.anchors_of(grants_of(user))
+    best = real
+    while best.rstrip(os.sep) not in kept:
+        parent = os.path.dirname(best)
+        if parent == best:
+            return os.path.basename(real)
+        best = parent
+    best = best.rstrip(os.sep)
+    return os.path.relpath(real, path_display.above(best, kept[best]) or os.sep)
 
 
 # -- panel sets --------------------------------------------------------------------------
@@ -502,20 +504,30 @@ def _resolve_name(config, value):
     return os.path.join(os.path.expanduser(data_dir), os.path.normpath(value)) if data_dir else value
 
 
-def unreadable_dataset(user, data, config=None):
+def unreadable_dataset(user, data, config=None, sent=False):
     """The first dataset of the stored panel set ``data`` that ``user`` may not read (as the set spells it), else None.
 
     What opening the set would open must be readable. A path the set only
     remembers from another server (``datasetAbs``) counts only where it
-    points inside this server's data directories.
+    points inside this server's data directories, and not in a set of the
+    user's own: they are never given it, so it must not change an answer.
+    ``sent``: the set is what this request sent, whoever it says it belongs to. A name in such a set, or in the user's own,
+    is read as one of theirs; a set of another user names its datasets as that user was shown them.
     """
+    from . import path_display
     config = config or current_app.config
     named, hints, truncated = permissions.panelset_walk(data)
     if truncated:
         return "(a panel set too large to check)"       # a path past the bound is never looked at: not readable
+    own = sent or (isinstance(data, dict) and data.get("owner") == user)
     for value in named:
-        if not may_read(user, _resolve_name(config, value)):
+        name = value if is_remote_path(value) or not own else path_display.name_read(value)
+        # a name of theirs may be the one a grant is shown by, as in every request
+        path = None if name is None else (path_display.resolve(user, name) if own else None) or _resolve_name(config, name)
+        if path is None or not may_read(user, path):
             return value
+    if isinstance(data, dict) and data.get("owner") == user:
+        return None
     roots = confinement.allowed_roots(config)
     for value in hints:
         if not is_remote_path(value) and "://" not in value:
@@ -867,11 +879,11 @@ def not_found(path=None, segment=False, endpoint=None):
         return jsonify({"datasets": []})
     path = spelled(path) if path is not None else None
     if endpoint == "list_directory":
-        return jsonify({"error": f"Directory not found: {request.args.get('path')}"}), 404
-    if endpoint in ("list_dataset_folder", "list_dataset_search"):
+        return jsonify({"error": f"Directory not found: {spelled(request.args.get('path'))}", "reason": "not_found"}), 404
+    if endpoint in FOLDER_ENDPOINTS:
         return jsonify({"error": "Folder not found", "reason": "not_found"}), 404
     if segment:
-        return jsonify({"error": "Dataset not found. /datasets/<path> is relative "
+        return jsonify({"error": "Dataset not found. The dataset in this address is relative "
                                  "to the server's data directory.",
                         "reason": "not_found"}), 404
     return jsonify({"error": f"Dataset not found: {path}" if path is not None else "Not found",
@@ -919,14 +931,14 @@ def enforce():
         if is_restricted_requester():
             return jsonify({"error": "Only an admin can do that.", "reason": "admin_only"}), 403
         return None
-    if kind not in ("dataset", "remote", "listing"):
+    if kind not in PATH_KINDS:
         return None
     if not is_restricted_requester():
         return None
     user = permissions.current_user()[0]
     for value, segment in _named(endpoint):
-        if not _readable(user, value):
-            _log_refusal(user, value)
+        if not _readable(user, value) or value in g.get("unclear_names", ()):
+            _log_refusal(user, spelled(value))
             return not_found(value, segment=segment, endpoint=endpoint)
     return None
 

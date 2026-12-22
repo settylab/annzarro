@@ -15,7 +15,7 @@ import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { errorFromResponse } from './utils/session-permissions.js';
 import { csrfFetch } from './utils/csrf.js';
 import { DatasetState } from './utils/dataset-state.js';
-import { storableSessionStyles, replaceSessionStyles, onSessionStyleChange, saveSessionStylesTo, cleanSessionStyles } from './utils/session-style.js';
+import { storableSessionStyles, onSessionStyleChange, saveSessionStylesTo } from './utils/session-style.js';
 import { withViewVersion } from './utils/layout-tree.js';
 import { VIEW_SCHEMA_VERSION, panelSetToView, panelTypeFromTileId, remapPanelReferences, serializableConfig } from './utils/deeplink.js';
 import { referencedFields } from './utils/panel-references.js';
@@ -25,12 +25,12 @@ import { knownStore, settleStore, appVersion } from './utils/store-identity.js';
 import { convenienceStorage, dropPersistentConvenience } from './utils/convenience-storage.js';
 import {
     HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, autoRestoreMode, shouldAutoRestore, deadMarker, linkDidNotFinish,
-    hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
+    hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName, sessionDrawnAgain, unfinishedKeys
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
-import { windowId, rememberWindowId, createAutosaveSlot } from './utils/window-slots.js';
+import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone, windowIsLive } from './utils/window-slots.js';
 import { autosaveDocument } from './utils/autosave-document.js';
-import { writeHistory as _writeHistory, dropMarkerWhenQuiet } from './utils/session-marker.js';
+import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore } from './utils/session-marker.js';
 import { onUndecidedPreview } from './app/preview-entry.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
@@ -99,7 +99,7 @@ const SessionManager = (function() {
         try {
             const result = await settleStore(path, ms);
             return { complete: !!(result && result.ok && result.status === 'ready') };
-        } catch (e) {
+        } catch {
             return { complete: false };
         }
     }
@@ -337,7 +337,7 @@ const SessionManager = (function() {
             const styles = storableSessionStyles();
             if (!styles) {
                 return { status: 'error', message: 'There is nothing to save: open a panel, or make a plot\'s look ' +
-                    'the session default (Plot Options, Apply to other panels) to save the style alone.' };
+                    'the session default (Plot options, Apply to other panels) to save the style alone.' };
             }
             Object.assign(sessionData, {
                 dataset: '', datasetName: '', constants: {}, panelConfigs: {}, styleOnly: true,
@@ -794,7 +794,7 @@ const SessionManager = (function() {
      * @returns {Promise<Object>} - Save result
      */
     async function saveToLocalStorage() {
-        if (_autosaveHeld) return { status: 'skipped', message: 'Autosave is held' };
+        if (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0)) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way, none of its panels there yet: the empty page is not the user's
         if (onUndecidedPreview()) return { status: 'skipped', message: 'A proposal is being previewed' };
         try {
             // Only autosave if we have panels to save
@@ -987,7 +987,8 @@ const SessionManager = (function() {
 
     /**
      * At start, before anything is restored: which page of this tab came
-     * before (a reload keeps it in the tab's history entry), and whether a
+     * before (a reload keeps it in the tab's history entry; after a crash
+     * the tab's own note has it, session-marker.js), and whether a
      * page that is gone left a restore marker. Its session (and the one the
      * memory guard's crash marker names) is marked "did not finish loading"
      * for good, and the marker is removed.
@@ -1000,23 +1001,21 @@ const SessionManager = (function() {
             _previousPage = (window.history.state && window.history.state.azPage) || null;
             ownNavigation(() => window.history.replaceState({ ...(window.history.state || {}), azPage: PAGE_ID }, ''));
         } catch { /* a sandboxed frame */ }
-        const raw = _readJson(RESTORING_KEY);
-        _deadMarker = deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage });
+        const crashedHere = await _note.take();
+        if (crashedHere) _previousPage = crashedHere.page;
+        const raw = _stored.read();
+        // (one marker for all tabs: where another tab's stands in its place, that one is left alone)
+        _deadMarker = crashedHere && (!raw || raw.page !== crashedHere.page) ? crashedHere
+            : deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage, live: raw && await windowIsLive(raw.wid) });
         const crashed = crashedLastTime();
-        const keys = new Set();
-        if (_deadMarker) {
-            keys.add(_deadMarker.page);
-            if (_deadMarker.session) keys.add(_deadMarker.session);
-        }
+        const keys = new Set(_deadMarker ? unfinishedKeys(_deadMarker, [loadFromLocalStorage(), ..._readHistory()]) : []);
         if (crashed && crashed.page) keys.add(crashed.page);
         if (keys.size) {
             const reason = { reason: _deadMarker && _deadMarker.failed && _deadMarker.failed.length ? 'memory' : 'ended',
                 at: Date.now() };
             _markUnfinished(keys, reason);
         }
-        if (_deadMarker) {
-            try { convenienceStorage(Config.SERVER_CONFIG).removeItem(RESTORING_KEY); } catch { /* storage blocked */ }
-        }
+        if (_deadMarker && _deadMarker === raw) _stored.clear(raw.page);
     }
 
     /** Mark the sessions with these keys as not finished, where they are kept. @private */
@@ -1117,17 +1116,17 @@ const SessionManager = (function() {
 
     let _hold = 0;           // restores running now (beginRestore .. endRestore)
     let _marker = null;      // this page's marker, as written
+    const _stored = markerStore(window, PAGE_ID, lockedWindowId);
+    const _note = drawingNote(window, PAGE_ID, { own: lockedWindowId, isGone: windowIsGone });
     let _beatTimer = null;
     let _settleTimer = null;
     const SETTLE_MS = 1000;
     const BEAT_MS = 5000;
 
     function _writeMarker() {
-        try {
-            const store = convenienceStorage(Config.SERVER_CONFIG);
-            if (_marker) store.setItem(RESTORING_KEY, JSON.stringify(_marker));
-            else store.removeItem(RESTORING_KEY);
-        } catch { /* private window, quota: no marker */ }
+        _note.write(_marker);
+        if (_marker) _stored.write(_marker);
+        else _stored.clear();
         if (_marker && !_beatTimer) {
             // refreshed while it stands, so other tabs see a page that is still at it
             _beatTimer = setInterval(() => { if (_marker) { _marker.beat = Date.now(); _writeMarker(); } }, BEAT_MS);
@@ -1147,16 +1146,19 @@ const SessionManager = (function() {
     function beginRestore(source, { session = null, known = false } = {}) {
         if (known || (_marker && _marker.known && _hold === 0)) _marker = null;
         _hold++;
-        if (!_marker) _marker = { page: PAGE_ID, at: Date.now(), source, link: hashString(window.location.hash), ...(known ? { known } : {}) };
+        if (!_marker) _marker = { page: PAGE_ID, at: Date.now(), source, link: hashString(window.location.hash), ...(known ? { known } : {}),
+            // the view this tab's earlier page showed, reloaded (one that did not finish is held back: what is drawn then is another)
+            again: _previousPage && !(_deadMarker && _deadMarker.page === _previousPage) ? sessionDrawnAgain(loadFromLocalStorage(), PAGE_ID) : undefined };
         if (session) _marker.session = session;
         _marker.beat = Date.now();
         delete _marker.failed;
         _writeMarker();
     }
 
+    function makeRoom(incoming = []) { const held = _autosaveHeld; _autosaveHeld = true; try { PanelManager.getActivePanels().forEach(p => PanelManager.closePanel(p.getId())); incoming.forEach(id => PanelManager.removePanel(id)); } finally { _autosaveHeld = held || 'room'; } }     // ('room': held while no panel stands, until the view is done) for a view that comes, with the ids it brings anew: not the user's closing, so no autosave follows it (there is one at each close)
     /** The restore begun last ended (its panels may still be drawing). */
     function endRestore() {
-        _hold = Math.max(0, _hold - 1);
+        if (!(_hold = Math.max(0, _hold - 1)) && _autosaveHeld === 'room') _autosaveHeld = false;
         _scheduleSettle();
     }
 
@@ -1180,6 +1182,7 @@ const SessionManager = (function() {
         } else if (_marker) {
             // a last session restored whole lives on in this page (its autosave): no longer listed apart
             const restored = _marker.session;
+            _previousPage = null;       // the view it left is drawn whole: what comes next is this page's own
             _marker = null;
             _writeMarker();
             // (this page's autosave is written first: the session is never in neither place)
@@ -1263,7 +1266,7 @@ const SessionManager = (function() {
         loadSessionDocument,
         getCurrentSession,
         hasSession,
-        saveToLocalStorage,
+        saveToLocalStorage, makeRoom,
         loadFromLocalStorage,
         startAutosave,
         stopAutosave,

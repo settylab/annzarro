@@ -12,6 +12,13 @@ const { createWindowRegistry, leavePage } = require('../../desktop/electron/wind
 
 const route = (windows, targetId, path, platform = 'linux') => shell.routeOpen({ windows, targetId, path, platform });
 
+test('only the one window of the app, with nothing on its way to it, reopens the dataset opened last', () => {
+    assert.equal(shell.opensLast({ windows: [{ id: 1, dataset: null }], id: 1 }), true);
+    assert.equal(shell.opensLast({ windows: [{ id: 1, dataset: '/d/a.zarr' }, { id: 2, dataset: null }], id: 2 }), false, 'a second window');
+    assert.equal(shell.opensLast({ windows: [{ id: 1, dataset: '/d/b.h5ad' }], id: 1 }), false, 'a file from outside is about to open there');
+    assert.equal(shell.opensLast({ windows: [], id: 1 }), false);
+});
+
 test('a dataset a window already has is focused there', () => {
     const windows = [{ id: 1, dataset: '/d/a.h5ad' }, { id: 2, dataset: null }];
     assert.deepEqual(route(windows, 2, '/d/a.h5ad'), { action: 'focus', id: 1 });

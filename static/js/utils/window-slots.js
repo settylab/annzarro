@@ -123,15 +123,22 @@ export function rememberWindowId(win = globalThis) {
 
 const locksOf = (win) => (win && win.navigator && win.navigator.locks && typeof win.navigator.locks.request === 'function' ? win.navigator.locks : null);
 
+// the window id whose lock this page was really given (a request that failed counts as claimed, but gives none)
+let _lockedWid = null;
+
+/** The id of this page's window while the page holds its lock, else null: before the lock is given, after a failed request, without Web Locks. */
+export const lockedWindowId = () => _lockedWid;
+
 /** Take the lock `annzarro-window:<wid>` for the page's life. Resolves false if another page holds it. */
 function holdLock(locks, wid) {
     return new Promise((resolve) => {
         try {
             locks.request(`${LOCK_PREFIX}${wid}`, { ifAvailable: true }, (lock) => {
                 if (!lock) { resolve(false); return undefined; }
+                _lockedWid = wid;
                 resolve(true);
                 return new Promise(() => {});     // held until the page ends
-            }).catch(() => resolve(true));
+            }).catch(() => { if (_lockedWid === wid) _lockedWid = null; resolve(true); });
         } catch {
             resolve(true);
         }
@@ -172,12 +179,16 @@ function startBeat(store, wid) {
     }
 }
 
-/** The window ids whose locks are held, or null where Web Locks are missing or cannot be asked. */
+/** How long the browser may take to say which locks are held (chosen; it answers within milliseconds). */
+const LOCK_ANSWER_MS = 1000;
+
+/** The window ids whose locks are held, or null where Web Locks are missing, cannot be asked or do not answer. */
 async function heldWindowIds(win = globalThis) {
     const locks = locksOf(win);
     if (!locks || typeof locks.query !== 'function') return null;
+    let timer = null;
     try {
-        const state = await locks.query();
+        const state = await Promise.race([locks.query(), new Promise((_, late) => { timer = setTimeout(late, LOCK_ANSWER_MS, new Error('no answer')); })]);
         const held = new Set();
         for (const l of state.held || []) {
             if (l && typeof l.name === 'string' && l.name.startsWith(LOCK_PREFIX)) held.add(l.name.slice(LOCK_PREFIX.length));
@@ -185,8 +196,27 @@ async function heldWindowIds(win = globalThis) {
         return held;
     } catch {
         return null;
+    } finally {
+        clearTimeout(timer);
     }
 }
+
+/**
+ * Whether the page that took the lock of window `wid` still lives. True: the browser lists its lock, however long the page has slept.
+ * False: this page holds that lock now (one page can), or the browser lists this page's lock and not that one. Null, not known: no Web
+ * Locks, no lock of our own, no or a wrong answer.
+ * @returns {Promise<boolean|null>}
+ */
+export async function windowIsLive(wid, win = globalThis) {
+    if (!wid) return null;
+    if (wid === _lockedWid) return false;
+    const held = await heldWindowIds(win);
+    if (held && held.has(wid)) return true;
+    return held && _lockedWid && held.has(_lockedWid) ? false : null;
+}
+
+/** Whether the page that held the lock of window `wid` is surely gone; where that is not known it may be live, and the answer is no. */
+export const windowIsGone = async (wid, win = globalThis) => (await windowIsLive(wid, win)) === false;
 
 function allKeys(store) {
     const keys = [];
@@ -203,7 +233,7 @@ function slotKeys(store, base) {
 
 /**
  * Move the slots of closed windows, and the key an earlier version wrote, into the
- * history. Run at page start and when the welcome screen or Load Panel Set opens.
+ * history. Run at page start and when the welcome screen or Load panel set opens.
  * @param {Object} p
  * @param {Object} p.store - the convenience storage
  * @param {string} p.base - the autosave key
@@ -267,6 +297,7 @@ export function removeAllSlots(store, base) {
 // export-unused-ok: the Node test (window-slots.test.mjs)
 export function _resetWindowId() {
     _wid = null;
+    _lockedWid = null;
     if (_beatTimer) { clearInterval(_beatTimer); _beatTimer = null; }
 }
 

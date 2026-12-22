@@ -62,7 +62,7 @@ export function describeStyle(status) {
  * @returns {{state: 'ok'|'missing'|'unnamed'|'pending', text: string, title: string}}
  */
 export function describeStatus(status) {
-    if (!status) return { state: 'pending', text: '', title: 'Checking whether the dataset is here...' };
+    if (!status) return { state: 'pending', text: '', title: 'Checking whether the dataset is here…' };
     // a style is not bound to a dataset: nothing to find, nothing to warn about
     if (status.styleOnly) return { state: 'style', text: 'Style only', title: styleOnlyTitle(status) };
     const named = status.named || null;
@@ -142,7 +142,7 @@ export function loadChoices(status = {}) {
     } else {
         primary = { mode: 'choose', label: 'Choose dataset\u2026',
             title: 'Choose dataset: no dataset is open and the set\'s own is not here. ' +
-                   `Pick one ${hw.onHere} and the set loads onto it.` };
+                   `Choose one ${hw.onHere} and the set loads onto it.` };
     }
 
     const actions = [
@@ -157,7 +157,7 @@ export function loadChoices(status = {}) {
                  `${total === null ? 'panels' : plural(total, 'panel')} to the closed list.` },
         { mode: 'choose', icon: MODE_ICONS.choose, label: 'Choose dataset\u2026',
           visible: missing && primary.mode !== 'choose', enabled: true,
-          title: `Choose dataset: pick any dataset ${hw.onHere} and load the set onto it, ` +
+          title: `Choose dataset: choose any dataset ${hw.onHere} and load the set onto it, ` +
                  'opening its panels.' }
     ];
     return { primary, actions };

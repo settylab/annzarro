@@ -35,7 +35,7 @@ from .caching import CacheSettings, DatasetCache, cached_method
 from . import freshness, nested_columns, store_confine, unconsolidated, zarr_open
 from . import axis_length, cancel, read_guard
 from . import names_gateway, string_chunks
-from .user_error import UserFacingError
+from .user_error import UserFacingError, client_text, own, rewrap
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
 from annzarro.utils import refresh_words
@@ -90,6 +90,8 @@ class UnsupportedEncodingError(ValueError):
     ValueErrors (numpy shape errors, bad casts) into user-visible failures.
     """
 
+    own_words = True
+
 
 # Major version of the installed zarr library. zarr 2 reads only zarr FORMAT 2
 # stores; zarr 3 reads formats 2 and 3.
@@ -104,6 +106,8 @@ class ZarrFormatError(ValueError):
     handlers keep working, and the type is narrow enough to surface past the
     broad fallbacks that otherwise turn an unopenable store into empty data.
     """
+
+    own_words = True
 
 
 class StoreReadError(RuntimeError):
@@ -132,6 +136,8 @@ class MissingKeyError(KeyError):
     own type so an unrelated KeyError from a bug does not read as "not in this
     dataset".
     """
+
+    own_words = True
 
 
 def _metadata_mismatch(node) -> Optional[str]:
@@ -252,7 +258,8 @@ def consolidated_staleness(dataset_path) -> Optional[str]:
                 if on_disk != said:
                     return f"{node or 'the root'}: its metadata on disk differs (rewritten since)"
     except (OSError, ValueError) as exc:
-        return f"it could not be compared with the store ({exc})"
+        logger.warning("The consolidated metadata of %s could not be compared with the store: %s", dataset_path, exc)
+        return "it could not be compared with the store"
     return None
 
 
@@ -287,10 +294,10 @@ def zarr_format_problem(dataset_path) -> Optional[str]:
     if is_v3 and not is_v2 and ZARR_LIBRARY_MAJOR < 3:
         return (
             f"{dataset_path} is a zarr format 3 store (it has zarr.json and no "
-            f".zgroup), and {hw('thisActorPoss')} zarr {zarr.__version__} reads only "
+            f".zgroup), and the installed zarr {zarr.__version__} reads only "
             "format 2. Rewrite it as format 2 -- in an environment with "
             "zarr>=3: `import anndata as ad; ad.settings.zarr_write_format = 2; "
-            f"ad.read_zarr(src).write_zarr(dst)`{webonly(' -- or run the server with zarr>=3 (Python 3.11 or newer)')}."
+            f"ad.read_zarr(src).write_zarr(dst)`{webonly(' -- or run AnnZarro with zarr>=3 (Python 3.11 or newer)')}."
         )
     return None
 
@@ -780,7 +787,7 @@ class ZarrReader(CacheSettings):
             
             # Check if we got a valid root
             if root is None:
-                raise ValueError(f"Unable to open zarr dataset at path: {dataset_path}")
+                raise own(ValueError(f"Unable to open zarr dataset at path: {dataset_path}"))
             
             if not metadata:
                 return root, {}
@@ -836,7 +843,7 @@ class ZarrReader(CacheSettings):
         """
         if dataset_path is None:
             logger.error("_get_root: No dataset_path provided")
-            raise ValueError("No dataset path provided")
+            raise own(ValueError("No dataset path provided"))
             
         logger.debug(f"_get_root: Loading root for path {dataset_path}")
 
@@ -859,7 +866,7 @@ class ZarrReader(CacheSettings):
                 
                 # Check if path exists
                 if not path_obj.exists():
-                    raise ValueError(f"Path does not exist: {dataset_path}")
+                    raise own(ValueError(f"Path does not exist: {dataset_path}"))
                 
                 # Check if it's a directory
                 if not path_obj.is_dir():
@@ -889,7 +896,7 @@ class ZarrReader(CacheSettings):
                     if "path not found" in str(e).lower():
                         raise UserFacingError(f"Not a valid zarr dataset: {dataset_path}")
                     else:
-                        raise ValueError(f"Failed to open zarr dataset: {dataset_path}, error: {e}")
+                        raise rewrap(e, ValueError, f"Failed to open zarr dataset: {dataset_path}, error: {e}")
         
         except (ValueError, ImportError, PermissionError, FileNotFoundError) as e:
             # Typed errors already say what went wrong (bad path, policy refusal,
@@ -903,15 +910,15 @@ class ZarrReader(CacheSettings):
             if "path not found" in error_msg:
                 err_msg = f"Path not found or is not a valid zarr dataset: {dataset_path}"
                 logger.error(err_msg)
-                raise ValueError(err_msg) from e
+                raise own(ValueError(err_msg)) from e
             elif "contains an array" in error_msg:
                 err_msg = f"Path contains an array instead of a group: {dataset_path}"
                 logger.error(err_msg)
-                raise ValueError(err_msg) from e
+                raise own(ValueError(err_msg)) from e
             elif "contains a group" in error_msg:
                 err_msg = f"Path contains a group instead of an array: {dataset_path}"
                 logger.error(err_msg)
-                raise ValueError(err_msg) from e
+                raise own(ValueError(err_msg)) from e
             error_msg = f"Error opening dataset from path {dataset_path}: {e}"
             logger.error(error_msg)
             raise RuntimeError(error_msg) from e
@@ -1981,12 +1988,12 @@ class ZarrReader(CacheSettings):
             numpy.ndarray of values, with None in missing positions
         """
         if not self._is_nullable_group(member):
-            return take_rows(member, indices) if indices is not None else member[:]
+            return string_chunks.as_text(take_rows(member, indices) if indices is not None else member[:])
 
         values = member['values']
         mask = member['mask']
 
-        data = take_rows(values, indices) if indices is not None else values[:]
+        data = string_chunks.as_text(take_rows(values, indices) if indices is not None else values[:])
         mask_data = take_rows(mask, indices) if indices is not None else mask[:]
 
         # mask=True marks a missing value, per the AnnData nullable encoding.
@@ -2065,7 +2072,7 @@ class ZarrReader(CacheSettings):
     def _legacy_categories(self, column):
         """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one."""
         found = self._legacy_node(column)
-        return None if found is None else np.asarray(found[0][:], dtype=object)
+        return None if found is None else np.asarray(string_chunks.as_text(found[0][:]), dtype=object)
 
     def _get_categorical_values(self, group, indices=None, return_categories=False):
         """
@@ -2273,7 +2280,8 @@ class ZarrReader(CacheSettings):
                     raise problem from e
                 logger.error(f"Error getting {obj} column {col}: {e}")
                 result['data'][col] = []
-                result.setdefault('errors', {})[col] = {"reason": reason, "error": str(problem)}
+                result.setdefault('errors', {})[col] = {
+                    "reason": reason, "error": client_text(problem, f"Reading {obj} column '{col}' failed")}
         
         # Add categories if any were found
         if categories_dict and include_categories:
@@ -2432,7 +2440,7 @@ class ZarrReader(CacheSettings):
             # column" walks it element by element under zarr 3 (see _is_group).
             if self._is_group(column) and '0' in column:
                 data_array = column['0']
-                return take_rows(data_array, indices) if indices is not None else data_array[:]
+                return self._read_member(data_array, indices)
             return self._get_categorical_values(column, indices)
         except (StoreReadError, UnsupportedEncodingError):
             raise
@@ -3194,7 +3202,7 @@ class ZarrReader(CacheSettings):
         node = root['uns'] if root is not None and 'uns' in root else None
         for part in key.strip('/').split('/'):
             if node is None or not hasattr(node, 'keys') or part not in node:
-                raise KeyError(f"No uns key '{key}' in this dataset.")
+                raise own(KeyError(f"No uns key '{key}' in this dataset."))
             node = node[part]
         need = read_guard.check_uns(key, node)
         with read_guard.admit(need):
@@ -3232,7 +3240,7 @@ class ZarrReader(CacheSettings):
             raise RuntimeError(error_msg) from e
         
         if root is None:
-            raise ValueError(f"Unable to access dataset at path: {dataset_path}")
+            raise own(ValueError(f"Unable to access dataset at path: {dataset_path}"))
         
         obj = 'var' if entity == 'genes' else 'obs'
         if obj not in root:
@@ -3262,7 +3270,7 @@ class ZarrReader(CacheSettings):
         except Exception as e:
             raise_if_timeout(e)
             logger.error(f"Error reading names from {dataset_path}: {type(e).__name__}: {e}")
-            raise RuntimeError(str(e) or f"Failed to read names ({type(e).__name__})") from e
+            raise rewrap(e, RuntimeError, str(e) or f"Failed to read names ({type(e).__name__})") from e
     
     def iter_cell_gene_name_chunks(self, dataset_path: str, entity: Literal["cells", "genes"]):
         """Every name of the axis, one zarr chunk at a time
@@ -3275,7 +3283,7 @@ class ZarrReader(CacheSettings):
             return None
         root = self._get_root(dataset_path=dataset_path)
         if root is None:
-            raise ValueError(f"Unable to access dataset at path: {dataset_path}")
+            raise own(ValueError(f"Unable to access dataset at path: {dataset_path}"))
         obj = 'var' if entity == 'genes' else 'obs'
         if obj not in root:
             return iter(())
@@ -3360,7 +3368,7 @@ class ZarrReader(CacheSettings):
             return self.name_stream(dataset_path, entity).listed(rows).tolist()
         root = self._get_root(dataset_path=dataset_path)
         if root is None:
-            raise ValueError(f"Unable to access dataset at path: {dataset_path}")
+            raise own(ValueError(f"Unable to access dataset at path: {dataset_path}"))
         obj = 'var' if entity == 'genes' else 'obs'
         if obj not in root:
             return []
@@ -3380,7 +3388,7 @@ class ZarrReader(CacheSettings):
         except Exception as e:
             raise_if_timeout(e)
             logger.error(f"Error reading names from {dataset_path}: {type(e).__name__}: {e}")
-            raise RuntimeError(str(e) or f"Failed to read names ({type(e).__name__})") from e
+            raise rewrap(e, RuntimeError, str(e) or f"Failed to read names ({type(e).__name__})") from e
 
     def get_obs_names(self, dataset_path: Optional[str] = None) -> List[str]:
         """
@@ -3758,7 +3766,7 @@ class ZarrReader(CacheSettings):
                 return False, "Zarr archive found but missing AnnData structure"
         except Exception as e:
             raise_if_timeout(e)
-            return False, f"Error validating zarr URL: {str(e)}"
+            return False, client_text(e, "Error validating zarr URL")
 
 # Create a singleton instance
 zarr_reader = ZarrReader()

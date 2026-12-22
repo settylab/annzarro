@@ -119,7 +119,7 @@ export function describeUnresolved(status, name, titleOf = (id) => id) {
             if (status.frozen) {
                 // the last step cannot be stopped; it holds the page for a moment
                 return { tag: 'Building filter', headline: 'Filter not applied yet',
-                    text: `Filtering '${name}'. This last step cannot be cancelled and takes a moment. No cells are drawn until it is ready.`,
+                    text: `Filtering '${name}'. This last step cannot be canceled and takes a moment. No cells are drawn until it is ready.`,
                     actions: [open, off] };
             }
             return { tag: 'Building filter', headline: 'Filter not applied yet',
@@ -490,7 +490,7 @@ export function createResolver(host, options = {}) {
         if (!rec || rec.state !== 'building' || rec.frozen) return false;
         rec.heldKey = rec.key;
         rec.confirmedKey = null;
-        stop(rec, 'Cancelled');
+        stop(rec, 'Canceled');
         return true;
     }
 
@@ -543,7 +543,7 @@ export function createResolver(host, options = {}) {
         rec.opening = false;
         if (outcome === 'refused') rec.outcome = { state: 'refused', reason: 'memory', detail: reason };
         else if (outcome === 'failed') rec.outcome = { state: 'failed', reason };
-        else if (outcome === 'cancelled') rec.outcome = { state: 'failed', reason: 'Opening was cancelled' };
+        else if (outcome === 'cancelled') rec.outcome = { state: 'failed', reason: 'Opening was canceled' };
         else rec.outcome = null;
         if (wasOpening || rec.outcome) {
             const panel = host.panel(id);
@@ -560,10 +560,9 @@ export function createResolver(host, options = {}) {
         rec.owner = 'none';
         rec.opening = false;
         rec.outcome = null;
-        if (wasOpening) {
-            const panel = host.panel(id);
-            host.notify(id, panel ? panel.kind : 'cell-table');
-        }
+        const panel = host.panel(id);
+        // closed while being opened, or with no rows kept (closed while they were held): the dependants ask again
+        if (wasOpening || (panel && !heldSelection(panel))) host.notify(id, panel ? panel.kind : 'cell-table');
     }
 
     /** The panel is gone for good (deleted, or replaced by one restored from a link or step). */

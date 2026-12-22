@@ -145,7 +145,7 @@ test('Reset to defaults resets parameters only, and asks first only when a score
     assert.match(b.el.querySelector('[data-reset-note]').textContent, /^1 plot or table shows a score this changes\./);
     b.click(b.el.querySelector('[data-reset-anyway]'));
     assert.deepEqual(b.state.applied, [{ clip: 10, seed: null, bins: 25, controls: 50, detect_above: 0, down_weight: 'gene' }]);
-    assert.equal('offered' in b.state.applied[0] || 'layers' in b.state.applied[0] || 'input' in b.state.applied[0], false, 'parameters only');
+    assert.equal('input' in b.state.applied[0], false, 'parameters only');
     // only a plain mean is read: the clip changes no number shown, so it resets at once
     b = build({ raw: { clip: 3 }, usage: [{ value: 'mean', plots: 2, tables: 0 }] });
     b.click(b.el.querySelector('[data-reset-all]'));

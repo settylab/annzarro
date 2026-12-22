@@ -183,6 +183,42 @@ def test_electron_build_is_trimmed():
     assert not [p for p in names if "node_modules" in p or p.startswith("test")]
 
 
+def _files_the_shell_loads(start="main.js"):
+    """Every file of the app's own folder reached from ``start``: `require('./x')` and `path.join(__dirname, 'x', ...)`, followed
+    through the scripts. The server's folder is no part of app.asar (extraResources)."""
+    seen, todo = set(), [start]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        if not name.endswith(".js"):
+            continue
+        with open(os.path.join(ELECTRON, *name.split("/")), encoding="utf-8") as f:
+            source = f.read()
+        for wanted in re.findall(r"""require\(\s*['"]\./([^'"]+)['"]\s*\)""", source):
+            todo.append(wanted if os.path.splitext(wanted)[1] else wanted + ".js")
+        for parts in re.findall(r"""path\.join\(\s*__dirname((?:\s*,\s*['"][^'"]+['"])+)\s*\)""", source):
+            todo.append("/".join(re.findall(r"""['"]([^'"]+)['"]""", parts)))
+    return {name for name in seen if name.split("/")[0] != "server"}
+
+
+def _not_packed(files):
+    folders = tuple(p[:-len("**/*")] for p in files if p.endswith("/**/*"))
+    return sorted(name for name in _files_the_shell_loads() if name not in files and not (name + "/").startswith(folders))
+
+
+def test_every_file_the_shell_loads_is_packed():
+    """A script or preload missing from `build.files` works from a checkout and fails only in the built app."""
+    with open(os.path.join(ELECTRON, "package.json")) as f:
+        files = json.load(f)["build"]["files"]
+    assert {"main.js", "preload.js", "settings-preload.js", "loading.html", "error.html"} <= _files_the_shell_loads()
+    assert _not_packed(files) == []
+    for name in ("preload.js", "settings-preload.js", "tray.js", "server-env.json", "error.html"):
+        assert _not_packed([f for f in files if f != name]) == [name], "the check notices a file that is left out"
+    assert [f for f in files if "*" not in f and not os.path.exists(os.path.join(ELECTRON, f))] == []
+
+
 def test_server_tags_responses_with_the_desktop_instance(monkeypatch, tmp_path):
     """The desktop app trusts only the server that carries its launch token:
     two launches that pick the same free port at once must not adopt each
@@ -591,13 +627,19 @@ def test_dataset_types_are_declared_and_wired_into_the_app():
     [h5ad] = [a for a in build["fileAssociations"] if a["ext"] == "h5ad"]
     assert h5ad["role"] == "Viewer" and h5ad["name"] and h5ad["mimeType"]
     info = build["mac"]["extendInfo"]
-    [doc] = info["CFBundleDocumentTypes"]
+    [doc, h5ad_doc] = info["CFBundleDocumentTypes"]
     assert doc["CFBundleTypeRole"] == "Viewer"
     assert doc["LSTypeIsPackage"] is False
-    [uti] = info["UTImportedTypeDeclarations"]
+    [uti, h5ad_uti] = info["UTImportedTypeDeclarations"]
     assert uti["UTTypeConformsTo"] == ["public.folder"]
     assert uti["UTTypeTagSpecification"]["public.filename-extension"] == ["zarr"]
     assert doc["LSItemContentTypes"] == [uti["UTTypeIdentifier"]]
+    # Finder draws the icon of a declared type; for a bare extension it puts the app icon on a page.
+    assert h5ad_uti["UTTypeConformsTo"] == ["public.data"]
+    assert h5ad_uti["UTTypeTagSpecification"]["public.filename-extension"] == ["h5ad"]
+    assert h5ad_doc["LSItemContentTypes"] == [h5ad_uti["UTTypeIdentifier"]]
+    assert h5ad_doc["CFBundleTypeRole"] == "Viewer"
+    assert h5ad_doc["CFBundleTypeIconFile"] == h5ad_uti["UTTypeIconFile"] == "icon.icns"
     assert "UTExportedTypeDeclarations" not in info  # the type is not ours to own
 
     with open(os.path.join(ELECTRON, "main.js")) as f:
@@ -612,8 +654,8 @@ def test_dataset_types_are_declared_and_wired_into_the_app():
 
 
 def test_every_module_the_app_requires_ships():
-    """A module main.js (or one it requires) loads by a relative path must be in build.files, or the packaged app
-    fails at start while a source checkout works."""
+    """A module main.js (or one it requires) loads by a relative path, and the preload script of a window, must be in
+    build.files, or the packaged app fails while a source checkout works."""
     import re
     with open(os.path.join(ELECTRON, "package.json")) as f:
         entries = json.load(f)["build"]["files"]
@@ -632,6 +674,8 @@ def test_every_module_the_app_requires_ships():
             source = f.read()
         for rel in re.findall(r"require\('\./([\w.-]+)'\)", source):
             pending.append(rel if "." in rel else rel + ".js")
+        pending += re.findall(r"preload: path\.join\(__dirname, '([\w.-]+)'\)", source)
+    assert {"preload.js", "settings-preload.js"} <= seen, "the preload scripts of the windows are found"
 
 
 def test_licence_check_knows_the_zope_public_licence():

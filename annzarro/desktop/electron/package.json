@@ -146,6 +146,15 @@
               "com.annzarro.zarr-store"
             ],
             "LSTypeIsPackage": false
+          },
+          {
+            "CFBundleTypeName": "AnnData h5ad file",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Default",
+            "LSItemContentTypes": [
+              "com.annzarro.h5ad"
+            ],
+            "CFBundleTypeIconFile": "icon.icns"
           }
         ],
         "UTImportedTypeDeclarations": [
@@ -158,6 +167,19 @@
             "UTTypeTagSpecification": {
               "public.filename-extension": [
                 "zarr"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "com.annzarro.h5ad",
+            "UTTypeDescription": "AnnData h5ad file",
+            "UTTypeConformsTo": [
+              "public.data"
+            ],
+            "UTTypeIconFile": "icon.icns",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "h5ad"
               ]
             }
           }

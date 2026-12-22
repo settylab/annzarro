@@ -119,24 +119,19 @@ BINNINGS = ("detection", "mean")
 #: Stored entries read at a time when counting or summing every gene.
 STAT_CHUNK = 1 << 22
 
-#: The defaults of the cost tiers (limits.ask_first_s, limits.live_update_s, limits.refuse_s): estimated seconds up to
-#: which a score is computed without asking, and up to which it may be asked for with one confirmation (above it is
-#: refused); below LIVE_MAX_S an open signature may update live, and from there edits wait for "Update score". The
+#: The defaults of the cost tiers (limits.ask_first_s, limits.refuse_s): estimated seconds up to which a score is
+#: computed without asking, and up to which it may be asked for with one confirmation (above it is refused). The
 #: values in force are the request's (``cost_limits.get``, read by the functions below), reported with every estimate
 #: so a client does not hard-code them.
 AUTO_MAX_S = cost_limits.COST_LIMITS["ask_first_s"].default
-LIVE_MAX_S = cost_limits.COST_LIMITS["live_update_s"].default
 CONFIRM_MAX_S = cost_limits.COST_LIMITS["refuse_s"].default
+#: Estimated seconds up to which a computation runs in the light lane (compute_stream.py); above it, in the heavy one.
+LIGHT_LANE_S = 5.0
 
 
 def auto_max_s() -> float:
     """Estimated seconds up to which a computation runs without asking (limits.ask_first_s)."""
     return cost_limits.get("ask_first_s")
-
-
-def live_max_s() -> float:
-    """Estimated seconds below which a computation updates live and runs in the light lane (limits.live_update_s)."""
-    return cost_limits.get("live_update_s")
 
 
 def confirm_max_s() -> float:
@@ -164,17 +159,19 @@ def try_info(seconds: float) -> Dict[str, Any]:
 
 def tier_limits() -> Dict[str, float]:
     """The tiers as an estimate reports them."""
-    return {"live_max_s": live_max_s(), "auto_max_s": auto_max_s(), "max_s": confirm_max_s()}
+    return {"auto_max_s": auto_max_s(), "max_s": confirm_max_s()}
 
 #: Stored entries (or matrix elements) read per second, by layout. Set conservatively below
 #: what ``annzarro/tests/server/test_gene_score_bench.py`` measures, so an estimate is rarely low.
 #: ``csr`` counts every stored entry of the matrix once per scan. ``csc``: plain reads of the 95.6M-cell store ran at 66 to
 #: 71M entries a second (A4, 2026-12-01: a score and every group's moments, 2.66G and 10.5G entries; 30M before, which
 #: made those estimates 2.3 to 2.4x the time); 55M keeps them 1.2 to 1.3x (tests/core/test_estimate_calibration.py).
+#: ``csr``: two scans of a 1e6-cell store of 753M stored entries (a 30-gene score and a grouping by it, zarr and .h5ad, 2026-12-20)
+#: took 36.2 to 41.6 s, 36 to 42M entries a second (60M before made those estimates 0.61 to 0.70x the time).
 #: A z-scored read costs more: ``gene_moments.zscore_seconds``, ``group_features.ZSCORE_READ_FACTOR``.
 RATES = {
     "csc": 55e6,
-    "csr": 60e6,
+    "csr": 35e6,
     "dense": 200e6,
 }
 #: Remote stores are read at this fraction of a local store's rate.
@@ -206,6 +203,8 @@ FLOAT64_CELLS = 20_000_000
 
 class ScoreError(Exception):
     """A request the engine refuses, with the HTTP status, reason code and extra fields the route sends."""
+
+    own_words = True            # user_error.client_text
 
     def __init__(self, status: int, reason: str, message: str, **extra):
         super().__init__(message)

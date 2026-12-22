@@ -156,3 +156,25 @@ def test_the_desktop_app_reopens_the_dataset_opened_last(stores):
         assert not s.errors, s.errors
     finally:
         s.close()
+
+
+def test_a_further_desktop_window_starts_on_welcome_with_no_way_back_to_the_other_windows_dataset(stores):
+    """The app answers `opensLast` per window (shell-logic.js): no for a second window, which then opens
+    nothing by itself, so the user's first choice in it is no switch and offers no way back."""
+    base, data = stores
+    s = Session(base, init_script=DESKTOP)
+    page = s.page
+    try:
+        open_dataset(page, os.path.join(data, "bm_aging.zarr"))
+        page.add_init_script("window.api.opensLast = async () => false;")
+        page.goto(base + "/")
+        page.evaluate("() => window.annzarro.ready")
+        page.locator(".welcome-open-dataset").wait_for(timeout=10_000)
+        assert dataset_path(page) is None and _named(page) is None
+        result = page.evaluate("(p) => window.annzarro.openDataset(p)", os.path.join(data, "tahoe_95.6M.zarr"))
+        assert result["ok"] is True, result
+        wait_for_open(page, "tahoe_95.6M.zarr")
+        assert page.locator("#dataset-back").is_hidden(), "nothing was open in this window before"
+        assert not s.errors, s.errors
+    finally:
+        s.close()

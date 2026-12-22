@@ -324,6 +324,12 @@ function sharesOf(nodes) {
     return out;
 }
 
+/** The heights of the rows and tiles of a hierarchy, in order; null where a node has none of its own. */
+function heightsOf(nodes) {
+    return (nodes || []).filter(n => n && n.type !== 'selector')
+        .flatMap(n => [Number.isFinite(n.height) ? n.height : null, ...heightsOf(n.children)]);
+}
+
 /**
  * Whether the view on screen is the view of a history entry: the same panels
  * in the same arrangement with the same control bars and (within a
@@ -359,6 +365,9 @@ export function viewMismatch(live, target) {
  */
 export function unrecordedChange(live, recorded) {
     if (viewMismatch(live, recorded) !== null) return true;
+    // a height the user dragged; a view kept without heights (an older link) says nothing about them
+    const heights = heightsOf(recorded && recorded.layout && recorded.layout.hierarchy);
+    if (heightsOf(live && live.layout && live.layout.hierarchy).some((h, i) => h !== null && Number.isFinite(heights[i]) && Math.abs(h - heights[i]) > 2)) return true;
     const diff = diffViews(live, recorded, { samePath: true, sameSubset: true });
     // a layout diff here is only shares within the tolerance; settings are compared through the panels left over
     if (diff.kind === 'panels' && diff.views.length) return true;

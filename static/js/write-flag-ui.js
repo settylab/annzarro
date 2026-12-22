@@ -57,8 +57,8 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
               <div class="modal-header"><h5 class="modal-title" id="write-flag-title"></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
               <div class="modal-body small"><p class="wf-intro"></p><p class="wf-before mb-1"></p><ul class="wf-risks"></ul><p class="wf-keeps mb-0"></p></div>
-              <div class="modal-footer"><button type="button" class="btn btn-secondary wf-no"></button>
-                <button type="button" class="btn btn-warning wf-yes"></button></div></div></div>`;
+              <div class="modal-footer"><button type="button" class="btn btn-warning wf-yes"></button>
+                <button type="button" class="btn btn-outline-secondary wf-no"></button></div></div></div>`;
             el.querySelector('#write-flag-title').textContent = lines.title;
             el.querySelector('.wf-intro').textContent = lines.intro;
             el.querySelector('.wf-before').textContent = lines.before;
@@ -72,12 +72,15 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
             el.querySelector('.wf-no').textContent = lines.no;
             document.body.appendChild(el);
             modal = el;
-            let answer = false;
+            // the first answer wins: the buttons still take clicks while the dialog fades in or out, and a Cancel must stay a Cancel
+            let answer = null;
             const bs = new window.bootstrap.Modal(el);
-            el.querySelector('.wf-yes').addEventListener('click', () => { answer = true; bs.hide(); });
+            const { hide } = bs;
+            bs.hide = () => { answer ??= false; hide.call(bs); };       // every way to close comes here: Cancel, the cross, Escape, a click beside it
+            el.querySelector('.wf-yes').addEventListener('click', () => { answer ??= true; bs.hide(); });
             el.querySelector('.wf-no').addEventListener('click', () => bs.hide());
             el.addEventListener('shown.bs.modal', () => el.querySelector('.wf-no').focus());
-            el.addEventListener('hidden.bs.modal', () => { el.remove(); modal = null; resolve(answer); });
+            el.addEventListener('hidden.bs.modal', () => { el.remove(); modal = null; resolve(answer === true); });
             bs.show();
         });
     }

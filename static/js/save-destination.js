@@ -1,5 +1,5 @@
 /**
- * Save Panel Set > "Save to": where the set goes, and who sees it there (design-091-panel-set-places.md section 4).
+ * Save panel set > "Save to": where the set goes, and who sees it there (design-091-panel-set-places.md section 4).
  *
  * One radio group, three destinations (this server or computer, this dataset, a file on this computer), each with the sentence
  * that says who can load the set there, and the primary button of the dialog named after the choice. The group is chosen
@@ -34,7 +34,7 @@ export function createSaveDestination() {
             // a row that cannot be used says why in the place of its sentence
             const why = key === 'dataset' && datasetShown.disabled ? datasetShown.reason : '';
             sentence.textContent = why || w[key].sentence;
-            sentence.classList.toggle('text-warning-emphasis', !!why);
+            sentence.classList.toggle('text-warning-emphasis', !!why && !datasetShown.plain);      // plain: nothing is wrong
         }
         row('dataset').hidden = !datasetShown.visible;
         radio('dataset').disabled = datasetShown.disabled;

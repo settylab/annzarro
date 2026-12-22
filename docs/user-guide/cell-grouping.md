@@ -32,7 +32,7 @@ A Cell Grouping of cell type by age. The toolbar (1 to 3), a card for each facto
 
 ## Make a grouping
 
-1. Add a **Cell Grouping** panel (**Create New Panel** → **Cell Grouping**, or **New grouping…** at the end of any
+1. Add a **Cell Grouping** panel (**Create new panel** → **Cell Grouping**, or **New grouping…** at the end of any
    list of groupings). It opens as `Grouping 1`, with no factor: "Add a factor to divide the cells into groups."
 2. Click **Add factor ▾** and choose what to divide by. Each entry names where it reads from (obs, obsm, layer, table, obsp) after its label. A row of the usual selects opens in place:
 
@@ -46,7 +46,7 @@ A Cell Grouping of cell type by age. The toolbar (1 to 3), a card for each facto
 
    The obs column list ends with the other groupings, under **Groupings**: a grouping can be a factor of another
    (up to 4 deep), and its groups are then the levels.
-3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them. While a change is being applied the status line says "Grouping … cells…" with **Cancel**. If the wait passes a third of a second, the list of groups is dimmed and marked "Updating…"; after 10 seconds a progress bar shows as well. The list returns to normal when the result arrives, or when the update fails or is cancelled.
+3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them. While a change is being applied the status line is replaced by one line that says "Grouping … cells…", with **Cancel** and a bar. If the wait passes a quarter of a second, the line comes; the list of groups stays as it is, readable, until the result arrives, and the line goes when the result arrives or when the update fails or is cancelled.
 
 A gene or a cell is stored by name. It never follows the focus: "Use focused gene" fills the box once, and the factor
 then keeps that gene when the focus moves on.
@@ -358,9 +358,9 @@ groups** in a Cell-Gene Plot) with two buttons.
 **Edit names and order…** is for an input that is a column of categories rather than a grouping. It makes a grouping of that
 one column beside the plot, uses it for the input and opens its list, so the plot looks the same, and the names, colours and
 order you set there reach every panel. From a factor of a grouping of two or more factors, the same button turns that factor
-into a grouping of its own. Groupings nest up to 4 deep; at the limit the button says so. The input must keep every level:
-an input that leaves unticked levels out is offered no grouping, because a grouping would count them as "no value" and the
-plot would change.
+into a grouping of its own. Groupings nest up to 4 deep; at the limit the button says so. The choice of
+levels moves along: levels the input leaves out (**Leave out**) are left out of all groups in the new factor too, so the plot
+stays the same and the grouping counts their cells as "in no group". Levels counted as "other" stay one group.
 
 **Use this order in the grouping** is for an input that is a grouping, when the plot shows a different order from the
 grouping's (a Count Plot's **Sort by height**, a Cell-Gene Plot's clustering). It writes the order the plot draws into the
@@ -467,7 +467,7 @@ a plot, and enter no statistic.
 |---|---|
 | **Cell Plot** colour, x, y, z and hover | Choose **grouping**, last in the first select after obs, obsm, obsp and layer, then the grouping in the list that follows; **New grouping…** ends it. There is no layer box. (Hover has its own **Groupings** list.) Colour draws one legend entry per group, in group order, with the grouping's colours, and every categorical legend option applies. The hover reads `Grouping 1: B cell \| Old` |
 | **Cell Plot** colour, x, y and z, by a cell table | In the same **grouping** list, after the groupings, **Cell tables** lists every cell table, open or closed. The plot then has two levels, **in Table 1** and **not in Table 1**, read from the rows the table passes now; nothing is asked of the server. A table that has to be built first leaves the points uncoloured and says so, with **Build filter** where it asks. This is a different thing from the Table filter row, which greys or removes cells whatever the colour is; both can name the same table. Hiding an entry in the legend is kept by its id (**in** or **not in**), so a renamed table keeps it. A cell table lists its cells only in a regular plot: above the large-plot threshold the plot says so and asks for a subset |
-| **Cell Table** | The column chooser has a **Cell groupings** tab. The column shows each cell's group, sorts in group order and filters with **Equals** like a categorical column |
+| **Cell Table** | **Columns** lists **Cell groupings**. The column shows each cell's group, sorts in group order and filters with **Equals** like a categorical column |
 | **Cell-Gene Plot** | As **Groups** ({doc}`cell-gene-plot`) |
 | **Cell Count Plot** | As X, Y or **Color by**: choose **grouping**, then the grouping or a cell table; there is no aggregation button and no layer box. One group of it is also a set ({doc}`cell-count-plot`). On a pie, **Rings ▾** can draw its factors as rings, one ring for each factor, and its groups as a last ring ({ref}`Pie <count-pie>`) |
 | **Another grouping** | As a factor: its groups become the levels |
@@ -489,13 +489,12 @@ cannot filter on it.
 
 ## Computing, waiting and limits
 
-Edits follow the cost tiers of scores. Under 5 seconds they apply as you make them. Longer, they are collected:
-"2 changes not applied. About 40 s. **Update groups**", and plots using the grouping keep the previous groups until
-you update. Past a minute the panel asks first ("Grouping 95.6M cells will take about 2 minutes."), and past 10
+Edits follow the cost tiers of scores. Each edit is applied a moment after you stop editing, and plots using the
+grouping show that they are updating until the new groups are there; an edit made meanwhile replaces the one being
+computed. Past a minute the panel asks first ("Grouping 95.6M cells will take about 2 minutes."), and past 10
 minutes it refuses, saying why, with **Try anyway** where the server allows a longer run (a tried run stops by itself
 at the server's limit, 30 minutes by default). What each notice says, and every way out, is on
-{doc}`long-computations`. While the grouping computes, its factors stay editable and the plots keep their
-previous drawing. Grouping by obs columns is fast at any size; a gene of a layer stored by cell (CSR), a wide obsm
+{doc}`long-computations`. While the grouping computes, its factors stay editable and the plots that use it say that they wait, with a badge in the bar under the old drawing, which stays as it is. Grouping by obs columns is fast at any size; a gene of a layer stored by cell (CSR), a wide obsm
 column and a score cost more, and the estimate counts them.
 
 The numbers are the default limits. An administrator can change `limits.groups` and `limits.obsp_source_max_cells`; `limits.partitionings` (the factors) is

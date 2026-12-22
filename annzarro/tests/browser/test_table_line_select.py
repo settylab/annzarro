@@ -31,6 +31,8 @@ import urllib.request
 
 import pytest
 
+from annzarro.tests.browser.table_columns import SURFACE, apply_columns, open_columns
+
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
@@ -230,16 +232,19 @@ def _wait_filtered(page, before):
 
 # Every row of the table (the filter is not applied to `data()`), put on the screen of plot A,
 # and which side of the mouse line it is on; with whether the table keeps it.
-SIDES = """([p1, p2]) => {
+SIDES = """async ([p1, p2]) => {
+  // the values of a column are the table's readers' (table-columns.js), not the fields of its rows
+  const { TableColumns } = await import('/static/js/panels/table-utilities/table-columns.js');
+  const at = (key, i) => TableColumns.entry('%s', { type: 'obsm', key: 'X_umap', column: key }).reader.render('sort', i);
   const dt = %s, geo = window.__azPts.geo;
   const px = (v, range, length, vertical) => { const [r0, r1] = range; return vertical
       ? (1 - (v - r0) / (r1 - r0)) * length : ((v - r0) / (r1 - r0)) * length; };
   const kept = new Set(dt.rows({search: 'applied'}).indexes().toArray());
   const out = {rightKept: 0, rightDropped: 0, leftKept: 0, leftDropped: 0, near: 0};
   dt.rows().every(function () {
-    const d = this.data(), i = this.index();
-    const sx = geo.left + geo.xo + px(d['obsm_X_umap_0'], geo.xr, geo.xl, false);
-    const sy = geo.top + geo.yo + px(d['obsm_X_umap_1'], geo.yr, geo.yl, true);
+    const i = this.index();
+    const sx = geo.left + geo.xo + px(at('0', i), geo.xr, geo.xl, false);
+    const sy = geo.top + geo.yo + px(at('1', i), geo.yr, geo.yl, true);
     const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     const cross = ((p2[0] - p1[0]) * (sy - p1[1]) - (p2[1] - p1[1]) * (sx - p1[0])) / len;
     if (Math.abs(cross) < 0.05) { out.near++; return; }
@@ -247,7 +252,7 @@ SIDES = """([p1, p2]) => {
     out[(right ? 'right' : 'left') + (isKept ? 'Kept' : 'Dropped')]++;
   });
   return out;
-}""" % _DT
+}""" % (TABLE, _DT)
 
 
 def _sides(page, p1, p2):
@@ -300,7 +305,7 @@ def test_line_drawn_on_a_plot_filters_the_right_side(server):
             assert page.evaluate(f"document.querySelector('#table-filter-{PLOT_A}').value") == TABLE
             # the tool stays armed for the next line; the chooser lists the derived column
             assert page.evaluate("document.querySelector('.az-line-select-btn').classList.contains('active')")
-            assert page.locator(f'.tile[data-tile-id="{TABLE}"] .derived-column').count() == 1
+            assert _listed(page) == 1
             assert not errors, errors
         finally:
             browser.close()
@@ -357,8 +362,10 @@ def test_shift_snaps_and_an_axis_parallel_line_needs_no_derived_column(server):
             # horizontal, left to right: the right (below on the screen) is dropped
             value = float(crit["value"][0])
             assert crit["condition"] == ">="
-            ys = page.evaluate(f"""() => {{ const dt = {_DT}, kept = new Set(dt.rows({{search: 'applied'}}).indexes().toArray());
-                return dt.rows().indexes().toArray().map(i => [dt.row(i).data()['obsm_X_umap_1'], kept.has(i)]); }}""")
+            ys = page.evaluate(f"""async () => {{ const dt = {_DT}, kept = new Set(dt.rows({{search: 'applied'}}).indexes().toArray());
+                const {{ TableColumns }} = await import('/static/js/panels/table-utilities/table-columns.js');
+                const y = TableColumns.entry('{TABLE}', {{ type: 'obsm', key: 'X_umap', column: '1' }}).reader;
+                return dt.rows().indexes().toArray().map(i => [y.render('sort', i), kept.has(i)]); }}""")
             assert all(k == (y >= value) for y, k in ys), "rows below the line are dropped, the rest kept"
             assert any(k for _, k in ys) and not all(k for _, k in ys)
             assert not errors, errors
@@ -617,7 +624,7 @@ COLOURS = [OBS("cell_type"), OBS("total_counts")]
 
 # What plot A draws: the points of the "Not in table" trace are grey, the others in colour.
 _DRAWN_JS = """() => { const g = document.getElementById('plot-container-%s'); let n = 0, grey = 0, color = 0;
-  for (const t of g._fullData) { if (!t.x || t.hoverinfo === 'skip' || t.name === 'Focused Cell') continue;
+  for (const t of g._fullData) { if (!t.x || t.hoverinfo === 'skip' || t.name === 'Focused cell') continue;
     n += t.x.length; if (t.name === 'Not in table') grey += t.x.length; else color += t.x.length; }
   return {n, grey, color}; }""" % PLOT_A
 
@@ -813,7 +820,15 @@ def _columns(page):
 
 
 def _listed(page):
-    return page.locator(f'.tile[data-tile-id="{TABLE}"] .derived-column').count()
+    """The formula columns the Columns list shows (the list is closed again)."""
+    button = page.locator(f"#columns-btn-{TABLE}")
+    if not button.is_visible():                 # these views start with the panels' controls folded
+        page.click(f'.tile[data-tile-id="{TABLE}"] .tile-toggle-controls')
+    open_columns(page, TABLE)
+    page.wait_for_selector(f"{SURFACE} .az-col-cards")
+    n = page.locator(f"{SURFACE} .az-col-cards .az-card", has_text="formula").count()
+    apply_columns(page, TABLE)
+    return n
 
 
 def _count_rebuilds(page):

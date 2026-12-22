@@ -59,6 +59,16 @@ test("values print as read-only text", () => {
   assert.equal(formatValue({ kind: "int" }, null), "not set");
 });
 
+test("a computed number prints rounded, a small one keeps three digits", () => {
+  const float = { kind: "float" };
+  assert.equal(formatValue(float, 19660.79999923706), "19660.8");
+  assert.equal(formatValue(float, 0.30000000000000004), "0.3");
+  assert.equal(formatValue(float, 0.00012345), "0.000123");
+  assert.equal(formatValue(float, -2.005001), "-2.01");
+  assert.equal(formatValue(float, 0), "0");
+  assert.equal(formatValue(float, 1234567), "1234567");
+});
+
 test("editability: restart, config scope and locked keys are not editable", () => {
   assert.equal(keyState(key("panel.cell-plot.enabled")).editable, true);
   assert.match(keyState(key("limits.max_requests")).note, /restart/);
@@ -238,7 +248,7 @@ test("the full tab: master switch inverted, groups in order, unknown keys flagge
   });
   const master = find(el, (n) => n.classes().includes("policy-master"));
   assert.match(master.textContent, /Gene Set Analysis: no external services/);
-  assert.match(master.textContent, /OFF/);
+  assert.equal(find(master, (n) => n.tagName === "LABEL").textContent, "off");
   const sw = find(master, (n) => n.tagName === "INPUT");
   assert.equal(sw.checked, false);
   sw.checked = true; // turn "no external services" on
@@ -274,7 +284,7 @@ test("names, descriptions and values reach the page as text, never as markup", (
 });
 
 test("a refused or cancelled change puts the input back as it was", async () => {
-  const refuse = async () => { throw new Error("Password confirmation was cancelled."); };
+  const refuse = async () => { throw new Error("Password confirmation was canceled."); };
   const bool = renderPolicyRow(key("panel.cell-plot.enabled"), { onChange: refuse });
   const box = find(bool, (n) => n.tagName === "INPUT");
   box.checked = false;

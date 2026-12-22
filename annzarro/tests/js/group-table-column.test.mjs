@@ -35,7 +35,6 @@ function fakeSources() {
     const sources = {
         watches,
         names: 0,
-        updated: [],
         visibility: 0,
         watch(id, spec) {
             const w = { id, spec, snap: { state: 'computing', title: 'Grouping 1' }, released: false };
@@ -50,7 +49,6 @@ function fakeSources() {
             };
         },
         namesOf: (id, reply) => { sources.names += 1; return reply.names; },
-        update: (id) => { sources.updated.push(id); return true; },
         visibilityChanged: () => { sources.visibility += 1; }
     };
     return sources;
@@ -172,8 +170,6 @@ test('the handle passes compute, retry, cancel, sharers and release through', ()
     assert.equal(h.sharers(), 2);
     h.release();
     assert.equal(sources.watches[0].released, true);
-    assert.equal(half.update(COLUMN), true);
-    assert.deepEqual(sources.updated, [GA]);
     half.visibilityChanged();
     assert.equal(sources.visibility, 1);
 });

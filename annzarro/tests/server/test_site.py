@@ -444,6 +444,7 @@ STORAGE_KEYS = {
     "annzarro_session_style": "static/js/utils/session-style.js",
     "annzarro_last_sessions": "static/js/utils/last-sessions.js",
     "annzarro_restoring": "static/js/utils/last-sessions.js",
+    "annzarro_drawing": "static/js/utils/session-marker.js",
     "annzarro.recents:": "static/js/utils/dataset-recents.js",
     "annzarro.recentDatasets:": "static/js/utils/dataset-recents.js",
     "annzarro.pins:": "static/js/utils/dataset-pins.js",
@@ -477,7 +478,7 @@ NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-b
 STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
                  "static/js/panels/gene-set.js", "static/js/utils/memory-guard-ui.js", "static/js/utils/theme.js",
                  "static/js/utils/site-storage.js", "static/js/utils/convenience-storage.js",
-                 "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js",
+                 "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js", "static/js/utils/session-marker.js",
                  "static/js/utils/structure-search.js", "static/js/utils/session-style.js",
                  "static/js/utils/link-confirm.js",
                  "static/js/utils/subset-carry.js",   # the kept subset choice of the tab (key annzarro.subsetSize:), already inventoried
@@ -555,7 +556,7 @@ def test_software_credits_off_leaves_name_version_licence_and_two_links(tmp_path
     modal = html[html.index('id="about-modal"'):html.index('id="session-modal"')]
     for needle in CREDIT:
         assert needle not in modal
-    assert 'id="about-version"' in modal and "AnnZarro is released under the MIT licence." in modal
+    assert 'id="about-version"' in modal and "AnnZarro is released under the MIT license." in modal
     assert 'href="https://annzarro.readthedocs.io"' in modal and 'href="https://github.com/settylab/annzarro"' in modal
     assert 'id="about-this-site"' in modal, "the site's own block is unaffected"
     assert "site-footer" in html, "so is the footer"
@@ -585,7 +586,7 @@ def test_fred_hutch_logo_on_shows_the_sign_post_linked_with_one_alt(tmp_path):
     assert modal.index("about-dev") < modal.index("about-brand") < modal.index("about-lab") < modal.index("about-funding")
     assert "</a> at<br><a" in modal, "the text credit stays beside the logo"
     assert "about-logos" not in modal
-    assert TRADEMARK_LINE in modal and modal.index("MIT licence.") < modal.index(TRADEMARK_LINE)
+    assert TRADEMARK_LINE in modal and modal.index("MIT license.") < modal.index(TRADEMARK_LINE)
 
 
 def test_fred_hutch_logo_needs_the_software_credit(tmp_path):

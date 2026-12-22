@@ -10,7 +10,7 @@ import { createPopover } from './popover.js';
 const ENTRIES = [
     ['.tile-split-h', () => 'Split side by side'],
     ['.tile-split-v', () => 'Split top and bottom'],
-    ['.tile-toggle-controls', (button) => button.title || 'Toggle Controls']
+    ['.tile-toggle-controls', (button) => button.title || 'Toggle controls']
 ];
 
 /** Listen for clicks on any panel's "more" button. Once. */

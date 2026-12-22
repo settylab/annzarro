@@ -41,7 +41,7 @@ test('every entry a Cell Plot palette menu can list has blocks or stops', async 
     const { paletteStrip, paletteOptions } = await import('../../../static/js/utils/palettes.js');
     const lists = listAvailableColormaps();
     for (const first of ['dataset', 'grouping', 'default']) {
-        const entries = paletteOptions({ first, firstValue: 'uns', hue: true, discrete: lists['Discrete Palettes'], continuous: lists['Continuous Palettes'], chroma: lists['Chroma Palettes'] });
+        const entries = paletteOptions({ first, firstValue: 'uns', hue: true, discrete: lists['Discrete palettes'], continuous: lists['Continuous palettes'], chroma: lists['Chroma palettes'] });
         const colours = ['#112233', '#445566'];
         for (const e of entries) {
             const s = paletteStrip(e, { colours, stock: discreteColours, sample: sampledColours });

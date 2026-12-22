@@ -17,6 +17,7 @@ import { createRouter as buildRouter, sectionFromHash as hashSection, showToast 
 import { mountThemeToggle } from '../utils/theme-toggle.js';
 import { installBuildWatch } from '../utils/build-watch.js';
 import { appRoot } from '../utils/app-url.js';
+import '../utils/dialog-close.js';
 import users from './users.js';
 import dataRoots from './data-roots.js';
 import health from './health.js';

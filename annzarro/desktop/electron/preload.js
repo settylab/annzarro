@@ -139,7 +139,7 @@ contextBridge.exposeInMainWorld(
     // Windows: the colours of the window controls (#rrggbb), those of the header
     setTitleBarOverlay: (colors) => ipcRenderer.invoke('app:setTitleBarOverlay', colors),
     restartServer: () => ipcRenderer.invoke('app:restartServer'),
-    // Choose Data Folder... (the server-error page): the native dialog and confirmation; no argument. Resolves {success}, {cancelled} or {error}
+    // Choose data folder... (the server-error page): the native dialog and confirmation; no argument. Resolves {success}, {cancelled} or {error}
     chooseDataFolder: () => ipcRenderer.invoke('app:chooseDataFolder'),
     
     // Open a dataset: the native dialog ('h5ad' = a file, 'zarr' = a folder, none = the platform's
@@ -152,6 +152,8 @@ contextBridge.exposeInMainWorld(
     // The page tells the app which dataset it has open (null for none), however it was opened, so
     // the recent list, the Dock/jump list and the macOS proxy icon follow. Remote URLs clear the icon.
     datasetOpened: (path) => ipcRenderer.invoke('app:datasetOpened', path || null),
+    // Whether this window, starting with nothing asked for, reopens the dataset opened last (else it stays on Welcome)
+    opensLast: () => ipcRenderer.invoke('app:opensLast'),
     // File > Open Dataset... (Cmd/Ctrl+O): callback(folder|null); returns an unsubscribe function
     onMenuOpenDataset: (callback) => {
       if (typeof callback !== 'function') return () => {};

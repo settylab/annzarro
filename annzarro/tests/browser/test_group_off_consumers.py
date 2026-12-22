@@ -42,7 +42,7 @@ def _names(page):
 def _points(page):
     """The cells drawn: every trace's points, but not the one-point proxies of the legend and not the focus marker."""
     return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
-        return gd.data.filter((d) => d.name !== 'Focused Cell' && !(d.showlegend !== false && (d.x || []).length === 1 && d.legendgroup))
+        return gd.data.filter((d) => d.name !== 'Focused cell' && !(d.showlegend !== false && (d.x || []).length === 1 && d.legendgroup))
             .reduce((n, d) => n + (d.x ? d.x.filter((v) => v !== null).length : 0), 0); }""", C)
 
 

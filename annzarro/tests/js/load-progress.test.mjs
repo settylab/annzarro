@@ -5,7 +5,7 @@ import { panelLabel, describeLoad, begin, panelReady, end, isCurrent, currentLoa
 test('a plot is named by its embedding and colour', () => {
     const c = { x: { type: 'obsm', key: 'X_umap', column: '0' }, y: { type: 'obsm', key: 'X_umap', column: '1' },
         color: { type: 'obs', key: 'cell_type', column: '' } };
-    assert.equal(panelLabel('cell-plot', c), 'Cell plot · UMAP · coloured by cell_type');
+    assert.equal(panelLabel('cell-plot', c), 'Cell plot · UMAP · colored by cell_type');
     assert.equal(panelLabel('cell-table', {}), 'Cell table');
     assert.equal(panelLabel('gene-set', {}), 'Gene set analysis');
 });

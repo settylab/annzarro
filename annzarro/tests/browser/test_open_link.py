@@ -7,7 +7,7 @@ Slice A, the address bar: a link whose view cannot be trusted still opens the da
 
 Slice B, Open link…: a link made on server A and pasted into server B opens the same panels there, whatever the sender's host, port and
 data directory (no request leaves B's origin and the address bar keeps B's own address); a store B lacks opens the layout without data and
-the browser's banner names it; opening replaces the view and Back restores it; Share Link still copies the full URL of its own server and the
+the browser's banner names it; opening replaces the view and Back restores it; Share link still copies the full URL of its own server and the
 copy holds no local path (a store outside the data directory goes by its file name and is found again in Recent); a pasted panel set shows the Load card an uploaded file shows.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -126,10 +126,17 @@ def two_servers(tmp_path_factory):
         proc.wait(20)
 
 
+HEADER_BUTTONS = """() => ['btn-save-session', 'btn-load-session', 'btn-close-all', 'btn-share-link', 'btn-open-link']
+    .map((id) => Math.round(document.getElementById(id).getBoundingClientRect().x))"""
+
+
 def _share(page):
-    """The text Share Link copies."""
+    """The text Share link copies; its "Copied!" moves no header button."""
+    page.wait_for_function("() => !document.getElementById('btn-share-link').disabled", timeout=30_000)
+    before = page.evaluate(HEADER_BUTTONS)
     page.click("#btn-share-link")
     page.wait_for_function("() => document.querySelector('#btn-share-link .btn-share-label').textContent === 'Copied!'", timeout=30_000)
+    assert page.evaluate(HEADER_BUTTONS) == before
     return page.evaluate("() => navigator.clipboard.readText()")
 
 
@@ -142,7 +149,7 @@ def _inflate(link):
 
 
 def _link_from(servers, store="a.zarr"):
-    """Open `store` on A with the plot view, and return (the link Share Link copies, A's base URL)."""
+    """Open `store` on A with the plot view, and return (the link Share link copies, A's base URL)."""
     base, data = servers["A"]
     s = Session(base, width=1300, height=800, **CLIPBOARD)
     try:
@@ -183,6 +190,31 @@ def test_a_link_from_another_server_opens_the_same_panels_here_and_nothing_leave
             [u for u in requests if not u.startswith(b_base)]
         page.wait_for_function("(b) => location.href.startsWith(b + '/?dataset_path=')", arg=b_base, timeout=30_000)
         assert page.evaluate("() => location.origin") == b_base
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize("close", ["#open-link-cancel", "#open-link-modal .btn-close"], ids=["cancel", "cross"])
+def test_open_clicked_while_the_dialog_fades_out_after_cancel_opens_nothing(two_servers, close):
+    """The first answer counts: the dialog still shows its Open button while it fades."""
+    link, _ = _link_from(two_servers)
+    s = Session(two_servers["B"][0], width=1300, height=800)
+    page = s.page
+    try:
+        page.evaluate("""() => { window.__said = []; for (const type of ['shown', 'hidden']) document.addEventListener(type + '.bs.modal', () => window.__said.push(type)); }""")
+        _paste_into_open_link(page, link)
+        page.wait_for_function("() => window.__said.includes('shown')")
+        before, requests = page.url, []
+        page.on("request", lambda r: requests.append(r.url))
+        page.evaluate("(close) => { document.querySelector(close).click(); document.getElementById('open-link-open').click(); }", close)
+        page.wait_for_function("() => window.__said.includes('hidden')")
+        assert [u for u in requests if "a.zarr" in u] == []
+        assert page.url == before and page.evaluate(TILES) == 0
+        # the dialog is as good as new: the same link opens when asked to
+        _paste_into_open_link(page, link)
+        page.click("#open-link-open")
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
         assert s.errors == [], s.errors
     finally:
         s.close()
@@ -450,6 +482,32 @@ def test_a_link_pasted_outside_a_field_is_offered_never_opened_by_itself(two_ser
         page.wait_for_selector(ASK_NOTICE, timeout=30_000)
         page.click(f"{ASK_NOTICE} button[data-action='open']")
         page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_the_open_and_cancel_buttons_share_a_line(two_servers):
+    s = Session(two_servers["B"][0], width=1000, height=700)
+    page = s.page
+    try:
+        page.click("#btn-open-link")
+        page.wait_for_selector("#open-link-open", state="visible", timeout=10_000)
+        page.evaluate("() => { document.getElementById('open-link-settings').hidden = false; }")
+        top = "(id) => document.getElementById(id).offsetTop"
+        assert page.evaluate(top, "open-link-open") == page.evaluate(top, "open-link-cancel")
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_copied_moves_no_header_button_where_they_are_icons_only(two_servers):
+    base, data = two_servers["A"]
+    s = Session(base, width=1000, height=700, **CLIPBOARD)
+    try:
+        s.page.goto(_link(base, str(data / "a.zarr")))
+        s.page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        _share(s.page)          # asserts the buttons stayed put
         assert s.errors == [], s.errors
     finally:
         s.close()

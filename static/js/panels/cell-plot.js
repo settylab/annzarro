@@ -8,13 +8,13 @@ import { releaseSourceHost } from '../utils/source-registry.js';
 import { cancelIndexBuild } from './plot-utilities/large-plot.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
-import { updatePlotElements, updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
+import { updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
 import { builtinStyle } from './plot-utilities/plot-aesthetics-menu.js';
 import { sessionStyle } from '../utils/session-style.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
-import { setupAxisSelector, focusedOptionLabel, relabelObspItem, relabelLayerItem } from './plot-utilities/panel-ui-update.js';
+import { focusedOptionLabel, relabelObspItem, relabelLayerItem } from './plot-utilities/panel-ui-update.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
@@ -45,7 +45,6 @@ const CellPlotPanel = (function() {
         let _undo = null;
         let _controlsContainer = null;
         let _resizeObserver = null;
-        let _isFirstLoad = true;
         
         // Initialize settings with initial default options
         // the defaults are the descriptor's (panels/schema/cell-plot.js): one place for the code and the schema
@@ -140,7 +139,6 @@ const CellPlotPanel = (function() {
         async function drawFirst(datasetPath) {
             try {
                 await refreshPlot();
-                _isFirstLoad = false;
                 console.log(`Dataset ${datasetPath} loaded successfully for panel ${_id}`);
             } catch (error) {
                 _showLoadError(error);
@@ -154,7 +152,6 @@ const CellPlotPanel = (function() {
                     error.message || 'unknown error',
                     { source: 'loading dataset', unit: 'cells' }), 'cells');
             }
-            _isFirstLoad = false;
         }
         
         
@@ -387,7 +384,7 @@ const CellPlotPanel = (function() {
             // panel, closing it and the overlay's Cancel abort it
             signal = beginLoad(_plotContainer, 'plot', signal);
             try {
-                await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, _isFirstLoad, signal);
+                await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, signal);
                 watchLegendLevels(_plotContainer, _id);
             } catch (error) {
                 // Only log non-abort errors
@@ -410,35 +407,6 @@ const CellPlotPanel = (function() {
         }
 
 
-        /**
-         * Update plot with current settings without recreating it
-         * @param {boolean} fullDataUpdate - Whether to update all data or just visual properties 
-         * @private
-         */
-        /**
-         * Centralized function to efficiently update plot elements
-         * @param {Object} options - Update options
-         * @param {boolean} options.xAxis - Whether to update x-axis data
-         * @param {boolean} options.yAxis - Whether to update y-axis data
-         * @param {boolean} options.zAxis - Whether to update z-axis data
-         * @param {boolean} options.colors - Whether to update any coloring properties
-         * @param {boolean} options.colorData - Whether to update the color data array (set to true for new color data)
-         * @param {boolean} options.colorScale - Whether to update the color scale only
-         * @param {boolean} options.colorRange - Whether to update color range (min/max) only
-         * @param {boolean} options.styling - Whether to update visual styling
-         * @param {boolean} options.layout - Whether to update layout properties 
-         * @param {boolean} options.filter - Whether to update the filtering (hide outliers)
-         * @private
-         */
-        function _updatePlotElements(options = {}) {
-            updatePlotElements(_plotContainer, _data, _settings, refreshPlot, options)
-                .catch(error => {
-                    console.error("Error in CellPlotPanel._updatePlotElements:", error);
-                    refreshPlot();
-                });
-        }
-
-        
         /**
          * Clean up resources
          */
@@ -463,11 +431,6 @@ const CellPlotPanel = (function() {
 
             // Remove event listeners
             if (_plotContainer) {
-                // Clean up any loading indicators before purging the plot
-                if (window.loadingIndicator && typeof window.loadingIndicator.cleanupContainer === 'function') {
-                    window.loadingIndicator.cleanupContainer(_plotContainer);
-                }
-                
                 // Clean up aesthetics menu event listeners
                 if (_plotContainer._aestheticsCleanup && typeof _plotContainer._aestheticsCleanup === 'function') {
                     _plotContainer._aestheticsCleanup();
@@ -599,6 +562,7 @@ const CellPlotPanel = (function() {
                     // A Refresh of the same dataset (the header's) re-reads it: the same coordinates, so the view stays
                     if (!(updateData && updateData.refresh)) {
                         _settings.viewport2D = null;
+                        if (!_settings.lockColorRange && _plotContainer && _plotContainer.__azDrawnDataset) _settings.colorMin = _settings.colorMax = null;
                         _settings.viewport3D = null;
                     }
                     await refreshPlot(signal);

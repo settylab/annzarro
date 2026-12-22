@@ -195,6 +195,42 @@ fixture on purpose (its fingerprint, the format 2 raw string reader) and skip or
 store. Tests that change a store's metadata do it with `set_attrs`, `require_group`,
 `drop_consolidated` and `consolidate` from `zarr_compat`, so they work in either format.
 
+#### Running by layer, and finishing a stopped run
+
+`scripts/gate.py` runs the same tests in layers: `L1` a picked subset, `L2` the tests a change
+touches, `L3` everything. It runs the Python tests and the browser tests side by side, so it needs
+what both need (`npm ci`, the browser libraries in `static/vendor`, Playwright with Chromium). Each run
+writes its logs and the time of every test to `.gate/runs/<time>-<level>/`.
+
+```bash
+python scripts/gate.py L3                       # everything
+python scripts/gate.py L3 --browser-workers 4   # browser tests in 4 processes (default: 2)
+python scripts/gate.py status                   # results for this tree, and runs that did not finish
+python scripts/gate.py L3 --resume              # finish the latest unfinished L3 run
+```
+
+The number of browser workers is recorded with the result. More workers need more processor time and
+memory, and a loaded machine can make tests time out.
+
+A run that was killed or timed out can be finished with `--resume`, or with `--resume <run folder>`
+for a particular one. It must be the same commit, with no uncommitted or untracked files both when
+the run started and when it is resumed. Stages that had ended are not run again. Of the browser
+tests, only those without a result run; a test that had failed stays failed, and one that was running
+when the run stopped runs again (`status` names it). The browser stage passes only if every collected
+test has a result and none failed. The verdict says how many parts it was put together from.
+`--resume` does not apply to `--repeat` runs, and an `L2` run resumes only with its original list of tests.
+
+GitHub splits the browser tests into parallel jobs by the time each file takes
+(`annzarro/tests/browser/durations.json`). Refresh those times from a full run after adding or
+growing browser tests:
+
+```bash
+python -m annzarro.tests.shards .gate/runs/<time>-L3/durations.jsonl
+```
+
+A recording that lacks more than a fifth of the browser files is refused, and a test fails once that
+many files have no time recorded.
+
 ## Check the installation
 
 ```bash

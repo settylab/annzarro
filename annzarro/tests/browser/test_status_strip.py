@@ -143,7 +143,7 @@ TOASTS = """() => {
 STRIP = """() => {
   const s = document.querySelector('.tile[data-tile-id="cell-plot-L"] .plot-status');
   const num = (e) => e ? Number(e.textContent.replace(/,/g, '')) : null;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const area = document.querySelector('.tile[data-tile-id="cell-plot-L"] .js-plotly-plot .nsewdrag');
   const box = area ? area.getBoundingClientRect() : null;
@@ -269,7 +269,7 @@ def test_each_reason_counted_once_and_undone(server):
 def test_outliers_and_missing_coordinates(server):
     root, store = server
     part0 = _part_rows(root, store, 0)
-    # x from total_counts: its NaN rows have no coordinate; Hide Outliers on a
+    # x from total_counts: its NaN rows have no coordinate; Hide outliers on a
     # range that leaves out the low counts
     plot = {"x": {"type": "obs", "key": "total_counts", "column": ""}, "hideOutliers": True,
             "colorMin": 2000, "colorMax": 20000}

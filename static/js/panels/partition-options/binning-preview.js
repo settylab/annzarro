@@ -10,7 +10,7 @@ import { keepTicksFit } from './binning-ticks.js';
 import { fractionOf, valueAt, keyStep, barHeights, lineValues, moveThreshold } from './binning-model.js';
 
 const P = VOCABULARY.phrase;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 /** A number to three significant digits, written plainly. */
 const figure = (x) => String(Number(Number(x).toPrecision(3)));
 

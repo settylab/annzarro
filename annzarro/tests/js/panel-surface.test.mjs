@@ -191,7 +191,7 @@ test('an incomplete coverage produces a tagged, self-describing annotation', () 
 
 test('on screen the banner states the gap; the in-plot box is for exports only', async () => {
     // Both used to show: the banner above the plot and a box over it (seen on
-    // the docs' colour-range view, Hide Outliers panel).
+    // the docs' colour-range view, Hide outliers panel).
     const cov = Coverage.partial(3412, 75000, GAP.FILTERED, 'points with no x value',
         { source: 'x-axis', unit: 'cells' });
     const ann = coverageAnnotation(cov);
@@ -315,7 +315,7 @@ test('a gap that names its entities lists every one in the breakdown: scrolling,
     assert.match(html, /data-ps-copy="1">Copy 165</);
     assert.match(html, /class="ps-names-find"/);
     // the strip's own line stays one short summary
-    assert.match(el.getAttribute('data-summary'), /^5 of 170 genes shown\nSTRING: not found by the service \(165 genes\) -- gene<0>, gene<1>, and 163 more$/);
+    assert.match(el.getAttribute('data-summary'), /^5 of 170 genes shown\nSTRING: not found by the service \(165 genes\): gene<0>, gene<1>, and 163 more$/);
     // a short list: no search box
     const { panel: p2, host: h2 } = installDom();
     renderCoverageNotice(h2, new Coverage({ shown: 1, total: 3, unit: 'genes', gaps: [{ reason: GAP.UNAVAILABLE,

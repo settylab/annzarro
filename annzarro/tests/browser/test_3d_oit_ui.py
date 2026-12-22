@@ -39,9 +39,9 @@ def _opaque(css):
 
 def test_the_focus_dot_in_3d_is_always_on_top_and_in_2d_is_not(page, server):
     _open(page, _link(server))
-    b = page.evaluate(FOCUS, [GD, "Focused Cell"])
+    b = page.evaluate(FOCUS, [GD, "Focused cell"])
     assert b == {"data": [{"type": "scatter3d", "on_top": True}], "full": [{"type": "scatter3d", "on_top": True}]}, b
-    a = page.evaluate(FOCUS, [f'.tile[data-tile-id="{A}"] .js-plotly-plot', "Focused Cell"])
+    a = page.evaluate(FOCUS, [f'.tile[data-tile-id="{A}"] .js-plotly-plot', "Focused cell"])
     assert a["data"] == [{"type": "scattergl", "on_top": False}] and a["full"] == [{"type": "scattergl", "on_top": False}], a
 
 
@@ -111,9 +111,9 @@ def test_the_3d_ring_of_a_cell_outside_the_subset_is_always_on_top(outside_serve
             page.goto(url.split("#")[0] + "#view=" + new)
             sel = '.tile[data-tile-id="cell-plot-F"] .js-plotly-plot'
             got = until(page, """(sel) => { const gd = document.querySelector(sel);
-                const t = gd && gd.data && gd.data.find(t => t.name === 'Focused Cell');
+                const t = gd && gd.data && gd.data.find(t => t.name === 'Focused cell');
                 return t && t.meta === 'focused-ring' ? { type: t.type, ring: true, on_top: t.alwaysontop === true,
-                             full: !!(gd._fullData.find(f => f.name === 'Focused Cell') || {}).alwaysontop } : null; }""",
+                             full: !!(gd._fullData.find(f => f.name === 'Focused cell') || {}).alwaysontop } : null; }""",
                         arg=sel, timeout=60)
             assert got == {"type": "scatter3d", "ring": True, "on_top": True, "full": True}, got
         finally:

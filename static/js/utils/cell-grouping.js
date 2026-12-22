@@ -2,8 +2,7 @@
  * The recipe of a cell grouping and what is made of it: the versioned normaliser, the hash a result is cached under,
  * the names of the groups, and the request body (plan 1.6, PER-3, SHR-8 to SHR-12).
  *
- * A grouping's recipe is `{version, partitionings, separator?, small?, detect_above?, clip?, colors?, groupOverrides?}` (with
- * the retired `offered?, layers?` of decision 31 read as stored, never flagged) and a
+ * A grouping's recipe is `{version, partitionings, separator?, small?, detect_above?, clip?, colors?, groupOverrides?}` and a
  * partitioning (a factor; the count plot's inputs are the same shape) is `{source, levels?, rest?, labels?, binning?,
  * colors?}`. `colors` is how it is coloured (utils/grouping-colours.js): a factor's is `{palette?: string,
  * overrides?: {levelId: css}}`, a grouping's `{by?: factor index, palette?: string}` (`by` absent: the grouping's own
@@ -54,27 +53,20 @@ export const GROUPING_LIMITS = Object.freeze({
 
 /** The statistic ids a grouping can offer to its consumers (plan 1.6). */
 export const STATISTIC_IDS = Object.freeze(['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
-/** Ids an old link, session or panel set may hold for a statistic: read as the current id, never written (aggregation-unify-080.md 13.3). */
-const STATISTIC_ALIASES = Object.freeze({ pct_expressing: 'fraction_of_cells' });
-/** `stat` under its current id. */
-export const canonicalStatistic = (stat) => (typeof stat === 'string' && STATISTIC_ALIASES[stat]) || stat;
-/** Whether `stat` is an old id: its stored style fields (a size or colour range) are in the old units and are dropped. */
-export const isOldStatisticId = (stat) => typeof stat === 'string' && Object.hasOwn(STATISTIC_ALIASES, stat);
 export const REST_VALUES = Object.freeze(['other', 'exclude']);
 export const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
 const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
 const PARTITIONING_FIELDS = ['source', 'levels', 'unticked', 'ticked', 'fixed', 'rest', 'labels', 'binning', 'colors'];
-const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order', 'visible'];
-const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off', 'keep'];     // `keep` is known so it is never copied on: read, never written
+const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order', 'visible'];
+const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off'];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unknownFields = (raw, known, into) => {
     for (const key of Object.keys(raw)) if (!known.includes(key)) into[key] = raw[key];
     return into;
 };
-const unique = (list) => [...new Set(list)];
 
 /** A map of id to colour, the valid ones; `bad` is called once when one is dropped. */
 function colourMap(raw, bad, field) {
@@ -93,8 +85,7 @@ function colourMap(raw, bad, field) {
  * `off: true` here (the group is turned off); it is read, its key is given to `offKeys` (it moves to `recipe.visible`, 0.8.3) and
  * the entry is returned without it. An entry with a key is
  * valid whatever else it holds (a custom group); one with neither key, label nor colour is dropped. One entry per key (the
- * last one given wins) and, for entries with no key, one per name. `keep`, written by an earlier 0.8.2 build, is accepted
- * without a report and not returned. Null when none is left.
+ * last one given wins) and, for entries with no key, one per name. Null when none is left.
  */
 function normalizeGroupOverrides(raw, bad, offKeys = []) {
     if (!Array.isArray(raw)) {
@@ -295,16 +286,7 @@ export function normalizeGrouping(raw) {
         const small = normalizeSmall(raw.small, bad);
         if (small) out.small = small;
     }
-    // `offered` and `layers` were retired by decision 31: kept as stored while valid, never flagged, dropped by the
-    // panel's next edit. `detect_above` stays: the grouping's method parameter (decision 34)
-    if (Array.isArray(raw.offered)) {
-        const kept = unique(raw.offered.map(canonicalStatistic).filter((id) => STATISTIC_IDS.includes(id)));
-        if (kept.length) out.offered = kept;
-    }
-    if (Array.isArray(raw.layers)) {
-        const kept = unique(raw.layers.filter((name) => typeof name === 'string' && name !== ''));
-        if (kept.length) out.layers = kept;
-    }
+    // `detect_above` is the grouping's method parameter (decision 34)
     if (raw.detect_above !== undefined) {
         if (typeof raw.detect_above !== 'number' || !Number.isFinite(raw.detect_above)) bad('detect_above', 'bad_detect_above');
         else if (raw.detect_above !== 0) out.detect_above = raw.detect_above;
@@ -348,7 +330,7 @@ function computed(partitioning, edgesDefault = 'all') {
 
 /**
  * The hash a grouping's result is cached under (PER-3): equal recipes give equal text, and what no number of the
- * groups depends on does not change it: a rename, the separator, an old link's `offered` and `layers`, the detection
+ * groups depends on does not change it: a rename, the separator, the detection
  * threshold (each feature's key carries its own), and a default written out. So it is made of what the request sends.
  * Each partitioning is walked once, when the hasher is made, and again only when a variant brings a new one, so
  * hashing the variants of one applied recipe costs nothing per call.

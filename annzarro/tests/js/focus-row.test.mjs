@@ -17,6 +17,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadSettled } from './table-settled.mjs';
 
 globalThis.window = {
     addEventListener() {}, location: { href: 'http://localhost/' }, Config: {},
@@ -53,7 +54,6 @@ const { GAP } = await import('../../../static/js/utils/coverage.js');
 const { DataManager } = await import('../../../static/js/data-manager.js');
 const { loadAxisData } = await import('../../../static/js/panels/plot-utilities/plot-make.js');
 const { loadColorDataAndUpdatePlot } = await import('../../../static/js/panels/plot-utilities/plot-update.js');
-const { loadTableData } = await import('../../../static/js/panels/table-utilities/table-data.js');
 
 const N = 50;
 const GENES = Array.from({ length: N }, (_, i) => `GENE_${i}`);
@@ -83,7 +83,7 @@ test('plot: an all-blank varp row names the gene and the fix', async () => {
 test('plot: a LOCKED axis advises picking, not focusing', async () => {
     varpRow = Array(N).fill(NaN);
     const { coverage } = await loadAxisData({ ...COLOR, locked: true }, 'genes');
-    assert.match(coverage.lines().join('\n'), /the gene "GENE_0" has no values.*pick a gene/s);
+    assert.match(coverage.lines().join('\n'), /the gene "GENE_0" has no values.*choose a gene/s);
 });
 
 test('plot: a covered row stays complete', async () => {
@@ -97,7 +97,7 @@ test('table and plot give the same sentence for the uncovered row', async () => 
     // so it says what a plot axis LOCKED on that gene says
     varpRow = Array(N).fill(null);
     const plot = (await loadAxisData({ ...COLOR, locked: true }, 'genes')).coverage;
-    const table = await loadTableData(
+    const table = await loadSettled(
         { columns: [{ type: 'varp', key: 'corr', column: 'GENE_0' }] }, 'genes');
     const tableText = table.coverage.lines().join('\n');
     const sentence = 'the gene "GENE_0" has no values in "corr"';

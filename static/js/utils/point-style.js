@@ -111,7 +111,7 @@ export function autoPointStyle(n, base, is3D = false, area = REF_AREA, manualSiz
   const scale = base.sizeScale > 0 ? base.sizeScale : 1;
   const size = autoValue(nEff, base.size, AUTO_CURVE.size, scale);
   // never below the smallest step scattergl draws, 3D too
-  const drawn = is3D ? Math.max(size * AUTO_3D_SIZE_FACTOR, snapPointSize(0)) : snapPointSize(size);
+  const drawn = is3D ? Math.max(roundSig(size * AUTO_3D_SIZE_FACTOR, 3), snapPointSize(0)) : snapPointSize(size);
   const opaque = is3D && (base.opaque3D === true || (base.max3D > 0 && n > base.max3D));
   return {
     size: drawn,

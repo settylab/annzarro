@@ -6,7 +6,7 @@
  * legend symbol 12 px wide whatever the trace's marker size; `'trace'` draws
  * it at the trace's marker size, up to 16 px. So the legend entries are the
  * proxy traces of plot-make-helper.js (full opacity, no points) and a dot
- * size set in Plot Options switches the legend to `'trace'` and gives the
+ * size set in Plot options switches the legend to `'trace'` and gives the
  * proxies that size. Unset, the legend is the constant one it always was.
  *
  * Columns. A legend in N columns is N Plotly legends (`legend`, `legend2`, ... Plotly 2.22), each
@@ -31,6 +31,8 @@ import { plotlyText } from './escape-html.js';
 import { setGlVisible } from './gl-scene.js';
 import { withLegendLength, relistPlan, isMoreLine, showFullNames } from './legend-shorten.js';
 import { legendMaxOf } from './legend-length.js';
+import { shiftLegendTitles } from './legend-title-shift.js';
+export { shiftLegendTitles };
 
 /** Legend symbols: Plotly draws them at the marker size up to 16 px; 12 px is what the constant legend draws. */
 export const DOT_SIZE_MIN = 2;
@@ -41,14 +43,14 @@ export const TITLE_SIZE_MIN = 6;
 export const TITLE_SIZE_MAX = 48;
 export const TITLE_GAP_MAX = 80;
 
-/** The legend title's size (px): set in Plot Options, else 2 px above the text, as it has always been. */
+/** The legend title's size (px): set in Plot options, else 2 px above the text, as it has always been. */
 export function legendTitleSize(settings) {
     const n = settings && settings.legendTitleSize;
     if (typeof n === 'number' && Number.isFinite(n)) return Math.max(TITLE_SIZE_MIN, Math.min(TITLE_SIZE_MAX, Math.round(n)));
     return settings && settings.fontSize ? settings.fontSize + 2 : 14;
 }
 
-/** The gap (px) between the title and the first entry set in Plot Options, or null: the blank line it always had. */
+/** The gap (px) between the title and the first entry set in Plot options, or null: the blank line it always had. */
 export function legendTitleGap(settings) {
     const n = settings && settings.legendTitleGap;
     return typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(TITLE_GAP_MAX, Math.round(n))) : null;
@@ -57,7 +59,7 @@ export function legendTitleGap(settings) {
 /** Where the legend title sits across the legend: its left edge at the markers' or at the labels', centred, or right. */
 export const TITLE_ALIGNS = Object.freeze(['markers', 'labels', 'centre', 'right']);
 
-/** The title alignment set in Plot Options, or null: it follows the legend's position (`legendTitleAlign`). */
+/** The title alignment set in Plot options, or null: it follows the legend's position (`legendTitleAlign`). */
 export function legendTitleAlignSetting(settings) {
     const v = settings && settings.legendTitleAlign;
     return TITLE_ALIGNS.includes(v) ? v : null;
@@ -114,7 +116,7 @@ export function legendTitleFontSize(settings) {
     return plan && plan.lines > 0 ? plan.size : legendTitleSize(settings);
 }
 
-/** The dot size set in Plot Options (px), or null: the constant legend, as before the option. */
+/** The dot size set in Plot options (px), or null: the constant legend, as before the option. */
 export function legendDotSize(settings) {
     const n = settings && settings.legendDotSize;
     return typeof n === 'number' && Number.isFinite(n) ? Math.max(DOT_SIZE_MIN, Math.min(DOT_SIZE_MAX, Math.round(n))) : null;
@@ -123,7 +125,7 @@ export function legendDotSize(settings) {
 /**
  * The marker size of a legend proxy: the dot size, else 12 px, which is what a constant legend draws whatever
  * the size is. (It was the plot's point size, which the automatic size changes after the proxies are built:
- * a figure drawn from a config and one changed in Plot Options then differed in a size nothing shows.)
+ * a figure drawn from a config and one changed in Plot options then differed in a size nothing shows.)
  */
 export function proxyMarkerSize(settings) {
     return legendDotSize(settings) ?? DOT_SIZE_AUTO;
@@ -144,7 +146,7 @@ export function legendOrientation(base, settings) {
 export const COLUMN_GAP_DEFAULT = 24;
 export const COLUMN_GAP_MAX = 80;
 
-/** The space (px) between the columns of the legend: set in Plot Options, else 24. */
+/** The space (px) between the columns of the legend: set in Plot options, else 24. */
 export function legendColumnGap(settings) {
     const n = settings && settings.legendColumnGap;
     return typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(COLUMN_GAP_MAX, Math.round(n))) : COLUMN_GAP_DEFAULT;
@@ -160,7 +162,7 @@ export const LEGEND_POSITIONS = Object.freeze({
     bottom: Object.freeze({ orientation: 'h', x: 0.5, y: 0, xanchor: 'center', yanchor: 'top' })
 });
 
-/** Width of a space, in em, by font family (the families Plot Options offers); Arial's for any other. */
+/** Width of a space, in em, by font family (the families Plot options offers); Arial's for any other. */
 const SPACE_EM = [[/open sans/i, 0.26], [/courier|mono/i, 0.6], [/times/i, 0.25], [/georgia/i, 0.241], [/trebuchet/i, 0.301], [/verdana/i, 0.352]];
 
 /** Px from the legend's left edge to where an entry's label starts: the symbol (`itemwidth`, 30) and its padding. */
@@ -655,7 +657,7 @@ function planColumns(gd) {
 
     const slack = titleSlack(gd, used);
     const over = Math.max(0, Math.ceil(2 - slack));
-    // a share of the width set for a legend beside the plot (the shared Plot Options' Space, plot-style.js): even one
+    // a share of the width set for a legend beside the plot (the shared Plot options' Space, plot-style.js): even one
     // column is placed and has its labels cut to it, as columns are
     const share = (pos === 'left' || pos === 'right') && Number(meta.azLegendShare) > 0 ? Math.min(1, Number(meta.azLegendShare)) : null;
     if (used < 2 && share === null && pos === 'right' && slack < SLACK_NEEDED && FL.legend && FL._size && FL.legend._width > 0) {
@@ -827,18 +829,6 @@ export async function syncLegendColumns(gd, pass = 0) {
         _setting.delete(gd);
     }
     await syncLegendColumns(gd, pass + 1);
-}
-
-/** Move the drawn legend title right by `meta.azTitleShift` px (a transform on its text, so its stored text stays the name). */
-export function shiftLegendTitles(gd) {
-    if (!gd || !gd.layout || typeof gd.querySelectorAll !== 'function') return;
-    const meta = gd.layout.meta || {};
-    const dx = Number(meta.azTitleShift) || 0;
-    const note = meta.azTitleAlign === 'centre' || meta.azTitleAlign === 'right';
-    const el = gd.querySelector('g.legend text[class$="titletext"]');
-    if (!el) return;
-    if (dx > 0 && !note) el.setAttribute('transform', `translate(${Math.round(dx * 100) / 100},0)`);
-    else el.removeAttribute('transform');
 }
 
 const _listeners = new WeakMap();

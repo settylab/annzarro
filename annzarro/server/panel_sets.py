@@ -147,12 +147,13 @@ def _owned_folders(config):
     return wanted, base
 
 
-def state_folders_in(config, folder) -> tuple:
+def state_folders_in(config, folder, names=None) -> tuple:
     """Names in ``folder`` that are the state, panel-sets, cache or any other folder the server owns (the admin state, the
-    configuration folders), for a listing to leave out when one of them lies inside a data root and is not hidden by its name."""
+    configuration folders), for a listing to leave out when one of them lies inside a data root and is not hidden by its name.
+    ``names``: what the caller has listed of ``folder`` already, so that it is not listed again."""
     wanted, base = _owned_folders(config)
     try:
-        names = os.listdir(folder)
+        names = os.listdir(folder) if names is None else names
     except OSError:
         return ()
     return tuple(n for n in names if n in base and os.path.realpath(os.path.join(folder, n)) in wanted)

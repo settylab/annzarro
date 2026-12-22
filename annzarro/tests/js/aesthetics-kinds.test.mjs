@@ -1,5 +1,5 @@
 /**
- * WP-5b: the Cell Plot and the Gene Plot declared as kinds of the shared Plot Options (panels/plot-utilities/
+ * WP-5b: the Cell Plot and the Gene Plot declared as kinds of the shared Plot options (panels/plot-utilities/
  * aesthetics-kinds.js on options-schema.js). Their fields are the settings keys the plots have always stored, so a
  * link from before keeps every aesthetic; their defaults are today's look; their groups follow the shared order.
  *
@@ -28,7 +28,7 @@ test('the fields are the keys the plots store: every look key Apply to other pan
         assert.ok(![...paths].some((p) => p.startsWith('look.')), 'no field of the new panels\' `look`: links keep their keys');
         // Operator, 2026-11-30: "I see that the point size controll moved to the plot options pop-over which is unexceptable": it is the
         // panel's own row beside the opacity again, in one place only
-        assert.ok(!paths.has('pointSize') && !S.fieldsOf(kind).some((f) => f.id === 'pointSize'), 'the point size is not a Plot Options field');
+        assert.ok(!paths.has('pointSize') && !S.fieldsOf(kind).some((f) => f.id === 'pointSize'), 'the point size is not a Plot options field');
     }
 });
 

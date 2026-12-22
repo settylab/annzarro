@@ -106,7 +106,7 @@ def _link(root, store, colour):
 
 LEGEND = """() => {
   const gd = document.querySelector('%s .js-plotly-plot');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   if (!gd || !gd._fullData || !gd._fullLayout) return {busy: busy + 1};
   const real = n => typeof n === 'string' && n !== '' && !/^trace \\d+$/.test(n);

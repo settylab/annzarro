@@ -273,7 +273,7 @@ def test_screenshots(browser, hosted):
     for theme in ("light", "dark"):
         context, page = _open(browser, hosted, "settings", height=700)
         try:
-            page.click(f"button[title='Colour theme: {theme}']")
+            page.click(f"button[title='Color theme: {theme}']")
             page.wait_for_selector(".policy-row")
             page.locator("[data-setting='gene-set.external_requests'] [data-help], [data-setting='panel.gene-set.external_requests'] [data-help]").first.hover()
             page.wait_for_selector(".tooltip.show")

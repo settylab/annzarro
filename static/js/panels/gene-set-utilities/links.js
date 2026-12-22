@@ -259,14 +259,14 @@ export function setLinks(ids, ctx) {
     const add = (resource, label, result) => out.push({ resource, label, ...result });
     if (!n) return out;
     const symbols = ctx.idType === 'symbol';
-    const notSymbols = { disabled: true, why: 'needs gene symbols; pick a symbol column under IDs' };
+    const notSymbols = { disabled: true, why: 'needs gene symbols; choose a symbol column under IDs' };
     add('string', 'STRING network', n > 2000
         ? { disabled: true, why: `${n.toLocaleString('en-US')} genes; STRING draws networks of at most 2,000` }
         : capped('STRING', `${stringBase(ctx)}/cgi/network?identifiers=${enc(ids.join('\r'))}&species=${enc(tax)}`, n));
     const gp = GPROFILER_ORGANISMS[tax];
     add('gprofiler', 'g:Profiler', gp
         ? capped('g:Profiler', `https://biit.cs.ut.ee/gprofiler/gost?organism=${enc(gp)}&query=${enc(ids.join('\n'))}`, n)
-        : { disabled: true, why: `g:Profiler's name for taxon ${tax} is not known here; open g:Profiler and pick the organism` });
+        : { disabled: true, why: `g:Profiler's name for taxon ${tax} is not known here; open g:Profiler and choose the organism` });
     add('ncbi', 'NCBI Gene', symbols
         ? capped('NCBI Gene', `https://www.ncbi.nlm.nih.gov/gene/?term=${enc(`(${ids.map(s => `${s}[sym]`).join(' OR ')}) AND ${tax}[taxid]`)}`, n)
         : notSymbols);

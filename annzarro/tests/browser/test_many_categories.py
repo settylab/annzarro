@@ -136,7 +136,7 @@ PLOT = """() => {
     headline: s ? s.querySelector('.ps-headline').innerText.trim() : null,
     chips: s ? [...s.querySelectorAll('.ps-chip')].map(e => e.textContent.trim()) : [],
     notes: s ? [...s.querySelectorAll('.ps-notes li')].map(e => e.textContent.trim()) : [],
-    busy: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length
+    busy: [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length
   };
 }"""
 
@@ -174,7 +174,7 @@ def test_many_categories_are_drawn_in_64_colour_groups(server, column, first):
             assert s["legend"][0] == first
             assert not any("categor" in c for c in s["chips"])
             for cell, label, hover in s["labelled"]:
-                assert hover.startswith(f"<br>{label}")
+                assert hover.startswith(f"<br>{column}: {label}")
             # the points' labels (for the hover) and the column's ranks, never all categories
             kinds = {u.split("categories=")[1].split("&")[0] for u in requests if f"columns={column}" in u and "categories=" in u}
             assert kinds == {"used", "ranked"}, requests

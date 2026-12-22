@@ -14,7 +14,7 @@ import { slicesAreBins } from '../../utils/pie-slices.js';
 /** Whether a pie's slices are the bins of a number (never collected): its X as the reply lists its levels. */
 export const pieSlicesAreBins = (config, infos) => config.mode === 'pie' && slicesAreBins(config.x, infos && infos.x && infos.x.levels);
 import {
-    modeReads, keptForOtherModes, densityLayers, shareBasesFor, levelLabelsOf, MEASURE_STATS, canonicalMeasureStat, splitUsed
+    modeReads, keptForOtherModes, densityLayers, shareBasesFor, levelLabelsOf, MEASURE_STATS, splitUsed
 } from '../../utils/count-plot-model.js';
 import { PANEL_SOURCES, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { getSource } from '../../utils/source-registry.js';
@@ -512,7 +512,7 @@ export function sliceColourUse(config, isNumeric) {
 
 /**
  * What the Values pop-over holds for a config: what `colorUse` says (a colour map, a level palette), and for a 2D density
- * the range of its density; `points` and `fade` (Plot Options' Points section, `pointsUse`) are kept in the answer.
+ * the range of its density; `points` and `fade` (Plot options' Points section, `pointsUse`) are kept in the answer.
  * @returns {{map: boolean, palette: boolean, range: boolean, points: boolean, fade: boolean}}
  */
 export function popoverUse(config, isNumeric) {
@@ -522,13 +522,13 @@ export function popoverUse(config, isNumeric) {
 }
 
 /**
- * What Plot Options' Points section offers for a config (A5 M7a): the Cell points layer of a 2D density has a size and an opacity,
+ * What Plot options' Points section offers for a config (A5 M7a): the Cell points layer of a 2D density has a size and an opacity,
  * and, split by level, may take the density as its opacity.
  * @returns {{points: boolean, fade: boolean}}
  */
 export function pointsUse(config) {
     const c = shownConfig(config);
-    const layers = c.mode === 'density2d' ? densityLayers(c.layers, c.style, !!c.split) : null;
+    const layers = c.mode === 'density2d' ? densityLayers(c.layers, !!c.split) : null;
     return { points: !!(layers && layers.points), fade: !!(layers && layers.points && c.split) };
 }
 
@@ -564,8 +564,8 @@ export function drawOptions(config) {
         // a density's own (CNT-10): the bandwidth adjust, curves scaled by level size, a 2D density as an image
         adjust: rows.density && Number.isFinite(config.adjust) && config.adjust >= ADJUST.min && config.adjust <= ADJUST.max ? config.adjust : 1,
         scale: rows.density && config.scale === 'size' ? 'size' : 'level',
-        // a 2D density's layers (opacity image, isolines, filled isolines); an old link's style maps onto them
-        layers: rows.density === 2 ? densityLayers(config.layers, config.style, !!config.split) : null,
+        // a 2D density's layers (opacity image, isolines, filled isolines)
+        layers: rows.density === 2 ? densityLayers(config.layers, !!config.split) : null,
         pointSize: Number.isFinite(config.pointSize) ? Math.min(12, Math.max(1, config.pointSize)) : 3,
         // the points' opacity is 1 unless stored (a Color by does not lower it); the density as their opacity is an option
         pointOpacity: Number.isFinite(config.pointOpacity) && config.pointOpacity >= 0.05 && config.pointOpacity <= 1 ? config.pointOpacity : 1,
@@ -692,7 +692,7 @@ export function levelTotals(grid, a) {
 const THRESHOLD_STATS = Object.freeze(STATISTIC_INFO.filter((s) => s.needs.includes('detect_above')).map((s) => s.value));
 
 /** Whether a measure's statistic reads Expressed above. */
-export const usesThreshold = (stat) => THRESHOLD_STATS.includes(canonicalMeasureStat(stat));
+export const usesThreshold = (stat) => THRESHOLD_STATS.includes(stat);
 
 /** The Count Plot's own two entries, after the shared table's: a share of the total (V2 moves it into the table) and today's z-score. */
 const OWN_STATISTICS = Object.freeze(['fraction_of_total', 'zscore']);
@@ -705,11 +705,10 @@ const OWN_STATISTICS = Object.freeze(['fraction_of_total', 'zscore']);
  * @returns {{options: Object[], chosen: string}}
  */
 export function measureStatChoices(held) {
-    const stat = canonicalMeasureStat(held);
-    const shared = statisticChoices({ consumer: 'count-plot', held: stat }).filter((e) => e.value !== 'count');
+    const shared = statisticChoices({ consumer: 'count-plot', held }).filter((e) => e.value !== 'count');
     const graded = new Map(shared.map((e) => [e.value, e]));
     return menuOptions('count', {
-        ids: [...shared.map((e) => e.value), ...OWN_STATISTICS], chosen: stat,
+        ids: [...shared.map((e) => e.value), ...OWN_STATISTICS], chosen: held,
         grade: (id) => { const e = graded.get(id); return e ? { disabled: !!e.disabled, reason: e.title || '' } : null; },
         nameOf: (id, name) => (graded.has(id) ? graded.get(id).label : C.value.stat[id] || name)
     });

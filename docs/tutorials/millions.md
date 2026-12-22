@@ -121,24 +121,24 @@ as shown); click **details** for the breakdown.
 
 The focused cell does not have to be among the cells shown.
 
-7. Click **Focused Cell** and type the name of a cell that is not in part 250, here
+7. Click **Focused cell** and type the name of a cell that is not in part 250, here
    `71_101_135-lib_1398` (a cell of part 1). The picker lists it tagged **not shown**: cells
    outside the subset follow the subset's cells in the list.
 
 ```{figure} ../_static/screens/tutorials/millions-picker.png
 :class: screenshot
-:alt: The Focused Cell picker with the typed name, a list "1 match" with the cell 71_101_135-lib_1398 tagged "not shown", and beside the box a grey badge "not in part 250 of 957".
+:alt: The focused cell picker with the typed name, a list "1 match" with the cell 71_101_135-lib_1398 tagged "not shown", and beside the box a grey badge "not in part 250 of 957".
 :width: 55%
 
 A cell outside the part, found by name.
 ```
 
-8. Press Enter. The cell becomes the focused cell, and a badge beside **Focused Cell** reads
+8. Press Enter. The cell becomes the focused cell, and a badge beside **Focused cell** reads
    "not in part 250 of 957".
 
 ```{figure} ../_static/screens/tutorials/millions-outside.png
 :class: screenshot
-:alt: The Focused Cell box with the history arrows and the badge "not in part 250 of 957".
+:alt: The focused cell box with the history arrows and the badge "not in part 250 of 957".
 :width: 50%
 
 The focused cell is marked as not in this part.
@@ -187,7 +187,7 @@ the tab then used 9.2 GiB of memory, against 0.5 GiB with the default subset
 
 Two other ways keep more of the plot than the subset does:
 
-- **A normal plot.** **Plot Options ▸ Points ▸ Drawing mode** reads **Auto (large-plot mode for many cells)**. Set it to
+- **A normal plot.** **Plot options ▸ Points ▸ Drawing mode** reads **Auto (large-plot mode for many cells)**. Set it to
   **Normal plot** and a Cell Plot of up to 5 million cells is drawn as a normal plot again, with extra hover columns,
   at the cost of memory and time ({ref}`drawing-mode`). Table filters stay off above 1 million cells. Above 5 million cells
   the plot stays in large-plot mode and its tag says why.
@@ -282,11 +282,11 @@ A time refusal, with the limit lowered to 300 s for the picture.
     The last way out ("a layer stored by gene (CSC)") is for stores kept by cell; `X` here is already stored by gene, so only
     the first two apply. Ticking **Don't ask again for this panel** starts the read, and the strip under the plot then
     carries the tag **Runs without asking**. Its pop-over says "Long computations in this panel start without asking. Each can
-    be cancelled and stops by itself after 30 minutes." and has **Ask again**, which brings the question back.
+    be canceled and stops by itself after 30 minutes." and has **Ask again**, which brings the question back.
 
 ```{figure} ../_static/screens/tutorials/millions-080-runs-without-asking.png
 :class: screenshot
-:alt: The strip under a Cell-Gene Plot with the tags Runs without asking and 50 groups × 200 rows, and the pop-over of the first tag: "Long computations in this panel start without asking. Each can be cancelled and stops by itself after 30 minutes." with the link Ask again.
+:alt: The strip under a Cell-Gene Plot with the tags Runs without asking and 50 groups × 200 genes, and the pop-over of the first tag: "Long computations in this panel start without asking. Each can be canceled and stops by itself after 30 minutes." with the link Ask again.
 :width: 60%
 
 The panel that runs without asking, and the way back.
@@ -294,13 +294,13 @@ The panel that runs without asking, and the way back.
 
 16. A size refusal is a different thing from a time refusal: the plot would be too large to draw, whatever the time.
     Build a matrix of 50 groups and 8,100 rows (for the picture, 40 sections of the 200 genes and one of 100). The notice reads
-    "50 groups × 8,100 rows = 405,000 cells of the matrix; the limit is 400,000." and offers no **Try anyway**, since no
+    "50 groups × 8,100 genes = 405,000 cells of the matrix; the limit is 400,000." and offers no **Try anyway**, since no
     time would help. It offers the edits that would make the plot draw: **Show Panel block 0 as one row** and
     **Remove Panel tail** (your sections' titles go there). Each is one click, and each can be undone with **Undo**.
 
 ```{figure} ../_static/screens/tutorials/millions-080-too-large.png
 :class: screenshot
-:alt: A notice reading "50 groups × 8,100 rows = 405,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." with the buttons Show Panel block 0 as one row and Remove Panel tail.
+:alt: A notice reading "50 groups × 8,100 genes = 405,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." with the buttons Show Panel block 0 as one row and Remove Panel tail.
 :width: 55%
 
 A size refusal: the limit, and the edits that would fit it.
@@ -316,14 +316,14 @@ Each statement was read from the app on the Tahoe-100M store (the rows for steps
 | 957 parts of 100,000 | part controls; the 100k size card |
 | 2,000 cells from each of the 50 cell lines | preview line of the dialog, step 3 |
 | 95.5M cells not in part 250 | status line, step 6 |
-| the typed cell is not in part 250 | the badge beside **Focused Cell**, step 8 |
+| the typed cell is not in part 250 | the badge beside **Focused cell**, step 8 |
 | every cell switches to large-plot mode | status line, step 9 |
 | 95.6M cells counted in 50 bars | status line, step 11 |
 | 700 groups · 95,624,334 of 95,624,334 cells in a group | grouping panel, step 12 |
 | Reading 20 genes: 10 of 20 · about 6 seconds left | progress notice, step 13 |
 | Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values) | question, step 14 |
 | Not run: it is estimated at about 6 minutes (runs over 5 minutes are not started by themselves) | time refusal with the limit lowered to 300 s, step 15 |
-| 50 groups × 8,100 rows = 405,000 cells of the matrix; the limit is 400,000 | size refusal, step 16 |
+| 50 groups × 8,100 genes = 405,000 cells of the matrix; the limit is 400,000 | size refusal, step 16 |
 
 The times are the paper's benchmark (median of cold runs on an Apple M3 Max laptop,
 {doc}`../reference/performance`); the screenshots here were not timed, and on your machine the

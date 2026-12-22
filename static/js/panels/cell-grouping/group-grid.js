@@ -21,6 +21,7 @@ import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
 import { cellExportEntry } from './cell-export.js';
+import { refuseFile } from '../../utils/load-scope.js';
 import { paintFoot as paintFootOf } from './group-foot.js';
 import { ringPieEntry } from './ring-pie-link.js';
 import { PanelManager } from '../../panel-manager.js';
@@ -30,7 +31,7 @@ import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
 import { orderedRows, missingRows, rowDecor, eyeState, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 const ROW_HEIGHT = 28;
 /** The cross-table's first column, in px; each further column is as wide as its longest name needs (crossColumnWidth). */
 const LABEL_WIDTH = 160;
@@ -94,14 +95,13 @@ function mount(host, ctx) {
     const ringPie = ringPieEntry({ el, panelId: ctx.panelId, deps: {
         panels: () => PanelManager.getActivePanels().map((p) => ({ id: p.getId(), type: p.getType(), config: p.getConfig() })),
         reveal: (id) => PanelManager.revealPanel(id), open: (config) => PanelManager.createPanelNextTo('cell-count', ctx.panelId, config) } });
-    const busyLabel = el('span', { class: 'cgg__busy', role: 'status', hidden: true, text: 'Updating…' });
     // the one indicator of the grouping's order (UX 2.1): its text is the state, its menu holds the sorts
     const orderButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__order', data: { state: 'default' } });
     // Add group makes a custom group with 0 cells; All groups ▾ holds every action on all groups, and asks in the line under the bar
     const addButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgg__add', title: O.add.buttonTitle, hidden: true }, O.add.button);
     const allButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__all', title: O.bulk.buttonTitle, hidden: true }, `${O.bulk.button} ${O.caret}`);
     const confirmLine = el('div', { class: 'cgg__confirm', hidden: true });
-    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, ringPie.button, confirmLine);
+    const bar = el('div', { class: 'cgg__bar' }, title, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, ringPie.button, confirmLine);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
     const footnote = el('div', { class: 'cgg__footnote', hidden: true });
@@ -633,7 +633,7 @@ function mount(host, ctx) {
         const prefix = el('span', { class: 'cgg-edit__label' }, O.row.positionPrefix);
         const suffix = el('span', { class: 'cgg-edit__label' });
         const box = el('span', { class: 'cgg-edit', role: 'group' }, prefix, rename.input, suffix, rename.ok, rename.cancel);
-        posEditor = { box, input: rename.input, suffix, rearm: rename.rearm };
+        posEditor = { box, input: rename.input, suffix, rearm: rename.rearm, hold: rename.hold };
         rename.attach(box);
         return posEditor;
     }
@@ -767,7 +767,7 @@ function mount(host, ctx) {
             onSave: (text, move) => leaveRename(true, move), onCancel: () => leaveRename(false) });
         const { input, ok, cancel } = rename;
         const box = el('span', { class: 'cgg-edit', role: 'group', aria: { label: 'Rename the group' } }, color, input, ok, cancel);
-        editor = { box, input, color, ok, cancel, rearm: rename.rearm };
+        editor = { box, input, color, ok, cancel, rearm: rename.rearm, hold: rename.hold };
         color.addEventListener('change', () => {
             const r = renaming && model && model.rows.find((x) => x.generated === renaming.name);
             if (r) setGroupColor(r, color.value);
@@ -1140,7 +1140,9 @@ function mount(host, ctx) {
         } else {
             shownRows = filterRows(model.rows, search);
         }
+        const back = [editor, posEditor].map((e) => e && e.hold()).filter(Boolean);      // the rows are made anew: an open field stays open
         grid.setCount(shownRows.length, { top });
+        back.forEach((restore) => restore());
         applyPendingFocus();
     }
 
@@ -1165,12 +1167,9 @@ function mount(host, ctx) {
     // ---------------------------------------------------------------------------------- the export
 
     function exportCsv() {
-        if (!model) return;
-        if (gridView === 'cross') {
-            download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
-            return;
-        }
-        download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
+        if (!model || root.hidden || refuseFile()) return;     // hidden: the groups of a reply that is gone
+        if (gridView === 'cross') download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
+        else download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
     }
 
     // ---------------------------------------------------------------------------------- update
@@ -1183,11 +1182,10 @@ function mount(host, ctx) {
         const snap = ctx.read();
         const reply = snap && snap.values && snap.values.reply;
         const recipe = ctx.recipe();
-        // a recompute that takes a moment: the groups of the last reply stay, dimmed, with "Updating…" until the next result
+        // a recompute: the groups of the last reply stay as they are, with the status zone's loading line, until the next result
         const busy = !!reply && typeof ctx.busy === 'function' && ctx.busy();
         root.classList.toggle('cgg--busy', busy);
         root.setAttribute('aria-busy', String(busy));
-        busyLabel.hidden = !busy;
         if (!reply) {
             root.hidden = true;
             return;

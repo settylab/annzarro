@@ -2,7 +2,7 @@
  * Main Application Module for AnnZarro
  */
 import { fontsReady } from './utils/fonts.js';
-import { notifySettle } from './utils/settle-bus.js';
+import { notifySettle, beginWork } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser } from './app/headless.js';
 import { recipeView } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
@@ -37,8 +37,11 @@ import { shouldAutoRestore, navigationType, cameFromOwnPage } from './utils/last
 import { lastSessionElement } from './utils/last-session-card.js';
 import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
+import { count } from './utils/count.js';
+import { day, clock } from './utils/day.js';
 import { SubsetControl } from './subset-dialog.js';
-import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
+import { showSubsetLoading, hideSubsetLoading } from './utils/subset-loading.js';
+import { wait } from './utils/wait.js';
 import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
@@ -47,7 +50,7 @@ import './utils/group-stat-source.js';
 import { forgetGroupResults } from './utils/group-host.js';
 import './utils/table-stat-source.js';
 import { actions as sourceActions } from './utils/source-actions.js';
-import { TableScores } from './panels/table-utilities/table-scores.js';
+import { TableColumns } from './panels/table-utilities/table-columns.js';
 import { canSnapshot, exportImage, setRecipeProvider } from './utils/plot-export.js';
 import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth,
     grantTry, clearCrashed, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
@@ -72,6 +75,7 @@ import { structureIfKnown } from './app/structure-known.js';
 import { installOpenCancel } from './app/open-cancel.js';
 import { createReadyOpener } from './app/open-when-ready.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
+import { sayCopied } from './utils/copied-mark.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
@@ -99,8 +103,8 @@ import { MODEBAR_REMOVE } from './utils/plot-theme.js';
 import { startDesktopFrame } from './utils/desktop-frame.js';
 import { keepLast } from './utils/site-footer.js';
 import { panelSetDateText } from './utils/panelset-date.js';
-import { createLoadActions, createDatasetBadge, createStyleBadge, helpContent, clearTips } from './panelset-load-ui.js';
-import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
+import { createLoadActions, createDatasetBadge, createStyleBadge, setLoadHelp } from './panelset-load-ui.js';
+import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, notAvailableWords, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
 import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
@@ -120,27 +124,21 @@ import { noticeText } from './ui/change-card.js';
 import { createCardExtras, registerSourceOrder } from './app/card-extras.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
+import './utils/dialog-close.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, isStyleOnly
 } from './utils/session-style.js';
-import { restyleDefaultPlots } from './panels/plot-utilities/plot-aesthetics-menu.js';
+import { refuseSave, restyleDefaultPlots } from './panels/plot-utilities/plot-aesthetics-menu.js';
 
 const App = (function() {
     // Private variables
     let _isInitialized = false;
     let _closeAllAsking = false; // the Close all question is open
     let _sessionModal = null;
-    let _sessionModalMoving = false;
 
-    /** Close the panel-set dialog; a close asked while it is still fading in waits for it to finish. @private */
+    /** Close the panel-set dialog (utils/dialog-close.js: also while it is still fading in). @private */
     function _hideSessionModal() {
-        if (!_sessionModal) return;
-        const el = document.getElementById('session-modal');
-        if (_sessionModalMoving && el && el.classList.contains('show')) {
-            el.addEventListener('shown.bs.modal', () => _sessionModal.hide(), { once: true });
-            return;
-        }
-        _sessionModal.hide();
+        if (_sessionModal) _sessionModal.hide();
     }
     
     /**
@@ -220,10 +218,10 @@ const App = (function() {
             //
             // Parse the deep-link up front: a deep-link (?dataset_path=...#view=...)
             // takes precedence over the autosave session, so when one is present we
-            // must NOT show the "restoring previous panel set" spinner. That spinner
+            // must NOT show the "restoring previous panel set" line. That line
             // is only ever cleared as a side effect of a panel being created, so a
             // bare ?dataset_path (no view) — or a view that fails to materialize —
-            // would otherwise pin it forever. With the spinner suppressed, a
+            // would otherwise pin it forever. With the line suppressed, a
             // deep-link boots into the normal Welcome tile, which is the correct
             // fallback whenever nothing opens.
             // The administrator's policy (which panels exist, what may leave
@@ -349,7 +347,7 @@ const App = (function() {
             if (deepLink) {
                 // Materialize the shared view. Guard against a throwing or empty
                 // apply: on ANY failure, or a deep-link that opens no panels, fall
-                // back to the Welcome screen rather than leaving a spinner up.
+                // back to the Welcome screen rather than leaving the line up.
                 LoadProgress.setSkeletonStatus('Looking for the dataset…');
                 try {
                     await _applyDeepLink(deepLink);
@@ -366,13 +364,15 @@ const App = (function() {
                 // the last sessions and the recent datasets). Never an arbitrary store of several: on a
                 // shared server that can be a billion-cell one. A tab that had a dataset open names it
                 // in its address, so its reload does not come here. The desktop app reopens the dataset
-                // opened last (if the server says it may still be read), as a document app does.
+                // opened last (if the server says it may still be read), as a document app does; its
+                // further windows, and one a file is about to open in, start on Welcome.
                 const desktop = isDesktop();
-                const first = firstDatasetChoice(desktop ? await _recentLookup() : [], datasets);
+                const stays = desktop && window.api && window.api.opensLast && !(await window.api.opensLast());
+                const first = stays ? null : firstDatasetChoice(desktop ? await _recentLookup() : [], datasets);
                 if (first) await DatasetState.open(first, { source: 'default' });
             } else if (hasAutosave) {
                 // Genuine autosave restore. If it throws or restores zero panels,
-                // don't hang on the spinner — drop back to the Welcome screen.
+                // don't hang on the line — drop back to the Welcome screen.
                 try {
                     await SessionManager.loadSession(Config.AUTOSAVE.SESSION_NAME);
                 } catch (error) {
@@ -512,7 +512,7 @@ const App = (function() {
         if (_browser.isOpen() && state.status === 'opening' && !(previous && previous.path === state.path && previous.status === 'opening')) _browser.close();
     }
 
-    /** Share Link needs a dataset: without one the button is off and says why, instead of a notice after the click. @private */
+    /** Share link needs a dataset: without one the button is off and says why, instead of a notice after the click. @private */
     let _shareTitle = null;
     function _shareFollows(state) {
         const button = document.getElementById('btn-share-link');
@@ -610,7 +610,7 @@ const App = (function() {
     }
 
     /**
-     * Header "Share Link" handler: build the link for the current view and copy
+     * Header "Share link" handler: build the link for the current view and copy
      * it. The clipboard API needs a secure context, which a plain-http cluster
      * node is not, so on failure the link is shown in a pre-selected field
      * instead; the user can always copy it by hand. No modal dialogs either way.
@@ -640,11 +640,7 @@ const App = (function() {
         try {
             if (!await copyText(link)) throw new Error('copy not allowed');
             fallback.hidden = true;
-            const label = button.querySelector('.btn-share-label');
-            label.textContent = 'Copied!';
-            clearTimeout(_shareLabelTimer);
-            button.classList.add('show-label');   // visible even when the header shows icons only
-            _shareLabelTimer = setTimeout(() => { label.textContent = 'Share Link'; button.classList.remove('show-label'); }, 2000);
+            sayCopied(button);
         } catch (error) {
             console.debug('Clipboard unavailable, showing share link inline:', error);
             field.value = link;
@@ -652,7 +648,6 @@ const App = (function() {
             field.focus();   // selects it all, start in view (see _selectShowingStart)
         }
     }
-    let _shareLabelTimer = null;
 
     // ── Open link… (utils/open-link.js; design-next/portable-links.md) ────────
 
@@ -666,7 +661,7 @@ const App = (function() {
         const parsed = parseLinkText(text);
         if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
         if (parsed.kind === 'panel-set') {
-            return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load Panel Set dialog, as ${hw.uploadedFile} does.` };
+            return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load panel set dialog, as ${hw.uploadedFile} does.` };
         }
         let view = null;
         if (parsed.payload) {
@@ -713,7 +708,7 @@ const App = (function() {
     /** The one way a view replaces the view on screen (app/open-view.js): links, default sets and agents' proposals (M3 contract 6.1). @private */
     const _viewOpener = createViewOpener({
         history: { begin: (target) => _history.begin(target), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore,
-        applyView: _applyView, requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
+        applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
         aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere
     });
     const _openLink = _viewOpener.openLink;
@@ -748,7 +743,7 @@ const App = (function() {
         return { size, heavy: true, subsample, memory, lines: growthLines({ name: '', before: 0, after: size.shown, largeThreshold: large, estimate, memory, threeD: threeDGrowth() }).slice(1) };
     }
 
-    /** A pasted panel set: the Load Panel Set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
+    /** A pasted panel set: the Load panel set dialog in its upload view, with the set's own card (as for an uploaded file). @private */
     async function _showPastedPanelSet(text) {
         await _showLoadSessionModal();
         document.getElementById('session-modal').dataset.uploadMode = 'true';
@@ -808,7 +803,7 @@ const App = (function() {
      */
     const LONG_LINK_CHARS = 8000;
 
-    /** The note under Share Link: how long the link is, and the way to share a large gene list reliably. @private */
+    /** The note under Share link: how long the link is, and the way to share a large gene list reliably. @private */
     function _noteLongLink(length) {
         const note = document.getElementById('share-link-note');
         if (!note) return;
@@ -841,7 +836,7 @@ const App = (function() {
     function _selectShowingStart(input) {
         try {
             input.setSelectionRange(0, input.value.length, 'backward');
-        } catch (e) {
+        } catch {
             input.select();
         }
         input.scrollLeft = 0;
@@ -855,18 +850,19 @@ const App = (function() {
      * @param {{datasetPath: string, view: Object|null}} deepLink
      * @private
      */
-    async function _applyDeepLink(deepLink) {
+    async function _applyDeepLink(deepLink, options = {}) {
         // a link without a view (the address of a tab with no panel open, say)
         // opens on the tab's subset size, as the startup open does
         if (!deepLink.view) _requestKeptSize();
-        await _applyView(deepLink);
+        return _applyView(deepLink, options);
     }
 
     /** The address follows the view, and Back and Forward step through the views it recorded (app/view-history.js, app/history-apply.js). @private */
     const _history = createViewHistory({
-        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: _applyDeepLink, adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
+        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link) => _applyDeepLink(link, { returning: true }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
         applyConstants: _applyConstants, notify: _showNotification, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView,
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
+        endDatasetLoad: _endDatasetLoad,
         // a history step ends the views and loads in flight: panel reads, dataset reads, a subset change
         supersedeLoads: (why) => { _supersedeViews(); PanelManager.abortUpdates(); abortAllLoads(why); _cancelSubsetChange(); }
     });
@@ -883,7 +879,7 @@ const App = (function() {
      * layout tree (or the legacy flat panel list). Shared by deep links and
      * loaded panel sets, so both restore exactly the same way.
      * @param {{datasetPath: string, view: Object|null}} target
-     * @param {{exact?: boolean, located?: Object, trust?: boolean}} [opts] - trust:
+     * @param {{exact?: boolean, located?: Object, trust?: boolean, returning?: boolean}} [opts] - returning: a step of the history shows it (_returning); trust:
      *   the user chose this store (a Load button): cells or genes that differ
      *   are said in a notice, not asked about first
      * @private
@@ -893,11 +889,30 @@ const App = (function() {
         SessionManager.beginRestore('view');
         // a newer view, or the user choosing a dataset, ends this one (see _viewSuperseded)
         const epoch = _supersedeViews();
+        _returning = options.returning ? target : null;
         try {
             return await _applyViewNow(target, { ...options, epoch });
         } finally {
+            if (_returning === target) _returning = null;
             SessionManager.endRestore();
         }
+    }
+    // The view Back, Undo or Forward is putting on screen, until it stands. Its panels are the user's own and closed meanwhile: a dataset
+    // chosen before they are back opens with them, as it does with the panels on screen. (A link's panels are dropped: they never were the user's.)
+    let _returning = null;
+
+    /** Open the view a history step was bringing back on the dataset the user chose instead; its cells and its store are those of the dataset left. @private */
+    function _openReturning(datasetPath, carried) {
+        let view = _returning.view;
+        if (_labelOf(datasetPath) !== _labelOf(_returning.datasetPath)) {
+            view = { ...view };
+            delete view.store;
+            delete view.subset;
+        }
+        _endDatasetLoad();      // before the cells are asked for: the load of the step must not take them
+        if (carried) DataManager.setSubsetRequest(carried.request);
+        else _requestKeptSize();
+        return _applyView({ datasetPath, view }, { exact: true, returning: true });
     }
     /**
      * A view opened with its panels sets the session's default plot style (utils/session-style.js
@@ -1226,6 +1241,10 @@ const App = (function() {
         const missing = located.missing || (saved && saved.path) || 'its dataset';
         _noDataView = { view, saved, missing, differs: !!located.differs };
         DatasetState.set({ path: missing, label: missing, status: 'nodata' });
+        if (_lastLoadedDatasetPath === null) {      // nothing is open: the load this view ended must not read "-" for ever
+            document.getElementById('cell-count').textContent = 'No dataset loaded';
+            document.getElementById('gene-count').textContent = 'No dataset loaded';
+        }
         SessionManager.setDetachedStore(saved, view);
 
         let layout = view && view.layout;
@@ -1248,10 +1267,10 @@ const App = (function() {
         const message = located.differs
             ? `The store at ${missing} differs from the one this view was saved on. Its settings are kept.`
             : unavailable
-                ? `This view's dataset, ${missing}, is not available to you, or no longer exists. Its settings are kept.`
+                ? `This view's dataset, ${missing}, ${notAvailableWords(located.missing || (saved && saved.path))}. Its settings are kept.`
                 : `This view's dataset, ${missing}, is not ${hw.onHere}. Its settings are kept.`;
         if (layout) {
-            PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
+            SessionManager.makeRoom();
             await PanelManager.restoreLayout(layout, {
                 placeholder: { message, onChangeDataset: () => _showChangeDataset() }
             });
@@ -1262,7 +1281,7 @@ const App = (function() {
             : located.failed
                 ? `${located.failed.path} could not be read: ${located.failed.error}`
                 : unavailable
-                    ? `${missing} is not available to you, or no longer exists.`
+                    ? `${missing} ${notAvailableWords(located.missing || (saved && saved.path))}.`
                     : `${missing} is not ${hw.onHere}, and no store in its data directory matches it.`;
         // a file a killed program left marked "open for writing": the same notice and action as an open that fails (desktop app)
         if (located.failed && located.failed.reason === 'stale_write_flag') {
@@ -1368,7 +1387,7 @@ const App = (function() {
             try {
                 const response = await fetch(Config.API.AUTH_ME);
                 _authMeBody = response.ok ? await response.json() : null;
-            } catch (e) {
+            } catch {
                 return null;     // offline: the next call asks again
             }
         }
@@ -1586,15 +1605,13 @@ const App = (function() {
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
-        PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
-        incoming.forEach(id => PanelManager.removePanel(id));
+        SessionManager.makeRoom(incoming);
 
         // keep the open store's own path when the set names it differently
         if (current && located.path && sameDatasetPath(located.path, current, listing)) located.path = current;
         const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels });
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
-        const datasetPath = located.path || target;
 
         // The panels that were closed when the set was saved came back closed before the open ones
         // were built (_applyViewNow), so a plot filtered by one found it.
@@ -1606,7 +1623,7 @@ const App = (function() {
         if (!(plan.view && plan.view.layout && collectTileIds(plan.view.layout.hierarchy).length)) {
             // a set saved with no panel open
             _showNotification(`Loaded "${name}": no panels open`,
-                `Its ${listed} under Duplicate or Reopen Panel.`, 'success');
+                `Its ${listed} under Current panels.`, 'success');
         }
         if (applied && applied.status === 'no-data') {
             return { status: 'no-data', message: `Loaded "${name}" without data: ${applied.message}` };
@@ -1653,7 +1670,7 @@ const App = (function() {
         PanelManager.updateSourcePanelSelection();
         const panels = `${n} panel${n === 1 ? '' : 's'}`;
         _showNotification(`Added "${name}"`,
-            `${panels} added to the closed panels under Duplicate or Reopen Panel.` +
+            `${panels} added to the closed panels under Current panels.` +
             (other ? ` The set was saved on ${other}: its panels are marked "other dataset".` : ''),
             'success');
         return { status: 'success', message: `Added ${panels} of "${name}" to the closed panels` };
@@ -1673,13 +1690,18 @@ const App = (function() {
     async function _changeSubset(spec, { step = false, carry = null } = {}) {
         const datasetPath = DataManager.getCurrentDataset();
         if (!datasetPath) return;
-        if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
-        // every Cell Plot redraws: the restore marker stands until they are drawn
-        SessionManager.beginRestore('subset');
+        const endWork = beginWork('other cells');       // from Apply on, nothing is saved while the plots still show the cells of before
         try {
-            return await _changeSubsetNow(spec, { step, datasetPath, carry });
+            if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
+            // every Cell Plot redraws: the restore marker stands until they are drawn
+            SessionManager.beginRestore('subset');
+            try {
+                return await _changeSubsetNow(spec, { step, datasetPath, carry });
+            } finally {
+                SessionManager.endRestore();
+            }
         } finally {
-            SessionManager.endRestore();
+            endWork();
         }
     }
 
@@ -1689,7 +1711,7 @@ const App = (function() {
         // the cells are read (that takes long on a very large dataset)
         const request = ++_subsetRequestSeq;
         const effective = (DataManager.getSubset() || {}).subset || null;       // what applied before this Apply (the intent's filter is rewritten only if this differs)
-        const label = step && spec && Number.isInteger(spec.part) ? `Loading part ${spec.part + 1}...` : 'Loading cells...';
+        const label = step && spec && Number.isInteger(spec.part) ? `Loading part ${spec.part + 1}…` : 'Loading cells…';
         // only those the other cells change: a gene plot is not dimmed, it is not reloaded
         showSubsetLoading(label, () => _cancelSubsetChange(), null, (content) => {
             const tile = content.closest('.tile');
@@ -1808,7 +1830,7 @@ const App = (function() {
     function _cancelSubsetChange() {
         _subsetCancelledSeq = _subsetRequestSeq;      // requests made so far, also those still waiting
         _subsetQueued = null;
-        if (_subsetController) _subsetController.abort(new DOMException('Subset change cancelled', 'AbortError'));
+        if (_subsetController) _subsetController.abort(new DOMException('Subset change canceled', 'AbortError'));
         PanelManager.abortUpdates();
     }
 
@@ -1837,9 +1859,7 @@ const App = (function() {
                 SubsetControl.update();
                 await _resolveFocusForDataset('cells');
                 _updateFocusBadge();
-                // the panels draw the new cells; each shows its own loading
-                // overlay from here (the tiles keep the dimming until all are drawn)
-                handOverToPanels();
+                // the panels draw the new cells, each with its own loading display; the tiles keep theirs until all are drawn
                 await PanelManager.notifyPanels('subsetChanged', { dataset: DataManager.getCurrentDataset() });
                 if (_subsetController === controller) _subsetController = null;
                 _schedulePrefetch();
@@ -1872,6 +1892,7 @@ const App = (function() {
      * @param {HTMLElement} host - the panel's plot container
      * @private
      */
+    const _missingChooser = (host) => [...(host?.closest('.tile')?.querySelectorAll('select') || [])].find((s) => s.selectedOptions[0]?.text.endsWith('(not in this dataset)'));
     function _statusActionAvailable(action, host) {
         const id = (host && host.id || '').replace(/^(?:plot|table)-container-/, '');
         const subset = DataManager.getSubset();
@@ -1885,6 +1906,7 @@ const App = (function() {
             case 'subset-half': return !!halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
             case 'focus-part': return DataManager.hasSubsetFeature('locate_parts');
             case 'stop-table': return !!document.getElementById(`remove-non-table-entries-${id}`);
+            case 'choose-missing': return !!_missingChooser(host);
             case 'show-nan': return !!document.getElementById(`hide-nan-${id}`);
             case 'show-outliers': return !!document.getElementById(`hide-outliers-${id}`);
             case 'draw-anyway': case 'redraw': case 'memory-reset': {
@@ -1970,6 +1992,7 @@ const App = (function() {
             case 'next-part': SubsetControl.step(1); break;
             case 'subset': SubsetControl.open(); break;
             case '3d-off': click(`z-axis-toggle-${id}`); break;
+            case 'choose-missing': _missingChooser(host)?.focus(); break;
             case 'subset-half': {
                 // the browser ran out of memory: half the cells, chosen as by hand (the size is kept)
                 const spec = halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
@@ -1998,7 +2021,7 @@ const App = (function() {
             case 'show-outliers': click(`hide-outliers-${id}`); break;
             case 'try-anyway': await _tryAnyway(id); break;
             case 'try-normal': await _tryAnyway(id); break;
-            // the drawing mode is written as Plot Options writes it (its adapter: Undo, links and the panel's config see it), then the plot is drawn again
+            // the drawing mode is written as Plot options writes it (its adapter: Undo, links and the panel's config see it), then the plot is drawn again
             case 'draw-normal': if (host && host.__azSetDrawMode) host.__azSetDrawMode('normal'); break;
             case 'draw-large': if (host && host.__azSetDrawMode) host.__azSetDrawMode('auto'); break;
             case 'draw-anyway': case 'redraw': case 'memory-reset': {
@@ -2042,9 +2065,9 @@ const App = (function() {
                 break;
             }
             case 'table-score-compute': case 'table-score-cancel': case 'table-score-retry': {
-                // the score a table's filter reads, asked of its own handles (panels/table-utilities/table-scores.js)
+                // the score a table's filter reads, asked of its own handles (panels/table-utilities/table-columns.js)
                 const table = _tableFilterOf(id);
-                if (table) TableScores[action === 'table-score-compute' ? 'compute' : action === 'table-score-cancel' ? 'cancel' : 'retry'](table);
+                if (table) TableColumns[action === 'table-score-compute' ? 'compute' : action === 'table-score-cancel' ? 'cancel' : 'retry'](table);
                 break;
             }
             case 'table-filter-off': {
@@ -2056,12 +2079,13 @@ const App = (function() {
                 break;
             }
             case 'export-shown':
+                if (refuseSave(host, 'exported')) break;
                 exportImage(host, 'shown', { format: 'png', transparent: !!(typeof host.__exportOptions === 'function' && host.__exportOptions().transparent),
                     filename: 'plot_' + new Date().toISOString().replace(/[:.]/g, '-') })
                     .catch(error => console.error('Export as shown failed:', error));
                 break;
             default:
-                // the notices of a gene-signature score: Compute, Cancel, Retry, Update score, Open signature, Choose another
+                // the notices of a gene-signature score: Compute, Cancel, Retry, Open signature, Choose another
                 sourceActions.run(action, host);
         }
     }
@@ -2126,7 +2150,9 @@ const App = (function() {
 
     /**
      * A notice that asks: like _showNotification, but it stays until one of
-     * its buttons (or the close cross) is clicked. Never a modal dialog.
+     * its buttons (or the close cross) is clicked. Never a modal dialog. A
+     * dialog that opens withdraws it, as the cross does: it would lie over
+     * the dialog's corner, outside the dialog's focus.
      * @param {string} title
      * @param {string} message
      * @param {Array<{key: string, label: string, primary?: boolean}>} actions
@@ -2149,8 +2175,11 @@ const App = (function() {
                 el.classList.remove('notification-ask');
                 el.querySelectorAll('.notification-actions button').forEach(btn => { btn.disabled = true; });
                 _removeNotification(id);
+                document.removeEventListener('show.bs.modal', withdraw);
                 resolve(key);
             };
+            const withdraw = () => finish(null);
+            document.addEventListener('show.bs.modal', withdraw);
             const bar = document.createElement('div');
             bar.className = 'notification-actions';
             actions.forEach(action => {
@@ -2207,7 +2236,7 @@ const App = (function() {
         try {
             const handle = { checked: false };
             const choice = await _askNotification('Close all panels?',
-                'Every open panel closes and is listed under Duplicate or Reopen Panel.\n\n' +
+                'Every open panel closes and is listed under Current panels.\n\n' +
                 `Not affected: panel sets saved ${hw.onTheServer}, and your login.`,
                 [{ key: 'close', label: 'Close all', primary: true }, { key: 'cancel', label: 'Cancel' }],
                 { type: 'info', handle, checkbox: { id: 'close-all-clear-storage',
@@ -2285,10 +2314,6 @@ const App = (function() {
         // Setup bootstrap modals
         const sessionModalEl = document.getElementById('session-modal');
         _sessionModal = new bootstrap.Modal(sessionModalEl);
-        // Bootstrap ignores hide() while the modal is still fading in or out
-        sessionModalEl.addEventListener('show.bs.modal', () => { _sessionModalMoving = true; });
-        sessionModalEl.addEventListener('shown.bs.modal', () => { _sessionModalMoving = false; });
-        sessionModalEl.addEventListener('hidden.bs.modal', () => { _sessionModalMoving = false; });
 
         // Cell count and subset badge in the stats bar; its dialog reloads
         // the open view on the chosen cells
@@ -2297,7 +2322,6 @@ const App = (function() {
         _recentsUser().then(() => { if (DataManager.getCurrentDataset()) SubsetControl.update(); }).catch(() => {});
         registerStatusActions({ available: _statusActionAvailable, run: _runStatusAction });
         // the 3D toggle of a 2D plot above the line a 3D plot is drawn only on request: the click asks (listeners.js)
-        
         // Setup keyboard shortcuts
         _initKeyboardShortcuts();
         
@@ -2311,6 +2335,8 @@ const App = (function() {
             onBack: _goBack
         });
         _datasetButton.update(DatasetState.get());
+        // the same from a panel that has no dataset (utils/no-dataset-screen.js)
+        document.addEventListener('click', (e) => { if (e.target.closest('[data-browse-datasets]')) _opener.request({ browse: true }); });
         _datasetInfo = mountDatasetInfo({ url: Config.API.DATASET_ABOUT, state: () => DatasetState.get() });
         _datasetInfo.update(DatasetState.get());
         DatasetState.onSwitch(_offerBack);
@@ -2345,14 +2371,12 @@ const App = (function() {
                 try {
                 _lastLoadedDatasetPath = null; // Reset last loaded dataset path to avoid duplicate loading
 
-                document.getElementById('cell-count').textContent = 'Loading.';
-                document.getElementById('gene-count').textContent = 'Loading.';
+                // the figures are not known until the dataset is read again; the dataset bar's line says that it is (utils/load-progress.js)
+                document.getElementById('cell-count').textContent = '-';
+                document.getElementById('gene-count').textContent = '-';
 
                 // Clear frontend cache for datasets listing
                 DataManager.clearCache(Config.API.DATASETS);
-                
-                document.getElementById('cell-count').textContent = 'Loading..';
-                document.getElementById('gene-count').textContent = 'Loading..';
 
                 // Every user: the server checks the store against the disk
                 // and, if it changed, serves the change from every worker.
@@ -2699,7 +2723,7 @@ const App = (function() {
         const seq = _supersedeOpen();
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
-        if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length, navigation: _bootNavigation.type, ticks: _offerTicks,
+        if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length || (_returning ? 1 : 0), navigation: _bootNavigation.type, ticks: _offerTicks,
             offerEnabled: Policy.get('dataset.panel_sets.offer_default', true) !== false, datasetPath, current: DataManager.getCurrentDataset() })) {
             return _openDatasetPlanned(datasetPath, source, seq);
         }
@@ -2902,6 +2926,7 @@ const App = (function() {
     function _openDatasetMarked(datasetPath, source, carried) {
         const chosen = isUserSource(source);
         if (chosen) { _markUserChoice(datasetPath); _supersedeViews(); }
+        if (chosen && _returning && _returning.view) return _openReturning(datasetPath, carried);
         // a view open without data opens on the chosen dataset
         if (chosen && _noDataView) {
             return _applyView({ datasetPath, view: _noDataView.view }, { exact: true })
@@ -2916,7 +2941,9 @@ const App = (function() {
             const name = _labelOf(datasetPath);
             const progress = LoadProgress.begin({ kind: 'switch', name });
             showSubsetLoading(`Switching to ${name}…`, null);
+            const endWork = beginWork('another dataset');
             const end = () => {
+                endWork();
                 SessionManager.endRestore();
                 if (LoadProgress.isCurrent(progress)) hideSubsetLoading();
                 LoadProgress.end(progress);
@@ -3007,6 +3034,14 @@ const App = (function() {
     let _currentLoadingAbortController = null;
     let _datasetLoadDone = null;   // settles when the dataset load running now ends
     
+    /** End the dataset load under way, and the cells asked for it: the caller opens a view next, which loads the dataset anew (never a duplicate to skip). @private */
+    function _endDatasetLoad() {
+        if (!_isLoadingDataset || !_currentLoadingAbortController) return;
+        _currentLoadingAbortController.abort();
+        _lastLoadedDatasetPath = null;
+        DataManager.setSubsetRequest('auto');
+    }
+
     async function _loadDataset(datasetPath, silent = false, { refresh = false } = {}) {
         // This call's controller and its end. A load that a newer one aborted
         // must not reset the flag and the controller of the newer one (the
@@ -3038,7 +3073,6 @@ const App = (function() {
             // Create a new abort controller for this loading operation
             mine = _currentLoadingAbortController = new AbortController();
             const signal = mine.signal;
-            _panelLoadsEnded = false;
             // a subset change made meanwhile waits for this (see _changeSubset)
             _datasetLoadDone = new Promise(resolve => { finish = resolve; });
             
@@ -3051,9 +3085,9 @@ const App = (function() {
             DatasetState.set({ path: datasetPath, label: _labelOf(datasetPath), status: 'opening' });
             console.log(`Loading dataset: ${datasetPath}${silent ? ' (silent mode)' : ''}`);
             
-            // Show loading indicators
-            document.getElementById('cell-count').textContent = 'Loading...';
-            document.getElementById('gene-count').textContent = 'Loading...';
+            // the figures are not known yet; the dataset bar's line says that the dataset opens (utils/load-progress.js)
+            document.getElementById('cell-count').textContent = '-';
+            document.getElementById('gene-count').textContent = '-';
             
             // Check for abort before proceeding with each major step
             if (signal.aborted) {
@@ -3072,7 +3106,7 @@ const App = (function() {
             // Update dataset info: cells shown of the dataset's cells, and the subset
             SubsetControl.update();
             _recordRecentIfChosen(datasetPath);
-            document.getElementById('gene-count').textContent = datasetStructure.n_vars || 0;
+            document.getElementById('gene-count').textContent = count(datasetStructure.n_vars || 0);
             // A refresh found the store's consolidated metadata out of date:
             // it is read without it now, and the fix is the user's to run
             // dense obsp/varp chunked so that one row read is more than the server allows
@@ -3111,6 +3145,7 @@ const App = (function() {
                 if (refresh) forgetGroupResults();
                 await PanelManager.notifyPanels('datasetChanged', { dataset: datasetPath, refresh });
             }
+            if (!signal.aborted) _panelLoadsEnded = false;      // kept over a load that was ended: the panels still wait for the dataset that stays
             
             DatasetState.set({ path: datasetPath, label: _labelOf(datasetPath), status: 'open' });
 
@@ -3366,12 +3401,12 @@ const App = (function() {
      */
     async function _showSaveSessionModal() {
         // Set up modal for save mode
-        document.getElementById('session-modal-title').textContent = 'Save Panel Set';
+        document.getElementById('session-modal-title').textContent = 'Save panel set';
         document.getElementById('save-session-container').style.display = 'block';
         document.getElementById('session-list-container').style.display = 'none';
         document.getElementById('btn-confirm-session').style.display = '';
         document.getElementById('session-cancel-btn').textContent = 'Cancel';
-        _setLoadHelp(false);
+        setLoadHelp(false);
         
         // Set modal data attribute for type
         document.getElementById('session-modal').dataset.modalType = 'save';
@@ -3459,13 +3494,13 @@ const App = (function() {
      */
     async function _showLoadSessionModal() {
         // Set up modal for load mode
-        document.getElementById('session-modal-title').textContent = 'Load Panel Set';
+        document.getElementById('session-modal-title').textContent = 'Load panel set';
         document.getElementById('save-session-container').style.display = 'none';
         document.getElementById('session-list-container').style.display = '';
         // every card has its own buttons: the footer's Load is not needed
         document.getElementById('btn-confirm-session').style.display = 'none';
         document.getElementById('session-cancel-btn').textContent = 'Close';
-        _setLoadHelp(true);
+        setLoadHelp(true);
         _saveInDataset.close();
         _resetUploadCard();
         _locateCache.clear();
@@ -3656,18 +3691,13 @@ const App = (function() {
      */
     async function _loadSessionList() {
         const sessionGrid = document.getElementById('session-grid');
-        sessionGrid.innerHTML = `
-            <div class="no-sessions-message">
-                <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-                Loading panel sets...
-            </div>
-        `;
+        sessionGrid.innerHTML = '';
+        wait(sessionGrid, { text: 'Loading panel sets…', line: true }, 'list');
         
         const lastGrid = document.getElementById('last-session-grid');
         try {
             const sessions = await SessionManager.listSessions();
+            wait(sessionGrid, null, 'list');
             lastGrid.replaceChildren();
             sessionGrid.replaceChildren();
             {
@@ -3706,8 +3736,8 @@ const App = (function() {
                     // Format date nicely (a missing or unreadable one says so)
                     const dateObj = new Date(session.timestamp);
                     const dateText = panelSetDateText(session.timestamp);
-                    const timeStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-                    const dateStr = Number.isNaN(dateObj.getTime()) ? '' : dateObj.toLocaleDateString();
+                    const timeStr = clock(dateObj);
+                    const dateStr = day(dateObj);
                     
                     // Determine dataset display
                     const datasetDisplay = escapeHtml(session.datasetName || 
@@ -3740,9 +3770,7 @@ const App = (function() {
                     // We'll add a placeholder that will be populated asynchronously
                     
                     let panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
-                        <div class="panel-preview-loading">
-                            <i class="fas fa-spinner fa-pulse"></i>
-                        </div>
+                        <div class="panel-preview-loading" aria-busy="true">Loading…</div>
                     </button>`;
 
                     card.innerHTML = `
@@ -3843,6 +3871,7 @@ const App = (function() {
             }
         } catch (error) {
             console.error('Error loading panel sets:', error);
+            wait(sessionGrid, null, 'list');
             sessionGrid.innerHTML = `
                 <div class="no-sessions-message text-danger">
                     <i class="fas fa-exclamation-triangle me-2"></i>
@@ -3914,61 +3943,6 @@ const App = (function() {
             else _dialogNote(host, said);
         }
         return result;
-    }
-
-    /**
-     * Show or hide the "?" in the dialog's header (the Load dialog only). Its
-     * popover is drawn here, not by Bootstrap's: hovering the "?" shows it, a
-     * click pins it (another click, the Esc key or closing the dialog hides it).
-     * @private
-     */
-    function _setLoadHelp(show) {
-        const button = document.getElementById('session-help-btn');
-        if (!button) return;
-        button.hidden = !show;
-        let pop = document.getElementById('session-help-pop');
-        if (!show) { if (pop) pop.hidden = true; return; }
-        if (pop) return;
-        const host = document.querySelector('#session-modal .modal-content');
-        pop = document.createElement('div');
-        pop.id = 'session-help-pop';
-        pop.className = 'popover bs-popover-auto load-help-popover';
-        pop.setAttribute('role', 'tooltip');
-        pop.hidden = true;
-        const head = document.createElement('h3');
-        head.className = 'popover-header';
-        head.textContent = 'What the Load buttons do';
-        const body = document.createElement('div');
-        body.className = 'popover-body';
-        body.appendChild(helpContent());
-        pop.append(head, body);
-        host.appendChild(pop);
-        let pinned = false;
-        const place = () => {
-            const box = host.getBoundingClientRect();
-            const at = button.getBoundingClientRect();
-            pop.style.left = `${Math.max(8, at.left - box.left - 16)}px`;
-            pop.style.top = `${at.bottom - box.top + 8}px`;
-        };
-        const open = () => { place(); pop.hidden = false; };
-        const close = () => { if (!pinned) pop.hidden = true; };
-        button.addEventListener('mouseenter', open);
-        button.addEventListener('focus', open);
-        button.addEventListener('mouseleave', close);
-        button.addEventListener('blur', close);
-        button.addEventListener('click', () => {
-            pinned = !pinned;
-            button.setAttribute('aria-pressed', String(pinned));
-            if (pinned) open(); else pop.hidden = true;
-        });
-        const reset = () => {
-            pinned = false;
-            button.setAttribute('aria-pressed', 'false');
-            pop.hidden = true;
-        };
-        document.getElementById('session-modal').addEventListener('hidden.bs.modal', reset);
-        document.getElementById('session-modal').addEventListener('hide.bs.modal', clearTips);
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) reset(); });
     }
 
     /**
@@ -4546,7 +4520,7 @@ const App = (function() {
                 if (notification.parentNode) {
                     notification.parentNode.removeChild(notification);
                 }
-            } catch (e) {
+            } catch {
                 // Already removed, ignore
             }
         }, 300);
@@ -4623,7 +4597,7 @@ const App = (function() {
 
     /**
      * Focus the pasted cell, else the pasted gene, in the open dataset, and say so in one toast.
-     * The cell is located the way the Focused Cell box does (also on a dataset whose names stay on
+     * The cell is located the way the focused cell box does (also on a dataset whose names stay on
      * the server, and outside the subset). @private
      */
     async function _focusPasted(hit) {
@@ -4825,7 +4799,7 @@ const App = (function() {
         }
 
         // Chords with a modifier work wherever the focus is, also in a text field that handles its own keys (so: in
-        // the capture phase). Cmd/Ctrl+O opens the dataset browser, Cmd/Ctrl+Shift+L the Load Panel Set dialog;
+        // the capture phase). Cmd/Ctrl+O opens the dataset browser, Cmd/Ctrl+Shift+L the Load panel set dialog;
         // neither opens over another dialog.
         document.addEventListener('keydown', (e) => {
             const shortcuts = Config.KEYBOARD_SHORTCUTS;
@@ -4872,7 +4846,7 @@ const App = (function() {
                 return;
             }
             
-            // Load Panel Set (L): never over a dialog, as the chord
+            // Load panel set (L): never over a dialog, as the chord
             if (matchesShortcut(e, shortcuts.LOAD_SESSION_KEY)) {
                 e.preventDefault();
                 if (!document.querySelector('.modal.show') && !_browser.isOpen()) _showLoadSessionModal();
@@ -4924,7 +4898,7 @@ const App = (function() {
                 return;
             }
             
-            // Toggle Controls
+            // Toggle controls
             if (matchesShortcut(e, shortcuts.TOGGLE_CONTROLS)) {
                 e.preventDefault();
                 _triggerActionOnFocusedPanel('tile-toggle-controls');

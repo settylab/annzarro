@@ -42,13 +42,10 @@ registerReferences('cell-gene', cellGeneReferences);
 
 // ------------------------------------------------------------------ the configuration
 
-/** A golden (a link from before the rename) as it is read now: its old statistic id is read as the new one, nothing else changes. */
-const newIds = (obj) => JSON.parse(JSON.stringify(obj).replace(/pct_expressing/g, 'fraction_of_cells'));
-
-test('the golden configs read unchanged (plan 1.6: every later normaliser reads them unchanged), except `pct_expressing` is read as `fraction_of_cells`', () => {
+test('the golden configs read unchanged (plan 1.6: every later normaliser reads them unchanged)', () => {
     const raw = golden('cell_gene_1');
     const { config, problems, notices } = normalizeCellGene(raw);
-    assert.deepEqual(config, newIds(raw));
+    assert.deepEqual(config, raw);
     assert.deepEqual(problems, []);
     assert.deepEqual(notices, []);
 });
@@ -56,7 +53,7 @@ test('the golden configs read unchanged (plan 1.6: every later normaliser reads 
 /** cell_gene_6 as the one-choice model reads it (aggregation-unify-080.md 10.4): every field as stored, except each one-row
  * section's per-channel steps, which are not read: the section is on its default. */
 function cellGene6Migrated() {
-    const out = newIds(golden('cell_gene_6'));
+    const out = golden('cell_gene_6');
     out.sections = out.sections.map((s) => (s.rows !== 'set' ? s : { source: s.source, rows: 'set' }));
     return out;
 }
@@ -384,10 +381,7 @@ test('the cell axis as the page\'s group sources read it: a grouping by its id, 
     assert.equal(axisRecipe({ type: 'obs', key: 'cell_type' }), r, 'the same object until it changes');
 });
 
-test('Color and Size list every statistic and every layer, graded, then Cell count, whatever the grouping stored (CXG-11, decision 31)', () => {
-    // a grouping saved before decision 31 with its own offer: read, and gating nothing
-    const recipe = normalizeGrouping({ offered: ['mean', 'fraction_of_cells', 'sd'], layers: ['logged'] }).recipe;
-    assert.deepEqual(recipe.offered, ['mean', 'fraction_of_cells', 'sd'], 'kept as stored until the next edit');
+test('Color and Size list every statistic and every layer, graded, then Cell count (CXG-11, decision 31)', () => {
     const kinds = { X: 'signed', logged: 'log' };
     const datasetLayers = ['X', 'logged', 'counts'];
     const stats = statisticList({ kinds, held: { stat: 'mean', layer: 'X' } });

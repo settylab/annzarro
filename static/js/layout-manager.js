@@ -207,7 +207,7 @@ const LayoutManager = (function() {
         buildLayoutHierarchy,
         childPanes,
         reconcileLayout,
-        animate: (change, near) => morph(change, () => Promise.all(_fits), { instant: () => heavyOnPage() }),
+        animate: (change) => morph(change, () => Promise.all(_fits), { instant: () => heavyOnPage() }),
         createSplit,
         closePanel,
         createPanelWrapper,

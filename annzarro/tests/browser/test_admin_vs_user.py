@@ -177,7 +177,7 @@ def _link(srv):
 
 DRAWN = """() => {
   const g = document.querySelector('.tile[data-tile-id="cell-plot-K"] .js-plotly-plot');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   return !!(g && g.data && g.data.length) && !busy;
 }"""

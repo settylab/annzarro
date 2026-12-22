@@ -7,14 +7,20 @@
  * when the score arrives. A change touches only the column: its cached sort and filter data are
  * dropped, the cells already built are rewritten, and one `draw(false)` re-sorts and re-filters
  * with the page position held, where the user is (sort order, page, search and scroll stay). Utils/score-column.js holds the
- * wording; panels/table-utilities/table-scores.js the handles.
+ * wording; panels/table-utilities/table-columns.js the handles.
  */
 import { actions } from '../../utils/source-actions.js';
 import { painter } from '../../utils/host-binding.js';
-import { describeHeldRows, dropConditions } from '../../utils/score-column.js';
+import { describeHeldRows, dropConditions, usedColumns, isScoreColumn } from '../../utils/score-column.js';
+import { getColumnKey } from '../../utils/column-key.js';
+import { wait } from '../../utils/wait.js';
+import { WAIT } from '../../utils/wait-words.js';
+import { renderCoverageNotice } from '../../utils/panel-surface.js';
+import { retype } from './table-definitions.js';
 import { referencedKeys } from '../../utils/line-select.js';
-import { tableHalfOf, rowsOf } from '../../utils/table-source.js';
-import { TableScores } from './table-scores.js';
+import { tableHalfOf } from '../../utils/table-source.js';
+import { getColumnDisplayName } from './column-read.js';
+import { TableColumns } from './table-columns.js';
 
 /** The class of a header whose column a new condition cannot name in this table (a loop: operator decision 15). */
 const FILTER_OFF = 'az-filter-off';
@@ -40,10 +46,11 @@ painter.register({
     entries(container) {
         const id = BOUND.get(container);
         if (!id) return [];
-        return TableScores.entries(id).map(entry => ({
-            role: 'column', snap: entry.snap, rec: entry,
-            notice: TableScores.noticeOf(entry)
-        }));
+        return TableColumns.entries(id).map(entry => {
+            const notice = TableColumns.noticeOf(entry);
+            // the table is drawn: no box over its rows. The header, the column's card and menu and the bottom bar say it
+            return { role: 'column', snap: entry.snap, rec: entry, notice: notice && { ...notice, noCard: true } };
+        });
     }
 });
 
@@ -51,27 +58,23 @@ function panelOf(id) {
     return window.PanelManager && window.PanelManager.getPanel ? window.PanelManager.getPanel(id) : null;
 }
 
-function tellPanels(id) {
+function tellPanels(id, type) {
     const pm = window.PanelManager;
-    // the table's rows: cells, or genes in a Gene Table (its columns are the provider's series of genes)
-    const first = TableScores.entries(id)[0];
-    const type = first ? rowsOf(first.column) : 'cells';
     if (pm && pm.notifyPanels) pm.notifyPanels('tableFiltered', { id, type }).catch(() => {});
 }
 
 /**
- * Show the states of a table's score columns and keep them up to date. Called when a table is
- * built and again after its rows were replaced in place.
+ * Show the states of a table's columns and keep them up to date. Called when a table is built and again after its rows were
+ * replaced in place.
  * @param {Object} dataTable - DataTables API instance
  * @param {Object} settings - the panel's settings
  * @param {HTMLElement} container - the table container
+ * @param {{rebuild?: function(): void, entityType?: string}} [how] - `rebuild`: builds the table again from the settings (a column the
+ *   filter names arrived: the filter is built again with its values)
  */
-export function bindScoreColumns(dataTable, settings, container) {
+export function bindColumns(dataTable, settings, container, { rebuild = null, entityType = 'cells' } = {}) {
     const id = settings.id;
-    if (!id || !TableScores.entries(id).length) {
-        TableScores.setSink(id, null);
-        return;
-    }
+    if (!id) return;
     const st = dataTable.settings()[0];
     // bound already (the rows were replaced in place): state the columns as they are now
     if (typeof st._azScoreSync === 'function') {
@@ -82,6 +85,20 @@ export function bindScoreColumns(dataTable, settings, container) {
     let noticeTimer = null;
     let lastHold = '';
     let adjustTimer = null;
+    let rebuildTimer = null;
+    const listening = [];          // how to take off the handlers on the table's own elements: they close over its settings
+    const listen = (el, type, fn) => { el.addEventListener(type, fn, true); listening.push(() => el.removeEventListener(type, fn, true)); };
+
+    // the header is its own scroll box: a browser scrolls it to a focused or revealed header (DataTables only has it follow the
+    // rows), so the rows follow it too, or values stand under another column's name
+    const head = container.querySelector('.dataTables_scrollHead');
+    const body = container.querySelector('.dataTables_scrollBody');
+    if (head && body) {
+        listen(head, 'scroll', () => {
+            const following = Math.min(body.scrollLeft, head.scrollWidth - head.clientWidth);       // the header following the rows
+            if (Math.abs(head.scrollLeft - following) > 1) body.scrollLeft = head.scrollLeft;
+        });
+    }
 
     const adjust = () => {
         clearTimeout(adjustTimer);
@@ -90,7 +107,7 @@ export function bindScoreColumns(dataTable, settings, container) {
         }, 40);
     };
 
-    /** The header cell: the name, then the state in brackets. */
+    /** The header cell: the name, then the state in brackets (none while the column is being read). */
     const decorate = (entry) => {
         const idx = indexOf(entry);
         if (idx < 0) return;
@@ -98,14 +115,23 @@ export function bindScoreColumns(dataTable, settings, container) {
         try { th = dataTable.column(idx).header(); } catch { return; }
         if (!th) return;
         const view = entry.reader.view;
+        // the column's menu (table-view.js): after the name and its state, out of the tab order (Alt+Down on the header opens it); its sign is CSS, so a header's text is the name
+        let more = th.querySelector('.az-col-more');
+        if (!more) {
+            more = Object.assign(document.createElement('button'), { type: 'button', className: 'az-col-more', tabIndex: -1 });
+            more.setAttribute('aria-disabled', 'false');       // the header may be disabled for sorting; its menu is not (Retry is in it)
+            th.appendChild(more);
+        }
+        more.setAttribute('aria-label', `${entry.title}${view.suffix ? `, ${view.suffix.replace(/[()]/g, '')}` : ''}: column menu`);
         let span = th.querySelector('.az-score-state');
         if (view.suffix) {
             if (!span) {
                 span = document.createElement('span');
                 span.className = 'az-score-state';
-                th.appendChild(span);
+                th.insertBefore(span, more);
             }
             const text = ` ${view.suffix}`;
+            span.title = view.state === 'failed' || view.state === 'refused' ? entry.snap?.message || '' : '';
             if (span.textContent !== text) {
                 span.textContent = text;
                 adjust();
@@ -114,9 +140,10 @@ export function bindScoreColumns(dataTable, settings, container) {
             span.remove();
             adjust();
         }
-        th.dataset.exportTitle = TableScores.fullLabelOf(entry);
+        th.dataset.exportTitle = TableColumns.fullLabelOf(entry);
         th.classList.toggle('az-sort-off', !view.sortable);
         th.setAttribute('aria-disabled', view.sortable ? 'false' : 'true');
+        th.setAttribute('aria-busy', view.kind === 'pending' ? 'true' : 'false');
         th.dataset.scoreState = view.state;
         if (!entry.guarded) {
             // a column with no values cannot be sorted: DataTables binds its click and key handlers
@@ -129,8 +156,8 @@ export function bindScoreColumns(dataTable, settings, container) {
                     e.preventDefault();
                 }
             };
-            th.addEventListener('click', stop, true);
-            th.addEventListener('keypress', stop, true);
+            listen(th, 'click', stop);
+            listen(th, 'keypress', stop);
         }
     };
 
@@ -158,14 +185,27 @@ export function bindScoreColumns(dataTable, settings, container) {
             const cells = row.anCells;
             if (cells && cells[idx]) cells[idx].innerHTML = reader.render('display', r);
         }
+        // a column of the dataset was typed empty: its type is looked at again, with the values
+        if (entry.reader.view.hasValues) retype(dataTable, idx, entry, settings.searchBuilderConfig);
     };
 
-    const gate = () => {
-        const cfg = { columns: settings.columns, searchBuilderConfig: settings.searchBuilderConfig };
-        return TableScores.gateOf(id, cfg);
+    const config = () => ({ columns: settings.columns, searchBuilderConfig: settings.searchBuilderConfig, searchText: settings.searchText });
+    const gate = () => TableColumns.gateOf(id, config());
+
+    /** The columns the filter names that had no values when the table was built: they hold the rows until the table is built again. */
+    const waitedFor = new Set(usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName)
+        .filter((column) => { const e = TableColumns.entry(id, column); return e && !e.reader.view.hasValues; }).map(getColumnKey));
+    const arrivedNamed = () => [...waitedFor].some((key) => {
+        const e = TableColumns.entries(id).find((x) => x.key === key);
+        return !!e && e.reader.view.hasValues;
+    });
+
+    /** The key of the rows on screen: kept after a draw, unless a column that filter waited for has arrived since (the rows are not its). */
+    const keepKey = () => {
+        if (!arrivedNamed()) TableColumns.setShown(id, TableColumns.keyOf(id, config()));
     };
 
-    /** The rows are held while the filter reads a score that cannot be read. */
+    /** The rows are held while the filter reads a column that cannot be read, or the table is built again for one that arrived. */
     const hold = () => {
         const g = gate();
         const wrapper = container.querySelector('.dataTables_wrapper');
@@ -196,38 +236,55 @@ export function bindScoreColumns(dataTable, settings, container) {
         return moved;
     };
 
-    /** Export is off while any score column cannot give its values. */
+    /** Export is off while any column cannot give its values. */
     const exportState = () => {
         const button = document.getElementById(`export-csv-${id}`);
         if (!button) return;
-        const blocked = TableScores.entries(id).find(e => !e.reader.view.exportable);
+        const blocked = TableColumns.entries(id).find(e => !e.reader.view.exportable);
         button.disabled = !!blocked;
         if (blocked) button.title = blocked.reader.view.exportNote;
         else button.removeAttribute('title');
     };
 
+    /** The table, said once for all its columns: "Updating… 3 of 14 columns", and the way to stop them (the badge in the bottom line). */
+    const sayColumns = () => {
+        const entries = TableColumns.entries(id).filter((e) => !isScoreColumn(e.column));
+        const pending = entries.filter((e) => e.reader.view.kind === 'pending').length;
+        wait(container, pending ? { text: WAIT.columns(pending), count: `${entries.length - pending} of ${entries.length} columns`,
+            done: entries.length - pending, total: entries.length, cancel: () => { TableColumns.cancel(id); },
+            also: [['Show columns', () => { const b = document.getElementById(`columns-btn-${id}`); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); }]] } : null, 'columns');
+    };
+
+    /** The merged coverage of the columns over the table: what is not in the dataset or could not be read, as the plot says it. */
+    const sayCoverage = () => {
+        const rows = st.aoData.length;
+        renderCoverageNotice(container, TableColumns.coverageOf(id, settings.columns || [], rows, entityType), entityType);
+    };
+
     /**
      * Keep out of the condition builder the columns a provider says cannot be filtered on in this table, unless a
      * condition names one already (a link): asked when the table is bound and again as a condition is about to be
-     * made, so it follows a grouping's recipe and the table's references as they are then.
+     * made, so it follows a grouping's recipe and the table's references as they are then. A column still being read is left out too.
      */
     const markFilterable = () => {
         let named = null;
-        for (const entry of TableScores.entries(id)) {
+        for (const entry of TableColumns.entries(id)) {
             const half = tableHalfOf(entry.column);
             const idx = indexOf(entry);
-            if (!half || !half.filterable || idx < 0) continue;
+            if (idx < 0) continue;
             let th;
             try { th = dataTable.column(idx).header(); } catch { continue; }
             if (!th) continue;
-            if (!named) named = referencedKeys(settings.searchBuilderConfig);
-            th.classList.toggle(FILTER_OFF, !half.filterable(entry.column, id) && !named.has(entry.key));
+            if (!named) named = new Set(usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName).map(getColumnKey));
+            // a column of the dataset: out of the builder while it has no values, in once it has (unless a condition names it already)
+            if (!half) th.classList.toggle(FILTER_OFF, !entry.reader.view.filterable && !named.has(entry.key));
+            else if (half.filterable) th.classList.toggle(FILTER_OFF, !half.filterable(entry.column, id) && !named.has(entry.key));
         }
     };
     // before SearchBuilder's own handler makes the condition (and lists the columns it can name)
-    container.addEventListener('click', (e) => {
+    listen(container, 'click', (e) => {
         if (e.target && e.target.closest && e.target.closest('.dtsb-add')) markFilterable();
-    }, true);
+    });
 
     /** The worst notice among the columns (and any other provider's on the container): an overlay and a strip tag, never a resize. */
     BOUND.set(container, id);
@@ -242,17 +299,35 @@ export function bindScoreColumns(dataTable, settings, container) {
         }, NOTICE_MS);
     };
 
+    /** The table is built again from its settings, once, when every column the filter waited for has arrived. */
+    const askRebuild = () => {
+        if (rebuildTimer || !rebuild) return;
+        rebuildTimer = setTimeout(() => { rebuildTimer = null; rebuild(); }, 0);
+    };
+
     const sink = (entry, changed) => {
         if (!container.isConnected) return;
         if (changed) {
-            invalidate(entry);
             decorate(entry);
+            if (waitedFor.has(entry.key) && entry.reader.view.hasValues) {
+                // never filled in place: the filter was built over an empty column, and is built again with the values
+                const pending = [...waitedFor].some((key) => { const e = TableColumns.entries(id).find((x) => x.key === key); return !e || e.reader.view.kind === 'pending'; });
+                hold();
+                sayColumns();
+                if (!pending) askRebuild();
+                return;
+            }
+            invalidate(entry);
+            markFilterable();            // the builder lists it from now on
             // sorts and filters again where the user is: 'page' alone would draw the old order
-            try { dataTable.draw(false); } catch { /* destroyed meanwhile */ }
+            st._azFilling = true;          // a column filling in is not the user's change of the filter (watchDerivedColumns)
+            try { dataTable.draw(false); } catch { /* destroyed meanwhile */ } finally { st._azFilling = false; }
             hold();
             exportState();
+            sayColumns();
+            sayCoverage();
             // plots filtered by this table ask again: the rows they may use changed
-            tellPanels(id);
+            tellPanels(id, entityType);
             // the notice says the state the cells now show, in the same frame: a column filled while its notice still
             // says "Computing" for another NOTICE_MS (seconds on a busy page) is a contradiction on screen
             clearTimeout(noticeTimer);
@@ -264,11 +339,14 @@ export function bindScoreColumns(dataTable, settings, container) {
         schedulePaint();
     };
 
-    TableScores.setSink(id, sink);
+    TableColumns.setSink(id, sink);
     dataTable.on('destroy.dt', () => {
-        TableScores.clearSink(id, sink);
+        for (const off of listening) off();
+        TableColumns.clearSink(id, sink);
         clearTimeout(noticeTimer);
         clearTimeout(adjustTimer);
+        clearTimeout(rebuildTimer);
+        wait(container, null, 'columns');
         const note = container.querySelector('.az-score-held-note');
         if (note) note.remove();
         container.classList.remove('az-score-held');
@@ -278,14 +356,18 @@ export function bindScoreColumns(dataTable, settings, container) {
     });
     // a condition added or removed in the filter changes whether the rows are held
     dataTable.on('draw.dt', () => {
-        if (hold()) tellPanels(id);
+        keepKey();
+        if (hold()) tellPanels(id, entityType);
     });
     const syncAll = () => {
-        for (const entry of TableScores.entries(id)) decorate(entry);
+        for (const entry of TableColumns.entries(id)) decorate(entry);
         markFilterable();
+        keepKey();
         hold();
         exportState();
+        sayColumns();
         paint();
+        dataTable.columns.adjust();      // the header menus just added take room: the widths are set for them at once, not a moment later
     };
     st._azScoreSync = syncAll;
     syncAll();
@@ -304,7 +386,7 @@ function tableIdOf(host) {
  * against every action. A table has no other source to choose, so it has no "Choose another": it removes the column.
  * @param {Object} deps
  */
-export function createTableActions({ tableIdOf: idOf, hasColumns, worstOf, compute, cancel, retry, update, panelOf: panel,
+export function createTableActions({ tableIdOf: idOf, hasColumns, worstOf, compute, cancel, retry, panelOf: panel,
     openSource, filtersOn = () => false, unfilter = () => {} }) {
     const table = (host) => { const id = idOf(host); return id && hasColumns(id) ? id : null; };
     const all = (run) => ({ target: table, run: (id) => { run(id); } });
@@ -316,7 +398,6 @@ export function createTableActions({ tableIdOf: idOf, hasColumns, worstOf, compu
             'score-compute': all(compute),
             'score-cancel': all(cancel),
             'score-retry': all(retry),
-            'score-update': all(update),
             'score-open': { target: worst((w) => !!panel(w.column.key)), run: (w, host) => { openSource(w.column.key, idOf(host), w.column); } },
             // the conditions on the column go, and the column stays (a loop through the filter ends: decision 18)
             'score-unfilter': { target: worst((w, host) => filtersOn(host, w)), run: (w, host) => { unfilter(host, w); } },
@@ -329,16 +410,35 @@ export function createTableActions({ tableIdOf: idOf, hasColumns, worstOf, compu
     };
 }
 
-actions.register(createTableActions({
+const ACTION_DEPS = {
     tableIdOf,
-    hasColumns: (id) => TableScores.entries(id).length > 0,
+    hasColumns: (id) => TableColumns.entries(id).length > 0,
     worstOf: (host) => { const shown = painter.shownOf(host); return shown && shown.provider === TABLE_PROVIDER ? shown.rec : null; },
-    compute: (id) => TableScores.compute(id),
-    cancel: (id) => TableScores.cancel(id),
-    retry: (id) => TableScores.retry(id),
-    update: (id) => TableScores.update(id),
+    compute: (id) => TableColumns.compute(id),
+    cancel: (id) => TableColumns.cancel(id),
+    retry: (id) => TableColumns.retry(id),
     panelOf,
-    openSource: (key, hostId, column) => TableScores.open(column, hostId),
+    openSource: (key, hostId, column) => TableColumns.open(column, hostId),
     filtersOn: (host, entry) => { const dt = TABLES.get(host); return !!dt && referencedKeys(dt.searchBuilder.getDetails()).has(entry.key); },
     unfilter: (host, entry) => { const dt = TABLES.get(host); if (dt) dt.searchBuilder.rebuild(dropConditions(dt.searchBuilder.getDetails(), entry.key)); }
-}));
+};
+actions.register(createTableActions(ACTION_DEPS));
+
+/**
+ * What one column's header menu and card offer of its notice's actions, beside their own Retry, Compute, Stop and Remove:
+ * no box lies over a drawn table, so these are reached from the column.
+ * @param {?HTMLElement} host - the table container
+ * @param {string} key - the column's
+ * @returns {Array<{op: string, label: string, run: () => void}>}
+ */
+export function columnWays(host, key) {
+    const id = host && tableIdOf(host);
+    const entry = id ? TableColumns.entries(id).find((e) => e.key === key) : null;
+    const notice = entry && TableColumns.noticeOf(entry);
+    if (!notice) return [];
+    const { actions: made } = createTableActions({ ...ACTION_DEPS, worstOf: () => entry });
+    return notice.actions.filter(([name]) => ['score-open', 'score-unfilter', 'group-keep'].includes(name)).flatMap(([name, label]) => {
+        const target = made[name].target(host);
+        return target ? [{ op: name, label, run: () => made[name].run(target, host) }] : [];
+    });
+}

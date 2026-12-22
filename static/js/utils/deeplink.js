@@ -187,7 +187,7 @@ export function compressionSupported() {
     try {
         new CompressionStream('deflate-raw');
         return true;
-    } catch (e) {
+    } catch {
         return false;
     }
 }
@@ -405,7 +405,7 @@ export function normalizeView(view) {
  *
  * A saved panel set used to hold only `panelConfigs`, and loading one merely
  * registered those panels as closed: no dataset, no focus, no split layout,
- * so "Load Panel Set" did not bring back the view that was saved. A panel set
+ * so "Load panel set" did not bring back the view that was saved. A panel set
  * now stores `view` (exactly the object a share link encodes: constants plus
  * PanelManager.saveLayout()) next to the fields older readers know, and
  * loading it goes through the deep-link path.

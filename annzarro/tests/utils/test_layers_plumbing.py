@@ -288,6 +288,28 @@ def test_recorder_writes_one_line_per_test_with_outcomes(proj):
     assert rows["test_sample.py::test_skipped"]["call"] is None
 
 
+def test_recorder_progress_keeps_what_a_killed_run_would_lose(proj):
+    # a test that fails and then takes its whole process down in teardown: no result line, the failure is kept
+    (proj / "test_dies.py").write_text(
+        "import os, pytest\n@pytest.fixture\ndef dies():\n    yield\n    os._exit(3)\n"
+        "def test_fails_then_dies(dies): assert 0, 'why it failed'\n")
+    log = proj / "durations.jsonl"
+    run(proj, "--durations-jsonl", str(log), "test_dies.py")
+    rows = [json.loads(ln) for ln in (proj / "durations.jsonl.progress").read_text().splitlines()]
+    dead = "test_dies.py::test_fails_then_dies"
+    assert rows[0] == {"collected": [dead]} and rows[1] == {"start": dead}
+    assert rows[2]["failed"] == dead and "why it failed" in rows[2]["error"]
+    assert not log.exists()
+
+
+def test_recorder_progress_names_the_test_a_worker_died_in(proj):
+    (proj / "test_dies.py").write_text("import os\ndef test_dies(): os._exit(3)\n")
+    log = proj / "durations.jsonl"
+    run(proj, "-n", "2", "--durations-jsonl", str(log), "test_dies.py", "test_other.py")
+    rows = [json.loads(ln) for ln in (proj / "durations.jsonl.progress").read_text().splitlines()]
+    assert [r["crashed"] for r in rows if "crashed" in r] == ["test_dies.py::test_dies"]
+
+
 def test_recorder_ids_feed_back_into_select_from(proj):
     log = proj / "durations.jsonl"
     run(proj, "--durations-jsonl", str(log))
@@ -336,7 +358,7 @@ def test_layers_config_is_valid():
     path = os.path.join(REPO, "annzarro", "tests", "layers", "config.json")
     with open(path) as fh:
         config = json.load(fh)
-    assert config["lint_warning_cap"] == 178
+    assert config["lint_warning_cap"] == 102
     assert config["l1_budget_seconds"]["planned"] < config["l1_budget_seconds"]["hard"]
 
 

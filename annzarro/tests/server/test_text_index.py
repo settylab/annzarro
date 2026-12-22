@@ -482,24 +482,20 @@ def test_the_size_cap_is_a_flag_never_an_error(world):
 
 def test_a_crawl_cut_by_its_time_is_kept_and_the_next_one_continues_from_it(world, monkeypatch):
     reads = []
-    reading = [0]
     real = text_index.read_text
     state = {"slow": True}
+    others = set(threading.enumerate())
     clock = StoreClock(monkeypatch)
     monkeypatch.setattr(text_index, "_late_reads", set())
 
     def read(path, n):
-        reading[0] += 1
         reads.append(os.path.basename(path))
         if state["slow"]:
-            clock.tick(0.4)                  # every read takes 0.4 s of the crawl's time, however busy the machine is
-        try:
-            return real(path, n)
-        finally:
-            reading[0] -= 1
+            clock.tick(40)                   # every read takes 40 s of the crawl's time, however busy the machine is
+        return real(path, n)
     monkeypatch.setattr(text_index, "read_text", read)
-    world.config.update(text_index_workers=1)
-    monkeypatch.setattr(text_index, "CRAWL_SECONDS", 1.0)
+    world.config.update(text_index_workers=1, text_index_store_timeout_s=1000)
+    monkeypatch.setattr(text_index, "CRAWL_SECONDS", 100)   # the walk over the folders reads the real clock: it has 100 s of it
     first = crawl(world)
     assert first["state"] == "partial"
     done = len(entries(world))
@@ -507,7 +503,8 @@ def test_a_crawl_cut_by_its_time_is_kept_and_the_next_one_continues_from_it(worl
     loaded = text_index.load(world.config)
     assert loaded.partial is True and text_index.describe(world.config)["stale"] is True      # a search continues it
     state["slow"] = False
-    assert wait_for(lambda: reading[0] == 0 and all(f.done() for f in text_index._late_reads))   # the cut crawl's last read has ended
+    # the cut crawl's last read has ended: its threads are gone (one that has taken a read and not begun it is still there)
+    assert wait_for(lambda: not [t for t in threading.enumerate() if t not in others and t.name.startswith("text-index")])
     reads.clear()
     second = crawl(world)
     assert second["state"] == "done" and second["reused"] == done and len(reads) == 5 - done

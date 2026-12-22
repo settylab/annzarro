@@ -13,6 +13,7 @@
  * made when its address is http(s) or mailto, whatever the server said.
  */
 import { hw } from './host-words.js';
+import { wait } from './wait.js';
 import { copyText } from './clipboard.js';
 import { renderSafeMarkdown, MAX_CHARS } from './safe-markdown.js';
 import { mountStructureSearch } from './structure-search.js';
@@ -182,7 +183,7 @@ export function createInfoLoader({ url, fetchImpl = (...args) => fetch(...args),
         async loadAll(path, parts) {
             const missing = parts.filter((part) => !kept.has(`${path}|${part}`) && !flying.has(`${path}|${part}`));
             if (!missing.length) return;
-            try { await fly(path, missing); } catch (error) { /* a tab asks again, with its own error state */ }
+            try { await fly(path, missing); } catch { /* a tab asks again, with its own error state */ }
         },
         peek(path, part) { return kept.get(`${path}|${part}`); },
         /** The dataset whose parts are always held (the one that is open), or null. */
@@ -214,28 +215,27 @@ function link(doc, href, text) {
     return a;
 }
 
-/** The loading state: a spinner and words, announced to a screen reader. */
+/** The loading state: the loading display (utils/wait.js) in the container, until `endLoading`. */
 export function showLoading(container, what = 'Loading…') {
-    const doc = container.ownerDocument;
     container.textContent = '';
-    container.setAttribute('aria-busy', 'true');
-    const box = el(doc, 'div', 'dsi-loading');
-    box.setAttribute('role', 'status');
-    box.appendChild(el(doc, 'span', 'dsi-spinner'));
-    box.appendChild(el(doc, 'span', 'dsi-loading-text', what));
-    container.appendChild(box);
+    wait(container, { text: what, line: true }, 'info');
+}
+
+/** The loading state ends: the display goes, and the container is the caller's to fill. */
+export function endLoading(container) {
+    container.textContent = '';
+    wait(container, null, 'info');
 }
 
 /** The error state: what went wrong and a button that asks again. */
 export function showError(container, message, retry) {
     const doc = container.ownerDocument;
-    container.textContent = '';
-    container.removeAttribute('aria-busy');
+    endLoading(container);
     const box = el(doc, 'div', 'dsi-error');
     box.setAttribute('role', 'alert');
     box.appendChild(el(doc, 'p', 'dsi-error-text', message || 'The information could not be read.'));
     if (retry) {
-        const button = el(doc, 'button', 'btn btn-sm btn-outline-secondary dsi-retry', 'Try again');
+        const button = el(doc, 'button', 'btn btn-sm btn-outline-secondary dsi-retry', 'Retry');
         button.type = 'button';
         button.addEventListener('click', retry);
         box.appendChild(button);
@@ -253,8 +253,7 @@ export async function showPart(container, { loader, path, part, draw, current = 
     try {
         const value = await loader.load(path, part);
         if (!current()) return false;
-        container.textContent = '';
-        container.removeAttribute('aria-busy');
+        endLoading(container);
         draw(container, value, { compact });
         return true;
     } catch (error) {
@@ -278,7 +277,7 @@ export function drawAbout(container, about, { compact = false, copy = null } = {
         container.appendChild(empty);
         versionNote();
         if (!compact) {
-            const how = el(doc, 'p', 'dsi-hint dsi-muted', 'Its owner can add a licence, a citation and a DOI to uns["annzarro"] (');
+            const how = el(doc, 'p', 'dsi-hint dsi-muted', 'Its owner can add a license, a citation and a DOI to uns["annzarro"] (');
             const a = link(doc, DOCS_URL, 'how');
             how.appendChild(a);
             how.appendChild(doc.createTextNode(').'));
@@ -302,7 +301,7 @@ export function drawAbout(container, about, { compact = false, copy = null } = {
     if (about.license) {
         const holder = doc.createDocumentFragment();
         holder.appendChild(link(doc, about.license_url, about.license));
-        add('Licence', holder, 'dsi-license');
+        add('License', holder, 'dsi-license');
     }
     if (Array.isArray(about.authors) && about.authors.length) {
         const holder = doc.createDocumentFragment();

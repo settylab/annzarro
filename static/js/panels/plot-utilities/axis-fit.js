@@ -33,7 +33,7 @@ const FLAT_3D = 1e-6;
 
 /**
  * The extent of all the points of a series, for the fit: [lo, hi] over its finite values (a category axis: its categories
- * at 0 .. n-1). Not reduced by Hide NaN, Hide Outliers, a table filter or a legend click.
+ * at 0 .. n-1). Not reduced by Hide NaN, Hide outliers, a table filter or a legend click.
  * @param {?Object} series - {values, type}
  * @returns {?{lo: number, hi: number, category: boolean}} null when no value is finite
  */

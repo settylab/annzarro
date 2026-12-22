@@ -37,14 +37,14 @@ This section covers panels a to c; panel d has its own list below.
 | In the paper | In AnnZarro | Closest equivalent |
 |---|---|---|
 | **Log colour scale** for the walk (10⁻⁵ to 0.0126), cells below 10⁻⁵ in grey | Linear by default. Of the 956 cells the HSC's walk reaches above 10⁻⁵, 64% are below 5 × 10⁻⁴ (median 1.0 × 10⁻⁴), so on a linear scale they show as pale blue and the walks look narrower. | Click **Log** in the colour controls and type `1e-5` in the floor box beside it: the colour becomes log10 of the value, and values at or below the floor share the lowest colour. |
-| **Shared colour range** across the four panels of a | Each row scales itself. | **Lock Range** with the HSC focused keeps 0 to 0.0126, the largest value in the four rows. |
-| **Path line** through the 13 path cells | No line overlays. | The path table in the tutorial, or colour by `obs/trajectory_focus_cells` (raise **Point size (px)** under **Plot Options** ▸ **Points**). |
+| **Shared colour range** across the four panels of a | Each row scales itself. | **Lock range** with the HSC focused keeps 0 to 0.0126, the largest value in the four rows. |
+| **Path line** through the 13 path cells | No line overlays. | The path table in the tutorial, or colour by `obs/trajectory_focus_cells` (raise **Point size (px)** under **Plot options** ▸ **Points**). |
 | **n_eff = 1/Σp²** per panel (251, 517, 559, 289 cells) | Not computed. | Values in {repro}`figures/numbers/fig2.json`. |
 | **Spearman ρ = 0.62** and the 5% / 20% **threshold lines** in b | No statistics or reference lines on plots. | The thresholds' result is stored as `plasma_groups`; per-cell distances to the plasma cell also exist as obs columns (`umap_dist_to_plasma`, `diffusion_dist_to_plasma`). |
 | **Group labels and walk mass** in c (0.09% on orange, 59.2% on blue) | Not computed. | Table filters give the cell types of each group ({ref}`tut-cell-check`). |
 | **Dataset-wide numbers** in the caption (median per-cell ρ 0.85; 14 of 30 neighbours shared) | Not computed; they summarise all 8,090 rows. | `figures/fig2_cell_by_cell.py`. |
 | **Groups fixed to one plasma cell** | The axes of b follow any focused cell; the colours do not, since `plasma_groups` describes the paper's plasma cell only. | Lock both axes to keep the plasma cell's distances. |
-| Focused cell drawn as a ring | Drawn as a larger dark point ("Highlight Focused Cell"). | |
+| Focused cell drawn as a ring | Drawn as a larger dark point ("Highlight focused cell"). | |
 
 The path cells, groups and distances in the store were computed by the paper's figure
 code and checked against its numbers (265 and 392 cells; ρ of the two rows 0.6169), see
@@ -128,7 +128,7 @@ grey.
 **What to look for.** AVA's strongest targets are the ventral cord motor neurons VA (82 synapses),
 DA (78) and AS (62), which sit in their own cluster at the right of the UMAP; together they receive
 76% of the 293 chemical synapses AVA sends to other classes. The next is the interneuron PVC (28). Click VA to see its own
-row, or type AVB into **Focused Cell** to compare the command interneuron for forward locomotion
+row, or type AVB into **Focused cell** to compare the command interneuron for forward locomotion
 with AVA.
 
 **The unit is a neuron class, not a neuron.** CeNGEN measures expression per neuron class, so each
@@ -148,7 +148,7 @@ licence that allows redistribution.
 
 The view is a Cell Plot with X and Y `obsm` `X_umap` 0 and 1, colour `obsp` `chemical_synapses`
 (the focused cell's row), **Log** on with floor 0.5, reversed `Blues`, **Strong on top** and
-**Highlight Focused Cell** on, and **Equal aspect** on. It is made by
+**Highlight focused cell** on, and **Equal aspect** on. It is made by
 `docs/_tools/shoot_connectome.py`.
 
 - **Classes with no synapse.** Under **Log**, every value at or below the floor shares the lowest
@@ -164,7 +164,7 @@ The view is a Cell Plot with X and Y `obsm` `X_umap` 0 and 1, colour `obsp` `che
   at 1, 3, 10, 30 and 80.
 - **AVA itself.** AVA sends 3 synapses to its own class (AVAL to AVAR). The paper sets that value to
   0; AnnZarro keeps it, but the focused class is drawn as the large red marker of **Highlight
-  Focused Cell**, so its colour is not seen. The paper draws a ring instead.
+  focused cell**, so its colour is not seen. The paper draws a ring instead.
 - **Labels.** The paper labels the focus, PVC and the motor neuron classes. AnnZarro has no text
   labels on plots; hover over a point for its class and value.
 - **Extent.** The paper leaves room below the UMAP for its labels; the app fits the axes to the

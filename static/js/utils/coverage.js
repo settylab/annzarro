@@ -46,6 +46,7 @@
 import { hw } from './host-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
 import { KIND_LABEL, KIND_CHIP, KIND_ORDER } from './coverage-kinds.js';
+import { countOrText as fmt } from './count.js';
 export const GAP = Object.freeze({
     /** The column/key exists and legitimately carries no values. */
     EMPTY: 'empty',
@@ -172,10 +173,6 @@ const SEVERITY_CLASS = Object.freeze({
     [GAP.FAILED]: 'error',
     [GAP.UNREPORTED]: 'unreported'
 });
-
-function fmt(n) {
-    return typeof n === 'number' && isFinite(n) ? n.toLocaleString() : String(n);
-}
 
 /**
  * A count and its noun, singular for one: "1 gene", "2 genes". Units are
@@ -488,10 +485,7 @@ export class Coverage {
         return r === 'ok' ? 'ok' : (SEVERITY_CLASS[r] || 'warning');
     }
 
-    /**
-     * The one-line summary: "3,412 of 75,000 cells shown".
-     * Returns `''` when there is nothing worth saying.
-     */
+    /** The one-line summary ("3,412 of 75,000 cells shown"), or '' when there is nothing worth saying. */
     headline() {
         if (this.isComplete) return '';
         if (typeof this.shown === 'number' && typeof this.total === 'number'
@@ -502,6 +496,8 @@ export class Coverage {
         // Every entity is on screen, but something about them is missing.
         const worst = this.worstReason;
         if (worst === GAP.FAILED && this.gaps.some(g => g.kind === 'memory')) return 'The browser ran out of memory';
+        // only large-plot mode withholds it: the data is in the dataset
+        if (worst === GAP.UNAVAILABLE && this.gaps.every(g => g.kind === 'mode')) return 'Not available in large-plot mode';
         return REASON_HEADLINE[worst] || 'Incomplete data shown';
     }
 
@@ -516,7 +512,7 @@ export class Coverage {
             const label = own ? KIND_LABEL[g.kind](g) : KIND_LABEL[g.kind] || GAP_LABEL[g.reason] || g.reason;
             const count = typeof g.count === 'number' && g.count > 0
                 ? ` (${countNoun(g.count, this.unit)})` : '';
-            const why = g.detail && !own ? ` -- ${g.detail}` : '';
+            const why = g.detail && !own ? `: ${g.detail}` : '';
             return `${where}${label}${count}${why}`;
         });
     }
@@ -711,7 +707,7 @@ export function missingEntity(kind, name, { source = '', unit = 'values', total 
         return Coverage.missing(
             GAP.UNFOCUSED,
             `this column is measured relative to a focused ${kind}, and none is `
-            + `focused yet -- pick a ${kind} to fill it in`,
+            + `focused yet: choose a ${kind} to fill it in`,
             { source, unit, total, role }
         );
     }
@@ -831,11 +827,11 @@ export function classifyFocusRow({ values, kind, name, focused = true, expected 
         const who = focused ? `the focused ${kind} "${name}"` : `the ${kind} "${name}"`;
         const fix = focused
             ? `focus a ${kind} that "${matrix}" covers`
-            : `pick a ${kind} that "${matrix}" covers`;
+            : `choose a ${kind} that "${matrix}" covers`;
         return Coverage.missing(
             GAP.EMPTY,
             `${who} has no values in "${matrix}" (every entry for it is blank), `
-            + `so this matrix does not cover it -- ${fix}`,
+            + `so this matrix does not cover it: ${fix}`,
             { source, unit, total: expected, role }
         );
     }
@@ -987,7 +983,7 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
             add(only.nan, 'color', 'points with no color value (Hide NaN is on)', 'nan');
         }
         if (filterStats.hideOutliersActive) {
-            add(only.outliers, 'color', 'points outside the color range (Hide Outliers is on)', 'outliers');
+            add(only.outliers, 'color', 'points outside the color range (Hide outliers is on)', 'outliers');
         }
         // the cells of groups turned off in the grouping a plot uses: not drawn, and said so
         add(only.off, 'grouping', offDetail(only.off, filterStats.offInfo), 'off');
@@ -999,7 +995,7 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
             add(filterStats.colorNaN, 'color', 'points with no color value (Hide NaN is on)');
         }
         if (filterStats.hideOutliersActive) {
-            add(filterStats.colorOutliers, 'color', 'points outside the color range (Hide Outliers is on)');
+            add(filterStats.colorOutliers, 'color', 'points outside the color range (Hide outliers is on)');
         }
         if (filterStats.tableFilterActive) {
             add(filterStats.tableFiltered, 'table filter', 'points not in the linked table');
@@ -1069,11 +1065,11 @@ export function breakdown(coverage, { verb = 'shown' } = {}) {
     const { shown, total, unit } = cov;
     const counted = typeof shown === 'number' && typeof total === 'number';
     const hidden = counted ? Math.max(0, total - shown) : null;
-    const label = (g) => {
+    const label = (g, why = g.detail) => {
         if (g.reason === GAP.OUTSIDE) return g.detail.charAt(0).toUpperCase() + g.detail.slice(1);
         const where = g.source ? `${g.source}: ` : '';
         if (typeof KIND_LABEL[g.kind] === 'function') return `${where}${KIND_LABEL[g.kind](g)}`;
-        return `${where}${KIND_LABEL[g.kind] || GAP_LABEL[g.reason] || g.reason}${g.detail ? ` -- ${g.detail}` : ''}`;
+        return `${where}${KIND_LABEL[g.kind] || GAP_LABEL[g.reason] || g.reason}${why ? `: ${why}` : ''}`;
     };
     const kindChip = (g) => (typeof KIND_CHIP[g.kind] === 'function' ? KIND_CHIP[g.kind](g) : KIND_CHIP[g.kind]);
     const chip = (g) => g.reason === GAP.OUTSIDE ? g.detail
@@ -1084,7 +1080,7 @@ export function breakdown(coverage, { verb = 'shown' } = {}) {
         if (g.hides && typeof g.count === 'number' && g.count > 0 && counted) {
             rows.push({ kind: g.kind, reason: g.reason, chip: chip(g), label: label(g), count: g.count, names: g.names, notes: g.notes });
         } else {
-            notes.push({ reason: g.reason, kind: g.kind, label: label(g) });
+            notes.push({ reason: g.reason, kind: g.kind, label: label(g), short: label(g, '') });
         }
     }
     rows.sort((a, b) => (KIND_ORDER[a.kind] ?? 2) - (KIND_ORDER[b.kind] ?? 2));
@@ -1092,7 +1088,7 @@ export function breakdown(coverage, { verb = 'shown' } = {}) {
     const unattributed = counted ? Math.max(0, hidden - sum) : 0;
     if (unattributed > 0) {
         rows.push({ kind: 'unattributed', reason: GAP.UNREPORTED, chip: 'no reason given',
-            label: `${GAP_LABEL[GAP.UNREPORTED]} -- nothing says why these are not ${verb}`, count: unattributed });
+            label: `${GAP_LABEL[GAP.UNREPORTED]}: nothing says why these are not ${verb}`, count: unattributed });
     }
     let headline;
     let headlineExact;

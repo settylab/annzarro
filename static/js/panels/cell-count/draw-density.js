@@ -9,7 +9,7 @@
  * reply or option change.
  *
  * The three sentences of UX 4.4 come with the figure (`notes`): the bandwidth, the range and, when it applies, the
- * floor. The panel shows them in Plot Options and the status strip.
+ * floor. The panel shows them in Plot options and the status strip.
  */
 import { bandwidthOf, smooth1, smooth2 } from '../../utils/kde.js';
 import { levelLabelsOf, densityLayers, baseOrder } from '../../utils/count-plot-model.js';
@@ -95,9 +95,9 @@ const total = (a) => { let m = 0; for (let i = 0; i < a.length; i++) m += a[i]; 
  * @param {Object} table - from countTable over the grid's axes (x, then y in 2D, then split); each of x and y must carry
  *   `info.density` (`n`, `sigma`) and `info.edges`, as E4's grid reply does
  * @param {Object} opts
- * @param {{adjust?: number, scale?: 'level'|'size', style?: 'contours'|'image', colorscale?: string}} [opts.options] - the
- *   bandwidth adjust (default 1), a split's curves each scaled to 1 (default) or by the size of their level, a 2D density
- *   as filled contours (default) or an image, and the color map of a 2D density without a split
+ * @param {{adjust?: number, scale?: 'level'|'size', layers?: {image: boolean, lines: boolean, fill: boolean, points: boolean}, colorscale?: string}} [opts.options] - the
+ *   bandwidth adjust (default 1), a split's curves each scaled to 1 (default) or by the size of their level, a 2D density's
+ *   layers (filled contours by default), and the color map of a 2D density without a split
  * @param {Object} opts.inputNames - the title of each input (`x`, `y`, `split`)
  * @param {string[]} opts.palette - the color of a plot with no split, its first
  * @param {Object} opts.theme - the plot theme's colors, as the other count figures take them
@@ -170,7 +170,7 @@ export function densityFigure(config, table, opts) {
         };
     }
     const [gx, gy] = grids;
-    const layers = densityLayers(options.layers, options.style, sa >= 0);
+    const layers = densityLayers(options.layers, sa >= 0);
     const rows = (f) => Array.from({ length: gy.bins }, (_, iy) => Array.from({ length: gx.bins }, (_, ix) => f[ix * gy.bins + iy]));
     const base = (i, s) => ({
         x: gx.centres, y: gy.centres, z: rows(smooth[i]), name: esc(labelOf(s)),

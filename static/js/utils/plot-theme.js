@@ -8,7 +8,7 @@
  * changes). Nothing but pinned colours is saved in a link or a panel set.
  * Choosing a colour or the Publication preset pins; a colour's Reset and the
  * Default preset unpin. A saved link or panel set that pins a whole palette
- * (made when Plot Options had Light colours and Dark colours buttons) loads and
+ * (made when Plot options had Light colours and Dark colours buttons) loads and
  * draws as saved; each colour's Reset frees it.
  *
  * Links saved before this model stored every themed colour, the light
@@ -55,6 +55,15 @@ export const PLOT_PALETTES = Object.freeze({
         focusedColor: '#ff0000', focusedEdgeColor: '#ffffff'
     })
 });
+
+/**
+ * The hover box of every plot: the theme's ink on the theme's surface, one look everywhere. Plotly's own takes the point's
+ * color, on which its text read as low as 3.3:1.
+ */
+export function hoverLabel(theme = currentTheme()) {
+    const p = PLOT_PALETTES[theme === 'dark' ? 'dark' : 'light'];
+    return { bgcolor: p.bgColor, font: { color: p.textColor }, bordercolor: p.axisColor };
+}
 
 const hasValue = (v) => typeof v === 'string' && v.trim() !== '';
 

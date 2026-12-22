@@ -1,0 +1,1 @@
+- A wide table's header and rows can no longer get out of step: reaching a far column's header by keyboard scrolls the rows with it, so no value stands under another column's name. Earlier releases had this.

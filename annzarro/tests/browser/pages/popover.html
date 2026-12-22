@@ -36,7 +36,7 @@ const fill = (body) => {
         + '<button id="p-b1" type="button">One</button><button id="p-b2" type="button">Two</button>';
 };
 window.pops = {
-    a1: createPopover({ anchor: document.getElementById('a1'), name: 'plot-options', title: 'Plot Options',
+    a1: createPopover({ anchor: document.getElementById('a1'), name: 'plot-options', title: 'Plot options',
         render: fill, onClose: (r) => window.closes.push(['a1', r]) }),
     a2: createPopover({ anchor: document.getElementById('a2'), name: 'color', title: 'Color', wide: true,
         render: fill, onClose: (r) => window.closes.push(['a2', r]) }),

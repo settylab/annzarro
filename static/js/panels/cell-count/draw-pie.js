@@ -85,7 +85,7 @@ export function pieFigure(config, table, opts) {
     const labelAt = labelFn(maps);
     const { sort, reverse, ring, names } = opts.options;
     const levels = table.axes[a].levels;
-    // Hole size (Plot Options): the hole's share of the radius; the numbers sit at the middle of the ring, 0.75 of the radius in a full pie
+    // Hole size (Plot options): the hole's share of the radius; the numbers sit at the middle of the ring, 0.75 of the radius in a full pie
     const holeSize = ringsOf(config).holeSize;
     const labelRadius = ring ? (1 + holeSize) / 2 : PIE_LABEL_RADIUS;
     // the slices: one level each, or a run of thin bins together (pie-merge.js), then Sort by height and Reverse on top

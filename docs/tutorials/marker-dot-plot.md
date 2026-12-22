@@ -83,7 +83,7 @@ Add one signature per lineage the same way, now with **Paste or upload**: press 
 | T cell | `Cd3e, Cd8a, Foxp3` |
 
 Each signature is a section: a card of one line with its position, title and genes, and a bracket over its columns in the
-plot. The strip below the plot reads "19 groups × 28 rows".
+plot. The strip below the plot reads "19 groups × 28 genes".
 
 ```{figure} ../_static/screens/tutorials/dotplot-sections.png
 :class: screenshot
@@ -166,7 +166,7 @@ Myelo P and Mono P, and Monocyte and cDC.
 
 ### 6. Check against scanpy
 
-**Plot Options** has a **Download CSV** in its **Export** section. It holds every number of the plot, one row per
+**Plot options** has a **Download CSV** in its **Export** section. It holds every number of the plot, one row per
 section, gene and group, with the colour and size statistics. The numbers are scanpy's
 ({ref}`scanpy-differences`): to compare, set **Scale** to **None**, download the CSV and run
 
@@ -194,9 +194,9 @@ Panel set file: {download}`tut-dotplot-fold-change.json <../_static/panelsets/tu
 (tut-dotplot-fc)=
 ### 7. The called genes, as a table
 
-1. Add a **Gene Table**. On its `var` tab tick `kompot_de_Young_to_Old_is_de`,
-   `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`, then press **Apply Changes**.
-2. In **Advanced Search** add the condition `kompot_de_Young_to_Old_is_de` **Equals** `Yes`. The strip reads "Showing
+1. Add a **Gene Table**. In its **Columns**, choose **var** and tick
+   `kompot_de_Young_to_Old_is_de`, `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`.
+2. In **Advanced search** add the condition `kompot_de_Young_to_Old_is_de` **Equals** `Yes`. The strip reads "Showing
    1 to 25 of 190 entries (filtered from 16,285 total entries)". Rename the panel **Kompot DE genes**.
 
 ```{figure} ../_static/screens/tutorials/dotplot-de-table.png
@@ -301,7 +301,7 @@ every row, and clustering inside it brings the exceptions together: `Apoe` (-0.3
 
 ### 11. Export
 
-Use **Plot Options** to export the figure: the preset **Publication** (the others are **Default**, **Bare** and
+Use **Plot options** to export the figure: the preset **Publication** (the others are **Default**, **Bare** and
 **Minimal**, which is Bare with its legend; **Use the size on screen** in the Export settings sets the image to the size
 the plot has now), the format **SVG**, and **Download CSV** for the
 cell type by gene table of mean fold changes, which the store does not hold. Each change of the plot is a step of

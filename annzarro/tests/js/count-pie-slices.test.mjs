@@ -153,9 +153,9 @@ test('the notes say what is drawn together, with the share: bins with their thin
     const levels = binLevels(8);
     const info = { levels, counts: [500, 1, 1, 1, 400, 1, 1, 96], bins_asked: 8, bins_made: 8 };
     assert.deepEqual(MD.binningNotes({ method: 'equal_width' }, info, pie, 'depth').map((n) => n.text),
-        ['Bins under 0.5% of the pie are drawn together with their thin neighbors: 5 bins as 2 slices. Smallest slice in Plot Options changes this.']);
+        ['Bins under 0.5% of the pie are drawn together with their thin neighbors: 5 bins as 2 slices. Smallest slice in Plot options changes this.']);
     const values = { levels: ids(6, 'bin:'), counts: [900, 80, 15, 3, 2, 0], bins_asked: 6, bins_made: 6 };
-    assert.deepEqual(MD.binningNotes({ method: 'categories' }, values, pie, 'batch').map((n) => n.text), ['Values under 0.5% of the pie go into other: 2 values. Smallest slice in Plot Options changes this.']);
+    assert.deepEqual(MD.binningNotes({ method: 'categories' }, values, pie, 'batch').map((n) => n.text), ['Values under 0.5% of the pie go into other: 2 values. Smallest slice in Plot options changes this.']);
     assert.deepEqual(MD.binningNotes({ method: 'equal_width' }, info, P.countProfile('bar', 'x'), 'depth').map((n) => n.id), []);
     assert.deepEqual(MD.binningNotes({ method: 'equal_width' }, { ...info, counts: [100, 100, 100, 100, 100, 100, 100, 100] }, pie, 'depth').map((n) => n.id), []);
 });
@@ -166,7 +166,7 @@ test('the strip says how many levels a pie draws together, or that rings do it p
     const counts = [...levels.slice(0, 12).map((_, i) => 100 - i), 1, 1];
     const config = norm({ mode: 'pie', x: obs('cell_type') });
     const t = tableOf(config, gridOf(levels, counts));
-    assert.deepEqual(slicesTag(config, t, null), { text: 'Other: 2 levels', title: 'Levels under 0.5% of the pie are drawn together. Smallest slice in Plot Options changes this.' });
+    assert.deepEqual(slicesTag(config, t, null), { text: 'Other: 2 levels', title: 'Levels under 0.5% of the pie are drawn together. Smallest slice in Plot options changes this.' });
     assert.equal(slicesTag({ ...config, sliceMin: 0 }, tableOf({ ...config, sliceMin: 0 }, gridOf(levels, counts)), null), null);
     assert.equal(slicesTag(config, t, { collectedPerSlice: true }).text, 'Other: collected per slice');
     assert.equal(slicesTag({ ...config, mode: 'bar' }, t, null), null);

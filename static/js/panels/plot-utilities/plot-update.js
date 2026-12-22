@@ -1,3 +1,7 @@
+import { duringWork } from '../../utils/settle-bus.js';
+import { wait } from '../../utils/wait.js';
+import { cancelLoads } from '../../utils/load-scope.js';
+import { WAIT } from '../../utils/wait-words.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { plotlyColorscale } from '../../utils/color-scales.js';
@@ -17,7 +21,6 @@ import {
   unsortTraces,
   applyLogColor,
   applyLogColorbar,
-  loadingIndicator,
   followDrawnPoints
 } from '../plot-utilities/plot-make.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
@@ -31,8 +34,7 @@ import { isDrawn, axisLengths, fitExtents, noteExtent, noteFocusPoint, extentsOf
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
-import { arrayMin, arrayMax } from '../../utils/array-stats.js';
-import { Coverage, classifyFilterStats } from '../../utils/coverage.js';
+import { Coverage, classifyFilterStats, compactCount } from '../../utils/coverage.js';
 import { renderCoverageNotice, setStatusTag, withCoverageAnnotation, showCancelled } from '../../utils/panel-surface.js';
 import { registerPlot, requestUpdate } from './request-update.js';
 import { withPlotlyBatch } from '../../utils/plotly-batch.js';
@@ -117,7 +119,8 @@ export function positionLookup(entities) {
  * @param {boolean} options.filter - Whether to update filtering (hide outliers).
  * @returns {Promise<void>} A promise that resolves when the update is complete.
  */
-export function updatePlotElements(plotContainer, data, settings, refreshPlot, options = {}) {
+export const updatePlotElements = (...args) => duringWork('a plot being drawn', () => queueUpdate(...args), args[0]);
+function queueUpdate(plotContainer, data, settings, refreshPlot, options = {}) {
     // an axis set to another source says nothing of the one it left: a refusal never changes, so nothing else would clear it
     if (plotContainer) sweepStaleRecords(plotContainer);
     // A refusal of large-plot mode is up over the plot that was there (plot-make.js): that plot is not what the settings
@@ -211,7 +214,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // Apply filtering using the shared functions from plot-make.js
         
         // First create the mask and get statistics - always run this to count NaNs
-        const { indexMask, filterStats } = createFilterMask(data, settings);
+        const { indexMask, filterStats, range: drawnRange } = createFilterMask(data, settings);
 
         // The arrays of a point trace are paired by POSITION, so they are written under one mask or not at all. This trace's were
         // written under the figure's recorded mask (point-arrays.js); when the mask now differs (an axis with a missing value, Hide outliers whose
@@ -404,8 +407,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         color: shown.color,
                         colorscale: plotlyColorscale(settings.colorScale),
                         reversescale: settings.colorReversed,
-                        cmin: settings.colorMin !== null ? settings.colorMin : arrayMin(shown.color.filter(v => !isNaN(v))),
-                        cmax: settings.colorMax !== null ? settings.colorMax : arrayMax(shown.color.filter(v => !isNaN(v))),
+                        cmin: drawnRange[0],
+                        cmax: drawnRange[1],
                         colorbar: colourBar(settings, colourTitle(settings.color)),
                         showscale: true
                     },
@@ -523,12 +526,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                       update['marker.reversescale'] = settings.colorReversed;
                   }
                   
-                  if (settings.colorMin !== null && (updateOptions.colorRange || updateOptions.colors)) {
-                      update['marker.cmin'] = settings.colorMin;
-                  }
-                  
-                  if (settings.colorMax !== null && (updateOptions.colorRange || updateOptions.colors)) {
-                      update['marker.cmax'] = settings.colorMax;
+                  if (updateOptions.colorRange || updateOptions.colors) {
+                      [update['marker.cmin'], update['marker.cmax']] = drawnRange;
                   }
                   
                   if (Object.keys(update).length > 0) {
@@ -541,21 +540,20 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                   // Apply the filter mask only to the table entities
                   // For numerical coloring with multiple traces, we only want to apply filtering 
                   // (like outlier removal) to the "In table" trace
+                  const [cmin, cmax] = drawnRange;
                   const tableFilteredIndices = tableIndices.filter(idx => {
                     // Only apply outlier and NaN filtering to table entities
                     let keepPoint = true;
                     
                     // Apply color NaN filtering if enabled
-                    if (settings.hideNaN && (data.color[idx] === null || isNaN(data.color[idx]))) {
+                    if (settings.hideNaN && (data.color[idx] === null || !isFinite(data.color[idx]))) {
                       keepPoint = false;
                     }
                     
                     // Apply outlier filtering if enabled
                     if (keepPoint && settings.hideOutliers) {
                       const colorVal = data.color[idx];
-                      if (colorVal !== null && !isNaN(colorVal)) {
-                        const cmin = settings.colorMin ?? arrayMin(data.color.filter(v => !isNaN(v)));
-                        const cmax = settings.colorMax ?? arrayMax(data.color.filter(v => !isNaN(v)));
+                      if (colorVal !== null && isFinite(colorVal)) {
                         if (colorVal < cmin || colorVal > cmax) {
                           keepPoint = false;
                         }
@@ -615,8 +613,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         color: tableFilteredIndices.map(i => data.color[i]),
                         colorscale: plotlyColorscale(settings.colorScale),
                         reversescale: settings.colorReversed,
-                        cmin: settings.colorMin !== null ? settings.colorMin : undefined,
-                        cmax: settings.colorMax !== null ? settings.colorMax : undefined,
+                        cmin,
+                        cmax,
                         colorbar: colourBar(settings, colourTitle(settings.color)),
                         showscale: true
                       },
@@ -656,11 +654,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     update['marker.reversescale'] = settings.colorReversed;
                 }
                 
-                // An unset bound goes back to Plotly's auto range (null): skipping
-                // it kept the previous colour values' range on the trace
                 if (updateOptions.colorRange || updateOptions.colors) {
-                    update['marker.cmin'] = settings.colorMin ?? null;
-                    update['marker.cmax'] = settings.colorMax ?? null;
+                    [update['marker.cmin'], update['marker.cmax']] = drawnRange;
                 }
                 
                 if (Object.keys(update).length > 0) {
@@ -789,6 +784,10 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 refreshPlot();
                 return;
             }
+        } else if (updateOptions.colorRange && isNumerical && drawnRange) {
+            // the range alone: the coloured trace takes it (under a table link, the cells in the table)
+            const coloured = plotContainer.data.findIndex(t => t && t.marker && t.marker.colorbar && t.name !== NOT_IN_TABLE);
+            if (coloured >= 0) Plotly.restyle(plotContainer, { 'marker.cmin': drawnRange[0], 'marker.cmax': drawnRange[1] }, [coloured]);
         }
 
         // Filtering removed or restored points: the axes stay on all points, as a fresh draw of the same settings has them
@@ -838,7 +837,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
 
         // hover labels for whatever traces the update left
         await applyHoverInfo(plotContainer, data, settings);
-        await applyLogColorbar(plotContainer, data, settings);
+        await applyLogColorbar(plotContainer, data);
         await sortTracesByColor(plotContainer, settings);
 
         // bring back the focused entity if enabled
@@ -853,14 +852,14 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             
             const dataTraceIndices = plotContainer.data
                 .map((trace, i) => (trace && !isLegendProxy(trace) && trace.name !== NOT_IN_TABLE
-                    && trace.name !== `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}` ? i : -1))
+                    && trace.name !== `Focused ${entityType === 'cells' ? 'cell' : 'gene'}` ? i : -1))
                 .filter(i => i !== -1);
             
             if (dataTraceIndices.length > 0) {
                 Plotly.restyle(plotContainer, update, dataTraceIndices);
             }
             
-            const highlightIndex = plotContainer.data.findIndex(trace => trace && trace.name === `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`);
+            const highlightIndex = plotContainer.data.findIndex(trace => trace && trace.name === `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
             if (highlightIndex >= 0) {
                 // the focused marker's own style (utils/focus-style.js)
                 Plotly.restyle(plotContainer, focusWant(plotContainer.data[highlightIndex], settings), [highlightIndex]);
@@ -910,7 +909,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         applyAllAestheticSettings(plotContainer, settings);
         // the log colour bar's ticks once more, after the aesthetics: they give the colour bar again without them,
         // which left a score recoloured under Log with linear tick labels (a fresh draw labels it last, too)
-        await applyLogColorbar(plotContainer, data, settings);
+        await applyLogColorbar(plotContainer, data);
     };
 
     try {
@@ -962,19 +961,18 @@ const DRAWN_EVENTS = ['plotly_restyle', 'plotly_afterplot', 'plotly_react'];
  * @returns {object} the `plot` argument of registerPlot
  */
 export function plotUpdateHooks({ controlsContainer, plotContainer, settings, data, id, plotType, refreshPlot }) {
-    // The loading overlay of a recolour stays until the colours are drawn, not only while the column loads: on a remote
+    // The loading display of a recolour stays until the colours are drawn, not only while the column loads: on a remote
     // store the category colours (uns.<key>_colors) took seconds more, and the plot sat on the old colours with nothing
     // saying why. Not until the update's tail is done: after the colours are drawn, drawing order, hover labels and the
     // like take another second at 1M points, with the new colours already on screen.
-    let overlays = 0;           // 'recolour' overlays this plot has up
     let owed = false;           // colours have landed in `data` and are not drawn yet
-    let listening = false;      // hideOverlays waits for a drawn event
+    let listening = false;      // hideDisplay waits for a drawn event
     let started = 0;
-    const hideOverlays = () => {
+    const hideDisplay = () => {
         owed = false;
-        while (overlays > 0) { overlays--; loadingIndicator.hide(plotContainer, 'recolour'); }
+        wait(plotContainer, null, 'recolour');
         listening = false;
-        for (const ev of DRAWN_EVENTS) if (plotContainer.removeListener) plotContainer.removeListener(ev, hideOverlays);
+        for (const ev of DRAWN_EVENTS) if (plotContainer.removeListener) plotContainer.removeListener(ev, hideDisplay);
     };
     return {
         needsFull: () => !!(plotContainer && plotContainer.__azRefused) || !data || data.generation == null || !!data.large,
@@ -996,15 +994,14 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
         busy: (role) => {
             if (role !== 'color') return;
             started = performance.now();
-            overlays++;
-            loadingIndicator.show(plotContainer, 'recolour');
+            wait(plotContainer, { text: WAIT.recolor(compactCount(plotContainer._pointCount || 0), plotType === 'genes' ? 'genes' : 'cells'),
+                cancel: () => cancelLoads(plotContainer, true) }, 'recolour');
         },
         idle: (role) => {
-            // colours that landed are drawn by the merged draw, which hides the overlay; a load that ended without any
-            // (aborted, failed, handed to a full load) hides its own
-            if (role !== 'color' || owed || overlays === 0) return;
-            overlays--;
-            loadingIndicator.hide(plotContainer, 'recolour');
+            // colours that landed are drawn by the merged draw, which takes the display away; a load that ended without any
+            // (aborted, failed, handed to a full load) takes its own away
+            if (role !== 'color' || owed) return;
+            wait(plotContainer, null, 'recolour');
         },
         load: (role, signal) => (role === 'color'
             ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
@@ -1043,7 +1040,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             owed = true;
             if (!listening && typeof plotContainer.on === 'function') {
                 listening = true;
-                for (const ev of DRAWN_EVENTS) plotContainer.on(ev, hideOverlays);
+                for (const ev of DRAWN_EVENTS) plotContainer.on(ev, hideDisplay);
             }
             return { colors: true, colorScale: true, colorRange: true, filter: true, layout: true };
         },
@@ -1060,7 +1057,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
                     refreshPlot();
                 }
             } finally {
-                hideOverlays();
+                hideDisplay();
             }
         },
         failed: (error, role) => {
@@ -1129,7 +1126,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   // any ring still being read is for an older state
   if (plotContainer) plotContainer.__ringSeq = (plotContainer.__ringSeq || 0) + 1;
   // A large plot (large-plot.js) marks the focus with a layout shape, not a trace
-  if (data && data.large) return highlightLargeFocus(plotContainer, settings);
+  if (data && data.large) return duringWork('the focused cell', () => highlightLargeFocus(plotContainer, settings));
   // Capture current view state before making changes
   let currentLayout = null;
   let newXTitle = axisTitle(settings, 'x');
@@ -1172,7 +1169,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     focusedKey = cells instanceof RemoteNames ? cells.tokenOf(focusedEntity) : null;
     if (focusedKey === null) {
       // not known to be among the shown cells: find out, and draw again if it is
-      DataManager.locateCell(focusedEntity).then(cell => {
+      duringWork('the focused cell', () => DataManager.locateCell(focusedEntity)).then(cell => {
         if (cell && cell.shown && cells.tokenOf(focusedEntity) !== null
             && DataManager.getFocusedCell() === focusedEntity && plotContainer.isConnected) {
           highlightFocusedEntity(plotContainer, data, settings, entityType);
@@ -1189,7 +1186,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   // Check if the data is categorical with multiple traces.
   const isCategorical = data.colorType === 'categorical';
   const dataTraces = plotContainer.data.filter(trace => trace && 
-    trace.name !== `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`);
+    trace.name !== `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
   const hasMultipleTraces = dataTraces.length > 1;
 
   if (isCategorical && hasMultipleTraces) {
@@ -1212,7 +1209,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   if (focusedIndex === -1) {
     // a cell the subset does not show: the header badge says so, and a ring
     // marks where it lies in this plot
-    if (entityType === 'cells') return drawOutsideRing(plotContainer, data, settings, focusedEntity);
+    if (entityType === 'cells') return duringWork('the focused cell', () => drawOutsideRing(plotContainer, data, settings, focusedEntity));
     removeHighlight(plotContainer);
     return;
   }
@@ -1259,7 +1256,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     // the panel's Focused style (utils/focus-style.js); by default a red dot twice the point size
     marker: focusMarker(settings),
     hoverinfo: 'skip',
-    name: `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`,
+    name: `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`,
     showlegend: false  // Prevent the trace from appearing in the legend.
   };
   // in 3D the dot is drawn last without a depth test (the bundle's scatter3d `alwaysontop`), so translucent points in front never hide it
@@ -1277,7 +1274,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
 
   // Update existing highlight trace if one exists; otherwise add a new one.
   const existingIdx = plotContainer.data.findIndex(trace => trace && 
-    trace.name === `Focused ${entityType === 'cells' ? 'Cell' : 'Gene'}`);
+    trace.name === `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
   
   // Plotly reports a degenerate plot area (a panel squeezed to nothing,
   // e.g. while a restored layout is still sizing itself) by THROWING from
@@ -1305,7 +1302,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
 
   // A second call while the first add is still in flight would see no
   // highlight trace either and add another one (seen after a restore: two
-  // 'Focused Cell' traces). Wait for that add, then move its marker.
+  // 'Focused cell' traces). Wait for that add, then move its marker.
   if (plotContainer.__focusHighlightAdding) {
     return plotContainer.__focusHighlightAdding
       .then(() => highlightFocusedEntity(plotContainer, data, settings, entityType));
@@ -1389,7 +1386,7 @@ export async function drawOutsideRing(plotContainer, data, settings, name) {
     // like the filled dot: a ring on top must not take the clicks and hover
     // of the shown points under it (the plot's note names the cell)
     hoverinfo: 'skip',
-    name: 'Focused Cell',
+    name: 'Focused cell',
     showlegend: false
   };
   // in 3D drawn last without a depth test (scatter3d `alwaysontop`): translucent points in front never hide the ring
@@ -1582,7 +1579,7 @@ export async function restyleFocus(plotContainer, settings) {
  * Removes any highlight trace for cells or genes from the Plotly plot.
  *
  * This function will look for any trace in plotContainer.data whose name (case-insensitive)
- * is either "Focused Cell" or "Focused Gene" and remove it.
+ * is either "Focused cell" or "Focused gene" and remove it.
  *
  * @param {HTMLElement} plotContainer - The DOM element containing the Plotly plot.
  */
@@ -1652,6 +1649,7 @@ export async function refocusAxisOnEntity(
         }
       } else if (settings.color.column !== focusedEntity) {
         settings.color.column = focusedEntity;
+        if (!settings.lockColorRange) settings.colorMin = settings.colorMax = null;     // another colour: its own range
         updateMenueLabelsForFocus(focusedEntity, entityType, axis);
         await requestUpdate(plotContainer, ['color']);
       }
@@ -1681,9 +1679,8 @@ export async function refocusAxisOnEntity(
  * @param {Function} refreshPlot - Function to refresh the plot
  * @returns {Promise<void>} - Promise that resolves when update is complete
  */
-export async function updatePlotOnTableChange(plotContainer, data, settings, refreshPlot) {
-  console.log(`Updating plot after table change with filter: ${settings.tableFilter || 'none'}`);
-
+export const updatePlotOnTableChange = (...args) => duringWork('a plot being masked again', () => maskAgain(...args), args[0]);
+async function maskAgain(plotContainer, data, settings, refreshPlot) {
   // A table that reloads for a new subset or part says so while this plot's
   // own reload for it is in flight, and that notice aborts it (one batch of
   // panel updates at a time, panel-manager.js): the series here are half
@@ -1707,7 +1704,6 @@ export async function updatePlotOnTableChange(plotContainer, data, settings, ref
   
   // If table entities didn't change, no need to update the plot
   if (!tableEntitiesChanged) {
-    console.log("Table entities unchanged, no plot update needed");
     return Promise.resolve();
   }
   

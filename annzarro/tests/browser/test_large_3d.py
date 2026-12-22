@@ -122,7 +122,7 @@ def test_a_large_3d_plot_draws_on_the_typed_path(page, server, colour, groups):
     assert shape["status"]["flat"] == len(points) == shape["status"]["traces"], shape["status"]
     assert shape["status"]["points"] == 200
     assert "Large plot" in shape["tag"], shape["tag"]
-    assert shape["last"] == "Focused Cell", "the focused cell's trace is the last of the figure"
+    assert shape["last"] == "Focused cell", "the focused cell's trace is the last of the figure"
 
 
 def test_a_large_3d_run_is_cut_so_that_every_point_can_be_picked(page, server):
@@ -205,7 +205,8 @@ def _near(a, b):
 
 def _parse_tip(text):
     lines = [t.strip() for t in text.split("\n") if t.strip()]
-    values = {l[0]: float(l[3:]) for l in lines if len(l) > 3 and l[1:3] == ": " and l[0] in "xyz"}
+    # the three lines under the name are the coordinates, each under its axis's name
+    values = {a: float(l.rsplit(": ", 1)[1]) for a, l in zip("xyz", lines[1:4])}
     return lines, values
 
 
@@ -302,7 +303,7 @@ def test_a_click_focuses_the_cell_and_the_focus_trace_moves_there(page, server):
     name, _ = click_a_point(page)
     until(page, "([g]) => { const gd = document.querySelector(g); return gd.data[gd.data.length - 1].x[0] !== null; }", [GD], timeout=15)
     f = page.evaluate(FOCUS, [GD, PID])
-    assert f["name"] == "Focused Cell" and f["alwaysontop"] is True and f["marker"], f
+    assert f["name"] == "Focused cell" and f["alwaysontop"] is True and f["marker"], f
     assert all(_near(a, b) for a, b in zip(f["xyz"], truth[name])), (f, truth[name])
     # a drag is a turn, not a click: it focuses nothing
     held = page.input_value("#focused-cell")
@@ -318,9 +319,9 @@ def test_the_focus_marker_looks_the_same_in_2d_and_3d(page, server):
     # 3D: the trace's marker is focusMarker(settings) (above). 2D: the large plot's shape is focusShapeStyle(settings)
     open_plot(page, server, CELL_TYPE, z=None)
     page.evaluate("async () => { const { DataManager } = await import('/static/js/data-manager.js'); await DataManager.setFocusedCell('cell_0003', false); }")
-    until(page, "(g) => { const gd = document.querySelector(g); return (gd.layout.shapes || []).some(s => s.name === 'Focused Cell'); }", GD, timeout=30)
+    until(page, "(g) => { const gd = document.querySelector(g); return (gd.layout.shapes || []).some(s => s.name === 'Focused cell'); }", GD, timeout=30)
     same = page.evaluate("""([g, id]) => import('/static/js/utils/focus-style.js').then(m => {
-        const gd = document.querySelector(g); const s = gd.layout.shapes.find(s => s.name === 'Focused Cell');
+        const gd = document.querySelector(g); const s = gd.layout.shapes.find(s => s.name === 'Focused cell');
         const want = m.focusShapeStyle(window.PanelManager.getPanel(id).getConfig());
         return JSON.stringify([s.x1, s.opacity, s.fillcolor, s.line]) === JSON.stringify([want.r, want.opacity, want.fillcolor, want.line]); })""", [GD, PID])
     assert same

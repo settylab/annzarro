@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 const {
     autoRestoreMode, shouldAutoRestore, navigationType, cameFromOwnPage, sessionFingerprint, pushHistory, trimHistory, lastSessionList,
     unfinishedReason, deadMarker, linkDidNotFinish, withDefaultSubset, sessionLabel, lastSessionFileName, sessionSummary, unfinishedText,
-    panelCount, hashString, MAX_SESSIONS, MAX_ENTRY_CHARS, MARKER_LIVE_MS
+    panelCount, hashString, sessionDrawnAgain, unfinishedKeys, MAX_SESSIONS, MAX_ENTRY_CHARS, MARKER_LIVE_MS
 } = await import('../../../static/js/utils/last-sessions.js');
 
 /** An autosave as session-manager.js writes it: `page` wrote it at minute `min` of the day. */
@@ -162,6 +162,29 @@ test('a marker is dead when its tab reloaded, or its page stopped refreshing it;
     assert.equal(deadMarker({ at: 1 }, { page: 'p9' }), null);
 });
 
+test('where the lock of its window tells, neither the age of a marker nor the history entry does', () => {
+    const now = 1e12;
+    const young = { page: 'p1', wid: 'w', beat: now - 1000 }, old = { page: 'p1', wid: 'w', beat: now - 60 * 60000 };
+    assert.equal(deadMarker(old, { page: 'p9', live: true, now }), null, 'a tab that slept');
+    assert.equal(deadMarker(young, { page: 'p9', previousPage: 'p1', live: true, now }), null, 'a duplicated tab');
+    assert.equal(deadMarker(young, { page: 'p9', live: false, now }), young, 'a tab that crashed a second ago');
+    assert.equal(deadMarker(young, { page: 'p1', live: false, now }), null, "this page's own");
+    assert.equal(deadMarker(young, { page: 'p9', live: null, now }), null, 'not known: the age');
+    assert.equal(deadMarker(old, { page: 'p9', live: null, now }), old);
+});
+
+test('a page that ended before it saved a session leaves the one it was drawing again unfinished', () => {
+    const own = { page: 'p1' };
+    assert.equal(sessionDrawnAgain(own, 'p2', 'reload'), 'p1');
+    assert.equal(sessionDrawnAgain(own, 'p1', 'reload'), undefined, "this page's own");
+    assert.equal(sessionDrawnAgain(own, 'p2', 'navigate'), undefined, 'another link was opened in the tab');
+    assert.equal(sessionDrawnAgain(null, 'p2', 'reload'), undefined);
+    const marker = { page: 'p2', again: 'p1' };
+    assert.deepEqual(unfinishedKeys(marker, [own, null]), ['p2', 'p1']);
+    assert.deepEqual(unfinishedKeys(marker, [{ page: 'p2' }, own]), ['p2'], 'it saved its own: the earlier one had been drawn');
+    assert.deepEqual(unfinishedKeys({ page: 'p2', session: 's' }, []), ['p2', 's']);
+});
+
 test('a link is held back when this tab\'s previous page or a page on the same link did not finish it', () => {
     const marker = { page: 'p1', link: hashString('#view=abc') };
     assert.equal(linkDidNotFinish(marker, { previousPage: 'p1', linkHash: hashString('#view=other') }), true);
@@ -205,9 +228,10 @@ test('the words: label by time (and date on another day), dataset and panels, wh
 test('a panel set card says "Date unknown" for a time that is missing or unreadable, never "Invalid Date"', async () => {
     const { panelSetDateText, panelSetDayText } = await import('../../../static/js/utils/panelset-date.js');
     for (const bad of [undefined, null, '', 'not a date', NaN]) {
-        assert.equal(panelSetDateText(bad, 'en-GB'), 'Date unknown', String(bad));
-        assert.equal(panelSetDayText(bad, 'en-GB'), 'Date unknown', String(bad));
+        assert.equal(panelSetDateText(bad), 'Date unknown', String(bad));
+        assert.equal(panelSetDayText(bad), 'Date unknown', String(bad));
     }
-    assert.match(panelSetDateText('2026-10-17T14:32:00', 'en-GB'), /^17\/10\/2026 14:32$/);
-    assert.equal(panelSetDayText('2026-10-17T14:32:00', 'en-GB'), '17/10/2026');
+    // one form in every country: the day as the dataset dialog writes it
+    assert.equal(panelSetDateText('2026-10-17T14:32:00'), '2026-10-17 14:32');
+    assert.equal(panelSetDayText('2026-10-17T14:32:00'), '2026-10-17');
 });

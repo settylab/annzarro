@@ -64,7 +64,7 @@ server:
     - /lab/atlases            # targets of the links above
   proxy_count: 1              # one reverse proxy in front: trust its X-Forwarded-* headers
   workers: 4                  # gunicorn worker processes
-  threads: 4                  # threads per worker (gthread)
+  threads: 16                 # threads per worker (gthread)
   cache_memory_mb: 1000       # per worker, see below
   log_file: /var/lib/annzarro/logs/annzarro_server.log
 auth:
@@ -129,7 +129,7 @@ sudo -u annzarro env ANNZARRO_HOME=/var/lib/annzarro ANNZARRO_CONFIG=/etc/annzar
 The bundled gunicorn configuration `annzarro.server.gunicorn_config` reads the same AnnZarro
 configuration as the app: it binds to `server.host:server.port`, starts `server.workers`
 workers (default: twice the CPUs plus one, at most 4) of the `gthread` class with `server.threads`
-threads each (default 4), so a slow request (a large read, a remote store) does not hold a whole
+threads each (default 16), so a slow request (a large read, a remote store) does not hold a whole
 worker, sets a 60 s worker timeout and sends
 gunicorn's own logs, including the access log, to standard error. It leaves the request line
 unlimited (`server.limit_request_line: 0`), because the web client names the cells and genes it
@@ -327,6 +327,7 @@ location = /healthz {
     access_log off;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
+    proxy_set_header Host localhost;
     proxy_pass http://annzarro/api/v1/health;
 }
 ```
@@ -365,6 +366,7 @@ location /explore/ {
     proxy_set_header Host               $host;
     proxy_set_header X-Forwarded-For    $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto  $scheme;
+    proxy_set_header X-Forwarded-Host   $host;
     proxy_set_header X-Forwarded-Prefix "";      # never pass a client's value on
 }
 ```
@@ -381,6 +383,7 @@ location /explore/ {
     proxy_set_header Host               $host;
     proxy_set_header X-Forwarded-For    $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto  $scheme;
+    proxy_set_header X-Forwarded-Host   $host;
     proxy_set_header X-Forwarded-Prefix /explore;
 }
 ```
@@ -405,7 +408,7 @@ the same. `url_prefix: /a/../b` stops the server with "server.url_prefix must be
 
 ## Deep links and URL length
 
-**Share Link** puts the view in the URL *fragment*
+**Share link** puts the view in the URL *fragment*
 (`https://annzarro.example.org/?dataset_path=/srv/annzarro/data/bm_aging_annzarro.zarr#view=z1.…`).
 Browsers never send the fragment to the server, so the request is short whatever the layout,
 and only `dataset_path` appears in access logs.
@@ -434,7 +437,7 @@ We measured gunicorn and waitress against gunicorn 26.2 and waitress 3.0: a 4.5 
 request line returned 400 under the gunicorn default and 200 with `0` or with 8190;
 9 KB returned 400 with 8190; 60 KB returned 200 with `0`. waitress answered 200 at 262,000
 bytes and 431 at 300,000. nginx always needs the larger buffers, for the web client's own requests;
-legacy links need them as well, or people must re-share with the current **Share Link**.
+legacy links need them as well, or people must re-share with the current **Share link**.
 
 (lab-server-updating)=
 ## Updating datasets
@@ -468,7 +471,7 @@ server does about it:
 - The listing, lookup, details and panel-set reads stop for a browser that has gone away
   (`server.abandon_on_disconnect`), and a request that waited in a blocked worker's queue while its browser
   left is not started.
-- Raise `server.threads` (8 to 16) when reads block for seconds: each blocked read holds a thread.
+- Raise `server.threads` above 16 when reads block for seconds: each blocked read holds a thread.
 - A TLS proxy that speaks HTTP/2 removes the browser's limit of six connections to one host, so a few
   slow requests no longer queue the interface behind them.
 

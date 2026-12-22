@@ -17,6 +17,7 @@ rewrite it.
 ``annzarro/tests/utils/make_fixture_zarr_v3.py`` (needs zarr >= 3).
 """
 import os
+import sys
 
 import pytest
 import zarr
@@ -52,6 +53,17 @@ def test_fixture_is_really_format_3():
 
 def test_format_2_store_is_never_flagged():
     assert zarr_format_problem(V2) is None
+
+
+@pytest.mark.parametrize("desktop", [False, True])
+def test_the_sentence_on_a_format_3_store_names_no_server(monkeypatch, desktop):
+    """`annzarro store check` prints it too, where there is no server."""
+    monkeypatch.setattr(sys.modules[zarr_format_problem.__module__], "ZARR_LIBRARY_MAJOR", 2)
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1" if desktop else "0")
+    text = zarr_format_problem(V3)
+    assert "server" not in text.replace(V3, "")
+    assert f"the installed zarr {zarr.__version__} reads only format 2" in text
+    assert ("zarr>=3 (Python 3.11 or newer)" in text) is not desktop
 
 
 @pytest.mark.skipif(ZARR_LIBRARY_MAJOR < 3, reason="needs zarr>=3 to read format 3")

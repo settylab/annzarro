@@ -81,7 +81,7 @@ def test_click_opens_a_dialog_and_sets_the_anchor_state(page):
     assert s.count() == 1
     assert s.get_attribute("role") == "dialog"
     labelled = s.get_attribute("aria-labelledby")
-    assert page.locator(f"#{labelled}").inner_text() == "Plot Options"
+    assert page.locator(f"#{labelled}").inner_text() == "Plot options"
     assert page.get_attribute("#a1", "aria-expanded") == "true"
     assert page.get_attribute("#a1", "aria-haspopup") == "dialog"
     assert page.get_attribute("#a1", "aria-controls") == s.get_attribute("id")

@@ -17,6 +17,7 @@ else:
 
 from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import A, B, GD, _cfgs, _open  # noqa: E402,F401
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 SHOTS = os.environ.get("ANNZARRO_SHOTS")
 
@@ -39,6 +40,7 @@ def page(server):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -269,7 +271,7 @@ def test_a_refused_write_shows_the_not_copied_tag_and_no_toast(page, server, scr
     assert not page.locator("text=Plot copied").count()
 
 
-LOAD_TITLE = "() => { const t = document.getElementById('session-modal-title'); return !!t && t.closest('.modal').classList.contains('show') && t.textContent === 'Load Panel Set'; }"
+LOAD_TITLE = "() => { const t = document.getElementById('session-modal-title'); return !!t && t.closest('.modal').classList.contains('show') && t.textContent === 'Load panel set'; }"
 
 
 def test_plain_l_opens_load_panel_set_but_not_in_a_text_field_or_over_a_dialog(page, server):

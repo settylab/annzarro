@@ -208,8 +208,14 @@ What a restricted user sees, and how the check works:
   different directory, as on a case-sensitive volume (Linux), where names that differ in case are different
   directories.
 - **Open tabs.** A link or panel set naming a dataset outside the grants opens the layout with a
-  "Dataset not available" notice. A grant revoked while a dataset is open turns the next read into the dataset browser, with a banner saying
+  "Dataset not available" notice. Where it names the dataset by a short name (`pub/d.zarr`), the notice says that it is not available
+  to them, or no longer exists *under this name*: another grant can make a name longer, so the dataset may be in the list under its longer name. A grant revoked while a dataset is open turns the next read into the dataset browser, with a banner saying
   the dataset is not available; what the browser already holds cannot be recalled.
+- **Panel sets.** A set a restricted user saves keeps a dataset of the data directory by its path from
+  there, which every reader opens it by, so the set names the folders above their grant (`team/pub/d.zarr`
+  where their list says `pub/d.zarr`). A dataset of another directory keeps the name they were shown, by
+  which other users may not find it. A path another user typed into a set's text is shortened for them only
+  where it is written in full.
 - **Fail closed.** If `access.json` cannot be read, the server cannot tell who is restricted, so every
   non-admin gets `503 access_unavailable` on the data routes, and their policy falls back to the most
   restrictive values, until an admin repairs or removes the file. Admins keep working, and the
@@ -226,6 +232,9 @@ datasets** card, which says whether it may also read stores from URLs.
 ### Local data directories
 
 By default the server reads from `server.data_dir` and `server.allowed_dirs`, set in the YAML.
+Write both as full paths without links (`/srv/annzarro/data`, not `data`, `../data` or `~/data`): on a
+server with login a relative data directory serves no dataset, and restricted users are shown names that
+open only where the directories are written in full.
 With [`server.admin_data_roots`]{#data-field-parents} (the **allowed parents**, default none) an
 admin can [add more in the browser]{#data-field-add-directory}: the section lists the
 directories the server reads from (where each comes from, whether it is active, how many stores
@@ -241,9 +250,9 @@ A directory counts only while its real path (after `..` and symbolic links) lies
 and this is checked again on every request. So a link swapped in later, or a parent dropped from
 the YAML, switches the directory off at once and the datasets in it answer `403`. The section
 shows it as inactive, with the reason. Adding is refused for a path that is not absolute,
-outside every parent, not a directory, already readable, an allowed parent itself, or one that
+outside every parent, not a directory, already readable, an allowed parent itself, one that
 holds the server's own state (the users file's directory, the admin state, the saved panel
-sets). At most 100 directories can be added. Removing one takes it away from the dataset browser
+sets), or one inside a folder that only AnnZarro writes. At most 100 directories can be added. Removing one takes it away from the dataset browser
 and from reads at once, and the answer says how many saved panel sets name a dataset in it.
 Directories from the YAML cannot be removed here.
 
@@ -358,7 +367,7 @@ limits of {doc}`resource-limits`). Every cost limit and every server limit read 
 changed here without a restart; the server applies it at the next request, every worker
 alike, and an open page at its next request to the server. A limit that is not at its default says its default under the value.
 A limit set in the YAML (`limits:`, {ref}`config-limits`) is a ceiling (for `refresh_min_interval_large_s`, where a higher value is stricter, a floor: the page refuses a lower one): the page refuses a higher
-value with `409 config_ceiling`. The time tiers keep their order (live update ≤ ask first ≤ refuse):
+value with `409 config_ceiling`. The time tiers keep their order (ask first ≤ refuse):
 a change that breaks it is refused on its row, naming the other limit, with `400 out_of_order`, and
 nothing is stored. **Reset all** clears every limit set here in one change; each returns to the
 YAML's value or its default.
@@ -393,7 +402,7 @@ that `ui.enabled_panel_types` takes (`cell-plot`, `gene-plot`, `cell-table`, `ge
 
 **`ui.enabled_panel_types` sets the default of these keys.** When the server's own configuration lists
 panel types there ({doc}`../reference/configuration`), every type it leaves out starts switched off, exactly as
-if its key were off: it is not offered in "Create New Panel", on the Distribution buttons or in any
+if its key were off: it is not offered in "Create new panel", on the Distribution buttons or in any
 "Make a ..." action, and a panel set or link that holds one opens the placeholder below. A key set on the
 Settings page for a type (or for a user) decides instead of the list, so listing a type is the default and
 the key is the override. Without a list of your own every type is on. The configuration file cannot set

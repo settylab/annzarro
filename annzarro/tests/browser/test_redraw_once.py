@@ -7,7 +7,7 @@ once, at the size it ends at. The count is Plotly's own `plotly_afterplot` per p
 later redraw comes. Both motion paths (view transitions and the page's own easing) are held to it.
 With the fixed axis padding (design-090-axis-padding.md) the same holds for the DRAWING CALLS: each affected plot gets exactly one
 Plotly.relayout or Plotly.react from the click until the page is still (the axes need no second relayout for the markers' padding), also
-with Hide Outliers on (its axes were pinned by a relayout of their own).
+with Hide outliers on (its axes were pinned by a relayout of their own).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
@@ -103,7 +103,7 @@ def test_each_plot_whose_box_changes_is_drawn_once(server, browser, name, path):
 
 
 def test_a_plot_with_hide_outliers_is_drawn_once_by_a_split(server, browser):
-    """Hide Outliers used to pin the axes with a relayout of their own, a second one after every resize."""
+    """Hide outliers used to pin the axes with a relayout of their own, a second one after every resize."""
     row = split("horizontal", [tile(X), tile(A)])
     ids = ids_of(row)
     layout = {"v": 2, "hierarchy": [dict(row, height=600), {"type": "selector"}], "controlState": {i: False for i in ids},

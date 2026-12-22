@@ -1,6 +1,6 @@
 /**
  * The last sessions: what the autosave kept from earlier pages, offered on
- * the welcome screen and in Load Panel Set, and whether a page restores one
+ * the welcome screen and in Load panel set, and whether a page restores one
  * by itself. Pure (no storage, no DOM), so Node tests cover it; the storage
  * is session-manager.js's.
  *
@@ -30,7 +30,7 @@ export const MAX_SESSIONS = 3;
 export const MAX_ENTRY_CHARS = 1000000;
 /** The history's share of the browser's storage (characters of JSON; browsers give an origin about 5M). */
 export const MAX_HISTORY_CHARS = 2500000;
-/** A marker its page refreshed this recently belongs to a page still drawing (another tab). */
+/** Where no lock tells (deadMarker): a marker its page refreshed this recently belongs to a page still drawing (another tab). */
 export const MARKER_LIVE_MS = 15000;
 
 /**
@@ -230,13 +230,18 @@ export function unfinishedReason(session, marker = null, crashed = null) {
 }
 
 /**
- * A marker another page left, if that page is gone: its own tab's previous
- * page (`previousPage`, from the tab's history entry), or one that has not
- * refreshed it for MARKER_LIVE_MS (a page that is still drawing refreshes
- * it). This page's own marker is never dead.
+ * A marker another page left, if that page is gone. The Web Lock of the
+ * page's window tells (`live`, window-slots.js windowIsLive): a tab that
+ * slept refreshes nothing and still lives, and a duplicated tab has a copy
+ * of the history entry of a page that still lives. Where no lock tells
+ * (`live` null: a plain http address, or a page that was left and did not
+ * crash, session-marker.js), it is gone if it is this tab's previous page
+ * (`previousPage`, from the tab's history entry), or has not refreshed the
+ * marker for MARKER_LIVE_MS. This page's own marker is never dead.
  */
-export function deadMarker(marker, { page, previousPage = null, now = Date.now() } = {}) {
-    if (!marker || typeof marker !== 'object' || !marker.page || marker.page === page) return null;
+export function deadMarker(marker, { page, previousPage = null, live = null, now = Date.now() } = {}) {
+    if (!marker || typeof marker !== 'object' || !marker.page || marker.page === page || live === true) return null;
+    if (live === false) return marker;
     if (previousPage && marker.page === previousPage) return marker;
     const beat = Number(marker.beat || marker.at) || 0;
     return now - beat > MARKER_LIVE_MS ? marker : null;
@@ -252,6 +257,26 @@ export function deadMarker(marker, { page, previousPage = null, now = Date.now()
 export function linkDidNotFinish(marker, { previousPage = null, linkHash = '' } = {}) {
     if (!marker) return false;
     return (!!previousPage && marker.page === previousPage) || (!!linkHash && marker.link === linkHash);
+}
+
+/**
+ * The session a reloaded tab draws again: the one its earlier page saved (`own`, the tab's autosave), until this page saves its own.
+ * The restore marker names it (`again`). Undefined where the page was not reloaded. (A link pasted over the open view reloads the page as well:
+ * the caller asks only where the reloaded entry has the state an earlier page wrote, which a pasted link's has not.)
+ */
+export function sessionDrawnAgain(own, page, navigation = navigationType(globalThis.performance)) {
+    return navigation === 'reload' && own && sessionKey(own) !== page ? sessionKey(own) : undefined;
+}
+
+/**
+ * The keys of the sessions a dead marker says did not finish: its page's, the last session it was restoring, and, where its page ended
+ * before it had saved one of its own, the session it was drawing again (else a second reload would open that one by itself).
+ * @param {Object} marker - deadMarker()
+ * @param {Array} kept - the sessions kept in this browser
+ */
+export function unfinishedKeys(marker, kept) {
+    const saved = kept.some(s => s && sessionKey(s) === marker.page);
+    return [marker.page, marker.session, saved ? null : marker.again].filter(Boolean);
 }
 
 /** The session with its saved subset dropped: it opens on the dataset's default subset. */

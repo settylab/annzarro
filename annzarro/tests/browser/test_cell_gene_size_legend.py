@@ -1,5 +1,5 @@
 """The Cell-Gene Plot's size legend starts at a clearly visible dot (operator, 2026-11-30): its first entry is the value whose dot first
-reaches the legend's smallest dot (4 px unless Plot Options says otherwise), found on the same size scale the dots draw at; the dots in
+reaches the legend's smallest dot (4 px unless Plot options says otherwise), found on the same size scale the dots draw at; the dots in
 the plot keep their sizes. The Count Plot has no size legend.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.

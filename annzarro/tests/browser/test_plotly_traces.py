@@ -108,7 +108,7 @@ CASES = {
 
 STATE = """(tile) => {
   const g = document.querySelector(`.tile[data-tile-id="${tile}"] .js-plotly-plot`);
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   if (!g || !g.data || !g.data.length || !g._fullData) return {busy: 1};
   return {busy,

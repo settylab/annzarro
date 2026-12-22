@@ -23,9 +23,9 @@ import scipy.sparse as sp
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
 from . import nested_columns
-from . import read_guard
+from . import cancel, read_guard
 from . import names_gateway
-from .user_error import UserFacingError
+from .user_error import UserFacingError, client_text, own
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
 logger = logging.getLogger(__name__)
@@ -251,6 +251,7 @@ def _minor_scan(group, indptr, selection, n_major, n_minor) -> sp.csr_matrix:
     data_ds, idx_ds = group["data"], group["indices"]
     pos_parts, col_parts, val_parts = [], [], []
     for s in range(0, nnz, _SCAN_BLOCK):
+        cancel.checkpoint("scan")
         block = idx_ds[s:min(s + _SCAN_BLOCK, nnz)]
         if uniq.size == 1:
             hit = np.flatnonzero(block == uniq[0])
@@ -863,7 +864,7 @@ class h5adReader(CacheSettings):
         with _open(dataset_path) as f:
             layer = "obs" if entity == "cells" else "var"
             if layer not in f:
-                raise ValueError(f"The H5AD file does not contain '{layer}' group.")
+                raise own(ValueError(f"The H5AD file does not contain '{layer}' group."))
             group = f[layer]
             index = _index_name(group)
 
@@ -899,7 +900,8 @@ class h5adReader(CacheSettings):
                         raise problem from e
                     logger.error(f"Error getting {layer} column {col_name}: {e}")
                     data[col_name] = []
-                    errors[col_name] = {"reason": reason, "error": str(problem)}
+                    errors[col_name] = {
+                        "reason": reason, "error": client_text(problem, f"Reading {layer} column '{col_name}' failed")}
                     continue
                 data[col_name] = values.tolist()
                 if cats:
@@ -1044,7 +1046,7 @@ class h5adReader(CacheSettings):
             node = root['uns'] if 'uns' in root else None
             for part in key.strip('/').split('/'):
                 if not isinstance(node, h5py.Group) or part not in node:
-                    raise KeyError(f"No uns key '{key}' in this dataset.")
+                    raise own(KeyError(f"No uns key '{key}' in this dataset."))
                 node = node[part]
             need = read_guard.check_uns(key, node)
             with read_guard.admit(need):

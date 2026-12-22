@@ -1,5 +1,5 @@
 /**
- * The Count Plot's Cell points are Plot Options' Points section, and its Values pop-over is named as the Cell-Gene Plot's
+ * The Count Plot's Cell points are Plot options' Points section, and its Values pop-over is named as the Cell-Gene Plot's
  * (A5 M7a, plot unification M7, design 3.4 and Q3): one name, one section order, and the stored keys of the points unchanged
  * (`pointSize`, `pointOpacity`, `pointFade`), so a link made before opens and draws the same.
  *
@@ -39,7 +39,7 @@ test('both pop-overs start with the same two sections: Color map, then Color ran
     assert.equal(VOCABULARY.cellGene.options.colorScale, VOCABULARY.countPlot.colour.map, 'the select of the map says the same in both');
 });
 
-test('Plot Options has a Points section after Axes, holding Point size, Point opacity and Density as opacity at the keys they always had', () => {
+test('Plot options has a Points section after Axes, holding Point size, Point opacity and Density as opacity at the keys they always had', () => {
     const sections = S.sectionsOf(KIND).map((s) => s.id);
     assert.equal(sections.indexOf('panel:points'), sections.indexOf('axes') + 1);
     assert.equal(O.COUNT_SECTIONS['panel:points'].title, 'Points');

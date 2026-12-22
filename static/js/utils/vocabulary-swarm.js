@@ -2,7 +2,7 @@
  * The words of the Cell-Gene Plot's Swarm (0.9.1 swarm design 1.3 and 1.5): the status tags when Auto drew a swarm as
  * jitter, and the reasons a field is greyed. UI words, US spelling.
  */
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 export const SWARM_WORDS = Object.freeze({
     jitteredTag: 'Jittered',

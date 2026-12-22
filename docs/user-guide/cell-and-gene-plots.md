@@ -12,7 +12,7 @@ Open a panel's controls with the chevron in its tile header.
 
 ```{figure} ../_static/screens/user-guide/plots-cell-controls.png
 :class: screenshot
-:alt: Cell plot controls with numbered parts: the X, Y and Color rows with their type, key and column drop-downs; Palette; Hide NaN; Opacity; Table; Hover; and, in the toolbar row under them, 3D, Equal aspect, Highlight Focused Cell, Undo and Plot Options.
+:alt: Cell plot controls with numbered parts: the X, Y and Color rows with their type, key and column drop-downs; Palette; Hide NaN; Opacity; Table; Hover; and, in the toolbar row under them, 3D, Equal aspect, Highlight focused cell, Undo and Plot options.
 
 Cell plot controls, coloured by a categorical obs column.
 ```
@@ -35,7 +35,7 @@ A drop-down with more than 10 entries, such as the Key of a dataset with 90 colu
 name (`landmark` finds `is_landmarks_v2`); **Enter** chooses the first match, **Up** and **Down** move over the others, and the
 current entry is checked. Short drop-downs stay as they are.
 
-The **toolbar row** under the controls holds the plot's actions at the left, and **Undo** and **Plot Options** at the right
+The **toolbar row** under the controls holds the plot's actions at the left, and **Undo** and **Plot options** at the right
 ({ref}`interface-toolbar`):
 
 10. **3D** adds a **Z** row and draws the plot in 3D. Click it again for 2D.
@@ -43,11 +43,11 @@ The **toolbar row** under the controls holds the plot's actions at the left, and
    ({doc}`spatial-coordinates`). A new Cell Plot starts with it on when both axes are the
    default, taken from one embedding (UMAP, PCA, spatial); it stays as you set it, and changing
    the axes does not switch it.
-12. **Highlight Focused Cell** (in gene plots, **Highlight Focused Gene**) draws the focused point
+12. **Highlight focused cell** (in gene plots, **Highlight focused gene**) draws the focused point
    as a red dot with a black ring. On by default.
 13. **Undo** takes back the last change to the plot's settings (colour, axes, options), one step at a time. Its title says
    what it undoes ("Undo: change the colour"), and it is disabled when there is nothing to undo.
-14. **Plot Options** opens appearance and export settings ({doc}`plot-options`, {doc}`export`). A plot has no
+14. **Plot options** opens appearance and export settings ({doc}`plot-options`, {doc}`export`). A plot has no
    Refresh of its own: whatever you change, it draws what a plot opened with the same settings
    draws. To read values written to the store since, use **Refresh dataset** ({doc}`interface`),
    which keeps each plot's zoom and 3D camera. On a server the administrator may have limited the button to
@@ -135,7 +135,7 @@ comparison sheets of 10,000 to 95.6 million cells.
 
 | Type | Key | Column | One value per cell is |
 |---|---|---|---|
-| `obs` | any obs column | N/A | that column |
+| `obs` | any obs column | — | that column |
 | `obsm` | any obsm matrix (embedding, PCA, spatial positions, protein counts…) | a column name or index | that column |
 | `obsp` | any obsp matrix | "Focused cell *name*" | the focused cell's row: its value to every cell |
 | `layer` | `X` or any layer | "Focused gene *name*" | the focused gene's column of `X` or the layer |
@@ -153,7 +153,7 @@ works. An older link that stores a grouping under layer reads the same: the row 
 
 | Type | Key | Column | One value per gene is |
 |---|---|---|---|
-| `var` | any var column | N/A | that column |
+| `var` | any var column | — | that column |
 | `varm` | any varm matrix (PC loadings, per-group means…) | a column name or index | that column |
 | `varp` | any varp matrix | "Focused gene *name*" | the focused gene's row: its value to every gene |
 | `layer` | `X` or any layer | "Focused cell *name*" | the focused cell's row of `X` or the layer |
@@ -196,8 +196,7 @@ with the table's own **Expressed above** (its **Methods ▾**) as the threshold 
 No group select follows: the table is the group of cells. The aggregation button is the same as a grouping's.
 
 The axis follows the table. A change of its filter, or a row added or removed, asks once for the new cells (cells that are the
-same as before are asked for no more), and the plot keeps what it shows until they come; an edit that would take long asks to be
-applied (**Update**), as a grouping's does. A table with no rows says so over the plot, and a table that was deleted says so and the
+same as before are asked for no more), and the plot keeps what it shows, marked as updating, until they come. A table with no rows says so over the plot, and a table that was deleted says so and the
 plot keeps its setting, with **Choose another**.
 
 The group is kept by its key, so renaming a level or changing the separator changes only what is displayed. When the
@@ -230,7 +229,7 @@ Click it for every reason with its exact count and the action that undoes it:
 | a source that failed to read, is not in this dataset or needs a focused cell | (see the reason) |
 | not in the linked table (the eye toggle, {doc}`tables-and-filters`) | **Stop filtering** |
 | no colour value, with **Hide NaN** on | **Show NaN** |
-| outside the colour range, with **Hide Outliers** on | **Show outliers** |
+| outside the colour range, with **Hide outliers** on | **Show outliers** |
 
 Each cell is counted once, under the first reason in this order that applies, so the counts add up
 to the number not shown. The total is the dataset's, as in the header's "Cells: 50 of 200". Counts
@@ -325,7 +324,7 @@ missing is therefore still numerical.
 :alt: A UMAP coloured by obs highres_celltype with a scrollable legend listing HSC, LMPP, GMP, Myelo P, Neutrophil and further cell types in their stored colours.
 
 Categorical colour: `obs/highres_celltype` with the colours stored in `uns/highres_celltype_colors`.
-The legend scrolls when it has more entries than fit. **Entries, at most** in **Plot Options** under **Legend** lists only the first ones, ending in "+ 54 more"; it is off (**All**) by default, and the plot still draws every cell.
+The legend scrolls when it has more entries than fit. **Entries, at most** in **Plot options** under **Legend** lists only the first ones, ending in "+ 54 more"; it is off (**All**) by default, and the plot still draws every cell.
 ```
 
 ```{figure} ../_static/screens/user-guide/plots-categorical-na.png
@@ -389,7 +388,7 @@ structure):
 - **More than 64**: the plot draws at most 64 colours, and the legend has at most 64 entries. More
   than about 80 colours cannot be told apart on a screen, so the limit is not raised; a column that
   needs more than that is better split by a {doc}`cell-grouping` with the names and the order you
-  choose. Which categories share a colour is your choice, in **Plot Options** under **Legend**
+  choose. Which categories share a colour is your choice, in **Plot options** under **Legend**
   (**More than 64 categories**, shown only for such a column) or in the pop-over of the tag in the
   plot's status strip (below):
 

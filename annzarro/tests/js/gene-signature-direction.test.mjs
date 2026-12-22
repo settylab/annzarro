@@ -164,13 +164,14 @@ test('with down genes sum, fraction of genes and % of total cannot, with the rea
 
 test('a consumer on a method that cannot score down genes asks nothing of the server and says so', async () => {
     let asked = 0;
-    const api = { async estimate() { asked++; return { estimate: { seconds: 1, tier: 'auto', auto_max_s: 60, max_s: 600, live_max_s: 5 } }; },
+    const api = { async estimate() { asked++; return { estimate: { seconds: 1, tier: 'auto', auto_max_s: 60, max_s: 600 } }; },
         compute() { asked++; return new Promise(() => {}); } };
     const store = SS.createScoreStore({ api });
     const sigs = new Map();
     const sig = { title: 'T', recipe: () => recipe({ genes: sig.genes, down: sig.down }), genes: ['A'], down: ['B'] };
     sigs.set('S1', sig);
-    const sources = S.createScoreSources({ store, signatures: { get: (id) => sigs.get(id), off: () => false }, context: () => ({ dataset: 'd', subset: null }) });
+    const sources = S.createScoreSources({ store, signatures: { get: (id) => sigs.get(id), off: () => false }, context: () => ({ dataset: 'd', subset: null }),
+        liveDelayMs: 1 });
     const sum = sources.watch('S1', { onChange() {}, kind: 'plot', sub: 'sum', layer: 'X' });
     const snap = sum.read();
     assert.equal(snap.state, 'nodown');
@@ -184,7 +185,8 @@ test('a consumer on a method that cannot score down genes asks nothing of the se
     assert.notEqual(mean.read().state, 'nodown', 'a method that can goes on');
     // dropping the down genes brings the sum back
     sig.down = [];
-    sources.update('S1');                      // Update score: the edit is applied
+    sources.recipeChanged('S1');               // the edit is applied after the pause
+    await new Promise(r => setTimeout(r, 20));
     assert.notEqual(sum.read().state, 'nodown');
 });
 

@@ -9,8 +9,7 @@
  *
  * `getOptions()` returns the option fields (a signature passes its whole recipe, which has them); `setOptions(patch)`
  * stores a patch of them and repaints the panel's own parts. This component then tells the plots and tables that read
- * the score (an edit is applied at once when the score is cheap and collected behind Update score when it is not,
- * utils/score-sources.js) and the saved state.
+ * the score (an edit is computed after a short pause, utils/score-sources.js) and the saved state.
  *
  * Decision 31: nothing is "offered". A consumer chooses any method on any layer, graded by what each layer looks like
  * (`getGrading`), so the kind of EVERY layer of the dataset is asked once, without alternatives, for the whole page.

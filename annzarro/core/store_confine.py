@@ -60,6 +60,8 @@ _DIRS_MAX = 50000
 class StoreEscapeError(PermissionError):
     """A path the server was about to read resolves outside the data folders, or into the server's own folders."""
 
+    own_words = True            # user_error.client_text
+
     def __init__(self, text: str = REFUSAL):
         super().__init__(text)
 
@@ -917,6 +919,15 @@ def verify_h5(handle, path) -> None:
     if len(_H5_SCANNED) >= _H5_SCANNED_MAX:
         _H5_SCANNED.clear()
     _H5_SCANNED[ident] = True
+
+
+def verify_h5_link(group, name: str) -> None:
+    """For the repair of a file too damaged for ``verify_h5`` to get to its end: the member ``name`` of ``group`` is in the group itself,
+    or it is refused. Looks at the link only and opens nothing."""
+    import h5py
+    links = group.id.links
+    if links.exists(name.encode()) and links.get_info(name.encode()).type != h5py.h5l.TYPE_HARD:
+        raise StoreEscapeError()
 
 
 _ZARR3_STORE = None

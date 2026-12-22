@@ -130,7 +130,7 @@ function harness() {
     const waiting = [];
     const estimates = [];
     const api = {
-        async estimate(req) { estimates.push(req); return { estimate: { seconds: 0.1, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } }; },
+        async estimate(req) { estimates.push(req); return { estimate: { seconds: 0.1, tier: 'live', auto_max_s: 60, max_s: 600 } }; },
         compute(req) { return new Promise((resolve) => waiting.push({ req, resolve })); }
     };
     const store = createGroupStore({ api, limiter: createLimiter(2) });

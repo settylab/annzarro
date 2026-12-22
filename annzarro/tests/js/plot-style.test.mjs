@@ -1,5 +1,5 @@
 /**
- * WP-5a: the shared Plot Options of the Cell-Gene Plot and the Cell Count Plot (panels/plot-utilities/options-schema.js,
+ * WP-5a: the shared Plot options of the Cell-Gene Plot and the Cell Count Plot (panels/plot-utilities/options-schema.js,
  * plot-style.js; design note options-ux-080 sections 2f and 3.1; operator decisions 25, 30, 33).
  *
  *  1. The schema: each kind's sections in order, its own defaults (the Cell-Gene Plot draws no grid, the count plot does;
@@ -401,7 +401,7 @@ test('the "+ N more" line of the count plot: its hover names the hidden entries 
     assert.equal(hover[0], 's3');
     assert.equal(hover[29], 's32');
     assert.equal(hover[30], 'and 7 more');
-    assert.equal(hover[31], 'Plot Options › Legend lists all.');
+    assert.equal(hover[31], 'Plot options › Legend lists all.');
     assert.equal(proxies(f).filter((t) => !t.azMore && t.azHover !== undefined).length, 0, 'only the line has a hover');
 });
 
@@ -426,7 +426,7 @@ test('legend length on the Cell-Gene Plot: "all" lists every level in a tall til
     assert.equal(hover[hover.length - 1], 'No room for the rest: enlarge the plot, or give the legend more Space.');
     // a number the room allows: the hover says how to list all
     const five = named(cellGene({ look: { legendMax: 5 } }, { levels: 30, ...tall }).figure, 'strip legend')[0];
-    assert.equal(five.hovertext[5].split('<br>').pop(), 'Plot Options › Legend lists all.');
+    assert.equal(five.hovertext[5].split('<br>').pop(), 'Plot options › Legend lists all.');
     // no line, no hover where nothing is cut
     const none = named(cellGene({}, { levels: 4 }).figure, 'strip legend')[0];
     assert.equal(none.hoverinfo, 'skip');

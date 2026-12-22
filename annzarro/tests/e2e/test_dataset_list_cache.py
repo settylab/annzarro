@@ -79,7 +79,7 @@ def test_reopening_shows_the_list_at_once_and_refresh_is_busy_and_disabled_until
         page.wait_for_function("() => document.getElementById('dsb-refresh').getAttribute('aria-busy') === 'true'", timeout=5_000)
         assert page.is_disabled("#dsb-refresh")
         assert "Refreshing" in page.inner_text("#dsb-refresh")
-        assert page.locator("#dsb-refresh i.fa-spin").count() == 1
+        assert page.locator("#dsb-refresh i.fa-spin").count() == 0, "nothing turns: the words and aria-busy say it"
         assert len(held) >= 1, "the fresh read is under way"
         # type, select and scroll while it is: they survive the list arriving
         page.fill("#dsb-search", "other")

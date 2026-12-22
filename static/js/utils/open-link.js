@@ -18,7 +18,7 @@
  */
 
 import { hw } from './host-words.js';
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 /** @param {{preview: Function, open: Function, loadPanelSet: Function, settings?: Object}} deps */
 export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = null }) {
@@ -26,7 +26,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
     let modal = null;
     let seq = 0;
     let current = null;     // what the Open button would use: {handle, panelSet, text}
-    let pending = null;     // the address-bar question being asked: {resolve, tickOnDecline}
+    let pending = null;     // the address-bar question being asked: {resolve, tickOnDecline, shown}
     let sample = null;      // the heavy link's subsample size, or null
 
     function build() {
@@ -57,15 +57,15 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
                   <input class="form-check-input" type="checkbox" id="open-link-tick">
                   <label class="form-check-label" for="open-link-tick">Don't ask again in this browser</label>
                 </div>
-              </div>
-              <div class="modal-footer">
-                <div class="form-check small me-auto" id="open-link-settings" hidden>
+                <div class="form-check small mt-2" id="open-link-settings" hidden>
                   <input class="form-check-input" type="checkbox" id="open-link-ask">
                   <label class="form-check-label" for="open-link-ask">Ask before opening a link from the address bar</label>
                 </div>
-                <button type="button" class="btn btn-secondary" id="open-link-cancel">Cancel</button>
-                <button type="button" class="btn btn-outline-primary" id="open-link-sample" hidden></button>
+              </div>
+              <div class="modal-footer">
                 <button type="button" class="btn btn-primary" id="open-link-open" disabled>Open</button>
+                <button type="button" class="btn btn-outline-primary" id="open-link-sample" hidden></button>
+                <button type="button" class="btn btn-outline-secondary" id="open-link-cancel">Cancel</button>
               </div>
             </div>
           </div>`;
@@ -90,9 +90,10 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
             }
             else el.querySelector('#open-link-field').focus();
         });
-        // closed any other way (Escape, the cross, a click outside) is Cancel
+        el.addEventListener('show.bs.modal', () => { if (pending) pending.shown = true; });
+        // closed any other way (Escape, the cross, a click outside) is Cancel; the end of an earlier showing is no answer to a question not shown yet
         el.addEventListener('hidden.bs.modal', () => {
-            if (pending) {
+            if (pending && pending.shown) {
                 const p = pending;
                 pending = null;
                 const tick = p.tickOnDecline && el.querySelector('#open-link-tick').checked && !el.querySelector('#open-link-tick-row').hidden;
@@ -216,7 +217,11 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
 
     function ensure() {
         if (!el) build();
-        if (!modal) modal = new bootstrap.Modal(el);
+        if (modal) return;
+        modal = new bootstrap.Modal(el);
+        const { hide } = modal;
+        // every way to close comes here, and the first answer counts: Open still shows while the dialog fades, and has nothing to open
+        modal.hide = () => { current = null; seq++; hide.call(modal); };
     }
 
     return {
@@ -240,7 +245,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
             mode(true, options);
             return new Promise((resolve) => {
                 const mine = ++seq;
-                pending = { resolve, tickOnDecline: !!options.tickOnDecline };
+                pending = { resolve, tickOnDecline: !!options.tickOnDecline, shown: false };
                 modal.show();
                 present(result, mine);
             });

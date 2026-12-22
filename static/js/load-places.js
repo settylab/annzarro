@@ -1,5 +1,5 @@
 /**
- * The Load Panel Set dialog's places: In this dataset, On this server (or computer), In this browser only
+ * The Load panel set dialog's places: In this dataset, On this server (or computer), In this browser only
  * (design-091-panel-set-places.md section 3). Each place is a `<section>` with a heading, an audience line, a count and an
  * empty state; one search filters the cards of all of them.
  *

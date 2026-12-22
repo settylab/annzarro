@@ -47,21 +47,9 @@ test("the measure's statistic menu is the shared table in order with its symbols
   assert.deepEqual(menu.slice(shared.length).map((o) => o.value), ["fraction_of_total", "zscore"]);
   assert.equal(menu.find((o) => o.value === "zscore").name, "Mean, as z-score against all counted cells");
   assert.equal(menu.find((o) => o.value === "fraction_of_cells").symbol.text, "c⁺");
-  // a held statistic read from the old id is the new one
-  assert.equal(K.measureStatChoices("pct_above").chosen, "fraction_of_cells");
 });
 
-test("pct_above and stat:pct_above are read as fraction_of_cells, and a colour range typed in the old units is dropped", () => {
-  const { config, problems } = norm({ mode: "bar", x: obs("cell_type"), value: { kind: "measure" }, measure: { stat: "pct_above", source: gene, above: 1 },
-    color: { map: "Viridis", min: 0, max: 80, center: 50 } });
-  assert.deepEqual(problems, []);
-  assert.equal(config.measure.stat, "fraction_of_cells");
-  assert.deepEqual(config.color, { map: "Viridis" }, "the map stays, the range goes");
-  const h = norm({ mode: "bar", x: obs("cell_type"), value: { kind: "measure" }, measure: { stat: "mean", source: gene }, view: "3d", height: "stat:pct_above",
-    color: { min: 0, max: 100 } }).config;
-  assert.equal(h.height, "stat:fraction_of_cells");
-  assert.equal(h.color, undefined);
-  // a share's range was a fraction already, and a new id keeps its range
+test("a colour range of a share and of a fraction of cells is kept", () => {
   assert.deepEqual(norm({ mode: "bar", x: obs("cell_type"), value: { kind: "share" }, color: { min: 0, max: 0.5 } }).config.color, { min: 0, max: 0.5 });
   assert.deepEqual(norm({ mode: "bar", x: obs("cell_type"), value: { kind: "measure" }, measure: { stat: "fraction_of_cells", source: gene }, color: { min: 0, max: 1 } }).config.color, { min: 0, max: 1 });
 });
@@ -88,7 +76,6 @@ test("the threshold: the plot's own wins; a gene over a Cell Grouping follows it
 
 test("a threshold stays only with the statistics that read Expressed above", () => {
   assert.equal(K.usesThreshold("fraction_of_cells"), true);
-  assert.equal(K.usesThreshold("pct_above"), true);
   assert.equal(K.usesThreshold("mean_expressing"), true);
   for (const stat of ["mean", "sum", "sd", "fraction_of_total", "zscore"]) assert.equal(K.usesThreshold(stat), false, stat);
 });

@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import shutil
 import struct
@@ -39,6 +40,8 @@ _M = 0xFFFFFFFF
 
 class StaleWriteFlagError(OSError):
     """The file cannot be opened because its superblock says it is open for writing (``STALE_MESSAGE``)."""
+
+    own_words = True            # user_error.client_text
 
 
 STALE_MESSAGE = ("This file is marked as open for writing. If a program is writing it, wait for it to finish. If that program "
@@ -287,7 +290,8 @@ def clear_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check: 
 
 
 def _reads_after(path: str) -> Tuple[bool, Optional[str]]:
-    """Whether the file opens read-only now and its top-level groups list: ``(True, None)`` or ``(False, the error)``."""
+    """Whether the file opens read-only now and its top-level groups list: ``(True, None)`` or ``(False, why)``, in our own words (the
+    library's go to the log)."""
     import h5py
     try:
         store_confine.check_h5_path(path)
@@ -299,8 +303,9 @@ def _reads_after(path: str) -> Tuple[bool, Optional[str]]:
                     list(member.keys())
         return True, None
     except store_confine.StoreEscapeError as exc:
-        return False, str(exc)                  # the module's own sentence: names no target
-    except Exception:
+        return False, str(exc)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("%s does not read after its mark was cleared: %s", path, exc)
         return False, "the file does not open for reading"
 
 

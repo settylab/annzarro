@@ -29,7 +29,6 @@
  */
 import { hw } from './host-words.js';
 import { getSource } from './source-registry.js';
-import { abortOf } from './load-scope.js';
 /** GB here are 10^9 bytes, as in the benchmark notes and Chrome's jsHeapSizeLimit (4,395,630,592 = 4.40 GB). */
 export const GB = 1e9;
 export const MB = 1e6;
@@ -315,8 +314,8 @@ export const DEFAULT_MODEL = {
     tableRow: { heap: 650 },
     /** Numbers still to be measured (listed by the docs and the report). */
     provisional: [
-        'large.off split from the client cache', 'regular resident (all colours)', 'regular categorical/none peak',
-        'regular 3D factor (categorical, numeric)', 'normal plots above 1M: recolor, hover read and subset change not measured', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolour transient (both paths)', 'table row peak'
+        'large.off split from the client cache', 'regular resident (all colors)', 'regular categorical/none peak',
+        'regular 3D factor (categorical, numeric)', 'normal plots above 1M: recolor, hover read and subset change not measured', 'large 3D (every number)', '3D depth-blending targets', 'export transient (both paths)', 'recolor transient (both paths)', 'table row peak'
     ]
 };
 
@@ -1121,9 +1120,9 @@ export function formatGB(bytes) {
 /** The one-line headroom statement (subset dialog footer, status strip popovers). */
 export function headroomLine(held, limits, { panels = 0, measured = false } = {}) {
     const free = headroom(held, limits);
-    const parts = [`Browser memory: ${formatGB(Math.max(0, free.heap))} of ${formatGB(limits.heap.bytes)} JS memory free`];
-    if (free.total !== null) parts.push(`${formatGB(Math.max(0, free.total))} of ${formatGB(limits.total.bytes)} in total`);
-    return `${parts.join(', ')} with ${panels} plot${panels === 1 ? '' : 's'} open (${measured ? 'measured' : 'estimated'})`;
+    const parts = [`Free browser memory with ${panels || 'no'} plot${panels === 1 ? '' : 's'} open: ${formatGB(Math.max(0, free.heap))} of ${formatGB(limits.heap.bytes)} for scripts`];
+    if (free.total !== null) parts.push(`${formatGB(Math.max(0, free.total))} of ${formatGB(limits.total.bytes)} altogether`);
+    return `${parts.join(', ')} (${measured ? 'measured' : 'estimated'})`;
 }
 
 // -- crash marker ------------------------------------------------------------------

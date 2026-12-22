@@ -39,7 +39,6 @@ const GenePlotPanel = (function() {
         let _undo = null;
         let _controlsContainer = null;
         let _resizeObserver = null;
-        let _isFirstLoad = true;
         
         // Initialize minimal settings, letting the initialization process set data-dependent values
         // the defaults are the descriptor's (panels/schema/gene-plot.js): one place for the code and the schema
@@ -132,7 +131,6 @@ const GenePlotPanel = (function() {
         async function drawFirst(datasetPath) {
             try {
                 await refreshPlot();
-                _isFirstLoad = false;
                 console.log(`Dataset ${datasetPath} loaded successfully for panel ${_id}`);
             } catch (error) {
                 _showLoadError(error);
@@ -146,7 +144,6 @@ const GenePlotPanel = (function() {
                     error.message || 'unknown error',
                     { source: 'loading dataset', unit: 'genes' }), 'genes');
             }
-            _isFirstLoad = false;
         }
         
         
@@ -370,7 +367,7 @@ const GenePlotPanel = (function() {
             // panel, closing it and the overlay's Cancel abort it
             signal = beginLoad(_plotContainer, 'plot', signal);
             try {
-                await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, _isFirstLoad, signal);
+                await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, signal);
             } catch (error) {
                 // Only log non-abort errors
                 if (!error || error.name !== 'AbortError') {
@@ -411,11 +408,6 @@ const GenePlotPanel = (function() {
 
             // Remove event listeners
             if (_plotContainer) {
-                // Clean up any loading indicators before purging the plot
-                if (window.loadingIndicator && typeof window.loadingIndicator.cleanupContainer === 'function') {
-                    window.loadingIndicator.cleanupContainer(_plotContainer);
-                }
-
                 // Clean up aesthetics menu event listeners
                 if (_plotContainer._aestheticsCleanup && typeof _plotContainer._aestheticsCleanup === 'function') {
                     _plotContainer._aestheticsCleanup();
@@ -545,6 +537,7 @@ const GenePlotPanel = (function() {
                     // A Refresh of the same dataset (the header's) re-reads it: the same coordinates, so the view stays
                     if (!(updateData && updateData.refresh)) {
                         _settings.viewport2D = null;
+                        if (!_settings.lockColorRange && _plotContainer && _plotContainer.__azDrawnDataset) _settings.colorMin = _settings.colorMax = null;
                         _settings.viewport3D = null;
                     }
                     await refreshPlot(signal);

@@ -27,6 +27,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.server.admin_helpers import ADMIN, PASSWORD, USER  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -91,6 +92,7 @@ def admin_page(browser, server):
     page.goto(url + "/admin#settings")
     page.wait_for_selector('.policy-row[data-key="limits.groups"]')
     yield page
+    wait_for_late_errors(page)
     assert not errors, errors
     context.close()
 
@@ -125,7 +127,7 @@ def test_the_limits_are_under_their_headings_in_order(admin_page):
                         "Server resources"], headings
     time_rows = limits.locator('.policy-subgroup[data-subgroup="When to ask and refuse"] .policy-row')
     assert time_rows.evaluate_all("rs => rs.map(r => r.dataset.key)") == [
-        "limits.ask_first_s", "limits.live_update_s", "limits.progress_bar_s", "limits.refresh_large_cells",
+        "limits.ask_first_s", "limits.refresh_large_cells",
         "limits.refresh_min_interval_large_s", "limits.refuse_s", "limits.try_max_s"]
     assert _row(admin_page, "limits.compute_budget_mb").locator("input").count() == 0      # read at start
     assert _row(admin_page, "limits.dataset_folder_max_entries").locator("input[type=number]").count() == 1
@@ -178,6 +180,6 @@ def test_a_tier_out_of_order_is_refused_on_the_row_and_not_stored(admin_page, se
     admin_page.wait_for_selector('.policy-row[data-key="limits.refuse_s"] [role=alert]:not([hidden])')
     said = _row(admin_page, "limits.refuse_s").locator("[role=alert]").inner_text()
     assert said == ("Refuse above (s) is 30, below ask_first_s (60); lower ask_first_s first "
-                    "(live_update_s <= ask_first_s <= refuse_s)."), said
+                    "(ask_first_s <= refuse_s)."), said
     assert "limits.refuse_s" not in _stored(admin_dir)
     assert _row(admin_page, "limits.refuse_s").locator("input[type=number]").input_value() == "600"

@@ -94,11 +94,11 @@ def _link(root, store):
 
 STATE = """() => {
   const g = document.querySelector('%s');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const sc = g && g._fullLayout && g._fullLayout.scene && g._fullLayout.scene._scene;
   if (!sc || !g.data || !g.data.length) return {busy: 1};
-  const mark = g.data.find(t => t.name === 'Focused Cell');
+  const mark = g.data.find(t => t.name === 'Focused cell');
   return {busy, camera: sc.getCamera(),
           part: (document.getElementById('subset-part-input') || {}).value,
           focused: document.getElementById('focused-cell').value,
@@ -160,7 +160,7 @@ def _click_point(page, i):
     """Click point i of the first drawn trace: the plotly_click Plotly emits for it."""
     return page.evaluate("""(i) => {
         const g = document.querySelector('%s');
-        const n = g.data.findIndex(t => t.name !== 'Focused Cell' && (t.customdata || t.text) && t.x.length > i);
+        const n = g.data.findIndex(t => t.name !== 'Focused cell' && (t.customdata || t.text) && t.x.length > i);
         const t = g.data[n], name = (t.customdata || t.text)[i];
         // a click is a quick, still press: the pointer events a real one makes
         // (plot-make-helper.js trackGesture), with Plotly's 3D plotly_click

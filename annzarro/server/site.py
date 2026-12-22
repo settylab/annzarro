@@ -70,7 +70,7 @@ STORAGE_INVENTORY = (
     ("annzarro.noIntentOnce", "Only where agents are on: a mark for one reload that the filter choice on screen is not to be kept (session storage)", "Technical"),
     ("annzarro.structure-search", "The regex and case switches of the Dataset information search", "Your choice"),
     ("annzarro.linkConfirm", "Your \u201cDon't ask again in this browser\u201d for a link opened from the address bar (the value off): an ordinary link then opens at once; a very large one still asks", "Your choice"),
-    ("annzarro.declinedLinks", "The links from the address bar you cancelled in this tab (session storage, this tab only): a short fingerprint of each, never the link or its view, so a reload or Back asks again instead of opening it", "Your choice"),
+    ("annzarro.declinedLinks", "The links from the address bar you canceled in this tab (session storage, this tab only): a short fingerprint of each, never the link or its view, so a reload or Back asks again instead of opening it", "Your choice"),
     ("annzarro.defaultSetOffer", "The datasets (their paths, at most 200) for which you chose not to be offered their "
      "default panel set when they open; it only stops the question and never opens anything by itself", "Your choice"),
     ("annzarro:external-ok", "Your \u201cAlways\u201d or \u201cNever\u201d for each outside service of the Gene Set panel",
@@ -90,7 +90,11 @@ STORAGE_INVENTORY = (
      "showed it was open, so its autosave is not taken for a closed window's", "Technical"),
     ("annzarro_last_sessions", "Earlier autosaved sessions (up to three)", "Convenience"),
     ("annzarro_restoring", "A marker that a session was being restored, so one that did not finish is not "
-                           "restored by itself again", "Technical"),
+                           "restored by itself again; with the random id of the tab, which tells whether that tab is still open",
+     "Technical"),
+    ("annzarro_drawing", "While a page draws, a copy of the marker above for this tab only (session storage), with the random id of the "
+     "tab (no name of a dataset or a panel set), so a reload right after the tab crashed does not draw the same again; removed when the "
+     "drawing ends or the page is left, and never written where the browser has no Web Locks (a plain http address)", "Technical"),
     ("annzarro.recents:<origin>|<user>", "Recently opened datasets", "Convenience"),
     ("annzarro.recentDatasets:<origin>", "The older form of the recent datasets, moved to the key above",
      "Convenience"),

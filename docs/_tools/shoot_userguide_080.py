@@ -321,7 +321,7 @@ def shoot_count(sh, data_dir):
     capture(sh, page, "count-display", pop(page, "color"))
     page.keyboard.press("Escape")
     page.context.close()
-    # Plot Options of a pie, opened on its Pie section: Smallest slice and Most slices (the thin-slice rules)
+    # Plot options of a pie, opened on its Pie section: Smallest slice and Most slices (the thin-slice rules)
     page = sh.open(count_view({"mode": "pie", "x": {"source": OBS("highres_celltype")}}, controls=True, name="count-pie-options"),
                    dataset=ds(D, data_dir), viewport={"width": 1200, "height": 1000})
     page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)
@@ -353,7 +353,7 @@ def shoot_count(sh, data_dir):
 
 # The limits are lowered for the long-computations pictures, so the notices appear on a store of 8,090 cells: a scratch server
 # configuration (limits.* of docs/deployment/resource-limits.md), never a setting of the product. The page says so.
-LOWERED = "limits:\n  live_update_s: 0.1\n  ask_first_s: 0.4\n  refuse_s: 0.9\n  try_max_s: 120\n"
+LOWERED = "limits:\n  ask_first_s: 0.4\n  refuse_s: 0.9\n  try_max_s: 120\n"
 
 
 def shoot_longcomp(sh, data_dir):

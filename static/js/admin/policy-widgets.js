@@ -17,6 +17,7 @@
 import { h, setChildren, badge } from './dom.js';
 import { keyHelp } from './help-catalog.js';
 import { renderPasteRules } from './paste-rules.js';
+import { listEditor } from './list-editor.js';
 
 /** Order and titles of the registry's `area` values; an unknown area follows, titled from its name. */
 export const AREAS = [
@@ -76,10 +77,10 @@ export function validateValue(type, value) {
             return null;
         }
         case 'enum':
-            return spec.choices.some((c) => choiceOf(c).id === value) ? null : 'Pick one of the listed values.';
+            return spec.choices.some((c) => choiceOf(c).id === value) ? null : 'Choose one of the listed values.';
         case 'subset':
             return Array.isArray(value) && value.every((v) => spec.choices.some((c) => choiceOf(c).id === v))
-                ? null : 'Pick from the listed values.';
+                ? null : 'Choose from the listed values.';
         case 'hosts':
             if (!Array.isArray(value)) return 'Enter a list of hosts.';
             return value.every((v) => /^[A-Za-z0-9.-]+(:\d+)?$/.test(v)) ? null : 'Hosts are bare names such as example.org.';
@@ -105,6 +106,8 @@ export function formatValue(type, value) {
     if (spec.kind === 'bool') return value ? 'on' : 'off';
     if (spec.kind === 'paste_rules') return Array.isArray(value) ? `${value.length} rule${value.length === 1 ? '' : 's'}` : 'not set';
     if (Array.isArray(value)) return value.length ? value.join(', ') : 'none';
+    // a limit computed from this machine's memory has a long tail of digits
+    if (typeof value === 'number' && !Number.isInteger(value)) return String(Number(Math.abs(value) >= 1 ? value.toFixed(2) : value.toPrecision(3)));
     return String(value);
 }
 
@@ -243,35 +246,8 @@ export const REFUSAL_TEXT = {
     server_scope: 'This setting is server-wide and cannot be set per user.',
     config_ceiling: 'The config file does not allow a wider value than it sets.',
     admin_user: 'Administrators have no per-user overrides.',
-    out_of_order: 'This limit must stay in order with another: live update ≤ ask first ≤ refuse.',
+    out_of_order: 'This limit must stay in order with another: ask first ≤ refuse.',
 };
-
-/**
- * Editor for a list of strings (hosts, paths).
- * @param {string[]} values
- * @param {function(string[]): void} commit
- * @param {Object} opts - {disabled, placeholder, mono}
- */
-function listEditor(values, commit, { disabled, placeholder }) {
-    const current = Array.isArray(values) ? values.slice() : [];
-    const list = h('ul', { class: 'list-unstyled mb-1 policy-list' }, current.map((v, i) => h('li', { class: 'd-flex align-items-center gap-2' },
-        h('code', { text: v }),
-        disabled ? null : h('button', {
-            type: 'button', class: 'btn btn-sm btn-link text-danger p-0', 'aria-label': `Remove ${v}`, title: 'Remove',
-            onclick: () => commit(current.filter((_, j) => j !== i)),
-        }, h('i', { class: 'fas fa-times', 'aria-hidden': 'true' })))));
-    if (disabled) return h('div', null, current.length ? list : h('span', { class: 'text-muted', text: 'none' }));
-    const input = h('input', { type: 'text', class: 'form-control form-control-sm', placeholder, 'aria-label': 'Add an entry', oninput: () => input.toggleAttribute('data-unsaved', input.value.trim() !== '') });
-    const add = () => {
-        const v = input.value.trim();
-        if (v && !current.includes(v)) commit([...current, v]);
-    };
-    input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); input.blur(); add(); }
-    });
-    return h('div', null, list, h('div', { class: 'input-group input-group-sm' }, input,
-        h('button', { type: 'button', class: 'btn btn-outline-secondary', text: 'Add', onclick: add })));
-}
 
 /**
  * The ids of an enum that is On/Off in meaning, or null. The rule: exactly two offered choices
@@ -429,7 +405,7 @@ export function renderPolicyRow(key, { onChange, onRefused = () => {}, layer = '
     return h('div', { class: 'policy-row', data: { key: key.name, setting: key.name } },
         h('div', { class: 'policy-name d-flex flex-wrap align-items-center gap-1' },
             h('span', { class: 'fw-semibold policy-label', text: key.label || keyLabel(key) }),
-            keyHelp(key, key.label || key.name, { describes: [control] }),
+            h('span', { class: 'text-nowrap' }, ...keyHelp(key, key.label || key.name, { describes: [control] })),      // the mark and its Guide wrap together
             showKeyNames ? h('code', { class: 'small text-muted policy-key', text: key.name }) : null),
         h('div', { class: 'policy-control' }, control, hosts, inherited, capped, shipped, message,
             note ? h('div', { class: 'small text-muted fst-italic', text: note }) : null),
@@ -594,7 +570,7 @@ function renderMasterSwitch(key, onChange, { sourceLabels = {}, showKeyNames = t
                 ' It does not affect remote datasets: the server reading s3://, gs:// and http(s):// stores is set under ',
                 h('a', { href: '#data', text: 'Data sources' }), '.']))),
         h('div', { class: 'form-check form-switch m-0' }, input,
-            h('label', { class: 'form-check-label', for: 'policy-no-external', text: noExternal ? 'ON' : 'OFF' }),
+            h('label', { class: 'form-check-label', for: 'policy-no-external', text: noExternal ? 'on' : 'off' }),
             h('span', { class: 'ms-2' }, badge(sourceLabels[key.locked ? 'locked' : (key.source || 'default')] || (key.locked ? 'locked' : (key.source || 'default')), key.locked ? 'dark' : (SOURCE_TONE[key.source] || 'secondary'))),
             message));
 }

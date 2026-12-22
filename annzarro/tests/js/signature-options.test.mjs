@@ -16,9 +16,6 @@ const G = await import('../../../static/js/utils/gene-signature.js');
 const { definitionOf } = await import('../../../static/js/utils/definitions.js');
 
 const recipe = (raw) => G.normalizeRecipe({ genes: ['A', 'B'], ...raw }).recipe;
-// The option fields as the offered model (options-model.js, kept until SO-3/SO-4 remove its last callers) reads them: a
-// recipe no longer carries `offered` or `layers` (decision 31), so these tests hand the model the normalised options.
-const offer = (raw) => ({ ...recipe(raw), ...O.normalizeOptions(raw) });
 
 test('the aggregations are listed by common use with z-score mean first, each with a one-line definition', () => {
     assert.deepEqual(O.METHODS, ['zscore_mean', 'mean', 'sum', 'control_adjusted', 'fraction_of_genes', 'fraction_of_total']);
@@ -29,19 +26,9 @@ test('the aggregations are listed by common use with z-score mean first, each wi
     assert.deepEqual(methods, [...O.METHODS], 'the server computes exactly these, in this order');
 });
 
-test('a stored list is cleaned: unknown ids dropped, duplicates once, never empty, the default always offered', () => {
-    assert.deepEqual(offer({ offered: ['nope', 'sum', 'sum', 5, null] }).offered, ['sum']);
-    assert.equal(offer({ offered: ['sum'] }).method, 'sum', 'the default method is the first offered when z-score mean is switched off');
-    assert.deepEqual(offer({ offered: [] }).offered, ['zscore_mean']);
-    assert.deepEqual(offer({ offered: 'sum' }).offered, ['zscore_mean', 'mean', 'sum'], 'not a list: the default');
-    assert.deepEqual(offer({ layers: ['b', '', 7, 'b', 'X'], input: 'a' }).layers, ['a', 'b', 'X']);
-    assert.deepEqual(offer({ layers: 'counts' }).layers, ['X']);
-});
-
 test('an older link without the new fields reads as the defaults, and normalising changes nothing more', () => {
     const old = { genes: ['B', 'A'], down: [], input: 'X', method: 'zscore_mean', clip: 10, seed: null, version: 1 };
     const r = G.normalizeRecipe(old).recipe;
-    assert.equal('offered' in r || 'layers' in r, false, 'nothing is offered since decision 31');
     assert.equal(r.method, 'zscore_mean');
     assert.equal(r.bins, 25);
     assert.equal(r.controls, 50);
@@ -62,7 +49,6 @@ test('each method has its own key; a parameter moves only the methods that read 
     assert.deepEqual(moved({ controls: 20 }), ['control_adjusted']);
     assert.deepEqual(moved({ input: 'counts' }), [...O.METHODS], 'a layer moves every method');
     assert.deepEqual(moved({ genes: ['A', 'B', 'C'] }), [...O.METHODS]);
-    assert.deepEqual(moved({ offered: ['zscore_mean', 'sum'], layers: ['X', 'counts'] }), [], 'an old link\'s offered lists change no score');
     assert.deepEqual(O.paramsOf(base, 'mean'), {});
     assert.deepEqual(O.paramsOf(base, 'control_adjusted'), { bins: 25, controls: 50, seed: 0 });
 });
@@ -116,10 +102,10 @@ test('fraction of genes is graded against the threshold: cannot when it makes th
     assert.equal(at(SCALED, 0).grade, 'ok', 'a scaled layer has about half its values above 0');
     assert.equal(at(SMOOTH, 0).grade, 'cannot');
     assert.equal(at(SMOOTH, 0).code, 'detect_high');
-    assert.equal(at(SMOOTH, 0).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost every value is above 0 (values here range from 0.01 to 3.4). Raise Expressed above.");
+    assert.equal(at(SMOOTH, 0).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost every value is above 0 (values here range from 0.01 to 3.4). Raise expressed above.");
     assert.equal(at(SMOOTH, 1).grade, 'ok', 'raised: it becomes meaningful');
     assert.equal(at(SMOOTH, 3.39).code, 'detect_low', 'raised too far: almost nothing is above it');
-    assert.equal(at(SMOOTH, 3.39).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost no value is above 3.39 (values here range from 0.01 to 3.4). Lower Expressed above.");
+    assert.equal(at(SMOOTH, 3.39).reason, "Fraction of genes cannot be computed on 'kompot_smoothed': almost no value is above 3.39 (values here range from 0.01 to 3.4). Lower expressed above.");
     assert.equal(at(SPARSE, 0).grade, 'ok', 'sparse counts: 5% of all values, fine');
     assert.equal(at({ ...SPARSE, density: 0.004 }, 0).code, 'detect_low');
     assert.equal(at({ ...SCALED, min: -2.1, max: 3.4, density: 1, quantiles: quant(-2.1, -0.01) }, 0).reason,
@@ -197,21 +183,19 @@ test('the detection threshold is a number from 0 up and reads as 0 otherwise', (
 // `scoreOptions`; one definition, one normaliser.
 
 test('the option fields are one schema: the same keys in a signature recipe and in the options a table stores', () => {
-    // `offered` and `layers` are read from old links only; `methods` is reserved for custom methods (after 0.8.0)
-    assert.deepEqual([...O.OPTION_KEYS], ['input', 'method', 'offered', 'layers', 'clip', 'seed', 'bins', 'controls', 'detect_above', 'methods']);
+    // `methods` is reserved for custom methods (after 0.8.0)
+    assert.deepEqual([...O.OPTION_KEYS], ['input', 'method', 'clip', 'seed', 'bins', 'controls', 'detect_above', 'methods']);
     const options = O.writableOptions({});
-    assert.deepEqual(Object.keys(options).sort(), O.OPTION_KEYS.filter(k => !['offered', 'layers', 'methods'].includes(k)).sort());
+    assert.deepEqual(Object.keys(options).sort(), O.OPTION_KEYS.filter(k => k !== 'methods').sort());
     const r = recipe({});
     for (const key of Object.keys(options)) assert.deepEqual(r[key], options[key], key);
     assert.deepEqual(O.pickOptions(r), options, 'what a recipe holds of it is exactly the options a table stores');
 });
 
-test('normalising the options: anything invalid takes its default, the default method is always offered', () => {
-    const o = O.normalizeOptions({ method: 'nonsense', offered: ['sum', 'bogus'], layers: ['counts', '', 7], input: '', clip: -1, bins: 1,
+test('normalising the options: anything invalid takes its default, an unknown method gives the default', () => {
+    const o = O.normalizeOptions({ method: 'nonsense', input: '', clip: -1, bins: 1,
         controls: 5000, seed: -3, detect_above: 'x' });
-    assert.equal(o.method, 'sum', 'a method that is not offered gives way to one that is');
-    assert.deepEqual(o.offered, ['sum']);
-    assert.deepEqual(o.layers, ['X', 'counts']);
+    assert.equal(o.method, 'zscore_mean', 'a method that is not known gives the default');
     assert.equal(o.input, 'X');
     assert.deepEqual([o.clip, o.bins, o.controls, o.seed, o.detect_above], [10, 25, 50, null, 0]);
     assert.deepEqual(O.normalizeOptions(null), O.normalizeOptions(undefined));
@@ -220,15 +204,14 @@ test('normalising the options: anything invalid takes its default, the default m
 });
 
 test('stored options are plain copies, and the defaults are recognised so a table stores nothing for them', () => {
-    const o = O.normalizeOptions({ offered: ['mean', 'sum'], layers: ['X', 'counts'] });
+    const o = O.normalizeOptions({ method: 'mean', input: 'counts' });
     const stored = O.storedOptions(o);
-    stored.offered.push('x'); stored.layers.push('y');
-    assert.deepEqual(o.offered, ['mean', 'sum']);
+    stored.method = 'sum'; stored.input = 'X';
+    assert.deepEqual([o.method, o.input], ['mean', 'counts']);
     assert.equal(O.isDefaultOptions({}), true);
     assert.equal(O.isDefaultOptions(null), true);
     assert.equal(O.isDefaultOptions(O.normalizeOptions({ clip: 3 })), false);
-    assert.equal(O.isDefaultOptions({ offered: ['zscore_mean', 'mean', 'sum'] }), true, 'the default offer, spelled out');
-    assert.equal(O.isDefaultOptions({ layers: ['X', 'counts'] }), false);
+    assert.equal(O.isDefaultOptions({ input: 'counts' }), false);
 });
 
 test('a later field (up and down genes) joins the schema in one place: OPTION_KEYS is what every consumer reads', () => {

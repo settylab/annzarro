@@ -1,7 +1,7 @@
 /**
  * Selected table columns stay distinguishable.
  *
- * The Selected Columns list cut long names at the end, so
+ * The Selected columns list cut long names at the end, so
  * kompot_de_Young_to_Old_mahalanobis and kompot_de_Young_to_Old_mean_lfc
  * looked identical. They are shortened in the middle now (full name on
  * hover, as before).

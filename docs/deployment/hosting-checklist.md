@@ -43,7 +43,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   the least permissions it needs, or set
   `server.follow_symlinks_outside: false` ({doc}`authentication`).
 - **Threaded workers.** The bundled gunicorn configuration, which `annzarro serve` runs, uses
-  `gthread` (`server.threads`, default 4); keep it if you start gunicorn with your own options.
+  `gthread` (`server.threads`, default 16); keep it if you start gunicorn with your own options.
 - **The server does not stop itself.** `server.idle_stop_min` is `0` (the default): a server that people use stays up. A value above 0 ends `annzarro start` after that many minutes without a request, which `annzarro panel-sets open --start` uses (120) for the short-lived, sign-in-free server it starts for one dataset; never set it on a hosted server.
 - **Stores read-only for the service account** (the recommended state). Nothing under the data
   directory is written; panel sets go to `<state_dir>/panel-sets/`. If `annzarro paths` shows panel
@@ -116,7 +116,9 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   account's cloud credentials may be read by every user.
 - **`proxy_count` matches the number of proxies** in front (1 for nginx alone). It is 0 by
   default; without it the login cookie is not marked `Secure` behind a TLS proxy. A higher value
-  lets clients forge `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
+  lets clients forge `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`. With a value above 0
+  the server's own port must not be reachable past the proxy, because whoever reaches it can forge them too: keep
+  `server.host` at `127.0.0.1` when the proxy runs on the same computer, otherwise let a firewall admit only the proxy.
 - **Secure login cookie.** Signed in over HTTPS, the browser's `session` cookie shows the
   `Secure`, `HttpOnly` and `SameSite=Lax` flags (developer tools, Application or Storage tab).
   Leave `auth.cookie_secure` at `auto`.

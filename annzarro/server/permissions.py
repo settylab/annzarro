@@ -20,17 +20,21 @@ work, so when login is enabled:
 When login is disabled (``auth_enabled`` false) there is a single, anonymous
 user, everything is allowed and nothing changes from earlier behaviour.
 
-The ``owner``/``created_at``/``modified_at``/``modified_by`` fields are written
+The ``owner``/``created_at``/``modified_at``/``modified_by``/``texts_by`` fields are written
 by the server only; :func:`stamp_session` discards whatever a client sends for
 them, so ownership cannot be claimed by editing a JSON file and importing it.
 """
 
+import hashlib
+import json
 from datetime import datetime
 
 from flask import current_app, jsonify, session
 
 #: Fields owned by the server. A client-supplied value is always discarded.
-SERVER_FIELDS = ("owner", "created_at", "modified_at", "modified_by")
+#: ``texts_by``: ``[the user who sent the texts of the set while restricted, the digest of those texts]``, absent for everyone
+#: else. Read it with :func:`texts_writer` only.
+SERVER_FIELDS = ("owner", "created_at", "modified_at", "modified_by", "texts_by")
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 
@@ -114,12 +118,17 @@ def forbidden(action, name, session_data):
     }), 403
 
 
-def stamp_session(session_data, existing=None):
+def stamp_session(session_data, existing=None, texts_by=None):
     """Set the server-owned metadata on ``session_data`` before it is written.
 
     ``existing`` is the panel set being replaced, if any. Ownership and the
     creation time carry over from it; a new set is owned by the requester
-    (``None`` when login is disabled). Returns ``session_data``.
+    (``None`` when login is disabled). ``texts_by`` is who wrote the texts: the
+    restricted requester where the set is what they sent, the stored set's own
+    writer (:func:`texts_writer`, asked before anything in it is changed) where it
+    is copied, renamed or handed over. Left out, nobody is noted. The note holds
+    for ``session_data`` as it is now: change nothing in it after this.
+    Returns ``session_data``.
     """
     for field in SERVER_FIELDS:
         session_data.pop(field, None)
@@ -138,7 +147,27 @@ def stamp_session(session_data, existing=None):
     session_data["created_at"] = created_at
     session_data["modified_at"] = now
     session_data["modified_by"] = username
+    if texts_by is not None:
+        session_data["texts_by"] = [texts_by, _texts_digest(session_data)]
     return session_data
+
+
+def _texts_digest(session_data):
+    """The digest of everything in a set but the server's own fields, in its order: the same after it is stored and read again."""
+    texts = {key: value for key, value in session_data.items() if key not in SERVER_FIELDS}
+    return hashlib.sha256(json.dumps(texts, check_circular=False).encode("ascii")).hexdigest()
+
+
+def texts_writer(session_data):
+    """Who wrote the texts of a stored set while restricted, or None where that is not known.
+
+    The note counts only for the very texts it was made for. A version of AnnZarro that does not know it leaves it in place
+    when it writes other texts, and so does an edit of the file: the set is then nobody's, whatever its times say.
+    """
+    note = session_data.get("texts_by")
+    if not (isinstance(note, list) and len(note) == 2 and isinstance(note[0], str)):
+        return None
+    return note[0] if note[1] == _texts_digest(session_data) else None
 
 
 def is_shared(config):

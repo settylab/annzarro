@@ -11,6 +11,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { GROUPING_LIMITS, defaultLabelMaps } from '../../utils/cell-grouping.js';
 import { factorBody } from '../../utils/factor-levels.js';
 import { compactCount } from '../../utils/coverage.js';
+import { outsideDetail } from '../../utils/subset.js';
 import { durationText } from '../../utils/source-notices.js';
 import { factorKind, tooManyLevelsText } from './factors.js';
 import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
@@ -22,7 +23,8 @@ export { noGroupReasons };
 
 const W = VOCABULARY.word;
 const P = VOCABULARY.phrase;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
+import { createSteps } from '../../ui/steps.js';
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 /** "Grouping 1 and Table 2", "A, B and C". */
@@ -31,20 +33,18 @@ function listText(items) {
     return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-/** A short duration for the status line: "40 s", "3 min". */
-function shortDuration(seconds) {
-    const s = Number(seconds);
-    if (!Number.isFinite(s) || s < 0) return 'a while';
-    return s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`;
-}
-
-/** The totals of a computed grouping (UX 2.3): "28 groups · 8,012 of 8,090 cells in a group", and the cells in none. */
-function totalsLine(reply) {
+/**
+ * The totals of a computed grouping (UX 2.3): "28 groups · 8,012 of 8,090 cells in a group", and the cells in none. Under a
+ * cell subset the total is the dataset's, and the line says where the rest are, as a plot's strip does.
+ */
+function totalsLine(reply, subset) {
     const groups = Array.isArray(reply.groups) ? reply.groups.length : 0;
     const shown = Number(reply.n_shown) || 0;
     const grouped = typeof reply.n_grouped === 'number' ? reply.n_grouped
         : (reply.groups || []).reduce((sum, g) => sum + (Number(g.n) || 0), 0);
-    return { text: `${VOCABULARY.count(groups, 'group')} · ${fmt(grouped)} of ${fmt(shown)} cells in a ${W.group}`,
+    const outside = subset ? Math.max(0, subset.n_total - subset.n) : 0;
+    const rest = outside ? ` · ${fmt(outside)} ${outsideDetail(subset)}` : '';
+    return { text: `${VOCABULARY.count(groups, 'group')} · ${fmt(grouped)} of ${fmt(shown + outside)} cells in a ${W.group}${rest}`,
         noGroup: Math.max(0, shown - grouped) };
 }
 
@@ -91,22 +91,11 @@ export function describeStatus(input) {
     if (snap.state === 'off') return out('off', `Cell Grouping is turned off${hw.offSuffix}.`);
     if (snap.state === 'cycle') return cycleStatus(input);
 
-    const held = snap.held && (snap.state === 'ready' || snap.state === 'updating') ? snap.held : null;
-    if (held) {
-        const wide = recipe.partitionings.findIndex((p) => p.source.type === 'obsm' && input.obsmWidth && input.obsmWidth(p.source.key) > 1);
-        if (wide >= 0) {
-            const key = recipe.partitionings[wide].source.key;
-            return out('held', `${nameOf(wide)} reads all ${fmt(input.obsmWidth(key))} columns of ${key}: about ${shortDuration(held.seconds)}.`,
-                [action('update', 'Update groups')]);
-        }
-        const n = held.edits || 1;
-        return out('held', `${n} ${plural(n, 'change', 'changes')} not applied. About ${shortDuration(held.seconds)}.`, [action('update', 'Update groups')]);
-    }
     switch (snap.state) {
         case 'ready': {
             const reply = snap.values && snap.values.reply;
             if (!reply) return out('ready', '');
-            const totals = totalsLine(reply);
+            const totals = totalsLine(reply, input.subset);
             const under = (input.under || []).map((u) => LEVEL_LIMIT_WORDS.under(nameOf(u.index), u.fixed)).join(' ');      // I4: a factor back under the limit
             return out('ready', under ? `${under} ${totals.text}`.trim() : totals.text, [], { noGroup: totals.noGroup });
         }
@@ -115,9 +104,10 @@ export function describeStatus(input) {
                 [action('compute', 'Compute'), action('cancel', 'Not now')]);
         case 'refused': return refusedStatus(input);
         case 'failed':
-            return out('failed', `Groups could not be computed: ${stripStop(snap.message || snap.reason || `${hw.actor} did not answer`)}.`,
+            // `upstream`: the grouping this one is made of failed, so that is what Retry computes again
+            return out('failed', `${snap.upstream ? `'${snap.upstream}'` : 'Groups'} could not be computed: ${stripStop(snap.message || snap.reason || `${hw.actor} did not answer`)}.`,
                 [action('retry', 'Retry')]);
-        case 'cancelled': return out('cancelled', `${VOCABULARY.plural.group[0].toUpperCase()}${VOCABULARY.plural.group.slice(1)} not computed: cancelled.`,
+        case 'cancelled': return out('cancelled', `${VOCABULARY.plural.group[0].toUpperCase()}${VOCABULARY.plural.group.slice(1)} not computed: canceled.`,
             [action('retry', 'Compute')]);
         case 'building': case 'ask': return tableStatus(input);
         case 'deleted': return out('deleted', 'This grouping is gone.');
@@ -198,4 +188,17 @@ export function shownGrouping({ reply, reading, made, recipe, titleOf }) {
         return j;
     });
     return { reply, reading, made, index, defaults };
+}
+
+/**
+ * What an empty grouping shows in the middle of the panel (UX 2.6, GRP-2): the one step, with the button that opens Add factor.
+ * @param {function} el - the panel's DOM builder
+ * @param {() => void} addFactor
+ * @returns {{element: HTMLElement}}
+ */
+export function createEmptySteps(el, addFactor) {
+    const { word, plural } = VOCABULARY;
+    return createSteps({ el, steps: [{ text: `Add a ${word.factor} to divide the cells into ${plural.group}.`, button: 'Add factor ▾', run: addFactor }],
+        note: `A ${word.factor} is a column, a gene in bins, a score in bins or a cell table. `
+            + `${plural.group[0].toUpperCase()}${plural.group.slice(1)} are the combinations of its ${plural.level}.` });
 }

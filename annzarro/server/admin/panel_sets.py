@@ -10,7 +10,7 @@ import os
 
 from flask import current_app, jsonify, request
 
-from .. import panel_sets, session_quota, session_store
+from .. import panel_sets, request_body, session_quota, session_store
 from . import audit
 from .guard import require_admin
 
@@ -32,8 +32,7 @@ def _bad(message, reason="bad_request", status=400, **extra):
 
 
 def _body():
-    body = request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
+    return request_body.json_object()
 
 
 def _names(body):

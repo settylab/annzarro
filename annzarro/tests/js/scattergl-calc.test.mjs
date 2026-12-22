@@ -157,7 +157,7 @@ test('wrapped calc: typed positions only in a graph without hover', () => {
     const scene = { markerOptions: [] };
     const module = {
         name: 'scattergl',
-        calc(gd, trace) {
+        calc() {
             const positions = [0, 0, 1, 1];
             scene.markerOptions.push({ positions, color: [0, 0, 0, 255] });
             return [{ t: { _scene: scene, index: scene.markerOptions.length - 1, positions, ids: [0, 1] } }];

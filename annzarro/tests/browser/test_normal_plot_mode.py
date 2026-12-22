@@ -1,4 +1,4 @@
-"""A panel can be drawn as a normal plot above the large-plot threshold (design-next/large-3d-083-amendment-2.md): Plot Options, Points, Drawing
+"""A panel can be drawn as a normal plot above the large-plot threshold (design-next/large-3d-083-amendment-2.md): Plot options, Points, Drawing
 mode, `drawMode` 'normal', stored with the panel. Honoured up to ``ui.defaults.normal_plot_max_points`` and while the memory guard lets the
 regular draw through; otherwise the plot is drawn large and says why, and the choice is kept. Table filters do not return above the threshold.
 
@@ -80,7 +80,7 @@ def test_a_plot_switched_to_normal_is_regular_with_its_extras_and_no_table_filte
     wait_large(page, False)
     t = tags(page)
     assert "large" not in t and t["normal"][1] == "Normal plot", t
-    assert t["normal"][2].startswith("This plot draws 120 cells as a normal plot, as set in Plot Options.")
+    assert t["normal"][2].startswith("This plot draws 120 cells as a normal plot, as set in Plot options.")
     tile = f"{TILE} "
     assert page.evaluate("(s) => document.querySelector(s + 'select.hover-columns-select').disabled", tile) is False
     until(page, "(s) => document.querySelector(s + 'select.table-filter-select').disabled", tile, timeout=30)      # table filters stay off above the threshold

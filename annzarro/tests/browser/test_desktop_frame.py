@@ -29,6 +29,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
+from annzarro.tests.ui_helpers import expect_late_errors, wait_for_late_errors, wait_header_still  # noqa: E402
 
 WIDTHS = [800, 900, 1000, 1100, 1280, 1500, 1920]
 MAC_LIGHTS = (0, 0, 80, 24)          # x0, y0, x1, y1: the traffic lights (14..~66 px, 8..24 px)
@@ -86,12 +87,20 @@ def open_page(browser, server):
         page.goto(server + "/")
         page.wait_for_selector("#app-header .app-title")
         page.wait_for_function("() => document.getElementById('theme-toggle').children.length > 0")
-        page.wait_for_timeout(400)  # the header's fitting (header-fit.js)
+        page.wait_for_function("() => !!(window.annzarro && window.annzarro.ready)")
+        page.evaluate("() => window.annzarro.ready")       # the page has finished starting
+        wait_header_still(page)                            # and the header's fitting (header-fit.js) with it
+        expect_late_errors(page, 0.4)
         page.errors = errors
         return page
     yield make
+    late = []
     for c in contexts:
+        for page in c.pages:
+            wait_for_late_errors(page)
+            late += getattr(page, "errors", [])
         c.close()
+    assert not late, late
 
 
 def _hits(box, rect):
@@ -309,7 +318,7 @@ def test_the_focus_labels_drag_and_cannot_be_selected_and_every_control_in_the_h
     page = open_page(frame)
     labels = page.evaluate("""() => [...document.querySelectorAll('#app-header .focus-col > label')]
         .map(e => [e.textContent.trim(), getComputedStyle(e).userSelect, getComputedStyle(e).webkitAppRegion])""")
-    assert [l[0] for l in labels] == ["Focused Gene:", "Focused Cell:"], labels
+    assert [l[0] for l in labels] == ["Focused gene:", "Focused cell:"], labels
     assert all(l[1] == "none" and l[2] == "drag" for l in labels), labels
     controls = page.evaluate(INTERACTIVE)
     names = [c[0] for c in controls]

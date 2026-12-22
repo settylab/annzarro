@@ -222,3 +222,18 @@ def test_urls_of_unsupported_schemes_are_checked_like_paths(hosted, url):
                                  "http://host/a.zarr", "https://host/a.zarr"])
 def test_remote_stores_are_left_to_the_remote_policy(hosted, url):
     assert not _refused(_structure(hosted, url))
+
+
+def test_a_refusal_repeats_the_name_it_was_given(hosted, layout):
+    given = "../outside/secret.zarr"
+    above = str(layout)
+    for url, query in (("/api/v1/data/dataset_structure", {"dataset_path": given}),
+                       ("/api/v1/directories/list", {"path": "../outside"}),
+                       ("/api/v1/data/dataset_structure", {"dataset_path": "link.zarr"})):
+        reply = hosted.get(url, query_string=query)
+        sent = next(iter(query.values()))
+        assert _refused(reply), reply.get_json()
+        assert reply.get_json()["path"] == sent and f"'{sent}' is outside" in reply.get_json()["error"]
+        assert above not in reply.get_data(as_text=True), reply.get_json()
+    whole = str(layout / "outside" / "secret.zarr")
+    assert _structure(hosted, whole).get_json()["path"] == whole

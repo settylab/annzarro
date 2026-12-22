@@ -111,7 +111,10 @@ export function describePlan(snap, ctx) {
     const { reason } = snap;
     const mode = C.modes[snap.mode] || snap.mode;
     const out = (text, actions = []) => ({ state: snap.state, reason, text, actions });
-    if (snap.state === 'empty') return out(C.empty[reason] || '');
+    // an empty plot names its step and offers the control that does it (choose_x: X ▾), as every empty panel does
+    const input = snap.state === 'empty' && AXES.find((axis) => reason === `choose_${axis}`);
+    if (reason === 'choose_sets') return out(C.empty[reason], [['add-set', `${VOCABULARY.countSets.add} ▾`]]);
+    if (snap.state === 'empty') return out(C.empty[reason] || '', input ? [[`picker:${input}`, `${C.rows[input]} ▾`]] : []);
     if (reason === 'needs_numeric') {
         const twin = CATEGORICAL_TWIN[snap.mode];
         return out(C.needsNumeric(mode, C.rows[snap.input], ctx.nameOf(snap.input)), twin ? [[`mode:${twin}`, C.wayOut.showAs(C.modes[twin])]] : []);
@@ -159,8 +162,10 @@ export function wayOut(action, config) {
         }
         case 'levels':
             return (AXES.includes(arg) || arg === 'split') && config[arg] ? { reveal: { field: arg, what: 'levels' } } : null;
+        case 'add-set':
+            return { reveal: { field: 'sets', what: 'add' } };
         case 'picker':
-            return COLOR_BY.includes(arg) ? { reveal: { field: arg, what: 'picker' } } : null;
+            return COLOR_BY.includes(arg) || AXES.includes(arg) ? { reveal: { field: arg, what: 'picker' } } : null;
         case 'fewer': {
             const bins = {};
             for (const part of String(arg).split(',')) {
@@ -210,6 +215,7 @@ function noticeWords(cells, facts = null) {
     return {
         thing: N.thing, source: N.source, result: N.result, Computing: N.Computing, found: N.found,
         act: N.act, tags: { computing: N.computing }, cycleKind: N.thing, off: N.off,
+        subject: () => (facts && facts.inputs.length ? `The count of ${facts.inputs.map((f) => facts.nameOf(f)).join(' and ')}` : null),
         states: {
             // "Counting 8,090 cells…" (UX 4.7) from the moment it is asked; a place in the server's line keeps the shared
             // sentence
@@ -218,7 +224,10 @@ function noticeWords(cells, facts = null) {
             // refused for the size of an input the route counted (too many groups or levels for the mode): the plan's own sentence,
             // naming the input and the mode's cap (operator 2026-11-25: it said "would take about 1 second", then "'Count 1' has a
             // factor with 30 levels"). The buttons are the generic notice's: only the sentence is this one's.
-            refused: (snap, f) => sizeRefusal(snap, f, facts)
+            refused: (snap, f) => sizeRefusal(snap, f, facts),
+            // a set names a level that its column does not have (an old or hand-made link): asking again gives the same answer
+            failed: (snap, { out, t }) => (snap.reason !== 'bad_levels' ? undefined : out('refused', 'warning', 'Count refused',
+                `${t} was not computed.`, 'A set names a level that its column does not have.', [['score-choose', C.buttons.chooseLevels]]))
         }
     };
 }

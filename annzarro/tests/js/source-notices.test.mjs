@@ -48,7 +48,7 @@ test('a fake vocabulary gives its own nouns: "Grouping \'G1\' was deleted."', ()
     assert.equal(SN.describeSource({ state: 'computing', title: 'G1' }, {}, GROUPING).tag.text, 'Grouping…');
     assert.equal(SN.describeSource({ state: 'queued', title: 'G1' }, { role: 'colour' }, GROUPING).headline,
         "'G1' is waiting for another grouping to finish. This plot has no color.");
-    assert.equal(SN.describeSource({ state: 'cancelled', title: 'G1' }, { role: 'x' }, GROUPING).headline, "'G1' was cancelled.");
+    assert.equal(SN.describeSource({ state: 'cancelled', title: 'G1' }, { role: 'x' }, GROUPING).headline, "'G1' was canceled.");
     for (const state of ['deleted', 'failed', 'refused', 'awaiting', 'cancelled', 'queued', 'computing', 'updating']) {
         const note = SN.describeSource({ state, title: 'G1' }, {}, GROUPING);
         assert.doesNotMatch(`${note.headline} ${note.text} ${note.tag.text}`, /score|signature|table/i, `${state} names no gene-score word`);
@@ -146,4 +146,19 @@ test('a job that has not started says so, with no Cancel that would do nothing',
     const running = SN.describeSource({ state: 'computing', title: 'G1' }, {}, GROUPING);
     assert.equal(running.headline, "Computing 'G1'. This plot has no color.");
     assert.ok(running.actions.some(([a]) => a === 'score-cancel'), 'a running one can be cancelled');
+});
+
+test('a sentence of the loading display made from a name reads as a sentence, titled or not: no "The" in the middle of one', () => {
+    const vocabularies = [{ thing: 'signature', source: 'source', result: 'score', Computing: 'Computing' },
+        { thing: 'grouping', source: 'grouping', result: 'grouping', Computing: 'Computing' },
+        { thing: 'cell table', source: 'cell table', result: 'table colour', Computing: 'Reading' },
+        { thing: 'count', source: 'count', result: 'count', Computing: 'Counting' }];
+    const states = [{ state: 'awaiting', estimate: { seconds: 120 } }, { state: 'queued' }, { state: 'computing' }, { state: 'updating' }, { state: 'building', gate: { reason: 'opening' } }];
+    for (const vocabulary of vocabularies) for (const title of ['', 'Count 1']) for (const snap of states) {
+        const note = SN.describeSource({ ...snap, title, key: 'k' }, { role: 'x' }, vocabulary);
+        const text = note.wait.text;
+        assert.doesNotMatch(text, /\S The /, text);
+        assert.doesNotMatch(text, /(Counting|Computing|Reading|Updating) the count/, text);
+    }
+    assert.equal(SN.describeSource({ state: 'computing', key: 'k' }, {}, vocabularies[3]).wait.text, 'Counting…');
 });

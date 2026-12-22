@@ -38,3 +38,21 @@ export function isConsumer(kind) {
 export function emptyUsage(value) {
     return Object.fromEntries([['value', value], ...COUNT_FIELDS.map(f => [f, 0])]);
 }
+
+/**
+ * Who reads a source, counted by a value of the option its consumers read.
+ * @param {Iterable<{kind: string, option: Object}>} handles
+ * @param {(option: Object) => *} by - the value a consumer counts under
+ * @returns {Array<{value: *, plots: number, tables: number, groupings: number}>}
+ */
+export function usageOf(handles, by) {
+    const rows = new Map();
+    for (const handle of handles) {
+        if (!isConsumer(handle.kind)) continue;
+        const value = by(handle.option);
+        const row = rows.get(value) || emptyUsage(value);
+        row[countsAs(handle.kind)]++;
+        rows.set(value, row);
+    }
+    return [...rows.values()];
+}

@@ -1,5 +1,5 @@
 /**
- * What the shared Plot Options do to a figure (WP-5a; design note options-ux-080 sections 2f and 3.1; operator decisions
+ * What the shared Plot options do to a figure (WP-5a; design note options-ux-080 sections 2f and 3.1; operator decisions
  * 25, 30 and 33). Pure: no DOM and no Plotly, so annzarro/tests/js/plot-style.test.mjs holds it in Node.
  *
  * `applyPlotStyle(figure, style, kind)` is called once by each draw of the new plots, on the figure the panel's builder

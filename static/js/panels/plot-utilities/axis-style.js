@@ -1,5 +1,5 @@
 /**
- * The Axes fields of Plot Options as Plotly axis attributes, for a 2D axis and for an axis of a 3D scene, from the same fields
+ * The Axes fields of Plot options as Plotly axis attributes, for a 2D axis and for an axis of a 3D scene, from the same fields
  * (plot unification M3; design 2.4 P-D and 3.5). `axisLook(style, { kind, scene, dim, axis })` returns the attributes to lay
  * over `axis`; pure, so annzarro/tests/js/axis-style.test.mjs holds each field in Node.
  *

@@ -218,9 +218,9 @@ test('orderedRows: a moved group says where it was put, a frozen one says nothin
     assert.ok(none.every((r) => !r.place), 'no anchor, no place');
 });
 
-test('footCounts: custom and groups with 0 cells; the collected group is not counted; a keep: true entry of an old link counts as custom', () => {
-    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone']] },
-        groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], keep: true, label: 'k' }] },
+test('footCounts: custom and groups with 0 cells; the collected group is not counted; an entry with a key counts as custom', () => {
+    const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }] },
+        groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], label: 'k' }] },
     [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30], [['c:B'], 20], [['@small'], 3]]);
     assert.deepEqual(M.footCounts(rows), { custom: 3, off: 0, empty: 2 });
     assert.deepEqual(M.footCounts(ordered({ partitionings: [obs('x')] }, [{ levels: ['c:A'] }], [[['c:A'], 30]]).rows), { custom: 0, off: 0, empty: 0 });
@@ -292,8 +292,8 @@ test('an off row: its class, its mark, its title and the foot count; an inner gr
 });
 
 test('footItems: one item per kind of group with a count, none at zero (custom and 0 cells)', () => {
-    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone']] },
-        groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], keep: true, label: 'k' }] },
+    const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }] },
+        groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], label: 'k' }] },
     [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30], [['c:B'], 20]]);
     assert.deepEqual(M.footItems(rows).map((i) => [i.id, i.count, i.mark]), [['custom', 3, 'custom'], ['empty', 2, null]]);
     assert.equal(M.footItems(rows)[1].text, '2 with 0 cells');

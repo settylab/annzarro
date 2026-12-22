@@ -153,7 +153,7 @@ body {
     white-space: nowrap;
 }
 
-/* Undo and Redo of the view have a column of their own left of Focused Gene (an invisible label holds the line of the real labels), their
+/* Undo and Redo of the view have a column of their own left of focused gene (an invisible label holds the line of the real labels), their
    buttons as tall as the gene arrows. A button with nothing to do
    keeps its tooltip, which says so: it is dimmed, not disabled. */
 /* The header's small buttons and focus fields are packed tighter, so that Undo and Redo fit the row beside the gene arrows down to 900 px
@@ -286,7 +286,7 @@ body {
     }
 }
 
-/* Clipboard-less fallback for the Share Link button: the link, ready to copy.
+/* Clipboard-less fallback for the Share link button: the link, ready to copy.
    Floats under the header, right-aligned and wide, instead of squeezing into
    the button column (it was ~190 px and made the header one row taller). */
 .app-header {
@@ -598,8 +598,8 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
     flex: 1; /* Use all available space */
 }
 
-/* The page-level chooser under the panels ("Create New Panel / Duplicate or
-   Reopen") is as tall as its content, never scrolls inside, and fills any
+/* The page-level chooser under the panels ("Create new panel / Current
+   panels") is as tall as its content, never scrolls inside, and fills any
    room left under the panels. Panels above keep the height they were given
    or dragged to, with no cap: the page (.tile-container) scrolls instead.
    A cap at the visible area once kept the chooser's heading in view but made
@@ -639,7 +639,7 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
     height: auto;
     min-height: 0;
 }
-/* The "Add New Panel" tile (a pane's chooser) takes the height its row or pane gives it and scrolls its list inside:
+/* The "Add new panel" tile (a pane's chooser) takes the height its row or pane gives it and scrolls its list inside:
    its content never sets a minimum, so spawning it cannot grow or push the layout. */
 .panel-wrapper > .tile-selector,
 .split-pane > .tile-selector {
@@ -897,16 +897,6 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
 }
 
 
-/* Table Control Layout */
-.table-controls .control-row {
-    display: flex;
-    flex-direction: row;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-    max-height: 260px;
-    min-height: 100px;
-    height: auto;
-}
 
 /* 1) Make your “panel” wrapper a flex‑column so its children can shrink/grow */
 .table-container {
@@ -993,56 +983,25 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
    first row. */
 .table-container > [id$="_wrapper"] .dataTables_scrollBody table,
 .table-container > [id$="_wrapper"] .dataTables_scrollHead table {
+  margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
 
-/* Compact row height for all DataTables */
-table.dataTable tbody tr {
-    height: 24px !important;
-    max-height: 24px !important;
-}
-  
-
-/* DataTables with Bootstrap 5 styling improvements */
-table.dataTable {
-    width: 100% !important;
-    margin-bottom: 1rem;
-    margin-top: 0.75rem;
-    clear: both;
-    border-collapse: separate;
-    border-spacing: 0;
+/* A header stays one line, so its sort arrows sit beside its name and the header's height does not change with the panel's width. */
+.table-container > [id$="_wrapper"] .dataTables_scroll thead th {
+  white-space: nowrap;
 }
 
-/* Header styling - make it more prominent */
-table.dataTable thead th {
-    position: relative;
-    background-color: var(--az-surface-2);
-    font-weight: 600;
-    border-bottom: 2px solid var(--az-border);
-    padding: 0.75rem !important;
-    text-align: left;
-    vertical-align: bottom;
+/* Bootstrap's grid rows reach past their box; the table and its foot stand in from the panel's edges as the controls above them do. */
+.table-container > [id$="_wrapper"] > .row {
+  margin-inline: 0;
 }
-
-/* Row styling */
-table.dataTable tbody tr {
-    background-color: var(--az-surface);
-    transition: background-color 0.15s ease;
+.table-container > [id$="_wrapper"] > .row > [class*="col-"] {
+  padding-inline: 0;
 }
-
-table.dataTable tbody tr:nth-of-type(odd) {
-    background-color: rgba(0, 0, 0, 0.02);
-}
-
-table.dataTable tbody tr:hover {
-    background-color: rgba(0, 123, 255, 0.05);
-}
-
-/* Cell styling */
-table.dataTable tbody td {
-    padding: 0.5rem 0.75rem !important;
-    vertical-align: middle;
-    border-bottom: 1px solid var(--az-border);
+.table-container > [id$="_wrapper"] > .row.az-table-row,
+.table-container > [id$="_wrapper"] > .row:last-child {
+  padding-inline: calc(0.5rem + 1px);
 }
 
 /* Pagination styling */
@@ -1118,26 +1077,6 @@ div.dtsb-logicContainer {
     transition: all 0.2s ease;
 }
 
-.dtsb-logicContainer .dtsb-logicButton.dtsb-logic-and {
-    color: var(--az-link);
-}
-
-.dtsb-logicContainer .dtsb-logicButton.dtsb-logic-or {
-    color: var(--az-danger-text);
-}
-
-.dtsb-logicContainer .dtsb-logicButton.dtsb-selected.dtsb-logic-and {
-    background-color: #0d6efd;
-    color: white;
-    border-color: #0b5ed7;
-}
-
-.dtsb-logicContainer .dtsb-logicButton.dtsb-selected.dtsb-logic-or {
-    background-color: #dc3545;
-    color: white;
-    border-color: #bb2d3b;
-}
-
 /* Criteria rows - make them align better */
 div.dtsb-criteria {
     margin-bottom: 0.5rem;
@@ -1184,39 +1123,6 @@ button.dtsb-button {
     font-size: 0.75rem;
 }
 
-button.dtsb-button.dtsb-add {
-    background-color: #198754;
-    border-color: #198754;
-    color: white;
-}
-
-button.dtsb-button.dtsb-add:hover {
-    background-color: #157347;
-    border-color: #146c43;
-}
-
-button.dtsb-button.dtsb-delete {
-    background-color: #dc3545;
-    border-color: #dc3545;
-    color: white;
-}
-
-button.dtsb-button.dtsb-delete:hover {
-    background-color: #bb2d3b;
-    border-color: #b02a37;
-}
-
-button.dtsb-button.dtsb-clear {
-    background-color: #6c757d;
-    border-color: #6c757d;
-    color: white;
-}
-
-button.dtsb-button.dtsb-clear:hover {
-    background-color: #5c636a;
-    border-color: #565e64;
-}
-
 .dtsb-title {
     margin-bottom: 0.5rem;
     font-weight: bold;
@@ -1260,7 +1166,7 @@ button.dtsb-button.dtsb-clear:hover {
 /* DataTables search input with Bootstrap 5 styling */
 .dataTables_filter input.form-control {
     border-radius: 0.25rem;
-    border: 1px solid var(--az-border-strong);
+    border: 1px solid var(--az-control-border);
     padding: 0.25rem 0.5rem;
     font-size: 0.875rem;
     line-height: 1.5;
@@ -1286,7 +1192,7 @@ button.dtsb-button.dtsb-clear:hover {
     flex-wrap: nowrap;
     gap: 6px;
     margin-bottom: 4px;
-    /* the Advanced Search box's own inset (its border and 0.5rem padding), so the Line filter button and the
+    /* the Advanced search box's own inset (its border and 0.5rem padding), so the Line filter button and the
        last search option do not sit against the panel's edge */
     padding-inline: calc(0.5rem + 1px);
 }
@@ -1316,7 +1222,7 @@ button.dtsb-button.dtsb-clear:hover {
 
 .dt-search-option {
     /* the help (::after, ::before) is placed against the button: without this it was placed against the
-       table's wrapper, and showed above the Advanced Search box */
+       table's wrapper, and showed above the Advanced search box */
     position: relative;
     width: 36px; 
     height: 30px;
@@ -1398,153 +1304,6 @@ button.dtsb-button.dtsb-clear:hover {
     transform: none;
 }
 
-/* Column Selector (Left Side) */
-.column-selector {
-    flex: 1;
-    width: 60%;
-    display: flex;
-    flex-direction: column;
-    min-height: 0; /* Allow shrinking */
-    overflow: hidden;
-}
-
-.column-selector h6,
-.column-actions h6 {
-    margin-bottom: 0.25rem;
-    font-size: 0.9rem;
-}
-
-.data-type-tabs {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
-}
-
-.data-type-tabs .nav-tabs {
-    font-size: 0.9rem;
-}
-
-.data-type-tabs .tab-content {
-    flex: 1;
-    overflow-y: auto;
-    font-size: 0.9rem;
-    min-height: 0;
-    padding: 0.25rem;
-    border: 1px solid var(--az-border);
-    border-top: none;
-    border-bottom-left-radius: 0.25rem;
-    border-bottom-right-radius: 0.25rem;
-    margin-bottom: 0.25rem;
-}
-
-/* Column Checkboxes */
-.checkbox-list {
-    padding: 0.25rem;
-}
-
-.form-check.py-0 {
-    padding-top: 0;
-    padding-bottom: 0;
-    font-size: 0.85rem;
-    margin-bottom: 0.25rem;
-}
-
-/* Selected Columns (Right Side) */
-.column-actions {
-    width: 40%; /* Balanced width - more than 50% but not too dominant */
-    display: flex;
-    flex-direction: column;
-    min-height: 0; /* Allow shrinking */
-    padding-left: 0.5rem; /* Add a bit of padding for separation */
-}
-
-/* The selected list and its buttons give way instead of pushing the panel
-   wider (they used to need 250 px plus two 120 px buttons); below 520 px the
-   two columns stack. */
-.table-controls .selected-columns { min-width: 0; }
-.table-controls .action-buttons {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-top: 0.5rem;
-}
-.table-controls .action-buttons .btn { min-width: 0; }
-
-@container table-controls (max-width: 519px) {
-    .table-controls .control-row {
-        flex-direction: column;
-        max-height: none;
-    }
-    .table-controls .column-selector,
-    .table-controls .column-actions {
-        width: 100%;
-        padding-left: 0;
-    }
-    .table-controls .column-selector { max-height: 220px; }
-}
-
-/* Table length control in panel */
-.table-length {
-    display: flex;
-    align-items: center;
-    margin-top: 0.5rem;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-    position: relative;
-}
-
-.table-length label {
-    margin-bottom: 0;
-    font-size: 0.85rem;
-    font-weight: 500;
-}
-
-.table-length select {
-    width: 70px;
-    display: inline-block;
-    padding-right: 20px; /* Space for the dropdown arrow */
-    text-align: left; /* Align text to the left */
-}
-
-.selected-columns {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    min-width: 250px;
-}
-
-.selected-columns-list {
-    flex: 1;
-    overflow-y: auto;
-    font-size: 0.85rem;
-    min-height: 0;
-    border: 1px solid var(--az-border);
-    border-radius: 0.25rem;
-    margin-bottom: 0.5rem;
-}
-
-.selected-columns-list .list-group-item {
-    padding: 0.25rem 0.5rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.selected-columns-list .list-group-item .text-truncate {
-    max-width: 85%;
-    margin-right: 0.5rem;
-}
-
-/* Remove Button in Selected Columns */
-.selected-columns-list .btn-xs {
-    padding: 0 0.25rem;
-    font-size: 0.7rem;
-}
-
-
 /* Gene Set Analysis panel (panels/gene-set.js): controls in the plot
    controls' grid idiom, a freshness bar, then the sections, which scroll.
    Status words always come with their colour; a stale result is dimmed. */
@@ -1557,49 +1316,26 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .gs-controls {
-    --ctl-u: 4px;
     --ctl-label: 3.5rem;
-    --ctl-h: 1.75rem;
     padding: calc(2 * var(--ctl-u));
     border-bottom: 1px solid var(--az-border);
     background-color: var(--az-surface-2);
     display: flex;
     flex-wrap: wrap;
     gap: calc(2 * var(--ctl-u));
-    font-size: 0.8125rem;
     container: gs-controls / inline-size;
-}
-.gs-controls .form-select-sm,
-.gs-controls .form-control-sm {
-    min-height: var(--ctl-h);
-    height: var(--ctl-h);
-    padding-top: 0;
-    padding-bottom: 0;
-    font-size: 0.8125rem;
 }
 @container gs-controls (min-width: 640px) {
     .gs-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 .gs-run-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ctl-u); }
-.gs-auto.active { background: var(--az-muted); color: var(--az-surface); }
 .gs-hint { color: var(--az-muted); white-space: nowrap; font-size: 0.75rem; }
 .gs-hint--error { color: var(--az-danger-text); white-space: normal; }
 .gs-hint--warn { color: var(--az-warn-text); white-space: normal; }
 .gs-species--unconfirmed { border-color: var(--az-warn-border); background: var(--az-warn-bg); }
 .gs-species { position: relative; flex-wrap: wrap; }
 .gs-species input { flex: 1 1 12rem; min-width: 0; }
-.gs-sections-wrap { position: relative; }
-.gs-menu {
-    position: absolute; z-index: 20; top: calc(100% + 2px); right: 0;
-    min-width: 18rem; padding: 4px 0;
-    background: var(--az-surface); border: 1px solid var(--az-border-strong); border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-}
-.gs-menu__item {
-    display: flex; width: 100%; gap: 6px; align-items: baseline;
-    padding: 3px 10px; border: 0; background: none; text-align: left; font-size: 0.8125rem;
-}
-.gs-menu__item:hover, .gs-menu__item:focus { background: var(--az-surface-3); outline: none; }
-.gs-menu__check { flex: 0 0 1em; color: var(--az-link); }
+.gs-species .gs-hint:empty { position: absolute; }      /* nothing to say takes no gap: the box ends where the selects do */
 .gs-menu__warn { color: var(--az-warn-text); font-size: 0.75rem; }
 
 /* Gene Signature panel (panels/gene-signature.js): the status zone, the add
@@ -1644,9 +1380,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-scoring__params.az-pop-field { padding: 0; }
 .gsig-scoring__number.is-invalid { border-color: var(--az-danger-text); }
 .gsig-scoring__error[hidden] { display: none; }
-.gsig-menu-wrap { position: relative; }
-/* Add from: a fixed popover under body, above every panel (placed by the panel from its button) */
-.gsig-menu { position: fixed; right: auto; z-index: 3000; overflow-y: auto; max-width: calc(100vw - 8px); }
 .gsig-focused { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gsig-controls {
     padding: 6px 8px;
@@ -1658,8 +1391,6 @@ button.dtsb-button.dtsb-clear:hover {
 }
 .gsig-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .gsig-search { flex: 1 1 10rem; min-width: 0; }
-.gsig-controls .form-control-sm, .gsig-controls .btn-sm, .gsig-listbar .btn-sm { font-size: 0.8125rem; }
-.gsig-toggle.active { background: var(--az-muted); color: var(--az-surface); }
 .gsig-search.is-invalid { border-color: var(--az-danger-text); }
 .gsig-searchnote { min-height: 0; font-size: 0.75rem; color: var(--az-muted); }
 .gsig-searchnote:empty { display: none; }
@@ -1709,7 +1440,7 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-addas-wrap { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; }
 .gsig-addas { display: inline-flex; border: 1px solid var(--az-border-strong); border-radius: 4px; overflow: hidden; }
 .gsig-dirbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 8px 4px; }
-.gsig-dirbar__filter { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; }
+.gsig-dirbar__filter { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .gsig-dirbar .form-select { width: auto; }
 .gsig-scoring__direction { padding: 3px 0 6px; border-bottom: 1px solid var(--az-border); }
 .gsig-row.is-missing .gsig-name { color: var(--az-muted); }
@@ -1728,7 +1459,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-methods__dot { display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%; background: var(--az-link); vertical-align: middle; }
 .gsig-methods__dot[hidden] { display: none; }
 .gsig-scoring__params[hidden], .gsig-scoring__help[hidden], .gsig-scoring__resetmethod[hidden] { display: none; }
-.gsig-updown.active { background: var(--az-surface-3); color: var(--az-text); border-color: var(--az-border-strong); font-weight: 600; }
 .gsig-dirask { margin: 0 8px 4px; }
 
 /* one persistent line: fresh, stale or a notice */
@@ -1770,7 +1500,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-param__multi { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .gs-param__check { font-weight: 400; margin: 0; }
 .gs-section__body { padding: 4px 8px 6px; font-size: 0.8125rem; }
-.gs-section--stale .gs-section__result { opacity: 0.55; }
 
 .gs-badge { flex: none; font-size: 0.75rem; padding: 0 6px; border-radius: 8px; white-space: nowrap; color: var(--az-text-2); background: var(--az-surface-3); }
 .gs-badge--ok { color: var(--az-ok-text); background: var(--az-ok-bg); }
@@ -1778,10 +1507,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-badge--stale { color: var(--az-warn-text); background: var(--az-warn-bg); }
 .gs-badge--error { color: var(--az-danger-text); background: var(--az-danger-bg); }
 .gs-badge--hidden { background: none; color: var(--az-muted); }
-.gs-badge .spinner-border-sm { width: 0.7rem; height: 0.7rem; border-width: 0.12em; }
-@media (prefers-reduced-motion: reduce) {
-    .gs-badge .spinner-border, .gs-loading .spinner-border { display: none; }
-}
 
 .gs-result-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0 4px; }
 .gs-filter { width: auto; max-width: 16rem; }
@@ -1797,7 +1522,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-unmapped__list { margin: 2px 0 4px 12px; overflow-wrap: anywhere; }
 .gs-attribution { margin-top: 4px; color: var(--az-muted); font-size: 0.75rem; }
 .gs-idle { margin: 2px 0; color: var(--az-muted); }
-.gs-loading { color: var(--az-info-text); padding: 6px 0; }
 .gs-error-title { font-weight: 600; color: var(--az-danger-text); margin: 4px 12px -6px; }
 .gs-placeholder-do { display: flex; gap: 6px; margin: 0 12px 8px; }
 .gs-network { overflow: auto; max-height: 70vh; border: 1px solid var(--az-border-soft); background: var(--az-surface); }
@@ -1836,22 +1560,6 @@ button.dtsb-button.dtsb-clear:hover {
 
 .scrollable {
     overflow: auto;
-}
-
-.spinner {
-    display: inline-block;
-    width: 1rem;
-    height: 1rem;
-    border: 2px solid rgba(0, 123, 255, 0.25);
-    border-right-color: var(--az-link-alt);
-    border-radius: 50%;
-    animation: spinner 0.75s linear infinite;
-}
-
-@keyframes spinner {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 /* Form Controls & Dropdowns */
@@ -1995,6 +1703,8 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-card {
+    display: flex;
+    flex-direction: column;      /* the buttons of a row of cards line up at the bottom */
     border: 1px solid var(--az-border);
     border-radius: 8px;
     background-color: var(--az-surface);
@@ -2115,7 +1825,8 @@ button.dtsb-button.dtsb-clear:hover {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 4px;
-    margin-top: 8px;
+    margin-top: auto;
+    padding-top: 8px;
 }
 
 /* The Load buttons (panelset-load-ui.js): one highlighted Load, and small
@@ -2308,24 +2019,11 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-help-btn:hover,
-.session-help-btn[aria-pressed="true"] {
+.session-help-btn.az-popover-anchor-open {
     color: var(--az-link);
 }
 
 .session-help-btn[hidden] {
-    display: none;
-}
-
-.load-help-popover {
-    position: absolute;
-    width: 360px;
-    max-width: calc(100% - 16px);
-    font-size: 0.8rem;
-    z-index: 1090;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-}
-
-.load-help-popover[hidden] {
     display: none;
 }
 
@@ -2441,6 +2139,7 @@ button.dtsb-button.dtsb-clear:hover {
 
 /* Loading state */
 .panel-preview-loading {
+    font-size: 0.75rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2449,11 +2148,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-muted);
 }
 
-.panel-preview-loading i {
-    font-size: 16px;
-    color: var(--az-muted);
-    background-color: transparent;
-}
 
 /* Empty state */
 .panel-preview-empty {
@@ -2787,10 +2481,11 @@ button.dtsb-button.dtsb-clear:hover {
     opacity: 0.7;
 }
 
-/* Beside the focused cell in the header when the subset does not show it */
+/* Beside the focused cell's label in the header when the subset does not show it: on the label's line, where
+   it takes no width from the box and moves nothing as the focus goes from cell to cell */
 .focus-outside-badge {
-    align-self: center;
     margin-left: 4px;
+    vertical-align: top;      /* the label's line stays as tall as the gene's */
     white-space: nowrap;
     color: var(--az-text-2);
     background-color: var(--az-surface-3);
@@ -2810,20 +2505,21 @@ button.dtsb-button.dtsb-clear:hover {
     .global-controls > .row > .header-actions {
         margin-left: auto;
     }
-    /* Tight: the columns give up just the width the row is short of, down to their minimum;
-       the inputs keep the width of their value and are only narrowed by their column */
-    .app-header.focus-tight .global-controls > .row > .focus-col {
+    /* Tight: a column gives up just the width the row is short of, down to its minimum (the cell's
+       first, the gene's once the buttons are icons); the inputs keep the width of their value and are
+       only narrowed by their column */
+    .app-header.cell-tight .global-controls > .row > .focus-col:has(#focused-cell),
+    .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
         flex: 0 1 auto;
-        min-width: 0;
     }
-    .app-header.focus-tight .global-controls #focused-gene,
-    .app-header.focus-tight .global-controls #focused-cell {
+    .app-header.cell-tight .global-controls #focused-cell,
+    .app-header.focus-tight .global-controls #focused-gene {
         max-width: min(100%, 420px);
     }
     .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
         min-width: calc(var(--focus-gene-min, 172px) + 58px);   /* the input, the history buttons, the gutters */
     }
-    .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-cell) {
+    .app-header.cell-tight .global-controls > .row > .focus-col:has(#focused-cell) {
         min-width: calc(var(--focus-cell-min, 208px) + 58px);   /* the input, the history buttons, the gutters */
     }
     /* The inputs grow to the value they hold, up to 420px (utils/header-fit.js does
@@ -3070,7 +2766,8 @@ button.dtsb-button.dtsb-clear:hover {
     text-align: center;
 }
 
-/* The create-a-panel cards (the current panels are rows: panel-entry.css). A long label wraps inside the card. */
+/* The create-a-panel cards (the current panels are rows: panel-entry.css). A long label wraps inside the card.
+   A card is a button, so the keyboard reaches it; its icon and label are spans, laid out by this flex column. */
 .panel-type-option {
     min-height: 180px;
     min-width: 0;
@@ -3085,6 +2782,8 @@ button.dtsb-button.dtsb-clear:hover {
     padding: 1.5rem;
     background-color: var(--az-surface);
     position: relative;
+    font: inherit;
+    color: inherit;
 }
 
 .panel-type-option:hover {
@@ -3296,22 +2995,36 @@ button.dtsb-button.dtsb-clear:hover {
    controls, not the window, because splits resize panels:
      < 560 px     one column: Axes, Colour, Points, actions;
      560-959 px   Axes | Points, Colour across both, then the toggles under
-                  the axes and Refresh / Plot Options under the points;
+                  the axes and Refresh / Plot options under the points;
      >= 960 px    Axes | Colour | Points, the toggles under the axes (the
-                  shortest column), Refresh / Plot Options at the foot of
+                  shortest column), Refresh / Plot options at the foot of
                   the points.
    With a constant colour the Colour group is hidden and .ctl-no-colour
    (updateColorControlsVisibility) drops its area, so it leaves no hole. */
-.plot-controls {
+/* An empty panel's steps (ui/steps.js), in the middle of its drawing area: each with its button, ticked when done. */
+/* the button of an empty panel's next step: one look and one size everywhere, that of a panel's own controls */
+.btn.btn-sm.az-empty-action { min-height: 1.75rem; padding: 0 8px; font-size: 0.8125rem; line-height: calc(1.75rem - 2px); }
+.az-steps { font-size: 0.875rem; color: var(--az-page-text); }
+.az-steps__list { margin: 0; padding-left: 1.4rem; }
+.az-steps__list > li { padding: 2px 0; }
+.az-steps__list > li:only-child { list-style: none; margin-left: -1.4rem; }
+.az-steps__list > li[data-done="true"] { color: var(--az-muted); }
+.az-steps__list > li[data-done="true"]::after { content: " \2713"; color: var(--az-ok-text); }
+.az-steps__note { margin: 4px 0 0; max-width: 32rem; color: var(--az-muted); }
+
+/* Every panel's controls (.ctl-bar on its container): one control height, one text size, one label look. */
+.ctl-bar {
     --ctl-u: 4px;
+    --ctl-h: 1.75rem;
+    font-size: 0.8125rem;
+}
+.plot-controls {
     --ctl-label: 3.5rem;
     --ctl-num: 4.5rem;
-    --ctl-h: 1.75rem;
     --ctl-rule: 1px solid var(--az-border-soft);
     container: plot-controls / inline-size;
     padding: calc(2 * var(--ctl-u));
     gap: calc(2 * var(--ctl-u));
-    font-size: 0.8125rem;
 }
 
 .ctl-grid {
@@ -3375,7 +3088,7 @@ button.dtsb-button.dtsb-clear:hover {
         grid-template-rows: auto auto;
         grid-template-areas: "axes colour points" "bar bar bar";
     }
-    /* The points column keeps the room it had before WP-5b (the point size's row, now in Plot Options, and the line the
+    /* The points column keeps the room it had before WP-5b (the point size's row, now in Plot options, and the line the
        buttons took, now the toolbar row), so the first row is as tall as it was, with a colour or without one: a
        colour that arrives (a score) or is picked does not move the plot. */
     .ctl-points { padding-bottom: calc(2 * var(--ctl-h) + 2 * var(--ctl-u)); }
@@ -3413,7 +3126,8 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .ctl-label,
-.plot-controls .ctl-label {
+.plot-controls .ctl-label,
+.cgene-field__label {
     margin: 0;
     font-weight: 500;
     color: var(--az-text-2);
@@ -3430,8 +3144,8 @@ button.dtsb-button.dtsb-clear:hover {
     min-width: 0;
 }
 
-.plot-controls .form-select-sm,
-.plot-controls .form-control-sm {
+.ctl-bar .form-select-sm,
+.ctl-bar .form-control-sm {
     min-height: var(--ctl-h);
     height: var(--ctl-h);
     padding-top: 0;
@@ -3439,7 +3153,7 @@ button.dtsb-button.dtsb-clear:hover {
     font-size: 0.8125rem;
 }
 
-.plot-controls .form-select-sm {
+.ctl-bar .form-select-sm {
     padding-left: calc(2 * var(--ctl-u));
     padding-right: calc(6 * var(--ctl-u));
     background-position: right calc(1.5 * var(--ctl-u)) center;
@@ -3579,18 +3293,24 @@ button.dtsb-button.dtsb-clear:hover {
     margin-left: auto;
 }
 
-/* A toggle that is on says so with a check mark too, not by colour alone.
+/* A toggle that is on says so with a check mark too, not by colour alone:
+   the one look of "on" in every panel's rows (.btn.active below fills it).
    Not the lock (its icon says it) nor auto (its box turns italic), whose
    width must not change under the track beside it. */
-.plot-controls .btn[aria-pressed="true"]:not([data-large-off="1"]):not(.axis-lock-btn):not(.point-auto-btn)::before {
+.plot-controls .btn[aria-pressed="true"]:not([data-large-off="1"]):not(.axis-lock-btn):not(.point-auto-btn)::before,
+.ccnt-row--labels .btn[aria-pressed="true"]::before, .cgene-swap[aria-pressed="true"]::before,
+.gs-auto[aria-pressed="true"]::before, .gsig-updown[aria-pressed="true"]::before {
     content: "\2713";
-    margin-right: var(--ctl-u);
+    margin-right: var(--ctl-u, 4px);
 }
 
-.plot-controls .btn-sm {
+.ctl-bar .btn-sm {
     min-height: var(--ctl-h);
     padding: 0 calc(2 * var(--ctl-u));
     font-size: 0.8125rem;
+}
+/* a plot's own buttons stay on one line (the narrow panel below lets them wrap); a button with a long name elsewhere wraps */
+.plot-controls .btn-sm {
     line-height: calc(var(--ctl-h) - 2px);
     white-space: nowrap;
 }
@@ -3663,15 +3383,8 @@ button.dtsb-button.dtsb-clear:hover {
     padding: 0.5rem;
 }
 
-/* Plot Aesthetics Menu: the Cell Plot's and Gene Plot's Plot Options are the shared pop-over (popover.css); `aesthetics-popover` on its
+/* Plot Aesthetics Menu: the Cell Plot's and Gene Plot's Plot options are the shared pop-over (popover.css); `aesthetics-popover` on its
    surface is a test hook */
-/* Style for active plot options button */
-.btn-aesthetics-active {
-    background-color: #0d6efd !important;
-    color: white !important;
-    border-color: #0d6efd !important;
-}
-
 .feature-type-list {
     margin-bottom: 0.5rem;
 }
@@ -3719,94 +3432,6 @@ button.dtsb-button.dtsb-clear:hover {
     max-width: 300px;
     font-size: 0.875rem;
     box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-}
-
-/* Loading Overlay for Axis Data */
-.loading-overlay {
-    position: absolute;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    top: 0;
-    left: 0;
-    background: rgba(var(--az-surface-rgb), 0.85);
-    padding: 8px 12px;
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
-    font-size: 0.85rem;
-    color: var(--az-text-2);
-    border: 1px solid rgba(0, 123, 255, 0.2);
-    animation: fadeIn 0.2s ease-in-out;
-    max-width: 80%;
-}
-
-.loading-overlay .spinner {
-    width: 16px;
-    height: 16px;
-    border-width: 2px;
-    margin-right: 6px;
-}
-
-/* Other cells are being read (a part step, a subset change): the pill sits over
-   the tile like the panels' own, and the panel stays visible but dimmed until
-   the new points are drawn (utils/subset-loading.js) */
-.subset-loading-pill {
-    position: absolute;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    top: 0;
-    left: 0;
-    background: rgba(var(--az-surface-rgb), 0.92);
-    padding: 8px 12px;
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    z-index: 1001;
-    font-size: 0.85rem;
-    color: var(--az-text-2);
-    border: 1px solid rgba(0, 123, 255, 0.2);
-    max-width: 80%;
-}
-
-.subset-loading-pill .spinner {
-    width: 16px;
-    height: 16px;
-    border-width: 2px;
-    margin-right: 6px;
-}
-
-.tile-content.subset-loading > .plot-panel,
-.tile-content.subset-loading > .table-panel {
-    opacity: 0.5;
-    transition: opacity 0.2s ease-in-out;
-}
-
-.subset-loading-pill .load-cancel {
-    visibility: hidden;
-    padding: 0 8px;
-    font-size: 0.8rem;
-    animation: loadCancelShow 0s linear 1.5s forwards;
-}
-
-/* Cancel on a loading overlay: shown once the load has taken a moment, so a
-   quick one does not flash it (the delay is the animation's) */
-.loading-overlay .load-cancel,
-.table-loading .load-cancel,
-.gs-loading .load-cancel {
-    visibility: hidden;
-    padding: 0 8px;
-    font-size: 0.8rem;
-    animation: loadCancelShow 0s linear 1.5s forwards;
-}
-
-@keyframes loadCancelShow {
-    to { visibility: visible; }
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
 }
 
 /* ------------------------------------------------------------------------- */
@@ -3915,6 +3540,10 @@ button.dtsb-button.dtsb-clear:hover {
     line-height: calc(4.5 * var(--ps-u) - 2px);
     cursor: pointer;
 }
+.plot-status span.ps-tag { cursor: default; }
+/* a button that is off and says why in its tooltip has to take the pointer to show it (Bootstrap takes it away) */
+.btn:disabled[title]:not([title=""]) { pointer-events: auto; }
+.plot-status span.ps-tag:not(.ps-tag--warning, .ps-tag--error) { border-color: transparent; background: none; color: inherit; }
 .plot-status .ps-tag--warning { background: var(--az-warn-bg); border-color: var(--az-warn-border); color: var(--az-warn-text); }
 .plot-status .ps-tag--error { background: var(--az-danger-bg); border-color: var(--az-danger-border); color: var(--az-danger-text); }
 /* A nudge (a click the mode does not take): an outline, nothing moves */
@@ -4042,10 +3671,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-purple-text); font-weight: 600;
 }
 
-.coverage-placeholder__hints {
-    margin: 0 12px 12px 12px;
-    font-size: 12px;
-}
 
 /* Who is signed in / "No login" badge under the app title (main.js _loadAuthIndicator) */
 .auth-indicator {
@@ -4288,17 +3913,6 @@ button.dtsb-button.dtsb-clear:hover {
 .dataset-button[data-state="unavailable"] .dataset-button-caret {
     display: none;
 }
-.dataset-spin {
-    animation: dataset-spin 1s linear infinite;
-}
-@keyframes dataset-spin {
-    to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-    /* a static hourglass and the text say "opening": nothing turns */
-    .dataset-spin { animation: none; }
-    .dataset-spin::before { content: "\f254"; }
-}
 .dataset-button:focus-visible,
 .dataset-back:focus-visible,
 .dataset-refresh:focus-visible,
@@ -4355,7 +3969,7 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-search {
     display: flex;
     flex: 1 1 280px;
-    min-width: 0;
+    min-width: min(26rem, 100%);      /* the filters wrap before the field is cut to a few words */
 }
 .dsb-search .form-control { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dsb-regex { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
@@ -4368,7 +3982,7 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-search .btn { position: relative; z-index: 2; }
 .dsb-search .dsb-regex:has(+ .dsb-text:not([hidden])) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dsb-text { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; white-space: nowrap; }
-.dsb-text.active, .dsb-regex.active { color: var(--az-link); border-color: var(--az-link); background: var(--az-accent-bg); position: relative; }
+.dsb-text.active, .dsb-regex.active { position: relative; }
 .dsb-text-state { padding: 0 1rem 0.4rem; font-size: 0.8rem; color: var(--az-muted); }
 .dsb-text-state[hidden] { display: none; }
 /* The hits in descriptions: a heading row, then each store with its title and the words in context */
@@ -4543,13 +4157,11 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-row.selected > :first-child { box-shadow: inset 3px 0 0 var(--az-link); }
 .dsb-row.dsb-unreadable .dsb-name { color: var(--az-muted); font-weight: 400; }
 .dsb-row.dsb-unreadable .dsb-icon { opacity: 1; }
-/* a click that is being checked (static/js/utils/dataset-browser-choose.js): the row is dimmed and its name carries a small spinner */
+/* a click that is being checked (static/js/utils/dataset-browser-choose.js): the row is dimmed and its name says it is opening */
 .dsb-row.dsb-row-busy > * { opacity: 0.65; }
 .dsb-row.dsb-row-busy, .dsb-row.dsb-row-busy .dsb-name { cursor: progress; }
-.dsb-row.dsb-row-busy .dsb-name-text::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.5em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.1em; animation: dsb-busy-spin 0.8s linear infinite; }
+.dsb-row.dsb-row-busy .dsb-name-text::after { content: ' \00b7  opening\2026'; font-weight: 400; color: var(--az-muted); }
 #dsb-details-open[aria-busy="true"] { cursor: progress; opacity: 0.75; }
-@keyframes dsb-busy-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .dsb-row.dsb-row-busy .dsb-name-text::after { animation: none; } }
 .dsb-state { padding: 1rem; color: var(--az-muted); font-size: 0.9rem; }
 .dsb-state.dsb-error { color: var(--az-danger-text); }
 .dsb-more { margin: 0.25rem 0.75rem; }
@@ -4684,24 +4296,6 @@ button.dtsb-button.dtsb-clear:hover {
 .dsi-tabs .nav-link { color: var(--az-text); }
 .dsi-tabs .nav-link.active { font-weight: 600; }
 .dsi-muted { color: var(--az-muted); }
-.dsi-loading {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 1.2rem 0;
-    color: var(--az-muted);
-}
-.dsi-spinner {
-    width: 1rem;
-    height: 1rem;
-    border: 2px solid var(--az-border-strong);
-    border-top-color: var(--az-link);
-    border-radius: 50%;
-    animation: dataset-spin 0.9s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-    .dsi-spinner { animation-duration: 3s; }
-}
 .dsi-error {
     padding: 0.6rem 0.8rem;
     border: 1px solid var(--az-danger-border);
@@ -4778,7 +4372,6 @@ mark.dsi-mark { background: rgba(255, 200, 0, 0.5); color: inherit; padding: 0 0
 .dsb-about > .dsi-fields { margin-bottom: 0.4rem; }
 .dsb-about details.dsb-about-more { margin: 0.25rem 0; border-top: 1px solid var(--az-border-soft); padding-top: 0.25rem; }
 .dsb-about details.dsb-about-more > summary { cursor: pointer; font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--az-muted); }
-.dsb-about .dsi-loading { padding: 0.5rem 0; }
 .dsi-swatch {
     display: inline-block;
     width: 0.9rem;
@@ -4940,29 +4533,9 @@ mark.dsi-mark { background: rgba(255, 200, 0, 0.5); color: inherit; padding: 0 0
     text-overflow: ellipsis;
 }
 
-/* ── Loading from the first frame (utils/load-progress.js) ───────────────── */
-.load-progress {
-    margin-left: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--az-text-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-}
-.load-progress::before {
-    content: "";
-    display: inline-block;
-    width: 0.8em;
-    height: 0.8em;
-    margin-right: 0.4em;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    vertical-align: -0.1em;
-    animation: spinner 0.75s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) { .load-progress::before { animation-duration: 3s; } }
+/* ── Loading from the first frame (utils/load-progress.js): the loading display, in the dataset bar ───────────────── */
+.load-progress { margin-left: 0.5rem; width: min(22rem, 40vw); min-width: 0; }
+.load-progress .az-wait { padding: 0; }
 /* the skeleton stands where the panels will be; the container's other children wait behind it */
 body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !important; }
 .az-skeleton { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 60vh; }
@@ -4986,35 +4559,49 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .filter-notice__card { pointer-events: auto; max-width: min(34em, 90%); margin: 0; text-align: left; }
 .filter-notice__text { margin-top: 2px; overflow-wrap: anywhere; }
 
-/* The progress bar of a long wait (operator decision 21), in a notice's card or an axis placeholder, under its
-   sentence (utils/source-notices.js paintProgress). Determinate: the fill is the share of stored entries done.
-   Indeterminate (a queue, a phase that counts nothing): a band that moves, or a still, half-strong track when the
-   user asks for less motion. Never a percentage that is not measured. */
-.source-progress {
-    position: relative; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden;
-    background: var(--az-border-strong);
+/* The one loading display (static/js/utils/wait.js): where nothing is drawn yet, a line (a sentence, the amount, the button that
+   stops the work and a thin bar over the full width) along the top of the empty area, or in the flow (`line`). What is drawn
+   already is never covered: a badge in its bottom bar says it (a status tag, utils/panel-surface.js). The line comes after a
+   quarter of a second (a css delay, no timer), so quick work shows nothing. */
+.az-wait {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px;
+    font-size: 0.8125rem; line-height: 1.4; color: var(--az-text);
 }
-.source-progress__fill {
-    position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px;
-    background: var(--az-link); transition: width 0.4s ease-out;
+.az-wait__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.az-wait__detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--az-muted); font-variant-numeric: tabular-nums; }
+.az-wait__detail:empty, .az-wait__do:empty, .az-wait__tick[hidden] { display: none; }
+.az-wait__tick { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; color: var(--az-muted); }
+.az-wait__do { display: inline-flex; gap: 4px; }
+.az-wait__bar { flex: 0 0 100%; position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: var(--az-border); }
+.az-wait__bar > i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: var(--az-link); transition: width 0.4s ease-out; }
+/* a count is not known: a band that moves, never a width that was not measured */
+.az-wait__bar:not([aria-valuenow]) > i { width: 30%; animation: az-wait-band 1.6s ease-in-out infinite; }
+/* the question before a long computation, or a wait for the page: the same line, the track at rest */
+.az-wait[data-state="ask"] .az-wait__bar > i { display: none; }
+.az-wait--over { position: absolute; inset: 0 0 auto 0; z-index: 1000; background: var(--az-surface); }
+:where([data-wait="over"], .az-badge-host) { position: relative; }
+/* the badge of a table or a result with no bar: the strip's own tag, floated at the end of the table's info row or at the corner,
+   so nothing is laid out again for it */
+.az-badge-anchor + .plot-status {
+    position: absolute; right: 0; bottom: 0; flex: none; height: auto; border: 0; background: transparent; line-height: 1.6;
 }
-.source-progress[data-mode="indeterminate"] .source-progress__fill {
-    width: 30%; animation: source-progress-band 1.6s ease-in-out infinite;
+/* a table is wider than its panel when the panel is narrow, so its own right edge is out of sight: the tag sticks to the right edge of what is
+   seen, and the strip takes no room (its height is taken back by the margin) */
+.dataTables_info + .plot-status {
+    position: sticky; right: 0; bottom: 0; clear: both; flex: none; width: max-content; height: 1.6em; margin: 0 0 -1.6em auto;
+    border: 0; background: transparent; line-height: 1.6;
 }
-/* the slim form in a plot's status strip, for a load that keeps its drawing (setStatusProgress): never over the plot */
-.ps-progress { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; vertical-align: middle; }
-.source-progress--strip { display: inline-block; width: 96px; height: 4px; margin-top: 0; border-radius: 2px; }
-.ps-progress-text { font-size: 0.75rem; color: var(--az-muted); white-space: nowrap; }
-@keyframes source-progress-band {
-    from { left: -30%; }
-    to { left: 100%; }
-}
+.dataTables_info + .plot-status .ps-summary, .az-badge-anchor + .plot-status .ps-summary { display: none; }
+.dataTables_info + .plot-status .ps-pop--tag, .az-badge-anchor + .plot-status .ps-pop--tag { width: max-content; max-width: 320px; }      /* the strip is as wide as the tag: the pop-over is not */
+.az-badge-anchor { position: absolute; right: 0; bottom: 0; width: 0; height: 0; }
+.az-wait { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
+@keyframes az-wait-in { to { visibility: visible; } }
+@keyframes az-wait-band { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) {
-    .source-progress__fill { transition: none; }
-    .source-progress[data-mode="indeterminate"] .source-progress__fill {
-        animation: none; left: 0; width: 100%; opacity: 0.45;
-    }
+    .az-wait__bar > i { transition: none; }
+    .az-wait__bar:not([aria-valuenow]) > i { animation: none; left: 0; width: 100%; opacity: 0.45; }
 }
+@media print { .az-wait { display: none; } }
 
 /* Paste or upload genes, and its preview (static/js/utils/gene-paste-preview.js) */
 .gene-paste { font-size: 0.875rem; color: var(--az-text); }
@@ -5057,6 +4644,8 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .gsig-panel.gsig-flowing > .gsig-note-line,
 .gsig-panel.gsig-flowing > .gsig-empty,
 .gsig-panel.gsig-flowing > .gsig-grid { display: none; }
+/* the flow takes the list's room, so the strip stays at the bottom */
+.gsig-panel.gsig-flowing > .gsig-controls { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .gsig-flow { padding: 4px 0; }
 .gsig-flow[hidden] { display: none; }
 
@@ -5070,21 +4659,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 /* A filter that reads a score that is not ready holds the rows: nothing is shown, nothing is counted */
 .az-score-held .dataTables_wrapper > .row:not(.az-sb-row):not(.az-search-row) { display: none; }
 .az-score-held-note { margin: 0.5rem 0; padding: 0.5rem 0.75rem; font-size: 0.875rem; }
-.az-score-group-title { font-size: 0.8125rem; margin-top: 0.25rem; }
-/* A source's add row in the Cell Table chooser: [method] on [layer] [Add column] (decision 31) */
-.az-score-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin: 0.125rem 0 0.25rem; }
-.az-score-add .form-select { width: auto; flex: 0 1 auto; min-width: 0; font-size: 0.8125rem; }
 .az-score-sym { margin-right: 0.125rem; }
-/* the add row's aggregation button: as tall as the layer select beside it */
-.az-score-add > .az-score-add-agg { flex: 0 0 auto; align-self: stretch; min-width: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; line-height: 1; color: var(--az-text); border-color: var(--az-control-border); opacity: 1; }
-.az-score-add-note { margin-left: 1rem; font-size: 0.75rem; }
-.az-score-add-note:empty { display: none; }
-
-/* A Gene Table's gene score (panels/score-options): Score methods ▾ and Distribution beside the column chooser's
-   buttons; the pop-over folds nothing open in the panel, so the table stays a table first */
-.table-controls { flex-wrap: wrap; }                                  /* the tables' controls wrap, as before SO-2 */
-.az-score-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 0.5rem; }
-.az-score-options__label { font-size: 0.8125rem; font-weight: 600; margin-right: 4px; }
 
 /* The aggregation of a set on an axis row (axis-aggregate-picker-080): a compact button after the item picker holding the
    aggregation's symbol, and the menu it opens: a check column, a symbol column of one width, then the name, so every name
@@ -5109,6 +4684,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
     border: 0; background: none; color: var(--az-text); text-align: left; }
 .az-popover-menu .axis-agg-item[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 6px; top: 4px; }
 .az-popover-menu .axis-agg-item:disabled { color: var(--az-muted); cursor: not-allowed; }
+.az-popover-menu .axis-agg-heading { padding: 6px 8px 2px; cursor: default; }
 .axis-agg-why { flex: 0 0 100%; padding-left: calc(2rem + 4px); font-size: 0.6875rem; }
 .az-popover-menu .axis-agg-note { padding: 6px 8px 6px 10px; max-width: 22rem; border-bottom: 1px solid var(--az-border); color: var(--az-muted); }
 .az-popover-menu .axis-agg-line { padding: 6px 8px 4px 22px; border-top: 1px solid var(--az-border); color: var(--az-muted); }
@@ -5319,7 +4895,7 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
     padding: 12px 8px 0;
 }
 
-/* Save Panel Set > Save to: one radio group, the sentence of each place beside it (static/js/save-destination.js) */
+/* Save panel set > Save to: one radio group, the sentence of each place beside it (static/js/save-destination.js) */
 .save-destinations {
     border: 0;
     padding: 0;
@@ -5340,6 +4916,11 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 .save-dest .save-dest-sentence {
     font-size: 0.82rem;
     color: var(--az-muted);
+}
+
+/* the reason a place is greyed out is still read: only its name fades */
+.save-dest .form-check-input:disabled ~ .form-check-label {
+    opacity: 1;
 }
 
 .save-dest .save-dest-sentence.text-warning-emphasis {

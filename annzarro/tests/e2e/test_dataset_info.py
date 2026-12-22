@@ -81,13 +81,12 @@ def info_server(tmp_path_factory):
         dataset_annotate._put_text(group, key, HOSTILE_FIELDS[key])
     zarr_compat.consolidate(hostile)
     big = _store(data, "big.zarr", {"title": "Big"})
-    # 380 KB: more than the annotate command accepts
-    dataset_annotate._put_text(zarr_compat.open_group(big, mode="r+")["uns"], "README", "paragraph of text\n\n" * 20_000)
+    node = zarr_compat.new_array(zarr_compat.open_group(big, mode="r+")["uns"], "README", shape=(), dtype=str)
+    node[()] = "paragraph of text\n\n" * 20_000       # 380 KB: more than the annotate command accepts
     zarr_compat.consolidate(big)
     odd = _store(data, "odd.zarr", {"title": "Odd"})
     root = zarr_compat.open_group(odd, mode="r+")
-    make = root["uns"].create_array if hasattr(root["uns"], "create_array") else root["uns"].create_dataset      # zarr 3, zarr 2
-    node = make("README", shape=(), dtype="int64")
+    node = zarr_compat.new_array(root["uns"], "README", shape=(), dtype="int64")
     node[()] = 7
     zarr_compat.consolidate(odd)
     build_rich_store(data / "rich.zarr", FIXTURE)
@@ -137,7 +136,7 @@ def _shot(page, name):
 def _open_dialog(page):
     page.click("#dataset-info")
     page.locator("#dataset-info-modal").wait_for(state="visible")
-    page.wait_for_function("() => !document.querySelector('#dsi-pane-about .dsi-loading')", timeout=10_000)
+    page.wait_for_function("() => !document.querySelector('#dsi-pane-about .az-wait')", timeout=10_000)
 
 
 def _tab(page, part):
@@ -233,7 +232,7 @@ def test_the_parts_are_fetched_once_after_the_dataset_opens_and_the_dialog_needs
     assert page.locator("#dsi-pane-readme .dsi-readme").count() == 1
     _tab(page, "structure")
     assert page.locator("#dsi-pane-structure .dsi-summary").count() == 1
-    assert page.locator(".dsi-loading").count() == 0, "no spinner"
+    assert page.locator(".az-wait").count() == 0, "no loading line left"
     assert _parts(s.requests) == ["about,readme,structure"], "opening the dialog and its tabs asks for nothing"
     assert not s.errors, s.errors
 
@@ -304,7 +303,7 @@ def test_a_slow_part_shows_a_loading_state_and_a_failed_one_an_error_that_can_be
     page.route(INFO_URL, hold)
     _open_dialog(page)
     _tab(page, "structure")
-    loading = page.locator("#dsi-pane-structure .dsi-loading")
+    loading = page.locator("#dsi-pane-structure .az-wait__text")
     loading.wait_for(state="visible")
     assert loading.get_attribute("role") == "status" and "Reading the structure" in loading.inner_text()
     assert page.get_attribute("#dsi-pane-structure .dsi-body", "aria-busy") == "true"
@@ -444,7 +443,7 @@ def test_the_dialog_fits_a_phone_in_both_themes(opened, scheme):
     _shot(page, f"dialog-about-390-{scheme}.png")
     for part in ("readme", "structure"):
         _tab(page, part)
-        page.wait_for_function(f"() => !document.querySelector('#dsi-pane-{part} .dsi-loading')")
+        page.wait_for_function(f"() => !document.querySelector('#dsi-pane-{part} .az-wait')")
         overflow = page.evaluate("() => { const b = document.querySelector('#dataset-info-modal .modal-body'); return b.scrollWidth - b.clientWidth; }")
         assert overflow <= 1, (part, overflow)
         _shot(page, f"dialog-{part}-390-{scheme}.png")

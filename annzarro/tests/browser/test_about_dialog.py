@@ -326,7 +326,7 @@ def test_about_with_the_key_shows_the_sign_post_and_keeps_the_lab_logo_apart(bra
             text = " ".join(page.locator("#about-modal .modal-body").inner_text().split())
             line = ("Fred Hutch name and logo are trademarks of Fred Hutchinson Cancer Center, used on this page with "
                     "permission. You may not use or modify without permission from Fred Hutch.")
-            assert text.endswith(line) and text.index("released under the MIT licence.") < text.index(line)
+            assert text.endswith(line) and text.index("released under the MIT license.") < text.index(line)
             assert page.evaluate("getComputedStyle(document.querySelector('.about-trademark')).fontSize") == "12px"
             _shot(page, f"about-brand-{scheme}-desktop")
         finally:

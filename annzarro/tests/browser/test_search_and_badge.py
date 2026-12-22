@@ -1,11 +1,11 @@
 """Three v0.4.0 findings on searching and the subset badge, in a real browser.
 
-1. Table search, regular expression on with Smart Search on (the default):
+1. Table search, regular expression on with Smart search on (the default):
    DataTables wrapped the term as ^(?=.*?TERM).*$, so `0001|0199` found
    only the first alternative. A regular expression is now searched as
    written: on cell and gene tables, in the CSV export and in the set a
    linked plot draws.
-2. The Focused Cell picker never says "No cell matches" while a search is
+2. The focused cell picker never says "No cell matches" while a search is
    still running: under a subset, the shown cells' search answers at once
    and the dataset-wide one waits for the name index (about 30 s at 95.6M
    cells). It says it is searching, and building the name index when the
@@ -89,7 +89,7 @@ ROWS = """(sel) => { const t = document.querySelector(sel + ' .dataTables_scroll
 
 def _search(page, tile, term, regex):
     """Type `term` with the regular-expression button on or off; the Smart
-    Search button stays as it is (on, the default)."""
+    search button stays as it is (on, the default)."""
     regex_btn = page.locator(f"{tile} button[id^=btnRegex_]")
     if ("active" in (regex_btn.get_attribute("class") or "")) != regex:
         regex_btn.click()
@@ -125,7 +125,7 @@ def test_a_regex_alternation_finds_every_alternative(browser, server):
         grouped = _search(page, CT, "(0001|0199)", regex=True)
         assert sorted(alt) == sorted(grouped) == ["cell_0001", "cell_0199"], (alt, grouped)
         assert page.locator(f"{CT} button[id^=btnSmart_]").is_disabled(), \
-            "Smart Search does not apply to a regular expression, and says so"
+            "Smart search does not apply to a regular expression, and says so"
 
         # the plot linked to the table draws the same two cells
         _search(page, CT, "0001|0199", regex=True)

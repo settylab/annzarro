@@ -1,4 +1,4 @@
-"""The Cell-Gene Plot's colour strips: Factors (default), Group or None, in Plot Options (operator, 2026-11-24).
+"""The Cell-Gene Plot's colour strips: Factors (default), Group or None, in Plot options (operator, 2026-11-24).
 
 Factors draws one strip per factor of the grouping; Group draws only the combined Group band, each group in its own
 colour from the one resolver (utils/grouping-colours.js, decision 38: the grid swatch's colour); None draws no colour

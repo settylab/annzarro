@@ -3,7 +3,7 @@
 On the hosted 1B-cell demo the server grew from 5.8 to 33 GB over 400 s and
 peaked at 51.5 GB: a dataset-wide name index of 1B names (24 GB of names and
 8 GB of offsets) was built inside a request, and kept. Clicking into the
-Focused Cell box asked for it. Now
+Focused cell box asked for it. Now
 
   - listing the first names builds no index;
   - a dataset whose index would pass ``server.name_index_max_mb`` gets none:

@@ -1,4 +1,4 @@
-"""The cards of the autosaved sessions have the buttons of a saved set, and every card can be downloaded (Load Panel Set).
+"""The cards of the autosaved sessions have the buttons of a saved set, and every card can be downloaded (Load panel set).
 
 An autosaved card ("Last session (autosaved 17:41)", "Earlier session (...)") is a panel set held in the browser, so it has
 the buttons of a saved card (panelset-load-ui.js): Load, Load on the current dataset, Add panels closed, and Download, an

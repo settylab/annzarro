@@ -399,6 +399,8 @@ export function createGroupStore({ api, budget = GROUP_BUDGET, limiter = null, c
             if (need.features.length) request.features = need.features.map((f, i) => ({ id: `f${i}`, ...f.wire }));
             return inner.estimateFor(request, dataset, hash);
         },
+        /** An answer about the cost that did not come is not waited for any longer: the next ask asks again. */
+        forgetEstimate: (dataset, hash) => inner.forgetEstimate(dataset, hash),
 
         /** Consumers came on screen or left it: codes are pinned or unpinned, and what may start, starts. */
         poke() {

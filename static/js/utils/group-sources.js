@@ -37,8 +37,7 @@ import { groupNeed } from './group-store.js';
 import { boxesOverGroups } from './box-groups.js';
 import { factorBody } from './factor-levels.js';
 import { needsGate, waitsToLearn } from './factor-limit.js';
-import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
-import { clipOf } from './group-statistics.js';
+import { createMomentsSources } from './moments-sources.js';
 import { labelledGroups } from './group-reference.js';
 import { groupsAsLevels, factorViews } from './grouping-factors.js';
 import { groupingColours, NO_COLOUR } from './grouping-colours.js';
@@ -50,6 +49,7 @@ import { stableStringify } from './url-history.js';
 const tooManyCells = (cells) => `A cell table cannot list ${compactCount(cells)} cells. ` +
     `Use a subset of up to ${compactCount(TABLE_LIMITS.ASK_ROWS)} cells, or divide by a column.`;
 
+const UNDER_WAY = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating']);
 const TOO_DEEP = `Groupings can use groupings at most ${MAX_NESTING} deep. Use a column of a deeper grouping instead.`;
 
 /**
@@ -239,10 +239,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 visible: () => inner.handlesOf(id).some((h) => h.visible()),
                 onChange: (snap) => upstreamChanged(id, upId, snap)
             }));
-            hold.lastApplied = null;
-            hold.lastReply = null;
-            hold.lastColours = null;
-            hold.lastOrder = null;
+            Object.assign(hold, { lastApplied: null, lastReply: null, lastColours: null, lastOrder: null });
             mine.set(upId, hold);
             watched.add(upId);
         }
@@ -260,11 +257,10 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const colours = reply ? coloursOf(upId, reply) : null;
         // and its order of groups, which reorders what is drawn by it as a colour recolours it
         const order = reply ? orderOf(upId, reply) : null;
-        if (applied === hold.lastApplied && reply === hold.lastReply && colours === hold.lastColours && order === hold.lastOrder) return;
-        hold.lastApplied = applied;
-        hold.lastReply = reply;
-        hold.lastColours = colours;
-        hold.lastOrder = order;
+        // and that it will not come by itself (it failed, was refused, asks first): the groups of before and of then are both none
+        const ended = reply || UNDER_WAY.includes(snap.state) ? '' : snap.state;
+        if (applied === hold.lastApplied && reply === hold.lastReply && colours === hold.lastColours && order === hold.lastOrder && ended === (hold.lastEnd || '')) return;
+        Object.assign(hold, { lastApplied: applied, lastReply: reply, lastColours: colours, lastOrder: order, lastEnd: ended });
         changed(id);
     }
 
@@ -318,9 +314,10 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 const gate = gone ? { state: 'failed', reason: 'upstream_gone', message: 'the grouping it uses is gone' }
                     : waitsToLearn(snap, host.source(port.grouping), recipeOf) ? { state: 'computing', progress: null, estimate: null, message: null, reason: null }      // an obs column refused for its levels, not yet learned upstream: no word of it meanwhile (3d)
                     : snap.state === 'nofactors' ? { state: 'failed', reason: 'upstream_no_factors', message: VOCABULARY.phrase.noFactors('the grouping it uses') } : {
-                    state: snap.state === 'ready' || snap.state === 'updating' ? 'computing' : snap.state, progress: snap.progress || null,
+                    state: snap.state === 'ready' || snap.state === 'updating' ? 'computing' : snap.state, upstream: host.titleOf(port.grouping), progress: snap.progress || null,
                     estimate: snap.estimate || null, message: snap.message || null, reason: snap.reason || null,
-                    ...(snap.cycle ? { cycle: snap.cycle, cycleKinds: snap.cycleKinds } : {})
+                    ...(snap.cycle ? { cycle: snap.cycle, cycleKinds: snap.cycleKinds } : {}),
+                    ...(snap.scoreState ? { scoreState: snap.scoreState, detail: snap.detail, scoreTitle: snap.scoreTitle || snap.title } : {})       // a score upstream that asks first is no work
                 };
                 found = { gate, actions: { accept: () => hold.compute(), cancel: () => hold.cancel(), retry: () => hold.retry() } };
             }
@@ -365,51 +362,9 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         kind: 'grouping', thing: 'grouping'
     });
 
-    // THE MOMENTS OF EVERY GENE over one group (SO-8b): the same sources, read in an option `{group, layer}`. The request
-    // is the grouping's own with the group, the layer and the grouping's Expressed above, so an edit that moves the
-    // groups or the threshold is an edit here, and an edit of a name or a colour is none
-    // The moments wait for the groups: an edit of the grouping is asked for its groups first, so a group the edit took away
-    // is found gone before anything is asked of it (the consumer keeps what it shows meanwhile, as behind any gate).
-    const genesReaders = {
-        get(id) {
-            const src = readers.get(id);
-            if (!src) return null;
-            // a table's cells need no grouping resolved: the bitset is the group
-            if (tableOfCells(id)) return src;
-            return { ...src, gate: (dependant) => src.gate(dependant) || (inner.isReady(id, {})
-                ? null : { state: 'computing', progress: null, estimate: null, message: null, reason: null }) };
-        },
-        off: readers.off
-    };
-    const genesInner = !genesStore ? null : createDerivedSources({
-        store: genesStore,
-        sources: genesReaders,
-        context, liveDelayMs, setTimer, clearTimer,
-        variantOf(resolved, option) {
-            const threshold = thresholdOf(resolved.recipe);
-            const clip = clipOf(resolved.recipe);
-            const grouping = serverRequest(resolved.recipe, ctxOf(resolved), { codes: false, histograms: [] });
-            // a table's cells go as the route's `sets` and `member`: nothing is resolved there
-            return { recipe: option.member === true && grouping.sets ? memberRequest(grouping, option.layer, threshold, option.transform, clip, option.universe === true)
-                : genesRequest(grouping, option.group, option.layer, threshold, option.transform, clip, option.universe === true),
-                hash: momentsHash(keyOf(resolved), option.group, option.layer, threshold, option.transform, clip, option.universe === true) };
-        },
-        editHashOf: (resolved) => `${keyOf(resolved)}\u0001${thresholdOf(resolved.recipe)}\u0001${clipOf(resolved.recipe)}`,
-        keyOf: ({ hash, dataset, subset }) => `${hash}\u0001${dataset || ''}\u0001${subset || ''}`,
-        countOf: (values) => values.reply.n_shown,
-        kind: 'genes', thing: 'statistic'
-    });
-
-    // a grouping whose groups arrive lifts the gate of the moments that wait for them
-    if (genesInner) {
-        const ready = new Set();
-        store.on((key, snap) => {
-            if (snap.state !== 'ready') { ready.delete(key); return; }
-            if (ready.has(key)) return;
-            ready.add(key);
-            genesInner.contextChanged();
-        });
-    }
+    // the moments of every gene over one group (utils/moments-sources.js): the same sources, behind their groups
+    const genesInner = !genesStore ? null : createMomentsSources({ store: genesStore, groupStore: store, groups: inner, readers, ctxOf, keyOf,
+        context, liveDelayMs, setTimer, clearTimer });
 
     /** A source or an upstream grouping was edited: both derived sources hear it. */
     function changed(id) {
@@ -635,15 +590,12 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         recheck: () => { inner.recheck(); if (genesInner) genesInner.recheck(); },
         isReady: inner.isReady,
         estimate: inner.estimate,
-        /** "Update groups": apply the held edits now. */
-        update: inner.update,
         contextChanged: () => { inner.contextChanged(); if (genesInner) genesInner.contextChanged(); },
         visibilityChanged: () => { inner.visibilityChanged(); if (genesInner) genesInner.visibilityChanged(); },
         status: inner.status,
         onSource: inner.onSource,
         handlesOf: inner.handlesOf,
         consumersOf: inner.consumersOf,
-        heldOf: inner.heldOf,
 
         /**
          * A reply with the names of its parts that are groupings (`names`: level id -> name, on each of its

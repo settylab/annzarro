@@ -124,11 +124,11 @@ plotly.js for plots, DataTables (with SearchBuilder) for tables and chroma.js.
 
 | Module | Role |
 |---|---|
-| `main.js` | boot, header (dataset menu, Focused Gene / Focused Cell with history), deep-link handling, Share Link |
+| `main.js` | boot, header (dataset menu, focused gene / focused cell with history), deep-link handling, Share link |
 | `panel-manager.js`, `layout-manager.js` | tiled panels, splits; `saveLayout` / `restoreLayout` |
 | `utils/layout-tree.js`, `ui/layout-dom.js` | the layout: the pure tree and its normal form (rows, splits of any number of panes); the one place that builds or edits the layout DOM (reconcile, handles) |
 | `session-manager.js` | panel sets: save, load, import, export; autosave |
-| `selection-tile.js` | the Welcome tile and "Create New Panel" |
+| `selection-tile.js` | the Welcome tile and "Create new panel" |
 | `panels/cell-plot.js`, `gene-plot.js` | the two scatter plots (2D or 3D); sources obs, obsm, obsp, layer and var, varm, varp, layer, a gene score, a cell group's statistic |
 | `panels/gene-signature.js`, `cell-grouping.js`, `cell-gene.js`, `cell-count.js` | the four panels of 0.8.0: a gene list with a score, factors and groups, the dot plot and heatmap of groups, and the count plot |
 | `panels/cell-table.js`, `gene-table.js` | DataTables with filters; a plot can mask to a table's rows |
@@ -141,7 +141,7 @@ plotly.js for plots, DataTables (with SearchBuilder) for tables and chroma.js.
 | `config.js` | API endpoints, defaults, limits |
 
 The browser holds only the vectors on screen: one float per cell per displayed vector, plus
-the names of the cells shown. The Focused Cell and Focused Gene pickers search names on the
+the names of the cells shown. The focused cell and focused gene pickers search names on the
 server, so a dataset of millions of cells never sends its full name list ({doc}`troubleshooting`).
 
 ## What AnnZarro does not do

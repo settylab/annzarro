@@ -21,16 +21,14 @@ test("Cell Plot: the short line names the embedding and the color; a default con
   assert.equal(row(s.inputs, "Color by"), "cell_type");
 });
 
-test("Cell Plot: Equal aspect is said only against the page's own expectation: on for one embedding, off elsewhere (design 0100-view-diff 7)", () => {
-  // Deliberate change (design 7): the row appeared for every explicit true, which the chooser writes for every embedding plot. The expectation is on when
-  // x and y are obsm references of one key, else off.
+test("Cell Plot: Equal aspect is said where it differs from what a new plot of these axes has: on for an embedding, off for two columns", () => {
   const base = { x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } };
   assert.deepEqual(sum("cell-plot", base).settings, [], "absent says nothing");
-  assert.deepEqual(sum("cell-plot", { ...base, equalAspect: true }).settings, [], "on is what an embedding expects");
+  assert.deepEqual(sum("cell-plot", { ...base, equalAspect: true }).settings, []);
   assert.equal(row(sum("cell-plot", { ...base, equalAspect: false }).settings, "Equal aspect"), "off");
-  const columns = { x: { type: "obs", key: "a", column: "" }, y: { type: "obs", key: "b", column: "" }, z: null };
-  assert.deepEqual(sum("cell-plot", { ...columns, equalAspect: false }).settings, [], "off is what two columns expect");
+  const columns = { ...base, x: { type: "obs", key: "a", column: "" }, y: { type: "obs", key: "b", column: "" } };
   assert.equal(row(sum("cell-plot", { ...columns, equalAspect: true }).settings, "Equal aspect"), "on");
+  assert.deepEqual(sum("cell-plot", { ...columns, equalAspect: false }).settings, []);
 });
 
 test("Cell Plot: 3D, a score color named by its panel's title, changed settings, hidden levels", () => {

@@ -29,6 +29,11 @@ def test_the_line_is_absent_with_no_chip_disabled_with_one_and_reads_the_count_a
     go(page, served, [{"gene": GENES[5]}])
     assert page.is_disabled(BUTTON)
     assert "at least 2 genes" in page.get_attribute(BUTTON, "title")
+    assert page.inner_text(BUTTON) == "Make a signature (needs 2 genes)"
+    # off, and still under the pointer, so its tooltip shows
+    assert page.eval_on_selector(BUTTON, "b => getComputedStyle(b).pointerEvents") == "auto"
+    page.set_viewport_size({"width": 1000, "height": 700})
+    assert page.eval_on_selector_all(f"{TP} .cgene-field__label", "els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)") == []
     go(page, served, [{"gene": GENES[5]}, {"gene": GENES[6]}, {"gene": GENES[7]}])
     assert page.inner_text(BUTTON) == "Make a signature from these 3 genes"
     assert page.is_enabled(BUTTON)

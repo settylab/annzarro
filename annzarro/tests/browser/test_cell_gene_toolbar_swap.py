@@ -1,6 +1,6 @@
 """Swap axes is a button of the Cell-Gene toolbar (operator, 2026-11-23: "it is often pushed on its own").
 
-The toolbar is ui/plot-toolbar.js's row, [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot Options] (decision 39).
+The toolbar is ui/plot-toolbar.js's row, [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot options] (decision 39).
 At a wide and a narrow tile, Swap axes is in that row and never alone on a line of it; it swaps, and Undo swaps back.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.

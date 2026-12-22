@@ -89,14 +89,17 @@
    "yaxis": "y2",
    "x": [
     0,
+    0,
     0
    ],
    "y": [
     0,
-    1
+    1,
+    2
    ],
    "text": [
     "10.96",
+    "15.48",
     "20"
    ],
    "textposition": "middle right",
@@ -104,6 +107,7 @@
    "marker": {
     "size": [
      4.000000000000002,
+     19.249999999999993,
      34.49999999999999
     ],
     "color": "#000000",
@@ -277,7 +281,7 @@
     "yanchor": "top",
     "showarrow": false,
     "align": "left",
-    "text": "Fraction of cells<br>(> 0) · X",
+    "text": "Fraction of cells (> 0) · X",
     "font": {
      "color": "#000000"
     }
@@ -287,7 +291,7 @@
     "xref": "paper",
     "yref": "paper",
     "x": 0.6056818181818181,
-    "y": 0.5800000000000001,
+    "y": 0.6093103448275863,
     "xanchor": "left",
     "yanchor": "top",
     "showarrow": false,
@@ -404,8 +408,8 @@
     1
    ],
    "range": [
-    -0.6,
-    3
+    -19.249999999999996,
+    318.95000000000005
    ],
    "visible": false,
    "fixedrange": true
@@ -413,10 +417,10 @@
   "yaxis2": {
    "domain": [
     0.3931862068965518,
-    0.5437931034482759
+    0.5731034482758621
    ],
    "range": [
-    1.5,
+    2.5,
     -0.5
    ],
    "visible": false,
@@ -428,8 +432,8 @@
     1
    ],
    "range": [
-    -0.6,
-    6
+    -5,
+    333.20000000000005
    ],
    "visible": false,
    "fixedrange": true

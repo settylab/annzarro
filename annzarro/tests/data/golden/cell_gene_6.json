@@ -63,7 +63,7 @@
   "layer": "logged"
  },
  "size": {
-  "stat": "pct_expressing",
+  "stat": "fraction_of_cells",
   "layer": "logged",
   "detect_above": 0.5
  },
@@ -74,6 +74,9 @@
   "groups": "all",
   "linkage": "average",
   "distance": "euclidean",
-  "dendrograms": true
+  "dendrograms": {
+   "genes": true,
+   "groups": true
+  }
  }
 }

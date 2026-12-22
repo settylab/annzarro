@@ -43,6 +43,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE, seed_own_js  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -116,6 +117,7 @@ def page(browser):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     yield page
+    wait_for_late_errors(page)
     assert not errors, errors
     context.close()
 
@@ -343,7 +345,7 @@ def test_a_clean_link_offers_restore_last_session_and_draws_nothing_until_presse
     _drawn(page, "cell-plot-b")
     # restored, the address names its dataset and view: a reload is the same
     page.wait_for_function(NAMED, timeout=15000)
-    # it is now this page's: the Load Panel Set dialog does not offer what is open
+    # it is now this page's: the Load panel set dialog does not offer what is open
     page.wait_for_function(f"() => (JSON.parse({OWN_AUTOSAVE} || '{{}}').page || 'earlier-page') !== 'earlier-page'",
                            timeout=10000)
     until(page, "() => window.sessionManager.restoreMarker() === null")

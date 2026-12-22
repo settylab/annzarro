@@ -29,7 +29,7 @@ export const ENTRY_WORDS = Object.freeze({
             : `Remove the One-row half. ${name} becomes a normal section again, shown as its genes.`)
     }),
     make: Object.freeze({
-        button: (n) => `Make a signature from these ${n} genes`,
+        button: (n) => (n < 2 ? 'Make a signature (needs 2 genes)' : `Make a signature from these ${n} genes`),
         needTwo: 'A signature needs at least 2 genes.',
         tip: (n) => `Replaces the ${n} single genes by one section. A signature lists its genes by name.`,
         field: 'Name of the new signature',

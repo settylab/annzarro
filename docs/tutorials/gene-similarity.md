@@ -65,14 +65,14 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    there, so the colour follows the focus. Leave the lock next to it open
    ({doc}`../user-guide/focus-and-lock`).
 5. Under the colour options, choose **Map** `RdBu`, type `-1` in **Min** and `1` in **Max**,
-   and press **Lock Range**. Correlations then keep one scale for every focused gene
+   and press **Lock range**. Correlations then keep one scale for every focused gene
    ({doc}`../user-guide/colour-scales`).
-6. Make sure **Highlight Focused Gene** is on (blue).
-7. In the header's **Focused Gene** box, type `H2-Q7` and press Enter.
+6. Make sure **Highlight focused gene** is on (blue).
+7. In the header's **Focused gene** box, type `H2-Q7` and press Enter.
 
    ```{figure} ../_static/screens/paper/fig4a-header.png
    :class: screenshot
-   :alt: The header with Focused Gene set to H2-Q7.
+   :alt: The header with focused gene set to H2-Q7.
 
    The header after step 7.
    ```
@@ -107,14 +107,14 @@ DE genes alone could not contain them.
 
 9. To fade the weak correlations, open the controls and choose **Map** `Blues`, press
    **Reverse** so that the pale end is low, and type `0.3` in **Min** (Max stays 1). **Lock
-   Range** is still on from step 5; if it is off, press it. Genes below 0.3, the anti-correlated
+   range** is still on from step 5; if it is off, press it. Genes below 0.3, the anti-correlated
    ones included, now take the pale colour, and only H2-Q7's positive partners are blue. The
    pale end of Plotly's Blues is light grey (rgb 220, 220, 220), not white, so faded genes stay
    visible.
 
    ```{figure} ../_static/screens/tutorials/we2-fade-controls.png
    :class: screenshot
-   :alt: Colour controls: Map "Blues (dark → light)", Min 0.3, Max 1, Reverse and Lock Range on.
+   :alt: Colour controls: Map "Blues (dark → light)", Min 0.3, Max 1, Reverse and Lock range on.
    :width: 60%
 
    The controls after step 9.
@@ -159,7 +159,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
 1. Click the point at mean log fold change 0.14, Mahalanobis 12.6. That is H2-Aa, an MHC class II
-   gene. The header's **Focused Gene** changes to `H2-Aa`, the red marker moves to it, and the
+   gene. The header's **Focused gene** changes to `H2-Aa`, the red marker moves to it, and the
    plot recolours with H2-Aa's row.
 
    ```{figure} ../_static/screens/paper/fig4b-volcano-h2aa.png
@@ -185,7 +185,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 
 The two top genes of the volcano, H2-Q7 and H2-Aa, belong to different responses: class I and
 class II antigen presentation, correlated with each other at only 0.20. Use the arrows next to
-**Focused Gene** to step back and forth; every click reads one new row.
+**Focused gene** to step back and forth; every click reads one new row.
 
 (tut-gene-modules)=
 ## 3. Compare the graded row with discrete modules
@@ -213,8 +213,8 @@ genes only.
    16,285 genes shown"). The S100a9 plot of step 3 likewise leaves out S100a9.
 3. Add a second gene plot with `rho_rank_S100a9`, `rho_fc_S100a9` and the same colour.
 4. Add a gene table with the columns `gene_module_k3`, `rho_fc_H2-Q7`, `rho_fc_S100a9` and
-   `kompot_de_Young_to_Old_mahalanobis` (tab `var`). In **Advanced Search**, **Add Condition**
-   `gene_module_k3` **Equals** `module 1`, then **Add Condition** `rho_fc_H2-Q7` **Less Than**
+   `kompot_de_Young_to_Old_mahalanobis` (from **var**). In **Advanced search**, **Add condition**
+   `gene_module_k3` **Equals** `module 1`, then **Add condition** `rho_fc_H2-Q7` **Less Than**
    `0.2` ({doc}`../user-guide/tables-and-filters`).
 
 ```{figure} ../_static/screens/paper/fig4c-page.png
@@ -306,7 +306,7 @@ does not, because it was computed for H2-Q7.
 ## Check the numbers
 
 Hover labels give exact values. For counts, add a gene table and filter it. Each condition is one
-row of **Advanced Search**; conditions combine with AND or OR, and a group can be nested in
+row of **Advanced search**; conditions combine with AND or OR, and a group can be nested in
 another.
 
 | Statement | How to check it in AnnZarro | Result |
@@ -323,8 +323,8 @@ Python from the same stored columns and match the paper's `figures/numbers/fig3.
 
 ```{note}
 The `rho_fc_*` and `rho_smoothed_*` columns of the store hold H2-Q7's (and S100a9's,
-H2-Aa's) rows of `varp/…` as fixed columns. A gene table can also show a `varp` row directly: on
-its `varp` tab, the add row (`H2-Q7 (focused)`, `spearman_fold_change`, **Add column**) adds H2-Q7's row, which stays H2-Q7's
+H2-Aa's) rows of `varp/…` as fixed columns. A gene table can also show a `varp` row directly: in
+**Columns**, **varp**, the matrix `spearman_fold_change` and a tick on `H2-Q7` add H2-Q7's row, which stays H2-Q7's
 when you focus another gene ({doc}`gene-groups`). The boolean
 `kompot_de_Young_to_Old_is_de` works as a filter too: **Equals** `Yes` keeps the 190 DE genes.
 ```
@@ -357,8 +357,8 @@ says which part to change for another server address or store location.
 The same panels as panel-set files:
 {download}`gene-by-gene-ab.json <../_static/panelsets/paper/gene-by-gene-ab.json>`,
 {download}`gene-by-gene-c.json <../_static/panelsets/paper/gene-by-gene-c.json>`,
-{download}`gene-by-gene-d.json <../_static/panelsets/paper/gene-by-gene-d.json>`. **Load Panel Set** >
-**Upload file** (**Open file...** in the desktop app), choose the file, then **Load** on its card, opens the panels in their layout with the dataset and focus (or use the links above)
+{download}`gene-by-gene-d.json <../_static/panelsets/paper/gene-by-gene-d.json>`. **Load panel set** >
+**Upload file** (**Open file…** in the desktop app), choose the file, then **Load** on its card, opens the panels in their layout with the dataset and focus (or use the links above)
 ({ref}`tut-tour-load-file`, {doc}`../user-guide/panel-sets`).
 
 ## What you learned

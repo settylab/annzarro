@@ -15,7 +15,7 @@
  * config. The route's states (computing, queued, asks first, refused, failed, a cycle, out of date) go through the page's painter
  * (utils/host-binding.js) as provider 'count-grid', as every source's do. A drawn plot's strip says the cells counted and those left
  * out (CNT-22). Save as grouping (panels/cell-count/save-grouping.js) is on the toolbar, and in 2D a click on a bar, slice or rectangle
- * opens it too (CNT-21); in 3D only the toolbar button does (a drag that begins on a mark ends in a click there). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar until Plot Options take it.
+ * opens it too (CNT-21); in 3D only the toolbar button does (a drag that begins on a mark ends in a click there). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar until Plot options take it.
  *
  * SEAMS for the steps after this one (`PARTS`):
  *   V1   `sets`: `mount(host, ctx)` draws the set list in the Sets row (UX 4.6); `ctx.memberFor(set)` is the wire form of a set's member.
@@ -43,13 +43,13 @@ import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
-import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
+import { pointsRefused, pointsKey, startCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
 import { createDrawFailure } from '../utils/draw-failure.js';
 import { makeGroupingOf } from './cell-count/make-grouping.js';
 import { orderPushOf as orderPushFor, pushOrder as pushOrderOf, openGrouping as openGroupingOf } from './cell-count/grouping-actions.js';
 import { createBinsHistogram } from './cell-count/binning-histogram.js';
-import { ringTags, ringsOn, slicesTag } from './cell-count/rings-tags.js';
+import { ringTags, ringsOn, slicesTag, vennFitTag, absentSetsTag } from './cell-count/rings-tags.js';
 import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
@@ -62,7 +62,8 @@ import {
 import { GROUPING } from '../utils/group-sources.js';
 import { registerReferences } from '../utils/panel-references.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
-import { createHostBinding, isVisible, PENDING } from '../utils/host-binding.js';
+import { createHostBinding, isVisible } from '../utils/host-binding.js';
+import { wait } from '../utils/wait.js';
 import { actions, chooseLevelsAction } from '../utils/source-actions.js';
 import { isPlanState, describePlan, wayOut, wayAction, gridNotice, levelsNote } from './cell-count/states.js';
 import { saveOffered, savePlan, openSaveDialog } from './cell-count/save-grouping.js';
@@ -71,7 +72,7 @@ import { PLOT_PALETTES, MODEBAR_REMOVE } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme } from './plot-utilities/plot-style.js';
 import { mountPlotOptions } from './plot-utilities/options-popover.js';
-import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
+import { exportPlot, copyPlotToClipboard, refuseSave } from './plot-utilities/plot-aesthetics-menu.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
 import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
@@ -131,6 +132,12 @@ const PROVIDER = 'count-grid';
 const ROLE = 'grid';
 
 const panelOfHost = (host) => (host && host.__azPanelId ? panelOf(host.__azPanelId) : null);
+/** The letter of the first set that names a level by something else than an id; its button opens the set's definition. */
+function unknownLevelSet(host) {
+    const panel = panelOfHost(host), sets = (panel && panel.getConfig().sets) || [];
+    const i = sets.findIndex((s) => ((s.member && s.member.levels) || []).some((id) => !/^[cg]:/.test(id)));
+    return i < 0 ? null : host.closest('.tile').querySelector(`[data-set-index="${i}"] .ccnt-set__letter`);
+}
 const cellsShown = () => (DataManager.getCells() || []).length;
 
 /** One record per plot host: the handle of the plot's own grid. The route's states are painted by the page's painter. */
@@ -190,11 +197,10 @@ actions.register({
         'score-compute': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.compute(); } },
         'score-cancel': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.cancel(); } },
         'score-retry': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.retry(); } },
-        'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.id); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; },
             run: (id, host) => { openPanel(id, host.__azPanelId); } },
         'count-open-grouping': { target: (host) => { const p = panelOfHost(host); return p && p.getConfig ? groupingInputOf(p.getConfig()) : null; }, run: (id, host) => { openPanel(id, host.__azPanelId); } },
-        'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'score-choose': { target: (host) => unknownLevelSet(host) || host.__azChooser || null, run: (el) => { el.focus(); if (el.tagName === 'BUTTON') el.click(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
@@ -205,26 +211,6 @@ actions.register({
         'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
 });
-
-/**
- * What the strip says of a Venn whose areas do not follow its counts (venn-area-082.md 3.2, 3.3): circles cannot draw the counts
- * well (with the button to equal circles), some regions with cells are not drawn, or the equal circles are shown because no layout
- * exists. Null for a fit the sentence under the plot already says enough of.
- */
-function vennFitTag(fit) {
-    const F = VOCABULARY.countSets.fit;
-    if (!fit) return null;
-    if (fit.outcome === 'none') {
-        const text = F.cannot(fit.reason);
-        return { text: F.poorTag, title: text, severity: 'warning', pop: { text } };
-    }
-    if (fit.poor) {
-        const text = `${F.poorTitle} ${fit.sentence}`;
-        return { text: F.poorTag, title: F.poorTitle, severity: 'warning', pop: { text, actions: [['venn-equal-circles', F.equalButton]] } };
-    }
-    if (fit.notDrawn && fit.notDrawn.length) return { text: F.notDrawnTag, title: fit.sentence, severity: 'warning', pop: { text: fit.sentence } };
-    return null;
-}
 
 (function () {
     /**
@@ -242,7 +228,7 @@ function vennFitTag(fit) {
         /**
          * A gesture of many changes that is one step (a slider being dragged; utils/config-transaction.js): `preview` draws each
          * without a step, a notice or a source change, `commit` makes the one step, `cancel` goes back. Opened by a Values or Plot
-         * Options control, and cancelled by anything else that changes the config.
+         * options control, and cancelled by anything else that changes the config.
          */
         const _tx = createTransactions({
             get: () => _config, set: (config) => { _config = config; },
@@ -260,7 +246,7 @@ function vennFitTag(fit) {
         let D = null;
         let _controls = null;
         let _sets = null;
-        /** The shared Plot Options pop-over (WP-5a). */
+        /** The shared Plot options pop-over (WP-5a). */
         let _options = null;
         const _over = createCountOver(DataManager, () => { if (_dom) { _controlsFrom = null; paint(); } });
         let _handle = null;
@@ -557,7 +543,7 @@ function vennFitTag(fit) {
             const key = snap && (snap.shownKey || snap.key);
             if (!key) return;
             const st = groupSources().sources.status(_id);
-            const current = snap.state === 'ready' && !snap.held && !(st && (st.held || st.checking));
+            const current = snap.state === 'ready' && !(st && st.checking);
             if (current || !_made.has(key)) _made.set(key, shown());
             if (_made.size > 20) _made.delete(_made.keys().next().value);
         }
@@ -741,9 +727,7 @@ function vennFitTag(fit) {
             // what the plot area says for a plan that asks nothing: the sentence (the live region) and its way out beside it
             const state = el('div', { class: 'ccnt-state', role: 'status', aria: { live: 'polite' }, hidden: true }, el('p', { class: 'ccnt-state__text' }));
             const stateBox = el('div', { class: 'ccnt-state-box', hidden: true }, state, el('div', { class: 'ccnt-state__actions' }));
-            // what the plot is doing while it keeps its drawing ("Counting N cells…"): a small overlay in its top-left corner
-            const working = el('div', { class: 'ccnt-working', role: 'status', aria: { live: 'polite' }, hidden: true });
-            const plotArea = el('div', { class: 'ccnt-plot-area' }, working, plot, stateBox);
+            const plotArea = el('div', { class: 'ccnt-plot-area' }, plot, stateBox);
             // the page's painter and action registry find this plot's records and buttons by these
             plot.__azPanelId = _id;
             plot.__azCellCount = true;
@@ -751,7 +735,7 @@ function vennFitTag(fit) {
             root.append(_controls.element, plotArea);
             container.innerHTML = '';
             container.appendChild(root);
-            _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox, working,
+            _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
             _scene = mountSceneHost(plot, {
                 cameraOf: () => _config.camera, tagKey: 'ccnt-3d', words: { ...VOCABULARY.view3d, leftOut: V3.leftOut },
@@ -766,7 +750,7 @@ function vennFitTag(fit) {
                     if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate();
                 }
             });
-            // Plot Options: the shared pop-over (WP-5a) on the toolbar's last button, with Download CSV in its Export
+            // Plot options: the shared pop-over (WP-5a) on the toolbar's last button, with Download CSV in its Export
             _options = mountPlotOptions({
                 anchor: _controls.optionsButton, kind: TYPE, panelId: _id, config: () => _config,
                 commit, transaction, replace: (next) => { _tx.cancel(); _config = normalizeCountPlot(next).config; changed(); },
@@ -824,7 +808,7 @@ function vennFitTag(fit) {
             return { on: c.view === '3d', gate, shown: c.view === '3d' && gate.why !== 'mode' };
         }
 
-        /** The drawing is the 3D one: Plot Options greys SVG then (a scene's SVG is a picture inside SVG). */
+        /** The drawing is the 3D one: Plot options greys SVG then (a scene's SVG is a picture inside SVG). */
         const drawn3d = () => !!(_drawing && _drawing.is3d);
 
         // ---------------------------------------------------------------- paint
@@ -846,7 +830,7 @@ function vennFitTag(fit) {
         function draw() {
             const found = shownTable();
             const theme = currentTheme() === 'dark' ? 'dark' : 'light';
-            const live = shown();
+            const live = shown(); const rec = binding.recordsOf(_dom.plot).get(ROLE); if (rec) rec.figureKey = found ? _snap.shownKey || _snap.key : null;
             const from = [found && found.grid, found && found.made, live, theme, _title, _points];
             if (_drawnFrom && from.every((x, i) => x === _drawnFrom[i])) return;
             _drawnFrom = from;
@@ -874,7 +858,7 @@ function vennFitTag(fit) {
             const table = countTable(config, grid, inputs);
             const names = inputNames(config, sourceTitleOf);
             const labels = shownLabels(config, table, live, sourceTitleOf);
-            // the shared Plot Options (WP-5a): the font and colours the builders colour their parts with, then the rest
+            // the shared Plot options (WP-5a): the font and colours the builders colour their parts with, then the rest
             const look = resolveStyle(live, TYPE);
             const opts = {
                 options: drawOptions(config), words: C, inputNames: names, labels, palette: groupColours(1, config.color && config.color.palette),
@@ -901,9 +885,9 @@ function vennFitTag(fit) {
                 : DENSITY_MODES.includes(config.mode) ? densityFigure(config, table, opts) : countFigure(config, table, opts);
             // a scene's colour bar is built with the scene (sceneColourBar: the Cell Plot's, 12 px thick and 0.7 long)
             if (!in3d) withSharedColourBars(fig, look);
-            // the shared Plot Options (WP-5a) after the shared colour bars: it sets no colour bar of its own
+            // the shared Plot options (WP-5a) after the shared colour bars: it sets no colour bar of its own
             applyPlotStyle(fig, look, TYPE);
-            // a density's sentences (UX 4.4): the bandwidth and the floor in Plot Options, the range in the strip
+            // a density's sentences (UX 4.4): the bandwidth and the floor in Plot options, the range in the strip
             _notes = fig.notes || null;
             _colourData = fig.colourData || colourValues(fig.data);
             // in the order the legend reads: an upside-down stack has its traces in reverse of its legend
@@ -924,6 +908,7 @@ function vennFitTag(fit) {
             setStatusTag(plot, 'ccnt-rings-left', rings.left);
             setStatusTag(plot, 'ccnt-slices', slicesTag(config, table, fig));
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
+            setStatusTag(plot, 'ccnt-set-absent', absentSetsTag(config, table));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
             const plotConfig = { displaylogo: false, responsive: true, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
@@ -978,8 +963,7 @@ function vennFitTag(fit) {
             _pointsAbort = control;
             _points = { key, state: 'loading' };
             const settle = (next) => { if (control.signal.aborted) return; _points = { key, ...next }; _drawnFrom = null; paint(); };
-            loadCellPoints(config, { structure: structureRead(), signal: control.signal, groupCodes })
-                .then((data) => settle({ state: 'ready', data }), (error) => settle({ state: 'failed', why: String(error && error.message || error) }));
+            startCellPoints(config, { structure: structureRead(), signal: control.signal, groupCodes }, settle);
             return null;
         }
 
@@ -1046,7 +1030,7 @@ function vennFitTag(fit) {
         function sameGrid(a, b) {
             if (!inputsOf(a) || !inputsOf(b) || _requests.get(a) !== _requests.get(b)) return false;
             const st = groupSources().sources.status(_id);
-            return !!_snap && _snap.state === 'ready' && !_snap.held && !(st && (st.held || st.checking));
+            return !!_snap && _snap.state === 'ready' && !(st && st.checking);
         }
 
         /**
@@ -1075,25 +1059,17 @@ function vennFitTag(fit) {
                 buttons.dataset.ways = key;
                 D.clear(buttons);
                 for (const [action, label] of ways) {
-                    buttons.appendChild(D.el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary ccnt-action', data: { action },
+                    buttons.appendChild(D.el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-empty-action ccnt-action', data: { action },
                         on: { click: () => takeWayOut(action) } }, label));
                 }
             }
-            // a load that keeps its drawing says nothing over it: the strip says it, and the painter's bar after 10 s
+            // a load that keeps its drawing: the loading display says it, over the drawing (utils/host-binding.js)
             const rec = binding.recordsOf(_dom.plot).get(ROLE);
             if (rec) rec.quiet = !!_drawing;
             binding.paint(_dom.plot);
-            const doing = workingText(snap);
-            _dom.working.textContent = doing;
-            _dom.working.hidden = !doing;
-        }
-
-        /** What the plot is doing while it keeps its drawing: Counting… and loading the cell points. Gone once it is ready. */
-        function workingText(snap) {
-            if (!snap || !_drawing) return '';
-            if (PENDING.includes(snap.state) && snap.state !== 'idle') return C.counting(cellsShown());
-            if (snap.state === 'ready' && shown().mode === 'density2d' && drawOptions(shown()).layers.points && _points.state === 'loading') return C.points.loading;
-            return '';
+            // the counting is the painter's; the cell locations of a density's points are read after it
+            const points = !!snap && !!_drawing && snap.state === 'ready' && shown().mode === 'density2d' && drawOptions(shown()).layers.points && _points.state === 'loading';
+            wait(_dom.plot, points ? { text: C.points.loading } : null, 'points');
         }
 
         /**
@@ -1188,7 +1164,7 @@ function vennFitTag(fit) {
 
         /** The CSV of the plotted table (CNT-23). */
         function downloadCsv() {
-            if (!_drawing) return;
+            if (!_drawing || refuseSave(_dom.plot, 'downloaded')) return;
             const { config, table, labels, names } = _drawing;
             const text = (PARTS.sets && PARTS.sets.csv(_id, config)) || countCsv(config, table, { labels, inputNames: names, headers: C.csv, titleOf: sourceTitleOf });
             const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
@@ -1258,6 +1234,7 @@ function vennFitTag(fit) {
             axisSource,
             snapshotChanged,
             drawFailed: (error) => _fail.fail(error),
+            missingInFigure: (loading = false) => (_points.state === 'failed' || (loading && _points.state === 'loading') ? pointsStatus() : ''),
             /** What a notice of a size refusal needs of the plan: the mode, the inputs in the order of the request's axes, their names. */
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,

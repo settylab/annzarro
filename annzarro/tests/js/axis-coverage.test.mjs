@@ -30,6 +30,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadSettled } from './table-settled.mjs';
 
 // Minimal browser surface. plot-make.js reaches for `window` once at module
 // scope (guarded) and `document` through its loading indicator; neither is
@@ -49,8 +50,6 @@ const { GAP, Coverage, classifyMatrixColumn } = await import('../../../static/js
 const { DataManager } = await import('../../../static/js/data-manager.js');
 const { loadAxisData } = await import(
     '../../../static/js/panels/plot-utilities/plot-make.js');
-const { loadTableData } = await import(
-    '../../../static/js/panels/table-utilities/table-data.js');
 
 const N = 200;
 const CELLS = Array.from({ length: N }, (_, i) => `c${i}`);
@@ -88,7 +87,7 @@ async function bothSurfaces({ settings, tableColumn, patch, entityIndex }) {
             }
             plot = e.coverage;
         }
-        const table = (await loadTableData({ columns: [tableColumn] }, 'cells')).coverage;
+        const table = (await loadSettled({ columns: [tableColumn] }, 'cells')).coverage;
         return { plot, table };
     } finally { restore(); }
 }

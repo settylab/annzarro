@@ -38,7 +38,7 @@ import logging
 import numpy as np
 from flask import jsonify, request
 
-from .. import access
+from .. import access, path_display
 from ...core import gene_score, get_reader, read_guard, remote
 from ...core import subset as cell_subset
 from . import compute_stream, data_routes
@@ -210,7 +210,8 @@ def register_gene_score_routes(app_, api_version):
         estimate = plan.estimate()
 
         if body.get("estimate_only", False):
-            return jsonify({"estimate": estimate, "missing": plan.missing, "missing_down": plan.missing_down,
+            return jsonify({"estimate": estimate, "missing": path_display.own(plan.missing),
+                            "missing_down": path_display.own(plan.missing_down),
                             "duplicated": plan.duplicated,
                             "recipe": recipe.describe()})
         hint = (" The matrix is stored by cell (CSR), which is slow to read by gene; a copy stored by gene "

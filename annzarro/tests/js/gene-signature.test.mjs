@@ -44,7 +44,7 @@ test('the recipe has exactly the fields the score route reads, and no title', ()
     const body = G.serverRecipe(recipe({ genes: ['B', 'A'], title: 'x' }));
     assert.deepEqual(Object.keys(body).sort(), ['bins', 'clip', 'controls', 'detect_above', 'down', 'down_weight', 'genes', 'input', 'method', 'seed', 'version']);
     assert.deepEqual(body, { genes: ['A', 'B'], down: [], input: 'X', method: 'zscore_mean', clip: 10, seed: null, bins: 25, controls: 50, detect_above: 0, version: 1, down_weight: 'gene' });
-    // what a link carries is those fields (the default weighting left out); nothing is "offered" since decision 31
+    // what a link carries is those fields (the default weighting left out)
     assert.deepEqual(Object.keys(G.storedRecipe(recipe({ genes: ['B', 'A'] }))).sort(), Object.keys(body).filter(k => k !== 'down_weight').sort());
     // the server's own field list: every field but the title is here
     const py = readFileSync(path.join(here, '..', '..', 'core', 'gene_score.py'), 'utf8');
@@ -65,15 +65,10 @@ test('clip: a number above 0, null for none, anything else the default', () => {
 });
 
 test('method, input, seed and version are taken from the config or defaulted', () => {
-    // a stored method is the method (decision 31: a recipe stores no `offered`); an old link's first offered method is it
+    // a stored method is the method
     assert.equal(recipe({ method: 'mean' }).method, 'mean');
-    assert.equal(recipe({ offered: ['mean', 'sum'] }).method, 'mean');
-    assert.equal(recipe({ offered: ['mean', 'sum'], method: 'sum' }).method, 'mean', 'an old link: its first offered method, as it drew');
     assert.equal(G.definitionText({ ...recipe({ input: 'counts' }), method: 'mean' }), 'Mean of counts');
-    assert.equal(recipe({ offered: ['control_adjusted'] }).method, 'control_adjusted');
-    // an old link's `input` is its first offered layer; the layers themselves are read for nothing else and kept nowhere
-    assert.equal(recipe({ layers: ['counts', 'X'], input: 'counts' }).input, 'counts');
-    assert.equal('layers' in recipe({ input: 'logged' }), false);
+    assert.equal(recipe({ method: 'control_adjusted' }).method, 'control_adjusted');
     assert.equal(recipe({ method: 'nonsense' }).method, 'zscore_mean');
     assert.equal(recipe({ input: 'counts' }).input, 'counts');
     assert.equal(recipe({ input: '' }).input, 'X');
@@ -99,7 +94,7 @@ test('there is no gene limit: a list of any length is kept whole', () => {
 });
 
 test('normalising a normal recipe changes nothing (a saved config reads back as itself)', () => {
-    const once = recipe({ genes: ['B', 'A'], offered: ['mean'], clip: 4, seed: 3 });
+    const once = recipe({ genes: ['B', 'A'], clip: 4, seed: 3 });
     assert.deepEqual(recipe(once), once);
     assert.deepEqual(recipe(JSON.parse(JSON.stringify(once))), once);
 });
@@ -190,15 +185,15 @@ test('adding only genes already in the list changes nothing', () => {
 });
 
 test('the settings of a recipe normalise alone to what the whole recipe gives', () => {
-    for (const raw of [{}, { genes: ['B', 'A'], clip: null, offered: ['mean'], layers: ['counts', 'X'], input: 'counts' },
+    for (const raw of [{}, { genes: ['B', 'A'], clip: null, input: 'counts' },
         { genes: ['A'], down: ['B'], down_weight: 'side', seed: 4, bins: 10, detect_above: 0.5 }, { genes: ['A'], directions: true },
-        { genes: ['A'], down_weight: 'nonsense', clip: -1, bins: 1, offered: [] }]) {
+        { genes: ['A'], down_weight: 'nonsense', clip: -1, bins: 1 }]) {
         const { recipe } = G.normalizeRecipe(raw);
         const { genes, down, ...settings } = recipe;
         assert.deepEqual(G.normalizeSettings(raw, down.length > 0), settings);
         assert.deepEqual(Object.keys(recipe), ['genes', 'down', ...Object.keys(settings)], 'the key order links are written in');
         // a patch of settings on a recipe gives the recipe normalised with the patch
-        const patch = { clip: 3, offered: ['sum', 'mean'], down_weight: 'side' };
+        const patch = { clip: 3, method: 'sum', down_weight: 'side' };
         assert.deepEqual({ genes, down, ...G.normalizeSettings({ ...recipe, ...patch }, down.length > 0) }, G.normalizeRecipe({ ...recipe, ...patch }).recipe);
     }
 });

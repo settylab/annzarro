@@ -26,7 +26,7 @@ export function getFixedCells() {
             cell: focusedCell,
             source: 'focused',
             panelId: null,
-            panelTitle: 'Focused Cell'
+            panelTitle: 'Focused cell'
         });
         uniqueCells.add(focusedCell);
     }
@@ -178,7 +178,7 @@ export function getFixedGenes() {
             gene: focusedGene,
             source: 'focused',
             panelId: null,
-            panelTitle: 'Focused Gene'
+            panelTitle: 'Focused gene'
         });
         uniqueGenes.add(focusedGene);
     }
@@ -317,8 +317,8 @@ export function getFixedGenes() {
  *
  * The server sends them as a list (`keys`, process_file.py get_keys); an
  * older shape had a `matrices` object keyed by name. The varp code iterated
- * Object.keys() of the list, so a gene table offered "0: Focused Gene",
- * "1: Focused Gene" instead of the varp names, and a restored column
+ * Object.keys() of the list, so a gene table offered "0: Focused gene",
+ * "1: Focused gene" instead of the varp names, and a restored column
  * {type: 'varp', key: 'spearman_fold_change'} matched nothing and was
  * silently dropped. Both shapes give names here.
  * @param {{keys?: string[]|Object, matrices?: string[]|Object}|undefined} section
@@ -342,7 +342,7 @@ const PLACEHOLDERS = {
  * Choosing the focused entity stores its NAME (`column: 'S100a9'`), not a
  * placeholder. Issue #9: a column added from the focus used to follow it, so
  * every focus change reloaded the table, re-ran filters on that column and
- * cascaded into the plots filtered by the table; the "Selected Columns" list
+ * cascaded into the plots filtered by the table; the "Selected columns" list
  * could only call it "focused". A table needs the entity, not whether it is
  * focused right now.
  *

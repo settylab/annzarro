@@ -9,6 +9,7 @@ import { cellGroupType } from '../../utils/cell-group-source.js';
 import { panelOf, groupSources } from '../../utils/group-host.js';
 import { noGroupReasons } from '../../utils/no-group-reasons.js';
 import { sourceName } from '../../utils/cell-grouping.js';
+import { withSubsetCoverage } from '../plot-utilities/subset-coverage.js';
 
 const W = EDITOR_WORDS.strip;
 const total = (v) => (Array.isArray(v) ? v.reduce((a, b) => a + (Number(b) || 0), 0) : Number(v) || 0);
@@ -100,5 +101,5 @@ export function coverageOf(table, names, config = {}, reasons = null) {
         add('groups-off', '', VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), table.off.cells);
     }
     gaps.sort((a, b) => b.count - a.count);
-    return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
+    return withSubsetCoverage(new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps }));
 }

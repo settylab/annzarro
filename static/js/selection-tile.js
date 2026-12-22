@@ -284,7 +284,7 @@ export class SelectionTile {
             </div>
             <div class="selection-sections">${this.showSessions ? `<div class="selection-section welcome-restore-last" id="restore-last-${this.selectionId}" hidden></div>` : ''}
               <div class="selection-section">
-                <h3>Create New Panel</h3>
+                <h3>Create new panel</h3>
                 <div class="tile-selection-grid" id="panel-type-grid-${this.selectionId}"></div>
               </div>
               <div class="selection-section" id="clone-panel-section-${this.selectionId}" style="display: none;">
@@ -294,7 +294,7 @@ export class SelectionTile {
               ${this.showSessions ? `
               <div class="selection-section welcome-dataset-sets" id="dataset-sets-${this.selectionId}" hidden></div>
               <div class="selection-section" id="selection-section-${this.selectionId}">
-                <h3>Load Saved Panel Set</h3>
+                <h3>Load saved panel set</h3>
                 <div class="sessions-list" id="sessions-list-${this.selectionId}"></div>
               </div>
               ` : ''}
@@ -305,13 +305,13 @@ export class SelectionTile {
         return `
           <div class="tile-selection-container">
             <div class="tile-selection-header">
-              <h2>Add New Panel</h2>
+              <h2>Add new panel</h2>
               <p>Choose a panel type</p>
               <button class="tile-close-btn" id="close-selection-${this.selectionId}" title="Close">×</button>
             </div>
             <div class="selection-sections">
               <div class="selection-section">
-                <h3>Create New Panel</h3>
+                <h3>Create new panel</h3>
                 <div class="tile-selection-grid" id="panel-type-grid-${this.selectionId}"></div>
               </div>
               <div class="selection-section">
@@ -365,14 +365,14 @@ export class SelectionTile {
     _fillPanelTypeGrid(grid) {
       grid.innerHTML = '';
       this.panelTypes.forEach(panel => {
-        const option = document.createElement('div');
+        const option = document.createElement('button');
         option.className = 'selection-panel-option panel-type-option';
         option.dataset.type = panel.type;
         option.innerHTML = `
-          <div class="tile-type-icon">
-            <i class="${panel.icon} fa-3x"></i>
-          </div>
-          <div class="tile-type-label">${panel.label}</div>
+          <span class="tile-type-icon">
+            <i class="${panel.icon} fa-3x" aria-hidden="true"></i>
+          </span>
+          <span class="tile-type-label">${panel.label}</span>
         `;
         option.addEventListener('click', () => {
           this.createPanelFromType(panel.type);
@@ -915,7 +915,7 @@ export class SelectionTile {
       const previewsAvailable = window._loadAllSessionPreviews && window._updatePanelPreview;
       
       // Show loading state, unless the list is drawn already: it stays as it is until the answer says it changed
-      if (!list.dataset.sessionsSig) list.innerHTML = '<div class="no-sessions">Loading sessions...</div>';
+      if (!list.dataset.sessionsSig) list.innerHTML = '<div class="no-sessions">Loading panel sets…</div>';
       
       // Get sessions list
       sessionManager.listSessions().then(all => { const sessions = showRestoreLast(this.tileSelector.querySelector(`#restore-last-${this.selectionId}`), all, { restore: (key) => this._sm.restoreLastSession(key) });   // the newest last session is the action above, not a card as well
@@ -1010,9 +1010,7 @@ export class SelectionTile {
       const safeName = escapeHtml(session.name);
       const safeDataset = escapeHtml(session.datasetName || session.dataset);
       const panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
-        <div class="panel-preview-loading">
-          <i class="fas fa-spinner fa-pulse"></i>
-        </div>
+        <div class="panel-preview-loading" aria-busy="true">Loading…</div>
       </button>`;
       
       item.innerHTML = `
@@ -1092,7 +1090,7 @@ export class SelectionTile {
           closeBtn.addEventListener('click', () => {
             if (this.layoutManager && typeof this.layoutManager.closePanel === 'function') {
                 const lm = this.layoutManager, tile = this.tileSelector, close = () => lm.closePanel(tile);
-                if (typeof lm.animate === 'function') lm.animate(close, tile); else close();   // closed like a panel: the neighbours ease into the room
+                if (typeof lm.animate === 'function') lm.animate(close); else close();   // closed like a panel: the neighbours ease into the room
                 delete tile._selectionTileInstance;
             } else {
                 this.remove();
@@ -1172,9 +1170,9 @@ export class SelectionTile {
      * Restore the welcome header to its default content and make it visible.
      *
      * Used as a fallback when a restore or deep-link opened no panels: the header
-     * may have been replaced with a "restoring previous panel set..." spinner, so
+     * may have been replaced with a "restoring previous panel set..." line, so
      * we put the standard "Welcome to AnnZarro / Get started by choosing a panel
-     * type" prompt back. The "Create New Panel" grid is always present in the
+     * type" prompt back. The "Create new panel" grid is always present in the
      * welcome variant, so the user can immediately open a panel.
      */
     showWelcomeHeader() {

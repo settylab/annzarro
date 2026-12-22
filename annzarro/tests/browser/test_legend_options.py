@@ -1,6 +1,6 @@
 """Legend options of a categorical plot: the size of the dots, the number of columns, the title.
 
-Set in Plot Options, checked by what the legend draws: the width of each entry's symbol, and the
+Set in Plot options, checked by what the legend draws: the width of each entry's symbol, and the
 x position of each entry. The same on a regular plot, a 3D plot and a plot in large-plot mode
 (the fixture's 200 cells against a threshold of 100 points); unset, the legend is the constant
 one it always was.
@@ -8,6 +8,7 @@ one it always was.
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
 import pytest
+from annzarro.tests.ui_helpers import expect_late_errors, wait_until_settled  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 from annzarro.tests.browser.test_axis_title_restore import _start
@@ -63,7 +64,8 @@ def _open(page, root, extra=None):
         until(page, "(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data.length > 1); }" % GD, A, timeout=60)
     else:
         page.wait_for_function(DRAWN, arg=A, timeout=60000)
-    page.wait_for_timeout(1500)
+    wait_until_settled(page)
+    expect_late_errors(page, 1.5)
 
 
 def _exercise(page, root, extra=None, large=False):
@@ -99,7 +101,7 @@ def _exercise(page, root, extra=None, large=False):
     for position in ("bottom", "top", "left", "right"):
         page.select_option(f"#legend-position-{A}", position)
         page.wait_for_function("(id) => new Set([...(%s)(id).querySelectorAll(':is(.legend, .legend2, .legend3, .legend4, .legend5, .legend6, .legend7, .legend8) g.traces')].map(g => Math.round(g.getBoundingClientRect().x))).size === %d" % (GD, min(3, n)), arg=A, timeout=15000)
-        page.wait_for_timeout(600)
+        wait_until_settled(page)
         _title_above(page)
     # a click on an entry hides that category's points alone, not its column's; a double click isolates it
     cats = page.evaluate(SHOWN, A)
@@ -139,7 +141,7 @@ def _exercise(page, root, extra=None, large=False):
     assert (s["legendDotSize"], s["legendColumns"]) == (None, None), s
     page.check(f"#show-legend-title-{A}")
     until(page, "(id) => (%s)(id)._fullLayout.legend.itemsizing === 'constant' && !(%s)(id).layout.legend.entrywidth" % (GD, GD), A, timeout=15)
-    page.wait_for_timeout(800)
+    wait_until_settled(page)
     back = _legend(page)
     assert back["columns"] == 1 and back["title"] == base["title"] and {i["dot"] for i in back["items"]} == {12}, back
     return n
@@ -195,7 +197,8 @@ def test_64_entries_in_columns(page, many_server):
         link = head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
         page.goto(link)
         page.wait_for_function("() => document.querySelectorAll('.tile[data-tile-id=\"cell-plot-M\"] :is(.legend, .legend2, .legend3, .legend4, .legend5, .legend6, .legend7, .legend8) g.traces').length === 64", timeout=60000)
-        page.wait_for_timeout(1200)
+        wait_until_settled(page)
+        expect_late_errors(page, 1.2)
         s = page.evaluate("""() => { const gd = document.querySelector('.tile[data-tile-id="cell-plot-M"] .js-plotly-plot');
             const r = gd.getBoundingClientRect();
             const items = [...gd.querySelectorAll(':is(.legend, .legend2, .legend3, .legend4, .legend5, .legend6, .legend7, .legend8) g.traces')].map(g => g.getBoundingClientRect());

@@ -29,7 +29,8 @@
  * This module imports only the leaf utils/settle-bus.js (a load that ends tells a waiting headless export).
  */
 
-import { notifySettle } from './settle-bus.js';
+import { notifySettle, workUnderWay } from './settle-bus.js';
+import { notify } from './notify.js';
 
 const _loads = new WeakMap();        // host -> Map(kind -> AbortController)
 const _cancelled = new WeakSet();    // signals aborted by the Cancel button
@@ -238,6 +239,26 @@ export function hasLoads(host) {
     return !!(loads && loads.size);
 }
 
+/**
+ * Why what a panel shows may not be saved now, '' when it may: the one check of Export, Copy and the CSV files. A load of the panel, or any work
+ * under way on the page (utils/settle-bus.js; `annzarro export` waits for the same list), since a panel may read the one that changes.
+ * @param {?HTMLElement} [host]
+ * @returns {string}
+ */
+export function notFinal(host = null) {
+    if (host && hasLoads(host)) return 'It is still loading.';
+    // a notice about to be painted changes no number (headless waits for it: it changes a plot's size); values on their way are listed apart
+    const work = workUnderWay().filter((why) => why !== 'a notice to show');
+    return work.length ? `It waits for ${work[0]}${work.length > 1 ? ` and ${work.length - 1} more` : ''}.` : '';
+}
+
+/** The same for the file of a panel that draws no plot (a table, a grouping, a gene set analysis): a message says why. @param {?HTMLElement} [host] @returns {boolean} whether it is refused */
+export function refuseFile(host = null) {
+    const why = notFinal(host);
+    if (why) notify('Not downloaded', `${why} Save it again when it is there.`, 'warning');
+    return !!why;
+}
+
 /** The live partial loads of `host`: kinds other than 'plot' and 'table'. @returns {number} */
 export function pendingPartial(host) {
     return _partialCount(host);
@@ -273,7 +294,7 @@ export function cancelLoads(host, byUser = false) {
     // each controller's abort listener removes it from `_live` and from the host's table
     for (const controller of [...loads.values()]) {
         if (byUser) _cancelled.add(controller.signal);
-        controller.abort(abortError(byUser ? 'Loading cancelled' : 'Panel closed'));
+        controller.abort(abortError(byUser ? 'Loading canceled' : 'Panel closed'));
     }
     _loads.delete(host);
     _changed(host);
@@ -322,7 +343,7 @@ export function abortAllLoads(why = 'Dataset changed') {
  * Error that says so: the open fails and is reverted like any failure, instead of passing as a superseded load.
  */
 export function asCancelled(error, signal) {
-    return signal && signal.aborted && signal.reason && signal.reason.message === 'Opening cancelled' ? new Error('Opening was cancelled') : error;
+    return signal && signal.aborted && signal.reason && signal.reason.message === 'Opening canceled' ? new Error('Opening was canceled') : error;
 }
 
 /** Whether `signal` was aborted by the Cancel button (not by a newer load). */

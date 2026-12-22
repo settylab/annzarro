@@ -7,8 +7,7 @@
  * signature's (utils/signature-options.js) is the other. Decision 31: every consumer lists all five
  * statistics and Cell count on all layers (`statisticChoices`, `statisticLayerChoices`), and a pair a layer cannot give
  * is disabled with its reason (SHR-27, `core/matrix_kind.py` through `statisticAvailability`). The threshold is the
- * grouping's method parameter (`detect_above`, decision 34); a measure may hold its own (CXG-9). A grouping recipe's
- * retired `offered` and `layers` are only read.
+ * grouping's method parameter (`detect_above`, decision 34); a measure may hold its own (CXG-9).
  *
  * Cell count needs no feature and no layer: it is listed after the table, never graded.
  */
@@ -35,9 +34,6 @@ export const STATISTIC_INFO = Object.freeze([
     { value: 'sd', label: NAME.sd, menu: 'SD', needs: [], unit: 'layer units' }
 ]);
 
-/** The statistics a new plot starts on, and what an old link's empty `offered` meant (SHR-26). */
-// export-unused-ok: consumed by X3a (a new plot's first statistics)
-export const DEFAULT_STATISTICS = Object.freeze(['mean', 'fraction_of_cells']);
 /** The statistic every menu lists after the table: it reads no feature and no layer. */
 // export-unused-ok: consumed by X3a and C2a (cell count is in every menu)
 export const CELL_COUNT = 'count';
@@ -190,7 +186,7 @@ export function methodsUsedBy(handles, titleOf) {
 /** The group statistics as an options model (SHR-25). */
 // export-unused-ok: the `source` of options-model.js's free forms (methodChoices, layerChoices, pairAfter); Node tests read it
 export const GROUP_STATISTICS_MODEL = createOptionsModel({
-    methods: STATISTIC_INFO, defaultMethod: 'mean', defaultOffered: DEFAULT_STATISTICS, defaultLayer: DEFAULT_LAYER,
+    methods: STATISTIC_INFO, defaultMethod: 'mean', defaultLayer: DEFAULT_LAYER,
     paramDefaults: { fraction_of_cells: { detect_above: 0 }, mean_expressing: { detect_above: 0 } },
     sameParam: (key, have, want) => (have === undefined ? 0 : have) === want,
     paramValue: (recipe, key) => (key === 'detect_above' ? thresholdOf(recipe) : (key === 'clip' ? clipOf(recipe) : recipe[key])),

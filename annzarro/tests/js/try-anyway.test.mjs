@@ -17,8 +17,8 @@ const NOT_FIT = { fits: false, hopeless: false, why: "needs ~12 GB; 4 GB free wi
 const HOPELESS = { fits: false, hopeless: true, doomed: true, binding: "buffers", why: "needs ~31 GB of browser buffers; this browser gives a page at most 16.6 GB", ceilings: null };
 const CLOSE = "The tab may stop responding, or the browser may close it with every panel.";
 const SAVED = "If it does, your next visit restores the panels and does not draw this plot until you choose.";
-const day = new Date(Date.UTC(2026, 10, 3, 12)).getTime();
-const dayText = new Date(day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const day = new Date(2026, 10, 3, 12).getTime();
+const dayText = "2026-11-03";
 
 test("the title, in 3D and in 2D", () => {
   assert.equal(tryPrompt({ n: 120000000, threeD: true }).title, "Try drawing 120,000,000 cells in 3D?");

@@ -31,6 +31,7 @@ import contextlib
 import errno
 import hashlib
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -178,12 +179,14 @@ def interrupted_write(path: str, state_dir: Optional[str] = None) -> Optional[Di
     except (OSError, ValueError):
         return None
     group = marker.get("group") if isinstance(marker, dict) else None
+    from . import store_confine
     try:
-        from . import store_confine
         store_confine.check_h5_path(path)
         with h5py.File(path, "r", locking=False, driver="sec2") as f:
             store_confine.verify_h5(f, path)
             ok = isinstance(group, str) and group in f and _reads(f[group])
+    except store_confine.StoreEscapeError:
+        raise                                       # not a damaged file: refused, as every read of it is
     except Exception:
         ok = False
     if ok:
@@ -232,9 +235,11 @@ def _clone_file(src: str, dst: str) -> None:
         import fcntl
         source = os.open(src, os.O_RDONLY)
         try:
-            target = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.fstat(source).st_mode & 0o7777)
+            was = os.fstat(source)
+            target = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, was.st_mode & 0o700)
             try:
                 fcntl.ioctl(target, _FICLONE, source)
+                _keep_access(target, source, was)
             except BaseException:
                 os.close(target)
                 target = None
@@ -248,6 +253,50 @@ def _clone_file(src: str, dst: str) -> None:
             os.close(source)
         return
     raise OSError(errno.ENOTSUP, "no clone call on this platform")
+
+
+_ACL = "system.posix_acl_access"
+
+
+def _acl(where) -> Optional[bytes]:
+    """The access list of a file (path or descriptor) as Linux stores it, or None where it has none. A list that is there and cannot be
+    read is an OSError."""
+    if not hasattr(os, "getxattr"):
+        return None
+    try:
+        return os.getxattr(where, _ACL)
+    except OSError as exc:
+        if exc.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+            return None
+        raise
+
+
+def _keep_access(fd: int, source: int, was) -> None:
+    """Give the open file ``fd`` the group, the mode and the access list of the file ``source`` it replaces (``was``: its stat result).
+    With a list, the mode's group bits are the list's mask and not the group's own rights, so the list is set before them. A list
+    that cannot be kept is an OSError: no clone, the save goes into the file itself."""
+    acl = _acl(source)
+    if acl is None:
+        if _acl(fd) is not None:                     # from the folder's default list
+            os.removexattr(fd, _ACL)
+        _keep_mode(fd, was)
+        return
+    if os.fstat(fd).st_gid != was.st_gid:
+        os.fchown(fd, -1, was.st_gid)
+    os.setxattr(fd, _ACL, acl)
+    os.fchmod(fd, was.st_mode & 0o7777)
+
+
+def _keep_mode(fd: int, was) -> None:
+    """Give the open file ``fd`` the group and the mode of the file it replaces (``was``, a stat result), whatever the umask. Where
+    the group cannot be kept, the new file's group gets no more than everybody has."""
+    mode = was.st_mode & 0o7777
+    if os.fstat(fd).st_gid != was.st_gid:
+        try:
+            os.fchown(fd, -1, was.st_gid)
+        except OSError:
+            mode = mode & 0o1707 | (mode & 0o007) << 3
+    os.fchmod(fd, mode)                              # cannot be set: no clone, the save goes into the file itself
 
 
 def try_clone(path: str) -> Optional[str]:
@@ -345,7 +394,17 @@ class H5Backend:
             self._drop_clone()
             if "lock" in str(exc).lower() and self.lock == "free":
                 raise ps._refuse("in_use") from exc
-            raise ps._refuse("write_failed", why=str(exc)) from exc
+            raise ps._refuse("write_failed", why=ps._why(exc)) from exc
+        try:
+            store_confine.verify_h5(self.file, self.work)       # the file that was opened, as every read does
+        except Exception as exc:
+            f, self.file = self.file, None
+            with contextlib.suppress(Exception):
+                f.close()
+            self._drop_clone()
+            if isinstance(exc, store_confine.StoreEscapeError):
+                raise
+            raise ps._refuse("write_failed", why="the file could not be checked") from exc
         self._sweep(self.file)
         return self.file
 
@@ -468,9 +527,13 @@ class H5Backend:
         f, self.file = self.file, None
         if f is not None:
             try:
-                _fsync(f)
-            finally:
-                f.close()
+                try:
+                    _fsync(f)
+                finally:
+                    f.close()
+            except BaseException:
+                self._drop_clone()                  # in place, the marker stays: the server then checks the file
+                raise
         if not ok:
             if self.cloned:
                 self._drop_clone()
@@ -483,14 +546,15 @@ class H5Backend:
                 raise OSError("the panel sets cannot be read back")
         except Exception as exc:
             self._drop_clone()
-            raise ps._refuse("write_failed", why=f"the file could not be read back after the save ({exc})") from exc
+            logging.getLogger(__name__).error("%s could not be read back after a save: %s", self.path, exc)
+            raise ps._refuse("write_failed", why="the file could not be read back after the save") from exc
         if self.cloned:
             clone = self.work
             try:
                 os.replace(clone, os.path.realpath(self.path))
             except OSError as exc:
                 self._drop_clone()
-                raise ps._refuse("write_failed", why=exc.strerror or str(exc)) from exc
+                raise ps._refuse("write_failed", why=ps._why(exc)) from exc
             self.work, self.cloned = self.path, False
             _fsync_dir(os.path.dirname(os.path.realpath(self.path)))
             return
@@ -560,11 +624,26 @@ _LOST = {"sets": "The panel sets of this file were lost; the data and the rest o
 
 
 def _copy_around(src: str, dst: str, bad: Tuple[str, ...]) -> None:
-    """Write a copy of the file ``src`` at ``dst`` in which the group at ``bad`` (path parts) is an empty group."""
+    """Write a copy of the file ``src`` at ``dst`` in which the group at ``bad`` (path parts) is an empty group. As with ``cp``, the
+    copy has the mode of ``src``, less the umask, from the moment it exists. An access list is not copied: the copy of a file with one
+    is its owner's alone."""
     from . import dataset_panel_sets as ps
-    if os.path.exists(dst):
-        raise ps.PanelSetError("repair_failed", f"{dst} exists already; give a new file name.")
-    with h5py.File(src, "r", locking=False, driver="sec2") as s, h5py.File(dst, "w", driver="sec2") as d:
+    with h5py.File(src, "r", locking=False, driver="sec2") as s:
+        try:
+            shared = 0o700 if _acl(src) else 0o777
+            os.close(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.stat(src).st_mode & shared | 0o600))
+        except FileExistsError:
+            raise ps.PanelSetError("repair_failed", f"{dst} exists already; give a new file name.") from None
+        try:
+            _copy_members(s, dst, bad)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.remove(dst)                      # made above, so it is ours
+            raise
+
+
+def _copy_members(s, dst: str, bad: Tuple[str, ...]) -> None:
+    with h5py.File(dst, "w", driver="sec2") as d:       # keeps the file made for it, and its mode
         for key, value in s.attrs.items():
             d.attrs[key] = value
 
@@ -625,10 +704,19 @@ def repair(path: str, state_dir: Optional[str] = None, no_lock_check: bool = Fal
                 raise ps._refuse("in_use") from exc
             raise ps.PanelSetError("unreadable", f"The file cannot be opened: {exc}") from exc
         try:
+            try:
+                store_confine.verify_h5(f, path)
+                checked = True
+            except store_confine.StoreEscapeError:
+                raise
+            except Exception:
+                checked = False                                    # damaged, so not checked to its end: see verify_h5_link
             chain = ("uns", ps.GROUP, ps.SUBTREE, ps.SETS)
             lost = {"uns": "uns", ps.GROUP: "annzarro", ps.SUBTREE: "sets", ps.SETS: "sets"}
             parent = f
             for depth, name in enumerate(chain):
+                if not checked:
+                    store_confine.verify_h5_link(parent, name)
                 if name not in parent:
                     break                                          # nothing there to be damaged
                 if _member_reads(parent, name):

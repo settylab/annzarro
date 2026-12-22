@@ -49,7 +49,7 @@ def _link(base, dataset, subset=None):
 DRAWN = """() => { const out = {};
   for (const g of document.querySelectorAll('.tile .js-plotly-plot')) {
     const id = g.closest('.tile').dataset.tileId;
-    const xs = (g._fullData || []).filter(d => d.name !== 'Focused Cell' && d.meta !== 'az-legend')
+    const xs = (g._fullData || []).filter(d => d.name !== 'Focused cell' && d.meta !== 'az-legend')
         .flatMap(d => d.x ? Array.from(d.x) : []);
     out[id] = { n: xs.length, sig: xs.map(Number).sort().join(',') };
   }

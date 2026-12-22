@@ -5,25 +5,25 @@
 import { openedForm } from './schema/opened-form.js';
 import { readsCellSubset } from '../utils/subset-reads.js';
 import { PanelManager } from '../panel-manager.js';
-import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
-import { createTablePanelStructure, initializeTableUIState, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
-import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, updateTableOnFocusChange, exportTableToCsv, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
-import { Coverage, GAP } from '../utils/coverage.js';
+import { createTablePanelStructure, settleSavedColumns, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
+import { mountColumns } from './table-utilities/columns-surface.js';
+import { loadTableData, initializeDataTable, releaseTable, closeTable, keptSelection, applyLineToSettings, replaceRowsInPlace, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
+import { Coverage, GAP, compactCount } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
-import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
-import { loadingIndicator } from './plot-utilities/plot-make.js';
+import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../utils/load-scope.js';
+import { wait } from '../utils/wait.js';
+import { WAIT } from '../utils/wait-words.js';
 import { setupTableEventListeners } from './table-utilities/listeners.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
-import { commit as commitMemory, forget as forgetMemory } from '../utils/memory-guard-ui.js';
+import { commit as commitMemory } from '../utils/memory-guard-ui.js';
 import { tableMayLoad } from './table-utilities/table-memory.js';
 import { TableResolver } from '../utils/table-resolver.js';
-import { TableScores } from './table-utilities/table-scores.js';
-import { bindScoreColumns } from './table-utilities/table-score-ui.js';
-import { sameScoreColumn } from '../utils/score-column.js';
-import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
+import { TableColumns } from './table-utilities/table-columns.js';
+import { bindColumns } from './table-utilities/table-score-ui.js';
 import './table-utilities/table-background.js';
+import { keepForReopen, takeKept } from './table-utilities/table-selection.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { createScoreOptions } from './score-options/score-options.js';
@@ -48,6 +48,7 @@ const GeneTablePanel = (function() {
         let _dataTable = null;
         let _tableListenersCleanup = null;
         let _isFirstLoad = true;
+        let _view = null;                   // the columns: edits, header menus, the Columns list (table-utilities/columns-surface.js)
         let _undo = null;                 // Undo of the table's settings (table-utilities/table-undo.js)
         let _scoreOptions = null;         // Score methods ▾ and the layers' kinds (panels/score-options/score-options.js), shared with the gene signature
         
@@ -65,11 +66,14 @@ const GeneTablePanel = (function() {
         async function init() {
             try {
                 // Create panel structure with settings
-                const { tableContainer, controlsContainer, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
+                const { tableContainer, controlsContainer, columnsButton, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
                 
                 // Store references for later use
                 _tableContainer = tableContainer;
                 _controlsContainer = controlsContainer;
+                if (_view) _view.dispose();
+                _view = mountColumns({ id: _id, rows: _plotType, button: columnsButton, settings: () => _settings, container: () => _tableContainer,
+                    dataTable: () => _dataTable, rebuild: () => refreshTable(), undo: () => _undo });
                 mountScoreOptions(controlsContainer);
                 mountUndo();
                 
@@ -81,6 +85,7 @@ const GeneTablePanel = (function() {
                 syncControlsWithDataset(controlsContainer, isDatasetLoaded);
                 
                 // If a dataset is already loaded, initialize the panel
+                takeKept(_id, _settings, _plotType);
                 if (isDatasetLoaded) {
                     await onDatasetLoaded(DataManager.getCurrentDataset());
                 }
@@ -113,7 +118,7 @@ const GeneTablePanel = (function() {
                 }
                 
                 // Initialize UI state with the dataset
-                await initializeTableUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer);
+                settleSavedColumns(_settings);
                 if (_scoreOptions) _scoreOptions.datasetChanged();
                 
                 // Always initialize the table, even if no columns are selected
@@ -145,10 +150,8 @@ const GeneTablePanel = (function() {
             _tableListenersCleanup = setupTableEventListeners({
                 id: _id,
                 settings: _settings,
-                tableContainer: _tableContainer,
                 dataTable: _dataTable,
                 entityType: 'genes',
-                title: _title,
                 refreshTable: refreshTable
             });
         }
@@ -185,39 +188,23 @@ const GeneTablePanel = (function() {
                 }
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
+                // the rows (or the old table) stay as they are, with the badge in the info line, until the new ones are there
+                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
                 if (inPlace && _dataTable) {
-                    // the rows stay until the new ones are there: say it is working
-                    loadingIndicator.show(_tableContainer, 'table-data');
-                    let tableData;
-                    try {
-                        tableData = preloaded = await loadTableData(_settings, _plotType, signal);
-                    } finally {
-                        loadingIndicator.hide(_tableContainer, 'table-data');
-                    }
+                    await TableColumns.swap(_id, _settings.columns, _plotType, signal);
+                    const tableData = preloaded = await loadTableData(_settings, _plotType, signal);
                     if (signal.aborted) {
                         throw new DOMException('Table refresh aborted after loading data', 'AbortError');
                     }
-                    TableScores.prune(_id, _settings.columns);
+                    TableColumns.prune(_id, _settings.columns);
                     if (replaceRowsInPlace(_dataTable, tableData)) {
                         renderCoverageNotice(_tableContainer, tableData.coverage, 'genes');
-                        // the columns of a provider (a group's statistic) say what they are for these genes
-                        bindScoreColumns(_dataTable, _settings, _tableContainer);
+                        bindColumns(_dataTable, _settings, _tableContainer, { rebuild: () => { refreshTable(); }, entityType: _plotType });
                         return;
                     }
                 }
 
-                // Show loading indicator
-                _tableContainer.innerHTML = `
-                    <div class="d-flex flex-column justify-content-center align-items-center table-loading" style="height: 200px;">
-                        <div class="spinner-border text-primary" role="status">
-                            <span class="visually-hidden">Loading...</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary load-cancel mt-2" title="Stop loading">Cancel</button>
-                    </div>
-                `;
-                _tableContainer.querySelector('.load-cancel').addEventListener('click', () => cancelLoads(_tableContainer, true));
-                
                 // Check if operation is aborted before loading data
                 if (signal.aborted) {
                     throw new DOMException('Table refresh aborted before loading data', 'AbortError');
@@ -232,7 +219,7 @@ const GeneTablePanel = (function() {
                 }
                 
                 // a provider's column taken out of the table stops wanting its series
-                TableScores.prune(_id, _settings.columns);
+                TableColumns.prune(_id, _settings.columns);
 
                 // Destroy existing DataTable if it exists
                 if (_dataTable) {
@@ -244,7 +231,7 @@ const GeneTablePanel = (function() {
                 
                 // Initialize DataTable
                 if (tableData.data.length > 0) {
-                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType);
+                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType, { rebuild: () => { refreshTable(); } });
                     claimed = false;       // initializeDataTable told the resolver and the plots
                     // its rows, in the browser memory guard's ledger (a subset change redraws them)
                     commitMemory(_id, { kind: 'gene-table', n: tableData.data.length });
@@ -264,7 +251,7 @@ const GeneTablePanel = (function() {
                         (tableData.coverage && !tableData.coverage.isComplete)
                             ? tableData.coverage
                             : Coverage.missing(GAP.EMPTY,
-                                'no columns are selected -- pick some in the control panel',
+                                'no columns are selected -- choose some in the control panel',
                                 { source: 'table columns', unit: 'genes' }),
                         'genes');
                 }
@@ -303,7 +290,9 @@ const GeneTablePanel = (function() {
                     throw error;
                 }
             } finally {
+                wait(_tableContainer, null, 'table-data');
                 endLoad(_tableContainer, signal);
+                if (_view) _view.built();
             }
         }
         
@@ -315,18 +304,11 @@ const GeneTablePanel = (function() {
             if (_scoreOptions) _scoreOptions.destroy();
             _scoreOptions = null;
             if (_undo) { _undo.dispose(); _undo = null; }
-            if (_dataTable) {
-                // what other panels still read (a plot's table filter, the
-                // panel set) stays, as values; the DataTable's rows go
-                releaseTable(_dataTable, _settings, { rowNames: DataManager.getGenes(), rows: _dataTable.rows().count() });
-                _dataTable = null;
-            }
-            forgetMemory(_id);
-            // a closed table wants no series
-            TableScores.release(_id);
-            // its filter is now its closed selection (set above); nothing is rebuilt
-            TableResolver.panelClosed(_id);
+            closeTable(_dataTable, _settings, DataManager.getGenes());
+            _dataTable = null;
             
+            if (_view) { _view.dispose(); _view = null; }
+
             _container.innerHTML = '';
         }
         
@@ -343,6 +325,7 @@ const GeneTablePanel = (function() {
             
             // Call the standard cleanup
             cleanup();
+            keepForReopen(_id, null);              // deleted: nothing takes its place
         }
         
         /**
@@ -384,12 +367,7 @@ const GeneTablePanel = (function() {
                     if (!datasetStructure) {
                         throw new Error('Failed to load dataset structure');
                     }
-                    // The chooser keeps only the columns it can tick in this
-                    // dataset; keep asking for the rest so the table says
-                    // which are missing instead of dropping them unannounced.
-                    const requested = Array.isArray(_settings.columns) ? _settings.columns.slice() : [];
-                    await initializeTableUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer);
-                    _settings.columns = requested;
+                    settleSavedColumns(_settings);
                     // rows swapped into the table shown when the columns match
                     await refreshTable(signal, { inPlace: true });
                     // what another dataset (or the first one, for a panel made before it) made of the settings is no step of the user's
@@ -496,14 +474,14 @@ const GeneTablePanel = (function() {
         // -------------------------------------------------------------------
         // a source of a gene score: Score methods ▾ (shared with the Gene Signature, panels/score-options)
 
-        /** The option fields now: the defaults until the user sets a parameter. A stored offer (decision 31) is read for its pair only. */
+        /** The option fields now: the defaults until the user sets a parameter. */
         function getScoreOptions() {
             return writableOptions(_settings.scoreOptions);
         }
 
         /**
-         * The options as the config stores them: nothing while the parameters are the defaults and the legacy pair is
-         * z-score mean of X; never `offered` or `layers`.
+         * The options as the config stores them: nothing while the parameters are the defaults and the pair is
+         * z-score mean of X.
          */
         function storableOptions(raw) {
             const o = writableOptions(raw);
@@ -548,7 +526,7 @@ const GeneTablePanel = (function() {
             if (_undo) _undo.dispose();
             _undo = createTableUndo({
                 root: _container, settings: () => _settings,
-                busy: () => !!(_tableContainer && _tableContainer.querySelector('.table-loading')),
+                busy: () => hasLoads(_tableContainer),
                 restore: restoreSettings
             });
             host.insertBefore(_undo.button({ className: 'btn btn-sm btn-outline-secondary table-undo' }), host.firstChild);
@@ -565,10 +543,7 @@ const GeneTablePanel = (function() {
             giveBack(_settings, config, ['scoreOptions']);
             updateConfig({ scoreOptions: config.scoreOptions === undefined ? null : config.scoreOptions });
             if (_scoreOptions) _scoreOptions.paint();
-            const length = document.getElementById(`table-length-${_id}`);
-            if (length) length.value = String(_settings.pageLength || 25);
             await refreshTable();
-            await settleColumnChooser(_settings, _plotType);
         }
 
         function mountScoreOptions(controlsContainer) {
@@ -580,8 +555,8 @@ const GeneTablePanel = (function() {
                 on: { click: openDistribution } }, 'Distribution');
             const tools = D.el('div', { class: 'az-score-options', role: 'toolbar', aria: { label: 'Gene score' }, data: { scoreOptions: '' } },
                 D.el('span', { class: 'az-score-options__label', text: 'Gene score' }), _scoreOptions.methods.button, distribution);
-            const actions = controlsContainer.querySelector('.column-actions');
-            (actions || controlsContainer).append(tools);
+            const actions = controlsContainer.querySelector('.action-buttons');
+            (actions || controlsContainer).prepend(tools);
             _scoreOptions.paint();
         }
 
@@ -600,7 +575,6 @@ const GeneTablePanel = (function() {
         async function applyLine(line) {
             const added = applyLineToSettings(_settings, line);
             await refreshTable();
-            await settleColumnChooser(_settings, _plotType);
             if (_undo) _undo.rebase();             // another panel's change
             return added;
         }
@@ -613,7 +587,7 @@ const GeneTablePanel = (function() {
          */
         function setClosedSelection(selection) {
             if (_dataTable) return false;
-            _settings.closedSelection = keptSelection(selection);
+            _settings.closedSelection = keptSelection(selection, _settings);
             return true;
         }
 
@@ -623,8 +597,7 @@ const GeneTablePanel = (function() {
          * @param {Object} column
          */
         async function removeColumn(column) {
-            removeColumnFromChooser(_id, _settings, column, sameScoreColumn);
-            await refreshTable();
+            if (_view) _view.remove([column]);
         }
 
         // Public API
@@ -635,7 +608,7 @@ const GeneTablePanel = (function() {
             // whether its rows are read (its DataTable built, or its first
             // load over): "not loaded yet" is not "no gene passes", and a
             // gene set panel reading it tells them apart
-            isReady: () => !!_dataTable || !_isFirstLoad,
+            isReady: () => (_dataTable ? !TableColumns.gateFor(_id, _settings) : !_isFirstLoad),
             refreshTable,
             applyLine,
             cleanup,

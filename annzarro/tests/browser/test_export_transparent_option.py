@@ -1,4 +1,4 @@
-"""The Transparent background option in a Cell Plot's Plot Options, Export (design-next/transparent-export.md, slice S2).
+"""The Transparent background option in a Cell Plot's Plot options, Export (design-next/transparent-export.md, slice S2).
 
 On by default (operator, 2026-12-03): a panel that never set it gives, through the Download buttons, the camera and Copy, a PNG with alpha 0
 where nothing is drawn; JPEG is off with its reason. Only an explicit off is stored (``exportTransparent: false``), and an off export is the opaque
@@ -18,6 +18,7 @@ else:
 
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 from annzarro.tests.browser.test_plot_options import A, GD, _cfgs, _menu, _open, _settings  # noqa: E402,F401
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -38,6 +39,7 @@ def page(server):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

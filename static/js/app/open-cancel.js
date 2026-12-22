@@ -17,7 +17,7 @@ export function installOpenCancel({ state, supersede, loading, reopenBrowser }) 
     state.setCanceller(() => {
         supersede();
         const running = loading();
-        if (running) running.abort(abortError('Opening cancelled'));
+        if (running) running.abort(abortError('Opening canceled'));
         reopenBrowser();
     });
 }

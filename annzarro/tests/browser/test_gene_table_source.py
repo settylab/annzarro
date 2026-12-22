@@ -9,8 +9,7 @@ The store is the one of test_gene_score_plots.py: 60 cells and 3,000 genes (ACTB
 and GENE0000 to GENE2992), whose `var.mean` is the gene's position, so "mean < 5" passes the first five genes.
 
 1.  A plot coloured by an open table's score asks for exactly the genes that pass its filter.
-2.  A filter change moves the plot as a signature edit does: at once when the score is cheap, behind Update score when
-    it is slow; an unchanged filter asks for nothing.
+2.  A filter change moves the plot as a signature edit does, however slow the score; an unchanged filter asks for nothing.
 3.  A closed table restored from a link builds in the background, then scores; the table stays closed.
 4.  A cycle (a table filtered by a table that reads its score) shows the cycle state and asks for nothing.
 5.  Score methods ▾ and Distribution on the table: the parameters stored as configuration only (never `offered` or
@@ -114,7 +113,7 @@ def test_a_plot_coloured_by_an_open_tables_score_asks_for_its_passing_genes(page
 
 
 def _filter(page, below):
-    """Edit the open table's filter as a user does: the Advanced Search builder is rebuilt and the table redrawn."""
+    """Edit the open table's filter as a user does: the Advanced search builder is rebuilt and the table redrawn."""
     page.evaluate("""([box, sb]) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable();
         dt.searchBuilder.rebuild(sb); dt.draw(); }""", [G, mean_below(below)])
 
@@ -158,24 +157,17 @@ def test_an_unchanged_filter_asks_for_nothing_and_a_table_that_passes_the_same_g
     assert _asked(page)[0] == FIRST_FIVE
 
 
-def test_a_slow_filter_edit_collects_behind_update_score(page, served):
+def test_a_slow_filter_edit_is_computed_by_itself(page, served):
     _open_table_link(page, served)
     _wait_coloured(page)
-    shown = _numbers(page)
     page.evaluate("() => window.__slow('auto', 12)")
     _filter(page, 8)
-    page.wait_for_selector(f"{C} .score-notice[data-state='held']", timeout=20000)
-    notice = _notice(page)
-    assert "Update score" in " ".join(notice["actions"]) and "not applied" in notice["text"]
-    assert len(_calls(page, "compute")) == 1, "nothing computed while the edit is held"
-    assert _numbers(page) == shown, "the plot keeps the previous score"
-    before = notice["text"]
-    _filter(page, 9)                        # a second edit joins the first
-    page.wait_for_function("(t) => { const n = document.querySelector('%s .score-notice'); return !!n && n.dataset.state === 'held' && n.textContent !== t; }" % C, arg=before, timeout=20000)
-    _action(page, "score-update")
     until(page, "() => window.__ctls.length === 1")
-    assert sorted(_calls(page, "compute")[1]["genes"]) == sorted(FIRST_FIVE + ["GAPDH", "KLF1", "GENE0000", "GENE0001"])
-    _finish(page, 0)
+    page.wait_for_selector(f"{C} .ps-tag[data-tag='wait']:not(.ps-tag--warning)", timeout=20000)
+    _filter(page, 9)                        # a second edit replaces the first
+    until(page, "() => window.__ctls.length === 2")
+    assert sorted(_calls(page, "compute")[2]["genes"]) == sorted(FIRST_FIVE + ["GAPDH", "KLF1", "GENE0000", "GENE0001"])
+    _finish(page, 1)
     _wait_coloured(page)
 
 
@@ -192,11 +184,11 @@ def test_a_closed_table_restored_from_a_link_builds_then_scores_and_stays_closed
 def test_a_closed_table_that_asks_to_be_built_says_so_and_builds_on_the_click(page, served):
     page.add_init_script("window.__azTableLimits = { AUTO_ROWS: 0, ASK_ROWS: 1000000000 };")
     _open_table_link(page, served, table_open=False)
-    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice", timeout=20000)
+    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice, {C} .az-wait, {C} .ps-tag[data-tag='wait']", timeout=20000)
     ph = _notice(page) or _placeholder(page)
     assert ph["state"] == "ask" and "Build filter" in " ".join(ph["actions"]), ph
     assert "Gene Table 1" in ph["text"] and not _calls(page)
-    page.click(f"{C} [data-ps-action='score-compute']")
+    _action(page, "score-compute")
     _wait_coloured(page)
     assert _asked(page) == [FIRST_FIVE]
 
@@ -205,7 +197,7 @@ def test_a_closed_table_that_is_building_is_waited_for_with_the_resolvers_states
     # the build is held back by tiny limits so its waiting state can be read, then released
     page.add_init_script("window.__azTableLimits = { AUTO_ROWS: 0, ASK_ROWS: 1000000000 };")
     _open_table_link(page, served, table_open=False)
-    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice", timeout=20000)
+    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice, {C} .az-wait, {C} .ps-tag[data-tag='wait']", timeout=20000)
     assert not _calls(page), "no score is asked for before the genes are known"
 
 
@@ -251,7 +243,7 @@ def test_a_table_filtered_by_a_table_that_reads_its_score_is_a_cycle_and_asks_fo
     cell_table = {"id": "cell-table-T", "title": "Cells", "columns": [score_col], "searchBuilderConfig": sb}
     page.goto(_url(served, ["cell-plot-C"], {"cell-plot-C": _cell(color=TABLE_SCORE), TAB: _table(tableFilter="cell-table-T"),
                                              "cell-table-T": cell_table}))
-    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice", timeout=30000)
+    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice, {C} .az-wait, {C} .ps-tag[data-tag='wait']", timeout=30000)
     ph = _notice(page) or _placeholder(page)
     assert ph["state"] == "cycle", ph
     assert "depend on each other" in ph["text"]
@@ -263,8 +255,6 @@ def test_a_table_filtered_by_a_table_that_reads_its_score_is_a_cycle_and_asks_fo
 # ------------------------------------------------------------------ 5. Score methods ▾ on the table
 
 OPTIONS = {"input": "X", "method": "zscore_mean", "clip": 3, "bins": 25, "controls": 50, "seed": None, "detect_above": 1}
-# what a link made before decision 31 stored: the offer is read for its pair only, never written back
-OLD_OFFER = {**OPTIONS, "offered": ["zscore_mean", "mean", "fraction_of_genes"], "layers": ["X", "counts"]}
 POP = "[data-popover='methods']"
 METHODS = f"{G} [data-methods]"
 
@@ -274,7 +264,7 @@ def test_a_tables_gene_score_is_two_buttons_beside_the_column_chooser_and_the_ta
     _wait_coloured(page)
     assert page.inner_text(METHODS).replace("\n", " ").strip() == "Score methods ▾"
     assert page.inner_text(f"{G} [data-distribution]") == "Distribution"
-    assert page.evaluate("(g) => !!document.querySelector(g + ' .column-actions [data-score-options]')", G), "beside the column chooser"
+    assert page.evaluate("(g) => !!document.querySelector(g + ' .az-table-bar [data-score-options]')", G), "in the table's toolbar"
     assert page.query_selector(f"{G} .gsig-scoring, {G} .gsig-inspect, {G} .gsig-inspect__toggle") is None, "no Scores offered, no Inspect"
     assert page.query_selector(f"{G} .dataTables_scrollBody table"), "the table is there"
     # nothing is stored for a table at the defaults
@@ -288,7 +278,7 @@ def test_a_tables_gene_score_is_two_buttons_beside_the_column_chooser_and_the_ta
     page.wait_for_selector(POP, state="detached")
 
 
-def test_a_tables_parameters_are_stored_as_recipe_fields_without_offered_or_layers(page, served):
+def test_a_tables_parameters_are_stored_as_recipe_fields(page, served):
     _open_table_link(page, served)
     _wait_coloured(page)
     page.click(METHODS)
@@ -305,8 +295,8 @@ def test_a_tables_parameters_are_stored_as_recipe_fields_without_offered_or_laye
     assert page.evaluate("(id) => PanelManager.getPanel(id).getConfig().scoreOptions", TAB) is None, "the defaults store nothing"
 
 
-def test_the_table_options_round_trip_through_a_link_and_a_panel_set_and_an_old_offer_is_read_once(page, served):
-    _open_table_link(page, served, table=_table(scoreOptions=OLD_OFFER))
+def test_the_table_options_round_trip_through_a_link_and_a_panel_set(page, served):
+    _open_table_link(page, served, table=_table(scoreOptions=OPTIONS))
     _wait_coloured(page)
     assert page.evaluate("(id) => PanelManager.getPanel(id).getScoreOptions()", TAB) == OPTIONS
     root, store = served
@@ -324,12 +314,12 @@ def test_the_table_options_round_trip_through_a_link_and_a_panel_set_and_an_old_
         assert other.evaluate("(id) => PanelManager.getPanel(id).getScoreOptions()", TAB) == OPTIONS
     finally:
         other.close()
-    # an edit writes the options back without the retired fields
+    # an edit writes the options back
     page.click(METHODS)
     page.fill(f"#gsig-methods-clip-{TAB}", "4")
     page.press(f"#gsig-methods-clip-{TAB}", "Enter")
     stored = page.evaluate("(id) => PanelManager.getPanel(id).getConfig().scoreOptions", TAB)
-    assert stored == {**OPTIONS, "clip": 4} and "offered" not in stored and "layers" not in stored
+    assert stored == {**OPTIONS, "clip": 4}
     page.keyboard.press("Escape")
     _save_set(page, "table-options")
     fresh = page.context.browser.new_page(viewport={"width": 1500, "height": 1000})
@@ -359,7 +349,7 @@ def test_a_link_from_before_the_table_had_score_options_opens_with_the_defaults(
     _open_table_link(page, served)
     _wait_coloured(page)
     o = page.evaluate("(id) => PanelManager.getPanel(id).getScoreOptions()", TAB)
-    assert (o["input"], o["method"], o["clip"]) == ("X", "zscore_mean", 10) and "offered" not in o and "layers" not in o
+    assert (o["input"], o["method"], o["clip"]) == ("X", "zscore_mean", 10)
 
 
 # ------------------------------------------------------------------ 6. menus and labels

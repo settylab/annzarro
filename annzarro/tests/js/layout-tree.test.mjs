@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { placeTile, hasTile, arrangementKey } from '../../../static/js/utils/layout-tree.js';
+import { placeTile, hasTile } from '../../../static/js/utils/layout-tree.js';
 
 const tile = (id) => ({ type: 'tile', id });
 const split = (direction, a, b, shares = [50, 50]) => ({
@@ -23,7 +23,6 @@ const layout = () => [
     row(tile('D'), 300),
     bottom
 ];
-const ids = (h) => JSON.stringify(h, (k, v) => (k === 'panes' || k === 'height' ? undefined : v));
 
 test('beside a panel: a side by side drop makes a split at 50 / 50, a drop above or below a full-width panel is a row', () => {
     const after = placeTile(layout(), 'C', { beside: 'D', side: 'right' });

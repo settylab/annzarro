@@ -21,6 +21,7 @@ import os
 import urllib.parse
 
 import pytest
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -78,6 +79,7 @@ def page():
             page.errors = []
             page.on("pageerror", lambda e: page.errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not page.errors, page.errors
         finally:
             browser.close()
@@ -85,9 +87,9 @@ def page():
 
 MARKER = """(gd) => { const g = document.querySelector(gd);
   if (!g || !Array.isArray(g.data) || !g.calcdata) return null;
-  const i = g.data.findIndex(t => t && t.name === 'Focused Cell');
+  const i = g.data.findIndex(t => t && t.name === 'Focused cell');
   return i < 0 ? null : {i, x: g.data[i].x[0], y: g.data[i].y[0], ring: g.data[i].meta === 'focused-ring',
-    n: g.data.filter(t => t && t.name === 'Focused Cell').length, calc: g.calcdata.__mark || null}; }"""
+    n: g.data.filter(t => t && t.name === 'Focused cell').length, calc: g.calcdata.__mark || null}; }"""
 
 # the marker's (and any value's) place on screen and in the plot area
 WHERE = """([gd, x, y]) => { const g = document.querySelector(gd), fl = g._fullLayout;
@@ -98,7 +100,7 @@ WHERE = """([gd, x, y]) => { const g = document.querySelector(gd), fl = g._fullL
 
 # whether the drawn point at (x, y) is red itself
 OWN_RED = """([gd, x, y]) => { const g = document.querySelector(gd);
-  const t = g.data.find(t => t && t.name !== 'Focused Cell' && t.x && Array.from(t.x).some((v, i) => v === x && t.y[i] === y));
+  const t = g.data.find(t => t && t.name !== 'Focused cell' && t.x && Array.from(t.x).some((v, i) => v === x && t.y[i] === y));
   const c = document.createElement('canvas').getContext('2d');
   c.fillStyle = (t && t.marker && typeof t.marker.color === 'string') ? t.marker.color : '#000';
   const f = c.fillStyle;
@@ -130,12 +132,12 @@ def test_the_marker_moves_without_a_calc_and_is_drawn_there_after_a_zoom_and_in_
     page.mouse.click(a["x"], a["y"])
     page.wait_for_function(FOCUSED, arg=a["name"], timeout=10000)
     until(page, "([gd, x]) => { const g = document.querySelector(gd);"
-                           " const t = g.data.find(t => t.name === 'Focused Cell'); return t && t.x[0] === x; }", [GD, a["ux"]], timeout=10)
+                           " const t = g.data.find(t => t.name === 'Focused cell'); return t && t.x[0] === x; }", [GD, a["ux"]], timeout=10)
     page.evaluate("gd => { document.querySelector(gd).calcdata.__mark = 'same calc'; }", GD)
 
     page.mouse.click(b["x"], b["y"])
     page.wait_for_function(FOCUSED, arg=b["name"], timeout=10000)
-    until(page, "([gd, x]) => document.querySelector(gd).data.find(t => t.name === 'Focused Cell').x[0] === x", [GD, b["ux"]], timeout=10)
+    until(page, "([gd, x]) => document.querySelector(gd).data.find(t => t.name === 'Focused cell').x[0] === x", [GD, b["ux"]], timeout=10)
     m = page.evaluate(MARKER, GD)
     assert m["calc"] == "same calc", "the marker move ran Plotly's calc"
     assert m["n"] == 1 and (m["x"], m["y"]) == (b["ux"], b["uy"]), m
@@ -168,12 +170,12 @@ def test_a_ring_for_a_cell_outside_the_subset_moves_to_the_next_one(page, ring_s
     outside = [f"c{r}" for r in range(50) if r not in shown][:2]
     page.goto(_link(root, store, subset={"n": 12, "seed": 4}, focused=outside[0]))
     page.wait_for_function("gd => { const g = document.querySelector(gd);"
-                           " return !!(g && g.data && g.data.some(t => t.name === 'Focused Cell' && t.meta === 'focused-ring')); }",
+                           " return !!(g && g.data && g.data.some(t => t.name === 'Focused cell' && t.meta === 'focused-ring')); }",
                            arg=GD, timeout=60000)
     first = page.evaluate(MARKER, GD)
     page.evaluate("gd => { document.querySelector(gd).calcdata.__mark = 'same calc'; }", GD)
     page.evaluate("async (n) => (await import('/static/js/data-manager.js')).DataManager.setFocusedCell(n, false)", outside[1])
-    until(page, "([gd, x]) => { const t = document.querySelector(gd).data.find(t => t.name === 'Focused Cell');"
+    until(page, "([gd, x]) => { const t = document.querySelector(gd).data.find(t => t.name === 'Focused cell');"
                            " return t && t.x[0] !== x; }", [GD, first["x"]], timeout=15)
     m = page.evaluate(MARKER, GD)
     assert m["ring"] and m["n"] == 1 and m["calc"] == "same calc", m

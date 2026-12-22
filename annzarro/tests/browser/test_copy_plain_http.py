@@ -2,7 +2,7 @@
 
 The page is opened as http://annzarro.test:<port>, which Chromium maps to the local server
 but does not treat as secure, so navigator.clipboard is undefined there. C over a point and
-Share Link must still copy, through the textarea fallback. The text is read back in a second,
+Share link must still copy, through the textarea fallback. The text is read back in a second,
 secure page (http://127.0.0.1) of the same browser, and from the copy event as a cross-check.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
@@ -47,9 +47,7 @@ def _free_port():
 def server(tmp_path_factory):
     home = tmp_path_factory.mktemp("home")
     cfg = home / "large.yaml"
-    # the page is loaded by a LAN-like name (not a secure context); without sign-in a server answers to it only when it is
-    # hosted and lists the name
-    cfg.write_text("server:\n  hosted: true\n  allowed_hosts: [annzarro.test]\nui:\n  defaults:\n    large_plot_points: %d\n" % 10**9)
+    cfg.write_text("server:\n  allowed_hosts: [annzarro.test]\nui:\n  defaults:\n    large_plot_points: %d\n" % 10**9)
     port = _free_port()
     exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
     if not exe:
@@ -178,7 +176,7 @@ def test_c_copies_on_plain_http(pages, server):
     copied = page.evaluate("window.__copied")
     assert len(copied) == 1 and copied[0].startswith("cell_"), copied
     assert _read(reader) == copied[0]
-    assert "x: " in copied[0] and "cell_type: " in copied[0]
+    assert "obsm.X_umap.0: " in copied[0] and "cell_type: " in copied[0]
     # the hidden textarea is gone and the focus is where it was
     assert page.locator("textarea[readonly][aria-hidden]").count() == 0
 

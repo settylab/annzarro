@@ -79,6 +79,8 @@ def test_back_during_a_switch_stops_the_older_load_and_shows_the_entry(server):
             # let the history entry settle before the slow open starts
             page.wait_for_timeout(800)
             # start opening the other dataset, slowly, then step Back before it is open
+            cancelled = []
+            page.on("requestfailed", lambda r: cancelled.append((r.url, r.failure)))
             slow(page, 1500)
             page.click("#dataset-button")
             page.locator(BROWSER).wait_for(state="visible", timeout=30000)
@@ -95,6 +97,8 @@ def test_back_during_a_switch_stops_the_older_load_and_shows_the_entry(server):
             page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 1", timeout=90000)
             # time for a stray panel, a late open of the other dataset or an error after Back, were one going to
             page.wait_for_timeout(4000)
+            older = [(url, why) for url, why in cancelled if "other_small" in url]
+            assert older and all("ERR_ABORTED" in why for _, why in older), f"the older load's requests are cancelled: {cancelled}"
             assert page.evaluate(OPEN_TILES) == ["cell-plot-A"]
             assert page.evaluate("() => window.annzarro.getDataset().path").endswith("fixture_small.zarr")
             assert page.evaluate("() => (history.state && history.state.azIdx)") == 1

@@ -48,7 +48,8 @@ import { createChooser } from './dataset-browser-choose.js';
 import { configureNative } from './dataset-browser-native.js';
 import { dropUnavailable, lastFolderOfAbsolute, paintChecking as paintBusy } from './dataset-browser-busy.js';
 import { COUNTS_CAP_MS, carryUnreadable, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
-import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
+import { notAvailableWords } from './no-dataset-screen.js';
+import { drawAbout, drawReadme, drawStructure, showError, showLoading, endLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
     applyFilters, emptyFilters, filtersActive, searchRows, sortRows, ariaSort, nextSort, typeAheadIndex,
@@ -165,7 +166,6 @@ export function createDatasetBrowser(services) {
     const modal = bootstrap.Modal.getOrCreateInstance(root);
 
     let S = null;                 // the state of the dialog while it is open
-    let shown = false;
     let closing = false;
     let hiddenPromise = null;      // while the dialog is closing: settles when it has closed
     let returnFocus = null;
@@ -683,7 +683,6 @@ export function createDatasetBrowser(services) {
         const busy = S.refreshing > 0 || S.listing.loading;
         dom.refresh.disabled = busy || !S.ready;
         dom.refresh.setAttribute('aria-busy', String(busy));
-        dom.refresh.querySelector('i').classList.toggle('fa-spin', busy);
         dom.refreshText.textContent = busy ? 'Refreshing\u2026' : 'Refresh';
         dom.refreshNote.hidden = busy || !S.refreshError;
     }
@@ -890,7 +889,7 @@ export function createDatasetBrowser(services) {
         const p = place();
         const restricted = !!(S.me && S.me.restricted);
         if (p.kind === 'recent') return 'Nothing opened yet. Datasets you open show up here.';
-        if (p.kind === 'pinned') return 'Nothing pinned. Select a dataset and press Pin to keep it here.';
+        if (p.kind === 'pinned') return 'Nothing pinned. Choose a dataset and press Pin to keep it here.';
         if (p.kind === 'remote') {
             const hosts = (S.me && S.me.remote_allowlist) || [];
             return 'No remote stores opened yet. Type the URL of an s3://, gs:// or https:// zarr store in the field above'
@@ -1269,7 +1268,7 @@ export function createDatasetBrowser(services) {
         const pane = dom.details;
         pane.textContent = '';
         if (!row) {
-            pane.appendChild(el('p', 'dsb-details-empty', 'Select a dataset to see what it holds.'));
+            pane.appendChild(el('p', 'dsb-details-empty', 'Choose a dataset to see what it holds.'));
             return;
         }
         const closeSheet = el('button', 'btn btn-sm btn-outline-secondary dsb-sheet-close', 'Close details');
@@ -1336,12 +1335,11 @@ export function createDatasetBrowser(services) {
         if (!current()) return;
         const terms = row.textHit ? queryTerms(S.query) : [];
         holder.dataset.state = 'loading';
-        const slow = setTimeout(() => { if (current() && holder.dataset.state === 'loading') showLoading(holder, 'Loading the attribution…'); }, 250);
+        showLoading(holder, 'Loading the attribution…');
         try {
             const about = await loader.load(row.path, 'about');
             if (!current()) return;
-            holder.textContent = '';
-            holder.removeAttribute('aria-busy');
+            endLoading(holder);
             if (!about.present && !about.has_readme) { holder.dataset.state = 'empty'; return; }
             holder.dataset.state = 'ready';
             if (about.present) drawAbout(holder, about, { compact: true, copy: services.copy });
@@ -1369,8 +1367,6 @@ export function createDatasetBrowser(services) {
             if (!current()) return;
             holder.dataset.state = 'error';
             showError(holder, `The attribution could not be read: ${(e && e.message) || 'unknown error'}`, () => loadAbout(row, holder));
-        } finally {
-            clearTimeout(slow);
         }
     }
 
@@ -1522,13 +1518,13 @@ export function createDatasetBrowser(services) {
             const counts = fp && Number.isFinite(fp.n_obs) ? ` (${fp.n_obs.toLocaleString('en-US')} cells x ${fp.n_var.toLocaleString('en-US')} genes)` : '';
             const was = saved ? services.label(saved.path) : (pending.missing || 'an unknown store');
             if (me.restricted) {
-                lines.push(`This view was saved on ${lastFolderOfAbsolute(was)}, which is not available to you, or no longer exists. Its panels are kept. Choose a dataset to open them on.`);
+                lines.push(`This view was saved on ${lastFolderOfAbsolute(was)}, which ${notAvailableWords(saved ? saved.path : pending.missing)}. Its panels are kept. Choose a dataset to open them on.`);
                 if (me.admin_contact) lines.push(`Ask ${me.admin_contact} for access.`);
             } else {
                 lines.push(`This view was saved on ${was}${counts}` + (fp ? '.' : '; it records no fingerprint, so stores are matched by name only.'));
             }
         } else if (S.mode === 'change' && S.unavailableName) {
-            lines.push(`${S.unavailableName} is not available to you, or no longer exists.`);
+            lines.push(`${S.unavailableName} ${notAvailableWords(S.unavailableName)}.`);
             if (me.admin_contact) lines.push(`Ask ${me.admin_contact} for access.`);
         }
         banner.textContent = '';
@@ -1678,12 +1674,10 @@ export function createDatasetBrowser(services) {
         }
     }, true);
     root.addEventListener('shown.bs.modal', () => {
-        shown = true;
         dom.search.focus();
         dom.search.select();
     });
     root.addEventListener('hidden.bs.modal', () => {
-        shown = false;
         root.classList.remove('dsb-sheet');
         clearTimeout(searchTimer);
         clearTimeout(textTimer);
@@ -1705,7 +1699,7 @@ export function createDatasetBrowser(services) {
     });
 
     function hide() {
-        if (shown || root.classList.contains('show')) modal.hide();
+        modal.hide();       // also before the dialog is seen (dialog-close.js keeps the request); nothing happens where it is not open
     }
 
     // ---- opening -------------------------------------------------------------------------

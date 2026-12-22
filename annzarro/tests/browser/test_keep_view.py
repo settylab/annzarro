@@ -1,6 +1,6 @@
 """A zoom, a pan or a 3D camera stays where the user put it.
 
-Recolouring sent the axes back to autorange: the Hide NaN / Hide Outliers
+Recolouring sent the axes back to autorange: the Hide NaN / Hide outliers
 axis pinning ran on every colour change and, with both off, relayouted
 autorange. A part step or a new seed redraws the panel from its settings,
 which had lost the zoom the same way. In large-plot mode the zoom was never
@@ -98,7 +98,7 @@ def _link(root, z=False, viewport2D=None, part=0):
 STATE = """() => {
   const g = document.querySelector('.tile[data-tile-id="cell-plot-K"] .js-plotly-plot');
   const l = g && g._fullLayout;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   if (!l || !g.data || !g.data.length) return {busy: 1};
   return {

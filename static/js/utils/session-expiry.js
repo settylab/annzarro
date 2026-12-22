@@ -31,7 +31,7 @@ export async function isLoginRequired(response) {
     try {
         const body = await response.clone().json();
         return body && (body.reason === LOGIN_REQUIRED_REASON || body.error === LOGIN_REQUIRED_ERROR);
-    } catch (e) {
+    } catch {
         return false;
     }
 }
@@ -51,7 +51,7 @@ export function loginUrlFor(returnUrl, root, origin) {
     let url;
     try {
         url = new URL(returnUrl, origin);
-    } catch (e) {
+    } catch {
         return login;
     }
     if (url.origin !== origin) return login;

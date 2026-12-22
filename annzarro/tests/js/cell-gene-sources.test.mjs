@@ -2,8 +2,7 @@
  * WP-4 (FB-2a): the Cell-Gene Plot's Color and Size each pick a statistic and a layer, and the browser's matrix limit
  * counts what the server counts.
  *
- *   - the layer menus list every layer and the statistic menus every statistic (decision 31, which retired the offered
- *     lists of operator ruling Q1 and the plot's own `offer`);
+ *   - the layer menus list every layer and the statistic menus every statistic (decision 31);
  *   - a new plot's Color is the mean on the log-normalised layer and its Size Fraction of cells on the counts layer, threshold
  *     0, when matrix-kind facts (never names) identify both; X otherwise (Q2);
  *   - a pair a layer cannot give is disabled with its reason, a warn pair carries its note (SHR-27);
@@ -59,14 +58,6 @@ test('a held layer the dataset lacks stays listed and marked, so the select show
     assert.equal(held.label, 'imputed (not in this dataset)');
     assert.equal(held.lapsed, true);
     assert.ok(!list.some((o) => /offered/.test(o.label)), 'nothing is "no longer offered"');
-});
-
-test('a stored `offer` (WP-4, retired by decision 31) loads with no problem and is not written back', () => {
-    for (const offer of [{ layers: ['X', 'counts', 3], offered: ['mean', 'nope'] }, 'all', { layers: ['logged'] }]) {
-        const { config, problems } = S.normalizeCellGene({ cellAxis: { type: 'obs', key: 'cell_type' }, offer });
-        assert.ok(!('offer' in config), JSON.stringify(offer));
-        assert.deepEqual(problems, []);
-    }
 });
 
 // ------------------------------------------------------------------ a new plot's defaults (Q2)

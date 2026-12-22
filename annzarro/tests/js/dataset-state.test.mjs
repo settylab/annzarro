@@ -168,6 +168,15 @@ test('a different path is opened (it supersedes), and a refresh re-reads on purp
     assert.deepEqual(opened, ['user:/d/a.zarr', 'user:/d/b.zarr', 'refresh:/d/b.zarr']);
 });
 
+test('a view never joins the open of the view before it: it asks for its own cells', async () => {
+    const state = createDatasetState();
+    let calls = 0;
+    state.setOpener(() => { calls++; return new Promise(() => {}); });
+    state.open('/d/a.zarr', { source: 'view' });
+    state.open('/d/a.zarr', { source: 'view' });
+    assert.equal(calls, 2);
+});
+
 test('an open that failed can be asked again at once', async () => {
     const state = createDatasetState();
     let calls = 0;

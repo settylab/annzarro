@@ -40,6 +40,18 @@ test('a rename restyles the name of the two traces and the hover of the points; 
     assert.deepEqual(P.calls, [[{ name: ['Bee', 'Bee'] }, [1, 4]], [{ hovertemplate: ['%{text}<br>x: %{x}<br>Bee<extra></extra>'] }, [1]]]);
 });
 
+test('a label under the color\'s name is renamed in the group\'s own traces only, names that end alike included', () => {
+    const names = ['1', '11', 'C'];
+    const gd = figure();
+    gd.data.forEach((t, k) => {
+        t.name = names[k % 3];
+        if (t.hovertemplate) t.hovertemplate = `%{text}<br>x: %{x}<br>Group: ${names[k % 3]}<extra></extra>`;
+    });
+    const P = fake();
+    assert.equal(applyGroupingLook(gd, look({ names }), look({ names: ['one', '11', 'C'] }), P), true);
+    assert.deepEqual(P.calls, [[{ name: ['one', 'one'] }, [0, 3]], [{ hovertemplate: ['%{text}<br>x: %{x}<br>Group: one<extra></extra>'] }, [0]]]);
+});
+
 test('an order restyles legendrank on every group trace, a color the marker color of that group only', () => {
     let P = fake();
     assert.equal(applyGroupingLook(figure(), look(), look({ rank: [2, 0, 1] }), P), true);

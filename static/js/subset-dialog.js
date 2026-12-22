@@ -14,7 +14,7 @@ import { getColumnKey } from './panels/table-utilities/table-data.js';
 import { createConditionEditor } from './subset-conditions.js';
 import {
     MAX_SEED, canonicalSubset, subsetParam, describeSubset,
-    describeCondition, searchBuilderToWhere, describeParts, partSpec
+    describeCondition, isNumberType, searchBuilderToWhere, describeParts, partSpec
 } from './utils/subset.js';
 import {
     presetSizes, partsFor, initialSize, largestRegularSize, DEFAULT_LARGE_PLOT_POINTS, BROWSER_POINT_CEILING, shortCount, estimateLoad, formatSeconds, recordServer, serverSeconds, loadSamples
@@ -25,13 +25,13 @@ import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, re
 import { roundDownNice } from './utils/memory-guard.js';
 import { DORMANT_CLEARED_NOTE } from './ui/subset-dormant.js';
 import { bindPartBox, showPart } from './ui/part-box.js';
-import { findDormant } from './subset-levels.js';
+import { findDormant, readFiltered } from './subset-levels.js';
 import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords } from './utils/growth-guard.js';
 
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
 const CHIP_BINDING = { heap: 'JS memory', total: 'memory', buffers: 'buffers' };
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './utils/count.js';
 /** Groups of a balance the preview line names; the rest are counted, and all of them are in the line's title. */
 const GROUPS_SHOWN = 4;
 /** document event that opens the dialog; detail is open()'s options, e.g. { preset: 'largest-regular' } */
@@ -256,6 +256,7 @@ const SubsetControl = (function() {
                     </div>
                   </div>
                 </div>
+                <div id="subset-use-note" class="subset-preview small text-warning-emphasis" role="status" hidden></div>
                 <div id="subset-preview" class="subset-preview small" role="status" aria-live="polite"></div>
                 <div id="subset-guard" class="subset-guard small text-warning-emphasis" role="status" aria-live="polite" hidden></div>
                 <details class="subset-help small text-muted">
@@ -270,10 +271,10 @@ const SubsetControl = (function() {
                 <span class="subset-memory" id="subset-memory" role="status" aria-live="polite"></span>
                 <button type="button" class="btn btn-link btn-sm" id="subset-memory-reset" hidden
                   title="Forget the extra margin this browser keeps since its tab ended, and check again">Reset the margin</button>
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary" id="subset-apply">Apply</button>
                 <button type="button" class="btn btn-primary" id="subset-load-all" hidden></button>
                 <button type="button" class="btn btn-outline-primary" id="subset-load-sample" hidden></button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
               </div>
             </div>
           </div>`;
@@ -301,8 +302,8 @@ const SubsetControl = (function() {
             onForget: () => { _syncEnabled(); _syncApply(); _syncFilterActions(); }
         });
         q('subset-add-condition').addEventListener('click', () => _filter.add());
-        q('subset-clear-filter').addEventListener('click', () => _filter.clear());
-        q('subset-reset-filter').addEventListener('click', () => _filter.reset());
+        q('subset-clear-filter').addEventListener('click', () => { _useNote(''); _filter.clear(); });
+        q('subset-reset-filter').addEventListener('click', () => { _useNote(''); _filter.reset(); });
         q('subset-import').addEventListener('click', _importTableFilter);
         q('subset-apply').addEventListener('click', () => _apply());
         q('subset-load-all').addEventListener('click', () => _apply());
@@ -374,6 +375,7 @@ const SubsetControl = (function() {
         _dormantBefore = _filter.dormant();
         _filter.markOpened();
         _syncFilterActions();
+        _useNote('');
         _renderTables();
         _syncEnabled();
         _renderPresets();
@@ -517,9 +519,9 @@ const SubsetControl = (function() {
         const upTo = samples.reduce((m, x) => Math.max(m, x.n), 0);
         q('subset-estimate-note').innerHTML = samples.length
             ? `Load times are estimates from this session's ${samples.length} timed plot${samples.length === 1 ? '' : 's'}
-               (up to ${fmt(upTo)} points); <span class="sp-extrapolated">grey</span> ones are extrapolated.`
+               (up to ${fmt(upTo)} points); <span class="sp-extrapolated">gray</span> ones are extrapolated.`
             : `Load times are defaults from a laptop benchmark until this session has drawn a plot;
-               <span class="sp-extrapolated">grey</span> ones are extrapolated.`;
+               <span class="sp-extrapolated">gray</span> ones are extrapolated.`;
     }
 
     /** The largest subset that fits next to what the open panels hold (memory-guard-ui.js). */
@@ -536,7 +538,7 @@ const SubsetControl = (function() {
     function _memoryWhy(n, threshold) {
         const r = subsetCheck(n, threshold);
         return {
-            title: refusalText(r, 'Close a panel or pick a smaller size.'),
+            title: refusalText(r, 'Close a panel or choose a smaller size.'),
             chip: `<span class="sp-mem">needs ~${formatGB(r.needBytes)}${CHIP_BINDING[r.binding] ? ` of ${CHIP_BINDING[r.binding]}` : ''}</span>`,
             result: r
         };
@@ -567,7 +569,7 @@ const SubsetControl = (function() {
             if (r && r.verdict === 'block') {
                 _memoryBlocked = true;
                 learned = !!r.learned;
-                text = `${fmt(n)} cells: ${refusalText(r, 'Close a panel or pick a smaller size.')}`;
+                text = `${fmt(n)} cells: ${refusalText(r, 'Close a panel or choose a smaller size.')}`;
                 // the largest size that fits with these panels open
                 const most = roundDownNice(_maxCells(threshold));
                 if (most >= 1 && most < n) text += ` At most ${fmt(most)} cells fit.`;
@@ -788,32 +790,37 @@ const SubsetControl = (function() {
         }
     }
 
+    /** What "Use" could not copy, on a line of its own: a count asked for before or after it does not write over it. '' takes it away. */
+    function _useNote(text) {
+        const note = _el.querySelector('#subset-use-note');
+        note.textContent = text;
+        note.hidden = !text;
+    }
+
     /** Copy a cell table's SearchBuilder filter into the conditions. */
-    function _importTableFilter() {
+    async function _importTableFilter() {
         const id = _el.querySelector('#subset-table').value;
         const panel = PanelManager.getActivePanels().find(p => p.getId() === id);
-        const box = _el.querySelector('#subset-preview');
         if (!panel) return;
+        _useNote('');
         const config = panel.getConfig ? panel.getConfig() : {};
-        const booleans = new Set(_columns.filter(c => /bool/i.test(c.type)).map(c => c.name));
+        const { unread, booleans, oddDays } = await readFiltered(config, _columns, getColumnKey);
+        if (unread.length) {
+            _useNote(`Not copied: the values of ${unread.join(', ')} could not be read.`);
+            return;
+        }
         const { where, unsupported } = searchBuilderToWhere(config.searchBuilderConfig || {},
-            config.columns || [], getColumnKey, booleans);
+            config.columns || [], getColumnKey, booleans, new Set(_columns.filter(c => !isNumberType(c.type)).map(c => c.name)), oddDays);
         if (!where.length && !unsupported.length) {
-            box.className = 'subset-preview small text-warning-emphasis';
-            box.textContent = 'That table has no filter.';
+            _useNote('That table has no filter.');
             return;
         }
         const standing = _filter.dormant();
         _filter.set(where);
         _filter.setDormant(standing);
         _syncFilterActions();
-        if (unsupported.length) {
-            box.className = 'subset-preview small text-warning-emphasis';
-            box.textContent = `Not copied (the subset cannot apply them to all cells): ${unsupported.join('; ')}.`;
-            setTimeout(_schedulePreview, 4000);
-        } else {
-            _schedulePreview();
-        }
+        if (unsupported.length) _useNote(`Not copied (the subset cannot apply them to all cells): ${unsupported.join('; ')}.`);
+        _schedulePreview();
     }
 
     /** Apply the dialog's spec; `sampleN` (the guard's "Load n instead") applies it with that many cells. */
@@ -840,7 +847,7 @@ const SubsetControl = (function() {
             try { r = ledger.panels().length ? subsetCheck(cells, _threshold()) : null; } catch { /* the probe below decides */ }
             if (r && r.verdict === 'block') {
                 const line = _el.querySelector('#subset-memory');
-                if (line) { line.textContent = `${fmt(cells)} cells: ${refusalText(r, 'Close a panel or pick a smaller size.')}`; line.classList.add('subset-memory--short'); }
+                if (line) { line.textContent = `${fmt(cells)} cells: ${refusalText(r, 'Close a panel or choose a smaller size.')}`; line.classList.add('subset-memory--short'); }
                 return;
             }
         }
@@ -852,7 +859,7 @@ const SubsetControl = (function() {
             _probeTried = cells;
             const line = _el.querySelector('#subset-memory');
             if (line) {
-                line.textContent = `${fmt(cells)} cells: ${probed.why}. Apply again to try it, or pick a smaller size.`;
+                line.textContent = `${fmt(cells)} cells: ${probed.why}. Apply again to try it, or choose a smaller size.`;
                 line.classList.add('subset-memory--short');
             }
             _el.querySelector('#subset-apply').textContent = `Try ${fmt(cells)} cells`;

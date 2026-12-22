@@ -50,7 +50,8 @@ def get_reader(path):
     elif suffix == ".h5ad":
         return h5ad_reader_obj
     else:
-        raise ValueError(f"Unknown file type '{suffix}'. Must be .zarr or .h5ad")
+        from .user_error import own
+        raise own(ValueError(f"Unknown file type '{suffix}'. Must be .zarr or .h5ad"))
 
 # Function to configure the reader based on settings
 def configure_zarr_reader(config):

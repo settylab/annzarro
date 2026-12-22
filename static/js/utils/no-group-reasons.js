@@ -7,7 +7,7 @@ import { VOCABULARY } from './vocabulary.js';
 
 const W = VOCABULARY.word;
 const P = VOCABULARY.phrase;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 /** What a factor is, for its reason: a cell table's two levels, a number's bins, or a category's levels. */

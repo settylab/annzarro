@@ -106,6 +106,11 @@ stops working, and agents are refused over it), `false` never sets it. Where sig
 plain HTTP, so do agent connections. Others on the network can then read the password, the cookie and what agents send
 ({ref}`what each way leaves readable <checklist-agent-ways>`).
 
+**Two servers with login on one host name.** A browser keeps cookies by host name and path, not by port, so two AnnZarro
+servers at `host:8000` and `host:8001` (or at two ports of `localhost`, through tunnels) use the same login cookie: signing in to
+one can sign you out of the other. Give each server a host name of its own, or a path of its own with `server.url_prefix`
+({doc}`lab-server`).
+
 ## Restricting a user to chosen datasets
 
 By default every signed-in user can open every dataset in the data directories. To give an
@@ -137,7 +142,8 @@ A restricted user with no grant sees nothing. For them:
   Each dataset is shown by the name of its granted folder or store and what lies below it (`pub/p1.zarr`),
   never by its path on the server. The page sends that name back, and so can any client
   ({ref}`http-restricted`). Where two grants share a name, the names keep a parent folder to stay distinct.
-  Panel sets they save, load or export carry no server path.
+  Panel sets they save, load or export carry no hint of where the server keeps a dataset. The texts they wrote themselves come
+  back as they wrote them; the texts of others, an administrator's among them, come without the server's folders.
 - Grants are matched on real paths: a symlink inside a granted folder that leads out of it is not
   covered (grant the link's target store, or use `--grant-stores-in` for a folder of links),
   `/data/a` does not cover `/data/ab`, and on a case-insensitive filesystem (the macOS default) a
@@ -183,7 +189,8 @@ the browser sends will not match the address the server sees and every change is
 | Reassign the owner | | no | no | yes |
 
 - The **owner** is the user who first saved the panel set. The server records `owner`,
-  `created_at`, `modified_at` and `modified_by` itself and discards any values a client sends
+  `created_at`, `modified_at` and `modified_by` itself (and `texts_by`, the author of the texts and a
+  checksum of them, where a restricted user saved or imported the set) and discards any values a client sends
   for them, so ownership cannot be claimed by editing a JSON file and importing it.
 - A refused change is answered with HTTP 403 naming the owner, and the app shows it as a
   permission notice, suggesting to save under a new name instead.
@@ -233,7 +240,8 @@ request names (`dataset_path`, the directory browser, the dataset routes) must r
 following symlinks and `..`, inside `server.data_dir` or one of `server.allowed_dirs`. Anything
 else is refused with HTTP 403 and the reason `outside_data_dir`; the message names no server
 directories. Login is checked first, so a client without a session gets 401 (or the login page)
-before any path is looked at.
+before any path is looked at. A restricted user opens a dataset or folder by the name they are shown, or by its
+full path; any other name is answered as missing without being looked for.
 
 - `allowed_dirs` grants a whole directory tree, not single datasets. Listing `/lab/atlases`
   lets every user open any store under `/lab/atlases` by typing its path, whether or not it is

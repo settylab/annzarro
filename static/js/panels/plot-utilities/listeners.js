@@ -4,7 +4,7 @@ import { settleQuietly, undoPlot } from './plot-undo.js';
 import { announceMade } from '../../utils/new-grouping.js';
 import { isAggregate, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType,
-    colorSliderValue, sliderScale, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
+    colorSliderValue, showPointStyle, showScalePreview, showCenterButton } from './panel-ui-update.js';
 import { applyAutoPointStyle } from '../../utils/point-style.js';
 import { autoPointCount, followManualSize, plotArea } from '../../utils/view-point-style.js';
 import { updateTableEntities, applyLogColor, loadHoverColumns, applyHoverInfo, pointStyleBase, hoverPickFits, showHoverChoice } from './plot-make.js';
@@ -14,9 +14,7 @@ import { registerPlot, requestUpdate } from './request-update.js';
 import { afterMotion } from '../../utils/layout-motion.js';
 import { DataManager } from '../../data-manager.js';
 import { 
-  createAestheticsMenu,
-  applyAllAestheticSettings,
-  initializeAestheticsSettings
+  createAestheticsMenu
 } from './plot-aesthetics-menu.js';
 import * as $ from '../../utils/jquery-helpers.js';
 import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';
@@ -24,7 +22,7 @@ import { resizeKeys, afterFit } from './resize-zoom.js';
 import { colorBoundFromData, colorBoundToData } from '../../utils/array-stats.js';
 import { boundHelpers, bindColorBoxArrows } from './color-box-arrows.js';
 import { bindPointBoxArrows } from './point-box-arrows.js';
-import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, roundSig } from '../../utils/slider-scales.js';
+import { opacityScale, pointSizeScale, snapPointSize, valueAt, roundSig } from '../../utils/slider-scales.js';
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { signedColourPatch } from '../../utils/signed-colour.js';
@@ -359,7 +357,7 @@ export function setupPlotControlListeners(
     const cleanupAesthetics = createAestheticsMenu(id, $existingBtn[0], controlsContainer, plotContainer, settings);
     plotContainer._aestheticsCleanup = cleanupAesthetics;
   
-    // --- Highlight Focused Cell Toggle (conditional) ---
+    // --- Highlight focused cell Toggle (conditional) ---
     const $highlightFocusedCellToggle = $controlsContainer.find(`#highlight-focused-cell-${id}`);
     if ($highlightFocusedCellToggle.length) {
       $.updateButtonState($highlightFocusedCellToggle, settings.highlightFocusedCell);
@@ -376,7 +374,7 @@ export function setupPlotControlListeners(
       });
     }
 
-    // --- Highlight Focused Gene Toggle (conditional) ---
+    // --- Highlight focused gene Toggle (conditional) ---
     const $highlightFocusedGeneToggle = $controlsContainer.find(`#highlight-focused-gene-${id}`);
     if ($highlightFocusedGeneToggle.length) {
       $.updateButtonState($highlightFocusedGeneToggle, settings.highlightFocusedGene);
@@ -479,22 +477,20 @@ export function setupPlotControlListeners(
       });
     }
   
-    // --- Lock Range Button ---
+    // --- Lock range Button ---
     const $lockRangeButton = $controlsContainer.find(`#lock-range-${id}`);
     $.updateButtonState($lockRangeButton, settings.lockColorRange);
     
     $lockRangeButton.on('click', () => {
       settings.lockColorRange = !settings.lockColorRange;
       $.updateButtonState($lockRangeButton, settings.lockColorRange);
-      // unlocked: no limits to keep; centred, the data's symmetric range at
-      // once (colorRange alone restyles nothing on the regular path)
-      const recentre = !settings.lockColorRange && settings.centeringActive;
-      if (!settings.lockColorRange) delete settings.colorLockedLimits;
-      if (recentre) updateColorSliderUI(controlsContainer, data, settings, id);
+      // locked: a limit nobody set holds the end drawn, as if typed; unlocked, the limits stay as they are
+      const drawn = $controlsContainer.find(`#color-min-${id}`).data('drawn') || [];
+      if (settings.lockColorRange) ['colorMin', 'colorMax'].forEach((k, i) => { if (settings[k] == null && Number.isFinite(drawn[i])) settings[k] = drawn[i]; });
       showCenterButton($controlsContainer, id, settings);
       
       // Optionally trigger a plot update if needed:
-      updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, { colorRange: true, colors: recentre })
+      updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, { colorRange: true })
         .catch(error => {
           console.error("Error updating color range:", error);
           loadDataAndCreatePlot();
@@ -534,27 +530,6 @@ export function setupColorControls(
             });
     }
 
-    function _updatePlot(fullDataUpdate = false) {
-        if (fullDataUpdate) {
-            updateColorSliderUI(controlsContainer, data, settings, id);
-            // For full data updates, update colors and data
-            _updatePlotElements({
-                colors: true,
-                colorRange: true, // Update the color range
-                styling: true,
-                layout: true
-            });
-        } else {
-            updateColorSliderUI(controlsContainer, data, settings, id);
-            // For visual-only updates
-            _updatePlotElements({
-                styling: true,
-                colors: false,
-                colorRange: settings.colorMin !== null || settings.colorMax !== null,
-            });
-        }
-    }
-
     // --- Color scale selector ---
     const $colorScaleSelect = $container.find(`#color-scale-${id}`);
     $colorScaleSelect.on('change', (e) => {
@@ -582,55 +557,22 @@ export function setupColorControls(
     // Ensure centeringActive is defined.
     settings.centeringActive = settings.centeringActive || false;
 
-    // A bound set by hand is the range now: limits kept for Log or Center
-    // at 0 (panel-ui-update.js drawLockedRange) no longer come back.
+    // A bound set by hand: the button's tooltip names the range
     function _boundSet() {
-        delete settings.colorLockedLimits;
         showCenterButton($container, id, settings);
-    }
-
-    // Helper to update color range values without affecting slider UI
-    function _updateColorRange(min, max, updateSliders = true, triggerPlotUpdate = true) {
-        delete settings.colorLockedLimits;
-        settings.colorMin = min !== '' && min !== null ? parseFloat(min) : null;
-        settings.colorMax = max !== '' && max !== null ? parseFloat(max) : null;
-        $colorMinInput.val(settings.colorMin !== null ? colorBoundText(settings, settings.colorMin, sliderScale($colorMinSlider)) : '');
-        $colorMaxInput.val(settings.colorMax !== null ? colorBoundText(settings, settings.colorMax, sliderScale($colorMaxSlider)) : '');
-
-        if (updateSliders) {
-            // an empty bound shows the data's end of the track
-            if (settings.colorMin !== null) showColorBound($colorMinSlider, settings.colorMin, 'low');
-            else $colorMinSlider.val(0);
-            if (settings.colorMax !== null) showColorBound($colorMaxSlider, settings.colorMax, 'high');
-            else $colorMaxSlider.val(SLIDER_STEPS);
-        }
-
-        if (triggerPlotUpdate) {
-            _updatePlot(false); // false indicates "visual update only"
-            // a cleared bound is the data's now (updateColorSliderUI): the trace takes it, as a typed one does
-            for (const [w, v] of [['min', settings.colorMin], ['max', settings.colorMax]]) if (v !== null) updateColorRangeDirect(w, v);
-        }
     }
 
     // A typed bound is used as typed. It used to be passed through the
     // slider, whose step (range/500) and min/max snapped and clamped it, so
     // typing 0.0126 into Max on a 0..0.012 range did nothing.
+    // A slider's value too, and null for an emptied box. Centred, a bound gives both: Min = -|v|, Max = |v| (a positive Min drew
+    // the range upside down).
     function _applyTypedBound(which, value) {
-        const other = which === 'min' ? 'max' : 'min';
-        settings[which === 'min' ? 'colorMin' : 'colorMax'] = value;
-        const $slider = which === 'min' ? $colorMinSlider : $colorMaxSlider;
-        // display only; the thumb may pin to an end, the setting does not
-        showColorBound($slider, value, which === 'min' ? 'low' : 'high');
-        updateColorRangeDirect(which, value);
-        if (settings.centeringActive) {
-            // centred scale: the other bound mirrors the typed one
-            const mirrored = -value;
-            settings[other === 'min' ? 'colorMin' : 'colorMax'] = mirrored;
-            (other === 'min' ? $colorMinInput : $colorMaxInput).val(colorBoundText(settings, mirrored, sliderScale(other === 'min' ? $colorMinSlider : $colorMaxSlider)));
-            showColorBound(other === 'min' ? $colorMinSlider : $colorMaxSlider, mirrored, other === 'min' ? 'low' : 'high');
-            updateColorRangeDirect(other, mirrored);
-        }
+        if (settings.centeringActive && value !== null) [settings.colorMin, settings.colorMax] = [-Math.abs(value), Math.abs(value)];
+        else settings[which === 'min' ? 'colorMin' : 'colorMax'] = value;
         _boundSet();
+        // the boxes and thumbs show the range drawn; a thumb may pin to an end, the setting does not
+        updateColorSliderUI(controlsContainer, data, settings, id);
         _updatePlotElements({
             colors: false,
             colorRange: true,
@@ -643,91 +585,18 @@ export function setupColorControls(
 
     $colorMinInput.on('change', (e) => {
         const minValue = _typedBound('min', e.target.value);
-        if (minValue === undefined) {
-            $colorMinInput.val(colorBoundText(settings, settings.colorMin, sliderScale($colorMinSlider)));
-        } else if (minValue !== null && Number.isFinite(minValue)) {
-            _applyTypedBound('min', minValue);
-            $colorMinInput.val(colorBoundText(settings, minValue, sliderScale($colorMinSlider)));
-        } else {
-            _updateColorRange(minValue, settings.colorMax, true);
-        }
+        if (minValue === undefined) updateColorSliderUI(controlsContainer, data, settings, id);   // refused: the range drawn again
+        else _applyTypedBound('min', Number.isFinite(minValue) ? minValue : null);
     });
 
     $colorMaxInput.on('change', (e) => {
         const maxValue = _typedBound('max', e.target.value);
-        if (maxValue === undefined) {
-            $colorMaxInput.val(colorBoundText(settings, settings.colorMax, sliderScale($colorMaxSlider)));
-        } else if (maxValue !== null && Number.isFinite(maxValue)) {
-            _applyTypedBound('max', maxValue);
-        } else {
-            _updateColorRange(settings.colorMin, maxValue, true);
-        }
+        if (maxValue === undefined) updateColorSliderUI(controlsContainer, data, settings, id);   // refused: the range drawn again
+        else _applyTypedBound('max', Number.isFinite(maxValue) ? maxValue : null);
     });
     // the boxes' arrows step one notch of their slider, as typing that notch's value would
     for (const [which, $input, $slider] of [['min', $colorMinInput, $colorMinSlider], ['max', $colorMaxInput, $colorMaxSlider]]) {
         bindColorBoxArrows({ which, $input, $slider, settings, id, apply: _applyTypedBound, logHint: _logHint });
-    }
-
-    // --- Direct slider update helper ---
-    function updateColorRangeDirect(minOrMax, value) {
-        if (!plotContainer || !plotContainer.data || plotContainer.data.length === 0)
-            return;
-        
-        const update = {};
-        update[`marker.c${minOrMax}`] = value;
-        
-        // Check if we have table filtering (multiple traces) with numerical color
-        const hasTableFilter = settings.tableFilter && settings.tableFilter !== 'none';
-        const isNumericalColor = data.colorType === 'numerical';
-        
-        if (hasTableFilter && isNumericalColor && plotContainer.data.length > 1) {
-            // In table filter mode, find the colored trace by matching a specific trace name
-            // or by checking if it has a colorbar and numerical color values
-            let coloredTraceIndex = -1;
-            
-            // First try to find a trace that matches the color key name (most reliable)
-            for (let i = 0; i < plotContainer.data.length; i++) {
-                const trace = plotContainer.data[i];
-                
-                // Skip traces that are named 'Not in table' which is used for gray points
-                if (trace.name === 'Not in table') continue;
-                
-                // Check if this trace has a name matching the color key or if it has a colorbar
-                const hasMatchingName = trace.name === settings.color.key; 
-                const hasColorbar = trace.marker && trace.marker.colorbar;
-                
-                // Check if the trace has numerical coloring (not a constant color string)
-                const hasNumericalColoring = trace.marker && 
-                                           Array.isArray(trace.marker.color) && 
-                                           trace.marker.color.length > 0;
-                
-                // If this trace matches our criteria, it's the one we want to update
-                if (hasNumericalColoring && (hasMatchingName || hasColorbar)) {
-                    coloredTraceIndex = i;
-                    break;
-                }
-            }
-            
-            // If we found the colored trace, update it
-            if (coloredTraceIndex !== -1 && plotContainer.data[coloredTraceIndex]?.marker) {
-                Plotly.restyle(plotContainer, update, [coloredTraceIndex]);
-                return;
-            }
-        }
-        
-        // If no specific trace found or no table filtering, try to find any trace with a colorbar
-        for (let i = 0; i < plotContainer.data.length; i++) {
-            const trace = plotContainer.data[i];
-            if (trace.marker && trace.marker.colorbar && Array.isArray(trace.marker.color)) {
-                Plotly.restyle(plotContainer, update, [i]);
-                return;
-            }
-        }
-        
-        // Fallback: update the first trace if it has a marker
-        if (plotContainer.data[0]?.marker) {
-            Plotly.restyle(plotContainer, update, [0]);
-        }
     }
 
     // --- Hide outliers button ---
@@ -757,11 +626,8 @@ export function setupColorControls(
     const _reapplyLog = () => {
         if (data.colorRaw && data.colorLog) data.color = data.colorRaw;   // back to linear values
         applyLogColor(data, settings);
-        if (!settings.lockColorRange) { settings.colorMin = null; settings.colorMax = null; }
         // The range, the Min/Max boxes and the slider scales in the new units
-        // now, as a Refresh would set them: the incremental restyle below
-        // writes cmin/cmax only when they are set, so the trace kept the old
-        // units' range (103..9950 against log10 colours) until a Refresh.
+        // now, as a Refresh would set them
         updateColorSliderUI(controlsContainer, data, settings, id);
         _updatePlotElements({ colors: true, colorRange: true });
         _scoreLogHint();
@@ -779,28 +645,21 @@ export function setupColorControls(
             if (!(v > floor)) low++;
         }
         if (!low) return;
-        _logHint(`Log colour scale: ${low.toLocaleString('en-US')} of ${finite.toLocaleString('en-US')} cells have a ${provider.vocabulary.result} at or below ${Number(floor.toPrecision(3))} `
-            + 'and are all drawn in the lowest colour. A log scale cannot tell them apart.');
+        _logHint(`Log color scale: ${low.toLocaleString('en-US')} of ${finite.toLocaleString('en-US')} cells have a ${provider.vocabulary.result} at or below ${Number(floor.toPrecision(3))} `
+            + 'and are all drawn in the lowest color. A log scale cannot tell them apart.');
     }
     $logColorButton.on('click', () => {
         if (!settings.color) return;
         _logHint('');
-        if (settings.lockColorRange) {
-            // a locked range stays the same data values in the new units; the
-            // limits are kept as typed (panel-ui-update.js drawLockedRange),
-            // so a Min of 0 drawn from the floor is 0 again when Log goes off
-            const was = !!settings.color.log;
-            if (!settings.colorLockedLimits) {
-                settings.colorLockedLimits = [colorBoundToData(settings.colorMin, was), colorBoundToData(settings.colorMax, was)];
-            }
-            if (!was) {
-                const [min, max] = settings.colorLockedLimits;
-                const lo = colorBoundFromData(min, true, 'min', settings.color.logFloor ?? null);
-                const hi = colorBoundFromData(max, true, 'max');
-                const said = [hi.refused, lo.note].filter(Boolean);
-                if (said.length) _logHint(`${said.join(' ')} The locked limits come back when Log is off.`, true);
-            }
+        // a limit that is set stays the same data value in the new units; one with no log10 follows the data, and the hint says so
+        const was = !!settings.color.log, said = [];
+        for (const [key, which] of [['colorMin', 'min'], ['colorMax', 'max']]) {
+            if (settings[key] === null || settings[key] === undefined) continue;
+            const { value, refused, note } = colorBoundFromData(colorBoundToData(settings[key], was), !was, which);
+            settings[key] = value;
+            if (refused || note) said.push(`${refused || note} ${which === 'min' ? 'Min' : 'Max'} no longer holds: it follows the data.`);
         }
+        if (said.length) _logHint(said.join(' '), true);
         settings.color.log = !settings.color.log;
         $.updateButtonState($logColorButton, settings.color.log);
         _reapplyLog();
@@ -840,32 +699,10 @@ export function setupColorControls(
     });
 
     // --- Min slider --- use debounce for smoother performance
-    $colorMinSlider.on('input', $.debounce((e) => {
-        const minValue = colorSliderValue(e.target);
-        $colorMinInput.val(colorBoundText(settings, minValue, sliderScale(e.target)));
-        settings.colorMin = minValue;
-        _boundSet();
-        updateColorRangeDirect('min', minValue);
-        _updatePlotElements({
-            colors: false,
-            colorRange: true,
-            filter: settings.hideOutliers
-        });
-    }, 5));
+    $colorMinSlider.on('input', $.debounce((e) => _applyTypedBound('min', colorSliderValue(e.target)), 5));
 
     // --- Max slider --- use debounce for smoother performance
-    $colorMaxSlider.on('input', $.debounce((e) => {
-        const maxValue = colorSliderValue(e.target);
-        $colorMaxInput.val(colorBoundText(settings, maxValue, sliderScale(e.target)));
-        settings.colorMax = maxValue;
-        _boundSet();
-        updateColorRangeDirect('max', maxValue);
-        _updatePlotElements({
-            colors: false,
-            colorRange: true,
-            filter: settings.hideOutliers
-        });
-    }, 5));
+    $colorMaxSlider.on('input', $.debounce((e) => _applyTypedBound('max', colorSliderValue(e.target)), 5));
 
     // --- Centering and reverse colormap controls ---
     const $centerColormapButton = $container.find(`#center-colormap-${id}`);
@@ -874,7 +711,6 @@ export function setupColorControls(
     $centerColormapButton.on('click', () => {
         settings.centeringActive = !settings.centeringActive;
         $.updateButtonState($centerColormapButton, settings.centeringActive);
-        setupCenteringSliderListeners();
         updateColorSliderUI(controlsContainer, data, settings, id);
         _updatePlotElements({ colors: true, colorScale: true });
     });
@@ -888,177 +724,6 @@ export function setupColorControls(
         showScalePreview($container, id, settings);
         _updatePlotElements({ colorScale: true, colors: true });
     });
-
-    // --- Centering slider listeners and helpers ---
-    function setupCenteringSliderListeners() {
-        const $csColorMinSlider = $container.find(`#color-min-slider-${id}`);
-        const $csColorMaxSlider = $container.find(`#color-max-slider-${id}`);
-        
-        if (!$csColorMinSlider.length || !$csColorMaxSlider.length) return;
-        
-        $csColorMinSlider.off('input', centeringMinSliderHandler);
-        $csColorMaxSlider.off('input', centeringMaxSliderHandler);
-        
-        if (settings.centeringActive) {
-            $csColorMinSlider.on('input', centeringMinSliderHandler);
-            $csColorMaxSlider.on('input', centeringMaxSliderHandler);
-        }
-    }
-
-    function centeringMinSliderHandler(e) {
-        if (!settings.centeringActive) return;
-        const minValue = colorSliderValue(e.target);
-        const $csColorMaxSlider = $container.find(`#color-max-slider-${id}`);
-        const $csColorMaxInput = $container.find(`#color-max-${id}`);
-        const $csColorMinInput = $container.find(`#color-min-${id}`);
-        const maxValue = -minValue;
-        settings.colorMin = minValue;
-        settings.colorMax = maxValue;
-        _boundSet();
-        $csColorMinInput.val(colorBoundText(settings, minValue, sliderScale(e.target)));
-        $csColorMaxInput.val(colorBoundText(settings, maxValue, sliderScale($csColorMaxSlider)));
-        showColorBound($csColorMaxSlider, maxValue, 'high');
-        
-        // Update the plot with the new range values
-        // Check if we have table filtering with numerical coloring
-        const hasTableFilter = settings.tableFilter && settings.tableFilter !== 'none';
-        const isNumericalColor = data.colorType === 'numerical';
-        
-        if (hasTableFilter && isNumericalColor && plotContainer.data.length > 1) {
-            // In table filter mode, find the colored trace by matching criteria
-            let coloredTraceIndex = -1;
-            
-            // First try to find a trace that matches the color key name or has a colorbar
-            for (let i = 0; i < plotContainer.data.length; i++) {
-                const trace = plotContainer.data[i];
-                
-                // Skip traces that are named 'Not in table' which is used for gray points
-                if (trace.name === 'Not in table') continue;
-                
-                // Check if this trace has a name matching the color key or if it has a colorbar
-                const hasMatchingName = trace.name === settings.color.key;
-                const hasColorbar = trace.marker && trace.marker.colorbar;
-                
-                // Check if the trace has numerical coloring
-                const hasNumericalColoring = trace.marker && 
-                                            Array.isArray(trace.marker.color) && 
-                                            trace.marker.color.length > 0;
-                
-                if (hasNumericalColoring && (hasMatchingName || hasColorbar)) {
-                    coloredTraceIndex = i;
-                    break;
-                }
-            }
-            
-            // If we found the colored trace, update it
-            if (coloredTraceIndex !== -1 && plotContainer.data[coloredTraceIndex]?.marker) {
-                Plotly.restyle(plotContainer, { 
-                    'marker.cmin': minValue, 
-                    'marker.cmax': maxValue 
-                }, [coloredTraceIndex]);
-                return;
-            }
-        }
-        
-        // If no specific trace found or no table filtering, find any trace with a colorbar
-        for (let i = 0; i < plotContainer.data.length; i++) {
-            const trace = plotContainer.data[i];
-            if (trace.marker && trace.marker.colorbar && Array.isArray(trace.marker.color)) {
-                Plotly.restyle(plotContainer, { 
-                    'marker.cmin': minValue, 
-                    'marker.cmax': maxValue 
-                }, [i]);
-                return;
-            }
-        }
-        
-        // Fallback: update the first trace if it exists
-        if (plotContainer && plotContainer.data && plotContainer.data[0] && plotContainer.data[0].marker) {
-            Plotly.restyle(plotContainer, { 
-                'marker.cmin': minValue, 
-                'marker.cmax': maxValue 
-            }, [0]);
-        }
-    }
-
-    function centeringMaxSliderHandler(e) {
-        if (!settings.centeringActive) return;
-        const maxValue = colorSliderValue(e.target);
-        const $csColorMinSlider = $container.find(`#color-min-slider-${id}`);
-        const $csColorMinInput = $container.find(`#color-min-${id}`);
-        const $csColorMaxInput = $container.find(`#color-max-${id}`);
-        const minValue = -maxValue;
-        settings.colorMin = minValue;
-        settings.colorMax = maxValue;
-        _boundSet();
-        $csColorMaxInput.val(colorBoundText(settings, maxValue, sliderScale(e.target)));
-        $csColorMinInput.val(colorBoundText(settings, minValue, sliderScale($csColorMinSlider)));
-        showColorBound($csColorMinSlider, minValue, 'low');
-        
-        // Update the plot with the new range values
-        // Check if we have table filtering with numerical coloring
-        const hasTableFilter = settings.tableFilter && settings.tableFilter !== 'none';
-        const isNumericalColor = data.colorType === 'numerical';
-        
-        if (hasTableFilter && isNumericalColor && plotContainer.data.length > 1) {
-            // In table filter mode, find the colored trace by matching criteria
-            let coloredTraceIndex = -1;
-            
-            // First try to find a trace that matches the color key name or has a colorbar
-            for (let i = 0; i < plotContainer.data.length; i++) {
-                const trace = plotContainer.data[i];
-                
-                // Skip traces that are named 'Not in table' which is used for gray points
-                if (trace.name === 'Not in table') continue;
-                
-                // Check if this trace has a name matching the color key or if it has a colorbar
-                const hasMatchingName = trace.name === settings.color.key;
-                const hasColorbar = trace.marker && trace.marker.colorbar;
-                
-                // Check if the trace has numerical coloring
-                const hasNumericalColoring = trace.marker && 
-                                            Array.isArray(trace.marker.color) && 
-                                            trace.marker.color.length > 0;
-                
-                if (hasNumericalColoring && (hasMatchingName || hasColorbar)) {
-                    coloredTraceIndex = i;
-                    break;
-                }
-            }
-            
-            // If we found the colored trace, update it
-            if (coloredTraceIndex !== -1 && plotContainer.data[coloredTraceIndex]?.marker) {
-                Plotly.restyle(plotContainer, { 
-                    'marker.cmin': minValue, 
-                    'marker.cmax': maxValue 
-                }, [coloredTraceIndex]);
-                return;
-            }
-        }
-        
-        // If no specific trace found or no table filtering, find any trace with a colorbar
-        for (let i = 0; i < plotContainer.data.length; i++) {
-            const trace = plotContainer.data[i];
-            if (trace.marker && trace.marker.colorbar && Array.isArray(trace.marker.color)) {
-                Plotly.restyle(plotContainer, { 
-                    'marker.cmin': minValue, 
-                    'marker.cmax': maxValue 
-                }, [i]);
-                return;
-            }
-        }
-        
-        // Fallback: update the first trace if it exists
-        if (plotContainer && plotContainer.data && plotContainer.data[0] && plotContainer.data[0].marker) {
-            Plotly.restyle(plotContainer, { 
-                'marker.cmin': minValue, 
-                'marker.cmax': maxValue 
-            }, [0]);
-        }
-    }
-
-    // Initialize centering listeners if needed
-    setupCenteringSliderListeners();
 }
 
 
@@ -1109,6 +774,7 @@ function setupAxisSelectorListeners(
     // `grouping` is a menu word: the row stores the provider's own type (a Cell Plot's grouping is `cell-group`), never this word
     const onGrouping = newType === GROUPING_ENTRY;
     if (onGrouping ? isGroupingSetting(settings[axis]) : settings[axis].type === newType) return;
+    colourPicked(axis);
     
     // Store the current values in history before changing them
     const oldType = settings[axis].type;
@@ -1216,6 +882,7 @@ function setupAxisSelectorListeners(
   $container.find('.axis-key-select').on('change', async function() {
     const axis = jQuery(this).data('axis');
     let newKey = jQuery(this).val();
+    colourPicked(axis);
     const $columnSelect = $container.find(`.axis-column-select[data-axis="${axis}"]`);
 
     // a set is read on the layer this select lists: another layer is another reading of the same set
@@ -1285,6 +952,7 @@ function setupAxisSelectorListeners(
   // Column selectors
   $container.find('.axis-column-select').on('change', function() {
     const axis = jQuery(this).data('axis');
+    colourPicked(axis);
     delete settings[axis].auto;
     if (this.__aggregate && this.__row && this.__row.use.grouping && isGroupingSetting(settings[axis])) {
       // the item select of the `grouping` entry: a grouping, or "New grouping…" (it opens beside this plot and the row takes it)
@@ -1371,6 +1039,9 @@ function setupAxisSelectorListeners(
     }
   };
   document.addEventListener('annzarro:panels-changed', settleHandler);
+
+  /** Another colour: the limits set for the old one go, unless the range is locked; those set from now on are the new one's. */
+  function colourPicked(axis) { if (axis === 'color' && !settings.lockColorRange) settings.colorMin = settings.colorMax = null; }
 
   /** The row of an axis built again from its setting (the item picker, the layer list, the aggregation button). */
   async function refillRow(axis) {

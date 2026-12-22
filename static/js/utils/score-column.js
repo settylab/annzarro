@@ -1,7 +1,7 @@
 /**
  * A gene-signature score as a column of a Cell Table (design 3.3, 7.4, 8.7; UX review 3.4).
  * Pure: no DOM and no page state, so Node tests hold every state and sentence. The page's side
- * is panels/table-utilities/table-scores.js (the handles) and table-score-ui.js (the table).
+ * is panels/table-utilities/table-columns.js (the handles) and table-score-ui.js (the table).
  *
  * A column is `{type: gene-score, key: <signature panel id>, column: <aggregation>, label}`,
  * the same three-level form every consumer of the source stores (utils/source-registry.js). A
@@ -89,6 +89,59 @@ export function usedScoreColumns(columns, searchBuilderConfig, keyOf) {
 }
 
 /**
+ * The columns of a table a filter has a condition on, of any kind, in order. As `usedScoreColumns`, but for every column: each is read by the
+ * table itself, and the filter waits for the ones that are not there.
+ * @param {Object[]} columns
+ * @param {{criteria?: Array}|null|undefined} searchBuilderConfig
+ * @param {(column: Object) => string} keyOf
+ * @param {(column: Object) => string} [titleOf] - the title the builder lists a column by
+ */
+export function usedColumns(columns, searchBuilderConfig, keyOf, titleOf = null) {
+    if (!Array.isArray(columns) || !columns.length) return [];
+    const nodes = conditionsOf(searchBuilderConfig);
+    if (!nodes.length) return [];
+    const keys = new Set(columns.map(keyOf));
+    return columns.filter(column => nodes.some(node => node.origData === keyOf(column) || namesByTitle(node, keys, titleOf && titleOf(column))));
+}
+
+/** Every condition of a SearchBuilder config, in order. */
+export function conditionsOf(config) {
+    const found = [];
+    const walk = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node.criteria)) node.criteria.forEach(walk);
+        else if (node.origData !== undefined) found.push(node);
+    };
+    walk(config);
+    return found;
+}
+
+/**
+ * Whether a condition names a column by its title: SearchBuilder finds a column by the title when the saved key is one this table does not have
+ * (the keys of older releases), so a table that holds the rows back for the columns a filter names holds them for that column too.
+ */
+export function namesByTitle(node, keys, title) {
+    return !!title && !keys.has(node.origData) && typeof node.data === 'string' && node.data === title;
+}
+
+/**
+ * What the rows on screen were computed from, as far as the columns go: which columns the filter reads, and, when the search box holds
+ * text (it spans every shown column), which shown columns had values. The table keeps the key of its rows; when the key of the
+ * settings and the store differs from it, the rows are not the ones the filter and the search give now.
+ * @param {{searchBuilderConfig?: Object, searchText?: string}} config
+ * @param {Object[]} columns - the table's columns
+ * @param {(column: Object) => boolean} hasValues
+ * @param {(column: Object) => string} keyOf
+ * @returns {string}
+ */
+export function rowsKey(config, columns, hasValues, keyOf, titleOf = null) {
+    const named = usedColumns(columns, config && config.searchBuilderConfig, keyOf, titleOf);
+    const parts = named.map(c => `${keyOf(c)}:${hasValues(c) ? 1 : 0}`);
+    if (config && config.searchText) for (const c of columns || []) parts.push(`~${keyOf(c)}:${hasValues(c) ? 1 : 0}`);
+    return parts.sort().join('|');
+}
+
+/**
  * The sentence for a derived column a filter reads that has no values yet, naming what it is: "the score 'T cell score' is
  * not ready", "the group statistic 'B cell: mean · logged' is not ready" (the column's provider's own word, `snap.words.the`),
  * never "the score" for a statistic of a grouping.
@@ -125,6 +178,8 @@ export function columnView(snap, title = '') {
     const view = (kind, suffix, cell, o) => ({ kind, state, suffix, cell, hasValues: false, sortable: false,
         filterable: false, exportable: false, exportNote: '', ...o });
     const hasSeries = !!seriesOf(snap);
+    // a column read by the table itself (panels/table-utilities/table-columns.js): the cells say "…" while it is read, the header says nothing
+    if (state === 'reading') return view('pending', '', '\u2026', { exportNote: `Available when ${t} is read` });
     if (state === 'ready' && hasSeries) {
         return view('ready', '', '', { hasValues: true, sortable: true, filterable: true, exportable: true });
     }
@@ -144,7 +199,8 @@ export function columnView(snap, title = '') {
     if (state === 'deleted') {
         return view('none', '(deleted)', w.none, { exportNote: `${t} was deleted: remove the column to export` });
     }
-    return view('none', `(${w.none})`, w.none, { exportNote: `${t} has ${w.none}: remove the column to export` });
+    return view('none', `(${w.none})`, w.cell ?? w.none, { why: (snap && snap.message) || w.none,
+        exportNote: `${t} has ${w.none}: remove the column to export` });
 }
 
 /**
@@ -167,7 +223,7 @@ export function describeColumn(snap, { sharers = 1 } = {}) {
 
 /**
  * What stands between a table's filter and its rows: the worst state among the score columns
- * the filter has a condition on. Null when every one of them can be read (ready or updating).
+ * the filter has a condition on. Null when every one of them is ready: a score being updated is waited for, never filtered by its earlier values.
  * The status has the shape of a resolver status (utils/table-resolver.js) with reason 'score',
  * so a plot, a Gene Set Analysis panel and the resolver pass it down unchanged.
  * @param {Array<{title: string, view: Object, snap: Object, describe?: (snap: Object) => Object|null}>} items - `describe`
@@ -178,7 +234,7 @@ export function describeColumn(snap, { sharers = 1 } = {}) {
 export function filterGate(items) {
     let worst = null;
     let rank = -1;
-    const order = { updating: -1, ready: -1, pending: 1, none: 2 };
+    const order = { ready: -1, updating: 1, pending: 1, none: 2 };
     for (const item of items || []) {
         const r = order[item.view.kind] === undefined ? 2 : order[item.view.kind];
         if (r > rank) {
@@ -191,7 +247,7 @@ export function filterGate(items) {
     const notice = worst.describe ? worst.describe({ ...(snap || {}), title }) : describeScore({ ...(snap || {}), title }, { role: 'column' });
     const detail = notice ? `${notice.headline}${notice.text ? ` ${notice.text}` : ''}` : '';
     const words = wordsOf(snap);
-    if (view.kind === 'pending') {
+    if (view.kind === 'pending' || view.kind === 'updating') {
         return { state: 'waiting', reason: 'score', title, scoreState: view.state, detail, columns: items.length, words };
     }
     const refused = view.state === 'refused';
@@ -269,6 +325,20 @@ function renameFilterKeys(searchBuilderConfig, renames) {
     walk(searchBuilderConfig);
 }
 
+/**
+ * Write the default aggregation into a source column that leaves it out (a link made before aggregations existed, or a set written by
+ * hand). That gives the column another data key, so the filter's conditions on it follow in the same step: a condition left behind
+ * would name no column, and the table would not know that its filter waits for a score.
+ * @param {Object} column - rewritten in place; any other column is left alone
+ * @param {{criteria?: Array}|null|undefined} searchBuilderConfig - rewritten in place
+ * @param {(column: Object) => string} keyOf - a column's data key
+ */
+export function nameDefaultSub(column, searchBuilderConfig, keyOf) {
+    if (!isScoreColumn(column) || column.column) return;
+    const before = keyOf(column);
+    column.column = subOf(column);
+    renameFilterKeys(searchBuilderConfig, new Map([[before, keyOf(column)]]));
+}
 
 /**
  * Write the layer explicitly into every gene score entry that has none: an axis, the colour or a hover

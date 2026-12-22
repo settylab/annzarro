@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 const GS = await import('../../../static/js/utils/group-sources.js');
 const { createGroupStore } = await import('../../../static/js/utils/group-store.js');
-const { createLimiter } = await import('../../../static/js/utils/derived-store.js');
+const { createLimiter, createDerivedStore } = await import('../../../static/js/utils/derived-store.js');
 const { packBitset } = await import('../../../static/js/utils/cell-grouping.js');
 const { resolveGroup } = await import('../../../static/js/utils/group-reference.js');
 const { Ledger } = await import('../../../static/js/utils/memory-guard.js');
@@ -27,8 +27,8 @@ function world({ cells = 6, seconds = () => 1, ledger = undefined } = {}) {
     const api = {
         async estimate({ recipe }) {
             calls.estimate.push(recipe);
-            const s = seconds(recipe);
-            return { estimate: { seconds: s, tier: s < 5 ? 'live' : 'auto', live_max_s: 5, auto_max_s: 60, max_s: 600 } };
+            const s = await seconds(recipe);          // a promise that does not end is an answer that does not come
+            return { estimate: { seconds: s, tier: s < 5 ? 'live' : 'auto', auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
             calls.compute.push(req);
@@ -443,8 +443,8 @@ test('H1: a factor added while the old groups are shown: they are named by the r
     assert.deepEqual(w.sources.namesOf('g1', updating.values.reply), ['B cell', 'T cell']);
 });
 
-test('H1: a column swapped behind Update groups: the groups shown keep their names until the new ones come', async () => {
-    const w = world({ seconds: (r) => (r.partitionings[0].source.key === 'is_doublet' ? 100 : 1) });
+test('H1: a column swapped: the groups shown keep their names until the new ones come', async () => {
+    const w = world();
     const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
     const h = w.watch('g1', { codes: true });
     await settle();
@@ -452,11 +452,10 @@ test('H1: a column swapped behind Update groups: the groups shown keep their nam
     g.raw = { version: 1, partitionings: [obs('is_doublet', { labels: { 'c:T cell': 'doublet' } })] };
     w.sources.sourceChanged('g1');
     await w.fire();
-    const held = h.read();
-    assert.equal(held.state, 'ready');
-    assert.ok(held.held, 'the edit waits for Update groups');
-    assert.deepEqual(w.sources.namesOf('g1', held.values.reply), ['B cell', 'T cell']);
-    assert.deepEqual(w.sources.labelsOf('g1', held.values.reply).byKey.get(JSON.stringify(['c:T cell'])), ['T cell']);
+    const updating = h.read();
+    assert.equal(updating.state, 'updating', 'the new groups are on their way');
+    assert.deepEqual(w.sources.namesOf('g1', updating.values.reply), ['B cell', 'T cell']);
+    assert.deepEqual(w.sources.labelsOf('g1', updating.values.reply).byKey.get(JSON.stringify(['c:T cell'])), ['T cell']);
 });
 
 test('H1: a rename made with a structural edit applies to the groups shown where the factor is the same', async () => {
@@ -636,6 +635,29 @@ test('M5: a grouping on a grouping waits for the upstream\'s new groups, keeping
     assert.deepEqual(w.sources.namesOf('g2', snap.values.reply), ['B cell', 'cell_type other']);
 });
 
+test('a grouping on a grouping hears that the upstream failed, says which one, and its Retry computes that one again', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    const h = w.watch('g2', { codes: true });
+    await w.drain();
+    assert.equal(h.read().state, 'ready');
+    g1.raw = { version: 1, partitionings: [obs('cell_type', { levels: ['c:B cell'] })] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.equal(h.read().state, 'updating');
+    const asked = w.calls.compute.length;
+    w.waiting[asked - 1].reject(Object.assign(new Error('broken'), { status: 500 }));
+    await settle();
+    assert.equal(h.states.at(-1), 'failed', 'told, without being asked');
+    assert.equal(h.read().upstream, 'Grouping 1');
+    h.retry();
+    await settle();
+    assert.equal(w.calls.compute.length, asked + 1);
+    assert.equal(h.states.at(-1) === 'failed', false, 'and told that it is under way again');
+});
+
 test('M5: the upstream\'s new groups repaint the downstream that names them', async () => {
     const w = world();
     const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
@@ -675,22 +697,17 @@ test('M6: an edit made while a gate stood is applied when the gate lifts', async
     assert.equal(w.calls.compute.length, 2);
 });
 
-test('M8: a consumer changes its option and keeps what it shows, and the held edits stay held', async () => {
-    const w = world({ seconds: (r) => (r.partitionings.length > 1 ? 100 : 1) });
-    const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+test('M8: a consumer changes its option and keeps what it shows', async () => {
+    const w = world();
+    w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
     const h = w.watch('g1', { features: [geneWire('Cd3e')] });
     await settle();
     await w.finish(0);
     const shown = h.read().values;
-    g.raw = { version: 1, partitionings: [obs('cell_type'), obs('condition')] };
-    w.sources.sourceChanged('g1');
-    await w.fire();
-    assert.ok(w.sources.heldOf('g1'));
     h.setOption({ features: [geneWire('Cd3e'), geneWire('Lyz')] });
     const snap = h.read();
     assert.equal(snap.state, 'updating', 'the previous matrix stays until the new one comes');
     assert.equal(snap.values, shown);
-    assert.ok(w.sources.heldOf('g1'), 'the edits behind Update groups are still held');
     await settle();
     const last = w.calls.compute[w.calls.compute.length - 1].recipe;
     assert.deepEqual(last.features.map((f) => f.name), ['Lyz'], 'only the new gene, for the groups shown');
@@ -796,7 +813,7 @@ test('orderOf: the order edit is no request, the object is the same until the re
     assert.deepEqual([...base.groups], [0, 1, 2]);
     assert.equal(w.sources.orderOf('g1', reply), base, 'made once per reply and recipe');
     const key = h.read().key;
-    g.raw = { version: 1, partitionings: [obs('cell_type')], order: { keys: [['c:NK cell'], ['c:B cell']] } };
+    g.raw = { version: 1, partitionings: [obs('cell_type')], order: { mode: 'manual', anchors: [{ key: ['c:NK cell'], after: null }, { key: ['c:B cell'], after: ['c:NK cell'] }] } };
     w.sources.sourceChanged('g1');
     await w.fire();
     assert.equal(w.calls.compute.length, 1, 'an order edit asks the server for nothing');
@@ -823,7 +840,7 @@ test('orderOf: the order edit is no request, the object is the same until the re
 test('orderOf: the empty groups the grouping knows come with their names and colours', async () => {
     const w = world();
     w.grouping('g1', 'Grouping 1', [obs('cell_type')], {
-        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], keep: true, label: 'Plasma cell', color: '#abcdef' }] });
+        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], label: 'Plasma cell', color: '#abcdef' }] });
     const h = w.watch('g1', { codes: true });
     await settle();
     await w.finish(0, { levels: TYPE_LEVELS });
@@ -863,8 +880,8 @@ test('a grouping used as a factor follows the inner grouping\'s order, and its p
     assert.deepEqual(Object.keys(part.names), levelIds);
     // the inner grouping is reordered and gains an empty group: nothing is asked
     const computes = w.calls.compute.length;
-    g1.raw = { version: 1, partitionings: [obs('cell_type')], order: { keys: [['c:NK cell'], ['c:Plasma']] },
-        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], keep: true, label: 'Plasma cell', color: '#abcdef' }] };
+    g1.raw = { version: 1, partitionings: [obs('cell_type')], order: { mode: 'manual', anchors: [{ key: ['c:NK cell'], after: null }, { key: ['c:Plasma'], after: ['c:NK cell'] }] },
+        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], label: 'Plasma cell', color: '#abcdef' }] };
     w.sources.sourceChanged('g1');
     await w.fire();
     assert.equal(w.calls.compute.length, computes);
@@ -1017,4 +1034,163 @@ test('a grouping used as a factor carries that grouping\'s factors on its part, 
     const next = w.sources.replyOf('g2', reply).partitionings[0];
     assert.notEqual(next.factors, first.factors);
     assert.equal(w.sources.replyOf('g2', reply).partitionings[0].factors, next.factors);
+});
+
+/** A world whose grouping is drawn by a Gene Plot: the moments of group B, with each estimate answered by the test. */
+async function genesWorld() {
+    const asked = { groups: [], genes: [] }, computed = { groups: [], genes: [] };
+    const apiOf = (kind, values) => ({
+        estimate: ({ recipe }) => new Promise((resolve) => asked[kind].push({ recipe, answer: (seconds = 1) => resolve({ estimate: { seconds, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } }) })),
+        compute: async (req) => { computed[kind].push(req.recipe); return values(req.recipe); }
+    });
+    const levelsOf = (recipe) => recipe.partitionings[0].levels || ['c:B cell', 'c:T cell'];
+    const groupsReply = (recipe) => ({ header: { type: 'result', version: 1, shape: 'grouping', n_shown: 6, n_grouped: 6, small: {},
+        partitionings: [{ kind: 'categorical', levels: levelsOf(recipe).map((id) => ({ id, n: 3 })) }], groups: levelsOf(recipe).map((id) => ({ key: [id], n: 3 })) },
+    values: { codes: Uint8Array.from({ length: 6 }, () => 0) } });
+    const raw = { version: 1, partitionings: [obs('cell_type')] };
+    const panels = { g1: { title: 'Grouping 1', raw } };
+    const timers = [];
+    const sources = GS.createGroupSources({
+        store: createGroupStore({ api: apiOf('groups', groupsReply), limiter: createLimiter(2) }),
+        genesStore: createDerivedStore({ api: apiOf('genes', () => ({ header: {}, values: { moments: new Float64Array(5), reply: { n_shown: 6 } } })), limiter: createLimiter(2) }),
+        host: { source: (id) => (panels[id] ? { title: panels[id].title, kind: 'grouping', recipe: () => panels[id].raw, shape: GS.GROUPING } : null),
+            off: () => false, upstream: () => null, cycleOf: () => null, titleOf: (id) => id, kindOf: () => 'grouping', sourceTitle: () => undefined },
+        context: () => ({ dataset: 'd.zarr', subset: null, cells: 6 }), liveDelayMs: 10,
+        setTimer: (fn) => { const t = { fn, off: false }; timers.push(t); return t; }, clearTimer: (t) => { if (t) t.off = true; }
+    });
+    const consumer = { kind: 'plot', panelId: 'p1' };
+    let moments = null;
+    /** As utils/group-stat-source.js: the moments are watched while the group is one of the grouping's. */
+    const draw = () => {
+        const g = groups.read();
+        const reply = g.values && g.values.reply;
+        if (!reply || !reply.groups.some((x) => x.key[0] === 'c:B cell')) { if (moments) moments.release(); moments = null; return null; }
+        if (!moments) moments = sources.watchGenes('g1', { consumer, option: { group: ['c:B cell'], layer: 'X' }, onChange: () => draw() });
+        return moments.read();
+    };
+    const groups = sources.watch('g1', { consumer, option: {}, onChange: () => draw() });
+    const answer = async (kind, seconds) => { for (const e of asked[kind].splice(0)) e.answer(seconds); await settle(); };
+    const fire = () => { for (const t of timers.splice(0)) if (!t.off) t.fn(); return settle(); };
+    draw(); await settle(); await answer('groups'); await answer('genes'); draw();
+    assert.equal(draw().state, 'ready');
+    assert.equal(computed.genes.length, 1);
+    return { sources, asked, computed, draw, fire, answer, edit: (partitioning) => { panels.g1 = { ...panels.g1, raw: { version: 1, partitionings: [partitioning] } }; sources.sourceChanged('g1'); } };
+}
+
+const LEFT = 'c:T cell';
+/** Run the timers and answer estimates until nothing is asked any more. */
+async function finishAll(w, seconds) {
+    for (let i = 0; i < 6; i++) { await w.fire(); await w.answer('groups', seconds); await w.answer('genes', seconds); }
+}
+
+for (const first of ['genes', 'groups']) {
+    test(`a group an edit takes away is asked nothing, also when the estimate of the ${first} answers first`, async () => {
+        const w = await genesWorld();
+        w.edit(obs('cell_type', { levels: [LEFT] }));
+        await w.fire();
+        await w.answer(first);
+        await w.fire();
+        await w.answer(first === 'genes' ? 'groups' : 'genes');
+        await finishAll(w);
+        assert.equal(w.computed.groups.length, 2, 'the groups of the edit');
+        assert.equal(w.draw(), null, 'the group is gone');
+        assert.equal(w.computed.genes.length, 1, 'no moments of a group that is gone');
+    });
+}
+
+test('an edit that keeps the group asks for its moments once, after the groups', async () => {
+    const w = await genesWorld();
+    w.edit(obs('cell_type', { levels: ['c:B cell'] }));
+    await finishAll(w);
+    assert.equal(w.computed.groups.length, 2);
+    assert.equal(w.computed.genes.length, 2);
+    assert.equal(w.draw().state, 'ready');
+});
+
+test('an edit taken back within the pause leaves everything as it was', async () => {
+    const w = await genesWorld();
+    w.edit(obs('cell_type', { levels: [LEFT] }));
+    w.edit(obs('cell_type'));
+    await finishAll(w);
+    assert.deepEqual([w.computed.groups.length, w.computed.genes.length, w.draw().state], [1, 1, 'ready']);
+});
+
+test('an edit of the first of three groupings in a chain brings the whole chain up to date after the pause, each computed once', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.grouping('g3', 'Grouping 3', [{ source: { type: 'cell-group', key: 'g2' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    w.ports.set('g2', () => ({ grouping: 'g2' }));
+    const plots = ['g1', 'g2', 'g3'].map((id) => w.watch(id));
+    for (let n = 0; n < 6; n++) { for (const h of plots) h.read(); await w.drain(); }
+    assert.deepEqual(plots.map((h) => h.read().state), ['ready', 'ready', 'ready']);
+    const before = w.calls.compute.length;
+    g1.raw = { version: 1, partitionings: [obs('cell_type'), obs('condition')] };
+    w.sources.sourceChanged('g1');
+    for (let n = 0; n < 6; n++) { await w.fire(); for (const h of plots) h.read(); await w.drain(); }
+    assert.deepEqual(plots.map((h) => h.read().state), ['ready', 'ready', 'ready']);
+    const asked = w.calls.compute.slice(before).map((c) => JSON.stringify(c.recipe));
+    assert.equal(asked.length, 3, 'each computed once');
+    assert.ok(asked.every((r) => r.includes('condition')), 'each from the edited grouping');
+    for (const id of ['g1', 'g2', 'g3']) assert.equal(w.sources.status(id).checking, false);
+});
+
+test('the moments of a group are asked for only after the groups of an edit are there, whichever cost is known first', async () => {
+    const { createDerivedStore } = await import('../../../static/js/utils/derived-store.js');
+    for (const order of [['genes', 'groups'], ['groups', 'genes']]) {
+        const asked = { groups: [], genes: [] };            // the costs asked for and not yet told
+        const sent = { groups: [], genes: [] };
+        const apiOf = (what) => ({
+            estimate: () => new Promise((resolve) => { asked[what].push(() => resolve({ estimate: { seconds: 1, tier: 'live', auto_max_s: 60, max_s: 600 } })); }),
+            compute: ({ recipe, signal }) => new Promise((resolve, reject) => {
+                sent[what].push({ recipe, resolve });
+                signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+            })
+        });
+        const tell = async (what) => { for (const fn of asked[what].splice(0)) fn(); await settle(); };
+        let raw = { version: 1, partitionings: [obs('cell_type')] };
+        const timers = [];
+        const sources = GS.createGroupSources({
+            store: createGroupStore({ api: apiOf('groups'), limiter: createLimiter(4) }),
+            genesStore: createDerivedStore({ api: apiOf('genes'), limiter: createLimiter(4) }),
+            host: { source: () => ({ title: 'Grouping 1', kind: 'grouping', recipe: () => raw, shape: GS.GROUPING }), off: () => false, upstream: () => null,
+                cycleOf: () => null, titleOf: (id) => id, kindOf: () => 'grouping', sourceTitle: () => undefined },
+            context: () => ({ dataset: 'd.zarr', subset: null, cells: 6 }),
+            setTimer: (fn) => { const t = { fn }; timers.push(t); return t; }, clearTimer: (t) => { t.fn = () => {}; }
+        });
+        const answer = async (n) => {
+            sent.groups[n].resolve({ header: { type: 'result', version: 1, shape: 'grouping', n_shown: 6, n_grouped: 6, small: {},
+                partitionings: [{ kind: 'categorical', levels: [{ id: 'c:T cell', n: 6 }] }], groups: [{ key: ['c:T cell'], n: 6 }] }, values: {} });
+            await settle();
+        };
+        const consumer = { kind: 'plot', role: 'color', panelId: 'p1' };
+        let moments = null;
+        const groups = sources.watch('g1', { consumer, onChange: () => { if (moments) moments.read(); } });
+        moments = sources.watchGenes('g1', { consumer, option: { group: ['c:T cell'], layer: 'logged' }, onChange: () => moments.read() });
+        groups.read();
+        moments.read();
+        await settle();
+        await tell('groups');
+        await answer(0);
+        await tell('genes');
+        assert.equal(sent.genes.length, 1, 'the group as it was');
+        sent.genes[0].resolve({ header: {}, values: { reply: { n_shown: 6 }, moments: new Float64Array(5) } });
+        await settle();
+
+        raw = { version: 1, partitionings: [obs('cell_type', { unticked: ['c:B cell'] })] };
+        sources.sourceChanged('g1');
+        for (const t of timers.splice(0)) t.fn();
+        await settle();
+        await tell(order[0]);
+        assert.equal(sent.genes.length, 1, `${order[0]} known first: nothing is asked of the group before the groups are there`);
+        await tell(order[1]);
+        assert.equal(sent.groups.length, 2);
+        assert.equal(sent.genes.length, 1, 'the groups are on their way: still nothing');
+        await answer(1);
+        for (const t of timers.splice(0)) t.fn();
+        await tell('genes');
+        assert.equal(sent.genes.length, 2, 'the group is there: its moments are asked for, once');
+        assert.deepEqual(sent.genes[1].recipe.partitionings[0].unticked, ['c:B cell']);
+    }
 });

@@ -282,7 +282,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
         if FORCE_ROUTE == "one_pass" or (FORCE_ROUTE is None and one < read_seconds):
             route, read_seconds, whole = "one_pass", one, True
     seconds = groups.seconds + read_seconds
-    light = groups.lane == "light" and not whole and seconds <= gs.live_max_s()
+    light = groups.lane == "light" and not whole and seconds <= gs.LIGHT_LANE_S
     return Plan(reader=reader, dataset_path=dataset_path, request=request, groups=groups, work=work, route=route,
                 one_pass_layer=layer, seconds=seconds, tier=gs.tier_of(seconds), lane="light" if light else "heavy")
 

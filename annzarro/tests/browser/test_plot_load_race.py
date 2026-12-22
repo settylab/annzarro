@@ -164,11 +164,11 @@ OVERLAP = """async ([pid, cfg]) => {
   }
   try {
     const s1 = beginLoad(plotContainer, 'plot');
-    const p1 = loadDataAndCreatePlot(container, plotContainer, settings, data, pid, false, s1);
+    const p1 = loadDataAndCreatePlot(container, plotContainer, settings, data, pid, s1);
     for (let i = 0; !held && i < 400; i++) await tick();
     if (!held) return 'the older load never reached its draw';
     const s2 = beginLoad(plotContainer, 'plot');
-    const p2 = loadDataAndCreatePlot(container, plotContainer, settings, data, pid, false, s2);
+    const p2 = loadDataAndCreatePlot(container, plotContainer, settings, data, pid, s2);
     await p1;
     wiped = false;
     await p2;

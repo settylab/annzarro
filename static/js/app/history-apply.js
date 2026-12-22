@@ -17,13 +17,15 @@ import { diffViews, layoutStep, viewMismatch, viewDiffers } from '../utils/url-h
 /**
  * @param {{parseLink: Function, applyLink: Function, adoptStyle: Function, reconcileClosed: Function,
  *   applyConstants: Function, labelOf: Function, openPath: Function, noDataView: Function,
- *   isLoadingDataset: Function, again: Function}} host - what the main.js closure holds; again(): another step came meanwhile
+ *   isLoadingDataset: Function, endDatasetLoad: Function, again: Function}} host - what the main.js closure holds; again(): another step came meanwhile
  */
 export function createHistoryApplier(host) {
-    /** Whether the open dataset opens on every cell (it has no more cells than the subset threshold). */
-    function _opensOnEveryCell() {
-        const reply = DataManager.getSubsetReply();
-        return !!(reply && reply.defaults && reply.n_total <= reply.defaults.threshold);
+    /**
+     * Whether the cells last shown are some of a dataset that opens on every cell (it has no more cells than the subset threshold).
+     * Asked of those cells themselves, not of the open dataset: another dataset may have been on its way when the step came.
+     */
+    function _opensOnEveryCell(shown) {
+        return !!(shown.defaults && shown.n_total <= shown.defaults.threshold);
     }
 
     /**
@@ -35,7 +37,10 @@ export function createHistoryApplier(host) {
      */
     async function _applyHistoryEntry() {
         let link = await host.parseLink();
-        if (!link) return;      // no dataset in the address: not a view of ours
+        if (!link) return null;      // no dataset in the address: not a view of ours
+        // From here the entry decides which cells are shown. What still loads is the view left: were it to go on, its cells would come in place
+        // while the entry's store is looked for, and an entry that names no cells would keep them
+        host.endDatasetLoad();
         let target = link.view;
         const open = DatasetState.get().status === 'open' && !host.noDataView() && !host.isLoadingDataset();
         const current = open ? host.openPath() : null;
@@ -44,7 +49,8 @@ export function createHistoryApplier(host) {
         const shown = DataManager.getSubset();
         // An entry written before the first filter has no `subset` key: the dataset showed every cell (a small one opens on all of
         // them). Stepping back to it must clear the filter, not read the missing key as "the same cells" and keep it.
-        if (subset === undefined && target && shown && _opensOnEveryCell()) {
+        // Cells of another dataset than the entry's are never kept, and say nothing about how that one opens.
+        if (subset === undefined && target && shown && link.datasetPath === host.labelOf(shown.datasetPath) && _opensOnEveryCell(shown)) {
             subset = null;
             target = { ...target, subset: null };
             link = { ...link, view: target };
@@ -55,11 +61,11 @@ export function createHistoryApplier(host) {
             : { kind: 'reload' };
 
         if (diff.kind === 'reload') {
-            PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
-            await host.applyLink(link);
+            SessionManager.makeRoom();
+            const applied = await host.applyLink(link);
             PanelManager.updateSourcePanelSelection();
             PanelManager.ensureWelcomeFallback();
-            return;
+            return applied && applied.status === 'cancelled' ? link : null;
         }
         SessionManager.beginRestore('history');
         try {
@@ -118,6 +124,9 @@ export function createHistoryApplier(host) {
                 await Promise.all(diff.keep.filter(id => viewDiffers((live.layout.panelConfigs || {})[id], (layout.panelConfigs || {})[id]))
                     .map(id => PanelManager.applyViewport(id, (layout.panelConfigs || {})[id]).catch(() => false)));
             }
+            // again, now that the layout stands: a panel that was open in the view left and is closed in the entry was passed over above, and
+            // would keep the settings it was closed with
+            host.reconcileClosed(target);
             // Whatever the way here (an animation cut short, a panel that did not come back), the
             // screen must be the entry's view: if it is not, that view is built at once
             const mismatch = viewMismatch(SessionManager.captureView(), target);
@@ -130,6 +139,7 @@ export function createHistoryApplier(host) {
         } finally {
             SessionManager.endRestore();
         }
+        return null;
     }
 
     /** The focused gene, cell and species of a view, set where they differ from `from`. @private */
@@ -146,10 +156,11 @@ export function createHistoryApplier(host) {
         }
     }
 
-    /** The restore marker is the step's from the moment the address is the entry's: a reload at any point of it opens that entry. */
+    /** The restore marker is the step's from the moment the address is the entry's: a reload at any point of it opens that entry.
+     *  Resolves to the entry's link when the user opened something else before its view stood, else to null. */
     async function apply() {
         SessionManager.beginRestore('history', { known: true });
-        try { await _applyHistoryEntry(); } finally { SessionManager.endRestore(); }
+        try { return await _applyHistoryEntry(); } finally { SessionManager.endRestore(); }
     }
 
     return { apply };

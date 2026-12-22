@@ -9,7 +9,7 @@ export const RING_WORDS = Object.freeze({
     orderTitle: (title) => `Each ring follows its factor's order in '${title}'.`,
     leftOutTag: 'Ring left out',
     leftOutTitle: (n, title) => `${n} ${n === 1 ? "ring's factor is" : "rings' factors are"} no longer in '${title}'.`,
-    /** Plot Options: the Pie section and Ring legends. */
+    /** Plot options: the Pie section and Ring legends. */
     options: Object.freeze({
         section: 'Pie',
         holeSize: 'Hole size (%)', holeHelp: 'How much of the radius the hole takes.',
@@ -21,17 +21,17 @@ export const RING_WORDS = Object.freeze({
     }),
     /** What a pie says of the levels it collects into other and the thin bins it draws together (12d-A): the editor's notes, the lists' tags, the strip's tag. */
     slices: Object.freeze({
-        valuesNote: (pct, n) => `Values under ${pct}% of the pie go into other: ${n} ${n === 1 ? 'value' : 'values'}. Smallest slice in Plot Options changes this.`,
-        mergedNote: (pct, bins, slices) => `Bins under ${pct}% of the pie are drawn together with their thin neighbors: ${bins} bins as ${slices} ${slices === 1 ? 'slice' : 'slices'}. Smallest slice in Plot Options changes this.`,
+        valuesNote: (pct, n) => `Values under ${pct}% of the pie go into other: ${n} ${n === 1 ? 'value' : 'values'}. Smallest slice in Plot options changes this.`,
+        mergedNote: (pct, bins, slices) => `Bins under ${pct}% of the pie are drawn together with their thin neighbors: ${bins} bins as ${slices} ${slices === 1 ? 'slice' : 'slices'}. Smallest slice in Plot options changes this.`,
         levelsLine: (pct, n, max) => `Levels under ${pct}% of the pie go into other: ${n} ${n === 1 ? 'level' : 'levels'}.${max ? ` The pie shows at most ${max}.` : ''}`,
         inOther: 'in other',
         merged: 'merged',
         listHead: (n) => `${n} in other`,
         run: (range) => `drawn together: ${range}`,
         tag: (n) => `Other: ${n} ${n === 1 ? 'level' : 'levels'}`,
-        tagTitle: (pct, max) => `Levels under ${pct}% of the pie are drawn together${max ? `, and the pie shows at most ${max}` : ''}. Smallest slice in Plot Options changes this.`,
+        tagTitle: (pct, max) => `Levels under ${pct}% of the pie are drawn together${max ? `, and the pie shows at most ${max}` : ''}. Smallest slice in Plot options changes this.`,
         tagRings: 'Other: collected per slice',
-        tagRingsTitle: (pct, max) => `Levels under ${pct}% of the pie are drawn together in each slice${max ? `, at most ${max} of each` : ''}. Smallest slice in Plot Options changes this.`,
+        tagRingsTitle: (pct, max) => `Levels under ${pct}% of the pie are drawn together in each slice${max ? `, at most ${max} of each` : ''}. Smallest slice in Plot options changes this.`,
         bins: (n) => `${n} bins`
     }),
     optionsWhy: Object.freeze({ binsNoCap: 'Bins are never collected by count.', hole: 'Turn on Hole.', oneRing: 'This pie has one ring.', noGroupsRing: 'This pie has no groups ring.' }),

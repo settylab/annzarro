@@ -128,6 +128,9 @@ def _open_table(browser, root, store):
     page.goto(_link(root, store))
     page.wait_for_function(f"() => {{ try {{ return {TABLE}.rows().count() === {N}; }} catch (e) {{ return false; }} }}",
                            timeout=60000)
+    # the table is drawn before its columns are read: a condition made from here on stands on their values
+    page.wait_for_function("() => [...document.querySelectorAll('.tile[data-tile-id=cell-table-T] .dataTables_scrollHead th[data-score-state]')]"
+                           ".filter(th => th.dataset.scoreState === 'ready').length === 2", timeout=60000)
     return page, errors
 
 
@@ -140,7 +143,8 @@ def _use_in_dialog(page):
     if not page.is_checked("#subset-n-all"):
         page.check("#subset-n-all")
     page.click("#subset-import")
-    page.wait_for_function("() => /cells will be shown|Not copied|no filter/.test("
+    # the count of all cells, from the ticks above, may still stand here: the copied filter's own count names what passes it
+    page.wait_for_function("() => /pass the filter|Not copied|no filter/.test("
                            "document.getElementById('subset-preview').textContent)", timeout=30000)
     return page.inner_text("#subset-preview")
 
@@ -174,7 +178,7 @@ def test_contains_filter_is_copied_and_keeps_the_tables_cells(server, column, te
             _wait_count(page, want)
 
             preview = _use_in_dialog(page)
-            assert "Not copied" not in preview, preview
+            assert "Not copied" not in page.inner_text("#subset-modal"), preview
             assert preview.startswith(f"{want} of {N} cells will be shown"), preview
             conds = page.locator("#subset-conditions .subset-condition")
             assert conds.count() == 1
@@ -218,7 +222,7 @@ def test_nested_or_and_empty_is_copied_whole(server, column):
             page.evaluate(f"(d) => {TABLE}.searchBuilder.rebuild(d)", crit)
             _wait_count(page, want)
             preview = _use_in_dialog(page)
-            assert "Not copied" not in preview, preview
+            assert "Not copied" not in page.inner_text("#subset-modal"), preview
             assert preview.startswith(f"{want} of {N} cells will be shown"), preview
             assert page.locator("#subset-conditions .subset-group").count() == 1
             _shot(page, f"subset-nested-{column}.png")

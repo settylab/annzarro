@@ -218,3 +218,12 @@ def test_a_granted_hidden_name_and_a_granted_h5ad_are_listed(world):
     access.add_grant(world.config, "bob", "store", f"{world.data}/hidden/deep.zarr")
     page = client(world, "bob").get("/api/v1/datasets/folder").get_json()
     assert names(page["entries"]) == ["deep.zarr"]
+
+
+def test_a_folder_that_is_not_there_says_so_with_a_reason_and_the_name_that_was_sent(granted):
+    """The same for a folder the user may not read and for a link that leads out of their own."""
+    os.symlink(f"{granted.data}/hidden", f"{granted.data}/pub/away")
+    for who, names_sent in (("carol", ["nope", "pub/nope"]), ("bob", ["nope", "hidden", "pub/nope", "pub/away"])):
+        for name in names_sent:
+            reply = client(granted, who).get("/api/v1/directories/list", query_string={"path": name})
+            assert (reply.status_code, reply.get_json()) == (404, {"error": f"Directory not found: {name}", "reason": "not_found"}), (who, name)

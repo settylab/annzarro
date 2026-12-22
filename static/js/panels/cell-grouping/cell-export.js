@@ -14,7 +14,7 @@ import { csvField } from '../../utils/csv-format.js';
 import { PENDING } from '../../utils/host-binding.js';
 import { limit } from '../../utils/limits.js';
 import { shownCodes } from '../../utils/group-shown-codes.js';
-
+import { refuseFile } from '../../utils/load-scope.js';
 
 /** Rows built before the page is given a turn. */
 const ROWS_PER_CHUNK = 50000;
@@ -145,14 +145,14 @@ export function cellExportEntry({ id, deps, words, download }) {
     }
 
     button.addEventListener('click', async () => {
-        if (busy) return;
+        if (busy || refuseFile()) return;
         busy = true;
         say('');
         button.setAttribute('aria-busy', 'true');
         refresh();
         try {
             const out = await exportCells({ id, deps, words });
-            if (out.ok) download('cells.csv', out.parts); else say(out.reason);
+            if (!out.ok) say(out.reason); else if (!refuseFile()) download('cells.csv', out.parts);
         } finally {
             busy = false;
             button.removeAttribute('aria-busy');

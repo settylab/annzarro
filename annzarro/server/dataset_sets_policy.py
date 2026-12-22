@@ -66,7 +66,7 @@ declare(Key(
     name=OFFER_KEY, type=Bool(), default=True, scope="server", combine="restrict", area="data", config_path=OFFER_YAML,
     guide=policy_guide(OFFER_KEY, "deployment/admin.html"), label="Offer a dataset's default panel set",
     description="Whether the default panel set stored in a dataset is offered when the dataset opens (the user always "
-                "decides; nothing opens by itself). Off keeps the stored sets listed in Load Panel Set but never offers "
+                "decides; nothing opens by itself). Off keeps the stored sets listed in Load panel set but never offers "
                 "one. On by default."))
 
 

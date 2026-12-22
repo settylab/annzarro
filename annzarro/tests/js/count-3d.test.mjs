@@ -171,7 +171,7 @@ test('the colour map, its range and Reverse reach the mesh as the 2D heatmap rea
     assert.equal(mesh.colorbar.title.text, 'Cell count');
 });
 
-test('Plot Options\' 3D section: footprint, lighting, the axis box and the z title', () => {
+test('Plot options\' 3D section: footprint, lighting, the axis box and the z title', () => {
     const { config, table } = rect('hist2d', { view: '3d' });
     const wide = meshes(D3.figure3d(config, table, opts({}, { view3d: { footprint: 1 } })))[0];
     const narrow = meshes(D3.figure3d(config, table, opts({}, { view3d: { footprint: 0.5 } })))[0];

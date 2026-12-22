@@ -23,7 +23,6 @@ import { announcePanelsChanged } from './panels-changed.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { Policy } from '../policy.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP, classifyValues } from './coverage.js';
 import { createScoreStore } from './score-store.js';
 import { createLimiter, DEFAULT_MAX_ACTIVE } from './derived-store.js';
@@ -31,7 +30,7 @@ import { createScoreSources } from './score-sources.js';
 import { createScoreApi } from './gene-score-client.js';
 import { createKindClient } from './matrix-kind-client.js';
 import { describeScore } from './score-notices.js';
-import { paintProgress, sentenceOf, coverageKindOf } from './source-notices.js';
+import { coverageKindOf, drawSourcePlaceholder } from './source-notices.js';
 import { actions } from './source-actions.js';
 import { createHostBinding, isHover, isVisible, panelIdOf, PENDING } from './host-binding.js';
 import { VOCABULARY } from './vocabulary.js';
@@ -45,7 +44,6 @@ import { SCORE_SYMBOLS } from './aggregation-symbols.js';
 import { gradedOptions } from './definitions.js';
 import { openMethodsOf } from './threshold-line.js';
 import { DEFAULT_INPUT, METHODS, METHOD_INFO, SIGNATURE_MODEL, methodShort, canonicalMethod } from './signature-options.js';
-import { legacyPair } from './options-model.js';
 import { createSourceAdapter, entityLabel, isSourceType, kindOfType, optionFieldsOf, scoreKeyOptions } from './score-source-panels.js';
 import { findCycle, TableResolver } from './table-resolver.js';
 import { layerKeys } from './structure-keys.js';
@@ -259,20 +257,7 @@ function refreshPanel(host) {
  * progress repaint: it replaces itself.
  */
 function drawScorePlaceholder(host, notice) {
-    if (!host) return;
-    const unit = 'cells';
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: 'gene score', unit, total: null, kind: coverageKindOf(notice) });
-    drawPlaceholder(host, cov, unit, {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline,
-            lines: notice.text ? [notice.text] : [] }
-    });
-    const box = host.querySelector('.coverage-placeholder');
-    if (box) {
-        box.dataset.scoreState = notice.state;
-        paintProgress(box, notice.progress || null, sentenceOf(notice));
-    }
-    host.__sourcePlaceholder = true;
+    drawSourcePlaceholder(host, notice, { unit: 'cells', source: 'gene score' });
 }
 
 /** The id of the plots' score provider: its notices on the painter, its actions in the registry. */
@@ -367,7 +352,7 @@ export function loadScoreSeries(setting, { host, role, expected, unit = 'cells',
  * every state of a host against every action; the page registers its own below.
  * @param {Object} deps
  */
-export function createPlotActions({ shownRecord: shown, recordsOf: records, sourcePanel: panelOf, update, openSource,
+export function createPlotActions({ shownRecord: shown, recordsOf: records, sourcePanel: panelOf, openSource,
     chooser, panelIdOf: hostPanelId }) {
     const ofShown = (host) => shown(host) || null;
     const record = (run) => ({ target: ofShown, run });
@@ -378,7 +363,6 @@ export function createPlotActions({ shownRecord: shown, recordsOf: records, sour
             'score-compute': { target: (host) => (records(host).size ? host : null), run: (host) => { for (const r of records(host).values()) r.handle.compute(); } },
             'score-cancel': record((rec) => { rec.handle.cancel(); }),
             'score-retry': record((rec) => { rec.handle.retry(); }),
-            'score-update': record((rec) => { update(rec.sigId); }),
             'score-open': { target: (host) => { const rec = shown(host); return rec && panelOf(rec.sigId) ? rec : null; },
                 run: (rec, host) => { openSource(rec.sigId, hostPanelId(host)); } },
             'score-choose': { target: (host) => { const rec = shown(host); return rec ? chooser(host, rec) : null; }, run: (place) => { place.focus(); } }
@@ -398,7 +382,7 @@ function sourceChooser(host, rec) {
 actions.register(createPlotActions({
     shownRecord: (host) => binding().shownRecord(host), recordsOf: (host) => binding().recordsOf(host), sourcePanel,
     openSource: openSignature,
-    update: (id) => scores().sources.update(id), chooser: sourceChooser, panelIdOf
+    chooser: sourceChooser, panelIdOf
 }));
 
 /**
@@ -437,10 +421,9 @@ export function sourceChanged(id, keys = []) {
     if (keys.some(key => MENU_KEYS.includes(key))) sourceRenamed(id);
 }
 
-/** A command from the signature's own panel: compute, cancel, retry, update (the notices' actions, from the panel). */
+/** A command from the signature's own panel: compute, cancel, retry (the notices' actions, from the panel). */
 export function scoreCommand(id, command) {
     const { sources } = scores();
-    if (command === 'update') return sources.update(id);
     const handle = sources.handlesOf(id)[0];
     if (!handle) return false;
     if (command === 'compute') return handle.compute();
@@ -497,7 +480,7 @@ export function layersInUse(id) {
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('annzarro:panels-changed', () => panelsChanged());
     // A gene table's filter changed, or its rows were built: its genes changed, and its dependants follow as they do
-    // for a signature that is edited (at once when the score is cheap, behind Update score when it is not)
+    // for a signature that is edited
     document.addEventListener('annzarro:table-filtered', (event) => {
         const id = event && event.detail && event.detail.id;
         const panel = sourcePanel(id);
@@ -587,15 +570,14 @@ export function scorePairAfter(id, changed, value, pair) {
 }
 
 /**
- * Where a new consumer of source `id` starts (decision 32): z-score mean · X, or the first usable layer for it when
- * that pair cannot be computed. A source with a stored offered list (a link made before decision 31) starts where
- * it started then: its first offered method on its first offered layer (legacyPair).
+ * Where a new consumer of source `id` starts (decision 32): the source's own method and layer (z-score mean · X by
+ * default), or the first usable layer for it when that pair cannot be computed.
  * @param {string} id
  * @returns {{method: string, layer: string}}
  */
 export function scoreStartPair(id) {
     const choices = scoreChoices(id);
-    const want = choices ? choices.legacy : { method: DEFAULT_METHOD, layer: DEFAULT_INPUT };
+    const want = choices ? choices.start : { method: DEFAULT_METHOD, layer: DEFAULT_INPUT };
     if (!choices) return want;
     const p = choices.after('method', want.method, want);
     return { method: p.method, layer: p.layer || want.layer };
@@ -671,7 +653,6 @@ const scoreTable = {
         kind: 'table', sub: scoreSub(column), layer: column.layer || '', host, role: 'column', visible, onChange
     }),
     visibilityChanged: () => scores().sources.visibilityChanged(),
-    update: (column) => scores().sources.update(column.key),
     label: (column) => scoreLabel(column),
     fullLabel: (column) => scoreFullLabel(column),
     open: (column, hostId) => openSignature(column.key, hostId),
@@ -768,15 +749,15 @@ registerSource({
 
 /**
  * What a consumer of the score of signature `id` may choose (decision 31): the two selects, ungated. ALL six methods
- * and ALL the dataset's layers, an impossible pair disabled with its reason (SHR-27); no `offered`, nothing "no longer
+ * and ALL the dataset's layers, an impossible pair disabled with its reason (SHR-27); nothing is "no longer
  * offered". `method`/`layer` are what the consumer holds: the method list is graded on its layer, the layer list for
- * its method, and a held impossible pair stays selectable as "(not available)". `legacy` is the pair a consumer
- * that stored neither resolved to before decision 31 (read from the retired `offered`/`layers`, never written back).
+ * its method, and a held impossible pair stays selectable as "(not available)". `start` is the pair a consumer
+ * that stored neither starts on: the source's own method and layer.
  * @param {string} id - a signature (or gene table) panel id
  * @param {{method?: string, layer?: string}} [held] - the consumer's setting; `layer` '' or absent reads as the source's input
  * @param {{datasetLayers?: string[], facts?: Function}} [opts] - the dataset's layers, X first (default: those noted by
  *   noteDatasetLayers); `facts(layers)` -> {kinds, stats}: what the page knows each layer looks like (default: layerFacts)
- * @returns {{methods: Array<Object>, layers: Array<Object>, legacy: {method: string, layer: string}, after: Function}|null}
+ * @returns {{methods: Array<Object>, layers: Array<Object>, start: {method: string, layer: string}, after: Function}|null}
  *   null when the source is gone; `after(changed, value, pair)` is `pairAfter` with this source's context
  */
 export function scoreChoices(id, held = {}, { datasetLayers = _datasetLayers, facts = layerFacts } = {}) {
@@ -790,13 +771,13 @@ export function scoreChoices(id, held = {}, { datasetLayers = _datasetLayers, fa
     const kinds = { ...page.kinds, ...(grading.kinds || {}) };
     const stats = { ...page.stats, ...(grading.stats || {}) };
     const ctx = { recipe, datasetLayers: layers, kinds, stats };
-    const legacy = legacyPair(SIGNATURE_MODEL, recipe);
-    const method = held.method || legacy.method;
-    const layer = held.layer || legacy.layer;
+    const start = { method: recipe.method, layer: recipe.input };
+    const method = held.method || start.method;
+    const layer = held.layer || start.layer;
     return {
         methods: SIGNATURE_MODEL.methodChoices({ recipe, layer, kinds, stats, held: held.method }),
         layers: SIGNATURE_MODEL.layerChoices({ ...ctx, method, held: held.layer || undefined }),
-        legacy,
+        start,
         after: (changed, value, pair) => SIGNATURE_MODEL.pairAfter(changed, value, pair, ctx)
     };
 }

@@ -114,7 +114,7 @@ test('too many groups is a result with nothing in it, its reason lifted to the h
 });
 
 test('the estimate posts estimate_only and returns the reply', async () => {
-    const reply = { estimate: { seconds: 2, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600, lane: 'light' }, missing: {} };
+    const reply = { estimate: { seconds: 2, tier: 'live', auto_max_s: 60, max_s: 600, lane: 'light' }, missing: {} };
     const { calls, api } = fetching([{ ok: true, status: 200, json: async () => reply }]);
     assert.deepEqual(await api.estimate({ recipe: request, dataset: 'd.zarr' }), reply);
     assert.deepEqual(calls[0].body, { ...request, estimate_only: true });

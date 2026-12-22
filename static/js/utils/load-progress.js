@@ -8,15 +8,15 @@
  *  - A skeleton of the layout (`showSkeleton`): the tiles of the view to be opened, each with its
  *    name and a status line, in place of the welcome tile until the real tiles are built.
  *  - One load at a time (`begin` / `panelReady` / `end`): its overall line ("Opening link:
- *    fixture.zarr, 3 panels (1 ready)") goes in the dataset bar (#load-progress, a polite live
- *    region). A newer `begin` supersedes an older one; `end(token)` of a superseded load does
+ *    fixture.zarr, 3 panels (1 ready)") goes in the dataset bar (#load-progress) as the loading display (utils/wait.js), its
+ *    bar the panels ready of the panels in all. A newer `begin` supersedes an older one; `end(token)` of a superseded load does
  *    nothing, so a late finish never clears the line of the load that replaced it.
  *
  * The per-panel status (`setTileStatus`) is by tile id, so the panels of a load that arrive later
  * (closed panels coming back, panels waiting for another) can report through the same calls.
  */
 
-import { hw } from './host-words.js';
+import { wait } from './wait.js';
 
 const TYPE_LABEL = {
     'cell-plot': 'Cell plot', 'gene-plot': 'Gene plot', 'cell-table': 'Cell table',
@@ -45,7 +45,7 @@ export function panelLabel(type, config = {}) {
         if (x && y && x.type === 'obsm' && y.type === 'obsm' && x.key === y.key) parts.push(embeddingName(x.key));
         else if (axisKey(x) && axisKey(y)) parts.push(`${axisKey(x)} vs ${axisKey(y)}`);
         const colour = axisKey(c.color);
-        if (colour) parts.push(`coloured by ${colour}`);
+        if (colour) parts.push(`colored by ${colour}`);
     }
     return parts.join(' · ');
 }
@@ -151,63 +151,43 @@ export function dropSkeleton() {
 
 // -- one load at a time ----------------------------------------------------------
 
-let current = null;     // {token, kind, name, total, ready:Set, slow, onCancel, canCancel, timer}
+let current = null;     // {token, kind, name, total, ready:Set, onCancel, canCancel, cancelable, timer}
 let nextToken = 0;
 
-/** Seconds' worth of waiting after which the line says it is still waiting (and offers Cancel, when the load can be). */
-export const SLOW_MS = 3000;
-export const STILL_WAITING = `Still waiting for ${hw.actor}…`;
+const cancelable = (load) => !!load.onCancel && (!load.canCancel || load.canCancel());
 
+/** The line in the dataset bar: what the load opens, its panels ready of its panels in all, and Cancel where the load can be stopped. */
 function paint() {
     if (typeof document === 'undefined') return;
     const el = document.getElementById('load-progress');
     if (!el) return;
-    if (!current) { el.hidden = true; el.textContent = ''; return; }
-    el.textContent = describeLoad({ ...current, ready: current.ready.size });
-    if (current.slow) {
-        el.append(` ${STILL_WAITING}`);
-        if (current.onCancel && (!current.canCancel || current.canCancel())) {
-            const cancel = document.createElement('button');
-            cancel.type = 'button';
-            cancel.className = 'btn btn-link btn-sm p-0 ms-2 align-baseline load-progress-cancel';
-            cancel.textContent = 'Cancel';
-            const token = current.token;
-            cancel.addEventListener('click', () => {
-                if (!isCurrent(token)) return;
-                const ask = current.onCancel;
-                end(token);
-                ask();
-            });
-            el.append(cancel);
-        }
-    }
+    const load = current;
+    if (!load) { wait(el, null, 'load'); el.hidden = true; return; }
+    load.cancelable = cancelable(load);
+    wait(el, { text: describeLoad({ ...load, ready: load.ready.size }), done: load.ready.size, total: load.total, line: true,
+        ...(load.cancelable ? { cancel: () => { if (isCurrent(load.token)) { end(load.token); load.onCancel(); } } } : {}) }, 'load');
     el.hidden = false;
 }
 
-/** The load ends (or is replaced): its slow timer stops with it. */
+/** The load ends (or is replaced): its timer stops with it. */
 function stopTimer() {
     if (current && current.timer) clearInterval(current.timer);
 }
 
 /**
  * A load starts; any load before it is superseded.
- * @param {{kind: 'link'|'set'|'switch', name: string, ids?: string[]}} load - ids: the tiles it opens
+ * @param {{kind: 'link'|'set'|'switch'|'open', name: string, ids?: string[], onCancel?: Function, canCancel?: Function}} load - ids: the tiles it opens
  * @returns {number} its token
  */
 export function begin({ kind, name, ids = [], onCancel = null, canCancel = null }) {
     stopTimer();
-    const mine = current = { token: ++nextToken, kind, name, ids: new Set(ids), total: ids.length, ready: new Set(), slow: false, shown: '', onCancel, canCancel, timer: null };
+    const mine = current = { token: ++nextToken, kind, name, ids: new Set(ids), total: ids.length, ready: new Set(), onCancel, canCancel, cancelable: false, timer: null };
     paint();
-    // after SLOW_MS the line says it is still waiting; while it does, a Cancel that no longer applies is taken away
-    const slowAt = Date.now() + SLOW_MS;
-    mine.timer = setInterval(() => {
-        if (current !== mine) return;
-        const was = mine.shown;
-        if (!mine.slow && Date.now() >= slowAt) mine.slow = true;
-        mine.shown = `${mine.slow}:${mine.slow && !!mine.onCancel && (!mine.canCancel || mine.canCancel())}`;
-        if (mine.slow && mine.shown !== was) paint();      // only when something changed: a button repainted twice a second cannot be clicked
-    }, 500);
-    if (mine.timer.unref) mine.timer.unref();
+    // a Cancel that no longer applies is taken away; only when something changed: a button repainted twice a second cannot be clicked
+    if (onCancel) {
+        mine.timer = setInterval(() => { if (current === mine && cancelable(mine) !== mine.cancelable) paint(); }, 500);
+        if (mine.timer.unref) mine.timer.unref();
+    }
     return mine.token;
 }
 

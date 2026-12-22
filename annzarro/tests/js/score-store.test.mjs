@@ -25,7 +25,7 @@ function fakeApi({ tier = 'auto', seconds = 2 } = {}) {
         api: {
             async estimate(req) {
                 calls.estimate.push(req);
-                return { estimate: { seconds, tier, auto_max_s: 60, max_s: 600, live_max_s: 5, layout: 'csc' } };
+                return { estimate: { seconds, tier, auto_max_s: 60, max_s: 600, layout: 'csc' } };
             },
             compute(req) {
                 calls.compute.push(req);

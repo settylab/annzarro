@@ -134,7 +134,7 @@ WATCH = """() => {
 STATE = """() => {
   const tile = (id) => document.querySelector(`.tile[data-tile-id="${id}"]`);
   const g = tile('cell-plot-S') && tile('cell-plot-S').querySelector('.js-plotly-plot');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const body = tile('cell-table-S') && tile('cell-table-S').querySelector('.dataTables_scrollBody table');
   const dt = body && window.jQuery && jQuery.fn.dataTable.isDataTable(body) ? jQuery(body).DataTable() : null;

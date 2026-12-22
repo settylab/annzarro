@@ -3,7 +3,7 @@
 
 It drives the real UI the way the page tells a reader to, and stops when the app does not
 do what the page says: it ticks the gene table's columns in the column chooser, types the
-filter conditions into Advanced Search, presses Run in the Gene Set Analysis panel (and
+filter conditions into Advanced search, presses Run in the Gene Set Analysis panel (and
 Send in its consent bar, so STRING, g:Profiler and MyGene.info answer for real), changes a
 threshold, and focuses another cell. Every count the page quotes is read off the app here
 and printed in the log.
@@ -31,6 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, panelset_file, split, start_link, tile  # noqa: E402
+from tut_ui import add_entity_column, open_tab, press_apply  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -176,7 +177,7 @@ def set_value(page, n, val):
 
 
 def focus_cell(sh, page, name):
-    """Click Focused Cell, type part of the name, pick it (as the page says)."""
+    """Click focused cell, type part of the name, pick it (as the page says)."""
     page.click("#focused-cell")
     page.keyboard.press("Meta+A")
     page.keyboard.type(name.split("#")[1], delay=10)
@@ -240,33 +241,15 @@ def shoot(sh, store: str) -> None:
     toggle_controls(sh, page, TBL)
     t = T(TBL)
 
-    def tab(name):
-        page.locator(f"{t} .nav-link", has_text=name).first.click()
-        page.wait_for_timeout(400)
-
-    def add(item, key):
-        """The add row of the active tab (item, matrix or layer, Add column): the Layers, obsp and varp tabs
-        list only the ticked columns and one add row, so a column is added, not ticked."""
-        row = page.locator(f"{t} .tab-pane.active .az-score-add")
-        items = row.locator(".az-entity-item option")
-        if items.count() == 0 or row.locator(f".az-entity-item option[value='{item}']").count() == 0:
-            fail(f"the add row offers no '{item}'; it offers "
-                 + json.dumps(page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-item option')]"
-                                            ".map(o => o.value)")[:40]))
-        row.locator(".az-entity-item").select_option(value=item)
-        row.locator(".az-entity-key").select_option(value=key)
-        row.locator(".az-entity-add-btn").click()
-        page.wait_for_timeout(300)
-
-    tab("varp")
-    add(GENE, RHO)
+    open_tab(page, t, "varp")
+    add_entity_column(page, t, GENE, RHO)
     clean(page)
     page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-varp.png"))
-    tab("layers")
-    add(MONO, FC)
+    open_tab(page, t, "layers")
+    add_entity_column(page, t, MONO, FC)
     clean(page)
     page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-layer.png"))
-    page.locator(f"{t} button", has_text="Apply Changes").click()
+    press_apply(page, t)
     sh.ready(page)
     toggle_controls(sh, page, TBL)
     h = headers(page)
@@ -276,10 +259,10 @@ def shoot(sh, store: str) -> None:
             fail(f"header '{want}' missing: {h}")
 
     # 2. Conditions on those columns
-    page.locator(f"{t} button", has_text="Add Condition").first.click()
+    page.locator(f"{t} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
     criterion(page, 0, RHO_LABEL, "Greater Than", 0.3)
-    page.locator(f"{t} button", has_text="Add Condition").first.click()
+    page.locator(f"{t} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
     criterion(page, 1, FC_LABEL, "Greater Than", 0.1)
     sh.ready(page)
@@ -379,7 +362,7 @@ def shoot(sh, store: str) -> None:
                                                            f"{T(TBL)} .dataTables_info"])
     # the chooser now offers the monocyte as well, beside the monocyte the table already holds
     toggle_controls(sh, page, TBL)
-    tab("layers")
+    open_tab(page, t, "layers")
     ticked = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-group label')]"
                            f".map(l => l.textContent.trim())")
     offered = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-item option')]"

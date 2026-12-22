@@ -187,6 +187,7 @@ def test_the_footer_is_small_centred_and_covers_nothing(browser, sited, scheme, 
     page.goto(sited)
     _wait_app(page)
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == scheme
+    page.wait_for_selector("#tile-container > .tile-selector")      # it is built after the title is set
     chooser = "() => document.querySelector('#tile-container > .tile-selector').getBoundingClientRect().bottom"
     # at the bottom of the page, under the chooser, not pinned to the bottom of the window
     b = page.evaluate(BOXES)

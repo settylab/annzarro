@@ -112,7 +112,7 @@ test('a batch: edits are visible to readers in between, and drawn once', async (
         assert.ok(isBatched(gd));
         Plotly.restyle(gd, { 'marker.color': [[3, 4]] }, [0]);
         assert.deepEqual(gd.data[0].marker.color, [3, 4], 'the helper after sees the edit');
-        await Plotly.addTraces(gd, { name: 'Focused Cell', x: [1] });
+        await Plotly.addTraces(gd, { name: 'Focused cell', x: [1] });
         Plotly.relayout(gd, { 'legend.x': 1.05 });
         Plotly.deleteTraces(gd, -1);
     });
@@ -176,7 +176,7 @@ function figure() {
             { type: 'scattergl', mode: 'markers', x, y, text: [...CELLS], customdata: [...CELLS],
               marker: { color: CELLS.map(() => 0), colorscale: 'Viridis', size: 3, opacity: 0.8,
                         colorbar: { title: { text: 'old' } }, showscale: true }, showlegend: false },
-            { type: 'scattergl', mode: 'markers', name: 'Focused Cell', x: [x[3]], y: [y[3]],
+            { type: 'scattergl', mode: 'markers', name: 'Focused cell', x: [x[3]], y: [y[3]],
               marker: { size: 6, color: 'red' } }
         ],
         layout: { xaxis: { range: [-1, 1], autorange: true }, yaxis: { range: [-1, 1], autorange: true },

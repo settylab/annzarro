@@ -75,7 +75,7 @@ test("a reset draws the plot from its settings once and says which group", () =>
 });
 
 // Operator, 2026-11-30: "I see that the point size controll moved to the plot options pop-over which is unexceptable". The point size is
-// the panel's own row beside the opacity again (listeners.js), so it is not a Plot Options field.
-test("the point size is not a Plot Options field: it is the panel's own row, beside the opacity", () => {
+// the panel's own row beside the opacity again (listeners.js), so it is not a Plot options field.
+test("the point size is not a Plot options field: it is the panel's own row, beside the opacity", () => {
   assert.equal(fieldOf(KIND, "pointSize"), null);
 });

@@ -11,6 +11,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser import test_cell_count_panel as cc
 from annzarro.tests.core import grouping_store as gstore
 
@@ -104,12 +105,12 @@ def test_the_first_draw_after_choosing_y_still_asks_first_when_the_estimate_says
     answered.append(True)
     for route in estimates:
         reply = route.fetch().json()
-        reply["estimate"] = {**reply.get("estimate", {}), "seconds": 600, "tier": "confirm", "live_max_s": 5}
+        reply["estimate"] = {**reply.get("estimate", {}), "seconds": 600, "tier": "confirm"}
         route.fulfill(status=200, body=json.dumps(reply), headers={"Content-Type": "application/json"})
     page.wait_for_function("(s) => document.querySelector(s + ' .ccnt-panel').dataset.state === 'awaiting'", arg=S)
-    prompt = page.locator(f"{S} .ccnt-plot > .score-notice")
-    assert "Compute" in prompt.inner_text(), prompt.inner_text()
+    asked = lh.any_notice(page, S)
+    assert asked and "score-compute|Compute" in asked["actions"], asked
     assert not sent, "no grid request before the user confirms"
-    prompt.locator("button", has_text="Compute").click()
+    lh.press(page, S, "score-compute")
     cc._drawn(page, "density2d")
     assert sent, "the grid is sent once confirmed"

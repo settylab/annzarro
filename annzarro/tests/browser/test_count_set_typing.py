@@ -5,6 +5,7 @@ without a rebuild. In Chromium and in WebKit: they differ in what they report of
 Needs Playwright with Chromium and WebKit; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import sys
 
 import pytest
 
@@ -17,6 +18,7 @@ from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser import test_count_set_conditions as sc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
+MAC = sys.platform == "darwin"
 served = cc.served
 CC, GA, S, DRAFT, LEVELS = cc.CC, cc.GA, cc.S, sc.DRAFT, sc.LEVELS
 PANEL = f"window.PanelManager.getPanel('{CC}')"
@@ -103,7 +105,10 @@ def test_the_arrow_keys_go_on_through_the_operators(page, served):
     op = f"{DRAFT} select[data-field='op']"
     page.locator(op).focus()
     for want in (">=", "<"):
-        page.keyboard.press("ArrowDown")
+        if MAC:             # the key opens the list there: the choice is made without it, and the focus has to stay all the same
+            page.select_option(op, want)
+        else:
+            page.keyboard.press("ArrowDown")
         until(page, f"(o) => {PANEL}.getConfig().sets[1].member.op === o", want)
         _focused(page, op)
 
@@ -361,7 +366,8 @@ def test_the_regular_expression_button_pressed_by_keyboard_keeps_the_text_over_a
     page.select_option(f"{DRAFT} .axis-type-select", "layer")
     button, options = f"{DRAFT} .name-picker-regex", "([d, n]) => document.querySelectorAll(d + ' .name-picker-option').length === n"
     page.locator(GENE).press_sequentially("GENE01[78]")
-    page.keyboard.press("Tab")
+    # Safari on a Mac goes past buttons with Tab, and to them with Option and Tab
+    page.keyboard.press("Alt+Tab" if MAC and page.context.browser.browser_type.name == "webkit" else "Tab")
     _focused(page, button)
     page.keyboard.press("Space")
     until(page, options, [DRAFT, 2])

@@ -860,7 +860,7 @@ const settingsActions = {
         await updater.check({ manual: true });
         return { ok: true };
     },
-    // Show All Messages Again: the first-close notice, the panel-set offer and a skipped update version
+    // Show all messages again: the first-close notice, the panel-set offer and a skipped update version
     resetMessages: async () => {
         keepRunningNoticeShown = false;
         saveShellSettings({ keepRunningNotice: 'show' });
@@ -912,7 +912,7 @@ async function askDataFolder(parent) {
 }
 
 /**
- * Choose Data Folder... (Settings and the error page; neither names a path): dialog, confirmation, the windows save, the folder
+ * Choose data folder... (Settings and the error page; neither names a path): dialog, confirmation, the windows save, the folder
  * is stored, the server restarts on it and every window reloads. Resolves data-folder-logic.changeDataFolder's answer.
  */
 async function changeDataFolder(parent) {
@@ -932,7 +932,7 @@ async function changeDataFolder(parent) {
             return restarting;
         },
     });
-    // neither folder started the server: every window shows the error page, with Retry and Choose Data Folder...
+    // neither folder started the server: every window shows the error page, with Retry and Choose data folder...
     if (!result.ok && !serverUrl) showErrorScreen(`AnnZarro could not start: ${result.error}`);
     return result;
 }
@@ -1068,7 +1068,7 @@ function setupIpcHandlers() {
     // The page's menu button (Windows and Linux) pops the application menu up under itself
     handleFromWindow('app:showMenu', false, (entry, event, rect) => appMenu.popup(entry.win, rect));
     handleFromWindow('app:getVersion', null, () => app.getVersion());
-    // Choose Data Folder... on the error page: the same native dialog and flow as Settings; no argument is read
+    // Choose data folder... on the error page: the same native dialog and flow as Settings; no argument is read
     handleFromWindow('app:chooseDataFolder', { error: 'Unknown window' }, async (entry) => {
         const result = await changeDataFolder(entry.win);
         if (result.ok) return result.cancelled ? { cancelled: true } : { success: true };
@@ -1108,6 +1108,8 @@ function setupIpcHandlers() {
         if (!Array.isArray(paths)) return null;
         return opener.openDropped(paths, entry.win);
     });
+    // A starting page asks whether to reopen the dataset opened last (the app's one window) or stay on Welcome
+    handleFromWindow('app:opensLast', false, (entry) => shellLogic.opensLast({ windows: registry.routing(), id: entry.id }));
     // The page reports the dataset it has open, wherever it was opened from
     handleFromWindow('app:datasetOpened', false, (entry, event, p) => opener.datasetOpened(p, entry.win));
     // The page: an allowed agent that is not paused exists, so a hidden window may draw (static/js/agents/desktop-page.js)

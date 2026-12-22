@@ -47,7 +47,6 @@ const { DataManager } = await import('../../../static/js/data-manager.js');
 const { loadAxisData, hoverTemplateFor } = await import('../../../static/js/panels/plot-utilities/plot-make.js');
 const { processCategories, isLegendProxy } = await import('../../../static/js/panels/plot-utilities/plot-make-helper.js');
 const { groupColours } = await import('../../../static/js/panels/plot-utilities/colors.js');
-const { classifyError } = await import('../../../static/js/utils/coverage.js');
 const cats = await import('../../../static/js/utils/categories.js');
 
 const DS = '/data/many.zarr';

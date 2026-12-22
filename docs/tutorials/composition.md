@@ -40,7 +40,7 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 ::::
 
 1. Add a **Cell Plot** on the UMAP (**X** `obsm` `X_umap` 0, **Y** `X_umap` 1). **Color**: `obs`,
-   `kompot_da_Young_to_Old_lfc`. In **Plot Options**, choose the colour scale `RdBu` and centre it on 0.
+   `kompot_da_Young_to_Old_lfc`. In **Plot options**, choose the colour scale `RdBu` and centre it on 0.
 2. Add a second **Cell Plot** on the same axes, coloured by `obs` `midres_celltype`.
 
 ```{figure} ../_static/screens/tutorials/comp-da-umap.png
@@ -361,7 +361,7 @@ The two densities, coloured by the stored direction. Red cells are denser in old
 
 - **Save as grouping** turns a Count Plot's bars into a Cell Grouping.
 - A grouping's **Export CSV** writes the list or the cross-table it shows.
-- A plot's **Download CSV** (in **Plot Options**) writes the numbers it draws.
+- A plot's **Download CSV** (in **Plot options**) writes the numbers it draws.
 
 ## Check the numbers
 
@@ -388,8 +388,8 @@ for another server or store location. As panel set files:
 {download}`mean-lfc <../_static/panelsets/tutorials/tut-composition-mean-lfc.json>`,
 {download}`da-histogram <../_static/panelsets/tutorials/tut-composition-da-histogram.json>`,
 {download}`samples <../_static/panelsets/tutorials/tut-composition-samples.json>`,
-{download}`ways-out <../_static/panelsets/tutorials/tut-composition-ways-out.json>`. **Load Panel Set** > **Upload file**
-(**Open file...** in the desktop app), choose the file, then **Load** on its card opens one ({doc}`../user-guide/panel-sets`).
+{download}`ways-out <../_static/panelsets/tutorials/tut-composition-ways-out.json>`. **Load panel set** > **Upload file**
+(**Open file…** in the desktop app), choose the file, then **Load** on its card opens one ({doc}`../user-guide/panel-sets`).
 
 ## What you learned
 

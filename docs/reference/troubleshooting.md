@@ -87,8 +87,8 @@ The agent's command prints one sentence and then a line that starts with `Next:`
 |---|---|---|
 | X is not in any source menu | X is listed under the **layer** source, first, not as a source of its own; a layer named `X` takes its place | Choose source **layer**, key **X**; to see the matrix X next to such a layer, rename the layer ({doc}`../data/slot-map`) |
 | Gene Plot shows no options (Step 18) | Default source is varm and the dataset has none | Switch the axis source to var |
-| Volcano all grey (Step 20) | Focused gene has no row in the varp matrix (outside a gene subset) | Click a gene that is in the matrix, or pick one from the Focused Gene selector |
-| Colour range looks wrong after loading a view (Step 23) | Range restored from another focus | Toggle Lock Range or reset min and max |
+| Volcano all grey (Step 20) | Focused gene has no row in the varp matrix (outside a gene subset) | Click a gene that is in the matrix, or pick one from the focused gene selector |
+| Colour range looks wrong after loading a view (Step 23) | Range restored from another focus | Toggle Lock range or reset min and max |
 | Each gene click takes seconds (Step 22) | The layer is CSR (whole-matrix load per gene), or dense and chunked wide in genes | Store it CSC, or rechunk by the aspect rule ({doc}`../data/chunking`) |
 | First click on a new cell in a cell-row plot takes over 20 s (Step 25) | Layer chunked as whole gene columns (all cells × a few genes), so one cell row decompresses the entire layer | Rechunk; repeat clicks are faster but still decompress the layer |
 | First search for a cell by name takes several seconds on tens of millions of cells (Step 35) | The server builds its index of cell names on the first search (6.3-6.8 s at 50 million cells in the paper's runs; 0.8 s once a local server has built it in the background) | Expected once per dataset and server; later searches are fast |
@@ -103,25 +103,26 @@ The agent's command prints one sentence and then a line that starts with `Next:`
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| **Gene Signature**, **Cell Grouping**, **Cell-Gene Plot** or **Cell Count Plot** is missing from "Create New Panel" | The server sets `ui.enabled_panel_types` to a list from an older release; a type it leaves out is switched off | Add `gene-signature`, `cell-grouping`, `cell-gene` and `cell-count` to the list ({doc}`configuration`), or switch a type back on with `panel.<type>.enabled` on the Settings page ({doc}`../deployment/admin`), which overrides the list |
+| **Gene Signature**, **Cell Grouping**, **Cell-Gene Plot** or **Cell Count Plot** is missing from "Create new panel" | The server sets `ui.enabled_panel_types` to a list from an older release; a type it leaves out is switched off | Add `gene-signature`, `cell-grouping`, `cell-gene` and `cell-count` to the list ({doc}`configuration`), or switch a type back on with `panel.<type>.enabled` on the Settings page ({doc}`../deployment/admin`), which overrides the list |
 | A score or a grouping says **Not computed** with a **Compute** button | Its estimate is over `limits.ask_first_s` (60 s): AnnZarro asks before it spends that | **Compute**, or make it cheaper: fewer genes, a subset, a layer stored by gene (CSC) ({doc}`../user-guide/cell-gene-plot`) |
 | A score or a grouping is refused with a **Try anyway** button | Its estimate is over `limits.refuse_s` (600 s). A time refusal is soft | **Try anyway** runs it for at most `limits.try_max_s`; a second tried run while one is going is `429 try_busy` ({doc}`../deployment/resource-limits`) |
 | A refusal that names a count and a limit (levels, groups, bins, cells of a grid) and has no **Try anyway** | A size limit protects the server or the tab and cannot be tried | Use the way out the notice offers (split by another column, fewer bins, one row), or an admin raises the limit ({doc}`../deployment/resource-limits`) |
 | **Z-score mean** of a cell group is greyed out | The layer is stored by cell (CSR); the statistic reads every gene's mean and SD over all cells | Store the layer CSC ({doc}`../data/preparing-a-store`) |
 | A score or a Cell-Gene Plot is slow on your own store | The layer it reads is stored by cell (CSR): a gene is read by scanning the whole matrix. (The demonstration store's `logged_counts` and counts layers are CSR too, but 8,090 cells read fast) | Write the layers you score or group by as CSC ({doc}`../data/preparing-a-store`) |
 | A plot filtered by a table shows no points and says the filter is not applied yet | The table is closed (restored from a link or a panel set) and has not built its filter | Reopen the table, or press **Build filter** on the plot's notice |
-| A shared link is cut off by a mail or chat program | Links over 8,000 characters (a large gene list); Share Link says so | Save a panel set instead ({doc}`../user-guide/panel-sets`) |
+| A shared link is cut off by a mail or chat program | Links over 8,000 characters (a large gene list); Share link says so | Save a panel set instead ({doc}`../user-guide/panel-sets`) |
 | The first reads after **Refresh dataset** are slow | Refresh always makes every worker read the dataset again; a large dataset has cold caches | Expected; a user's refresh of a dataset above `limits.refresh_large_cells` waits for `limits.refresh_min_interval_large_s` ({doc}`../deployment/resource-limits`) |
 
 ## Sharing and hosting
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Shared link returns "Request Line is too large" (Step 39) | A legacy `?view=` link longer than the request line gunicorn allows when it runs without the bundled configuration (4,094 bytes by default), or with `--limit-request-line` | Use Share Link on this release: it puts the view in the `#view=` fragment, compressed, which never reaches the server ({doc}`deep-links`) |
+| Shared link returns "Request Line is too large" (Step 39) | A legacy `?view=` link longer than the request line gunicorn allows when it runs without the bundled configuration (4,094 bytes by default), or with `--limit-request-line` | Use Share link on this release: it puts the view in the `#view=` fragment, compressed, which never reaches the server ({doc}`deep-links`) |
 | Remote users see no login (Step 43) | Server bound to localhost, or started with `--auth-disabled` or `ANNZARRO_AUTH_DISABLED=true` | Run `annzarro serve` behind a proxy, or start with `--host 0.0.0.0` and without `--auth-disabled` ({doc}`../deployment/lab-server`) |
 | Login works over `http://` but not over `https://`, or the reverse | `auth.cookie_secure: true` sends the cookie only over HTTPS; behind a TLS proxy with `proxy_count: 0` the server does not see that the request was HTTPS | Leave `cookie_secure: auto` and set `proxy_count` to the number of proxies ({doc}`../deployment/authentication`) |
 | Everyone is locked out after a few failed logins | Lockout is per username and client address; with `proxy_count` too low all users appear to come from the proxy's address | Set `server.proxy_count: 1` behind nginx |
 | `403` with `"reason": "outside_data_dir"`. Reproduced | Hosted server (login on, or network host) and a `dataset_path` outside the data directory | Put the store under the data directory, or add its folder to `server.allowed_dirs` |
+| "This server does not know the name ...", or `403` `unknown_host` | The server has no sign-in, and you opened it by a name that is not its own | Add the name to `server.allowed_hosts` ({ref}`host-names`) |
 | Cannot delete or overwrite a panel set: `403`, `legacy_admin_only` or `not_owner`. Reproduced | With login on, only the owner or an admin may change a set; sets saved before owners were recorded are admin-only | Save under a new name, or ask an admin |
 
 ## Scripting the API

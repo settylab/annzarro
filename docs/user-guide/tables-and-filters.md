@@ -17,47 +17,44 @@ log fold change above 0.05.
 
    ```{figure} ../_static/screens/user-guide/tables-columns.png
    :class: screenshot
-   :alt: Table controls of a gene table: the tabs var, varm, varp, layers and Cell groupings (1); on the varp tab the add row with "H2-Q7 (focused)", "spearman_fold_change" and Add column (2); Selected Columns (3) listing two var columns and the varp column; Apply Changes (4); Export CSV (5); Undo (6); Show entries; and the Gene score row with Score methods and Distribution.
+   :alt: Table controls of a gene table: the tabs var, varm, varp, layers and Cell groupings (1); on the varp tab the add row with "H2-Q7 (focused)", "spearman_fold_change" and Add column (2); Selected columns (3) listing two var columns and the varp column; Apply changes (4); Export CSV (5); Undo (6); Show entries; and the Gene score row with Score methods and Distribution.
 
    Table controls of a gene table.
    ```
 
-3. **Available Columns** (1) has one tab per source. A gene table has `var`, `varm`, `varp`, `layers` and
-   **Cell groupings**; a cell table has `obs`, `obsm`, `obsp`, `layers`, **Gene score** and **Cell groupings**.
-   The `obs`, `obsm`, `var` and `varm` tabs list their columns and have a search field.
-   On the `var` tab, tick `kompot_de_Young_to_Old_mean_lfc` and
-   `kompot_de_Young_to_Old_mahalanobis`. On the `varp` tab, in the add row (2), leave the item on `H2-Q7 (focused)`, choose the matrix `spearman_fold_change` and press **Add column**: each gene's Spearman correlation with H2-Q7. The
-   choices appear under **Selected Columns** (3); the red **×** removes one (hover over a
-   shortened name to read it in full).
-4. Click **Apply Changes** (4). The table reloads with the new columns.
-5. **Show entries** sets the number of rows per page (25 by default).
+3. Click **Columns**. The button shows how many columns the table has, and it opens one list: on top what you can add,
+   under it one card for each column in the table. A tick is a column at once, and the list stays open. Choose **var**,
+   tick `kompot_de_Young_to_Old_mean_lfc` and `kompot_de_Young_to_Old_mahalanobis` (type part of a name in the field to
+   find it). Then choose **varp**, the matrix `spearman_fold_change`, and tick `H2-Q7`, listed as `(focused)`: each gene's
+   Spearman correlation with H2-Q7. Press **Esc** to close the list.
+4. The number of rows per page is set at the foot of the table (25 by default).
 
-There are three kinds of tab.
+The chips under the field choose where the list comes from: **All**, then `var`, `varm`, `varp`, `layers` and **Cell
+groupings** in a gene table, `obs`, `obsm`, `obsp`, `layers`, **Gene score** and **Cell groupings** in a cell table, and
+**ƒ Formula** in both ({ref}`formula-columns`). The list remembers the one you used last.
 
-- **Annotation and matrix tabs** (`obs`, `obsm`, `var`, `varm`) list every column, with a search field.
-- **Single-item tabs** (`layers`, `obsp`, `varp`) list the columns the table already holds, then one **add row**:
-  `[item ▾] [layer or matrix ▾] [Add column]`. The item select lists the focused cell or gene first, then those locked
-  in plots ({doc}`focus-and-lock`), then those already in the table, each once:
+- **Annotations and matrices** (`obs`, `obsm`, `var`, `varm`) list every column. In `obsm` and `varm` the row **All n
+  dimensions** takes a whole matrix, and typing `name 0-9` takes a range of its dimensions.
+- **Single items** (`layers`, `obsp`, `varp`): choose the layer or matrix, then tick cells or genes. The list starts with
+  the focused one, then those locked in plots ({doc}`focus-and-lock`) and those already in the table:
 
   | Item ends in | Meaning |
   |---|---|
   | `(focused)` | the focused cell or gene |
   | `(fixed in *plot title*)` | a cell or gene some plot is locked to |
-  | `(in this table)` | a column the table already holds, so it can be removed |
+  | `(in this table)` | a column the table already holds |
 
   A cell table offers obsp rows and layer columns (genes); a gene table offers varp rows and layer rows (cells).
   A column keeps the cell or gene it was added for: adding `H2-Q7 (focused)` and then focusing Cd74 leaves the column
-  `spearman_fold_change: H2-Q7`, and the table is not rebuilt. To add Cd74's row, choose it in the add row while Cd74 is
-  focused. A link, panel set or session that names a column only as "the focused gene" (or cell) instead of by name gets
-  that column pinned when it opens: to the gene or cell the view itself focuses, with the filter conditions on it kept.
-  If the view focuses none, the column is removed with its conditions and a notice says so. No table column follows the
-  focus.
-- **Source tabs** (**Gene score**, **Cell groupings**) list every signature, gene table or grouping, open or closed, by
-  its title. Under each are the table's columns from it, then an add row with a layer, an **aggregation button** and
-  **Add column**. The button shows the aggregation's symbol and opens the list of aggregations with their names; one that
-  cannot be computed on the layer is greyed out, and its tooltip says why. A column from these tabs is shown with its
-  symbol before its name. There is one exception: a **Cell Table's** **Cell groupings** tab is one tick box per grouping, with
-  no add row and no symbol, because the column holds each cell's group.
+  `spearman_fold_change: H2-Q7`, and the table is not rebuilt. A link, panel set or session that names a column only as
+  "the focused gene" (or cell) instead of by name gets that column pinned when it opens: to the gene or cell the view
+  itself focuses, with the filter conditions on it kept. If the view focuses none, the column is removed with its
+  conditions and a notice says so. No table column follows the focus.
+- **Gene score** and **Cell groupings** list every signature, gene table or grouping, open or closed, by its title. Choose
+  one, a layer and an **aggregation**, and press **Add**. The button of the aggregation shows its symbol and opens the list
+  of aggregations with their names; one that cannot be computed on the layer is greyed out, and its tooltip says why. A
+  column added this way is shown with its symbol before its name. There is one exception: in a **Cell Table**, **Cell
+  groupings** is one tick for each grouping, because the column holds each cell's group.
 
   The symbols differ by what is aggregated. Scores (the **Gene score** tab), in the order of the list:
 
@@ -84,13 +81,38 @@ There are three kinds of tab.
 
   A short key to all of them is under {ref}`interface-symbols`.
 
-  The tabs for layers, obsp, varp, Gene score and Cell groupings have no search field: they list only what the table holds.
-  An add row keeps the item and the layer or matrix you picked when the chooser is rebuilt, for example when a panel is renamed. While you have picked no item, the add row stays on the focused one: when the focus moves, it offers the new cell or gene (the one you added a column for is now listed as `(in this table)`).
+Each column is read on its own. The table is drawn at once and a column fills in when its values are there; a badge at
+the foot of the table counts the ones still being read, and its **Cancel** stops them. A column that could not be read,
+or was stopped, offers **Retry** on its card and in its menu. A filter that names such a column holds the rows until the
+column is there, so it never filters on values it does not have.
+
+### Change, move and remove columns
+
+Each header has a **⋯** button, and each card in **Columns** has the same menu:
+
+- **Rename** gives the column your own name, used in the header, the filter, the export and links. An empty name gives
+  the original back.
+- **Move left** and **Move right** (**Move up** and **Move down** on a card). **Alt+←** and **Alt+→** on a header do the
+  same, and cards can be dragged.
+- **Remove** takes the column out, with any filter condition on it. **Undo** brings both back.
+
+From the keyboard, **Alt+↓** on a header opens its menu.
+
+(formula-columns)=
+### Formula columns
+
+**ƒ Formula** in **Columns** computes a new column from others: numbers and column names with `+ - * / ^`, brackets, and
+the functions `abs`, `sqrt`, `exp`, `log`, `log2`, `log10`, `log1p`, `min` and `max`. A name with other characters than
+letters, digits and `_` goes in square brackets, as in `log10(n_counts) - 2 * [X_umap:0]`; **Insert a column** writes it
+for you. A line under the formula says what is wrong, or how many rows get a value and their range. A missing value, a
+division by zero or any result that is not a finite number leaves the cell empty. Text and yes/no columns cannot be used.
+Press **Enter** or **Add column**. **Edit formula…** in the column's menu changes it later, also for the column a drawn
+line made.
 
 ### Cell groupings in a gene table
 
-On a gene table, the **Cell groupings** tab adds a column holding one number per gene: a statistic over the cells of one
-group of a Cell Grouping ({doc}`cell-grouping`). The add row is `[group ▾] [layer ▾] [aggregation] [Add column]`. The
+On a gene table, **Cell groupings** adds a column holding one number per gene: a statistic over the cells of one
+group of a Cell Grouping ({doc}`cell-grouping`). The line reads `[group ▾] [layer ▾] [aggregation] [Add]`. The
 group list shows the groups by the names you gave them. The statistics are those of a Gene Plot coloured by a cell group,
 and each gene gets the same number. A column is named *group*: *statistic* · *layer*, for example
 `B cell: mean · logged`, and an export names the grouping too (`Cell types › B cell: mean · logged`).
@@ -108,7 +130,7 @@ and each gene gets the same number. A column is named *group*: *statistic* · *l
 
 **Undo** in the table's controls takes back the last change to the table's
 settings: the columns, the filter, the search and its options, the rows per page, **Methods ▾** (a Cell Table), and **Score
-methods ▾** (a Gene Table). A Cell Table's controls read **Methods ▾**, **Undo**, **Export CSV**, **Apply Changes**; a Gene Table's read **Undo**, **Export CSV**, **Apply Changes**, then a row labelled **Gene score** with **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
+methods ▾** (a Gene Table). A Cell Table's controls read **Columns**, **Methods ▾**, **Undo**, **Export CSV**; a Gene Table's read **Columns**, **Undo**, **Export CSV**, then **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
 nothing to undo. Changes of one kind made close together, such as typing in the search box, are one step, and a table keeps
 its last 50 steps. The table is built again from the settings it had, as a link would build it.
 
@@ -133,15 +155,18 @@ which also starts its steps afresh, and an undo is recorded in the address like 
 
 ## Filter with AND, OR and nested groups
 
-The **Advanced Search** box above the table builds conditions on any column.
+The conditions are under **Advanced search**. Click that title to fold them to one line that says what they are; the
+fold is kept in links and panel sets.
 
-1. Click **Add Condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
+The **Advanced search** box above the table builds conditions on any column.
+
+1. Click **Add condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
    **Greater Than** and type `5`. The table shows 369 of 16,285 genes.
-2. Click **Add Condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater Than**, `0.05`.
+2. Click **Add condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater Than**, `0.05`.
    Both conditions are joined by **AND**: 109 genes.
 3. Click the **>** button of the second condition. It moves into a new sub-group, drawn indented
-   with its own **Add Condition** button.
-4. In the sub-group, click **Add Condition**: `kompot_de_Young_to_Old_mean_lfc`, **Less Than**,
+   with its own **Add condition** button.
+4. In the sub-group, click **Add condition**: `kompot_de_Young_to_Old_mean_lfc`, **Less Than**,
    `-0.05`.
 5. Click the sub-group's logic bar (it reads **AND**) to switch it to **OR**.
 
@@ -150,7 +175,7 @@ shows 159 of 16,285 genes.
 
 ```{figure} ../_static/screens/user-guide/tables-searchbuilder.png
 :class: screenshot
-:alt: The Advanced Search box: a condition mahalanobis greater than 5 (1), and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the info line "Showing 1 to 25 of 159 entries (filtered from 16,285 total entries)" (4).
+:alt: The Advanced search box: a condition mahalanobis greater than 5 (1), and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the info line "Showing 1 to 25 of 159 entries (filtered from 16,285 total entries)" (4).
 
 A condition (1), a nested OR group (3) with the button that moves a condition out of it again (2),
 and the resulting count (4).
@@ -162,9 +187,13 @@ condition, and the AND/OR bar then decides whether the lines keep the area or cu
 
 Groups nest further: the **>** of a condition inside a group makes a group inside that group.
 **<** moves a condition one level out, **Delete** removes it, the **×** at the lower left of a group
-removes that group and **Clear All** removes every condition. Numeric columns offer Equals, Not,
+removes that group and **Clear all** removes every condition. Numeric columns offer Equals, Not,
 Less Than, Less Than Equal To, Greater Than Equal To, Greater Than, Between, Not Between, Empty and
 Not Empty; text columns offer the text conditions (Equals, Contains, Starts With, …).
+A number column is a column whose values are all numbers, also when stored as text, as the names of clusters often are.
+A cell without a value in a number or date column passes no comparison, Not and Not Between included, and only Empty finds it;
+in a text column it counts as empty text, so Not and the other negated conditions keep it.
+**no value** in the value list of Equals and Not stands for these cells: Equals no value is the same as Empty, Not no value the same as Not Empty.
 
 Equals and Not on a text column list its distinct values to pick from. A column with more than
 10,000 distinct values among the table's rows, such as a barcode, takes a typed value instead:
@@ -201,8 +230,8 @@ filtered out of the table. The tutorial {doc}`../tutorials/line-select` shows it
 - The side is the one you see on the screen, also when an axis is reversed.
 - The columns and conditions are fixed expressions of the original variables: changing the plot's axes
   afterwards changes nothing in the table, and a new line on the plot adds the columns of its new axes.
-  A derived column appears in **Selected Columns** and can be removed there. An identical one is
-  reused. Delete a line by deleting its condition: a derived column that no condition uses any more is removed from the table with it (the axis columns stay).
+  A derived column is a column like any other: it can be renamed, moved, removed, and its formula edited. An identical one is
+  reused. Delete a line by deleting its condition: a derived column that no condition uses any more is removed from the table with it (the axis columns stay), unless you renamed it or edited its formula.
 - The tool leaves 3D plots, plots in large-plot mode (a table cannot list so many cells) and plots of
   the other kind alone: they get no layer and the mouse works as usual. A plot with a text, date or
   logarithmic axis, or one whose axis is not something the table has columns of, shows a small tooltip
@@ -250,7 +279,7 @@ The link is live: change a condition, and the plot follows. The tutorial
 and a cell plot can follow a cell table the same way.
 
 The grey points have no legend entry. Their size follows their own count (a few chosen rows are
-not drawn as a solid grey backdrop), and **Plot Options > Points > Not in table** sets a size
+not drawn as a solid grey backdrop), and **Plot options > Points > Not in table** sets a size
 scale, opacity and colour for them ({doc}`plot-options`).
 
 ```{note}
@@ -282,7 +311,7 @@ written at full precision (`15.22166232974675`), not as displayed (`15.2217`). W
 The whole filtered view, including the nested conditions, is kept in panel sets and share links;
 the view file is
 {download}`userguide-gene-table-filtered.json <../_tools/views/userguide-gene-table-filtered.json>`. A gene table filtered
-the same way, with columns added and conditions in **Advanced Search**, is built step by step in
+the same way, with columns added and conditions in **Advanced search**, is built step by step in
 {ref}`tut-gg-columns` and {ref}`tut-gg-filter`.
 
 ```{admonition} What happens on the server
@@ -291,7 +320,7 @@ A table reads each of its columns once, as one vector each (here two var columns
 values). Sorting, searching and filtering run in the browser on those vectors and send nothing.
 Linking a plot sends nothing either: the plot already holds its vectors and only applies the
 table's row set as a mask. A column from `obsp`, `varp` or `layers` is one row or column of that
-matrix, read once when it is added.
+matrix, read once when it is added. A formula column is computed in the browser.
 ```
 
 ## Score the genes a gene table passes

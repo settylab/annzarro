@@ -1,4 +1,4 @@
-"""The search box in Load Panel Set draws one border, in WebKit as well as Chromium.
+"""The search box in Load panel set draws one border, in WebKit as well as Chromium.
 
 The icon, the input and the clear button used to carry joined borders: the right edge stayed open while the
 clear button was hidden, and the left edge was darker than the top and bottom. The group now owns the single

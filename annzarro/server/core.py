@@ -215,6 +215,20 @@ def normalize_url_prefix(value: Optional[str]) -> str:
     return "/" + prefix
 
 
+class _PlainForwarded:
+    """Bring the X-Forwarded-* values into the form ProxyFix reads."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        for name in ("FOR", "PROTO", "HOST", "PREFIX"):
+            value = environ.get("HTTP_X_FORWARDED_" + name)
+            if value and '"' in value:
+                environ["HTTP_X_FORWARDED_" + name] = value.replace('"', "")
+        return self.app(environ, start_response)
+
+
 class PrefixMiddleware:
     """Mount the app at a fixed path (``server.url_prefix``).
 
@@ -345,7 +359,7 @@ def require_dataset_segment():
     routes' 200-with-an-error-body, 400 or 500."""
     path = (request.view_args or {}).get("dataset_path")
     if path and not is_remote_path(path) and not os.path.exists(path):
-        return jsonify({"error": "Dataset not found. /datasets/<path> is relative "
+        return jsonify({"error": "Dataset not found. The dataset in this address is relative "
                                  "to the server's data directory.",
                         "reason": "not_found"}), 404
     return None
@@ -404,6 +418,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
         app.config.update(DEFAULT_CONFIG)
     if not app.config.get("data_dir"):
         app.config["data_dir"] = default_data_dir()
+    from annzarro.server import host_rule
+    host_rule.install(app)       # the names a server without sign-in answers to: before every other check
     from annzarro.server import panel_sets
     panel_sets.log_startup(app.config)
     
@@ -657,6 +673,8 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
         return None
 
     app.register_error_handler(RequestEntityTooLarge, lambda exc: _too_large())
+    from annzarro.server import request_body
+    request_body.register(app)
 
     # A lock on the users file or the admin state that stays taken (a hung
     # process, a slow disk) must not hold every thread: wait lock_timeout_s,
@@ -718,6 +736,7 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
             x_host=config.get("proxy_count", 0),
             x_prefix=config.get("proxy_count", 0)
         )
+        app.wsgi_app = _PlainForwarded(app.wsgi_app)
 
     # Neither is for a request that came to the entrance for agents: no proxy is in front of it and it has no mount point
     if app.wsgi_app is not inside:

@@ -1,4 +1,4 @@
-"""Box and Violin's Plot Options, Values, clicks and CSV (cellgene-box-legend-083 A4), in a real browser.
+"""Box and Violin's Plot options, Values, clicks and CSV (cellgene-box-legend-083 A4), in a real browser.
 
 The Boxes section's fields change the rendered marks through the pop-over; Box color is greyed with its reason under Group, over genes;
 the Group legend draws the groups' colors; Gene labels and Group labels follow the axis the boxes are on; the controls a box cannot act
@@ -106,7 +106,7 @@ def test_box_color_is_greyed_with_its_reason_under_group_over_genes_and_the_grou
     assert page.locator(_option("boxColor")).is_disabled()
     assert page.get_attribute(_option("boxColor"), "title") == "Each box has its group's color."
     assert not page.locator(_option("groupLegend")).is_disabled()
-    # colors never appear without a legend: the Group legend is on by default in Group, over genes, and Plot Options turns it off and on again
+    # colors never appear without a legend: the Group legend is on by default in Group, over genes, and Plot options turns it off and on again
     assert page.locator(_option("groupLegend")).is_checked()
     assert not page.locator(_option("legendColumns")).is_disabled()
     _redrawn(page, "(p) => p.data.some((t) => t.name === 'strip legend')")

@@ -6,9 +6,9 @@
 import { THEME_MODES, startTheme } from './theme.js';
 
 const CHOICES = {
-    system: { icon: 'fa-desktop', label: 'System', title: 'Colour theme: follow the system' },
-    light: { icon: 'fa-sun', label: 'Light', title: 'Colour theme: light' },
-    dark: { icon: 'fa-moon', label: 'Dark', title: 'Colour theme: dark' }
+    system: { icon: 'fa-desktop', label: 'System', title: 'Color theme: follow the system' },
+    light: { icon: 'fa-sun', label: 'Light', title: 'Color theme: light' },
+    dark: { icon: 'fa-moon', label: 'Dark', title: 'Color theme: dark' }
 };
 
 /**
@@ -23,7 +23,7 @@ export function mountThemeToggle(container, controller) {
     const group = document.createElement('div');
     group.className = 'btn-group btn-group-sm theme-toggle-group';
     group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', 'Colour theme');
+    group.setAttribute('aria-label', 'Color theme');
     const buttons = {};
     for (const mode of THEME_MODES) {
         const c = CHOICES[mode];

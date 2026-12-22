@@ -17,6 +17,7 @@ from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (th
     served, page, _open, _plot, _sig, _drawn, P, TP, S1, GA, GENES)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.group_order import chain_order  # noqa: E402
 
 POP = "[data-popover='cluster']"
 SIG = _sig(S1, "B cell markers", GENES[0:6])
@@ -262,7 +263,7 @@ def _names(page):
 
 @pytest.mark.parametrize("mode", ["dots", "heatmap"])
 def test_clustered_groups_follow_the_dendrogram_not_the_groupings_order_and_a_reorder_does_not_move_them(page, served, mode):
-    manual = {**ONE, "order": {"keys": [["c:Platelet"], ["c:Dendritic"]]}}
+    manual = {**ONE, "order": chain_order([["c:Platelet"], ["c:Dendritic"]])}
     _open_plot(page, served, manual, mode=mode, cluster={"groups": "all"})
     until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
     clustered = _names(page)
@@ -285,7 +286,7 @@ def test_clustered_groups_follow_the_dendrogram_not_the_groupings_order_and_a_re
 
 
 def test_the_order_section_says_the_order_comes_from_clustering_while_it_is_on(page, served):
-    _open_plot(page, served, {**ONE, "order": {"keys": [["c:Platelet"]]}}, cluster={"groups": "all"})
+    _open_plot(page, served, {**ONE, "order": chain_order([["c:Platelet"]])}, cluster={"groups": "all"})
     until(page, "(s) => [...document.querySelectorAll(s + ' .ps-tag')].some((t) => t.textContent.trim() === 'Order: clustered')", TP)
     _open_cluster(page)
     assert _lines(page)[0] == ["This plot", "clustered", True]
@@ -314,7 +315,7 @@ TREES = """(s) => { const p = document.querySelector(s + ' .cgene-plot');
 def test_every_tree_joins_the_columns_it_stands_over_at_their_own_distance_with_a_manual_order_in_the_way(page, served, mode):
     # a two-factor grouping clustered within its first factor, with a manual order that is neither the data's, nor reversed, nor sorted:
     # the blocks of the first factor follow the order, and each block's tree is over its own two columns
-    two = {**TWO, "order": {"keys": [["c:T cell", "c:treated"], ["c:Platelet", "c:ctrl"], ["c:NK cell", "c:ctrl"], ["c:Dendritic", "c:treated"]]}}
+    two = {**TWO, "order": chain_order([["c:T cell", "c:treated"], ["c:Platelet", "c:ctrl"], ["c:NK cell", "c:ctrl"], ["c:Dendritic", "c:treated"]])}
     _open_plot(page, served, two, mode=mode, cluster={"groups": "first", "distance": "correlation"})
     until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'dendrogram groups')", TP)
     trees = page.evaluate(TREES, TP)

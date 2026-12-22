@@ -124,7 +124,6 @@ export function createGroupTable({ sources, titleOf, groupingPanel, describe, op
         },
 
         visibilityChanged: () => sources().visibilityChanged(),
-        update: (column) => sources().update(column.key),
         label,
         fullLabel: label,
 

@@ -1,7 +1,7 @@
 # Deep links
 
 A deep link is one URL that opens a dataset with a given focus and arrangement of panels. Share
-Link in the header produces one; you can also build them by hand or from a script. This page
+link in the header produces one; you can also build them by hand or from a script. This page
 specifies the grammar, gives a minimal working example, and records why it is shaped this way,
 so the next contributor extends it without forking a second serialization. For how to use links
 in the app, see {doc}`../user-guide/share-links`.
@@ -9,7 +9,7 @@ in the app, see {doc}`../user-guide/share-links`.
 ## Grammar
 
 ```text
-?dataset_path=<path>#view=<payload>             what Share Link emits
+?dataset_path=<path>#view=<payload>             what Share link emits
 ?dataset_path=<path>&view=<base64url(JSON)>     legacy, still accepted
 ```
 
@@ -67,7 +67,7 @@ The paper's protocol views of `bm_aging_annzarro.zarr` are complete examples wit
 colour scales, a lock and a table filter (`*.view.json` in {repro-tree}`data_prep/demo_panelsets` of the
 {ref}`companion repository <paper-companion>`; the panel set files below are all you need). Each link is ready for a local server with `bm_aging_annzarro.zarr` in
 its data directory ({ref}`tut-start-links` says what to change otherwise); the panel set file loads
-the same view with **Load Panel Set** > **Upload file** (**Open file...** in the desktop app). Each of the five is built step by step in the tutorial named for it on {doc}`../paper/procedure`.
+the same view with **Load panel set** > **Upload file** (**Open file…** in the desktop app). Each of the five is built step by step in the tutorial named for it on {doc}`../paper/procedure`.
 
 ::::{dropdown} A: five-step diffusion walk and the kernel row of the focused cell
 ```{literalinclude} ../_static/panelsets/protocol/protocol-A-kernel-walk.url.txt
@@ -217,7 +217,7 @@ yet. Links without the hint, including every link made before it existed, find t
 A top-level tile or split may carry `"height": 760`, the height in px of its row (the panel and
 its resize handle under it, as dragged). It is optional and only read on top-level nodes; a
 node without it gets the default panel height. Either way a row is at most the visible tile
-area less 5rem, so the "Create New Panel" chooser below the last row stays in view. A
+area less 5rem, so the "Create new panel" chooser below the last row stays in view. A
 top-level `{"type": "selector"}` is accepted and ignored: every restored layout ends with
 exactly one such chooser.
 
@@ -226,7 +226,7 @@ split of its own direction (side by side panels are one split of three, not a sp
 a split of two), and a stacked split (`"vertical"`) is never a row of the page: a stack with
 nothing beside it is rows. Loading puts older links, panel sets and autosaves in that form, with
 the same arrangement: a nested same-direction split is flattened with its shares multiplied, and a
-stacked row becomes rows that share its height. A chooser row (the empty "Add New Panel" row a
+stacked row becomes rows that share its height. A chooser row (the empty "Add new panel" row a
 stacked split of a full-width panel opens) is never saved.
 
 A view is written with `"v": 2` only when it holds a split of three or more children; every other
@@ -303,7 +303,7 @@ A saved panel set or link of a newer version than the build reads is kept as it 
 In the query string the view is part of the HTTP request line, which gunicorn caps at 4,094
 bytes by default; a link with two fully configured panels (about 4.7 KB) failed with "Request Line is too
 large". The fragment is never sent to the server, so there is no size limit on it and the view does not
-land in access logs; the server only needs `dataset_path`. Share Link notes a link over 8,000 characters ("This link is long
+land in access logs; the server only needs `dataset_path`. Share link notes a link over 8,000 characters ("This link is long
 (N characters) and chat or email programs may cut it"), since mail and chat programs cut long lines: a large gene list is shared
 reliably as a saved panel set. The page notes a link over 8,000 characters ("This link is long
 (N characters) and chat or email programs may cut it"): a large gene list is shared reliably as a saved panel set. Deflate shrinks a typical two-panel
@@ -343,7 +343,7 @@ The layout manager already serializes a split/size/panel hierarchy: `buildLayout
 consumer. The deep link adopts that exact tree as its `layout` key:
 
 - **One source of truth.** "Save current layout as a shareable link" (`App.buildShareView`,
-  behind Share Link) and "open link, reconstruct layout" (`_applyDeepLink` →
+  behind Share link) and "open link, reconstruct layout" (`_applyDeepLink` →
   `PanelManager.restoreLayout`) are the same serialization read forwards and backwards. Any
   layout the app can build is expressible as a link, and any valid link reconstructs a layout
   the app could have built.
@@ -358,7 +358,7 @@ consumer. The deep link adopts that exact tree as its `layout` key:
 
 `store.path` is the store relative to the data directory when it is inside it (and then also the
 link's `dataset_path`), else its absolute path; `abs` is the absolute path where the view was
-saved, a hint tried last. A link copied with Share Link carries neither `abs` nor an absolute path (0.8.3 on): a store outside the
+saved, a hint tried last. A link copied with Share link carries neither `abs` nor an absolute path (0.8.3 on): a store outside the
 data directory goes by its file name, found again in the opener's Recent list when its fingerprint matches (the address bar keeps the
 full view, which a refresh needs). `fp` is the fingerprint from `GET /api/v1/data/fingerprint`
 (`annzarro/core/fingerprint.py`): `n_obs`, `n_var`, and `cells`, `genes`, `data` (digests of the

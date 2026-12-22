@@ -95,7 +95,7 @@ const singleAt = (config, gene) => config.sections.findIndex((e) => isGeneEntry(
  * @returns {{ok: boolean, reason?: string, position?: number}}
  */
 export function canAddGene(config, gene) {
-    if (!isText(gene)) return { ok: false, reason: 'No gene is focused. Pick one in Focused Gene, or click a gene in a plot.' };
+    if (!isText(gene)) return { ok: false, reason: 'No gene is focused. Choose one in Focused gene, or click a gene in a plot.' };
     const at = singleAt(config, gene);
     if (at >= 0) return { ok: false, position: at + 1, reason: `Already a row of its own (position ${at + 1}).` };
     if (config.sections.filter(isGeneEntry).length >= MAX_SINGLE_GENES) {
@@ -152,9 +152,3 @@ export function chipsToSection(config, source) {
     return withSections(config, list);
 }
 
-/** `obj` without `key` (a copy). */
-export function withoutKey(obj, key) {
-    const out = { ...obj };
-    delete out[key];
-    return out;
-}

@@ -23,6 +23,10 @@
     background-color: var(--az-surface-2);
 }
 .cgrp-status__row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+/* work on its way: the loading line (utils/wait.js) is the row, and the zone keeps room for it so the factors do not move */
+.cgrp-status { min-height: 3.1rem; }
+.cgrp-status:has(> .az-wait) > .cgrp-status__row { display: none; }
+.cgrp-status > .az-wait { padding: 0; }
 .cgrp-status__text { font-weight: 600; }
 .cgrp-status[data-state="failed"] .cgrp-status__text,
 .cgrp-status[data-state="refused"] .cgrp-status__text,
@@ -36,9 +40,8 @@
 .cgrp-reasons { margin: 4px 0 0; padding-left: 1.2rem; color: var(--az-muted); font-size: 0.75rem; }
 
 /* the empty state (UX 2.6, GRP-2) */
-.cgrp-empty { padding: 10px 8px 4px; }
-.cgrp-empty__lead { margin: 0 0 4px; font-weight: 600; }
-.cgrp-empty__help { margin: 0; color: var(--az-muted); }
+.cgrp-empty { flex: 1 1 auto; min-height: 8rem; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.cgrp-empty[hidden] { display: none; }
 
 /* 2. Add factor and its inline row */
 .cgrp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; }
@@ -72,8 +75,6 @@
 .cgrp-level__label[title] { text-decoration: underline dotted; text-underline-offset: 2px; }
 .cgrp-level > .cgrp-level__label { flex: 1 1 auto; color: var(--az-muted); }
 .cgrp-level__n { margin-left: auto; font-variant-numeric: tabular-nums; }
-.cgrp-bins.is-stale .cgrp-level__label { color: var(--az-muted); }
-.cgrp-level__n.is-stale { color: var(--az-muted); font-style: italic; }
 .cgrp-level__rename { padding: 0 4px; text-decoration: none; }
 .cgrp-level__name { max-width: 14rem; }
 /* a level's color: a small swatch that opens the browser's color picker */

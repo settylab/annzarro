@@ -1,8 +1,8 @@
 """Downloading panel sets from the dialogs.
 
-The Save Panel Set dialog has a Download button beside Save: the current view
+The Save panel set dialog has a Download button beside Save: the current view
 as a panel set file, built in the browser, with nothing written on the server.
-Uploading that file restores the same view. In the Load Panel Set dialog each
+Uploading that file restores the same view. In the Load panel set dialog each
 saved set has a Download icon that returns the stored document.
 
 Needs Playwright with Chromium (see test_panel_set_loads_closed.py).

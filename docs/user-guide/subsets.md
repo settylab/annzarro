@@ -117,10 +117,13 @@ show the dialog. On a large dataset the steps are the same.
    it passes "is empty" and every "does not ..." condition. Here, `n_genes_by_counts ≥ 1000`.
    **Use** next to a cell table copies that table's filter of an open cell table instead: conditions on obs
    columns joined by AND or OR, in groups nested up to two deep, with =, ≠, the text conditions above, "empty"
-   and "not empty" on text, and the number conditions on numbers. A group copied this way is shown
+   and "not empty" on text, and the number conditions on numbers. A column whose values are all numbers is read as numbers here
+   too, also when they are stored as text, such as clusters "0" to "4": 01, 1 and 1.0 are one number, as in the table. "Not" keeps the cells without a
+   value where the table keeps them, in text and Yes/No columns, so it is copied as "is not one of ... or is empty". A group copied this way is shown
    in words with a remove button. Anything the subset cannot apply to all cells is reported as not
-   copied (a column that is not an obs column, a number's "not between", a text condition on a
-   Yes/No column, deeper groups); an OR that has such a condition inside it is not copied at all, since
+   copied (a column that is not an obs column, numbers written with a sign such as 5%, a text condition on a
+   Yes/No column, deeper groups, "=" and "≠" on a column of dates that are not all written as YYYY-MM-DD, such as 2024-01-02T08:00 or 2024/1/2:
+   the table compares days there, the subset the text); an OR that has such a condition inside it is not copied at all, since
    leaving that side out would keep fewer cells than the table does. Unlike the table, which only holds
    the cells already loaded, the subset applies the conditions to every cell of the dataset. On a
    categorical column the server tests each category once and then makes one pass over the codes, so
@@ -259,8 +262,8 @@ The 8,063 cells passing the filter above, in parts of 3,000: **Part 1 of 3**.
   of 3** ({ref}`focus-outside-subset`).
 - Type a part number into the box (2) and press Enter to jump to it.
 - **The box and the arrows answer at once.** The box shows the part you asked for as soon as you
-  click, every panel is dimmed with **Loading part 3…** (and **Cancel**, after a moment) over the plot
-  that stays until the new points are drawn, and the arrows stay clickable: another click goes on
+  click, every panel says **Loading part 3…** (the badge **Updating…** in its bottom bar, with **Cancel** in its pop-over, or a line where nothing is drawn yet),
+  while the plot stays as it is until the new points are drawn (a click or hover on it acts on the cells it shows, never on the new part's), and the arrows stay clickable: another click goes on
   from the part asked for, and stops the part still loading, so clicking through parts 2, 3, 4 loads
   only part 4. A part step made while a dataset is still loading waits for it; it never closes the
   panels.
@@ -319,7 +322,7 @@ sampling (there across cell lines) is built step by step in {ref}`tut-millions-d
   every cell of the dataset; its **Next part** steps the part. Gene plots draw every gene.
 - **Cell tables** hold the subset's cells (here 3,000 rows), and **Export CSV** writes those
   rows.
-- **The Focused Cell picker** finds every cell of the dataset. The subset's cells are listed
+- **The focused cell picker** finds every cell of the dataset. The subset's cells are listed
   first; the others follow, tagged **not shown**, and can be focused too
   ({ref}`focus-outside-subset`).
 - **The newer panels** work on the cells shown: a Cell Grouping's groups, a Cell-Gene Plot's rows and a Cell Count Plot's bars are
@@ -382,8 +385,8 @@ In large-plot mode:
   (under a second for every cell of Tahoe-100M), while AnnZarro indexes the points in the
   background; pan and zoom stay responsive meanwhile. If points overlap, the
   nearest to the pointer is taken (the regular plot steps through overlapping points on repeated
-  clicks; this mode does not). The focused cell is marked by a red dot when **Highlight Focused
-  Cell** is on, and a cell the plot does not show is not marked.
+  clicks; this mode does not). The focused cell is marked by a red dot when **Highlight focused
+  cell** is on, and a cell the plot does not show is not marked.
 - **Controls that would need the regular plot are off**, with the tooltip "Not available for more
   than 1M cells. Make a subset of up to 1M cells to use it.": the Hover list (extra hover columns)
   and the table filter. A table filter has
@@ -494,14 +497,14 @@ browser that gives a tab less, or a graphics card with less memory ends sooner, 
 (drawing-mode)=
 ### Drawing mode: a normal plot above 1 million cells
 
-A Cell Plot of more than 1 million cells can be switched to a normal plot, up to 5 million cells. In **Plot Options ▸ Points**,
+A Cell Plot of more than 1 million cells can be switched to a normal plot, up to 5 million cells. In **Plot options ▸ Points**,
 **Drawing mode** reads **Auto (large-plot mode for many cells)** or **Normal plot**; the help under it says which way this plot is drawn now.
 
 ```{figure} ../_static/screens/user-guide/drawing-mode.png
 :class: screenshot
-:alt: The Plot Options pop-over open at its Points group: the Drawing mode choice, set to Auto, with its help text, above the Not in table size, opacity and colour.
+:alt: The Plot options pop-over open at its Points group: the Drawing mode choice, set to Auto, with its help text, above the Not in table size, opacity and colour.
 
-**Drawing mode** in Plot Options. (Regenerated with the large-plot limit lowered to 4,000.)
+**Drawing mode** in Plot options. (Regenerated with the large-plot limit lowered to 4,000.)
 ```
 
 - **What a normal plot brings back**: extra hover columns, categorical axes, a grouping or a cell table as an axis, the ring of a focused cell outside the subset,
@@ -547,7 +550,7 @@ filter and focus on screen is lost. Before anything that needs memory in proport
 number of points, AnnZarro estimates what it will need and compares it with what is left after
 the panels already open:
 
-- **opening, duplicating or reopening a Cell Plot** (its tile in **Create New Panel** or
+- **opening, duplicating or reopening a Cell Plot** (its tile in **Create new panel** or
   **Duplicate** or **Reopen** under **Current panels** is greyed out, with the reason when you hover it);
 - **a larger subset, All, or every cell** (the dialog's sizes, above);
 - **a full-resolution image export** ({doc}`export`);
@@ -590,13 +593,13 @@ reload of that tab) shows the session on the welcome screen as **did not finish 
 the guard had marked as risky also waits for **Draw anyway** when that session is restored. The
 browser then keeps an extra margin for plots of about that size (not for smaller ones), and a
 size whose plots ended the tab is not offered again with as many plots open. A refusal that only
-this margin causes says so ("After this browser's tab ended on Oct 17, AnnZarro keeps an extra
+this margin causes says so ("After this browser's tab ended on 2026-10-17, AnnZarro keeps an extra
 margin for this size") and offers **Reset the margin**, in the panel and in the subset dialog.
 The margin is forgotten after a week, once a plot that large is drawn, and with **Close all**
 when its box to clear everything is ticked.
 
 When a read runs out of memory anyway (the estimate was short, or another tab took the memory),
-the panel says so in place of the engine's error: "the browser ran out of memory -- Close a plot,
+the panel says so in place of the engine's error: "the browser ran out of memory: Close a plot,
 or show fewer cells (a smaller subset), and try again", with **Half the cells**, **Subset…** and
 **Close other plots**. A reload then does not draw the same panels again by itself.
 **Half the cells** keeps the subset's seed, balance and filter with half its cells, and that size

@@ -38,13 +38,6 @@ export const COUNT_MODES = Object.freeze(['bar', 'histogram', 'hist2d', 'density
 // export-unused-ok: C2a lists the statistics of the Height menu
 export const MEASURE_STATS = Object.freeze([
     ...STATISTIC_INFO.map((s) => s.value).filter((id) => id !== 'zscore_mean' && id !== 'mean_vs_rest'), 'fraction_of_total', 'zscore']);
-/**
- * Ids an old link, session or panel set may hold for a measure's statistic: read as the current id, never written
- * (aggregation-unify-080.md 15.3). A colour range typed under the old id was in its old units (0 to 100) and is dropped.
- */
-const MEASURE_ALIASES = Object.freeze({ pct_above: 'fraction_of_cells' });
-/** `stat` under its current id. */
-export const canonicalMeasureStat = (stat) => (typeof stat === 'string' && MEASURE_ALIASES[stat]) || stat;
 // export-unused-ok: C2a labels each share base
 export const SHARE_BASES = Object.freeze(['all', 'x', 'split', 'row', 'column', 'total']);
 /** How a Color by's bars sit: stacked, side by side, overlaid (translucent, over each other) or as shares of 100%. */
@@ -192,7 +185,7 @@ function normalizeValue(raw, bad, factorOf, keepCount = false) {
 
 function normalizeMeasure(raw, bad) {
     const source = isObject(raw) ? normalizePartitioning({ source: raw.source }).partitioning : null;
-    const stat = canonicalMeasureStat(raw && raw.stat);
+    const stat = raw && raw.stat;
     if (!source || !MEASURE_STATS.includes(stat) || (raw.above !== undefined && !isNumber(raw.above))) {
         bad('measure', 'bad_measure');
         return null;
@@ -257,15 +250,8 @@ export function normalizeCountPlot(raw) {
         if (raw.view === '3d') out.view = '3d'; else bad('view', 'bad_view');
     }
     if (raw.height !== undefined) {
-        if (typeof raw.height === 'string' && HEIGHT_CHOICE.test(raw.height)) out.height = raw.height.replace(/^stat:pct_above$/, 'stat:fraction_of_cells');
+        if (typeof raw.height === 'string' && HEIGHT_CHOICE.test(raw.height)) out.height = raw.height;
         else bad('height', 'bad_height');
-    }
-    // a colour range typed while the colour was the old percentage (0 to 100) means nothing on 0 to 1: dropped, silently
-    const oldColour = (isObject(raw.measure) && raw.measure.stat === 'pct_above' && isObject(raw.value) && raw.value.kind === 'measure')
-        || raw.height === 'stat:pct_above';
-    if (oldColour && out.color) {
-        for (const field of ['min', 'max', 'center']) delete out.color[field];
-        if (!Object.keys(out.color).length) delete out.color;
     }
     if (raw.camera !== undefined) {
         const camera = normalizeCamera(raw.camera);
@@ -284,7 +270,7 @@ export function normalizeCountPlot(raw) {
 
 /** The values of the 3D bars' height source (the entries of valueChoices, but for the most frequent level, which has no number). */
 /** What a 3D bar's `height` may say; the schema's `pattern` for it is this expression's source. */
-export const HEIGHT_CHOICE = new RegExp(`^(count|share:(all|x|split|row|column|total)|stat:(${[...MEASURE_STATS, ...Object.keys(MEASURE_ALIASES)].join('|')}))$`);
+export const HEIGHT_CHOICE = new RegExp(`^(count|share:(all|x|split|row|column|total)|stat:(${MEASURE_STATS.join('|')}))$`);
 
 /** A camera `{eye, center?, up?}` of finite points (x, y, z), or null: Plotly's own shape, kept as the user turned it. */
 function normalizeCamera(raw) {
@@ -394,20 +380,16 @@ export function splitUsed(config) {
 
 /**
  * The layers a 2D density is drawn in: an opacity `image`, `lines` (isolines), `fill` (isolines filled in bands) and `points` (each cell
- * a point at its place), any combination. The stored `layers` win; else an old link's `style` ('image', or 'contours': isolines of a Color by's levels,
- * filled isolines of one group); else the default: filled isolines, with lines when there is a Color by. Never none.
- * @param {Object} [layers] - the stored `{image?, lines?, fill?}`
- * @param {string} [style] - the stored style of an old link
+ * a point at its place), any combination. The stored `layers` win; else the default: filled isolines, with lines when there is a Color by. Never none.
+ * @param {Object} [layers] - the stored `{image?, lines?, fill?, points?}`
  * @param {boolean} split - whether the plot has a Color by
- * @returns {{image: boolean, lines: boolean, fill: boolean}}
+ * @returns {{image: boolean, lines: boolean, fill: boolean, points: boolean}}
  */
-export function densityLayers(layers, style, split) {
+export function densityLayers(layers, split) {
     if (isObject(layers)) {
         const out = { image: layers.image === true, lines: layers.lines === true, fill: layers.fill === true, points: layers.points === true };
         if (out.image || out.lines || out.fill || out.points) return out;
     }
-    if (style === 'image') return { image: true, lines: false, fill: false, points: false };
-    if (style === 'contours') return split ? { image: false, lines: true, fill: false, points: false } : { image: false, lines: false, fill: true, points: false };
     return { image: false, lines: !!split, fill: true, points: false };
 }
 
@@ -451,7 +433,7 @@ function prepared(p, mode, input, numeric) {
 function sizeOf(p, numeric, ctx) {
     if (!numeric) return ctx.levelCount ? ctx.levelCount(p) : null;
     const b = p.binning;
-    return b.method === 'manual' ? b.thresholds.length + 1 : b.bins + (b.zero_bin ? 1 : 0);
+    return (b.method === 'manual' ? b.thresholds.length + 1 : b.bins) + (b.zero_bin ? 1 : 0);
 }
 
 /** A number the engine bins, as against a column read by its values (a categorical one, or an integer split by them). */

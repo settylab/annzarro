@@ -37,6 +37,7 @@ import assert from 'node:assert/strict';
 import { GAP, ROLE, Coverage, classifyColumn } from '../../../static/js/utils/coverage.js';
 import { DataManager } from '../../../static/js/data-manager.js';
 import { loadTableData } from '../../../static/js/panels/table-utilities/table-data.js';
+import { loadSettled } from './table-settled.mjs';
 
 const N = 75000;
 const CELLS = Array.from({ length: N }, (_, i) => `cell_${i}`);
@@ -71,7 +72,7 @@ function withObs(body, { cells = CELLS, cellIndex = null } = {}) {
 async function tableCoverageFor(body, columns, opts = {}) {
     const restore = withObs(body, opts);
     try {
-        return await loadTableData({ columns }, 'cells');
+        return await loadSettled({ columns }, 'cells');
     } finally {
         restore();
     }
@@ -170,9 +171,9 @@ test('a table with one unreadable column still reports every row as shown', asyn
         + 'would state its reason twice');
     assert.match(table.coverage.lines()[0], /not in this dataset/);
 
-    // ...and the two good columns are actually in the table.
+    // ...and the two good columns are in the table, with the one that is not in this dataset: it stays, and says so (it used to be left out)
     const titles = table.columns.map(c => c.title);
-    assert.deepEqual(titles, ['Cell ID', 'sample', 'n_genes']);
+    assert.deepEqual(titles, ['Cell ID', 'celltype', 'sample', 'n_genes']);
 });
 
 test('a table whose every column is unreadable still shows its rows', async () => {
@@ -195,7 +196,7 @@ test('an obsp column naming a cell this dataset does not have says so', async ()
     // which tells the user the data is legitimately absent. It is not.
     const restore = withObs({ data: {} }, { cellIndex: -1 });
     try {
-        const table = await loadTableData({
+        const table = await loadSettled({
             columns: [{ type: 'obsp', key: 'connectivities', column: 'cell_from_old_dataset' }]
         }, 'cells');
         assert.equal(table.coverage.worstReason, GAP.UNAVAILABLE,
@@ -226,7 +227,7 @@ test('every table column coverage DESCRIBES rather than RESTRICTS', async () => 
         try {
             // Reach into the module the same way loadTableData does, via its
             // public entry point, and check the per-column value it merged.
-            const table = await loadTableData({ columns: OBS_CELLTYPE }, 'cells');
+            const table = await loadSettled({ columns: OBS_CELLTYPE }, 'cells');
             assert.equal(table.coverage.role, ROLE.RESTRICTS,
                 'a merged panel coverage is itself a real entity count');
             assert.equal(table.coverage.shown, N,

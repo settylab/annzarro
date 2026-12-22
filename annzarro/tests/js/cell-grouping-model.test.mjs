@@ -23,12 +23,12 @@ const recipeOf = (name) => G.normalizeGrouping({ version: 1, ...expected.groupin
 
 // --- the golden configs (R1): read unchanged ------------------------------------------------------------------------
 
-test('a grouping golden config is read unchanged: nothing added, nothing dropped, nothing reordered (an old statistic id is read as the new one)', () => {
+test('a grouping golden config is read unchanged: nothing added, nothing dropped, nothing reordered', () => {
     for (const name of ['cell_grouping_1', 'cell_grouping_3', 'cell_grouping_6_named40']) {
         const raw = golden(name);
         const { recipe, problems } = G.normalizeGrouping(raw);
         assert.deepEqual(problems, [], name);
-        assert.equal(JSON.stringify(recipe), JSON.stringify(raw).replace(/pct_expressing/g, 'fraction_of_cells'), name);
+        assert.equal(JSON.stringify(recipe), JSON.stringify(raw), name);
     }
 });
 
@@ -44,8 +44,8 @@ test('a partitioning golden config of every kind of source is read unchanged', (
 });
 
 test('the golden configs of the other schemas use only ids and field names the plan froze', () => {
-    const STAT = ['mean', 'fraction_of_cells', 'pct_expressing', 'mean_expressing', 'sum', 'sd', 'count'];     // the plan froze `pct_expressing`; it is read as `fraction_of_cells`
-    const MEASURE_STAT = ['mean', 'sum', 'pct_above', 'sd', 'zscore'];
+    const STAT = ['mean', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count'];
+    const MEASURE_STAT = ['mean', 'sum', 'fraction_of_cells', 'sd', 'zscore'];
     const AGG = ['mean_of_means', 'sum_of_means', 'mean_of_zscores', 'mean_of_fraction_of_cells', 'score_mean', 'score_pct_above'];
     const SCALING = ['none', 'var', 'group', 'z_groups', 'z_pooled'];
     const MODES = ['bar', 'histogram', 'hist2d', 'density', 'density2d', 'pie', 'heatmap', 'venn', 'upset'];
@@ -84,7 +84,7 @@ test('the golden configs of the other schemas use only ids and field names the p
     }
 });
 
-test('the link sizes of the golden configs are within 10% of PER-4', async () => {
+test('the link sizes of the golden configs are within 10% of their recorded sizes', async () => {
     const view = (panels) => ({
         v: 1, constants: {},
         layout: {
@@ -97,21 +97,21 @@ test('the link sizes of the golden configs are within 10% of PER-4', async () =>
     const panel = (id, title, key, name) => ({ id, title, [key]: golden(name) });
     const one = (id, title, key, name) => added({ [id]: panel(id, title, key, name) });
     const cases = [
-        ['grouping, 1 partitioning', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_1'), 219],
-        ['grouping, 3 partitionings', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_3'), 353],
+        ['grouping, 1 partitioning', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_1'), 172],
+        ['grouping, 3 partitionings', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_3'), 284],
         ['grouping, 6 partitionings, 40 named levels', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_6_named40'), 635],
-        ['cell-gene, 1 section', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_1'), 387],
-        ['cell-gene, 6 sections', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_6'), 464],
+        ['cell-gene, 1 section', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_1'), 363],
+        ['cell-gene, 6 sections', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_6'), 463],
         ['count plot, bar with split and measure', await one('cell-count-1718000000001', 'Count 1', 'config', 'cell_count_bar_split_measure'), 238],
         ['count plot, UpSet of 8 tables', await one('cell-count-1718000000001', 'Count 1', 'config', 'cell_count_upset_8_tables'), 316],
         ['a grouping, a Cell-Gene Plot and a count plot', await added({
             'cell-grouping-1718000000001': panel('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_3'),
             'cell-gene-1718000000002': panel('cell-gene-1718000000002', 'Cell-Gene Plot 1', 'config', 'cell_gene_6'),
             'cell-count-1718000000003': panel('cell-count-1718000000003', 'Count 1', 'config', 'cell_count_bar_split_measure')
-        }), 832]
+        }), 758]
     ];
     for (const [what, got, target] of cases) {
-        assert.ok(Math.abs(got - target) <= 0.1 * target, `${what}: ${got} characters, PER-4 says ${target}`);
+        assert.ok(Math.abs(got - target) <= 0.1 * target, `${what}: ${got} characters, recorded ${target}`);
     }
 });
 
@@ -127,7 +127,7 @@ test('a missing or junk recipe is an empty grouping at version 1, with its probl
 
 test('defaults are not written', () => {
     const { recipe } = G.normalizeGrouping({
-        version: 1, separator: ' | ', small: { threshold: 10, mode: 'keep' }, detect_above: 0, offered: [], layers: [],
+        version: 1, separator: ' | ', small: { threshold: 10, mode: 'keep' }, detect_above: 0,
         partitionings: [obs('cell_type', { rest: 'other', levels: undefined, labels: {}, binning: undefined })]
     });
     assert.deepEqual(recipe, { version: 1, partitionings: [obs('cell_type')] });
@@ -135,14 +135,13 @@ test('defaults are not written', () => {
 
 test('what differs from a default is written, in a fixed order', () => {
     const { recipe } = G.normalizeGrouping({
-        detect_above: 0.5, layers: ['logged'], offered: ['sd', 'mean'], small: { mode: 'collect', threshold: 25 }, separator: ' / ',
+        detect_above: 0.5, small: { mode: 'collect', threshold: 25 }, separator: ' / ',
         partitionings: [{ labels: { 'c:a': 'A' }, rest: 'exclude', levels: ['c:a'], source: { column: 'x', key: 'k', type: 'layer', layer: 'L' } }]
     });
-    assert.deepEqual(Object.keys(recipe), ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above']);
+    assert.deepEqual(Object.keys(recipe), ['version', 'partitionings', 'separator', 'small', 'detect_above']);
     assert.deepEqual(Object.keys(recipe.partitionings[0]), ['source', 'levels', 'rest', 'labels']);
     assert.deepEqual(Object.keys(recipe.partitionings[0].source), ['type', 'key', 'column', 'layer']);
     assert.deepEqual(recipe.small, { threshold: 25, mode: 'collect' });
-    assert.deepEqual(recipe.offered, ['sd', 'mean']);
 });
 
 test('unknown fields are kept, at every level, so an older build loses nothing from a newer link', () => {
@@ -175,15 +174,13 @@ test('more than 8 factors: the first 8 stay, and it is said', () => {
     assert.equal(G.GROUPING_LIMITS.groups, 2000);
 });
 
-test('a partitioning with no usable source is dropped and reported; bad levels, labels and statistics are cleaned', () => {
+test('a partitioning with no usable source is dropped and reported; bad levels and labels are cleaned', () => {
     const { recipe, problems } = G.normalizeGrouping({
-        version: 1, offered: ['mean', 'median', 'mean', 7], layers: ['X', 'X', 3],
+        version: 1,
         partitionings: [{ source: { type: 'obs' } }, 'x', obs('ok', { levels: ['c:a', 3, 'c:a', 'c:b'], labels: { 'c:a': 'A', 'c:b': 4 }, rest: 'bogus' })]
     });
     assert.equal(recipe.partitionings.length, 1);
     assert.deepEqual(recipe.partitionings[0], obs('ok', { levels: ['c:a', 'c:b'], labels: { 'c:a': 'A' } }));
-    assert.deepEqual(recipe.offered, ['mean']);
-    assert.deepEqual(recipe.layers, ['X']);
     assert.ok(problems.length >= 3);
 });
 
@@ -215,17 +212,9 @@ test('a default written out is the same hash as the default left out', () => {
     assert.equal(G.groupingHasher(a)(a), G.groupingHasher(b)(b));
 });
 
-test('the order of offered statistics and layers changes nothing a number depends on', () => {
-    const a = { version: 1, partitionings: [obs('x')], offered: ['mean', 'sd'], layers: ['X', 'logged'] };
-    const b = { ...a, offered: ['sd', 'mean'], layers: ['logged', 'X'] };
-    assert.equal(G.groupingHasher(a)(a), G.groupingHasher(a)(b));
-});
-
-test('M1: the statistics offered, the layers and the detection threshold change no hash: no number of the groups depends on them', () => {
+test('M1: the detection threshold changes no hash: no number of the groups depends on it', () => {
     const a = { version: 1, partitionings: [obs('x')] };
     const hash = G.groupingHasher(a);
-    assert.equal(hash({ ...a, offered: ['mean', 'sd'] }), hash(a));
-    assert.equal(hash({ ...a, layers: ['X', 'logged'] }), hash(a));
     assert.equal(hash({ ...a, detect_above: 0.5 }), hash(a));
 });
 
@@ -327,9 +316,9 @@ test('other, no value, table in and out, a collected small group, a group used a
 
 // --- the request ----------------------------------------------------------------------------------------------------
 
-test('the request carries what the server computes from, and not a label, a separator or a statistic offered', () => {
+test('the request carries what the server computes from, and not a label or a separator', () => {
     const recipe = {
-        version: 1, separator: ' / ', offered: ['mean'], layers: ['X'],
+        version: 1, separator: ' / ',
         partitionings: [obs('cell_type', { levels: ['c:B cell'], rest: 'exclude', labels: { 'c:B cell': 'B' } }),
             obs('pseudotime', { binning: { method: 'equal_width', bins: 3, range: [0, 6] } })],
         small: { mode: 'collect' }

@@ -29,12 +29,9 @@ from urllib.parse import quote
 
 import numpy as np
 
-from ..server import atomic_store
 from . import dataset_schema, store_details, unconsolidated
 from .dataset_schema import FIELDS, MAX_FIELD_BYTES, contact_url as _contact_url, http_url as _http_url
-from .h5ad_write_flag import StaleWriteFlagError
-from .store_confine import StoreEscapeError
-from .user_error import UserFacingError, public_message
+from .user_error import is_own, public_message
 
 __all__ = ["PARTS", "MAX_README_BYTES", "read_info", "InfoError"]
 
@@ -82,14 +79,10 @@ class InfoError(RuntimeError):
     """The store cannot be read as AnnData; the message says why, in our own words: routes and agents are shown it."""
 
 
-#: errors AnnZarro raises itself while it opens or reads a store: a flagged, busy or refused file must not be told as a broken one
-_OWN_ERRORS = (UserFacingError, StaleWriteFlagError, atomic_store.LockTimeout, StoreEscapeError)
-
-
 def _cannot_read(path: str, exc: BaseException) -> InfoError:
     """The InfoError for ``exc``: with its words when they are ours; a library's text goes to the log only."""
     said = f"Cannot read {os.path.basename(path)} as AnnData"
-    if isinstance(exc, _OWN_ERRORS):
+    if is_own(exc):
         return InfoError(f"{said}: {exc}")
     _log.error("Cannot read %s as AnnData: %s", path, exc)
     return InfoError(public_message(said, exc))

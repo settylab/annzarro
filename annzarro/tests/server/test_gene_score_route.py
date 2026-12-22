@@ -183,7 +183,7 @@ def test_estimate_only_reads_nothing(client, layout, monkeypatch):
     est = body["estimate"]
     assert est["layout"] == "csc" and est["tier"] == "auto" and est["entries"] > 0 and est["n_cells"] == N_OBS
     assert (est["genes"], est["genes_requested"], est["genes_missing"]) == (len(GENES), len(GENES) + 1, 1)
-    assert (est["live_max_s"], est["auto_max_s"], est["max_s"]) == (5.0, 60.0, 600.0) and est["seconds"] >= gs.BASE_SECONDS
+    assert (est["auto_max_s"], est["max_s"]) == (60.0, 600.0) and "live_max_s" not in est and est["seconds"] >= gs.BASE_SECONDS
     assert body["missing"] == ["NOPE"] and body["recipe"]["method"] == "zscore_mean"
 
 

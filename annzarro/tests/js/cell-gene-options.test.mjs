@@ -1,5 +1,5 @@
 /**
- * X5: the Cell-Gene Plot's Plot Options and Cluster menu, as they reach the figure (static/js/panels/cell-gene/options.js;
+ * X5: the Cell-Gene Plot's Plot options and Cluster menu, as they reach the figure (static/js/panels/cell-gene/options.js;
  * UX 3.1, 3.3, 3.4; requirements 5.3).
  *
  * ONE TEST PER "Now" ROW of the scanpy parity table (requirements 5.3): each row's option, set as the panel stores it,
@@ -148,8 +148,8 @@ test('5.3 layer: the color bar names the statistic and the layer it reads', () =
     assert.deepEqual(colourBarTitles(compose().figure), ['Mean · logged']);
 });
 
-test('5.3 expression_cutoff: the Size threshold Plot Options stores is what the size statistic is read with', () => {
-    // Plot Options writes it as size.detect_above (the browser test drives the box); empty, Size reads Color's
+test('5.3 expression_cutoff: the Size threshold Plot options stores is what the size statistic is read with', () => {
+    // Plot options writes it as size.detect_above (the browser test drives the box); empty, Size reads Color's
     const config = normalizeCellGene({ size: { stat: 'fraction_of_cells', layer: 'logged', detect_above: 0.5 } }).config;
     const plan = planFeatures({ sections: [{ section: { source: 'S1', rows: 'genes' }, genes: ['G1'], title: 'S1' }],
         color: config.color, size: config.size, threshold: 0 });
@@ -173,7 +173,7 @@ test('5.3 mean_only_expressed: a group with no expressing cell is noted in the t
 });
 
 test('5.3 standard_scale: the scaling help line, the pooled note under z_pooled, and headers naming the scaling', () => {
-    // the lines Plot Options shows under the scaling (the browser test reads them in the menu)
+    // the lines Plot options shows under the scaling (the browser test reads them in the menu)
     assert.equal(W.options.scalingNote, 'Groups with no value are skipped; a constant gene gives 0.');
     assert.match(W.options.pooledNote, /one-row section/i);
     assert.match(W.options.pooledNote, /across its own groups/);
@@ -235,13 +235,6 @@ test('the size legend\'s reference dots never crowd their labels: fewer of them,
     }
 });
 
-test('5.3 smallest_dot, largest_dot: one range of dot sizes in px', () => {
-    const fig = compose({ dotSizes: [5, 12] }).figure;
-    const sizes = matrixTraces(fig)[0].marker.size;
-    assert.ok(sizes.every((s) => s >= 5 && s <= 12), `${sizes.slice(0, 10)}`);
-    assert.ok(sizes.includes(5) && sizes.includes(12), 'both ends are used');
-});
-
 test('5.3 swap_axes: the strips and the dendrograms follow the groups to the other axis', () => {
     const order = clusteredGroups();
     const { figure } = compose({ swap: true, cluster: { genes: 'off', groups: 'all', linkage: 'complete', distance: 'correlation' } }, { order });
@@ -265,7 +258,7 @@ test('5.3 dendrogram, add_dendrogram: a tree for each clustered block; Dendrogra
     const on = compose({ cluster }, { order: clusteredGroups() });
     assert.equal(on.extras.annotations.dendrograms.groups.length, 1);
     one(on.figure, 'dendrogram groups');
-    const off = compose({ cluster: { ...cluster, dendrograms: false } }, { order: clusteredGroups() });
+    const off = compose({ cluster: { ...cluster, dendrograms: { groups: false } } }, { order: clusteredGroups() });
     assert.equal(named(off.figure, 'dendrogram groups').length, 0);
     // clustering off: no tree, whatever the order holds
     assert.equal(named(compose({}, { order: clusteredGroups() }).figure, 'dendrogram groups').length, 0);
@@ -283,7 +276,7 @@ test('5.3 add_totals: Cells per group draws the totals bar; Sort groups by size 
     assert.equal(O.figureExtras(normalizeCellGene({ sortGroups: true }).config, {}).sortBySize, true);
 });
 
-test('5.3 title, colorbar_title, size_title: the titles of Plot Options replace the defaults', () => {
+test('5.3 title, colorbar_title, size_title: the titles of Plot options replace the defaults', () => {
     const fig = compose({ titles: { plot: 'Markers', color: 'Expression', size: 'Fraction' } }).figure;
     assert.equal(fig.layout.title.text, 'Markers');
     assert.deepEqual(colourBarTitles(fig), ['Expression']);
@@ -572,14 +565,13 @@ test('WP-2 dendrograms {genes: false} draws the groups\' tree only', () => {
     assert.equal(g.genes.length, 1);
 });
 
-test('WP-2 a legacy dendrograms false hides both trees, true shows both', () => {
-    assert.deepEqual(trees(false), {});
-    const both = trees(true);
-    assert.equal(both.genes.length, 1);
-    assert.equal(both.groups.length, 1);
-    assert.deepEqual(Object.keys(trees(undefined)).sort(), ['genes', 'groups'], 'absent is both');
-    assert.deepEqual(O.figureExtras(normalizeCellGene({ cluster: { dendrograms: false } }).config).cluster.dendrograms, { genes: false, groups: false });
-    assert.deepEqual(O.figureExtras(normalizeCellGene({ cluster: { dendrograms: true } }).config).cluster.dendrograms, { genes: true, groups: true });
+test('WP-2 both dendrograms off draws none; absent, or anything but {genes, groups}, is both', () => {
+    assert.deepEqual(trees({ genes: false, groups: false }), {});
+    for (const value of [undefined, null, true, false, 'x']) {
+        const both = trees(value);
+        assert.equal(both.genes.length, 1, String(value));
+        assert.equal(both.groups.length, 1, String(value));
+    }
 });
 
 test('WP-2 Reverse reverses the color scale of dots and heatmap', () => {
@@ -688,16 +680,6 @@ test('Largest dot takes a share of the cell; Smallest dot is px; the configurati
     assert.ok(c.dotScale === 50 && c.dotSmallest === 6, 'both are kept by the configuration');
 });
 
-test('a link from before keeps its px range: dotSizes draws those px until Largest dot is moved', () => {
-    const old = compose({ dotSizes: [5, 12] }, { rows: 40, split: 3 }).figure;
-    const sizes = matrixTraces(old)[0].marker.size;
-    assert.equal(arrayMinOf(sizes), 5);
-    assert.equal(arrayMaxOf(sizes), 12);
-    const moved = matrixTraces(compose({ dotSizes: [5, 12], dotScale: 100 }, { rows: 40, split: 3 }).figure)[0].marker.size;
-    assert.equal(arrayMinOf(moved), 5, 'the smallest of the old range stays');
-    assert.ok(arrayMaxOf(moved) > 12, 'the largest fills the cell');
-});
-
 test('dots are opaque and neither mode draws grid lines', () => {
     for (const mode of ['dots', 'heatmap']) {
         const fig = compose({ mode }).figure;
@@ -785,9 +767,9 @@ test('Color strips: one per factor by default, the Group band alone in each grou
     assert.deepEqual(strips({ colorStrips: 'group' }, null), []);
 });
 
-// --- Largest dot and Smallest dot are Plot Options fields (WP-5a schema; lead, 2026-11-24) -------------------------
+// --- Largest dot and Smallest dot are Plot options fields (WP-5a schema; lead, 2026-11-24) -------------------------
 
-test('Largest dot and Smallest dot are Plot Options ▸ Dots fields, and Apply and the session default carry them', async () => {
+test('Largest dot and Smallest dot are Plot options ▸ Dots fields, and Apply and the session default carry them', async () => {
     const S = await import('../../../static/js/panels/plot-utilities/options-schema.js');
     const scale = S.fieldOf('cell-gene', 'dotScale');
     const smallest = S.fieldOf('cell-gene', 'dotSmallest');
@@ -796,10 +778,7 @@ test('Largest dot and Smallest dot are Plot Options ▸ Dots fields, and Apply a
     assert.deepEqual([scale.section, scale.type, scale.path, scale.min, scale.max, S.defaultOf(scale, 'cell-gene')], ['panel:dots', 'range', 'dotScale', 10, 200, null]);
     assert.equal(scale.stepFrom, 100, 'unset, the slider stands at a full cell');
     assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [] }).config), 100);
-    assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [], dotSizes: [5, 12] }).config), '12 px (saved)');
-    assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [], dotSizes: [5, 12], dotScale: 80 }).config), 100);
-    // an old link's smallest dot is Smallest dot
-    assert.equal(normalizeCellGene({ version: 1, sections: [], dotSizes: [5, 12] }).config.dotSmallest, 5);
+    assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [], dotScale: 80 }).config), 100);
     assert.deepEqual([smallest.section, smallest.type, smallest.path, smallest.min, smallest.max, S.defaultOf(smallest, 'cell-gene')], ['panel:dots', 'range', 'dotSmallest', 1, 40, 3]);
     // copied by Apply to other plots and the session default (the look by path)
     const from = normalizeCellGene({ version: 1, mode: 'dots', sections: [], dotScale: 60, dotSmallest: 6 }).config;
@@ -851,7 +830,7 @@ test('the size legend\'s controls are off in 3D, which draws no size legend, and
     const { fieldsOf, disabledOf } = await import('./helpers/plot-figures.mjs');
     for (const id of ['sizeLegend', 'sizeTitle', 'legendDotMin']) {
         const field = fieldsOf('cell-gene').find((f) => f.id === id);
-        assert.ok(field, `${id} is a Plot Options field`);
+        assert.ok(field, `${id} is a Plot options field`);
         assert.equal(disabledOf(field, { mode: 'dots' }), '', id);
         assert.equal(disabledOf(field, { mode: 'dots', view: '3d' }), 'Not drawn in 3D.', id);
         assert.equal(field.when({ mode: 'heatmap' }), false, `${id}: a heatmap has no size legend`);
@@ -864,7 +843,7 @@ test('the size legend\'s dots: count, spacing and orientation reach the drawing;
     assert.equal(model.size.legendCount, 3);
     assert.equal(model.size.legendSpacing, 'round');
     assert.equal(model.size.legendOrientation, 'horizontal');
-    // a stored count is held to 2 to 10 and rounded, as the Plot Options box reads it
+    // a stored count is held to 2 to 10 and rounded, as the Plot options box reads it
     assert.deepEqual([1, 11, 2.5, 7].map((n) => compose({ legend: { sizeCount: n } }).model.size.legendCount), [2, 10, 3, 7]);
     for (const legend of [{}, { sizeCount: 'five' }, { sizeCount: null },
         { sizeSpacing: 'value', sizeOrientation: 'vertical' }, { sizeSpacing: 'log', sizeOrientation: 'diagonal' }]) {
@@ -876,7 +855,7 @@ test('the size legend\'s dots: count, spacing and orientation reach the drawing;
     assert.equal(legend.textposition, 'bottom center');
 });
 
-test('Size legend dots, spacing and orientation: Plot Options fields in Dots, absent elsewhere, off in 3D and with the size legend off', async () => {
+test('Size legend dots, spacing and orientation: Plot options fields in Dots, absent elsewhere, off in 3D and with the size legend off', async () => {
     const { fieldsOf, disabledOf } = await import('./helpers/plot-figures.mjs');
     const fields = fieldsOf('cell-gene');
     const ids = fields.map((f) => f.id);

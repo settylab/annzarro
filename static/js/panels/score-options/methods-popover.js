@@ -18,8 +18,8 @@
  * no setting hides behind the closed pop-over.
  *
  * Every number is checked on Enter or on leaving the box: an invalid one keeps the last valid value and says what is
- * expected. Nothing here computes: an edit reaches the plots and tables that read the score by the rules for recipe
- * edits (applied at once when cheap, behind Update score when not), through `apply`.
+ * expected. Nothing here computes: an edit reaches the plots and tables that read the score through
+ * `apply`, after a short pause.
  *
  * `D` (the DOM builder) and the callbacks are injected, so the pop-over touches no page state of its own.
  */
@@ -292,8 +292,8 @@ export function createMethodsPopover({ D, id, label = 'Methods', getRecipe, appl
         resetNote.hidden = !confirmReset;
         if (confirmReset) {
             resetNote.append(confirmReset, ' ',
-                el('button', { type: 'button', class: 'btn btn-link btn-sm gsig-link', data: { resetAnyway: '' }, on: { click: () => resetAll(true) } }, 'Reset anyway'), ' ',
-                el('button', { type: 'button', class: 'btn btn-link btn-sm gsig-link', data: { resetCancel: '' }, on: { click: () => { confirmReset = null; paint(); } } }, 'Cancel'));
+                el('button', { type: 'button', class: 'btn btn-sm btn-primary', data: { resetAnyway: '' }, on: { click: () => resetAll(true) } }, 'Reset anyway'), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', data: { resetCancel: '' }, on: { click: () => { confirmReset = null; paint(); } } }, 'Cancel'));
         }
         resetAllBtn.disabled = isDefault(recipe);
     }

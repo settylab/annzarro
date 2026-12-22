@@ -78,8 +78,8 @@ def start_link(dataset: str, view: dict) -> str:
 
 
 def panelset_file(name: str, view: dict, dataset: str) -> dict:
-    """A panel set file as Save Panel Set writes it: the panel configs plus `view`, the
-    object a share link encodes. Load Panel Set > Upload file restores dataset, focus and
+    """A panel set file as Save panel set writes it: the panel configs plus `view`, the
+    object a share link encodes. Load panel set > Upload file restores dataset, focus and
     layout from it; the dataset is the store's file name, found in the data directory."""
     cfgs = view["layout"]["panelConfigs"]
     return {"name": name, "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -210,7 +210,7 @@ class Shooter:
         js = """() => {
           const vis = e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden';
           const busy = [...document.querySelectorAll(
-              '.loading-screen, .loading-overlay, .spinner-border, .fa-spinner, .dataTables_processing, .dt-processing')]
+              '.loading-screen, .az-wait, .panel-preview-loading, .dataTables_processing, .dt-processing')]
               .filter(vis).length;
           const plots = [...document.querySelectorAll('.tile .js-plotly-plot')];
           const drawn = plots.every(g => g._fullData && g._fullData.length > 0 &&

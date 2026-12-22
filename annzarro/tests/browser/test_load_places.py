@@ -1,4 +1,4 @@
-"""The Load Panel Set dialog by place (design-091-panel-set-places.md sections 3 and 9).
+"""The Load panel set dialog by place (design-091-panel-set-places.md sections 3 and 9).
 
 Three sections in order, each with its heading, audience line, count and empty line: In this dataset, On this server (or
 computer), In this browser only. The words follow the mode: the desktop app, a server without login, a server with login (the
@@ -141,7 +141,7 @@ def _open(page, root, store=None, dialog=True):
 def _show_dialog(page):
     page.click("#btn-load-session")
     page.wait_for_selector("#session-modal.show")
-    page.wait_for_function("() => !document.querySelector('#place-server .no-sessions-message') && !document.querySelector('#place-server .spinner-border')", timeout=30000)
+    page.wait_for_function("() => !document.querySelector('#place-server .no-sessions-message') && !document.querySelector('#place-server .az-wait')", timeout=30000)
 
 
 def _header(page, place):
@@ -223,8 +223,8 @@ def test_the_empty_lines_of_each_place(empty, browser):
     try:
         _open(page, root, store)
         assert page.locator("#place-dataset .place-empty").inner_text() == \
-            "No panel sets are stored in this dataset. Save Panel Set can store one here."
-        assert page.locator("#place-server .place-empty").inner_text() == "No panel sets are saved here yet. Save Panel Set stores one here."
+            "No panel sets are stored in this dataset. Save panel set can store one here."
+        assert page.locator("#place-server .place-empty").inner_text() == "No panel sets are saved here yet. Save panel set stores one here."
         assert page.locator("#place-browser .place-empty").inner_text() == "No earlier session is kept in this browser."
         assert [_header(page, p)["count"] for p in ("dataset", "server", "browser")] == ["(0)", "(0)", "(0)"]
     finally:

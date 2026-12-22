@@ -44,6 +44,7 @@
  */
 
 import { during } from './load-progress.js';
+import { beginWork } from './settle-bus.js';
 
 export const STATUSES = ['none', 'opening', 'open', 'nodata', 'unavailable'];
 
@@ -156,7 +157,7 @@ export function createDatasetState() {
          *
          * A second `open` of the path being opened by the same source, while that has not settled, is that open (its
          * promise; the opener is not called again): a repeated click restarts nothing. A `refresh` re-reads on purpose,
-         * a different path supersedes, and another source is not joined (the open of a default panel set, `view`,
+         * a `view` asks for its own cells, a different path supersedes, and another source is not joined (the open of a default panel set, `view`,
          * runs inside the `user` open that asked for it). For a user's own choice, an external one, the default and a
          * link, the dataset bar says "Opening <name>…" from this call on (utils/load-progress.js), before
          * anything is asked or read.
@@ -164,7 +165,8 @@ export function createDatasetState() {
         open(path, { source = 'user' } = {}) {
             if (!opener) return Promise.reject(new Error('No dataset can be opened yet'));
             if (!path) return Promise.resolve(this.get());
-            if (source !== 'refresh' && inflight && inflight.path === path && inflight.source === source) return inflight.promise;
+            // a view asks for its own cells and ends the view before it: it never joins that one's open (the loader aborts it)
+            if (source !== 'refresh' && source !== 'view' && inflight && inflight.path === path && inflight.source === source) return inflight.promise;
             const before = this.get();
             const run = async () => {
                 await opener(path, { source });
@@ -182,9 +184,10 @@ export function createDatasetState() {
             };
             const announced = ['user', 'external', 'default', 'link'].includes(source);
             const mine = { path, source, promise: null, left: false };
+            const endWork = announced ? beginWork('another dataset') : () => {};       // from the click on, nothing of the dataset before is saved
             mine.promise = (announced
                 ? during({ kind: 'open', name: datasetName({ path }), onCancel: () => canceller && canceller(), canCancel: () => !!canceller && !mine.left }, run)
-                : run()).finally(() => { if (inflight === mine) inflight = null; });
+                : run()).finally(() => { endWork(); if (inflight === mine) inflight = null; });
             inflight = mine;
             return mine.promise;
         }

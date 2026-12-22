@@ -39,7 +39,7 @@ const grey = { type: 'scattergl', mode: 'markers', name: POINTS, showlegend: fal
                marker: { color: 'rgba(150, 150, 150, 1.)' }, x: [1], y: [1] };
 const AXES = { x: { type: 'obsm', key: 'X_umap', column: '0' }, y: { type: 'obsm', key: 'X_umap', column: '1' }, z: null,
                color: { type: 'none', key: '', column: '' }, legendPosition: 'right' };
-const focused = { type: 'scattergl', name: 'Focused Cell', showlegend: false, marker: { color: 'red' }, x: [1], y: [1] };
+const focused = { type: 'scattergl', name: 'Focused cell', showlegend: false, marker: { color: 'red' }, x: [1], y: [1] };
 
 test('a name a legend can show: not empty, not Plotly\'s default', () => {
     assert.equal(isRealName('HSC'), true);
@@ -186,7 +186,7 @@ test('a graph released and drawn again keeps what its legend hid', () => {
 
 test('every trace gets a uid from what it is: unique, and the same across redraws', () => {
     const gd = {};
-    const focus = { type: 'scattergl', name: 'Focused Cell', showlegend: false, x: [1] };
+    const focus = { type: 'scattergl', name: 'Focused cell', showlegend: false, x: [1] };
     const first = draw(gd, [...figure(['A', 'B'], { grey: true }), { ...focus }]);
     const uids = first.map(t => t.uid);
     assert.equal(new Set(uids).size, uids.length, JSON.stringify(uids));
@@ -204,5 +204,5 @@ test('every trace gets a uid from what it is: unique, and the same across redraw
     assert.equal(draw({}, [{ name: 'x', uid: 'az1' }])[0].uid, 'az1');
     // the focus marker is never hidden with the legend
     click(gd, 'B');
-    assert.equal(draw(gd, [...figure(['A', 'B']), { ...focus }]).find(t => t.name === 'Focused Cell').visible, undefined);
+    assert.equal(draw(gd, [...figure(['A', 'B']), { ...focus }]).find(t => t.name === 'Focused cell').visible, undefined);
 });

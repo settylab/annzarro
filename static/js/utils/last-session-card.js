@@ -1,6 +1,6 @@
 /**
  * A last session (utils/last-sessions.js) as an entry of the panel set
- * lists: the welcome screen's "Load Saved Panel Set" and the Load Panel Set
+ * lists: the welcome screen's "Load saved panel set" and the Load panel set
  * dialog. It says when it was autosaved, its dataset and panel count, and
  * whether it did not finish loading. It has the buttons of a saved set
  * (panelset-load-ui.js: Load, on the current dataset, add closed, Download);
@@ -56,7 +56,7 @@ export function lastSessionElement(session, index, { className, restore, forget 
     }
     root.appendChild(info);
     const preview = el('button', { type: 'button', class: 'session-card-preview', 'data-session-name': session.name, 'data-set-label': label, disabled: '' });
-    preview.innerHTML = '<div class="panel-preview-loading"><i class="fas fa-spinner fa-pulse"></i></div>';
+    preview.innerHTML = '<div class="panel-preview-loading" aria-busy="true">Loading…</div>';
     root.appendChild(preview);
 
     const note = el('div', { class: 'last-session__note', role: 'status' });

@@ -51,6 +51,17 @@ from . import store_confine
 logger = logging.getLogger(__name__)
 
 
+def as_text(values):
+    """Fixed-width byte strings (numpy ``S``) as an object array of ``str``; any other array as it is. A byte that is not UTF-8 is
+    shown as ``\\xNN``."""
+    values = np.asarray(values)
+    if values.dtype.kind != "S":
+        return values
+    out = np.empty(values.shape, dtype=object)
+    out.reshape(-1)[:] = [v.decode("utf-8", "backslashreplace") for v in values.reshape(-1).tolist()]
+    return out
+
+
 def _vlen_bounds(buf: np.ndarray, valid: Optional[int] = None):
     """(starts, lengths) of the items of a decompressed vlen-utf8 chunk, or
     None when neither parse can be verified. ``valid``: items of the chunk
@@ -189,7 +200,7 @@ def take(array, rows: Sequence[int], local_dir: Optional[str] = None, root: Opti
         local = part - lo
         names = raw.items(lo // chunk, local, size - lo) if raw is not None else None
         if names is None:
-            names = np.asarray(array[lo:min(lo + chunk, size)])[local].tolist()
+            names = as_text(np.asarray(array[lo:min(lo + chunk, size)])[local]).tolist()
         out.extend(names)
     return out
 
@@ -227,14 +238,6 @@ def joined_items(chunk_bytes, valid: Optional[int] = None) -> Optional[Tuple[byt
     return out[keep].tobytes(), lengths
 
 
-def _text(value) -> str:
-    """An entry of a string array read through zarr as a ``str``: None is empty, bytes (a ``|S`` array) are decoded as UTF-8 (``str(b"x")`` would
-    give the repr ``"b'x'"``, which no name equals)."""
-    if value is None:
-        return ""
-    return value.decode("utf-8") if isinstance(value, bytes) else str(value)
-
-
 def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = None) -> Iterator[Union[Tuple[bytes, np.ndarray], List[str]]]:
     """Every entry of a 1-D string array, one zarr chunk at a time: a
     ``(joined, lengths)`` pair (joined_items) for a chunk read raw, else the
@@ -261,5 +264,5 @@ def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = No
                              lo // chunk, raw.directory, exc)
                 got = None
         if got is None:
-            got = [_text(v) for v in np.asarray(array[lo:lo + valid]).tolist()]
+            got = ["" if v is None else str(v) for v in as_text(array[lo:lo + valid]).tolist()]
         yield got

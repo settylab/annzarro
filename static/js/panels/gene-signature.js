@@ -45,7 +45,9 @@ import { renderCoverageNotice } from '../utils/panel-surface.js';
 import { pasteSource } from './gene-signature-paste.js';
 import { createScoreOptions } from './score-options/score-options.js';
 import { distributionSource } from './cell-count/controls-model.js';
+import { createDistributionButton, paintDistributionButton } from './gene-signature-distribution.js';
 import { pickIdColumnFor, buildIdMap } from '../utils/gene-paste.js';
+import { createPopover } from '../ui/popover.js';
 import { readTableSelection as readSelection } from './gene-set-utilities/state.js';
 import {
     normalizeRecipe, normalizeSettings, recipeHash, searchNames, enterTarget,
@@ -125,11 +127,8 @@ const GeneSignaturePanel = (function() {
             D = makeDom(document);
             _initialized = true;
             buildDom();
-            listen(document, 'click', onDocumentClick);
             listen(document, 'change', onSomeSelectChanged);
             listen(document, 'focusedGeneChanged', () => { closeMenus(); paintFocused(); if (_grid) _grid.refresh(); });
-            listen(window, 'resize', placeMenu);
-            listen(window, 'scroll', () => { if (_openMenu) closeMenus(); }, true);
             const loaded = DataManager.isDatasetLoaded();
             _dom.noData.style.display = loaded ? 'none' : 'flex';
             syncControlsWithDataset(_dom.controls, loaded);
@@ -153,7 +152,7 @@ const GeneSignaturePanel = (function() {
             clearTimeout(_timer);
             _timer = null;
             closeFlow(null, { focus: false });
-            if (_dom && _dom.addMenu.parentElement === document.body) _dom.addMenu.remove();
+            if (_addPop) _addPop.destroy();
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             if (_grid) _grid.destroy();
             _grid = null;
@@ -182,7 +181,7 @@ const GeneSignaturePanel = (function() {
         /** Replace the recipe's lists and settings (keys of a recipe), as a saved config would. */
         function setRecipe(next) {
             // consumers with no layer take the input as it is now, before it changes: they never move with it
-            if (('input' in next || 'layers' in next || 'offered' in next) && normalizeSettings({ ..._recipe, ...next }, false).input !== _recipe.input) pinConsumersOf();
+            if ('input' in next && normalizeSettings({ ..._recipe, ...next }, false).input !== _recipe.input) pinConsumersOf();
             if (!('genes' in next) && !('down' in next)) {
                 // settings only: the lists stay as they are
                 Object.assign(_recipe, normalizeSettings({ ..._recipe, ...next }, _recipe.down.length > 0));
@@ -274,7 +273,7 @@ const GeneSignaturePanel = (function() {
          */
         function notifyChange(keys = []) {
             announce();
-            // plots that show this signature's score: update now, or collect the edits behind Update score
+            // plots that show this signature's score compute it again
             sourceChanged(_id, keys);
             if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') {
                 window.sessionManager.notifyPanelUpdate();
@@ -536,10 +535,8 @@ const GeneSignaturePanel = (function() {
             const scoreLine = el('div', { class: 'gsig-score' });
             _scoreOptions = createScoreOptions({ id: _id, D, getOptions: getRecipe, setOptions: storeOptions, directions: true });
             // the score's toolbar: the settings of each method, and the score's distribution in a Count Plot (Inspect's job)
-            const distributionBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-distribution',
-                data: { distribution: '' }, title: 'Open a Cell Count Plot of this score (z-score mean of X) beside the panel',
-                on: { click: openDistribution } }, 'Distribution');
-            const tools = el('span', { class: 'gsig-status__tools', role: 'toolbar', aria: { label: 'Score' } },
+            const distributionBtn = createDistributionButton(el, openDistribution);
+            const tools = el('span', { class: 'gsig-status__tools ctl-bar', role: 'toolbar', aria: { label: 'Score' } },
                 _scoreOptions.methods.button, distributionBtn);
             status.append(
                 el('div', { class: 'gsig-status__row' }, summary, tools),
@@ -555,12 +552,9 @@ const GeneSignaturePanel = (function() {
             const tickAllBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary gsig-tickall', hidden: true,
                 on: { click: tickAll } });
             const searchNote = el('div', { class: 'gsig-searchnote', id: sid('searchnote') });
-            const addFrom = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-addfrom',
-                aria: { haspopup: 'menu', expanded: 'false', controls: sid('addfrom-menu') }, on: { click: () => toggleMenu('addfrom') } },
-            el('span', { class: 'gsig-long', text: 'Add from ▾' }), el('span', { class: 'gsig-short', text: 'Add ▾' }));
-            const addMenu = el('div', { class: 'gs-menu gsig-menu', id: sid('addfrom-menu'), role: 'menu', hidden: true, tabindex: '-1',
-                on: { keydown: (e) => onMenuKey(e) } });
-            const addMenuHome = el('span', { class: 'gsig-menu-wrap' }, addFrom, addMenu);
+            const addFrom = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-addfrom' },
+                el('span', { class: 'gsig-long', text: 'Add from ▾' }), el('span', { class: 'gsig-short', text: 'Add ▾' }));
+            _addPop = createPopover({ anchor: addFrom, name: 'gsig-add-from', title: 'Add from', menu: true, render: fillAddMenu });
             const focusedBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary gsig-focused', hidden: true,
                 on: { click: addFocused } });
             // Up/Down is on: what Add from, Paste and the focused gene add as
@@ -575,11 +569,11 @@ const GeneSignaturePanel = (function() {
                 data: { directions: '' }, aria: { pressed: 'false' }, on: { click: () => onDirectionSwitch(!_recipe.directions) } }, 'Up/Down');
             const dirAsk = el('div', { class: 'gsig-scoring__notice gsig-dirask', role: 'status', hidden: true, data: { directionAsk: '' } });
             const _flowHost = el('div', { class: 'gsig-flow', hidden: true });
-            // one editor: the search, the add row and Up/Down are all controls, and the tile has no Hide Controls
-            const controls = el('div', { class: 'gsig-controls' },
+            // one editor: the search, the add row and Up/Down are all controls, and the tile has no Hide controls
+            const controls = el('div', { class: 'gsig-controls ctl-bar' },
                 el('div', { class: 'gsig-search-row' }, search, regex, matchCase, tickAllBtn),
                 searchNote,
-                el('div', { class: 'gsig-add-row' }, addAsWrap, focusedBtn, ...inlineButtons(), addMenuHome, upDown),
+                el('div', { class: 'gsig-add-row' }, addAsWrap, focusedBtn, ...inlineButtons(), addFrom, upDown),
                 dirAsk,
                 _flowHost);
 
@@ -591,7 +585,7 @@ const GeneSignaturePanel = (function() {
                 on: { click: () => { undo(); } } }, 'Undo');
             const clearBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-clear',
                 title: 'Remove every gene from the signature (can be undone)', on: { click: clearAll } }, 'Clear');
-            const listbar = el('div', { class: 'gsig-listbar' }, viewSwitch, el('span', { class: 'gsig-listbar__actions' }, undoBtn, clearBtn));
+            const listbar = el('div', { class: 'gsig-listbar ctl-bar' }, viewSwitch, el('span', { class: 'gsig-listbar__actions' }, undoBtn, clearBtn));
             // Selected view with directions on: a filter by direction and a bulk change of the rows shown
             const filterSel = el('select', { class: 'form-select form-select-sm gsig-dirfilter', id: sid('dirfilter'), data: { dirFilter: '' },
                 aria: { label: 'Show genes' }, on: { change: () => { _dirFilter = ['up', 'down'].includes(filterSel.value) ? filterSel.value : 'all'; rebuildRows({ top: true }); paint(); } } },
@@ -600,7 +594,7 @@ const GeneSignaturePanel = (function() {
                 on: { click: () => setShown('up') } });
             const setDownBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', data: { setShown: 'down' },
                 on: { click: () => setShown('down') } });
-            const dirBar = el('div', { class: 'gsig-dirbar', hidden: true },
+            const dirBar = el('div', { class: 'gsig-dirbar ctl-bar', hidden: true },
                 el('label', { class: 'gsig-dirbar__filter', for: sid('dirfilter') }, el('span', { text: 'Show ' }), filterSel), setUpBtn, setDownBtn);
 
             const note = el('div', { class: 'gsig-note-line' });
@@ -623,7 +617,7 @@ const GeneSignaturePanel = (function() {
             _container.innerHTML = '';
             _container.appendChild(root);
             _dom = { root, controls, flowHost: _flowHost, status, summary, definition, usedBy, scoreLine, search, regex, matchCase, tickAllBtn, searchNote,
-                addFrom, addMenu, addMenuHome, focusedBtn, allBtn, selBtn, undoBtn, clearBtn, listbar, message, note, empty,
+                addFrom, focusedBtn, allBtn, selBtn, undoBtn, clearBtn, listbar, message, note, empty,
                 addAsWrap, addAsSel, addAsUp, addAsDown, dirBar, filterSel, setUpBtn, setDownBtn, upDown, dirAsk, distributionBtn,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
         }
@@ -638,6 +632,7 @@ const GeneSignaturePanel = (function() {
             _dom.summary.textContent = n ? '' : 'Tick genes to build a score.';
             _dom.summary.hidden = !!n;
             paintBanner(loaded);
+            paintDistributionButton(_dom.distributionBtn, n);
             // no single definition here: each plot or table chooses its method and layer (the Methods pop-over holds their settings)
             const sides = loaded ? emptySideNote() : '';
             // genes not in this dataset are a note of the banner at the bottom (paintBanner), so this line rarely appears
@@ -778,7 +773,7 @@ const GeneSignaturePanel = (function() {
 
         /**
          * What the score of this signature is doing, when plots or tables show it: computing with Cancel,
-         * edits held back behind Update score, a score that asks first, a failure. Nothing when nothing needs it.
+         * a score that asks first, a failure. Nothing when nothing needs it.
          */
         function paintScore() {
             if (!_dom || !_dom.scoreLine) return;
@@ -789,13 +784,7 @@ const GeneSignaturePanel = (function() {
                 data: { scoreCommand: command }, on: { click: () => scoreCommand(_id, command) } }, label);
             let text = '';
             let action = null;
-            if (st.held) {
-                const n = st.held.edits;
-                text = `${n === 1 ? '1 change is' : `${n} changes are`} not applied.`
-                    + (Number.isFinite(st.held.seconds) ? ` ${durationText(st.held.seconds).replace(/^about/, 'About')}.` : '')
-                    + ' Plots show the previous score.';
-                action = btn('Update score', 'update');
-            } else if (st.dependants && ['estimating', 'computing', 'updating'].includes(st.state)) {
+            if (st.dependants && ['estimating', 'computing', 'updating'].includes(st.state)) {
                 const p = st.progress;
                 text = p && p.total > 0 ? `Computing: ${fmtCount(p.done)} of ${fmtCount(p.total)} genes.` : 'Computing.';
                 action = btn('Cancel', 'cancel');
@@ -806,7 +795,7 @@ const GeneSignaturePanel = (function() {
                 text = `This score will take ${durationText(st.estimate && st.estimate.seconds)}.`;
                 action = btn('Compute', 'compute');
             } else if (st.dependants && st.state === 'cancelled') {
-                text = 'The score was cancelled.';
+                text = 'The score was canceled.';
                 action = btn('Compute', 'compute');
             } else if (st.dependants && st.state === 'failed') {
                 text = `Score not computed${st.message ? `: ${st.message.replace(/[.\s]+$/, '')}` : ''}.`;
@@ -914,76 +903,23 @@ const GeneSignaturePanel = (function() {
         // -------------------------------------------------------------------
         // menus
 
-        let _openMenu = null;
+        let _addPop = null;           // the Add from menu (ui/popover.js)
 
-        function menuParts() {
-            return { button: _dom.addFrom, menu: _dom.addMenu };
-        }
-
-        /** Put the open menu where the button is, in the viewport, above every panel; flip or slide at the edges. */
-        function placeMenu() {
-            if (!_dom || _openMenu !== 'addfrom') return;
-            const { button, menu } = menuParts();
-            const b = button.getBoundingClientRect();
-            const margin = 4;
-            menu.style.maxHeight = `${Math.max(120, window.innerHeight - 2 * margin)}px`;
-            const w = menu.offsetWidth, h = menu.offsetHeight;
-            let left = Math.min(Math.max(margin, b.left), Math.max(margin, window.innerWidth - w - margin));
-            let top = b.bottom + 2;
-            if (top + h > window.innerHeight - margin) {
-                const above = b.top - 2 - h;
-                top = above >= margin ? above : Math.max(margin, window.innerHeight - h - margin);
-            }
-            menu.style.left = `${left}px`;
-            menu.style.top = `${top}px`;
-        }
-
-        function toggleMenu(which) {
-            if (_openMenu === which) { closeMenus(); return; }
-            closeMenus();
-            const { button, menu } = menuParts();
-            D.clear(menu);
+        /** The rows of Add from, read each time it opens; one that cannot be used now is disabled and says why. */
+        function fillAddMenu(menu) {
+            menu.classList.add('gsig-menu');
             const items = addFromItems();
-            if (!items.length) {
-                menu.appendChild(D.el('div', { class: 'gs-menu__item gsig-menu__none', text: 'Nothing to add from' }));
-            }
+            if (!items.length) menu.appendChild(D.el('div', { class: 'az-menu-title gsig-menu__none', text: 'Nothing to add from' }));
             for (const item of items) {
-                menu.appendChild(D.el('button', { type: 'button', role: 'menuitem', class: 'gs-menu__item', disabled: !!item.disabled,
+                // the menu closes first, so the focus goes to the button and then to whatever the entry opens
+                menu.appendChild(D.el('button', { type: 'button', role: 'menuitem', aria: { disabled: item.disabled ? 'true' : undefined },
                     title: item.disabled || undefined, data: { id: item.id },
-                    on: { click: () => { closeMenus(); button.focus(); item.run(); } } }, item.label));
+                    on: { click: () => { if (!item.disabled) { _addPop.close('select'); item.run(); } } } }, item.label));
             }
-            // a portal to body: the panel and its neighbours clip and stack what is inside them
-            document.body.appendChild(menu);
-            menu.hidden = false;
-            button.setAttribute('aria-expanded', 'true');
-            _openMenu = which;
-            placeMenu();
-            const first = menu.querySelector('button:not(:disabled)');
-            // an empty menu takes the focus itself, so Esc still closes it
-            (first || menu).focus({ preventScroll: true });
         }
 
         function closeMenus() {
-            if (!_dom) return;
-            const { button, menu } = menuParts();
-            menu.hidden = true;
-            button.setAttribute('aria-expanded', 'false');
-            if (menu.parentElement === document.body) _dom.addMenuHome.appendChild(menu);
-            _openMenu = null;
-        }
-
-        function onMenuKey(e) {
-            const { button, menu } = menuParts();
-            const items = [...menu.querySelectorAll('button:not(:disabled)')];
-            const i = items.indexOf(document.activeElement);
-            if (e.key === 'Escape') { closeMenus(); button.focus(); e.preventDefault(); e.stopPropagation(); }
-            else if (e.key === 'ArrowDown') { items[(i + 1) % items.length]?.focus(); e.preventDefault(); }
-            else if (e.key === 'ArrowUp') { items[(i - 1 + items.length) % items.length]?.focus(); e.preventDefault(); }
-            else if (e.key === 'Tab') closeMenus();
-        }
-
-        function onDocumentClick(e) {
-            if (_openMenu && _dom && !e.target.closest('.gsig-menu-wrap') && !e.target.closest('.gsig-menu')) closeMenus();
+            if (_addPop) _addPop.close('api');
         }
 
         /** A table filter or a source changed somewhere: who uses this signature may have changed. */

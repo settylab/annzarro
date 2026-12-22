@@ -77,7 +77,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 test('the grouping asks the server for boxes over its groups when a consumer reads them with an option of boxes', async () => {
     const waiting = [];
     const api = {
-        async estimate() { return { estimate: { seconds: 0.1, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } }; },
+        async estimate() { return { estimate: { seconds: 0.1, tier: 'live', auto_max_s: 60, max_s: 600 } }; },
         compute(req) { return new Promise((resolve) => waiting.push({ req, resolve })); }
     };
     const store = createGroupStore({ api, limiter: createLimiter(2) });

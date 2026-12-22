@@ -5,6 +5,7 @@
 import { ringsOf, ringsApply, pathOf } from '../../utils/factor-hierarchy.js';
 import { RING_WORDS as W } from '../../utils/vocabulary-rings.js';
 import { pieCollect, percentText, slicesAreBins } from '../../utils/pie-slices.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 
 /**
  * @param {Object} config
@@ -44,3 +45,39 @@ export function slicesTag(config, table, fig) {
 
 /** Whether the plot is a pie asked to draw rings: its names are fitted to the plot's size. */
 export const ringsOn = (config) => config.mode === 'pie' && ringsOf(config).on;
+
+/**
+ * What the strip says of a Venn whose areas do not follow its counts (venn-area-082.md 3.2, 3.3): circles cannot draw the counts
+ * well (with the button to equal circles), some regions with cells are not drawn, or the equal circles are shown because no layout
+ * exists. Null for a fit the sentence under the plot already says enough of.
+ */
+export function vennFitTag(fit) {
+    const F = VOCABULARY.countSets.fit;
+    if (!fit) return null;
+    if (fit.outcome === 'none') {
+        const text = F.cannot(fit.reason);
+        return { text: F.poorTag, title: text, severity: 'warning', pop: { text } };
+    }
+    if (fit.poor) {
+        const text = `${F.poorTitle} ${fit.sentence}`;
+        return { text: F.poorTag, title: F.poorTitle, severity: 'warning', pop: { text, actions: [['venn-equal-circles', F.equalButton]] } };
+    }
+    if (fit.notDrawn && fit.notDrawn.length) return { text: F.notDrawnTag, title: fit.sentence, severity: 'warning', pop: { text: fit.sentence } };
+    return null;
+}
+
+/**
+ * A set on a category the data does not have is drawn with no cell: the strip says which, so that the 0 is not read as a count.
+ * The server names them per input (`absent`); null when every set's categories are there.
+ */
+export function absentSetsTag(config, table) {
+    const gone = [];
+    for (const axis of table.axes || []) {
+        const set = axis.set !== undefined && (config.sets || [])[axis.set];
+        const ids = (set && set.member && set.member.levels && axis.info && axis.info.absent) || [];
+        if (ids.length) gone.push(`${set.source.key} has no ${ids.map((id) => `"${id.slice(2)}"`).join(', ')}`);
+    }
+    if (!gone.length) return null;
+    const text = `Not in this dataset: ${[...new Set(gone)].join('; ')}.`;
+    return { text: 'Category not in dataset', title: text, severity: 'warning', pop: { text } };
+}

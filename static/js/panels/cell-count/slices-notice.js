@@ -9,7 +9,7 @@ import { pieCollect, pieMarks, percentText, slicesAreBins } from '../../utils/pi
 import { swatch } from './binning-host.js';
 
 /**
- * Focus a field of the Plot Options pop-over once it is drawn (a bounded number of frames, no fixed wait): its section opened, the field in view.
+ * Focus a field of the Plot options pop-over once it is drawn (a bounded number of frames, no fixed wait): its section opened, the field in view.
  * @param {string} id - the field's `data-option`
  */
 export function focusPlotOption(id, frames = 30) {
@@ -25,7 +25,7 @@ export function focusPlotOption(id, frames = 30) {
  * @param {Function} el
  * @param {HTMLElement[]} list - the level chooser's elements
  * @param {{config: Object, field: string, info: ?Object, drawn: ?{colours: Object}}} o
- * @param {() => void} openOptions - open Plot Options
+ * @param {() => void} openOptions - open Plot options
  * @returns {HTMLElement[]} the same elements with swatches, tags and the line, or unchanged when the plot is not a pie of this input
  */
 export function withSlicesNotice(el, list, { config, field, info, drawn }, openOptions) {

@@ -1,5 +1,5 @@
 """A share link whose view colours plots by columns of an unencoded obs group (the live 0.8.2 report: obs/module_score_B holding
-Plasma_marker, "failed to read -- Unsupported AnnData encoding 'None'") on an .h5ad.
+Plasma_marker, "failed to read: Unsupported AnnData encoding 'None'") on an .h5ad.
 
 Plot A is coloured by ``Nucleus/Cell area ratio`` (a child of a group of 1-D arrays, as visiumHD writes it; the name has a space
 and a slash): it draws like any numeric column.

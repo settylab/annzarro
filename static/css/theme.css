@@ -161,13 +161,14 @@
 /* ---- controls in both themes: edges that can be seen, text that can be read ---- */
 
 .form-control, .form-select, .input-group-text, .form-check-input { border-color: var(--az-control-border); }
+/* A checkbox or radio without Bootstrap's class is the size and the blue of one with it, so a list of ticks reads the same in every panel. */
+input[type="checkbox"]:not(.form-check-input), input[type="radio"]:not(.form-check-input) { width: 14px; height: 14px; accent-color: #0d6efd; }
 .btn-outline-secondary { --bs-btn-color: var(--az-muted); }
 
 /* ---- Bootstrap 5.2.3 components in the dark theme ---- */
 
 [data-theme="dark"] body { background-color: var(--az-bg); color: var(--az-text); }
 [data-theme="dark"] hr { color: var(--az-border-strong); opacity: 1; }
-[data-theme="dark"] .text-muted { color: var(--az-muted) !important; }
 [data-theme="dark"] .text-dark { color: var(--az-text) !important; }
 [data-theme="dark"] .text-secondary { color: var(--az-muted) !important; }
 [data-theme="dark"] .text-danger { color: var(--az-danger-text) !important; }
@@ -248,6 +249,10 @@
     --bs-btn-disabled-bg: var(--az-surface-2);
     --bs-btn-disabled-border-color: var(--az-border);
 }
+/* Bootstrap's own blue and grey are under 4.5:1 on a tinted band; the app's link blue and muted grey read on every surface */
+:root:not([data-theme="dark"]) { --bs-link-color: var(--az-link); --bs-link-hover-color: #0a58ca; }
+.text-muted { color: var(--az-muted) !important; }
+.btn-outline-primary { --bs-btn-color: var(--az-link); --bs-btn-border-color: var(--az-link); }
 [data-theme="dark"] .btn-outline-primary { --bs-btn-color: #6ea8fe; --bs-btn-border-color: #3f7be0; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #0d6efd; --bs-btn-hover-border-color: #0d6efd; --bs-btn-active-color: #fff; --bs-btn-active-bg: #0b5ed7; --bs-btn-active-border-color: #0a58ca; --bs-btn-disabled-color: var(--az-faint); --bs-btn-disabled-border-color: var(--az-border); }
 [data-theme="dark"] .btn-outline-danger { --bs-btn-color: #ea868f; --bs-btn-border-color: #b02a37; --bs-btn-hover-color: #000; --bs-btn-hover-bg: #ea868f; --bs-btn-hover-border-color: #ea868f; --bs-btn-active-color: #000; --bs-btn-active-bg: #ea868f; --bs-btn-active-border-color: #ea868f; --bs-btn-disabled-color: var(--az-faint); --bs-btn-disabled-border-color: var(--az-border); }
 [data-theme="dark"] .btn-outline-warning { --bs-btn-color: #ffda6a; --bs-btn-border-color: #a07d00; --bs-btn-hover-color: #000; --bs-btn-hover-bg: #ffda6a; --bs-btn-hover-border-color: #ffda6a; --bs-btn-active-color: #000; --bs-btn-active-bg: #ffda6a; --bs-btn-active-border-color: #ffda6a; --bs-btn-disabled-color: var(--az-faint); --bs-btn-disabled-border-color: var(--az-border); }
@@ -399,17 +404,12 @@
 [data-theme="dark"] div.dtsb-searchBuilder { color: var(--az-text); }
 [data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria { background: var(--az-surface-2); border-color: var(--az-border); }
 [data-theme="dark"] div.dtsb-searchBuilder div.dtsb-titleRow div.dtsb-title { color: var(--az-text); }
-[data-theme="dark"] div.dtsb-searchBuilder button.dtsb-button:not(.dtsb-add):not(.dtsb-delete):not(.dtsb-clear),
 [data-theme="dark"] div.dtsb-searchBuilder select.dtsb-dropDown,
 [data-theme="dark"] div.dtsb-searchBuilder input.dtsb-input {
     background-color: var(--az-input-bg);
     color: var(--az-text);
     border-color: var(--az-border-strong);
 }
-[data-theme="dark"] div.dtsb-searchBuilder button.dtsb-button:not(.dtsb-add):not(.dtsb-delete):not(.dtsb-clear):hover { background-color: var(--az-surface-3); }
-[data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria button.dtsb-delete,
-[data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria button.dtsb-right,
-[data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria button.dtsb-left { color: var(--az-text); }
 [data-theme="dark"] div.dt-button-collection { background: var(--az-surface); border-color: var(--az-border-strong); }
 [data-theme="dark"] div.dt-button-collection button.dt-button,
 [data-theme="dark"] div.dt-button-collection div.dt-button { color: var(--az-text); }

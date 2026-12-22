@@ -32,6 +32,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -92,7 +93,7 @@ GRAPH = f"document.querySelector('.tile[data-tile-id=\"{PID}\"] .js-plotly-plot'
 
 STATE = """() => {
   const g = %s;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   if (!g || !g._fullData || !g._fullLayout) return {drawn: false, busy};
   const sc = g._fullLayout._plots && g._fullLayout._plots.xy && g._fullLayout._plots.xy._scene;
@@ -100,7 +101,7 @@ STATE = """() => {
   return {
     drawn: !!sc && g._fullData.reduce((s, t) => s + ((t.x && t.x.length > 1) ? t.x.length : 0), 0) >= 150,
     busy,
-    size: String(window.PanelManager.getPanel('%s').getConfig().pointSize),   // the size box is in Plot Options, drawn only while it is open
+    size: String(window.PanelManager.getPanel('%s').getConfig().pointSize),   // the size box is in Plot options, drawn only while it is open
     opacity: document.getElementById('point-opacity-input-%s').value,
     // the point traces: not legend entries, the colour bar's point or the focus highlight
     sceneSizes: sc ? sc.markerOptions.map((o, i) => (points(g.data[i]) && o ? o.size : null)).filter(v => v !== null) : [],
@@ -129,6 +130,7 @@ def page(server):
             errors = []
             pg.on("pageerror", lambda e: errors.append(str(e)))
             yield pg
+            wait_for_late_errors(pg)
             assert not errors, errors
         finally:
             browser.close()

@@ -8,8 +8,6 @@ const { METHOD_INFO, normalizeOptions, canonicalMethod } = await import("../../.
 const { STAT_SYMBOLS, SCORE_SYMBOLS } = await import("../../../static/js/utils/aggregation-symbols.js");
 const { statisticColumn, formatFraction } = await import("../../../static/js/utils/cell-gene-model.js");
 const { normalizeCellGene } = await import("../../../static/js/panels/cell-gene/sections.js");
-const { normalizeGrouping } = await import("../../../static/js/utils/cell-grouping.js");
-const { statOf } = await import("../../../static/js/utils/group-stat-model.js");
 const { definitionOf } = await import("../../../static/js/utils/definitions.js");
 
 const strings = (v, out = []) => {
@@ -41,29 +39,9 @@ test("Fraction of cells is n_above / n, with no factor", () => {
   assert.equal(got[1], 0);
 });
 
-test("an old link's pct_expressing is read as fraction_of_cells, its style fields in the old units are dropped, nothing is said", () => {
-  const { config, problems, notices } = normalizeCellGene({ version: 1, size: { stat: "pct_expressing", layer: "X" }, dotMax: 80, dotMin: 5,
-    color: { stat: "mean", layer: "X" }, limits: [0, 3] });
-  assert.equal(config.size.stat, "fraction_of_cells");
-  assert.ok(!("dotMax" in config) && !("dotMin" in config));
-  assert.deepEqual(config.limits, [0, 3], "the colour is not the statistic: its range stays");
-  assert.deepEqual(problems, []);
-  assert.deepEqual(notices, []);
-  const colour = normalizeCellGene({ version: 1, color: { stat: "pct_expressing", layer: "X" }, size: { stat: "mean", layer: "X" }, limits: [0, 80], center: 50, dotMax: 4 }).config;
-  assert.equal(colour.color.stat, "fraction_of_cells");
-  assert.ok(!("limits" in colour) && !("center" in colour));
-  assert.equal(colour.dotMax, 4, "the size is not the statistic: its range stays");
-  const height = normalizeCellGene({ version: 1, color: { stat: "mean", layer: "X" }, height: { stat: "pct_expressing", layer: "X" }, heightLimits: [0, 90] }).config;
-  assert.ok(!("heightLimits" in height));
-  // a link written with the new id keeps its ranges
+test("a link written with fraction_of_cells keeps the size range it stores", () => {
   const fresh = normalizeCellGene({ version: 1, size: { stat: "fraction_of_cells", layer: "X" }, dotMax: 0.8 }).config;
   assert.equal(fresh.dotMax, 0.8);
-});
-
-test("a grouping's offered list and a group-statistic setting read the old id as the new", () => {
-  const { recipe } = normalizeGrouping({ version: 1, partitionings: [{ source: { type: "obs", key: "c" } }], offered: ["mean", "pct_expressing"] });
-  assert.deepEqual(recipe.offered, ["mean", "fraction_of_cells"]);
-  assert.equal(statOf({ stat: "pct_expressing" }), "fraction_of_cells");
 });
 
 test("a signature method held as detected is read as fraction_of_genes, in a recipe and in a score setting", () => {
@@ -71,7 +49,6 @@ test("a signature method held as detected is read as fraction_of_genes, in a rec
   assert.equal(canonicalMethod("mean"), "mean");
   const o = normalizeOptions({ method: "detected", detect_above: 1 });
   assert.equal(o.method, "fraction_of_genes");
-  assert.deepEqual(normalizeOptions({ offered: ["mean", "detected"] }).offered, ["mean", "fraction_of_genes"]);
 });
 
 test("formatFraction: two decimals in legends, three in hover, zeros dropped unless kept, 0 and 1 plain, never a % sign", () => {
@@ -148,4 +125,12 @@ test("the hover of a fraction reads three decimals, never a percent", () => {
   const text = fig.data.find((t) => t.type === "scatter" && t.name !== "size legend").text[0];
   assert.match(text, /Fraction of cells \(> 0\) · X: 0\.342$/);
   assert.ok(!text.includes("%"));
+});
+
+test("a stored or linked signature that names its method detected keeps fraction_of_genes, not the default method", async () => {
+  const { writableOptions } = await import("../../../static/js/utils/signature-options.js");
+  const { normalizeSettings } = await import("../../../static/js/utils/gene-signature.js");
+  assert.equal(writableOptions({ method: "detected", detect_above: 1 }).method, "fraction_of_genes");
+  assert.equal(normalizeSettings({ genes: ["A"], method: "detected" }, false).method, "fraction_of_genes");
+  assert.equal(writableOptions({ method: "no_such_method" }).method, "zscore_mean", "an unknown name still falls back");
 });

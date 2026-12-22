@@ -29,7 +29,7 @@ test('booleans read Yes/No to filtering and type detection, 1/0 to sorting', () 
     }
     assert.equal(renderBoolean(true, 'sort'), 1);
     assert.equal(renderBoolean(false, 'sort'), 0);
-    assert.match(renderBoolean(null, 'display'), /N\/A/);
+    assert.match(renderBoolean(null, 'display'), />no value</);
     assert.equal(renderBoolean(null, 'filter'), '');
 });
 
@@ -115,7 +115,7 @@ test('Equals lists each value once, in one pass over the rows, sorted and presel
     const init = fastSelectInit(Criteria, $);
     const select = init(that('string', rows), () => {}, ['b']);
     const options = select.children.slice(1);
-    assert.deepEqual(options.map(o => o.attrs.value), [null, 'a', 'b', 'c']);    // '' sorts first
+    assert.deepEqual(options.map(o => o.attrs.value), ['', 'a', 'b', 'c']);    // '' sorts first; a missing value is '', as null threw when it was picked
     assert.equal(options.find(o => o.attrs.value === 'b').props.selected, true);
     assert.ok(!select.classes.has('i'), 'a preselected value is not shown in italics');
     assert.ok(reads <= rows.length + 4, `one pass: ${reads} reads`);             // + a display read per value
@@ -204,4 +204,47 @@ test('a filter tests the value SearchBuilder tests', async () => {
     installCriteriaSearch(Criteria);
     assert.equal(Criteria.prototype.search, once, 'put in place once');
     assert.equal(once.call(criterion(), ['a', '11'], 0), true);
+});
+
+// SearchBuilder's own number comparisons (1.4.2), as the vendored file has them: an empty cell is +'' = 0
+const NUM = {
+    '=': (t, i) => +t === +i[0], '!=': (t, i) => +t !== +i[0], '<': (t, i) => +t < +i[0], '<=': (t, i) => +t <= +i[0],
+    '>=': (t, i) => +t >= +i[0], '>': (t, i) => +t > +i[0],
+    between: (t, i) => (+i[0] < +i[1] ? +i[0] <= +t && +t <= +i[1] : +i[1] <= +t && +t <= +i[0]),
+    '!between': (t, i) => !(+i[0] < +i[1] ? +i[0] <= +t && +t <= +i[1] : +i[1] <= +t && +t <= +i[0]),
+    null: (t) => t === null || t === undefined || t.length === 0, '!null': (t) => !(t === null || t === undefined || t.length === 0)
+};
+const numFmt = (t) => +t.replace(/(?!^-)[^0-9.]/g, '');
+const NUM_FMT = { '<': (t, i) => numFmt(t) < numFmt(i[0]), '!=': (t, i) => numFmt(t) !== numFmt(i[0]) };
+
+/** The cells one condition keeps, as the table asks (criteriaSearch). */
+async function keeps(cells, condition, value, type = 'num', tests = NUM) {
+    const { criteriaSearch } = await import('../../../static/js/utils/search-builder.js');
+    const c = criterion({ type, condition, value });
+    c.s.conditions = Object.fromEntries(Object.entries(tests).map(([k, search]) => [k, { search }]));
+    return cells.filter((cell, i) => criteriaSearch(c, ['name', cell], i));
+}
+
+test('a cell without a value in a number column passes no comparison, and Empty finds it', async () => {
+    const cells = ['', '0', '3', '7', '-2', null, '-'];
+    for (const type of ['num', 'az-num', 'html-num']) {
+        assert.deepEqual(await keeps(cells, '<', ['5'], type), ['0', '3', '-2'], `less than 5 (${type})`);
+        assert.deepEqual(await keeps(cells, '=', ['0'], type), ['0'], `equals 0 (${type})`);
+    }
+    assert.deepEqual(await keeps(cells, '<=', ['0']), ['0', '-2']);
+    assert.deepEqual(await keeps(cells, '>=', ['0']), ['0', '3', '7']);
+    assert.deepEqual(await keeps(cells, '>', ['-1']), ['0', '3', '7']);
+    assert.deepEqual(await keeps(cells, 'between', ['-1', '5']), ['0', '3']);
+    assert.deepEqual(await keeps(cells, '!=', ['3']), ['0', '7', '-2'], 'Not');
+    assert.deepEqual(await keeps(cells, '!between', ['1', '5']), ['0', '7', '-2'], 'Not Between');
+    assert.deepEqual(await keeps(cells, 'null', []), ['', null]);
+    assert.deepEqual(await keeps(cells, '!null', []), ['0', '3', '7', '-2', '-']);
+    assert.deepEqual(await keeps(['$1', '', '$9'], '<', ['5'], 'num-fmt', NUM_FMT), ['$1'], 'amounts with a sign');
+    assert.deepEqual(await keeps(['$1', '', '$9'], '!=', ['1'], 'num-fmt', NUM_FMT), ['$9']);
+});
+
+test('a text column keeps its rule: an empty cell is empty text, so Not keeps it', async () => {
+    const text = { '=': (t, i) => t === i[0], '!=': (t, i) => t !== i[0], '!contains': (t, i) => !t.includes(i[0]) };
+    assert.deepEqual(await keeps(['', 'a', 'b'], '!=', ['a'], 'string', text), ['', 'b']);
+    assert.deepEqual(await keeps(['', 'a', 'b'], '!contains', ['a'], 'string', text), ['', 'b']);
 });

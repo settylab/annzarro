@@ -117,12 +117,12 @@ def _is_number(v: Any) -> bool:
 
 def _finite_number(v: Any, what: str) -> float:
     try:
-        ok = _is_number(v) and math.isfinite(float(v))
-    except OverflowError:          # an int too large for a double
-        ok = False
-    if not ok:
+        x = float(v) if _is_number(v) else math.nan
+    except OverflowError:               # a whole number past the largest float
+        x = math.inf
+    if not math.isfinite(x):
         raise BinningError("bad_number", f"{what} must be a finite number.", field=what)
-    return float(v)
+    return x
 
 
 def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BINS_MAX, edges_default: str = "all") -> Binning:
@@ -181,7 +181,7 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
         if b is None:
             bins = DEFAULT_BINS[method]
         else:
-            if not _is_number(b) or float(b) != int(b) or not BINS_MIN <= int(b) <= max_bins:
+            if not _is_number(b) or not BINS_MIN <= b <= max_bins or b != int(b):
                 raise BinningError("bad_bins", f"The number of bins must be a whole number from {BINS_MIN} to {max_bins}.",
                                    minimum=BINS_MIN, maximum=max_bins)
             bins = int(b)

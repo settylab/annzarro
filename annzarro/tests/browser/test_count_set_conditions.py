@@ -130,43 +130,6 @@ def test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step
     until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.column === '{gstore.gene(17)}'")
 
 
-def test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands(page, served):
-    """The rows are drawn again when the plot is there, and with them the open definition: the search keeps its text, its list and the focus."""
-    held, seen, slow = [], [], {"on": False}
-
-    def route(r):
-        asked = f"{r.request.url} {r.request.post_data or ''}"
-        if slow["on"]:
-            seen.append(asked)
-        if slow["on"] and "score" in asked:      # the values of the new column, which the drawing waits for
-            held.append(r)
-        else:
-            r.continue_()
-    page.route("**/api/v1/data/**", route)
-    _condition(page, served, [LEVELS, {"source": {"type": "obs", "key": "pseudotime"}, "member": {"op": ">", "value": 0.5}}])
-    until(page, "([s]) => !!document.querySelector(s + ' .ccnt-set[data-set-index=\"1\"] .ccnt-set__count').title", [S])
-    page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
-    page.wait_for_selector(f"{DRAFT} .axis-key-select")
-    slow["on"] = True
-    page.select_option(f"{DRAFT} .axis-key-select", "score")
-    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.key === 'score'")
-    page.wait_for_selector(f"{DRAFT} .axis-type-select")
-    page.select_option(f"{DRAFT} .axis-type-select", "layer")
-    search = f"{DRAFT} input[data-field='item-search']"
-    page.fill(search, gstore.gene(17))
-    one = "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1"
-    until(page, one, DRAFT)
-    page.evaluate("(q) => { document.querySelector(q).__before = true; }", search)
-    assert held, f"the drawing of the new source is still on its way: {seen}"
-    slow["on"] = False
-    for r in held:
-        r.continue_()
-    until(page, "(q) => { const e = document.querySelector(q); return !!e && !e.__before; }", search)
-    until(page, one, DRAFT)
-    assert page.input_value(search) == gstore.gene(17)
-    assert page.evaluate("(q) => document.activeElement === document.querySelector(q)", search)
-
-
 def _draw_held_while(page, served, typed):
     """Open set B (`pseudotime > 0.5`), change its column, and hold the drawing that follows while `typed()` types in the pop-over.
     Ends when the drawing is done: its count stands in the row of the set."""

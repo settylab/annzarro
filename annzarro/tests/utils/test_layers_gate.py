@@ -582,3 +582,122 @@ def test_the_console_never_gets_a_line_of_a_quarter_million_characters(gate, tmp
                        gate.Result("python", "B", gate.FAIL, rc=1, log=str(log), failed=[(huge, "reproduced")])], 1.0, out.append)
     assert out and max(len(line) for line in out) < 2000
     assert gate.clip("a" * 500).endswith("(500 characters)")
+
+
+# ------------------------------------------------------------------------------------------ unfinished runs
+
+B = "annzarro/tests/browser/test_b.py::test_%d"
+
+
+class Recording(object):
+    """A runner whose browser stage leaves what the recorder leaves: ``results`` maps a test to passed, failed,
+    running (started, never ended) or None (never started); ``rc`` is the stage's exit code."""
+
+    def __init__(self, results, rc=0):
+        self.results, self.rc, self.argv = results, rc, []
+
+    def __call__(self, stage, cwd, env, log_path, cancel):
+        Path(log_path).write_text("")
+        if stage.name != "browser":
+            return 0
+        self.argv = stage.argv
+        record = Path(log_path).parent / "durations.jsonl"
+        ids = list(self.results)
+        if "--select-from" in stage.argv:
+            last = len(stage.argv) - 1 - stage.argv[::-1].index("--select-from")
+            if stage.argv[last + 1].endswith("rest.txt"):
+                ids = Path(stage.argv[last + 1]).read_text().split()
+        self.selected = ids
+        with open(str(record) + ".progress", "a") as progress, open(record, "a") as done:
+            progress.write(json.dumps({"collected": ids}) + "\n")
+            for i in ids:
+                outcome = self.results[i]
+                if outcome is None:
+                    continue
+                progress.write(json.dumps({"start": i}) + "\n")
+                if outcome != "running":
+                    done.write(json.dumps({"nodeid": i, "outcome": outcome, "total": 1.0}) + "\n")
+            progress.write('{"start": "half a li')        # a kill can leave half a line
+        return self.rc
+
+
+def l3(gate, tree, runner, **options):
+    out = []
+    code, entry = gate.run_level("L3", str(tree), options, runner=runner, say=out.append)
+    return code, entry, "\n".join(out)
+
+
+def run_dir(tree):
+    (only,) = (tree / ".gate" / "runs").iterdir()
+    return only
+
+
+def test_a_stopped_run_is_finished_with_only_the_tests_left(gate, tree):
+    code, _, out = l3(gate, tree, Recording({B % 1: "passed", B % 2: "running", B % 3: None}, rc=-9))
+    assert code == 1 and "3 collected: 1 passed, 0 failed, 0 skipped, 2 never ran" in out and "UNFINISHED" in out
+    lines = []
+    gate.cmd_status(str(tree), say=lines.append)
+    assert any("was running when it stopped: " + B % 2 in ln for ln in lines)
+    second = Recording({B % 1: "passed", B % 2: "passed", B % 3: "passed"})
+    code, entry, out = l3(gate, tree, second, resume="latest")
+    assert second.selected == [B % 2, B % 3]
+    assert code == 0 and "put together from 2 parts" in out and len(entry["parts"]) == 2
+    assert "3 collected: 3 passed" in by_name(entry)["browser"]["note"]
+    assert "from an earlier part" in out
+
+
+def test_a_failure_from_before_the_stop_stays_failed(gate, tree):
+    l3(gate, tree, Recording({B % 1: "failed", B % 2: None}, rc=-9))
+    second = Recording({B % 1: "passed", B % 2: "passed"})
+    code, entry, _ = l3(gate, tree, second, resume="latest")
+    assert second.selected == [B % 2], "a failed test is not run again to turn green"
+    assert code == 1 and [f["id"] for f in entry["failed"]] == [B % 1]
+
+
+def test_tests_without_a_result_fail_a_stage_that_exits_zero(gate, tree):
+    code, entry, _ = l3(gate, tree, Recording({B % 1: "passed", B % 2: "running"}, rc=0))
+    assert code == 1 and "1 never ran" in by_name(entry)["browser"]["note"]
+
+
+def test_a_resumed_run_without_a_record_of_what_was_collected_never_passes(gate, tree):
+    def silent(rc):     # the recorder wrote nothing (not loaded, disk full): only the exit code is left
+        def runner(stage, cwd, env, log_path, cancel):
+            Path(log_path).write_text("")
+            return rc if stage.name == "browser" else 0
+        return runner
+
+    l3(gate, tree, silent(-9))
+    code, entry, _ = l3(gate, tree, silent(0), resume="latest")
+    assert code == 1 and "no record of the collected tests" in by_name(entry)["browser"]["note"]
+
+
+def test_a_stage_the_gate_cannot_run_fails_the_gate(gate, tree):
+    def runner(stage, cwd, env, log_path, cancel):
+        if stage.name == "lint":
+            raise FileNotFoundError("npx")
+        Path(log_path).write_text("")
+        return 0
+
+    code, entry, _ = l3(gate, tree, runner)
+    assert code == 1 and by_name(entry)["lint"]["status"] == "FAIL"
+
+
+@pytest.mark.parametrize("case", ["finished", "uncommitted", "new commit", "started uncommitted"])
+def test_only_the_same_clean_commit_is_resumed(gate, tree, case):
+    if case == "started uncommitted":
+        (tree / "a.txt").write_text("two\n")
+    l3(gate, tree, Recording({B % 1: "passed"}, rc=0 if case == "finished" else -9))
+    if case == "uncommitted":
+        (tree / "new.txt").write_text("x\n")
+    if case == "new commit":
+        _git(tree, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "next", "--allow-empty")
+    with pytest.raises(SystemExit) as refusal:
+        l3(gate, tree, Recording({B % 1: "passed"}), resume=str(run_dir(tree)))
+    assert {"finished": "it is finished", "uncommitted": "uncommitted changes", "new commit": "HEAD is",
+            "started uncommitted": "started on a tree with uncommitted"}[case] in str(refusal.value)
+
+
+def test_the_browser_workers_are_recorded(gate, tree):
+    runner = Recording({B % 1: "passed"})
+    _, entry, _ = l3(gate, tree, runner, browser_workers=4)
+    assert runner.argv[runner.argv.index("-n") + 1] == "4" and entry["browser_workers"] == 4

@@ -106,7 +106,7 @@ STATE = """(pid) => {
     entries: points.map(t => ({ name: t.name, colour: t.marker.color, group: t.legendgroup, rank: t.legendrank,
         labels: [...new Set(t._azLabels || [])], hover: (t.hovertext || []).slice(0, 1).map(String) })),
     tag: tag ? tag.textContent.trim() : null,
-    busy: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length
+    busy: [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length
   };
 }"""
 
@@ -115,7 +115,7 @@ SETTLED = """([pid, wantTag]) => {
   const tile = document.querySelector(`.tile[data-tile-id="${pid}"]`);
   const g = tile && tile.querySelector('.js-plotly-plot');
   if (!g || !g.data || !g.data.some(t => t.meta === 'az-points' && t.x && t.x.length)) return false;
-  if (document.querySelector('.loading-overlay, .spinner-border') && [...document.querySelectorAll('.loading-overlay, .spinner-border')].some(e => e.offsetParent !== null)) return false;
+  if (document.querySelector('.az-wait[data-state=working]') && [...document.querySelectorAll('.az-wait[data-state=working]')].some(e => e.offsetParent !== null)) return false;
   return !wantTag || !!tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
 }"""
 
@@ -163,7 +163,7 @@ def test_l3_combines_similar_colours_into_at_most_64_entries(server, plot):
     assert len(alone) >= 40, "most categories keep an entry of their own"
     for e in alone:
         assert e["colour"].lower() == stored[e["labels"][0]].lower(), e
-        assert e["hover"][0] == f"<br>{e['labels'][0]}"                          # nothing else is said of a category alone
+        assert e["hover"][0] == f"<br>l3: {e['labels'][0]}"                          # nothing else is said of a category alone
     # the identical pair (ranks 3 and 10) shares one entry, and no other entry mixes colours that were not close
     pair = [e for e in s["entries"] if _label("l3", 3) in e["labels"]]
     assert len(pair) == 1 and _label("l3", 10) in pair[0]["labels"]
@@ -172,7 +172,7 @@ def test_l3_combines_similar_colours_into_at_most_64_entries(server, plot):
     many = [e for e in s["entries"] if len(e["labels"]) > 1]
     assert many and len(alone) + sum(len(e["labels"]) for e in many) == 79
     for e in many:
-        m = re.fullmatch(r"<br>(l3-\d{3}) \(drawn with (\d+) others?\)", e["hover"][0])
+        m = re.fullmatch(r"<br>l3: (l3-\d{3}) \(drawn with (\d+) others?\)", e["hover"][0])
         assert m and m.group(1) in e["labels"] and int(m.group(2)) == len(e["labels"]) - 1, e
     # the legend keeps the column's order: each entry stands where its first (largest) member does
     lead = [COLUMNS["l3"]["code_of_rank"].index(int(n.split(",")[0].split(" +")[0].rsplit("-", 1)[1])) for n in s["legend"]]
@@ -184,7 +184,7 @@ def test_l3_combines_similar_colours_into_at_most_64_entries(server, plot):
 def test_a_hover_names_the_exact_category_in_a_combined_entry(server):
     s = _draw(server, "l3")
     entry = next(e for e in s["entries"] if len(e["labels"]) > 1)
-    assert re.fullmatch(r"<br>l3-\d{3} \(drawn with \d+ others?\)", entry["hover"][0]), entry
+    assert re.fullmatch(r"<br>l3: l3-\d{3} \(drawn with \d+ others?\)", entry["hover"][0]), entry
 
 
 def test_a_column_without_stored_colours_draws_the_smallest_as_grey_other(server):

@@ -62,7 +62,7 @@ import logging
 
 from flask import jsonify, request
 
-from .. import access
+from .. import access, path_display
 from ...core import cell_grid, cell_groups, gene_moments, gene_score, get_reader, read_guard, remote
 from ...core import cost_limits, group_boxes, group_boxes_groups, group_boxes_points, group_cache, group_features
 from ...core import subset as cell_subset
@@ -282,7 +282,7 @@ class _Job:
         self.lane = plan.lane if self.grid else plan.groups.lane
         if cached is not None:                         # it reads its features and measures only (SHR-41)
             work = plan.work
-            live = gene_score.BASE_SECONDS + work.seconds <= gene_score.live_max_s()
+            live = gene_score.BASE_SECONDS + work.seconds <= gene_score.LIGHT_LANE_S
             self.lane = "light" if live and not work.whole_matrix else "heavy"
         self.tier = plan.tier if self.grid else plan.groups.tier
         self.n_cells = plan.n_cells if self.grid else plan.groups.n_cells
@@ -802,7 +802,7 @@ def _boxes_response(app_, reader, dataset_path, body, force=False):
         return data_routes._reader_error_response(exc, dataset_path)
     estimate = plan.estimate()
     if parsed.estimate_only:
-        return jsonify({"estimate": estimate, "missing": plan.missing})
+        return jsonify({"estimate": estimate, "missing": path_display.own(plan.missing)})
     job = _BoxesJob(plan, None)
     refusal = _refusal(job, {**body, "force": force}, estimate["layout"])
     if refusal is not None:
@@ -868,7 +868,7 @@ def register_cell_groups_routes(app_, api_version):
         estimate = plan.estimate()
 
         if parsed.estimate_only:
-            return jsonify({"estimate": estimate, "missing": missing})
+            return jsonify({"estimate": estimate, "missing": path_display.own(missing)})
         refusal = _refusal(job, {**body, "force": force}, estimate["layout"])
         if refusal is not None:
             return refusal

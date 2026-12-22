@@ -24,7 +24,6 @@ test('the table is the grouping\'s statistics, named by the vocabulary, with cel
         assert.ok(STATISTIC_IDS.includes(info.value), `${info.value} is a statistic id of the recipe`);
         assert.ok(definitionOf('group', info.value).short.length > 20 && info.unit);
     }
-    assert.deepEqual(S.DEFAULT_STATISTICS, ['mean', 'fraction_of_cells']);
     assert.equal(S.CELL_COUNT, 'count');
 });
 
@@ -91,14 +90,12 @@ test('a size waits for a layer on a signed X: no statistic, the sentence, until 
     assert.deepEqual(S.sizeDefault(r, { X: 'signed' }), { stat: null, layer: null, say: SENTENCE('Fraction of cells', 'X'), pending: false });
     assert.deepEqual(S.sizeDefault(r, { X: 'log' }), { stat: 'fraction_of_cells', layer: 'X', say: '', pending: false });
     assert.deepEqual(S.sizeDefault(r, {}), { stat: null, layer: 'X', say: '', pending: true }, 'a kind not known yet draws nothing and says nothing');
-    // picking a layer the grouping offers gives the size
-    const offered = { layers: ['logged'] };
+    // picking a layer gives the size
     const kinds = { X: 'signed', logged: 'log' };
-    assert.equal(S.sizeDefault(offered, kinds).stat, null, 'the first offered layer is still X');
-    assert.deepEqual(S.sizeDefault(offered, kinds, 'logged'), { stat: 'fraction_of_cells', layer: 'logged', say: '', pending: false });
-    // no layer is gated (decision 31): one whose kind is not known yet waits, whatever the recipe stored
-    assert.deepEqual(S.sizeDefault(offered, kinds, 'nowhere'), { stat: null, layer: 'nowhere', say: '', pending: true });
-    assert.deepEqual(S.sizeDefault({ offered: ['mean'] }, kinds, 'logged'), { stat: 'fraction_of_cells', layer: 'logged', say: '', pending: false });
+    assert.equal(S.sizeDefault(r, kinds).stat, null, 'X is still the layer');
+    assert.deepEqual(S.sizeDefault(r, kinds, 'logged'), { stat: 'fraction_of_cells', layer: 'logged', say: '', pending: false });
+    // no layer is gated (decision 31): one whose kind is not known yet waits
+    assert.deepEqual(S.sizeDefault(r, kinds, 'nowhere'), { stat: null, layer: 'nowhere', say: '', pending: true });
 });
 
 test('"used by" counts consumers by kind, per statistic and per layer, and viewers not at all', () => {

@@ -306,6 +306,27 @@ def test_no_value_is_its_own_level_on_a_binned_axis(store, data):
     assert head["axes"][0]["levels"] == ["bin:0", "bin:1", "bin:2", "bin:3"]       # no cell without a value: no @na
 
 
+@pytest.mark.parametrize("rest", ["other", "exclude"])
+def test_an_infinite_value_is_no_value_and_not_outside_the_range_as_well(tmp_path, data, rest):
+    """It was counted twice: in ``n_no_value`` and, left out of the bins, as a cell above the range (below it for -inf)."""
+    frame = data.obs.copy()
+    score = frame["score"].to_numpy(dtype=np.float64).copy()
+    score[:7], score[7:10], score[10:15] = np.inf, -np.inf, np.nan
+    frame["score"] = score
+    path = str(tmp_path / "inf.zarr")
+    gs.make_store(path, "csc", "zarr", data=gs.GroupingData(frame, data.x, data.logged, data.counts, data.obsm, data.obsp))
+    head, blocks = reply(run(path, "1d", [{**width("score", 4, (3.0, 7.0)), **({"rest": rest} if rest == "exclude" else {})}]))
+    a = head["axes"][0]
+    finite = score[np.isfinite(score)]
+    assert a["n_outside"] == [int((finite < 3).sum()), int((finite > 7).sum())]
+    assert a["n_no_value"] == 15
+    assert head["n_shown"] == head["n_counted"] + sum(a["n_outside"]) + a["n_no_level"] + a["n_left_out"]
+    if rest == "exclude":
+        assert a["levels"] == ["bin:0", "bin:1", "bin:2", "bin:3"] and a["n_no_level"] == 15
+    else:
+        assert a["levels"][-1] == "@na" and int(blocks["counts"][-1]) == 15
+
+
 def test_degenerate_data_has_one_level_and_its_value(store):
     head, blocks = reply(run(store, "1d", [width("constant", 10)]))
     a = head["axes"][0]

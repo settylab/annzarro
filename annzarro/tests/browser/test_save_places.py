@@ -1,4 +1,4 @@
-"""Save Panel Set > "Save to" (design-091-panel-set-places.md section 4).
+"""Save panel set > "Save to" (design-091-panel-set-places.md section 4).
 
 One radio group chooses where the set goes (this server or computer, this dataset, a file on this computer), each with the
 sentence that says who can load it there; the primary button is named after the choice and Enter presses it; one chip row follows

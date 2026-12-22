@@ -30,6 +30,7 @@ import time
 from flask import abort, request
 
 from . import snapshots
+from annzarro.server.forwarded import came_through_proxy
 
 logger = logging.getLogger(__name__)
 
@@ -41,9 +42,6 @@ BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120,
 #: Route groups one worker tells apart; further ones count as "other".
 MAX_GROUPS = 128
 LOOPBACK = ["127.0.0.0/8", "::1/128"]
-#: Headers a reverse proxy adds. Without a trusted proxy (server.proxy_count) a request
-#: carrying one came through a proxy, and the address that reached us is the proxy's.
-_PROXY_HEADERS = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "Forwarded")
 
 
 class Collector:
@@ -175,7 +173,7 @@ def networks(config):
 
 def may_scrape(req, config, nets):
     """Whether this request may read /metrics: from an allowed network, not via an untrusted proxy."""
-    if not (config.get("proxy_count") or 0) and any(h in req.headers for h in _PROXY_HEADERS):
+    if not (config.get("proxy_count") or 0) and came_through_proxy(req):
         return False
     try:
         address = ipaddress.ip_address(req.remote_addr or "")

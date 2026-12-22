@@ -36,9 +36,10 @@ import { stagedImage, StageGuard } from '../utils/staged-image.js';
 import { pathFor, classOfPlot } from '../utils/export-path.js';
 import { panelImage, imageOptions } from '../utils/panel-image.js';
 import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
-import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
+import { onSettleChange, notifySettle, workUnderWay, openQuestions } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
+import { durationText } from '../utils/source-notices.js';
 import { stagePlan } from '../utils/stage-plan.js';
 import { defaultTitle } from '../panels/schema/index.js';
 import { CacheManager } from '../cache-manager.js';
@@ -76,20 +77,41 @@ function questions() {
 const sentence = (q) => [q.title, q.message].filter(Boolean).join(': ');
 
 /**
+ * A plot that says in its own place, not in a placeholder, why it draws nothing: a Count Plot without an axis or with a setting it cannot
+ * draw, a Cell-Gene Plot that asks for its groups, its genes or fewer levels. No work will draw it, so nothing is waited for.
+ */
+function asksFor(tile) {
+    const count = tile && tile.querySelector('.ccnt-state:not([hidden])');
+    if (count && text(count)) return { state: noticeEnd(count.dataset.state) || 'nodata', message: text(count) };
+    const empty = tile && tile.querySelector('.cgene-area--empty');
+    if (!empty) return null;
+    const steps = [...empty.querySelectorAll('.az-steps li[data-done="false"] .az-steps__text')].map(text);
+    const levels = text(empty.querySelector('.cgene-inactive:not([hidden]) .cgene-inactive__text'));
+    if (!steps.length && !levels) return null;
+    return { state: 'nodata', message: steps.length ? `${empty.querySelector('.az-steps__list').getAttribute('aria-label')}: ${steps.join(', ')}.` : levels };
+}
+
+/**
  * A panel that shows a placeholder instead of a graph: `{state, message}` when it stays (utils/headless-ready.js noticeEnd, by the
  * notice's kind: a source's state on the placeholder or its notice card, else the placeholder's own `data-kind`), or `{pending}` while
  * work that will draw it is queued or under way ("Counting 200 cells…").
  */
-function placeholderOf(tile, asks = false) {
+function placeholderOf(tile) {
+    // the loading display (utils/wait.js): work on its way, or a question the page asks (--yes does not start a computation)
+    const display = tile && tile.querySelector('.az-wait');
+    if (display) {
+        const message = text(display.querySelector('.az-wait__text'));
+        return display.dataset.state === 'ask' ? { state: noticeEnd('awaiting'), message, noYes: true } : { pending: message };
+    }
     const el = tile && tile.querySelector('.coverage-placeholder');
-    if (!el) return null;
+    if (!el) return asksFor(tile);
     const card = el.closest('.filter-notice');
     const kind = el.dataset.scoreState || (card && card.dataset.work === 'building' ? 'building' : card && card.dataset.work === 'waiting' ? 'waiting' : card && card.dataset.state) || el.dataset.kind || '';
     const lines = [...el.querySelectorAll('li, .filter-notice__text')].map(text).filter(Boolean);
     const message = [text(el.querySelector('.coverage-placeholder__headline')), ...lines].filter(Boolean).join(' ');
     if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };
-    const state = noticeEnd(kind, { asks });
-    return state === null ? { pending: message } : { state, message };
+    const state = noticeEnd(kind);
+    return state === null ? { pending: message } : { state, message, ...(kind === 'awaiting' ? { noYes: true } : {}) };     // --yes does not start a computation
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
@@ -103,6 +125,10 @@ function webglInfo() {
         return { ok: false, renderer: '', maxTexture: 0 };
     }
 }
+
+/** The plot being exported did not become final in time; the message is what it waits for. */
+class NotFinal extends Error {}
+const notYet = (why) => `The plot does not show the present state yet (${why}), so nothing was exported.`;
 
 const nextFrame = () => new Promise((resolve) => {
     const guard = setTimeout(resolve, FRAME_GUARD_MS);
@@ -146,6 +172,10 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
 
     function facts(ids, { asks = false } = {}) {
         const asking = questions();
+        const loads = loadsInFlight();
+        const work = workUnderWay();
+        // a computation upstream that asks first (a score a table's filter reads): with nothing else under way, nothing will draw
+        const cost = !loads && !work.length ? openQuestions() : [];
         const panels = {};
         for (const id of ids) {
             const tile = tileOf(id);
@@ -160,12 +190,18 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const thinned = lod === 'preview' || lod === 'stale';
             const pending = styling || thinned;
             let terminal = null;
-            if (!drawn && placeholder && !computing) terminal = placeholder;
+            const panel = PanelManager.getPanel(id);
+            const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
+            if (missing) terminal = { state: 'error', message: missing };
+            else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
+            else if (!drawn && cost.some((q) => q.panelId === id)) {          // a question in this panel's own chain
+                const q = cost.find((c) => c.panelId === id);
+                terminal = { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
+            }
             panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
         }
-        return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
-            asking: asking.length, fonts, panels };
+        return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads, work, asking: asking.length, fonts, panels };
     }
 
     const reply = (verdict) => ({ panels: verdict.panels, waiting: verdict.waiting, questions: questions() });
@@ -188,7 +224,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         answerYes = !!yes;
         fonts = false;
         observeQuestions();
-        seeEverything(true);       // every panel of the set computes, inside the window or not
+        seeEverything(true);       // every panel of the set computes, inside the window or not, and a table filter off screen too
         // the page's own start-up (the dataset in the address opens its default panels) ends first: it would supersede this set
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
@@ -328,16 +364,23 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         });
     }
 
-    async function exportPanel(id, { formats = ['png'], width, height, scale, transparent } = {}) {
+    async function exportPanel(id, { formats = ['png'], width, height, scale, transparent, waitMs = 10000, stagedWaitMs = 120000 } = {}) {
+        const there = plotOf(id);
+        if (!there || !there._fullLayout) return { error: `Panel ${id} has no plot` };
+        if (!(await drawnInFull(there))) return { refused: 'The plot did not finish drawing in full, so nothing was exported: a thinned picture is not the plot.' };
+        // something began since the plot was final (a resized window paints its notices again): it ends first
+        const due = workUnderWay().length ? (await settled([id], { timeoutMs: waitMs })).waiting : [];
+        if (due.length) return { refused: notYet(due.map((w) => w.why).join(', ')) };
         const gd = plotOf(id);
         if (!gd || !gd._fullLayout) return { error: `Panel ${id} has no plot` };
         const panel = PanelManager.getPanel(id);
+        const missing = panel && panel.missingInFigure ? panel.missingInFigure(true) : '';     // a part of the figure that is not there
+        if (missing) return { refused: `A part of the plot is missing, so nothing was exported. ${missing}` };
         const settings = (panel && panel.getConfig && panel.getConfig()) || {};
         const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
         const options = exportOptions(settings);
         if (own && own.transparent) options.transparent = true;
         const overrides = { width, height, scale, transparent };
-        if (!(await drawnInFull(gd))) return { refused: 'The plot did not finish drawing in full, so nothing was exported: a thinned picture is not the plot.' };
         const way = pathFor(classOfPlot(panel && panel.getType && panel.getType(), gd), window.__azExportPath || '');
         const out = {};
         let drawn = way.drawn;
@@ -350,11 +393,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
                 // plot is refused only if that is too much on its own (the driver empties the cache and asks once more)
                 try {
                     const made = await panelImage(gd, format, { options, overrides, panel: id, how: 'staged',
-                        make: (opts) => exportImageData(gd, 'full', { format, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: () => settled([id], { timeoutMs: 120000 }) }) }) });
+                        make: (opts) => exportImageData(gd, 'full', { format, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: async () => {
+                            const end = await settled([id], { timeoutMs: stagedWaitMs });
+                            if (!end.ok) throw new NotFinal(end.waiting.map((w) => w.why).join(', '));
+                        } }) }) });
                     if (made.refused) return { refused: made.refused.text };
                     out[format] = made.value;
                     continue;
                 } catch (error) {
+                    if (error instanceof NotFinal) return { refused: notYet(error.message) };
                     if (!(error instanceof StageGuard)) throw error;
                     drawn = 'twice';
                     why = error.message;

@@ -43,7 +43,7 @@ test('the Ring check is called Hole, and the Names title no longer says 0.03', (
     assert.equal(VOCABULARY.countPlot.slices.namesTitle, "Print each slice's name on it (a slice too small for it shows it in its hover only)");
 });
 
-// --- Plot Options: the Pie section and Ring legends ---------------------------------------------------------------------------
+// --- Plot options: the Pie section and Ring legends ---------------------------------------------------------------------------
 
 const S = await import('../../../static/js/panels/plot-utilities/options-schema.js');
 await import('../../../static/js/panels/cell-count/options.js');
@@ -86,4 +86,12 @@ test('Apply to other plots carries the look (hole, widths, gap, ring legends) an
     for (const id of ['holeSize', 'ringRatio', 'ringGap', 'ringLegend']) assert.notEqual(field(id).copy, false, id);
     const copied = S.fieldsOf('cell-count').filter((f) => f.copy !== false).map((f) => f.path);
     for (const data of ['rings.by', 'rings.groups', 'rings.factors']) assert.equal(copied.includes(data), false, data);
+});
+
+test('a set on a category the data does not have is named in the strip, and only then', () => {
+    const config = { sets: [{ source: { type: 'obs', key: 'Age' }, member: { levels: ['c:Ancient'] } }, { source: { type: 'obs', key: 'Age' }, member: { levels: ['c:Old'] } }] };
+    const table = { axes: [{ input: 'set', set: 0, info: { absent: ['c:Ancient'] } }, { input: 'set', set: 1, info: {} }] };
+    const tag = T.absentSetsTag(config, table);
+    assert.equal(tag.pop.text, 'Not in this dataset: Age has no "Ancient".');
+    assert.equal(T.absentSetsTag(config, { axes: [table.axes[1]] }), null);
 });

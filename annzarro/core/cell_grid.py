@@ -346,7 +346,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     seconds = gs.BASE_SECONDS + sum(a.seconds for a in axes) + work.seconds
     entries = sum(p.entries for p in parts if p.nested is None) + work.entries
     layouts = sorted({p.layout for p in parts if p.entries} | set(work.layouts))
-    lane = "light" if seconds <= gs.live_max_s() and not work.whole_matrix and \
+    lane = "light" if seconds <= gs.LIGHT_LANE_S and not work.whole_matrix and \
         not any(p.whole_matrix for p in parts) else "heavy"
     return Plan(reader=reader, dataset_path=dataset_path, request=request, axes=axes, work=work,
                 declared=declared, n_cells=n_cells, seconds=seconds, entries=entries,

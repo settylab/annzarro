@@ -39,7 +39,7 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 
 1. Add a **Cell Plot** on the UMAP (**X** `obsm` `X_umap` 0, **Y** `X_umap` 1), coloured by `obs` `midres_celltype`.
    This is where you click cells.
-2. Set **Focused Cell** to the monocyte `Mature_Young_2#TCAATTCAGTGAGGCT-1` (type it, or click it in the UMAP).
+2. Set **Focused cell** to the monocyte `Mature_Young_2#TCAATTCAGTGAGGCT-1` (type it, or click it in the UMAP).
 3. Add a **Gene Plot**. Set **X** to `layer`, `kompot_de_Young_to_Old_fold_change`, "Focused cell …", and press the
    lock to the right of the row (title "Lock (keep current selection)"). It turns blue: x stays on this monocyte.
 4. Set **Y** the same way, and leave its lock open. With the same cell on both axes, every gene lies on the
@@ -89,20 +89,20 @@ Now each gene's colour says how closely its fold change follows that of the focu
 
 1. Set **Color** to `varp`, `spearman_fold_change`, "Focused gene …", and leave its lock open.
 2. **Map**: `Blues (dark → light)`, then **Reverse**: pale for low, dark blue for high.
-3. **Min** `0.5`, **Max** `1`, then **Lock Range**. Every focused gene is now drawn on the same scale, and every gene
+3. **Min** `0.5`, **Max** `1`, then **Lock range**. Every focused gene is now drawn on the same scale, and every gene
    at or below 0.5 is the palest colour.
 
 **Strong on top** is on by default, so the few dark genes are drawn last and are never buried in the pale cloud.
 
 ```{figure} ../_static/screens/tutorials/compare-controls.png
 :class: screenshot
-:alt: The Gene Plot's controls. X reads layer, kompot..., Locked cell Mature_Young_2#TCAATTCAGTGA... with a crosshair and a blue lock; Y reads Focused cell HSPC_Old_2#ACTCTCGCAAACCGGA-1 with an open lock; Color reads varp, spearman_fold_change, Focused gene H2-Q7 with an open lock. Map Blues (dark → light); Min 0.5; Max 1; Reverse, Lock Range and Strong on top are on.
+:alt: The Gene Plot's controls. X reads layer, kompot..., Locked cell Mature_Young_2#TCAATTCAGTGA... with a crosshair and a blue lock; Y reads Focused cell HSPC_Old_2#ACTCTCGCAAACCGGA-1 with an open lock; Color reads varp, spearman_fold_change, Focused gene H2-Q7 with an open lock. Map Blues (dark → light); Min 0.5; Max 1; Reverse, Lock range and Strong on top are on.
 
 The controls: x locked to the monocyte, y following the focused cell, the colour following the focused gene on a fixed
 range from 0.5 to 1.
 ```
 
-4. Focus the LMPP again and set **Focused Gene** to `H2-Q7` (or click its point, at the upper right).
+4. Focus the LMPP again and set **Focused gene** to `H2-Q7` (or click its point, at the upper right).
 
 ```{figure} ../_static/screens/tutorials/compare-h2q7.png
 :class: screenshot
@@ -165,9 +165,9 @@ Panel set file: {download}`tut-compare-table.json <../_static/panelsets/tutorial
 
 The dark genes are the ones above a cut-off on the colour. A Gene Table makes that cut-off a list.
 
-1. Add a **Gene Table**. On its `varp` tab, the add row reads `[gene] [matrix] [Add column]`: choose `Cd74` and
-   `spearman_fold_change`, press **Add column**, then **Apply Changes**.
-2. **Advanced Search**, **Add Condition**: `spearman_fold_change: Cd74` **Greater Than** `0.6`.
+1. Add a **Gene Table**. In its **Columns**, choose **varp**, the matrix
+   `spearman_fold_change`, and tick `Cd74`.
+2. **Advanced search**, **Add condition**: `spearman_fold_change: Cd74` **Greater Than** `0.6`.
 
 ```{figure} ../_static/screens/tutorials/compare-table.png
 :class: screenshot
@@ -191,7 +191,7 @@ whether or not they respond to age. {doc}`gene-similarity` section 4 sets the tw
 ## A limit
 
 This needs a click on a cell. In large-plot mode a Gene Plot is unaffected (it draws genes), but the cell must be drawn
-in a Cell Plot to be clicked; {doc}`../user-guide/subsets` explains which cells a large plot draws. **Focused Cell**
+in a Cell Plot to be clicked; {doc}`../user-guide/subsets` explains which cells a large plot draws. **Focused cell**
 takes a typed name in either mode.
 
 ## Check the numbers

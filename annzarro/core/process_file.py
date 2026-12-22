@@ -5,7 +5,8 @@ from .remote import raise_if_timeout
 from .array_response import (array_response, binary_response, categorical_response, numeric_array,
                              check_names_json, stream_names, name_streams, once)
 from .read_guard import ReadBusyError
-from .user_error import public_message
+from .user_error import client_text, public_message, rewrap
+from ..server.atomic_store import LockTimeout
 from . import categories as category_rules
 from typing import Literal, Optional
 import logging
@@ -18,11 +19,11 @@ logger = logging.getLogger("data_routes")
 def _raise_if_store_error(exc):
     """Let a failed read reach the route's error handler with its reason
     (stale_metadata, read_failed, unsupported_type, key_not_found) instead of
-    a generic 500 here."""
+    a generic 500 here; a file that is being written (LockTimeout) reaches the app's 503 busy."""
     from .zarr_reader import StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError
     from .read_guard import ReadTooLargeError, ReadBusyError
     from .h5ad_write_flag import StaleWriteFlagError
-    if isinstance(exc, (StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError,
+    if isinstance(exc, (LockTimeout, StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError,
                         ReadTooLargeError, ReadBusyError, StaleWriteFlagError)):
         raise exc
 
@@ -64,7 +65,7 @@ def extract_metadata(dataset_path: str, reader: Reader):
         }), 400
     except ValueError as e:
         # Handle validation errors with a 400 Bad Request
-        error_message = str(e)
+        error_message = client_text(e, "The dataset cannot be opened")
         logger.warning(f"Invalid dataset path: {dataset_path}: {error_message}")
         return jsonify({
             "status": "error",
@@ -79,7 +80,7 @@ def extract_metadata(dataset_path: str, reader: Reader):
         return jsonify({
             "status": "error",
             "error": "Failed to open dataset", 
-            "message": str(e)
+            "message": client_text(e, "Failed to open dataset")
         }), 500
 
 
@@ -244,7 +245,9 @@ def _stream_names(dataset_path: str, type: str, reader: Reader, compress: bool):
         except Exception as exc:
             # as get_cell_gene_names wraps a failed read: a 500, not a 400
             raise_if_timeout(exc)
-            raise RuntimeError(str(exc) or f"Failed to read names ({exc.__class__.__name__})") from exc
+            if isinstance(exc, LockTimeout):
+                raise
+            raise rewrap(exc, RuntimeError, str(exc) or f"Failed to read names ({exc.__class__.__name__})") from exc
     except BaseException:
         close = getattr(chunks, "close", None)
         if close:
@@ -279,7 +282,7 @@ def extract_cells_genes(dataset_path: str, type: Literal["cells", "genes"], read
         })
     except ValueError as e:
         # Handle validation errors with a 400 Bad Request
-        error_message = str(e)
+        error_message = client_text(e, "The dataset cannot be opened")
         logger.warning(f"Invalid dataset path for {type}: {dataset_path}: {error_message}")
         return jsonify({
             "error": "Invalid dataset path", 
@@ -288,10 +291,12 @@ def extract_cells_genes(dataset_path: str, type: Literal["cells", "genes"], read
             "status": "error",
             type: []
         }), 400
+    except LockTimeout:
+        raise                           # being written: 503 busy
     except RuntimeError as e:
         # Handle operational errors with a 500 Internal Server Error
-        error_message = str(e)
-        logger.error(f"Error processing dataset for {type}: {dataset_path}: {error_message}")
+        error_message = client_text(e, "Failed to read the names")
+        logger.error(f"Error processing dataset for {type}: {dataset_path}: {e}")
         return jsonify({
             "error": "Failed to process dataset",
             "message": error_message,
@@ -303,7 +308,7 @@ def extract_cells_genes(dataset_path: str, type: Literal["cells", "genes"], read
         raise_if_timeout(e)
         _raise_if_store_error(e)
         # Handle unexpected errors
-        error_message = str(e)
+        error_message = client_text(e, "Failed to read the names")
         logger.error(f"Unexpected error getting {'gene' if type == 'genes' else 'cell'} names for {dataset_path}: {e}")
         return jsonify({
             "error": f"Failed to get {'gene' if type == 'genes' else 'cell'} names",

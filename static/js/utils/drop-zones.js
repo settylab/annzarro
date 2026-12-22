@@ -11,7 +11,7 @@
  *   rows      [{index, left, top, width, height}]  the rows, top to bottom
  *   tiles     [{id, left, top, width, height, full?, rowIndex?, group?}]  the panels. `full`: a row by itself (`rowIndex`); `group`:
  *             the split holding it, {left, top, width, height, direction, count, gap, panes: [{id, left, top, width, height}]}
- *   choosers  [{path, left, top, width, height}]  the pane choosers ("Add New Panel"), by hierarchy path
+ *   choosers  [{path, left, top, width, height}]  the pane choosers ("Add new panel"), by hierarchy path
  *   bottom    {left, top, width, height} | null  the bottom chooser
  *
  * A zone is {place, rect, key, target, side}: the place for utils/layout-tree.js, the rectangle to show, and

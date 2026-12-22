@@ -14,6 +14,10 @@
  *    was handed to SearchBuilder's preDefined, not `logic`.
  */
 import { htmlToText } from './escape-html.js';
+import { VOCABULARY } from './vocabulary.js';
+
+/** What a table cell shows where its row has no value: the vocabulary's word, muted. The one place, so every column says it alike. */
+export const NO_VALUE_CELL = `<span class="text-muted">${VOCABULARY.word.noValue}</span>`;
 
 /** True if every present value is a boolean (and at least one is). */
 export function isBooleanColumn(values) {
@@ -32,7 +36,7 @@ export function isBooleanColumn(values) {
  */
 export function renderBoolean(data, type) {
     if (data === null || data === undefined) {
-        return type === 'display' ? '<span class="text-muted">N/A</span>' : '';
+        return type === 'display' ? NO_VALUE_CELL : '';
     }
     if (type === 'sort') return data ? 1 : 0;
     return data ? 'Yes' : 'No';
@@ -59,6 +63,24 @@ function _translate(node, booleanKeys) {
 }
 
 /**
+ * What "Equals" or "Not" with the N/A entry of a value list asks: "Empty" or "Not Empty". N/A is no value to compare with: it
+ * stands for the cells without one. A typed box holds '' while it is not filled in, so its types (typed values, dates) are not meant.
+ * @param {{condition?: string, value?: Array, type?: string}} node  a condition (getDetails)
+ * @returns {'null'|'!null'|null}  the condition's name in SearchBuilder, or null for any other condition
+ */
+export function emptyEntryCondition(node) {
+    if (!Array.isArray(node?.value) || node.value.length !== 1 || node.value[0] !== '' || /^(az-|date)/.test(node.type || '')) return null;
+    return { '=': 'null', '!=': '!null' }[node.condition] || null;
+}
+
+/** A saved filter with its N/A conditions as "Empty" and "Not Empty", which need no N/A in the list they open on. */
+function _emptyByName(node) {
+    if (Array.isArray(node?.criteria)) return { ...node, criteria: node.criteria.map(_emptyByName) };
+    const condition = emptyEntryCondition(node);
+    return condition ? { ...node, condition, value: [] } : node;
+}
+
+/**
  * The preDefined object to hand SearchBuilder for a saved configuration.
  * @param {{criteria?: Array, logic?: string}|undefined} saved
  * @param {Set<string>|string[]} [booleanKeys] - data keys of boolean columns
@@ -68,7 +90,7 @@ export function searchBuilderPreDefined(saved, booleanKeys = []) {
     const keys = booleanKeys instanceof Set ? booleanKeys : new Set(booleanKeys);
     const criteria = Array.isArray(saved?.criteria) ? saved.criteria : [];
     return {
-        criteria: keys.size ? criteria.map(c => _translate(c, keys)) : criteria,
+        criteria: (keys.size ? criteria.map(c => _translate(c, keys)) : criteria).map(_emptyByName),
         logic: saved?.logic === 'OR' ? 'OR' : 'AND'
     };
 }
@@ -186,7 +208,7 @@ export function fastSelectInit(Criteria, $) {
             let v = settings.oApi._fnGetCellData(settings, row, column, search);
             if (typeof v === 'string') v = v.replace(/[\r\n\u2028]/g, ' ');
             const key = v === null || v === undefined ? '' : String(v);
-            if (!seen.has(key)) seen.set(key, [v, settings.oApi._fnGetCellData(settings, row, column, display)]);
+            if (!seen.has(key)) seen.set(key, [v ?? '', settings.oApi._fnGetCellData(settings, row, column, display)]);
         }
         const wanted = preDefined !== null && preDefined !== undefined ? preDefined[0] : undefined;
         // a saved value no row has now stays, chosen: a column whose values come later (a grouping's groups) keeps its
@@ -216,13 +238,21 @@ export function fastSelectInit(Criteria, $) {
     };
 }
 
+const NUMBER_COMPARISONS = new Set(['=', '!=', '<', '<=', '>', '>=', 'between', '!between']);
+
+/** True when a cell of a number column holds no number: empty (a missing value), or text such as "-". */
+const holdsNoNumber = (cell) => !/\d|Infinity/.test(String(cell ?? ''));
+
 /**
  * SearchBuilder's test of one row against one condition (Criteria.search,
  * 1.4.2), with the table's settings read once per condition. Its own asked
  * `dt.settings()` twice per row of a number column, for the decimal and
  * thousands marks, and each call builds a DataTables API object with every
  * API method copied onto it: a filter on a 484,125 row table spent 4.7 s of
- * each pass on that alone. The value tested and the result are SearchBuilder's.
+ * each pass on that alone. The value tested and the result are SearchBuilder's,
+ * but for a cell of a number column that holds no number: SearchBuilder read an
+ * empty one as 0, so "less than 5" kept it. It passes no comparison, "Not" and
+ * "Not Between" included, as an empty date does; "Empty" finds it.
  * @param {Object} criterion  a SearchBuilder Criteria (`this`)
  * @param {Array} rowData
  * @param {number} rowIdx
@@ -253,6 +283,11 @@ export function criteriaSearch(criterion, rowData, rowIdx) {
         value = value.replace(/[\r\n\u2028]/g, ' ');
     }
     if (s.type.includes('html') && typeof value === 'string') value = value.replace(/(<([^>]+)>)/gi, '');
+    if (s.type.includes('num') && NUMBER_COMPARISONS.has(s.condition)) {
+        const entry = emptyEntryCondition(s);          // N/A picked in the list: the cells without a value, or all others
+        if (entry) return ((value ?? '') === '') === (entry === 'null');
+        if (holdsNoNumber(value)) return false;
+    }
     return condition.search(value === null ? '' : value, s.value, criterion);
 }
 
@@ -266,6 +301,29 @@ export function installCriteriaSearch(Criteria) {
     search.azOnePass = true;
     search.azOriginal = Criteria.prototype.search;   // for the tests that compare the two
     Criteria.prototype.search = search;
+}
+
+/**
+ * Make a saved condition find its column by the column's key. SearchBuilder's own (Criteria.rebuild, 1.4.2) takes the first
+ * column with the saved title OR the saved key, and then the last one with that title: of two columns with one title (an obs
+ * column "Cell ID" beside the cells' own) a reopened filter, or any change of a filter, tested the wrong one. The title is
+ * still what finds a column whose saved key this table does not have (the keys of older releases).
+ * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
+ */
+export function installRebuildByKey(Criteria) {
+    if (!Criteria || !Criteria.prototype || Criteria.prototype.rebuild.azByKey) return;
+    const theirs = Criteria.prototype.rebuild;
+    const rebuild = function (saved) {
+        const known = typeof saved.data === 'string' && saved.origData !== undefined
+            && this.s.dt.settings()[0].aoColumns.some((c) => c.data === saved.origData);
+        if (!known) return theirs.call(this, saved);
+        // a String object reads and is saved as the title, but is === to no column's title, so only the key can match
+        theirs.call(this, { ...saved, data: new String(saved.data) });
+        if (this.s.data instanceof String) this.s.data = saved.data;
+        this.s.dataIdx = Number(this.s.dataIdx);       // it is the option's text here, and moving a condition compares it with ===
+    };
+    rebuild.azByKey = true;
+    Criteria.prototype.rebuild = rebuild;
 }
 
 const SHOWN_DATE = /^(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?:[T ]\d{1,2}[:.]\d{2}(?:[.:]\d{2})?)?$/;
@@ -294,6 +352,41 @@ export function dayKey(text) {
 export function typedDay(text) {
     const m = typeof text === 'string' ? TYPED_DATE.exec(text.trim()) : null;
     return m ? dayOf(+m[1], +m[2], +m[3]) : null;
+}
+
+/**
+ * SearchBuilder type 'date' for a column of dates that holds a day no calendar has (2024-02-30), else null. DataTables asks the
+ * browser whether each value is a date: Chrome reads that day as 1 March, so the column is one of dates; Safari
+ * refuses it, the column was text there, and a saved date condition, which text does not have, let every row pass. The answer is
+ * Chrome's in every browser. Any other column is left as DataTables types it, and so is one with a condition saved on it as text.
+ * @param {Array} values
+ * @param {Object} [config]  the table's saved filter
+ * @param {string} [key]  the column's data key
+ * @returns {string|null}
+ */
+export function impossibleDayType(values, config = null, key = '') {
+    const texts = new Set(values);
+    for (const empty of [null, undefined, '', '-']) texts.delete(empty);
+    let impossible = false;
+    for (const text of texts) {
+        if (typeof text !== 'string' || text !== text.trim() || !SHOWN_DATE.test(text)) return null;
+        impossible = impossible || dayKey(text) === null;
+    }
+    if (!impossible) return null;
+    for (const text of texts) {
+        // a day up to 31 that its month does not have: the rest of the text must still be a date
+        const [, , month, day] = SHOWN_DATE.exec(text).map(Number);
+        const asked = dayKey(text) === null && month >= 1 && month <= 12 && day >= 1 && day <= 31
+            ? text.replace(/^(\d+[./-]\d+[./-])\d+/, (_, start) => `${start}01`) : text;
+        if (Number.isNaN(Date.parse(asked))) return null;
+    }
+    const types = [];
+    const walk = (node) => {
+        if (Array.isArray(node?.criteria)) node.criteria.forEach(walk);
+        else if (node?.origData === key) types.push(node.type);
+    };
+    walk(config);
+    return types.length && !types.includes('date') ? null : 'date';
 }
 
 /** Show or clear "Use YYYY-MM-DD" beside a date box, by what it holds. */
@@ -468,4 +561,31 @@ export function fastSelectConditions(Criteria, $) {
         if (c) out[type] = c;
     }
     return out;
+}
+
+/**
+ * Both changes of SearchBuilder's conditions that a table needs: the search in one pass, and columns found by their key.
+ * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
+ * @param {Object} [Group]  $.fn.dataTable.Group (SearchBuilder)
+ */
+export function installCriteriaChanges(Criteria, Group) {
+    installCriteriaSearch(Criteria);
+    installRebuildByKey(Criteria);
+    installHeldSearch(Group);
+}
+
+/**
+ * While a table holds its rows back for a column its filter names (`_azHeld`, set at each draw), the filter is not run over them: they are not
+ * shown, and the table is built again with the values.
+ * @param {Object} Group  $.fn.dataTable.Group (SearchBuilder)
+ */
+export function installHeldSearch(Group) {
+    if (!Group || !Group.prototype || Group.prototype.search.azHeld) return;
+    const theirs = Group.prototype.search;
+    const search = function (rowData, rowIdx) {
+        const st = this._azSettings || (this._azSettings = this.s.dt.settings()[0]);
+        return st._azHeld === true || theirs.call(this, rowData, rowIdx);
+    };
+    search.azHeld = true;
+    Group.prototype.search = search;
 }

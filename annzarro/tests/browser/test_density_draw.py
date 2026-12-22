@@ -57,7 +57,7 @@ BUILD = """async (shots) => {
     }
     return {config, table: M.countTable(config, read(axes, counts, 5000), [{input: 'x'}, {input: 'y'}])};
   };
-  const cases = {curve: [one(), {}], contours: [two(), {style: 'contours'}], image: [two(), {style: 'image'}]};
+  const cases = {curve: [one(), {}], contours: [two(), {layers: {fill: true}}], image: [two(), {layers: {image: true}}]};
   const out = {};
   for (const theme of ['light', 'dark']) {
     for (const [name, [{config, table}, options]] of Object.entries(cases)) {

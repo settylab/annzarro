@@ -9,6 +9,7 @@
  * 4. Reduce code duplication and improve structure
  */
 import { LayoutManager } from './layout-manager.js';
+import { wait } from './utils/wait.js';
 import { SelectionTile } from './selection-tile.js';
 import { Config } from './config.js';
 import { panelTypeFromTileId, collectTileIds, serializableConfig } from './utils/deeplink.js';
@@ -28,6 +29,7 @@ import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 import { installPanelMove } from './ui/panel-move.js';
 import { applySizes } from './ui/layout-dom.js';
 import { savedLayout, viewVersion } from './utils/layout-tree.js';
+import { CLOUD_CAMERA } from './utils/scene-3d.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -35,16 +37,16 @@ const PanelManager = (function() {
     const _panelsByType = new Map(); // Panels by type
     const _activePanels = new Set(); // Currently open panels
     const _panelTypes = new Map(); // Panel types (constructors)
-    const UNFOLDABLE_TYPES = new Set(['gene-signature', 'cell-grouping']); // editors: no Hide Controls
+    const UNFOLDABLE_TYPES = new Set(['gene-signature', 'cell-grouping']); // editors: no Hide controls
     
     // References to DOM elements
     let _container = null;
     let _welcomeSelectionTile = null;
 
-    // How long the autosave "restoring previous panel set" spinner may stay up
+    // How long the autosave "restoring previous panel set" line may stay up
     // before we give up and fall back to the Welcome screen (ms). Generous enough
     // for a legitimate large-session restore, short enough that a stalled restore
-    // doesn't strand the user on an infinite spinner.
+    // doesn't strand the user on an endless line.
     const _RESTORE_FALLBACK_MS = 20000;
     
     /**
@@ -113,17 +115,13 @@ const PanelManager = (function() {
             // Customize the welcome tile to indicate autosave is loading
             const header = _welcomeSelectionTile.tileSelector.querySelector('.tile-selection-header');
             if (header) {
-                header.innerHTML = `
-                    <h2>Loading Dataset and Autosaved Panels</h2>
-                    <p><div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div> Your previous panel set is being restored...</p>
-                `;
+                header.innerHTML = '<h2>Loading dataset and autosaved panels</h2>';
+                wait(header, { text: 'Your previous panel set is being restored…', line: true }, 'restore');
             }
 
             // Safety net: a restore that never resolves (stalled fetch, a swallowed
             // error, or a corrupt autosave that opens nothing) must not pin this
-            // spinner forever. After a generous window, fall back to the Welcome
+            // line forever. After a generous window, fall back to the Welcome
             // screen if still nothing has opened. ensureWelcomeFallback is a no-op
             // once any panel exists, so a normal restore is unaffected.
             setTimeout(() => ensureWelcomeFallback(), _RESTORE_FALLBACK_MS);
@@ -358,10 +356,10 @@ const PanelManager = (function() {
 
     /**
      * Guarantee the UI never stays stuck on a "restoring previous panel set"
-     * spinner. If no panels materialized — a deep-link with no view, an empty or
+     * line. If no panels materialized — a deep-link with no view, an empty or
      * corrupt autosave, or a restore that threw — reset the welcome tile to its
      * default "Welcome to AnnZarro / Get started by choosing a panel type" state
-     * so the user always has a usable fallback instead of an infinite spinner.
+     * so the user always has a usable fallback instead of an endless line.
      *
      * No-op once any panel exists: in that case the welcome tile has already been
      * consumed/hidden by the panel-creation path, so a normal restore or a
@@ -483,7 +481,7 @@ const PanelManager = (function() {
     }
     
     /**
-     * Whether a tile has a Hide Controls chevron. The Gene Signature and Cell Grouping panels are
+     * Whether a tile has a Hide controls chevron. The Gene Signature and Cell Grouping panels are
      * editors, all controls and no visualization, so they never fold.
      * @param {string} id - tile id
      * @returns {boolean}
@@ -530,11 +528,11 @@ const PanelManager = (function() {
         if (isVisible) {
             icon.classList.remove('fa-chevron-up');
             icon.classList.add('fa-chevron-down');
-            button.title = 'Show Controls';
+            button.title = 'Show controls';
         } else {
             icon.classList.remove('fa-chevron-down');
             icon.classList.add('fa-chevron-up');
-            button.title = 'Hide Controls';
+            button.title = 'Hide controls';
         }
     }
     
@@ -557,10 +555,10 @@ const PanelManager = (function() {
         if (!parentContainer) return;
         
         // Use the LayoutManager to create the split; below the last row the place is the bottom chooser already
-        LayoutManager.animate(() => { if (LayoutManager.createSplit(parentContainer, tile, direction).bottom) _revealBottomChooser(); }, tile);
+        LayoutManager.animate(() => { if (LayoutManager.createSplit(parentContainer, tile, direction).bottom) _revealBottomChooser(); });
     }
 
-    /** Show the bottom chooser ("Create New Panel"): scroll it into view, pulse its outline once and focus its first button (else the chooser). */
+    /** Show the bottom chooser ("Create new panel"): scroll it into view, pulse its outline once and focus its first button (else the chooser). */
     function _revealBottomChooser() {
         const chooser = _welcomeSelectionTile && _welcomeSelectionTile.tileSelector;
         if (!chooser) return;
@@ -952,7 +950,7 @@ const PanelManager = (function() {
                     generateUniqueName: _generateUniqueName,
                     sessionManager: window.sessionManager
                 });
-                // below restored panels it is "Create New Panel", as after
+                // below restored panels it is "Create new panel", as after
                 // picking a first panel; with none, the welcome header stays
                 if (topLevel.length > 0) {
                     _welcomeSelectionTile.hideHeader();
@@ -1087,7 +1085,7 @@ const PanelManager = (function() {
                 }
             });
 
-            // the restored panels, offered under "Duplicate or Reopen" (the
+            // the restored panels, offered under "Current panels" (the
             // chooser above was built before they existed)
             updateSourcePanelSelection();
         } 
@@ -1147,8 +1145,8 @@ const PanelManager = (function() {
                 closeBtn.style.display = 'none';
             } else {
                 // the X: a click closes; hold, right-click, Shift+F10 or Shift+W open Close / Close and delete (ui/close-menu.js)
-                attachCloseMenu(closeBtn, id, { close: () => LayoutManager.animate(() => closePanel(id), tileElement) });
-                closeBtn.addEventListener('click', () => LayoutManager.animate(() => closePanel(id), tileElement));
+                attachCloseMenu(closeBtn, id, { close: () => LayoutManager.animate(() => closePanel(id)) });
+                closeBtn.addEventListener('click', () => LayoutManager.animate(() => closePanel(id)));
             }
         }
         
@@ -1182,7 +1180,7 @@ const PanelManager = (function() {
         if (icon) {
             icon.classList.toggle('fa-chevron-up', !!visible);
             icon.classList.toggle('fa-chevron-down', !visible);
-            toggleBtn.title = visible ? 'Hide Controls' : 'Show Controls';
+            toggleBtn.title = visible ? 'Hide controls' : 'Show controls';
         }
     }
 
@@ -1201,7 +1199,7 @@ const PanelManager = (function() {
         const type = panelTypeFromTileId(id);
         const Constructor = _panelTypes.get(type);
         if (!old || !content || !Constructor || old.isPlaceholder || !_activePanels.has(old)) return false;
-        // An open Plot Options pop-over (ui/popover.js since WP-5b) closes with the panel's cleanup, at once
+        // An open Plot options pop-over (ui/popover.js since WP-5b) closes with the panel's cleanup, at once
         _activePanels.delete(old);
         try {
             if (typeof old.destroy === 'function') old.destroy();
@@ -1299,8 +1297,7 @@ const PanelManager = (function() {
         const view = viewOf(config);
         let update;
         if (settings.z) {
-            update = { 'scene.camera': view && view.camera ? view.camera
-                : { up: { x: 0, y: 0, z: 1 }, center: { x: 0, y: 0, z: 0 }, eye: { x: 1.25, y: 1.25, z: 1.25 } } };
+            update = { 'scene.camera': (view && view.camera) || JSON.parse(JSON.stringify(CLOUD_CAMERA)) };
         } else if (view && (view.x || view.y)) {
             update = {};
             if (view.x) update['xaxis.range'] = orientRange(view.x, isFlipped(settings, 'x'));
@@ -1479,10 +1476,8 @@ const PanelManager = (function() {
     }
 
     /**
-     * Register the closed panels a view lists, from their saved configuration
-     * only (utils/closed-restore.js). Called BEFORE the open panels are built,
-     * so a plot filtered by a closed table finds it. A panel of the same id
-     * that is closed is replaced by the saved one; an OPEN one is left alone.
+     * Register the closed panels a view lists (utils/closed-restore.js), BEFORE the open ones are built, so a plot filtered by a closed
+     * table finds it. A closed panel of the same id is replaced (a table's readers are then told); an OPEN one is left alone.
      * @param {Array<{id: string, type: string, config: Object}>} entries
      * @returns {string[]} the ids registered
      */
@@ -1495,6 +1490,7 @@ const PanelManager = (function() {
             if (have) removePanel(id);
             const panel = registerClosedPanel(type, JSON.parse(JSON.stringify(config)), { keepTitle: true });
             if (panel) done.push(panel.getId());
+            if (panel && have && type.endsWith('-table')) notifyPanels('tableFiltered', { id, type: type === 'cell-table' ? 'cells' : 'genes' }).catch(() => {});       // another table stands here
         }
         if (done.length) updateSourcePanelSelection();
         return done;

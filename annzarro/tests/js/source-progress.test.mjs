@@ -66,27 +66,24 @@ test('time left is said from stored entries over running time, after 10% and 5 s
     assert.equal(say({ done: 61, total: 200, running_s: 60 }), "Computing 'T cell score': 61 of 200 genes.");
 });
 
-// ---------------------------------------------------------------- the bar (operator decision 21)
+// ---------------------------------------------------------------- the count of the bar
 
-test('progressBar: only for a job on its way, only once it is long, never a percentage that is not measured', () => {
+test('progressBar: a count only for a job that is computing, from the entries or the frame, never a percentage that is not measured', () => {
     const bar = SN.progressBar;
-    assert.equal(bar({ state: 'ready', values: [1] }, 99), null);
-    assert.equal(bar({ state: 'awaiting', estimate: { seconds: 120 } }, 99), null, 'a job that waits for a click has no bar');
-    assert.equal(bar({ state: 'computing', progress: { done: 1, total: 2 } }, 9.9), null, 'short: the text line');
-    assert.deepEqual(bar({ state: 'computing', progress: { done: 1, total: 2 } }, 10), { determinate: true, value: 1, max: 2 });
-    assert.deepEqual(bar({ state: 'computing', estimate: { seconds: 40 }, progress: { done: 0, total: 0 } }, 0), { determinate: false });
-    assert.deepEqual(bar({ state: 'computing', estimate: { seconds: 40 } }, 0), { determinate: false }, 'no frame yet');
-    assert.deepEqual(bar({ state: 'computing', progress: { done: 0, total: 0, running_s: 12, stage: 'groups' } }, 0), { determinate: false },
-        'a phase that counts nothing');
-    assert.deepEqual(bar({ state: 'updating', estimate: { seconds: 40 }, progress: { done: 3, total: 4, entries_done: 10, entries_total: 40 } }, 0),
-        { determinate: true, value: 10, max: 40 }, 'entries win over the count');
-    assert.deepEqual(bar({ state: 'computing', estimate: { seconds: 40 }, progress: { done: 9, total: 4 } }, 0), { determinate: true, value: 4, max: 4 },
-        'held within its range');
+    assert.equal(bar({ state: 'ready', values: [1] }), null);
+    assert.equal(bar({ state: 'awaiting', estimate: { seconds: 120 } }), null, 'a job that waits for a click has no bar');
+    assert.deepEqual(bar({ state: 'computing', progress: { done: 1, total: 2 } }), { done: 1, total: 2 }, 'a short one has it as well: there is no clock');
+    assert.equal(bar({ state: 'computing', estimate: { seconds: 40 }, progress: { done: 0, total: 0 } }), null);
+    assert.equal(bar({ state: 'computing', estimate: { seconds: 40 } }), null, 'no frame yet');
+    assert.equal(bar({ state: 'computing', progress: { done: 0, total: 0, running_s: 12, stage: 'groups' } }), null, 'a phase that counts nothing');
+    assert.deepEqual(bar({ state: 'updating', progress: { done: 3, total: 4, entries_done: 10, entries_total: 40 } }), { done: 10, total: 40 },
+        'entries win over the count');
+    assert.deepEqual(bar({ state: 'computing', progress: { done: 9, total: 4 } }), { done: 4, total: 4 }, 'held within its range');
     for (const state of ['queued', 'estimating']) {
-        assert.deepEqual(bar({ state, estimate: { seconds: 40 }, progress: { done: 1, total: 2 } }, 0), { determinate: false }, state);
+        assert.equal(bar({ state, progress: { done: 1, total: 2 } }), null, state);
     }
-    assert.deepEqual(bar({ state: 'computing', estimate: { seconds: 40 }, progress: { done: 0, total: 2, entries_done: 0, entries_total: 9,
-        queue: { ahead: 1, sharing: 0 } } }, 0), { determinate: false }, 'in line: indeterminate');
+    assert.equal(bar({ state: 'computing', progress: { done: 0, total: 2, entries_done: 0, entries_total: 9, queue: { ahead: 1, sharing: 0 } } }), null,
+        'in line: no count');
 });
 
 // ---------------------------------------------------------------- the wording every provider shares
@@ -164,10 +161,10 @@ test('a pending score is "not ready yet", a stopped one "not available", one the
     assert.equal(kindOf({ state: 'noscore', reason: 'no_gene_present' }), '', 'no gene of it in the dataset');
     assert.equal(kindOf({ state: 'noscore', reason: 'other' }), 'stopped');
     const line = (kind) => Coverage.missing(GAP.UNAVAILABLE, 'why', { source: 'gene score T cell score', unit: 'cells', total: 60, kind }).lines()[0];
-    assert.equal(line('pending'), 'gene score T cell score: not ready yet (60 cells) -- why');
-    assert.equal(line('stopped'), 'gene score T cell score: not available (60 cells) -- why');
-    assert.equal(line(''), 'gene score T cell score: not in this dataset (60 cells) -- why');
-    assert.equal(line(undefined), 'gene score T cell score: not in this dataset (60 cells) -- why', 'no kind: as before');
+    assert.equal(line('pending'), 'gene score T cell score: not ready yet (60 cells): why');
+    assert.equal(line('stopped'), 'gene score T cell score: not available (60 cells): why');
+    assert.equal(line(''), 'gene score T cell score: not in this dataset (60 cells): why');
+    assert.equal(line(undefined), 'gene score T cell score: not in this dataset (60 cells): why', 'no kind: as before');
     const note = breakdown(Coverage.missing(GAP.UNAVAILABLE, 'why', { source: 'gene score S', unit: 'cells', total: null, kind: 'pending' })).notes[0];
-    assert.equal(note.label.split(' -- ')[0], 'gene score S: not ready yet', "the strip's short line");
+    assert.equal(note.short, 'gene score S: not ready yet', "the strip's short line");
 });

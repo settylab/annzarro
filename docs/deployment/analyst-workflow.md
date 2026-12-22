@@ -88,9 +88,9 @@ to their pickers.
 Build the view that shows the result (say, a UMAP coloured by `mhc1_score` next to a cell table
 sorted by it) and give it to collaborators who only read:
 
-- **Save Panel Set** stores it on the server, where every user of this server can load it
+- **Save panel set** stores it on the server, where every user of this server can load it
   ({doc}`../user-guide/panel-sets`);
-- **Share Link** copies a link to it ({doc}`../user-guide/share-links`).
+- **Share link** copies a link to it ({doc}`../user-guide/share-links`).
 
 Both name the dataset by its path and the new column by its name, so they keep working as long as
 the store keeps the column.

@@ -10,6 +10,7 @@
  * Pure functions, so they run under `node --test`.
  */
 
+import { day, clock } from './day.js';
 import { hw } from './host-words.js';
 import { compileQuery, searchParts, splitByRanges } from './dataset-picker.js';
 // ---- what a row says ---------------------------------------------------------------------
@@ -59,20 +60,14 @@ export function countLabel(n) {
     return Number.isFinite(n) ? n.toLocaleString('en-US') : '';
 }
 
-const pad = n => String(n).padStart(2, '0');
-
 /** `YYYY-MM-DD` of seconds since the epoch ('' when not known). */
 export function dateLabel(seconds) {
-    if (!Number.isFinite(seconds) || seconds <= 0) return '';
-    const d = new Date(seconds * 1000);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return Number.isFinite(seconds) && seconds > 0 ? day(seconds * 1000) : '';
 }
 
 /** `YYYY-MM-DD HH:MM` of seconds since the epoch ('' when not known). */
 export function dateTimeLabel(seconds) {
-    if (!Number.isFinite(seconds) || seconds <= 0) return '';
-    const d = new Date(seconds * 1000);
-    return `${dateLabel(seconds)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return Number.isFinite(seconds) && seconds > 0 ? `${day(seconds * 1000)} ${clock(seconds * 1000)}` : '';
 }
 
 /** When a dataset was last opened, from the recents' `openedAt` (milliseconds; 0 = not known). */

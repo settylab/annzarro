@@ -221,7 +221,7 @@ function geneFigure(made, config, opts = {}) {
 
 /**
  * The drawing model of a Box or Violin plot as panels/cell-gene.js boxModelOf makes it: 3 rows (two sections) by 12 groups, one far
- * outlier in each row, the boxes of the arrangement `config.boxes`, and Plot Options' labels, section titles, gap and Group legend.
+ * outlier in each row, the boxes of the arrangement `config.boxes`, and Plot options' labels, section titles, gap and Group legend.
  */
 function boxModel(config) {
     const R = 3;

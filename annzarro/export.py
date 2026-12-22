@@ -113,7 +113,7 @@ def _serving_dir(store: Path) -> Path:
 class LocalServer:
     """``annzarro start`` on a free port, in its own state directory.
 
-    The server answers only requests that carry this run's ``token`` (``X-AnnZarro-Token``, see
+    The server answers only requests that carry the ``token`` of its start (``X-AnnZarro-Token``, see
     ``server/request_token.py``), so no other process on the machine can read the store through the port. Its
     answers carry an instance id, and only an answer with this run's id counts as "up": a port taken between
     choosing it and binding it is noticed, and another is tried.
@@ -126,7 +126,7 @@ class LocalServer:
         self.verbose = verbose
         self.config = config
         self.home = Path(tempfile.mkdtemp(prefix="annzarro-export-home-"))
-        self.token = secrets.token_urlsafe(32)
+        self.token = ""                # made anew by every try (_spawn)
         self.instance = secrets.token_hex(16)
         self.port = 0
         self.root = ""
@@ -134,6 +134,7 @@ class LocalServer:
 
     def _spawn(self) -> None:
         self.port = _free_port()
+        self.token = secrets.token_urlsafe(32)
         self.root = f"http://127.0.0.1:{self.port}"
         env = dict(os.environ, ANNZARRO_HOME=str(self.home), ANNZARRO_HEADLESS="1",
                    ANNZARRO_REQUIRE_TOKEN=self.token, ANNZARRO_INSTANCE_ID=self.instance)
@@ -482,7 +483,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                 label = f'{panel.id}' + (f' "{panel.title}"' if panel.title else "")
                 if not record.get("ok"):
                     why = str(record.get("reason") or "not drawn")
-                    if record.get("state") == "question" and not yes:
+                    if record.get("state") == "question" and not yes and not record.get("noYes"):
                         why += " (pass --yes to answer yes)"
                     result.failed.append({"panel": panel.id, "reason": why})
                     log(f"[{index}/{len(selected)}] {label} failed: {why}")

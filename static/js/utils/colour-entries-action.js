@@ -1,6 +1,6 @@
 /**
  * The choice of what a Cell or Gene Plot does past 64 categories (`colorsPast`: Similar colors, Other, Repeat colors), offered by
- * the colour-entries tag's pop-over and by Plot Options, Legend. The tag says what was drawn (`drawn`); the choice is made through
+ * the colour-entries tag's pop-over and by Plot options, Legend. The tag says what was drawn (`drawn`); the choice is made through
  * the plot's own settings (`__azSetColoursPast`, panels/plot-utilities/plot-aesthetics-menu.js), so Undo and links see it like any
  * option. The strip's action names are `colours-past:<choice>`.
  */

@@ -118,10 +118,10 @@ def _link(root, store, colour, subset=None):
 STATE = """() => {
   const tile = document.querySelector('.tile[data-tile-id="cell-plot-S"]');
   const g = tile && tile.querySelector('.js-plotly-plot');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const ph = tile && tile.querySelector('.coverage-placeholder');
-  const drawn = g && g._fullData ? g._fullData.filter(t => t.x && t.x.length && t.name !== 'Focused Cell'
+  const drawn = g && g._fullData ? g._fullData.filter(t => t.x && t.x.length && t.name !== 'Focused cell'
       && !(t.x.length === 1 && t.x[0] === null)) : [];
   const strip = tile && tile.querySelector('.plot-status');
   return {

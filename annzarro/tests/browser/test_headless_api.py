@@ -168,7 +168,7 @@ def test_a_panel_that_is_still_computing_is_waited_for_not_reported_as_empty(pag
 
 
 @pytest.mark.parametrize("kind,wrapped,state", [
-    ("cancelled", False, "cancelled"),          # Loading cancelled: nothing will draw it
+    ("cancelled", False, "cancelled"),          # Loading canceled: nothing will draw it
     ("cancelled", True, "cancelled"),
     ("failed", True, "error"),
     ("error", False, "error"),

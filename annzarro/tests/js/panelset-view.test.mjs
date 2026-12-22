@@ -8,7 +8,7 @@
  * and utils/deeplink.js panelSetToView turns a stored set (new or legacy)
  * into what the deep-link path applies, keeping every id.
  *
- * Fixture: the paper's demo set E (cell table with an Advanced Search
+ * Fixture: the paper's demo set E (cell table with an Advanced search
  * filter, UMAP filtered by that table), in the legacy format it was saved in.
  *
  * Run:  node --test annzarro/tests/js/panelset-view.test.mjs

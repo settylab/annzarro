@@ -8,11 +8,13 @@ one layer used twice is one. The store has X and one layer, `counts`.
 import json
 import urllib.parse
 
+from annzarro.tests.browser.table_columns import SURFACE, listed, open_columns, open_line  # noqa: E402
 from annzarro.tests.browser.test_gene_score_plots import (  # noqa: F401
     C, S, SIG, SCORE, _calls, _cell, _numbers, _open, _tag, _notice, _wait_coloured, _ready_plot, _slow, _finish,
     _box, _action, _drawn, _frame, INIT, page, served, large_page, large_served, _wait_large_coloured, _url)
 from annzarro.tests.browser.test_memory_guard import until
 from annzarro.tests.browser import axis_sets  # noqa: E402
+from annzarro.tests.browser.table_columns import apply_columns  # noqa: E402
 
 
 TWO = {"id": SIG, "title": "T cell score", "genes": ["GENE0001", "GENE0002"], "layers": ["X", "counts"]}
@@ -135,12 +137,13 @@ def test_a_table_column_has_its_own_layer_and_the_tab_lists_the_ticked_columns_t
     heads = T._headers(page)
     assert "T cell score" in heads and any(h.startswith("T cell score · counts") for h in heads), heads
     assert not any("computing" in h for h in heads), heads
-    page.click(f"#gene-score-tab-{T.TID}")
-    labels = page.evaluate("(id) => [...document.querySelectorAll('#gene-score-content-' + id + ' label')].map(l => l.textContent)", T.TID)
+    line = open_line(page, T.TID, "gene-score", SIG)
+    labels = page.eval_on_selector_all(f"{SURFACE} [role=option][aria-selected=true] .az-sf-text",
+                                       "es => es.map(e => e.textContent.slice(e.querySelector('.az-score-sym').textContent.length))")
     assert labels == ["z-score mean · X", "z-score mean · counts"], "the ticked columns only, each naming its layer"
-    assert page.evaluate("(id) => [...document.querySelectorAll('#gene-score-content-' + id + ' .az-score-add-layer option')].map(o => o.value)", T.TID) == ["X", "counts"]
+    assert page.eval_on_selector_all(f"{line} .az-score-add-layer option", "os => os.map(o => o.value)") == ["X", "counts"]
     T._add_score(page, SIG, "mean", "counts")
-    page.click(f"#apply-columns-{T.TID}")
+    apply_columns(page, T.TID)
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", T.TID)
     got = [(c["column"], c.get("layer")) for c in cfg if c["type"] == "gene-score"]
     assert ("mean", "counts") in got and ("zscore_mean", "counts") in got
@@ -178,15 +181,16 @@ def test_a_table_built_before_its_signature_existed_pins_its_column_when_the_sig
 def test_the_table_chooser_offers_a_new_signature_when_there_is_none_and_no_offer_link(page, served):
     from annzarro.tests.browser import test_gene_score_tables as T
     T._open(page, served, table=T._table(columns=[T.OBS]), sig=TWO)
-    page.click(f"#gene-score-tab-{T.TID}")
-    page.wait_for_selector(f"#gene-score-content-{T.TID} .az-score-add", timeout=10000)
-    assert page.locator(f"#gene-score-content-{T.TID} .az-score-offer-more").count() == 0, "no Offer other scores… (decision 31)"
+    line = open_line(page, T.TID, "gene-score", SIG)
+    page.wait_for_selector(f"{line} .az-score-add-btn", timeout=10000)
     page.goto("about:blank")
     T._open(page, served, table=T._table(columns=[T.OBS]), sig=False)
-    page.click(f"#gene-score-tab-{T.TID}")
-    page.click(f"#gene-score-content-{T.TID} .az-score-new")
+    open_columns(page, T.TID, "gene-score")
+    page.click(f"{SURFACE} .az-col-line[data-provider='gene-score'] .az-score-new")
     until(page, "() => window.PanelManager.getPanelsByType('gene-signature').length === 1")
-    until(page, "(id) => document.querySelectorAll('#gene-score-content-' + id + ' .az-score-group').length === 1", T.TID)
+    # the new signature takes the keyboard; the list is opened again and offers it
+    open_columns(page, T.TID, "gene-score")
+    until(page, "(s) => document.querySelectorAll(s + ' .az-col-entity option').length === 1", SURFACE)
 
 
 def test_a_gene_plot_offers_no_gene_score_in_its_hover_or_source_menus(page, served):
@@ -228,11 +232,12 @@ def test_table_columns_store_their_layer_and_an_old_column_without_one_reads_the
     T._open(page, served, table=T._table(columns=[old]), sig=TWO)
     until(page, "() => window.__scoreCalls.filter(c => c.kind === 'compute').length === 1")
     assert _inputs(page) == ["X"], "no layer: the signature's input"
-    page.click(f"#gene-score-tab-{T.TID}")
-    assert page.is_checked(f"#checkbox-gene-score-{SIG}-zscore_mean-of-X-{T.TID}"), "the old column is shown ticked on X"
+    open_line(page, T.TID, "gene-score", SIG)
+    assert [on for _, on in listed(page, T.TID, "gene-score")] == [True], "the old column is shown ticked"
+    assert listed(page, T.TID, "gene-score")[0][0].endswith("z-score mean · X"), "on X"
     T._add_score(page, SIG, "mean", "X")
     T._add_score(page, SIG, "mean", "counts")
-    page.click(f"#apply-columns-{T.TID}")
+    apply_columns(page, T.TID)
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns.filter(c => c.type === 'gene-score').map(c => [c.column, c.layer])", T.TID)
     assert sorted(cfg) == [["mean", "X"], ["mean", "counts"], ["zscore_mean", "X"]], "every column stores its layer; the old one was resolved on load"
     # an old recipe's first layer moves to counts: the columns do not move with it
@@ -277,8 +282,7 @@ def test_plot_and_table_menus_disable_a_combination_that_cannot_be_computed_and_
     hov = page.evaluate("(t) => [...document.querySelectorAll(t + ' select.hover-columns-select option')].map(o => o.value)", C)
     assert not any(v.startswith("gene-score:") for v in hov), hov
     # table: the add row grades the same way
-    page.click(f"#gene-score-tab-{T.TID}")
-    row = f"#gene-score-content-{T.TID} .az-score-group[data-entity='{SIG}']"
+    row = open_line(page, T.TID, "gene-score", SIG)
     page.wait_for_selector(f"{row} .az-score-add-agg", timeout=10000)
     page.select_option(f"{row} .az-score-add-layer", "X")
     table_x = {o["v"]: o for o in T.add_row_entries(page, row)}
@@ -295,14 +299,16 @@ def _colour_snapshot(page):
 
 
 def _sample(page):
-    """What the plot area shows now: the drawn colours, the loading pill, any notice or tag, any 'N of M genes'."""
+    """What the plot area shows now: the drawn colours, the loading badge, any notice or tag, any 'N of M genes' (the badge's own aside)."""
     return page.evaluate("""(t) => {
         const tile = document.querySelector(t);
         const grey = [...tile.querySelectorAll('.js-plotly-plot .scatterlayer path.point')].some(p => /rgb\\(200, ?200, ?200\\)|#c8c8c8/i.test(p.style.fill || ''));
-        return { pill: [...tile.querySelectorAll('.loading-overlay, .loading-indicator, [class*="loading"]')].some(e => e.offsetParent !== null),
+        const rest = tile.cloneNode(true);
+        rest.querySelectorAll('.ps-tag[data-tag="wait"], .ps-pop[data-pop="wait"], [style*="clip:rect"]').forEach(e => e.remove());   // the badge, its pop-over, the strip's line for screen readers
+        return { pill: [...tile.querySelectorAll('.ps-tag[data-tag="wait"], .az-wait[data-state=working], .loading-indicator')].some(e => e.offsetParent !== null),
                  notice: !!tile.querySelector('.score-notice'), tag: !!tile.querySelector('.ps-tag[data-tag="score"]'),
                  placeholder: !!tile.querySelector('.coverage-placeholder'),
-                 genes: /\\d+ of \\d+ genes/.test(tile.textContent), grey };
+                 genes: /\\d+ of \\d+ genes/.test(rest.textContent), grey };
     }""", C)
 
 
@@ -318,12 +324,12 @@ def _watch_and_finish(page, before, ramp):
     page.wait_for_timeout(300)
     seen.append(_sample(page))
     assert _colour_snapshot(page) == before
-    assert any(s["pill"] for s in seen), "the standard loading pill shows"
+    assert any(s["pill"] for s in seen), "the loading badge shows"
     assert not any(s["notice"] or s["tag"] or s["placeholder"] or s["genes"] for s in seen), seen
     _finish(page, 0, ramp)
 
 
-def test_switching_a_colour_from_an_obs_column_to_a_pending_score_keeps_the_old_plot_with_the_loading_pill(page, served):
+def test_switching_a_colour_from_an_obs_column_to_a_pending_score_keeps_the_old_plot_with_the_loading_badge(page, served):
     from annzarro.tests.browser.test_gene_score_plots import _choose_score
     _open(page, served, plots=(("cell-plot-C", _cell(color={"type": "obs", "key": "score", "column": ""})),), sig=TWO)
     _wait_coloured(page)
@@ -341,7 +347,7 @@ def test_switching_a_colour_from_an_obs_column_to_a_pending_score_keeps_the_old_
     assert _notice(page) is None and _tag(page) is None
 
 
-def test_switching_between_two_score_options_keeps_the_old_plot_with_the_loading_pill(page, served):
+def test_switching_between_two_score_options_keeps_the_old_plot_with_the_loading_badge(page, served):
     _open(page, served, plots=(("cell-plot-C", _cell()),), sig=TWO)
     _wait_coloured(page)
     before = _colour_snapshot(page)
@@ -379,8 +385,8 @@ def test_a_score_that_lasts_is_still_said_over_the_old_plot(page, served):
     _wait_coloured(page)
     _slow(page, "confirm", 130)
     _choose_score(page, "color")
-    page.wait_for_selector(f"{C} .score-notice[data-state='awaiting']", timeout=30000)
-    assert _tag(page) == "Score not computed"
+    page.wait_for_selector(f"{C} .ps-tag[data-tag='wait'].ps-tag--warning", timeout=30000)
+    assert _notice(page)["badge"] == "Out of date"
 
 
 def test_an_old_link_is_migrated_on_load_and_unticking_x_moves_nothing(page, served):

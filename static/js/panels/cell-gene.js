@@ -24,7 +24,7 @@
  *        the heatmap hint of a drawn plot). `_debugState().state` is what the tests read.
  *   X4b  draw-annotations.js adds brackets, strips, totals and dendrograms to the figure `drawFigure` builds; the rows
  *        carry their section ({index, title}), and order()'s blocks are kept in `_shown.order` for the dendrograms.
- *   X5   options.js mounts Cluster ▾ and Plot Options in the control grid's `layoutSlot` (`PARTS.options`), sets the
+ *   X5   options.js mounts Cluster ▾ and Plot options in the control grid's `layoutSlot` (`PARTS.options`), sets the
  *        style fields with `ctx.set(patch, label)`, and says what they add to the figure (`figureExtras`,
  *        `barSettings`). A section added while the others are drawn shows placeholder rows until its genes are read
  *        (CXG-18, `pendingRows`).
@@ -38,7 +38,6 @@
  * initialised, and computes nothing (PER-5).
  */
 import { openedForm } from './schema/opened-form.js';
-import { hw } from '../utils/host-words.js';
 import { makeEmptyGrouping, announceMade, settleMade } from '../utils/new-grouping.js';
 import { legacyFont } from '../utils/fonts.js';
 import { PanelManager } from '../panel-manager.js';
@@ -60,6 +59,7 @@ import { createLastGroupsReply, sameGroups } from '../utils/last-groups-reply.js
 import { AXIS_PREFIX, groupSources, panelOf, typeOf, isOpen, titleOfPanel, hasGene, loadStructure, structureRead, resetStructure, sourceTitleOf } from '../utils/group-host.js';
 import { registerReferences, wouldLoop, dependsOn } from '../utils/panel-references.js';
 import { createHostBinding, isVisible } from '../utils/host-binding.js';
+import { wait } from '../utils/wait.js';
 import { GROUPING } from '../utils/group-sources.js';
 import { actions, chooseLevelsAction } from '../utils/source-actions.js';
 import { sourceList, openSignature, onSourceStatus } from '../utils/score-source.js';
@@ -71,7 +71,7 @@ import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
 import { parseThresholdText } from '../utils/options-model.js';
-import { resolveSourceOf } from './cell-gene/source-resolve.js';
+import { resolveSourceOf, waitingOnTable } from './cell-gene/source-resolve.js';
 import { showNotDrawn } from './cell-gene/draw-failure.js';
 import { geneReads, scalingGrade, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesShape } from '../utils/box-cells.js';
@@ -90,12 +90,12 @@ import { PLOT_PALETTES } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from './plot-utilities/plot-style.js';
 import { drawPlot, fitToContainer } from '../utils/panel-surface.js';
-import { Coverage } from '../utils/coverage.js';
+import { duringWork } from '../utils/settle-bus.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import {
     normalizeCellGene, cellGeneReferences, removeSection, setSectionRows,
-    setSectionTitle, sectionTitle,
+    setSectionTitle,
     planFeatures, buildMatrix, heightOf, withGroupingThreshold, SAME_AS_COLOR, GROUP_AXIS
 } from './cell-gene/sections.js';
 import {
@@ -103,13 +103,13 @@ import {
 } from './cell-gene/controls.js';
 import { createSectionList, sectionsModelOf, entryOps, planEntriesOf } from './cell-gene/entry-list.js';
 import {
-    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes
+    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes, NOTICE_WORDS, chooserOf
 } from './cell-gene/states.js';
+import { noGenes, drawNoGenes } from './cell-gene/no-genes.js';
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
 import { cellScoreModel, pickCellScore } from './cell-gene/cell-score.js';
-import { withoutKey } from './cell-gene/entries.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall } from '../utils/cell-grouping.js';
 import { groupingOfAxis } from './cell-gene/axis-grouping.js';
@@ -126,25 +126,17 @@ const ROLE = 'axis';
 registerReferences(TYPE, cellGeneReferences);
 
 /**
- * The parts drawn into the panel: `{mount(slot, ctx) -> {update(), destroy()}}`. Cluster ▾ and Plot Options go in the
+ * The parts drawn into the panel: `{mount(slot, ctx) -> {update(), destroy()}}`. Cluster ▾ and Plot options go in the
  * Layout group (panels/cell-gene/options.js); the clicks on the plot (CXG-15) in its area (panels/cell-gene/clicks.js).
  */
 const PARTS = Object.freeze({ options: OPTIONS_PART, clicks: CLICKS_PART });
 
-const W = VOCABULARY.word;
 const STATES = VOCABULARY.cellGene.states;
 const W3 = VOCABULARY.cellGene.view3d;
 /** What a section's source is, in its card's summary. */
 const CGV = VOCABULARY.cellGene;
 
 /** What a notice calls things (utils/source-notices.js): the plot waits on its groups. */
-const NOTICE_WORDS = Object.freeze({
-    thing: W.grouping, source: W.grouping, result: 'plot', Computing: 'Computing',
-    progressUnit: 'values', found: 'cells', act: { to: 'group', ing: W.grouping },
-    tags: { computing: 'Computing…' }, cycleKind: W.grouping,
-    off: `Cell Grouping is turned off${hw.offSuffix}.`
-});
-
 // ================================================================================================ the page's records
 
 /** The panel of a plot host, for the binding's hooks. */
@@ -185,10 +177,10 @@ actions.register({
         'score-compute': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.compute(); } },
         'score-cancel': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.cancel(); } },
         'score-retry': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.retry(); } },
-        'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.axisId); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec && typeOf(panelOf(rec.axisId)) === GROUPING_TYPE ? rec : null; },
             run: (rec, host) => { openPanel(rec.axisId, host.__azPanelId); } },
-        'score-choose': { target: (host) => (host.__azChooser ? host.__azChooser : null), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'score-choose': { target: (host) => chooserOf(host, binding.shownRecord(host)), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'cgene-choose-genes': { target: (host) => panelOfHost(host), run: (panel) => { panel.chooseGenes(); } },
         // Asks first (UX 3.5): Fewer genes opens the section list
         'fewer-genes': { target: (host) => (binding.shownRecord(host) ? panelOfHost(host) : null), run: (panel) => { panel.fewerGenes(); } },
         // the ways out of a matrix over its limit: each one edit of the plot, offered only when it would draw (matrixWaysOut)
@@ -248,7 +240,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          */
         const _tx = createTransactions({
             get: () => _config, set: (config) => { _config = config; },
-            normalize: (next, before) => normalizeCellGene(prepare(next, before)).config,
+            normalize: (next) => normalizeCellGene(prepare(next)).config,
             push: (label, before) => { _undo.push(label, [JSON.stringify(before)]); _message = ''; },
             draw: () => { paint(); return redraw(); },
             finish: ({ drawn }) => changed({ drawn })
@@ -345,7 +337,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             buildDom();
             listen(document, 'click', (e) => {
                 const tile = `.tile[data-tile-id="${CSS.escape(_id)}"]`;
-                if (!_dom || e.target.closest(`${tile} .az-card__more, ${tile} .cgene-checklist__go, [data-popover="card-menu"]`)) return;
+                if (!_dom || e.target.closest(`${tile} .az-card__more, ${tile} .az-steps__go, [data-popover="card-menu"]`)) return;
                 _sections.closeMenus();
             });
             listen(window, THEME_EVENT, () => { _shown = null; redraw(); });
@@ -415,7 +407,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // the genes were held back while the layers' kinds were asked (waitingForKinds): they go now, with the defaults
                 if (_kindsPending <= 0 && !freshDefaults()) changed({ quiet: true });
             };
-            for (const layer of layers) {
+            duringWork('what the layers of a plot hold', () => Promise.all(layers.map((layer) =>
                 Promise.resolve(KIND_CLIENT.kind(dataset, layer, { suggest: false })).then((reply) => {
                     if (_kindsOf !== dataset) return;
                     if (reply && reply.kind) {
@@ -428,9 +420,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                         redraw();
                     }
                     settled();
-                }, settled);
-            }
+                }, settled))), _dom && _dom.plot);
         }
+
+        /** Dots are sized by what a layer with negative values cannot give, and whether the layer has some could not be read. */
+        const kindMissing = () => { const s = _config.size; return _config.mode === 'dots' && !cellsKind(_config) && s && _kindsPending <= 0 && !_kinds[s.layer] && datasetLayers().includes(s.layer) && statisticGrade(s.stat, s.layer, 'signed').grade === 'cannot' ? `What layer '${s.layer}' holds could not be read. Reload the page to try again.` : ''; };
 
         /**
          * A new plot's Color and Size from what the layers hold (operator ruling Q2), once every layer's kind is known:
@@ -512,7 +506,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 if (_watching.has(id)) continue;
                 _watching.set(id, onSourceStatus(id, (status) => {
                     // a progress frame of the source's score changes no gene: only an edit, or a source no one reads, is looked at
-                    const said = `${status.exists}|${status.state}|${status.key}|${JSON.stringify(status.held)}`;
+                    const said = `${status.exists}|${status.state}|${status.key}`;
                     if (status.dependants && _lastStatus.get(id) === said) return;
                     _lastStatus.set(id, said);
                     sourceEdited(id);
@@ -683,13 +677,13 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /**
-         * What the cell axis's groups are of now: the recipe its consumers show (the stored one, unless edits wait for
-         * Update or for their estimate, when it is the one last applied) and the cells shown. A count is good while
+         * What the cell axis's groups are of now: the recipe its consumers show (the stored one, unless an edit is in its
+         * pause, when it is the one last applied) and the cells shown. A count is good while
          * this stays the same.
          */
         function groupsIdentity(id) {
             const st = groupSources().sources.status(id);
-            if (!_applied || _applied.id !== id || (!st.held && !st.checking)) {
+            if (!_applied || _applied.id !== id || !st.checking) {
                 const g = axisGrouping();
                 _applied = { id, recipe: g ? g.getRecipe() : axisRecipe(_config.cellAxis, limitState().levels) };
             }
@@ -719,21 +713,18 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return cfg;
         }
 
-        /** `next` as a commit makes it, from the configuration `base`. */
-        function prepare(next, base) {
-            // Side Fixed (Plot Options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
+        /** `next` as a commit makes it. */
+        function prepare(next) {
+            // Side Fixed (Plot options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
             const l3 = next && next.labels3d;
             if (l3 && l3.side === 'fixed' && !l3.edges) next = { ...next, labels3d: { ...l3, edges: (_scene ? _scene.currentEdges() : { x: 'min', y: 'max' }) } };
-            // a link from before keeps its px dot range (`dotSizes`) until Largest dot (Plot Options) is moved: then the
-            // largest dot is a share of its cell, as the slider says (its smallest is already Smallest dot, sections.js)
-            if (base.dotSizes !== undefined && next.dotScale !== base.dotScale) next = withoutKey(next, 'dotSizes');
             return next;
         }
 
         /** One undoable step: the configuration becomes `next`. */
         function commit(next, label, { said = '' } = {}) {
             _tx.cancel();
-            next = prepare(next, _config);
+            next = prepare(next);
             if (JSON.stringify(next) === JSON.stringify(_config)) return;
             _undo.push(label, [JSON.stringify(_config)]);
             _config = normalizeCellGene(next).config;
@@ -874,8 +865,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const message = el('div', { class: 'cgene-message', role: 'status', aria: { live: 'polite' } });
             _checklist = createChecklist({ D, on: {
                 groups: () => { revealControls(); _dom.controls.querySelector('.cgene-axis-type').focus(); },
-                // opened after this click has finished bubbling: the pop-over's click-away would take it for a click outside
-                genes: () => { revealControls(); setTimeout(() => { if (_dom && _addGenes) _addGenes.open(); }, 0); }
+                genes: chooseGenes
             } });
             const checklist = _checklist.element;
             // One cell per group (CXG-27): the size can only be 0 or 100, so a heatmap says more
@@ -892,8 +882,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             plot.__azCellGene = true;
             plot.__azChooser = null;
             const area = el('div', { class: 'cgene-area' }, plot, el('div', { class: 'cgene-empty' }, checklist, _levels.notice));
-            // Cluster ▾, Values ▾ and Plot Options are pop-overs (cell-gene/options.js), out of the panel's flow
-            // the shared plot toolbar (ui/plot-toolbar.js): [3D] [Swap axes] [Cluster ▾] [Values ▾] ... [Undo] [Plot Options], as in every plot
+            // Cluster ▾, Values ▾ and Plot options are pop-overs (cell-gene/options.js), out of the panel's flow
+            // the shared plot toolbar (ui/plot-toolbar.js): [3D] [Swap axes] [Cluster ▾] [Values ▾] ... [Undo] [Plot options], as in every plot
             _toolbar = createPlotToolbar({ className: 'cgene-toolbar', undo: undoBtn });
             _controls.element.append(_toolbar.element);
             root.append(_controls.element, message, hint, alloff, area);
@@ -1057,7 +1047,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // Edit names and order…: the grouping's list, opened if closed, its first group focused
                 openGrouping: (gid) => openGroupingPanel(gid),
                 title: () => _title,
-                // the matrix drawn, for the 3D cap; the image export of Plot Options
+                // the matrix drawn, for the 3D cap; the image export of Plot options
                 shape: () => (_shown ? { rows: _shown.rows, groups: _shown.groups } : null),
                 exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 // what is drawn: a stored 3D over the bar cap is drawn in 2D, and the controls follow the view on screen
@@ -1065,7 +1055,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined }),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings, how) => (_dom && _shown ? copyPlotToClipboard(_dom.plot, settings, how) : false),
-                // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default
+                // the shared Plot options (WP-5a): a whole configuration as one undoable step, or (the session default
                 // followed) without one; the plot's size on screen, for an export of the size shown
                 commit: (next, label) => commit(next, label),
                 replace: (next) => { _tx.cancel(); _config = normalizeCellGene(next).config; changed(); },
@@ -1076,7 +1066,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 tag: (kind, tag) => { if (_dom) setStatusTag(_dom.plot, kind, tag); }
             };
             _parts.push(PARTS.options.mount(_controls.layoutSlot, ctx));
-            // [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot Options] (decision 39): Swap axes after 3D, both views
+            // [3D] [Swap axes] [Cluster ▾] [Values ▾] … [Undo] [⚙ Plot options] (decision 39): Swap axes after 3D, both views
             if (_toolbar) _toolbar.add({ actions: [_controls.swap] });
             // a gene clicked is focused; a group's label offers Open grouping when the groups are a grouping's (CXG-15)
             _parts.push(PARTS.clicks.mount(_dom.area, {
@@ -1093,7 +1083,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return id ? groupsIdentity(id).recipe : null;
         }
 
-        /** Toggle Controls: the control grid hides, the plot stays. */
+        /** Toggle controls: the control grid hides, the plot stays. */
         function showControls() {
             if (!_dom) return;
             const visible = _controlsVisible !== false;
@@ -1215,7 +1205,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             else if (way.kind === 'remove') commit(removeSection(_config, at), `remove ${way.title}`, { said: `${way.title} was removed.` });
         }
 
-        /** The controls, shown when Toggle Controls hid them: a notice's or the checklist's button goes to one. */
+        /** The controls, shown when Toggle controls hid them: a notice's or the checklist's button goes to one. */
         function revealControls() {
             if (_controlsVisible === false) { _controlsVisible = true; showControls(); }
         }
@@ -1297,6 +1287,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _dom.root.dataset.state = _state;
         }
 
+        // opened after this click has finished bubbling: the pop-over's click-away would take it for a click outside
+        function chooseGenes() { revealControls(); setTimeout(() => { if (_dom && _addGenes) _addGenes.open(); }, 0); }
+
         function paint() { _fail.guard(paintNow); }
 
         function paintNow() {
@@ -1305,6 +1298,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _sections.paint();
             _state = stateOf();
             _dom.root.dataset.state = _state;
+            wait(_dom.plot, waitingOnTable(_config.sections, resolveSource), 'table');
             _checklist.paint({ groups: !!_config.cellAxis || overCells(), genes: !!_config.sections.length });
             // No size (SHR-27): the dots at one size, said in the strip
             const noSize = _config.mode === 'dots' && _state !== 'empty' ? sizeProblem() : null;
@@ -1341,7 +1335,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** Draw what the store holds for the cell axis (the figure of panels/cell-gene/draw.js). Never asks for anything. */
         async function redraw() {
-            try { await redrawNow(); } catch (error) { _fail.fail(error); }
+            try { await duringWork('a plot being drawn', redrawNow); } catch (error) { _fail.fail(error); }
         }
 
         async function redrawNow() {
@@ -1349,6 +1343,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const token = ++_drawToken;
             const rec = record();
             const snap = rec ? rec.handle.read() : null;
+            const none = noGenes(_config.sections, resolveSource, hasGene);
+            if (none) { clearPlot(); drawNoGenes(_dom.plot, none); paint(); return; }
             if (snap && snap.state === 'ready' && snap.values && !_planOf.has(snap.values)) _planOf.set(snap.values, rec.plan || currentPlan());
             if (overCells()) { await redrawCells(token, rec, snap); return; }
             if (perGroup()) { await redrawCells(token, rec, snap, 'groups'); return; }
@@ -1417,7 +1413,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // every group the reply has is drawn: the cells shown are covered; the matrix's own count is a tag of the strip
             try {
                 // the zoom the user made on these groups and genes stays through every redraw (utils/plane-zoom.js)
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, Coverage.complete(values.reply.n_shown || 0, 'cells'), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf({}, values.reply.n_shown || 0), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 // Plotly threw part-way: the div holds half a figure, and the next Plotly.react, diffed against it,
@@ -1438,7 +1434,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 _drawFailed = null;
                 setStatusTag(_dom.plot, 'cgene-notdrawn', null);
             }
-            setStatusTag(_dom.plot, 'cgene-matrix', matrixTag(figure.groups, figure.rows, figure.missing));
+            setStatusTag(_dom.plot, 'cgene-matrix', matrixTag(figure.groups, figure.rows, figure.missing, model.rows.filter((r) => r.own).length));
             // Mean difference vs. rest: the counts of each side, said as the strip's tags (A5 P1)
             const vsRecipe = shownRecipe() || {};
             const vsGroup = axisGrouping();
@@ -1660,9 +1656,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                         ...extras.size, values: permute(matrix.size.values) },
                 legend: extras.legend, plotTitle: extras.plotTitle, labels3d: extras.labels3d, annotations: extras.annotations, outline: extras.outline,
                 dotOpacity: extras.dotOpacity,
-                // the shared Plot Options' legend column: space, columns, cap (WP-5a)
+                // the shared Plot options' legend column: space, columns, cap (WP-5a)
                 legendLayout: cellGeneLegend(look),
-                // Plot Options' 3D section and Ticks per axis (draw.js figure3d)
+                // Plot options' 3D section and Ticks per axis (draw.js figure3d)
                 view3d: view3dOptions(look),
                 pendingText: pending ? pendingText(plan, pending) : ''
             };
@@ -1679,7 +1675,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // what clicks and the CSV read of a box drawing: its arrangement, the position of each box and the boxes
             if (drawn !== model) model.boxView = { arrangement: drawn.boxes, positions: drawn.positions, items: drawn.items };
             if (drawn !== model) model.valueLowest = drawn.valueLowest;
-            const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);     // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
+            const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);     // the shared Plot options (WP-5a): the font and colours the builder measures with, then the rest of the look
             // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
             figure.zoomKey = isDistributionMode(_config.mode) ? `box:${planeKey(model.swap, drawn.items.map((i) => i.label), drawn.items.map((i) => [i.label, i.section ? i.section.index : 0, 0]))}`
                 : planeKey(model.swap, model.groups.map((g) => g.label), model.rows.map((r) => [r.label, r.section ? r.section.index : 0, r.gapBefore]));
@@ -1695,7 +1691,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return { figure: { ...figure, rows: rows.length, groups: model.groups.length, missing }, order, model, colours, drawn: groups };
         }
 
-        /** The color bar's settings: the quantity, its scaling, and Plot Options' Min, Max, Center and title (draw.js colourBars). */
+        /** The color bar's settings: the quantity, its scaling, and Plot options' Min, Max, Center and title (draw.js colourBars). */
         function colourSettings(color) {
             return { id: color.id, stat: color.stat, layer: color.layer, detectAbove: color.detectAbove, scaling: color.scaling,
                 ...barSettings(_config) };
@@ -1766,8 +1762,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             axisId,
             /** The cell axis's snapshot as this plot reads it, or null: another plot names this one as the job ahead. */
             axisSnapshot: () => { const rec = record(); return rec ? rec.handle.read() : null; },
-            plotFacts,
-            fewerGenes,
+            plotFacts, missingInFigure: kindMissing,
+            fewerGenes, chooseGenes,
             matrixWays,
             chooseLevels: () => { if (_levels) setTimeout(() => _levels.open(), 0); },      // after the click that asked has finished: the pop-over's click-away would take it for a click outside
             takeMatrixWay,

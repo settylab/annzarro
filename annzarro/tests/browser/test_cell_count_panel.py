@@ -33,6 +33,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
@@ -83,6 +84,7 @@ def page(served):
             page.on("request", lambda r: page.calls.append(json.loads(r.post_data or "{}"))
                     if "/data/cell_groups" in r.url and r.method == "POST" else None)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -507,7 +509,7 @@ def test_the_binning_control_shows_no_empty_preview_when_the_reply_has_no_histog
 def test_2d_density_contours_of_a_split_are_drawn_in_the_level_colors(page, served):
     depth = {"source": {"type": "obs", "key": "depth"}}
     score = {"source": {"type": "obs", "key": "score"}}
-    _open(page, served, {CC: _count(mode="density2d", x=depth, y=score, split=CONDITION, style="contours")})
+    _open(page, served, {CC: _count(mode="density2d", x=depth, y=score, split=CONDITION, layers={"lines": True})})
     _drawn(page, "density2d")
     traces = page.evaluate("""(s) => [...document.querySelector(s + ' .ccnt-plot').data].filter(t => t.type === 'contour')
         .map(t => ({ line: t.line.color, cs: t.colorscale }))""", S)
@@ -651,18 +653,6 @@ def test_the_layers_of_a_2d_density_toggle_in_any_combination(page, served, spli
     assert page.is_checked(f"{S} .ccnt-layer--fill"), "the last layer stays ticked"
 
 
-def test_an_old_link_with_a_style_reads_as_layers(page, served):
-    depth = {"source": {"type": "obs", "key": "depth"}}
-    score = {"source": {"type": "obs", "key": "score"}}
-    _open(page, served, {CC: _count(mode="density2d", x=depth, y=score, split=CONDITION, style="image")})
-    _drawn(page, "density2d")
-    assert [t["type"] for t in _density_traces(page)] == ["heatmap", "heatmap"]
-    assert page.is_checked(f"{S} .ccnt-layer--image") and not page.is_checked(f"{S} .ccnt-layer--fill")
-    _layer(page, "lines", True)
-    _drawn(page, "density2d", "c.layers && c.layers.lines && c.layers.image && c.style === undefined")
-
-
-
 @pytest.mark.parametrize("combo", [("image",), ("fill",), ("lines",), ("fill", "lines"), ("image", "fill")])
 def test_one_group_2d_density_layers_take_the_color_menu_settings(page, served, combo):
     depth = {"source": {"type": "obs", "key": "depth"}}
@@ -683,7 +673,7 @@ def test_one_group_2d_density_layers_take_the_color_menu_settings(page, served, 
 
 # ------------------------------------------------------------------ the Cell points layer of a 2D density
 
-# the points' size, opacity and density fade are Plot Options' Points section (A5 M7a), at the keys the Values pop-over used to write
+# the points' size, opacity and density fade are Plot options' Points section (A5 M7a), at the keys the Values pop-over used to write
 PLOT_OPTIONS = "[data-popover='plot-options']"
 POINT_SIZE, POINT_OPACITY, POINT_FADE = (f"{PLOT_OPTIONS} [data-option='{k}']" for k in ("pointSize", "pointOpacity", "pointFade"))
 
@@ -960,7 +950,7 @@ def test_an_old_link_keeps_its_point_size(page, served):
 
 def test_an_old_link_with_point_settings_draws_the_same_traces_and_the_section_shows_them(page, served):
     """A link made when the points' size and opacity were in the Display pop-over: the stored keys are the same, so the points
-    are drawn at the same size and opacity (this assertion held before the section moved), and Plot Options shows the values."""
+    are drawn at the same size and opacity (this assertion held before the section moved), and Plot options shows the values."""
     _open(page, served, {CC: _points_config(True, layers={"points": True}, pointSize=7, pointOpacity=0.4)})
     _drawn(page, "density2d")
     until(page, "(s) => /Cells drawn as points/.test(document.querySelector(s + ' .ccnt-density-notes').textContent)", S)

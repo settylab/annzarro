@@ -16,8 +16,8 @@ from annzarro.tests.server.test_cost_limits import (  # noqa: F401 (the fixtures
     CELL_TYPE, GROUPS, SCORE, GENE1, client_with, fresh, genes, grouping, last_frame, layout, post)
 
 # every estimate above 0 seconds is refused; the run itself is a few milliseconds
-REFUSED = dict(live_update_s=0, ask_first_s=0, refuse_s=0)
-RAISED = dict(live_update_s=0, ask_first_s=0)          # the same, with the limits raised: it runs unasked once confirmed
+REFUSED = dict(ask_first_s=0, refuse_s=0)
+RAISED = dict(ask_first_s=0)          # the same, with the limits raised: it runs unasked once confirmed
 SCORE_BODY = {"recipe": {"genes": [gstore.gene(1), gstore.gene(2), gstore.gene(3)]}}
 GROUPING_BODY = grouping([CELL_TYPE], features=genes(3))
 

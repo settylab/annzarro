@@ -185,6 +185,17 @@ def test_listings_leave_out_state_folders_inside_a_data_root(isolated):
     assert panel_sets.state_folders_in(config, str(data / "state")) == ("cache",)
 
 
+def test_the_lists_of_folders_agree_on_what_they_leave_out(isolated):
+    from annzarro.server.core import create_app
+    data = isolated / "data"
+    for name in ("state", "keep"):
+        (data / name).mkdir(parents=True)
+    app = create_app({"TESTING": True, "auth_enabled": False, "host": "127.0.0.1", "data_dir": str(data),
+                      "state_dir": str(data / "state"), "log_file": str(isolated / "t.log")})
+    reply = app.test_client().get("/api/v1/directories/list", query_string={"path": str(data)})
+    assert [d["name"] for d in reply.get_json()["directories"]] == ["keep"]
+
+
 # annzarro paths
 
 def _run_paths(capsys, *argv):

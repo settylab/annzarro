@@ -51,7 +51,7 @@ def test_every_setting_in_the_module_is_valid_for_gunicorn(site_yaml):
     assert cfg.bind == ["127.0.0.1:8839"]
     assert "user" not in settings, "the account belongs to systemd User=, not a hard-coded www-data"
     # issue #83: one slow request must not hold a whole worker process
-    assert cfg.worker_class_str == "gthread" and cfg.threads == 4
+    assert cfg.worker_class_str == "gthread" and cfg.threads == 16
 
 
 def test_gunicorn_check_config_accepts_it(site_yaml, tmp_path):

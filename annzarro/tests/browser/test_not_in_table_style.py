@@ -15,7 +15,7 @@ expected size is the curve's for their count in that plot's own area.
 2. the table switched on in the panel and a link that names it give the
    same grey points;
 3. another count (a subset) re-adjusts them;
-4. size scale, opacity and colour from Plot Options change them, survive
+4. size scale, opacity and colour from Plot options change them, survive
    the panel's config (link, copy), and the grey points have no legend item.
 
 Needs Playwright with Chromium; skipped otherwise, unless
@@ -63,7 +63,7 @@ def _grey_is_curve(page, pid, scale=1):
 
 
 def _set_size(page, pid, value):
-    _po_menu(page, pid, "points")      # the point size is in Plot Options' Points group since WP-5b
+    _po_menu(page, pid, "points")      # the point size is in Plot options' Points group since WP-5b
     page.fill(f"#point-size-input-{pid}", str(value))
     page.press(f"#point-size-input-{pid}", "Tab")
     page.wait_for_timeout(500)

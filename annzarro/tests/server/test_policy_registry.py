@@ -111,7 +111,7 @@ ADMIN_EDITABLE_SERVER = {
     "text_index_readme_kb", "text_index_max_mb", "text_index_ttl_s",
 }
 ADMIN_EDITABLE_COSTS = {
-    "ask_first_s", "refuse_s", "try_max_s", "live_update_s", "progress_bar_s", "refresh_min_interval_large_s",
+    "ask_first_s", "refuse_s", "try_max_s", "refresh_min_interval_large_s",
     "refresh_large_cells", "matrix_values", "genes_all_groups_mb", "box_values", "box_count", "box_points", "genes_per_section", "groups",
     "partitionings", "request_partitionings", "measures", "thresholds", "grid_cells", "grid_2d_bins", "grid_2d_split",
     "grid_1d_bins", "grid_1d_split", "grid_categorical_levels", "grid_sets", "obsp_source_max_cells", "obsp_row_scan_max_entries",
@@ -132,7 +132,7 @@ CONFIG_ONLY = {"name_search_max_regex_chars"}
 FIXED = [
     ("annzarro.core.cell_groups", "NONE16", 0xFFFF),
     ("annzarro.core.binning", "MAX_CATEGORY_LEVELS", 0xFFFE),
-    ("annzarro.core.gene_score", "RATES", {"csc": 55e6, "csr": 60e6, "dense": 200e6}),
+    ("annzarro.core.gene_score", "RATES", {"csc": 55e6, "csr": 35e6, "dense": 200e6}),
     ("annzarro.core.gene_score", "REMOTE_RATE_FACTOR", 0.1),
     ("annzarro.core.gene_score", "BASE_SECONDS", 0.2),
     ("annzarro.server.routes.cell_groups", "MAX_BODY_BYTES", 16 << 20),

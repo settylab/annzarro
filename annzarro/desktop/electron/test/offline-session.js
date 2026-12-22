@@ -163,7 +163,7 @@ async function main() {
     await win.waitForSelector('table.table-sm tbody tr td');
     log(`cell table rendered (${await win.locator('table.table-sm tbody tr td').count()} rows shown)`);
 
-    // 5. Export the plot as PNG through its Plot Options menu.
+    // 5. Export the plot as PNG through its Plot options menu.
     await win.locator('[id^="aesthetics-menu-btn-cell-plot"]').first().click();
     // The menu is a popover taller than the default window, so its PNG button
     // can sit below the fold where a pointer cannot reach it; click it in the page.

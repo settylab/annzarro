@@ -1,0 +1,9 @@
+{
+ "input": "counts",
+ "method": "mean",
+ "clip": 10,
+ "seed": null,
+ "bins": 25,
+ "controls": 50,
+ "detect_above": 0
+}

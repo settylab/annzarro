@@ -36,7 +36,7 @@ GEOMETRY = """(id) => { const gd = (%s)(id); const L = gd._fullLayout, lg = L.le
              firstX: Math.round(items[0].x - g.x), firstY: Math.round(items[0].y - g.y), plotH: Math.round(g.height) }; }""" % GD
 
 # v0.6.0, the fixture's 200 cells coloured by cell type (3 categories), a 1500 x 1000 window. Measured again for WP-5b
-# (0.8.0), whose toolbar row ends the controls and whose point size moved into Plot Options: the plot area is taller,
+# (0.8.0), whose toolbar row ends the controls and whose point size moved into Plot options: the plot area is taller,
 # so a legend centred beside it starts lower (firstY) and one below sits at its new fraction; nothing else moved. Measured again
 # when the top margin went from 80 to 30 (the modebar no longer needs the band): the plot box is 50 px taller, so a legend centred
 # beside it starts 25 px higher, one below sits at a smaller fraction of the taller box (the same pixels), the bottom margin 133 (it was 141: the legend's room is worked out against the taller box), and the top margin is 30

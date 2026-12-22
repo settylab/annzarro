@@ -24,8 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import (T, add_panel, make_signature, agg_button, agg_menu, axis_sel, choose_agg, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
-                    csv_of, hover_table, open_plain, pick_set, plot_colors, plot_data, rename, until)
+from tut_ui import (T, add_panel, make_signature, agg_button, agg_menu, axis_sel, choose_agg, choose_column, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
+                    csv_of, open_tab, press_apply, hover_table, open_plain, pick_set, plot_colors, plot_data, rename, until)
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -132,11 +132,9 @@ def mono_table(page, grouping_title, title, op, value, log):
     pid = add_panel(page, "gene-table")
     t = T(pid)
     page.wait_for_selector(f"{t} .nav-link", timeout=30000)
-    page.locator(f"{t} .nav-link", has_text="var").first.click()
+    choose_column(page, t, "var", "kompot_de_Young_to_Old_is_de")
+    open_tab(page, t, "Cell groupings")
     page.wait_for_timeout(400)
-    page.locator(f"{t} label:text-is('kompot_de_Young_to_Old_is_de')").first.click()
-    page.locator(f"{t} .nav-link", has_text="Cell groupings").first.click()
-    page.wait_for_timeout(800)
     row = page.locator(f"{t} .az-score-group:has(.az-score-group-title[title='{grouping_title}'])").first
     row.locator("select").nth(0).select_option("Monocyte")
     page.wait_for_timeout(400)
@@ -157,7 +155,7 @@ def mono_table(page, grouping_title, title, op, value, log):
     page.wait_for_timeout(600)
     row.locator("button.az-score-add-btn").click()
     page.wait_for_timeout(1000)
-    page.locator(f"{t} button", has_text="Apply Changes").click()
+    press_apply(page, t)
     page.wait_for_timeout(5000)
     heads = page.evaluate("(t) => [...document.querySelectorAll(t + ' .dataTables_scrollHead th')].map(e => e.textContent.trim())", t)
     log(f"{title}: headers {heads}")
@@ -165,7 +163,7 @@ def mono_table(page, grouping_title, title, op, value, log):
     fc_col = [h for h in heads if h.startswith("Monocyte") and "fold_change" in h][0]
     fr_col = [h for h in heads if h.startswith("Monocyte") and "logged_counts" in h][0]
     for i, (col, cond, val) in enumerate([("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), (fc_col, op, value), (fr_col, "Greater Than", "0.1")]):
-        page.locator(f"{t} button", has_text="Add Condition").first.click()
+        page.locator(f"{t} button", has_text="Add condition").first.click()
         page.wait_for_timeout(800)
         c = page.locator(f"{t} .dtsb-criteria").nth(i)
         c.locator(".dtsb-data").select_option(label=col)
@@ -196,7 +194,7 @@ def add_from(page, sig_tile, table_title, side=None):
         page.wait_for_timeout(300)
     page.locator(f"{sig_tile} button", has_text="Add from").first.click()
     page.wait_for_timeout(500)
-    page.locator("button.gs-menu__item:visible").filter(has_text=table_title).first.click()
+    page.locator(".gsig-menu [role=menuitem]:visible").filter(has_text=table_title).first.click()
     page.wait_for_timeout(2000)
 
 
@@ -338,7 +336,7 @@ def shoot(sh, page, log):
     shot_tile(page, cgt, "sig-three-rows")
     page.locator(f"{T(cgt)} button.cgene-options-btn").first.click()
     page.wait_for_timeout(600)
-    log("Plot Options, gap lines: " + str(page.evaluate("() => [...document.querySelectorAll('[data-popover]')].filter(e => e.getBoundingClientRect().width).flatMap(e => e.innerText.split('\\n')).filter(l => /Gap|SECTIONS|Sections/.test(l))")))
+    log("Plot options, gap lines: " + str(page.evaluate("() => [...document.querySelectorAll('[data-popover]')].filter(e => e.getBoundingClientRect().width).flatMap(e => e.innerText.split('\\n')).filter(l => /Gap|SECTIONS|Sections/.test(l))")))
     page.keyboard.press("Escape")
     page.wait_for_timeout(400)
     d1 = csv_of(page, cgt, str(tmp / "type.csv"))

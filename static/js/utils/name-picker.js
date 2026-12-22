@@ -1,5 +1,5 @@
 /**
- * Typeahead for the header's Focused Cell / Focused Gene pickers.
+ * Typeahead for the header's focused cell / focused gene pickers.
  *
  * The pickers used to be <select> elements filled with every obs/var name.
  * At 75k names that cost ~3 s of a frozen tab at boot; at a million cells it

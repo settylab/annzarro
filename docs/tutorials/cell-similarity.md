@@ -110,14 +110,14 @@ A row of the distance matrix says how far every cell is from the focused cell in
 space. It is a distance that respects the data's manifold. Moving the focus along a trajectory
 shows which cells each state is close to, and how many.
 
-1. Choose `bm_aging_annzarro.zarr` with the dataset button (left of the bar under the header). Set **Focused Cell** to
+1. Choose `bm_aging_annzarro.zarr` with the dataset button (left of the bar under the header). Set **Focused cell** to
    `HSPC_Old_1#GAAGCCCGTGGCTCTG-1` (click the box, type, Enter, Esc).
 2. In the Welcome tile click **Cell Plot**. **X** `obsm` · `X_umap` · `0`, **Y**
    `obsm` · `X_umap` · `1`, **Color** `obsp` · `diffusion_distance`. The third dropdown reads
    "Focused cell HSPC_Old_1#…". Then set the colours for a distance:
    - **Map** `Blues`, with **Reverse** off. Blues runs from dark to light, so the cells near
      the focused cell are dark blue and the far ones light grey.
-   - Type `0` in **Min** and `10` in **Max** and click **Lock Range**. The largest distance in
+   - Type `0` in **Min** and `10` in **Max** and click **Lock range**. The largest distance in
      the HSC's row is 48.4, to T and NK cells; a colour bar that long would give the
      neighbourhood, distances up to about 5, a tenth of its length. Cells beyond 10 take the
      map's last colour. A distance has the same unit in every row, so this one range serves
@@ -127,10 +127,9 @@ shows which cells each state is close to, and how many.
 
    Click the title in the tile header and name the panel "Diffusion distance from the focused
    cell".
-3. Click **Split side by side** in the tile header and choose **Cell Table**. In its controls,
-   under "Available Columns" on the `obs` tab, tick `trajectory_path_step`, `trajectory_focus_cells` and
-   `highres_celltype`, and click **Apply Changes**.
-4. In "Advanced Search" click **Add Condition** and set `trajectory_focus_cells` · `Not` ·
+3. Click **Split side by side** in the tile header and choose **Cell Table**. In its **Columns**,
+   choose **obs** and tick `trajectory_path_step`, `trajectory_focus_cells` and `highres_celltype`.
+4. In "Advanced search" click **Add condition** and set `trajectory_focus_cells` · `Not` ·
    `not on path`. The footer reads "Showing 1 to 13 of 13 entries (filtered from 8,090 total
    entries)". Click the `trajectory_path_step` header to sort the path from 0 (the HSC) to 12 (the
    monocyte). Close both panels' controls.
@@ -150,7 +149,7 @@ LMPP of the path is at 2.918, the GMP at 4.769 and the monocyte at 7.255.
 5. In the table, click the cell ID in the row `LMPP (1/3 of path)`
    (`HSPC_Old_2#ACTCTCGCAAACCGGA-1`), then `GMP (2/3 of path)`, then the monocyte (path step 12).
    In a small tile the last rows sit below the visible part of the table; scroll it, or type
-   `Mature_Young_2#TCAATTCAGTGAGGCT-1` into **Focused Cell**.
+   `Mature_Young_2#TCAATTCAGTGAGGCT-1` into **Focused cell**.
 
 ::::{grid} 2 2 4 4
 :gutter: 2
@@ -189,14 +188,14 @@ Monocyte (end)
 :::
 ::::
 
-6. Step back along the path with the history arrows left of **Focused Cell**: the left arrow
+6. Step back along the path with the history arrows left of **Focused cell**: the left arrow
    ("Previous cell") returns to the previous focused cell (the GMP, then the LMPP, then the HSC),
    and the right arrow ("Next cell") goes forward again.
    Each step re-reads one row, so the distance panel follows.
 
 ```{figure} ../_static/screens/tutorials/we1-history.png
 :class: screenshot
-:alt: The Focused Cell box with its back and forward arrows, holding HSPC_Old_1#GAAGCCC… after two steps back.
+:alt: The focused cell box with its back and forward arrows, holding HSPC_Old_1#GAAGCCC… after two steps back.
 :width: 45%
 
 Two steps back from the GMP: the HSC is focused again.
@@ -210,8 +209,8 @@ out of 302, while only 21 of the 68 cells within 1 of the GMP are GMPs: a progen
 many states at once.
 
 7. To count the cells within a distance yourself, type `3` in **Max** and click **Hide
-   Outliers**: the line under the plot reads "724 of 8,090 cells shown" for the HSC. Click
-   **Hide Outliers** again and set **Max** back to `10`.
+   outliers**: the line under the plot reads "724 of 8,090 cells shown" for the HSC. Click
+   **Hide outliers** again and set **Max** back to `10`.
 
 :::{note}
 **Paper, cell by cell, panel a.** The paper's panel a shows these four cells coloured by the
@@ -222,7 +221,7 @@ five-step walk instead, with a log colour scale and the path as a line
 8. (Optional) See the walk beside the distance. Click **Split side by side**
    in the distance panel's header and, in the new pane under **Current panels**, click the **Duplicate** icon (two overlapping squares, with no
    word beside it) on the row "Diffusion distance from the focused cell". A copy opens beside it, with the same
-   colour settings. In the copy's controls click **Lock Range** to let the range follow the
+   colour settings. In the copy's controls click **Lock range** to let the range follow the
    row again, set **Color** to `obsp` · `diffusion_walk_t5`, and click **Reverse** and
    **Strong on top**: a walk is largest near its start, so reversed Blues draws a cell it does
    not reach in light grey, and the largest values belong on top. Name the copy "5-step
@@ -258,7 +257,7 @@ A cell plot can take a row of obsp as an axis, not only as a colour. With the fo
 each point is another cell, at x = its UMAP distance to the focus and y = its diffusion distance.
 Where the two agree the points fall on a rising band; where they disagree they leave it.
 
-9. Set **Focused Cell** to the plasma cell `Mature_Mid_1#GCCATGGAGTATGATG-1`.
+9. Set **Focused cell** to the plasma cell `Mature_Mid_1#GCCATGGAGTATGATG-1`.
 10. Add a **Cell Plot** (split a tile). Set **X** `obsp` · `umap_distance` and **Y**
    `obsp` · `diffusion_distance`. The third dropdown of each reads "Focused cell
    Mature_Mid_1#…". Set **Color** `obs` · `plasma_groups` and leave **Palette** at
@@ -323,9 +322,9 @@ cells the UMAP keeps the global rank order of diffusion distances well (median p
 ## Check the numbers
 
 Table filters count the groups. Add a **Cell Table** with the columns `highres_celltype` and
-`plasma_groups` and set "Advanced Search" as below. Each count was read from the app.
+`plasma_groups` and set "Advanced search" as below. Each count was read from the app.
 
-| Statement | Advanced Search (AND) | Table footer |
+| Statement | Advanced search (AND) | Table footer |
 |---|---|---|
 | 265 cells near in UMAP, far in diffusion | `plasma_groups` Equals `near in UMAP, far in diffusion` | 265 entries |
 | 392 cells far in UMAP, near in diffusion | `plasma_groups` Equals `far in UMAP, near in diffusion` | 392 entries |
@@ -334,7 +333,7 @@ Table filters count the groups. Add a **Cell Table** with the columns `highres_c
 | The path has 13 cells | `trajectory_focus_cells` Not `not on path` | 13 entries |
 
 The cells within a distance of 3 (step 7) are counted by the plot, not by a table: with **Max**
-`3` and **Hide Outliers**, the line under the distance panel reads 724 (HSC), 1,956 (LMPP),
+`3` and **Hide outliers**, the line under the distance panel reads 724 (HSC), 1,956 (LMPP),
 1,615 (GMP) and 748 (monocyte) "of 8,090 cells shown".
 
 The Spearman ρ between the plasma cell's two rows (0.62), the walk probabilities and the dataset-wide

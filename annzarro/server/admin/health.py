@@ -2,7 +2,7 @@
 
 from flask import current_app, jsonify, request
 
-from .. import cache_reset, health, panel_sets, text_index, update_check
+from .. import cache_reset, health, panel_sets, request_body, text_index, update_check
 from annzarro.utils import paths
 from . import audit
 from .guard import require_admin
@@ -55,7 +55,7 @@ def rebuild_text_index():
 def clear_cache():
     """POST /api/v1/admin/cache/clear {dataset_path?}: empty the caches of every
     worker (all datasets, or one), like ``POST /cache/reset``."""
-    body = request.get_json(silent=True)
+    body = request_body.json_value()
     if body is not None and not isinstance(body, dict):
         return jsonify(error="Send a JSON object.", reason="bad_request"), 400
     path = (body or {}).get("dataset_path")

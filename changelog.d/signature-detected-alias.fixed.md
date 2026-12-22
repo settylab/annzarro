@@ -1,0 +1,1 @@
+**A Gene Signature whose link or panel set names its method `detected` is scored as Fraction of genes again.** This older name, which the link reference still lists, was read as the default method, so the panel showed the z-score mean without saying so. A panel set saved from such a panel has stored the z-score mean; choose **Fraction of genes** in it once and save it again.

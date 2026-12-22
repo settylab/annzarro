@@ -17,7 +17,7 @@ globalThis.document = {
 const { entityChoices } = await import('../../../static/js/panels/table-utilities/panel-tracker.js');
 
 const entities = [
-    { name: 'CD8A', source: 'focused', panelTitle: 'Focused Gene' },
+    { name: 'CD8A', source: 'focused', panelTitle: 'Focused gene' },
     { name: 'GZMB', source: 'panel', panelTitle: 'Cell Plot 2', panelId: 'cell-plot-2' },
     { name: 'CD8A', source: 'panel', panelTitle: 'Cell Plot 3', panelId: 'cell-plot-3' }
 ];

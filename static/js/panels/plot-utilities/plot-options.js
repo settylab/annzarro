@@ -1,5 +1,5 @@
 /**
- * Plot Options that are pure functions of a panel's settings: defaults for
+ * Plot options that are pure functions of a panel's settings: defaults for
  * links that predate them, tick keys, colour bar geometry, the spatial scale
  * bar, presets and the styling copied to other panels. No DOM and no Plotly,
  * so annzarro/tests/js/plot-options.test.mjs runs them in Node. The menu
@@ -19,7 +19,7 @@ import { DOT_SIZE_MIN, DOT_SIZE_MAX, COLUMNS_MAX, TITLE_SIZE_MIN, TITLE_SIZE_MAX
 export const SCALE_BAR_CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
 export const COLORBAR_POSITIONS = ['legend', 'right', 'left', 'top', 'bottom'];
 
-/** Defaults of the options added after the first Plot Options menu. */
+/** Defaults of the options added after the first Plot options menu. */
 export const OPTION_DEFAULTS = Object.freeze({
   tickCount: null,                 // null: Plotly picks (automatic), else about N ticks per axis
   marginsUnlinked: false,          // false: one value for all four sides
@@ -51,6 +51,17 @@ const LEGACY_MARGINS = Object.freeze({ l: 80, r: 80, t: 80, b: 60, pad: 4 });
 const isLegacyMargins = (m) => !!m && Object.keys(LEGACY_MARGINS).every((k) => m[k] === LEGACY_MARGINS[k]);
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * The margins a figure takes: the stored ones, a copy (Plotly writes the legend columns' margin into the layout's).
+ * A 3D scene draws its titles and tick labels inside its own canvas, so the default margins, room for a 2D plot's,
+ * only cut them off there: it keeps the top alone, for the toolbar. Margins the user chose apply in 3D as well.
+ */
+export function plotMargins(settings) {
+  const m = { ...settings.margins };
+  const chosen = Object.keys(DEFAULT_MARGINS).some((k) => k in m && m[k] !== DEFAULT_MARGINS[k]);
+  return settings.z && !chosen ? { ...m, l: 0, r: 0, b: 0 } : m;
+}
 
 /**
  * Fill the options a config may lack and drop values that cannot be used.
@@ -105,7 +116,7 @@ export function tickKeys(settings, axes) {
     keys[`${axis}.ticks`] = tickMarksOn(settings) ? 'outside' : '';
     keys[`${axis}.showticklabels`] = settings.showAxisLabels !== false;
     keys[`${axis}.nticks`] = settings.tickCount || 0;
-    if (axis.startsWith('scene.')) keys[`${axis}.showspikes`] = settings.showSpikes === true;   // 3D only: the hover lines to the axes, off unless Plot Options' Hover spikes is ticked
+    if (axis.startsWith('scene.')) keys[`${axis}.showspikes`] = settings.showSpikes === true;   // 3D only: the hover lines to the axes, off unless Plot options' Hover spikes is ticked
   }
   return keys;
 }
@@ -235,7 +246,7 @@ export function defaultLook() {
   };
 }
 
-/** The font family the Publication preset sets, as the Plot Options font menu names Arial. */
+/** The font family the Publication preset sets, as the Plot options font menu names Arial. */
 export const PUBLICATION_FONT = ARIAL;
 
 export const PRESETS = Object.freeze(['default', 'publication', 'bare', 'minimal']);
@@ -268,7 +279,7 @@ export function presetChanges(name) {
     };
   }
   if (name === 'bare') {
-    // only the points: no margins, legend, scale bar, axes (titles, labels, lines, ticks), grid or zero lines. Only what Plot Options'
+    // only the points: no margins, legend, scale bar, axes (titles, labels, lines, ticks), grid or zero lines. Only what Plot options'
     // own controls set (operator: "The presets should just be a set of options that are all reachable through the plot options"): the
     // axes are not hidden by a state of the preset's own, so ticking Grid or Axis lines again draws them. The data, point size
     // and opacity stay; everything else of the look is the default's.
@@ -282,7 +293,7 @@ export function presetChanges(name) {
   if (name === 'minimal') {
     // Bare with its legend: the same axes, grid, zero lines and scale bar off, the margins at zero (the legend makes the room it
     // needs itself, as it does for any margin), and the legend on, a numeric colour's colour bar with it (that is the legend of numbers).
-    // Only options Plot Options' own controls hold, so ticking Grid or Axis lines again draws them.
+    // Only options Plot options' own controls hold, so ticking Grid or Axis lines again draws them.
     return {
       ...look,
       showGrid: false, showZeroLines: false, showAxisTitles: false, showAxisLabels: false, showAxisLines: false,

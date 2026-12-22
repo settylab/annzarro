@@ -11,7 +11,8 @@
  * instead. The server answers a store the user may not read exactly as it
  * answers one that is not there (annzarro/server/access.py), so the page
  * cannot tell the two apart, and says what is true of both: the dataset is
- * not available to this user, or no longer exists. That covers a link or
+ * not available to this user, or no longer exists (under the name the page
+ * holds, if it holds a name). That covers a link or
  * panel set naming a dataset outside a collaborator's grants, and a dataset
  * whose grant was revoked while it was open.
  */
@@ -24,10 +25,18 @@ function escapeText(value) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/**
+ * What is said of the dataset the page asked for as `held`. A name (`pub/d.zarr`) may have become longer since it was given,
+ * so the dataset can be there under another one. A full path or an address has no other spelling, and nothing held is no name.
+ */
+export function notAvailableWords(held) {
+    const isName = !!held && !/^([\\/~]|[a-z]:[\\/]|[a-z][a-z0-9+.-]*:\/\/)/i.test(held);
+    return `is not available to you, or no longer exists${isName ? ' under this name' : ''}`;
+}
+
 /** The sentence for a dataset that is not available (its title is `UNAVAILABLE_TITLE`). */
 export function notAvailableText(name) {
-    return name ? `${name} is not available to you, or no longer exists. Please select a dataset.`
-        : 'This dataset is not available to you, or no longer exists. Please select a dataset.';
+    return `${name || 'This dataset'} ${notAvailableWords(name)}. Please select a dataset.`;
 }
 
 export const UNAVAILABLE_TITLE = 'Dataset not available';
@@ -69,6 +78,7 @@ export function noDatasetScreenHtml(id) {
                 <i class="fas fa-database fa-2x text-secondary" aria-hidden="true"></i>
                 <h4 class="mt-3" data-no-dataset-title>${escapeText(title)}</h4>
                 <p data-no-dataset-text>${escapeText(text)}</p>
+                <button type="button" class="btn btn-sm btn-outline-primary az-empty-action" data-browse-datasets>Browse datasets&hellip;</button>
             </div>
         </div>`;
 }

@@ -101,7 +101,7 @@ STATE = """() => {
   const ctl = (s) => { const e = sel(s); return e ? {disabled: e.disabled, title: e.getAttribute('title')} : null; };
   // the 3D toggle above the line a 3D plot is drawn only on request: not disabled, its reason in title or data-bs-title and a description
   const zt = sel('button[id^="z-axis-toggle-"]');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   const placeholder = tile && tile.querySelector('.coverage-placeholder');
   return {
@@ -373,7 +373,7 @@ def test_a_large_plot_is_drawn_once_on_load(server, colour):
 def test_failed_point_request_says_what_to_do(server, engine):
     """A large plot whose point request gets no answer (Safari: "Load failed")
     says that the browser probably ran out of memory and offers the ways out;
-    the browser's two words are not shown. Try again draws the plot."""
+    the browser's two words are not shown. Retry draws the plot."""
     colour = {"type": "obs", "key": "cell_type", "column": ""}
     with playwright.sync_playwright() as pw:
         try:
@@ -396,7 +396,7 @@ def test_failed_point_request_says_what_to_do(server, engine):
             assert "failed to read" not in text and "Load failed" not in text and "Failed to fetch" not in text, text
             blocked["on"] = False
             page.locator('.tile[data-tile-id="cell-plot-L"] .coverage-placeholder__do button',
-                         has_text="Try again").click()
+                         has_text="Retry").click()
             _wait(page, lambda s: s["points"] == 200 and not s["busy"])
         finally:
             browser.close()

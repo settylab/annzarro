@@ -12,8 +12,7 @@ network, and by default it has no sign-in. The tunnel is what lets your laptop i
 can open any dataset path that the account running the server can read, not only those in its data
 directory, and can delete its panel sets. That holds with or without a tunnel: a tunnel protects the
 way to the machine, not the port on it. On a machine only you use, that is you. On a
-shared workstation or node, turn sign-in on, as the warning under
-[On an HPC cluster with Slurm](#on-an-hpc-cluster-with-slurm) shows.
+shared workstation or node, turn sign-in on, as {ref}`below <personal-server-shared-node>`.
 
 With agent connections on ({doc}`../agents`) and no sign-in, an agent works only for a page you
 unlocked with `annzarro agent unlock`, which only the user who started the server can run
@@ -52,7 +51,7 @@ Then copy the prompt in the **Agents** panel ({doc}`../user-guide/agents`) and a
 4. On your laptop, open `http://localhost:8765`.
 
 Through the tunnel the page is served from `localhost`, which browsers treat as a secure
-context, so **Share Link** copies straight to the clipboard. A share link contains
+context, so **Share link** copies straight to the clipboard. A share link contains
 `localhost:8765` and the server-side path of the dataset; a colleague can open it only with
 their own tunnel to the same server and port.
 
@@ -120,6 +119,7 @@ layer ({doc}`../data/chunking`).
 scratch or project directory if your home quota is small. `--state-dir` (or `ANNZARRO_STATE_DIR`) moves the
 state directory, where the users file, caches and panel sets live.
 
+(personal-server-shared-node)=
 :::{warning}
 **Loopback is shared on a shared node.** `127.0.0.1` keeps the server off the network, but
 every other user logged in to the *same* node can connect to it, and without login they can

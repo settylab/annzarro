@@ -19,6 +19,7 @@ import base64
 import shutil
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -191,7 +192,7 @@ def _hover_empty(page, pid):
 def _hover_3d(page, pid):
     page.mouse.move(*page.evaluate(CENTRE, gd(pid)))
     page.evaluate("""g => { const e = document.querySelector(g);
-        const n = e.data.findIndex(t => t.type === 'scatter3d' && t.name !== 'Focused Cell' && t.text);
+        const n = e.data.findIndex(t => t.type === 'scatter3d' && t.name !== 'Focused cell' && t.text);
         e.emit('plotly_hover', {points: [{curveNumber: n, pointNumber: 3, x: e.data[n].x[3], y: e.data[n].y[3], z: e.data[n].z[3]}]}); }""", gd(pid))
 
 
@@ -210,6 +211,12 @@ def _paste_over(page, pid=None, at=None):
     page.mouse.move(*(at or page.evaluate(CENTRE, gd(pid))))
     page.wait_for_timeout(100)
     page.keyboard.press(PASTE)
+
+
+def _text_without_picker_labels(page):
+    """The page's text less the header pickers' own labels, which read as a paste's toast begins ("Focused cell")."""
+    return page.evaluate("""() => [...document.querySelectorAll('label[for=focused-cell], label[for=focused-gene]')]
+        .reduce((text, label) => text.replace(label.innerText, ''), document.body.innerText)""")
 
 
 def _wait_toast(page, pattern):
@@ -259,7 +266,7 @@ def test_paste_over_b_gives_a_b_the_same_view(server, page):
     page.focus("#focused-cell")
     page.keyboard.press(PASTE)
     text = page.input_value("#focused-cell")
-    assert text.startswith("cell_") and "x: " in text and "annzarro-view" not in text and "{" not in text and "schema" not in text, text
+    assert text.startswith("cell_") and "obsm.X_umap.0: " in text and "annzarro-view" not in text and "{" not in text and "schema" not in text, text
 
 
 def test_swapped_axes_map_by_coordinate(server, page):
@@ -348,7 +355,7 @@ def test_a_paste_with_paste_to_focus_off_still_applies_the_view(server_no_focus,
     _wait_toast(page, "View applied")
     page.wait_for_timeout(400)
     assert _close(_ranges(page, "cell-plot-B"), view)
-    assert "Focused cell" not in page.evaluate("() => document.body.innerText")
+    assert "Focused cell" not in _text_without_picker_labels(page)
 
 
 def test_the_view_reaches_another_tab(server, page):
@@ -489,5 +496,5 @@ def test_a_paste_of_an_entityless_view_outside_a_panel_says_nothing_to_focus(ser
         _wait_toast(page, "Nothing to focus: the copied view has no cell")
         page.wait_for_timeout(300)
         assert page.input_value("#focused-cell") == initial
-        assert not page.evaluate("() => /View applied|Focused cell/.test(document.body.innerText)")
+        assert not re.search("View applied|Focused cell", _text_without_picker_labels(page))
         assert _close(_ranges(page, "cell-plot-B"), before)

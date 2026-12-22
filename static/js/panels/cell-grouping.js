@@ -8,8 +8,7 @@
  * Zones, top to bottom (UX 2.1): the status (panels/cell-grouping/status.js), the toolbar (Add factor, Methods, Settings,
  * Undo), the factors (factors.js), the groups (G9c). Nothing in the panel expands: a factor's levels or binning, Methods
  * and Settings open in pop-overs (ui/popover.js), so editing moves no box (FB-2 decision h). A grouping offers no
- * statistics (decision 31): a plot lists every statistic and layer itself, and a recipe's retired `offered` and `layers`
- * are kept as stored until the next edit drops them. Methods ▾ (cell-grouping/methods.js, decision 34) sets the
+ * statistics (decision 31): a plot lists every statistic and layer itself. Methods ▾ (cell-grouping/methods.js, decision 34) sets the
  * parameters of the statistics over a group's cells, today Expressed above (`detect_above`, outside the grouping's hash):
  * the plots that read the grouping follow it unless a measure holds its own. Every edit is one
  * undoable step. The panel watches its own
@@ -38,7 +37,7 @@ import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, sourceName } from '../utils/cell-grouping.js';
 import { createOverKnowledge, needsLevels, factorLimit } from '../utils/factor-limit.js';
-import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
+import { storedOrder, orderFromPlot, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
 import { visibleWithoutFactors } from '../utils/group-visible.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
@@ -63,8 +62,9 @@ import {
 } from './cell-grouping/factors.js';
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
-import { describeStatus, smallLine, noGroupReasons, shownGrouping } from './cell-grouping/status.js';
-import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
+import { describeStatus, smallLine, noGroupReasons, shownGrouping, createEmptySteps } from './cell-grouping/status.js';
+import { progressBar } from '../utils/source-notices.js';
+import { wait } from '../utils/wait.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
 import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
@@ -82,8 +82,6 @@ const TYPE = 'cell-grouping';
 const DEFAULT_TITLE = 'Grouping 1';
 /** Keys of a configuration that are the panel's own, not the recipe's. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
-/** Recipe fields decision 31 retired: read as stored, dropped by the next edit. */
-const RETIRED_FIELDS = Object.freeze(['offered', 'layers']);
 
 registerReferences(TYPE, groupingReferences);
 
@@ -117,12 +115,10 @@ export function focusGroupList(panelId, nextTo = null) {
 
 const W = VOCABULARY.word;
 const FO = VOCABULARY.factorOrder;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../utils/count.js';
 
-/** The job states of a grouping on its way to a result (utils/source-notices.js ON_ITS_WAY). */
+/** The job states of a grouping on its way to a result. */
 const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating']);
-/** A recompute shorter than this shows nothing: the groups are not dimmed and no "Updating…" flashes. */
-const BUSY_AFTER_MS = 300;
 
 /**
  * The factors zone: Add factor, its inline row, and one card per factor.
@@ -144,7 +140,6 @@ function createFactors({ D, id, model, on }) {
     let adding = null;                  // the entry whose inline row is open
     let renaming = null;                // {index, id, draft?} of the level being renamed (draft: the text typed so far)
     let pendingLeave = null;            // leaves the field being edited, saving it: run when its pop-over closes
-    let staleNow = new Set();           // the factors whose editor shows counts of an earlier reply (set when an editor is drawn)
     let focusRow = null;                // {index, id}: the level row whose rename button takes the focus after the next redraw
     const menus = [];                   // the method menus of the inline add row, destroyed when it is drawn again
 
@@ -447,8 +442,7 @@ function createFactors({ D, id, model, on }) {
     }
 
     function levelRow(i, p, info, r) {
-        const count = el('span', { class: `cgrp-level__n${staleNow.has(i) ? ' is-stale' : ''}`, text: r.n === null ? '' : fmt(r.n),
-            title: staleNow.has(i) ? 'Counts as last computed; they update when the groups are ready.' : undefined });
+        const count = el('span', { class: 'cgrp-level__n', text: r.n === null ? '' : fmt(r.n) });
         const label = el('span', { class: 'cgrp-level__label', text: r.label, title: r.was ? `Was: ${r.was}` : undefined });
         const li = el('li', { class: 'cgrp-level', data: { id: r.id } });
         if (renaming && renaming.index === i && renaming.id === r.id) return editedRow(i, p, info, r, li, count);
@@ -550,7 +544,7 @@ function createFactors({ D, id, model, on }) {
         const host = el('div', { class: 'cgrp-binning' });
         const defaults = defaultsOf(i);
         const rows = info ? levelRows(p, info, defaults) : [];
-        const levels = el('ul', { class: `cgrp-levels cgrp-bins${staleNow.has(i) ? ' is-stale' : ''}`, role: 'list' }, rows.map((r) => levelRow(i, p, info, r)));
+        const levels = el('ul', { class: 'cgrp-levels cgrp-bins', role: 'list' }, rows.map((r) => levelRow(i, p, info, r)));
         const mark = stableStringify(p.source);
         entry.mounts.push(mountBinningControl(host, { partitioning: p, info, levels, fresh: fresh.has(mark), settled: () => fresh.delete(mark),
             titleOf: model().titleOf, cells: model().cells, commit: (next, label) => commitFactor(i, next, label),
@@ -563,7 +557,6 @@ function createFactors({ D, id, model, on }) {
     /** The pop-over's content for factor i, now: its levels, its bins, or a table's two levels. */
     function editorBody(i, entry) {
         const m = model();
-        staleNow = m.stale;
         const p = m.recipe.partitionings[i];
         if (!p) return [];
         const info = m.infos[i] || null;
@@ -796,7 +789,7 @@ function createStatus({ D, id, on }) {
         savedOrder.hidden = !extra.savedOrder;
         if (extra.savedOrder) {
             const note = VOCABULARY.order.note;
-            savedOrder.append(extra.savedOrder.kind === 'manual' ? note.noReply(extra.savedOrder.count) : note.noReplyList(extra.savedOrder.count), ' ',
+            savedOrder.append(note.noReply(extra.savedOrder.count), ' ',
                 el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: note.dropName },
                     on: { click: () => on.dropOrder() } }, note.dropLabel));
         }
@@ -841,7 +834,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                     el('span', { class: 'az-pop-field__label', text: 'Small groups' }),
                     el('span', { class: 'az-pop-field__control az-pop-field__control--stack' },
                         mode('keep', 'Keep'),
-                        el('label', { class: 'az-pop-check cgrp-smallmode-opt' }, radio('collect'), ' Collect into ', collectText),
+                        el('label', { class: 'az-pop-check cgrp-smallmode-opt' }, radio('collect'), el('span', {}, 'Collect into ', collectText)),
                         mode('hide', 'Hide')),
                     el('small', { class: 'az-pop-help', text: `Hide: their cells go in no ${VOCABULARY.word.group}.` })),
                 problem)),
@@ -909,8 +902,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         let D = null;
         let _handle = null;
         let _snap = null;
-        let _wait = { since: 0, key: null };    // since when the page has seen the job on its way (for "Updating…" and the bar)
-        let _waitTimer = null;
         let _visible = true;
         let _observer = null;
         let _missing = [];
@@ -923,7 +914,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         let _usedBy = '';
         let _usedTimer = null;
         let _factors = null;
-        const _lastFactor = new Map();      // a factor's source -> the last partitioning of a reply it had, for its editor while the next reply is on its way
         let _asked = [];                    // the histograms the handle asks for: the expanded binned cards
         let _status = null;
         let _settings = null;
@@ -985,7 +975,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function cleanup() {
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             clearTimeout(_usedTimer);
-            clearTimeout(_waitTimer);
             release();
             if (_observer) _observer.disconnect();
             _observer = null;
@@ -1010,25 +999,23 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
                 visible: () => _visible && !!_dom && _dom.root.isConnected,
-                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); },
+                onChange: (snap) => { _snap = snap; noteKey(snap); settleOrder(); paint(); syncHistograms(); },
                 onError: (error) => _fail.fail(error)
             });
             _snap = _handle.read();
             noteKey(_snap);
-            convertLegacyOrder();
+            settleOrder();
         }
 
         /**
-         * An order of a link or session from a test build holds `order.keys` (a full list of group keys). Once the grouping has a reply
-         * the list becomes anchors, the fewest that give the same order (group-order-anchors-082.md 5): no undo step, no message and
-         * no request, since the order on screen does not change. A grouping with no reply keeps its keys until it has one.
+         * Once the grouping has a reply, a stored order with several first or last anchors, or two after one group, is written in the
+         * settled form: no undo step, no message and no request, since the order on screen does not change.
          */
-        function convertLegacyOrder() {
+        function settleOrder() {
             if (!_recipe.order) return;
             const s = shown();
             const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
-            // a list of keys becomes anchors; anchors with several first or last, or two after one group, are settled (same list)
-            const out = !ord ? null : (Array.isArray(_recipe.order.keys) ? convertKeys(_recipe, ord) : settleStoredOrder(_recipe, ord));
+            const out = !ord ? null : settleStoredOrder(_recipe, ord);
             if (!out) return;
             const next = { ..._recipe };
             for (const [k, v] of Object.entries(out.patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
@@ -1067,7 +1054,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             if (!key || key === _lastKey) return;
             if (!_made.has(key)) {
                 const st = groupSources().sources.status(_id);
-                _made.set(key, (st.held || st.checking) && _lastKey && _made.has(_lastKey) ? _made.get(_lastKey) : _recipe);
+                _made.set(key, st.checking && _lastKey && _made.has(_lastKey) ? _made.get(_lastKey) : _recipe);
                 if (_made.size > 20) _made.delete(_made.keys().next().value);
             }
             _lastKey = key;
@@ -1109,7 +1096,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const looped = !!cycleIds(_id);
             _undo.push(label, [JSON.stringify(before)]);
             // a change of the factors clears a "show only" selection (no key of it matches the new groups), said, and undone with the step
-            const factors = visibleWithoutFactors(before, withoutInert(dropRetired(next)));
+            const factors = visibleWithoutFactors(before, withoutInert(next));
             if (factors.cleared) said = `${said ? `${said} ` : ''}${VOCABULARY.order.off.said.factorsCleared}`;
             _recipe = normalizeGrouping(factors.recipe).recipe;
             const step = _undo.peek();
@@ -1128,17 +1115,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const s = shown();
             const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
             return ord ? withoutInertEntries(next, ord) : next;
-        }
-
-        /**
-         * The recipe of an edit without the fields decision 31 retired (`offered`, `layers`): they gate nothing any more.
-         * `detect_above` stays (decision 34). Undo brings the fields back with the rest of the recipe.
-         */
-        function dropRetired(next) {
-            if (!RETIRED_FIELDS.some((k) => k in next)) return next;
-            const out = { ...next };
-            for (const k of RETIRED_FIELDS) delete out[k];
-            return out;
         }
 
         /**
@@ -1250,17 +1226,16 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _methods = createCellMethods({ D, id: _id, getFields: () => _recipe, apply: setFields,
                 usedBy: () => methodsUsedBy(groupSources().sources.consumersOf(_id), titleOfPanel) });
             const undoBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgrp-undo', disabled: true, on: { click: () => undo() } }, 'Undo');
+            // Add factor is opened after the step's click has finished bubbling: the pop-over's click-away would take it for a click outside
             const empty = el('div', { class: 'cgrp-empty', hidden: true },
-                el('p', { class: 'cgrp-empty__lead', text: `Add a ${VOCABULARY.word.factor} to divide the cells into ${VOCABULARY.plural.group}.` }),
-                el('p', { class: 'cgrp-empty__help', text: `A ${VOCABULARY.word.factor} is a column, a gene in bins, a score in bins or a cell table. `
-                    + `${VOCABULARY.plural.group[0].toUpperCase()}${VOCABULARY.plural.group.slice(1)} are the combinations of its ${VOCABULARY.plural.level}.` }));
+                createEmptySteps(el, () => setTimeout(() => _factors.addElement.querySelector('button').click(), 0)).element);
             const messageText = el('span', { class: 'cgrp-message__text' });
             const messageUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-message__undo', hidden: true, on: { click: () => undo() } }, 'Undo');
             const message = el('div', { class: 'cgrp-message', role: 'status', aria: { live: 'polite' } }, messageText, messageUndo);
             // the toolbar: Add factor, Methods, Settings and Undo; its forms are pop-overs
-            const controls = el('div', { class: 'cgrp-controls', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
+            const controls = el('div', { class: 'cgrp-controls ctl-bar', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
             const groups = el('div', { class: 'cgrp-groups' });
-            root.append(_status.element, empty, controls, message, _factors.listElement, groups);
+            root.append(_status.element, controls, message, _factors.listElement, groups, empty);
             container.innerHTML = '';
             container.appendChild(root);
             _dom = { root, controls, undoBtn, empty, message, messageText, messageUndo, groups,
@@ -1282,35 +1257,28 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             flushListFocus();
         }
 
+        const countsNow = () => !!_snap && _snap.state === 'ready' && !groupSources().sources.status(_id).checking;
+
         function factorsModel() {
             const s = shown();
-            // A factor edited has no partitioning in the reply on screen until the next reply lands (the reply was made for the
-            // recipe before): its editor keeps the last one it had, its counts marked stale, and never goes blank.
+            // Counts only of a reply for the present recipe and sources: ready, no edit in its pause. A factor edited since keeps the levels
+            // of the reply on screen for the same column, so its editor never goes blank; an edit that changes no group is ready at once.
+            const current = countsNow();
             const infos = [];
             const labels = [];
-            const stale = new Set();
             _recipe.partitionings.forEach((p, i) => {
                 const mark = stableStringify(p.source);
-                if (s && s.index[i] >= 0) {
-                    const info = s.reading.partitionings[s.index[i]];
-                    infos.push(info);
-                    labels.push(s.defaults[s.index[i]]);
-                    _lastFactor.delete(mark);
-                    _lastFactor.set(mark, { info, labels: s.defaults[s.index[i]] });
-                    if (_lastFactor.size > 40) _lastFactor.delete(_lastFactor.keys().next().value);
-                    return;
-                }
-                const kept = _lastFactor.get(mark);
-                infos.push(kept ? kept.info : null);
-                labels.push(kept ? kept.labels : new Map());
-                if (kept) stale.add(i);
+                const j = !s ? -1 : s.index[i] >= 0 ? s.index[i] : s.made.partitionings.findIndex((q) => stableStringify(q.source) === mark);
+                const info = j >= 0 ? s.reading.partitionings[j] : null;
+                infos.push(info && !current ? { ...info, counts: null } : info);
+                labels.push(j >= 0 ? s.defaults[j] : new Map());
             });
             const notes = cardNotes(currentStatus());
             const all = PanelManager.getAllPanels();
             const ofType = (type) => all.filter((p) => typeOf(p) === type).map((p) => ({ id: p.getId(), title: p.getTitle() }));
             const cells = DataManager.getCells();
             return {
-                self: _id, recipe: _recipe, infos, labels, stale, missing: new Set(_missing), notes,
+                self: _id, recipe: _recipe, infos, labels, missing: new Set(_missing), notes,
                 structure: structureRead(), overKnown: _lim.known, cells: cells ? cells.length : 0, titleOf: sourceTitle, hasGene,
                 focusedGene: DataManager.getFocusedGene(), focusedCell: focusedCellName(),
                 choices: { groupings: ofType(TYPE), tables: ofType('cell-table'), scores: scoreChoices() }
@@ -1356,7 +1324,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             if (_lim.learn(header && header.refused, _recipe)) queueMicrotask(() => groupSources().sources.sourceChanged(_id));
             const step = _undo.peek();
             return describeStatus({
-                recipe: _recipe, snap, header, cells: (DataManager.getCells() || []).length, nameOf, missing: _missing,
+                recipe: _recipe, snap, header, cells: (DataManager.getCells() || []).length, subset: DataManager.getSubset(), nameOf, missing: _missing,
                 cycleIds: snap && snap.state === 'cycle' ? cycleIds(_id) || [] : [], self: _id,
                 loopUndo: !!(step && step.closesLoop), under: _lim.underAgain(_recipe, !!snap && snap.state === 'ready'),
                 obsmWidth: (key) => obsmWidth(structureRead(), key),
@@ -1364,27 +1332,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             });
         }
 
+        /** Whether the grouping is on its way to a result the user asked for (a held job is no wait): the groups of the last reply stay as they are. */
         let _busy = false;
-
-        /**
-         * The wait of a recompute made by the user's edit: the clock starts when the job is seen on its way and ends with its
-         * result, error or cancel. `_busy` (the grid dims, "Updating…") is true after BUSY_AFTER_MS; the progress bar of the
-         * shared painter comes at the server's progress_bar_s, as in the other panels. A held job (the user has not asked) is no wait.
-         */
-        function trackWait() {
-            const snap = _snap;
-            const waiting = !!snap && ON_ITS_WAY.includes(snap.state) && !snap.held && !snap.gate;
-            clearTimeout(_waitTimer);
-            _waitTimer = null;
-            if (!waiting) { _wait = { since: 0, key: null }; _busy = false; return 0; }
-            const t = performance.now();
-            if (!_wait.since) _wait = { since: t, key: snap.key };
-            const ms = t - _wait.since;
-            _busy = ms >= BUSY_AFTER_MS;
-            const left = _busy ? barAfterS() * 1000 - ms : BUSY_AFTER_MS - ms;
-            if (left > 0) _waitTimer = setTimeout(() => { _waitTimer = null; paint(); }, Math.ceil(left) + 5);
-            return ms / 1000;
-        }
 
         /** The groups turned off, for the status line: how many have cells, those cells, and whether every group with cells is off. */
         function offSummary(reply) {
@@ -1398,7 +1347,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function paint() { _fail.guard(paintNow); }      // a paint that throws ends "computing": the status says so, the console has the details
         function paintNow() {
             if (!_dom) return;
-            const waited = trackWait();
+            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate;
             const desc = _fail.say() || currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;
@@ -1407,12 +1356,12 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
                 usedBy: _usedBy,
                 off: offSummary(reply),
-                savedOrder: !reply && storedOrder(_recipe) && ['list', 'manual'].includes(storedOrder(_recipe).kind) ? storedOrder(_recipe) : null
+                savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'manual' ? storedOrder(_recipe) : null
             });
-            paintProgress(_status.element, progressBar(_snap, waited), desc.text);
-            _dom.root.classList.toggle('cgrp-busy', _busy);
+            // the status row says it in the flow, with its Cancel and the bar (utils/wait.js); the groups under it stay as they are
+            wait(_status.element, _busy ? { text: desc.text, ...progressBar(_snap), line: true, cancel: () => onAction('cancel') } : null, 'grouping');
             _dom.empty.hidden = desc.state !== 'empty';
-            const drawn = [_recipe, reply, _missing.join(','), JSON.stringify([...cardNotes(desc)]), structureRead()];
+            const drawn = [_recipe, reply, countsNow(), _missing.join(','), JSON.stringify([...cardNotes(desc)]), structureRead()];
             if (!_drawn || drawn.some((x, i) => x !== _drawn[i])) { _drawn = drawn; _factors.paint(); }
             _settings.paint();
             _methods.paint();
@@ -1456,8 +1405,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
 
         function onAction(action) {
             const h = _handle;
-            if (action === 'update') groupSources().sources.update(_id);
-            else if (action === 'compute') { if (h) h.compute(); }
+            if (action === 'compute') { if (h) h.compute(); }
             else if (action === 'cancel') { if (h) h.cancel(); }
             else if (action === 'retry') { if (h) h.retry(); }
             else if (action === 'undo') undo();
@@ -1552,7 +1500,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const snap = _snap;
             const reply = snap && snap.values && snap.values.reply;
             return JSON.parse(JSON.stringify({
-                recipe: _recipe, state: snap ? snap.state : null, held: snap ? snap.held : null, undo: _undo.size,
+                recipe: _recipe, state: snap ? snap.state : null, undo: _undo.size,
                 groups: reply ? reply.groups.length : null, missing: _missing, visible: _visible, status: currentStatus()
             }));
         }

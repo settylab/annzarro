@@ -49,11 +49,8 @@ server:
   # ["/lab/atlases"]. Every dataset path must resolve (symlinks and ".."
   # followed) inside data_dir or one of these.
   # allowed_dirs: []
-  # A shared server without sign-in answers only to its own names in the Host
-  # header: localhost, any IP address, this machine's names, server.host and
-  # agent.public_url's host. Add here a name a proxy gives it, e.g.
-  # ["atlas.example.org"]. A loopback server answers localhost and IP
-  # addresses only, whatever is listed.
+  # Further names people open a server without sign-in by, e.g.
+  # ["atlas.example.org"]; any other is refused. host_check: false = answer to all.
   # allowed_hosts: []
   # Who may open a dataset path outside those directories:
   #   admins - admins of a shared server with login: an admin login can read
@@ -124,7 +121,7 @@ server:
   # POST /data/refresh (Refresh dataset; any user) walks a dataset's files at
   # most this often; a refresh sooner answers with the last walk's finding.
   refresh_min_interval_s: 10
-  # Memory the name-search indices (Focused Cell / Focused Gene typeahead)
+  # Memory the name-search indices (Focused cell / focused gene typeahead)
   # may hold together, per worker process, in MB. null = 15% of the machine's
   # RAM, between 512 MB and 16 GB. A dataset whose index would not fit is
   # searched by scanning its names instead (no index in memory); the reply
@@ -457,7 +454,7 @@ ui:
     # 3D Cell Plots above this many cells are drawn only on request: the plot asks first, with the estimates. Never below
     # large_plot_points; 0 means every 3D plot above large_plot_points asks.
     three_d_max_points: 100000000
-    # A Cell Plot set to Normal plot in Plot Options is drawn as a normal plot up to this many cells. 0 turns the choice off.
+    # A Cell Plot set to Normal plot in Plot options is drawn as a normal plot up to this many cells. 0 turns the choice off.
     normal_plot_max_points: 5000000
     # How panels move when one closes or splits: `auto` uses the browser's view transitions where it has them (the panels morph
     # and the plots are redrawn at their new size before the motion ends) and the basic ease otherwise; `view-transitions`
@@ -521,7 +518,7 @@ ui:
     storage_key: "annzarro_autosave"
     session_name: "Autosave"
     # List the last sessions (up to 3) first, on the welcome screen and in
-    # Load Panel Set.
+    # Load panel set.
     show_in_list: true
     # When a page restores the autosave by itself: reload (a reload of the
     # tab, Back or Forward; a fresh visit lists it first and waits for
@@ -577,13 +574,11 @@ agent:
 # Cell-Gene or Cell Count Plot) asks before it runs and when it is refused, by its estimated seconds; how large a
 # grouping, matrix or grid may get; and what the browser draws or exports at most. An admin can change each on the
 # Settings page without a restart; a value set here is a ceiling there (the admin can lower it, not raise it).
-# live_update_s <= ask_first_s <= refuse_s, or the server does not start.
+# ask_first_s <= refuse_s, or the server does not start.
 limits:
   ask_first_s: 60
   refuse_s: 600
   try_max_s: 1800
-  live_update_s: 5
-  progress_bar_s: 10
   refresh_min_interval_large_s: 60
   refresh_large_cells: 10000000
   matrix_values: 400000

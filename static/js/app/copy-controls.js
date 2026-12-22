@@ -1,14 +1,14 @@
 /**
  * Cmd/Ctrl+C copies the current panel's plot as an image: Export's Copy, with the panel's Export settings (utils/plot-copy.js).
  *
- * The panel is the one under the pointer, else the one holding the focus (utils/panel-target.js), else the one whose Plot Options pop-over
+ * The panel is the one under the pointer, else the one holding the focus (utils/panel-target.js), else the one whose Plot options pop-over
  * holds it. The key is taken only when copyKey (utils/view-steps.js) says nothing else has a claim on Copy and the panel's Copy accepts
  * (a plot is drawn); in every other case the event is not touched and the browser copies as ever.
  */
 import { copyKey, copyFree } from '../utils/view-steps.js';
 import { plotCopyOf } from '../utils/plot-copy.js';
 
-/** The panel whose Plot Options pop-over holds `el`, or null. */
+/** The panel whose Plot options pop-over holds `el`, or null. */
 function popoverOwner(el) {
     const pop = el && typeof el.closest === 'function' ? el.closest('[data-popover="plot-options"]') : null;
     const anchor = pop && pop.id && document.querySelector(`[aria-controls="${CSS.escape(pop.id)}"]`);

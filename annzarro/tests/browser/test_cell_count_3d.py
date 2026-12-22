@@ -8,7 +8,7 @@ and score (numbers).
 2.  A Height of its own (a share) changes the bars' height, not the colour, with no new request.
 3.  The camera the user turns to is stored without an undo step, survives a redraw and a reload of the link, and Reset
     camera clears it.
-4.  Plot Options: a 3D section only in 3D, its footprint reaches the mesh; Export greys SVG with the reason, PNG stays.
+4.  Plot options: a 3D section only in 3D, its footprint reaches the mesh; Export greys SVG with the reason, PNG stays.
 5.  Over the bar cap (the served limit lowered for the test) the 3D button is disabled with the reason, and a link
     stored in 3D is drawn in 2D with the strip saying why. A mode 3D has no bars for is disabled with its reason.
 6.  A bar plot with a Color by and a heatmap are drawn in 3D too.

@@ -28,7 +28,7 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 def _legend_order(page):
     """The legend entries as Plotly lists them: the shown entries by `legendrank`, then trace order (Plotly's own rule)."""
     return page.evaluate("""(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
-        return gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false && d.name !== 'Focused Cell')
+        return gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false && d.name !== 'Focused cell')
             .sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.name); }""", C)
 
 
@@ -50,7 +50,7 @@ def test_the_legend_follows_the_groupings_order(page, served):
     asked = len(_computes(page))
     _set_order(page, {"by": "name", "reverse": True})
     until(page, "([t, first]) => { const gd = document.querySelector(t + ' .js-plotly-plot');"
-                " const l = gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false && d.name !== 'Focused Cell')"
+                " const l = gd.data.map((d, i) => [d, i]).filter(([d]) => d.showlegend !== false && d.name !== 'Focused cell')"
                 ".sort((a, b) => ((a[0].legendrank ?? 1000) - (b[0].legendrank ?? 1000)) || (a[1] - b[1])).map(([d]) => d.name);"
                 " return l[0] === first; }", [C, sorted(TYPES)[-1]])
     assert _legend_order(page) == sorted(TYPES, reverse=True)

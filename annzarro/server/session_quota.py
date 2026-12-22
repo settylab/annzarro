@@ -18,6 +18,7 @@ import os
 import threading
 from typing import Any, Dict, List, NamedTuple, Optional
 from annzarro.utils.host_words import hw, webonly
+from . import permissions
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class Summary(NamedTuple):
     path: str
     size: int
     data: Dict[str, Any]
+    texts_by: Optional[str] = None      # who wrote its texts (permissions.texts_writer), worked out once for each state of the file
 
 
 class QuotaRefused(Exception):
@@ -63,7 +65,7 @@ def summary(path: str) -> Optional[Summary]:
     except Exception as exc:
         logger.warning(f"Error reading session file {os.path.basename(path)}: {exc}")
         return None
-    result = Summary(path, st.st_size, data)
+    result = Summary(path, st.st_size, data, permissions.texts_writer(data))
     with _lock:
         if len(_summaries) > 4 * DEFAULT_MAX_SESSIONS:
             _summaries.clear()

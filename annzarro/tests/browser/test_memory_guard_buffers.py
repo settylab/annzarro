@@ -24,6 +24,7 @@ import urllib.parse
 
 import pytest
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import (  # noqa: F401  (fixtures)
     playwright, server, large_server, _link, _drawn, _serve, until, SET_FREE, REFUSING_ALLOCATOR, STORE,
 )
@@ -45,6 +46,7 @@ def engine_page(request):
         page.engine = request.param
         try:
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             b.close()

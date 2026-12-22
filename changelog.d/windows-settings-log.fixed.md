@@ -1,2 +1,1 @@
-**Settings on Windows: clearing the cache and rebuilding the text index no longer end with an error.** The work was done, but its entry
-in the audit log could not be written. A changed setting is now in that log too.
+**Windows: a change in the Settings window is logged, and its answer is no error.** Clearing the cache or rebuilding the text index did its work and then answered with an error, and a changed setting was stored but not logged.

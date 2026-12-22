@@ -5,7 +5,11 @@ those a ``before_request`` hook refuses and an unhandled error, and measures it
 from the first byte in to the last byte out (a streamed reply of every cell
 name is timed until the client has read it, which is what holds a server
 thread). It is installed only when ``server.metrics_enabled`` or
-``server.log_format: json`` asks for it; otherwise the app is not wrapped at all.
+``server.log_format: json`` asks for it.
+
+A second, smaller one is always there: a request the server worked on for
+``SLOW_REQUEST_S`` or longer writes one warning, so a complaint about a slow
+page has a line to look up. What the client takes to read the reply is not counted.
 
 Requests are grouped by route, never by URL: ``data/obs``, ``datasets/folder``,
 ``admin``, ``static``. The group comes from the URL *rule* Flask matched, so a
@@ -25,6 +29,8 @@ __all__ = ["install", "route_group", "request_group", "METHODS"]
 logger = logging.getLogger(__name__)
 access_logger = logging.getLogger(jsonlog.ACCESS_LOGGER)
 
+#: Seconds of work from which a request is written to the log as slow.
+SLOW_REQUEST_S = 10.0
 #: Methods that get their own label value; any other (a probe's made-up verb) is "OTHER".
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 _API_PREFIX = re.compile(r"^/api/v\d+/")
@@ -146,16 +152,38 @@ class RequestTelemetry:
             logger.exception("Request telemetry failed")
 
 
+class SlowRequests:
+    """WSGI middleware: one warning for a request that took the server long, named by its route group (never a path or a user)."""
+
+    def __init__(self, wsgi_app, clock=time.perf_counter):
+        self.wsgi_app = wsgi_app
+        self.clock = clock
+
+    def __call__(self, environ, start_response):
+        started = self.clock()
+        seen = {"status": 500}
+
+        def capture(status, headers, exc_info=None):
+            seen["status"] = status.split(" ", 1)[0]
+            return start_response(status, headers, exc_info)
+
+        try:
+            return self.wsgi_app(environ, capture)
+        finally:
+            seconds = self.clock() - started
+            if seconds >= SLOW_REQUEST_S:
+                logger.warning("Slow request: %s %s took %.1f s (status %s)", _method(environ.get("REQUEST_METHOD", "GET")),
+                               environ.get(jsonlog.ROUTE_GROUP_KEY, "unmatched"), seconds, seen["status"])
+
+
 def install(app):
-    """Wrap ``app`` when metrics or JSON logs are on; return the collector (None without metrics).
+    """Wrap ``app``: slow requests always, the rest when metrics or JSON logs are on; return the collector (None without metrics).
 
     Call last in ``create_app``, so the middleware is the outermost layer.
     """
     from . import metrics
     collector = metrics.install(app)
     json_access = jsonlog.normalise_format(app.config.get("log_format")) == "json"
-    if collector is None and not json_access:
-        return None
 
     @app.after_request
     def _tag(response):
@@ -165,5 +193,7 @@ def install(app):
             response.headers["X-Request-Id"] = rid
         return response
 
-    app.wsgi_app = RequestTelemetry(app.wsgi_app, collector, json_access)
+    app.wsgi_app = SlowRequests(app.wsgi_app)
+    if collector is not None or json_access:
+        app.wsgi_app = RequestTelemetry(app.wsgi_app, collector, json_access)
     return collector

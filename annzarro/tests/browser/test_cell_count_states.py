@@ -10,7 +10,7 @@ sample (30), many (2,001 categories, 1,200 of them used), pseudotime (20 cells w
     Cancel, the progress bar of decision 21 once the wait is long, a failure with Retry routed to this plot (SHR-35).
 3.  The strip of CNT-22: cells counted, without a value, outside the range.
 4.  Save as grouping (CNT-7): the dialog's lines, a Cell Grouping panel made from the plot's inputs with the same
-    groups, Save refused over the grouping limits; opened from Plot Options and from a click on a bar.
+    groups, Save refused over the grouping limits; opened from Plot options and from a click on a bar.
 5.  Show as table (UX 7): the CSV's rows as an HTML table.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -204,18 +204,17 @@ def test_the_route_states_are_the_painters_with_its_progress_bar_cancel_and_retr
     _open(page, served, {CC: _count(mode="bar", x=cc.CELL_TYPE)})
     ids = page.evaluate("async () => (await import('/static/js/utils/host-binding.js')).painter.ids()")
     assert "count-grid" in ids
-    # no drawing yet: the painter's overlay says the cells being counted, with Cancel; the plan's own box is hidden
+    # no drawing yet: the loading display says the cells being counted, with Cancel; the plan's own box is hidden
+    line = f"{S} .ccnt-plot > .az-wait"
     notice = f"{S} .ccnt-plot > .score-notice"
-    head = f"{notice} .coverage-placeholder__headline"
-    until(page, "([h, t]) => { const e = document.querySelector(h); return !!e && e.textContent === t; }", [head, f"Counting {N:,} cells…"])
-    assert page.is_visible(f"{notice} button:has-text('Cancel')")
+    until(page, "([h, t]) => { const e = document.querySelector(h); return !!e && e.textContent === t; }", [f"{line} .az-wait__text", f"Counting {N:,} cells…"])
+    page.wait_for_selector(f"{line} button:has-text('Cancel')")      # the line shows a quarter of a second after the work starts
     assert page.is_hidden(f"{S} .ccnt-state")
-    # a long wait gets the bar of decision 21 by the page's clock (no progress frame has come: indeterminate)
-    bar = page.wait_for_selector(f"{notice} .source-progress[role='progressbar']", timeout=20000)
-    assert bar.get_attribute("data-mode") == "indeterminate"
+    # no progress frame has come: the band moves, with no number
+    bar = page.wait_for_selector(f"{line} .az-wait__bar[role='progressbar']")
     assert bar.get_attribute("aria-valuenow") is None
-    assert bar.get_attribute("aria-valuetext") == f"Counting {N:,} cells…"
-    page.click(f"{notice} button:has-text('Cancel')")
+    assert bar.get_attribute("aria-label") == f"Counting {N:,} cells…"
+    page.click(f"{line} button:has-text('Cancel')")
     page.wait_for_selector(f"{notice}[data-state='cancelled']")
     assert page.is_visible(f"{notice} button:has-text('Compute')")
 
@@ -230,6 +229,7 @@ def test_the_route_states_are_the_painters_with_its_progress_bar_cancel_and_retr
     page.click(f"{notice} button:has-text('Retry')")
     _drawn(page, "bar")
     page.wait_for_selector(notice, state="detached")
+    page.wait_for_selector(line, state="detached")
     for route in held:
         try:
             route.abort()
@@ -311,7 +311,7 @@ def test_save_as_grouping_is_refused_over_the_grouping_limits_and_opens_from_a_c
 # ------------------------------------------------------------------ 5. no Show as table; Download CSV on the toolbar
 
 def test_there_is_no_show_as_table_and_the_csv_downloads_from_the_toolbar(page, served):
-    """Show as table was dropped (operator ruling, 2026-11-23); the CSV it mirrored stays, in Plot Options ▸ Export (WP-5a)."""
+    """Show as table was dropped (operator ruling, 2026-11-23); the CSV it mirrored stays, in Plot options ▸ Export (WP-5a)."""
     _open(page, served, {CC: _count(mode="bar", x=cc.CELL_TYPE, split=cc.CONDITION)})
     _drawn(page, "bar")
     assert page.query_selector(f"{S} .ccnt-table-btn") is None and page.query_selector(f"{S} .ccnt-table") is None

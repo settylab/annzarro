@@ -79,6 +79,13 @@ def deprecated_settings(server: Optional[Dict[str, Any]]) -> List[str]:
             for key, why in DEPRECATED.items() if server and key in server]
 
 
+def removed_cost_limits(section: Any) -> List[str]:
+    """One warning for every removed cost limit that a ``limits:`` section still sets."""
+    from annzarro.core import cost_limits
+    return [f"limits.{key} has no effect any more ({why}); remove it from the configuration"
+            for key, why in cost_limits.REMOVED.items() if isinstance(section, dict) and key in section]
+
+
 def validate_limits(server: Optional[Dict[str, Any]]) -> List[str]:
     """Messages for every limit in ``server`` (the merged ``server`` section)
     that is not a number of the right kind. Absent keys are fine."""
@@ -284,7 +291,7 @@ def _declare_cost_keys() -> None:
                         + ("floor the admin can raise." if up else "ceiling the admin can lower.")))
 
     def time_order(values):
-        """live_update_s <= ask_first_s <= refuse_s, partitionings <= request_partitionings: the stricter wins."""
+        """ask_first_s <= refuse_s, partitionings <= request_partitionings: the stricter wins."""
         names = {n: COST_PREFIX + n for n in cost_limits.TIME_ORDER + ("partitionings", "request_partitionings",
                                                                        "moments_cache_mb", "moments_cache_total_mb")}
         if any(full not in values for full in names.values()):
@@ -299,8 +306,8 @@ _declare_cost_keys()
 
 
 #: The cost limits that keep an order between them
-ORDERED_KEYS = tuple(COST_PREFIX + n for n in ("live_update_s", "ask_first_s", "refuse_s", "partitionings",
-                                               "request_partitionings", "moments_cache_mb", "moments_cache_total_mb"))
+ORDERED_KEYS = tuple(COST_PREFIX + n for n in ("ask_first_s", "refuse_s", "partitionings", "request_partitionings",
+                                               "moments_cache_mb", "moments_cache_total_mb"))
 
 
 def order_errors(values: Dict[str, Any], touched: Any = ()) -> Dict[str, str]:
@@ -308,14 +315,14 @@ def order_errors(values: Dict[str, Any], touched: Any = ()) -> Dict[str, str]:
     the admin pages refuse rather than let the stricter value win silently. Each pair is reported under its lower
     key, or under its higher one when only that is in ``touched`` (the keys a write sets). The message follows the
     key's name."""
-    pairs = (("live_update_s", "ask_first_s"), ("ask_first_s", "refuse_s"), ("partitionings", "request_partitionings"),
+    pairs = (("ask_first_s", "refuse_s"), ("partitionings", "request_partitionings"),
              ("moments_cache_mb", "moments_cache_total_mb"))
     out = {}
     for low, high in pairs:
         a, b = values.get(COST_PREFIX + low), values.get(COST_PREFIX + high)
         if a is None or b is None or a <= b:
             continue
-        rule = "" if high in ("request_partitionings", "moments_cache_total_mb") else " (live_update_s <= ask_first_s <= refuse_s)"
+        rule = "" if high in ("request_partitionings", "moments_cache_total_mb") else " (ask_first_s <= refuse_s)"
         if COST_PREFIX + high in touched and COST_PREFIX + low not in touched:
             out.setdefault(COST_PREFIX + high, f"is {b:g}, below {low} ({a:g}); lower {low} first{rule}")
         else:

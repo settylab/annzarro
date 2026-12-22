@@ -666,7 +666,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     entries = sum(p.entries for p in parts if p.nested is None) + sum(p.entries for p in swept)
     layouts = sorted({p.layout for p in parts if p.entries})
     tier = gs.tier_of(seconds)
-    lane = "light" if seconds <= gs.live_max_s() and not any(p.whole_matrix for p in parts) else "heavy"
+    lane = "light" if seconds <= gs.LIGHT_LANE_S and not any(p.whole_matrix for p in parts) else "heavy"
     # the group limit decides whether a grouping is refused, so a grouping resolved under another is another entry
     key = json.dumps({"v": ALGORITHM_VERSION, "shape": request.shape, "grouping": top.describe(request),
                       "subset": request.subset, "limits": grouping_limits()}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -987,10 +987,10 @@ class _Levels:
                 gone = lv == bn.NO_LEVEL if drop else None
                 if gone is not None and gone.any():
                     x = np.asarray(v[gone], dtype=np.float64)
-                    below = x < lo                          # NaN compares false: it has no value
+                    valued = np.isfinite(x)                 # NaN and the infinities have no value (bn.Counts.n_no_value)
                     if log:
-                        below &= x > 0                      # under log-spaced bins, <= 0 has no value
-                    lv[gone] = np.where(below, OUT_BELOW, np.where(x > hi, OUT_ABOVE, na))
+                        valued &= x > 0                     # nor has <= 0 under log-spaced bins
+                    lv[gone] = np.where(valued & (x < lo), OUT_BELOW, np.where(valued & (x > hi), OUT_ABOVE, na))
                 elif na != NONE16:
                     np.minimum(lv, na, out=lv)          # every level is below na; only NO_LEVEL is above
                 yield start, lv

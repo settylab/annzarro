@@ -29,7 +29,7 @@ import {
     rowRule, combineRows, SCALINGS, statisticColumn,
     noExpressingCells, pooledReference, scale, scalingGrade
 } from '../../utils/cell-gene-model.js';
-import { STATISTIC_IDS, canonicalStatistic, isOldStatisticId } from '../../utils/cell-grouping.js';
+import { STATISTIC_IDS } from '../../utils/cell-grouping.js';
 import { MODE_INFO, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { stableStringify } from '../../utils/url-history.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
@@ -66,14 +66,14 @@ const CANNOT_HOLD_ZSCORE = Object.freeze(['size']);
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 
 // ================================================================================================ the configuration
 
 /** A statistic setting `{stat, layer, detect_above?}`: known fields cleaned, others kept. */
 function cleanStatistic(raw, fallback, what, problems) {
     if (!isObject(raw)) return { ...fallback };
-    const out = { ...raw, stat: canonicalStatistic(raw.stat) };
+    const out = { ...raw };
     raw = out;
     if (!STATISTIC_IDS.includes(raw.stat)) {
         problems.push(`${what}: unknown statistic ${JSON.stringify(raw.stat)}, ${fallback.stat} used`);
@@ -113,11 +113,10 @@ function cleanCamera(raw) {
  * The configuration of a Cell-Gene Plot (plan 1.6, `cell-gene` version 1), as a link, a panel set and a history entry
  * carry it. Known fields are cleaned; unknown ones (style fields of later steps, a newer build's) are kept as they are.
  * `version`, `mode`, `sections`, `color` and `size` are always written; `cellAxis` once chosen; `scale` and `swap` only
- * when not the default. A stored `offer` (the plot's own offered statistics of WP-4, retired by decision 31) is read
- * and dropped, with no problem said. The 3D view
+ * when not the default. The 3D view
  * (UX 6b, WP-12): `view: '3d'` (absent is 2D), `height` (the bars' own measure; absent is "Same as Color", and a stored
  * one is kept while 3D is off), `camera` (the 3D camera, stored without an undo step), `labels3d` (its labels' Side and
- * Justify, Rotation and Padding, Plot Options ▸ Axes in 3D, defaults absent).
+ * Justify, Rotation and Padding, Plot options ▸ Axes in 3D, defaults absent).
  * The per-channel `color`, `size` and the `genes` of an earlier build's one-row sections are dropped, with no problem and no notice. `notices` holds only the Scale that moved (`{scale: true, was}`).
  * @param {Object} raw
  * @returns {{config: Object, problems: string[], notices: Array<{scale: true, was: string}>}}
@@ -126,12 +125,6 @@ export function normalizeCellGene(raw) {
     const src = isObject(raw) ? raw : {};
     const problems = [];
     const config = { ...src, version: 1 };
-    // a statistic read from an old id (a percentage, 0 to 100) was drawn on a style stored in those units: a size range, a
-    // colour range or centre, a height range. They are dropped, silently, and the plot draws on its defaults (13.3)
-    const oldOf = (channel) => isObject(channel) && isOldStatisticId(channel.stat);
-    if (oldOf(src.size)) { delete config.dotMin; delete config.dotMax; }
-    if (oldOf(src.color)) { delete config.limits; delete config.center; if (!isObject(src.height)) delete config.heightLimits; }
-    if (oldOf(src.height)) delete config.heightLimits;
     if (!MODES.includes(src.mode)) {
         if ('mode' in src) problems.push(`mode ${JSON.stringify(src.mode)} is not dots, heatmap, box or violin, dots used`);
         config.mode = 'dots';
@@ -145,8 +138,6 @@ export function normalizeCellGene(raw) {
     }
     const sections = Array.isArray(src.sections) ? src.sections : [];
     if ('sections' in src && !Array.isArray(src.sections)) problems.push('sections: not a list, none kept');
-    // decision 31: nothing is offered, so the plot's own offer of WP-4 has no meaning left
-    delete config.offer;
     config.color = cleanStatistic(src.color, DEFAULT_COLOR, 'color', problems);
     config.size = cleanStatistic(src.size, DEFAULT_SIZE, 'size', problems);
     const notices = [];
@@ -162,14 +153,6 @@ export function normalizeCellGene(raw) {
             if (src.height !== undefined) problems.push('height: not a statistic setting, Same as Color used');
             delete config.height;
         }
-    }
-    // a link from before the dots filled their cells stored its dot sizes as a px range; its smallest dot is Smallest dot
-    // (a Plot Options field), so that field shows what is drawn. Its largest stays in `dotSizes` until Largest dot is moved
-    const legacy = src.dotSizes;
-    if (Array.isArray(legacy) && legacy.length === 2 && legacy.every((v) => typeof v === 'number' && Number.isFinite(v))
-        && !(typeof src.dotSmallest === 'number' && Number.isFinite(src.dotSmallest))) {
-        const smallest = Math.round(Math.max(1, Math.min(40, Math.min(legacy[0], legacy[1]))));
-        if (smallest !== 3) config.dotSmallest = smallest;
     }
     if (!VIEWS.includes(src.view)) {
         if ('view' in src && src.view !== undefined) problems.push(`view ${JSON.stringify(src.view)} is not 3d, 2D used`);

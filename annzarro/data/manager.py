@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from ..core.user_error import client_text
 from ..core.zarr_reader import zarr_reader
 from .scan import DEFAULT_MAX_ENTRIES, scan_stores
 from ..utils.paths import default_data_dir
@@ -120,7 +121,7 @@ class DataManager:
             _root, metadata = zarr_reader.open_dataset_by_path(dataset_path)
         except (ValueError, RuntimeError) as e:
             logger.error(f"Failed to open dataset {dataset_path}: {e}")
-            return {"error": "Failed to open dataset", "message": str(e)}
+            return {"error": "Failed to open dataset", "message": client_text(e, "The dataset cannot be opened")}
 
         # Add human-readable information
         info = {

@@ -10,7 +10,6 @@
  *                             a handle on the column's series: read() -> snapshot, release(), sharers(), compute(),
  *                             retry(), cancel() (each true when it did something). onChange(snapshot) on every change
  *   table.visibilityChanged() optional: a table came into view or went out of it (a column's `visible` answers differently now)
- *   table.update(column)      optional: ask for the series again (a notice's Update); true when it did something
  *   table.label(column)       the column's name
  *   table.fullLabel(column)   the column's name in an export's header
  *   table.describe(snap, {sharers})

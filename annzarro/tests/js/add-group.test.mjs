@@ -72,7 +72,7 @@ test('the typed text: read as text, with a space at the start or end, as a numbe
 });
 
 test('the status box: no level yet, a refused value, new, existing with cells, existing empty, and the group limit', () => {
-    const w = world({ partitionings: [obs('x')], order: { keys: [['c:Empty']] } }, [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 5], [['c:B'], 4]]);
+    const w = world({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Empty'], after: null }] } }, [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 5], [['c:B'], 4]]);
     assert.deepEqual(AG.addStatus([null], false, w.ord), { text: 'Choose a level for each factor.', enabled: false, exists: null });
     assert.equal(AG.addStatus(['c:A'], true, w.ord).text, 'Choose a level for each factor.');
     const fresh = AG.addStatus(['c:New'], false, w.ord);
@@ -101,7 +101,7 @@ test('freezeAll stops at the room it is given, and the room is what the group li
 });
 
 test('the counts the questions state: saved groups, empty ones among them, and the data levels that stay', () => {
-    const w = world({ partitionings: [obs('x')], order: { keys: [['c:Gone']] }, groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }] },
+    const w = world({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }] }, groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }] },
         [{ levels: ['c:A', 'c:B', 'c:Unused'], categories: ['c:A', 'c:B', 'c:Unused'] }], [[['c:A'], 5], [['c:B'], 4]]);
     assert.deepEqual(BA.savedCounts(w.ord), { saved: 2, empty: 1 });
     assert.equal(BA.dataLevelsLeft(w.recipe, w.ord), 1, 'the data\'s unused category is derived and stays');

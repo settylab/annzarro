@@ -308,7 +308,7 @@ export function blockedReason(adapter, input, { force = false } = {}) {
     if (adapter.idTypes && input.idType && input.idType !== 'unknown' && !adapter.idTypes.includes(input.idType)) {
         const names = { symbol: 'gene symbols', ensembl: 'Ensembl ids', entrez: 'Entrez ids' };
         return { kind: 'idtype', message: `${adapter.provider.name} needs ${adapter.idTypes.map(t => names[t] || t).join(' or ')}; `
-            + `the ID column holds ${names[input.idType] || input.idType}. Pick another column under IDs.` };
+            + `the ID column holds ${names[input.idType] || input.idType}. Choose another column under IDs.` };
     }
     return null;
 }

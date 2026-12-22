@@ -28,12 +28,11 @@
 .cgene-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 .cgene-field { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .cgene-field[hidden] { display: none; }
-.cgene-field__label { color: var(--az-muted); font-size: 0.75rem; white-space: nowrap; }
+.cgene-field__label { flex: none; }
 .cgene-field .form-select { width: auto; max-width: 16rem; }
 .cgene-axis { display: inline-flex; gap: 4px; }
 .cgene-field .form-select.cgene-scale, .cgene-field .axis-agg-btn--named.cgene-scale { width: 7.5rem; }
 .cgene-radio { display: inline-flex; align-items: center; gap: 2px; margin: 0; white-space: nowrap; }
-.cgene-swap.active { background-color: var(--az-accent-bg); }
 .cgene-layout-slot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cgene-layout-slot:empty { display: none; }
 .cgene-undo-wrap { align-self: flex-start; }
@@ -81,7 +80,7 @@
 .cgene-chip .az-card__more { min-width: 24px; min-height: 24px; }
 .cgene-lapsed { font-style: italic; }
 
-/* Cluster ▾, Color ▾ and Plot Options (X5; pop-overs since 0.8.0 WP-2, static/js/ui/popover.js): the buttons in the
+/* Cluster ▾, Color ▾ and Plot options (X5; pop-overs since 0.8.0 WP-2, static/js/ui/popover.js): the buttons in the
    Layout group with the clustering's sentences beside them; the controls live in a body-level pop-over surface, so
    opening one never changes the panel's size */
 .cgene-swap, .cgene-cluster-btn, .cgene-color-btn, .cgene-options-btn { white-space: nowrap; }
@@ -116,10 +115,6 @@
     position: absolute;
     inset: 0;
 }
-.cgene-checklist { margin: 0; padding-left: 1.4rem; font-size: 0.875rem; }
-.cgene-checklist li { padding: 2px 0; color: var(--az-page-text); }
-.cgene-checklist li[data-done="true"] { color: var(--az-muted); }
-.cgene-checklist li[data-done="true"]::after { content: " \2713"; color: var(--az-ok-text); }
 
 /* narrow: the groups stack */
 
@@ -149,10 +144,16 @@
 .cgene-sections .az-card__more { min-width: 24px; min-height: 24px; }
 .cgene-section__split { min-height: 24px; padding-top: 0; padding-bottom: 0; font-size: 0.8125rem; }
 @container azcards (max-width: 340px) { .cgene-section .az-card__summary { display: none; } }
+.cgene-choose { text-decoration: none; }     /* as the Count Plot's Choose levels */
+.cgene-section .az-card__summary { flex-shrink: 0; }      /* the count is read whole; the first genes give way */
 
 /* the entry list shrinks with its panel until its contents cannot: flex children default to min-width: auto (their content's width), which
    kept a long preview or a toggle from ever giving way and made the panel scroll sideways. A card's bar wraps its controls under the head. */
 .cgene-entries, .cgene-sections, .cgene-sections > .az-card { min-width: 0; }
 .cgene-sections.az-cards { overflow-x: hidden; }
 .cgene-section .az-card__bar { flex-wrap: wrap; }
-.cgene-section .az-card__head { flex: 1 1 8rem; }
+.cgene-section .az-card__head { flex: 1 1 0; min-width: min-content; }      /* one line: the first genes give way first, then the kind's word */
+.cgene-section .az-card__preview { contain: inline-size; }      /* takes what is left, and no part of the line's least width */
+@container azcards (400px <= width <= 500px) { .cgene-section .cgene-kind { display: none; } }      /* narrower, the buttons wrap anyway */
+/* the control grid scrolls in a short panel; its toolbar stays whole at the bottom */
+.cgene-controls > .cgene-toolbar { position: sticky; bottom: -6px; margin-bottom: -6px; padding-bottom: 6px; background: var(--az-bg); z-index: 2; }

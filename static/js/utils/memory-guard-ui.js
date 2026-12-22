@@ -13,6 +13,7 @@
  *   the dataset switch (main.js): maxSubsetCells for the size kept;
  * - image export (plot-aesthetics-menu.js, the modebar camera): exportCheck.
  */
+import { day } from './day.js';
 import { Config } from '../config.js';
 import { CacheManager } from '../cache-manager.js';
 import {
@@ -263,7 +264,7 @@ export function probed(result, bytes, what) {
         why: `this browser cannot allocate the ~${formatGB(bytes)} the ${what} needs` };
 }
 
-/** "Browser memory: 2.1 of 4.0 GB JS memory free with 2 plots open (estimated)". */
+/** "Free browser memory with 2 plots open: ..., 4.0 GB altogether (estimated)". */
 export function headroomText() {
     return headroomLine(held(), limits(), { panels: ledger.plotCount(), measured: _observed() > 0 });
 }
@@ -333,12 +334,11 @@ export function refusalPanel({ result, kind, n, checkAt, anyway, cap = Infinity,
 
 /**
  * The sentence of a refusal that only the margin learned from a crash makes:
- * "After this browser's tab ended on Oct 17, AnnZarro keeps an extra margin
+ * "After this browser's tab ended on 2026-10-17, AnnZarro keeps an extra margin
  * for this size."
  */
 export function learnedNote(entry) {
-    const day = new Date(Number(entry && entry.at) || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `After this browser's tab ended on ${day}, AnnZarro keeps an extra margin for this size.`;
+    return `After this browser's tab ended on ${day(Number(entry && entry.at) || Date.now())}, AnnZarro keeps an extra margin for this size.`;
 }
 
 /**

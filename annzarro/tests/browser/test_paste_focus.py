@@ -7,7 +7,7 @@ DataTransfer, as the browser does for Ctrl+V. Then:
 
 1. the example row focuses ``hdfihbcc-1`` in the open dataset and says so in one toast;
 2. one token that is no cell but a gene focuses the gene (the default rule);
-3. a paste into the Focused Gene box is the browser's own: not prevented, nothing focused;
+3. a paste into the focused gene box is the browser's own: not prevented, nothing focused;
 4. a cell that is not in the dataset gets one toast; text no rule matches gets none;
 5. the row pasted while another store is open asks "... is in <store>. Open it?"; Open opens that store
    and focuses the cell; the dataset never switches by itself;
@@ -259,7 +259,7 @@ def test_a_row_naming_another_store_asks_before_opening_it(browser, served):
 def test_a_dialog_keeps_its_paste(browser, served):
     context, page, errors = _open(browser, served, served[1])
     try:
-        page.keyboard.press("Control+Shift+L")             # Load Panel Set
+        page.keyboard.press("Control+Shift+L")             # Load panel set
         page.wait_for_selector(".modal.show")
         assert page.evaluate(PASTE, [None, ROW]) is False
         page.wait_for_timeout(400)

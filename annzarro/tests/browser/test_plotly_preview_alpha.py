@@ -14,6 +14,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 import urllib.parse  # noqa: E402
 
@@ -72,6 +73,7 @@ def page(server):
             page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}")
             page.wait_for_function("() => typeof Plotly !== 'undefined'", timeout=60000)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

@@ -1,6 +1,6 @@
 """Cell Grouping, from the chooser to the grid, through the real route (0.8.0, Z2).
 
-Nothing is stubbed: a real server and store. The user opens **Cell Grouping** from "Create New Panel", adds the obs
+Nothing is stubbed: a real server and store. The user opens **Cell Grouping** from "Create new panel", adds the obs
 column ``cell_type`` as a factor, and the panel asks ``POST /api/v1/data/cell_groups``; its grid then lists the groups
 with their cell counts. The counts are compared with the value counts read back from the store's own arrays.
 

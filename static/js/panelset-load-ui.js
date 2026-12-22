@@ -8,6 +8,7 @@ import { hw } from './utils/host-words.js';
 import { loadChoices, describeStatus, describeStyle, MODE_ICONS, slotsFor } from './utils/panelset-load.js';
 import { currentCardTexts } from './utils/place-facts.js';
 import { VOCABULARY } from './utils/vocabulary.js';
+import { createPopover } from './ui/popover.js';
 
 const TIP = { trigger: 'hover focus', container: 'body', placement: 'top', customClass: 'load-tip',
     delay: { show: 250, hide: 0 } };
@@ -276,7 +277,7 @@ export function createLoadActions({ compact = false, getCurrent = () => ({}), on
  * The help ("?") popover: the three ways to load.
  * @returns {HTMLElement} the HTML of its body
  */
-export function helpContent() {
+function helpContent() {
     const wrap = document.createElement('div');
     wrap.className = 'load-help';
     wrap.innerHTML = `
@@ -300,6 +301,36 @@ export function helpContent() {
         dataset: its single <b>Apply style</b> button makes the style the session default.</p>
         <p><span class="session-dataset-badge" data-state="missing">not found here</span> means the set's dataset
         is not ${hw.onHere}: Load then uses the open dataset, and <i class="fas ${MODE_ICONS.choose}"></i>
-        <b>Choose dataset</b> picks another.</p>`;
+        <b>Choose dataset</b> takes another.</p>`;
     return wrap;
+}
+
+let _help = null;
+
+/**
+ * Show or hide the "?" in the dialog's header (the Load dialog only). Its help is the shared pop-over (ui/popover.js): hovering the
+ * "?" shows it, a click pins it (another click, the Esc key, a click elsewhere or closing the dialog hides it).
+ * @param {boolean} show
+ */
+export function setLoadHelp(show) {
+    const button = document.getElementById('session-help-btn');
+    if (!button) return;
+    button.hidden = !show;
+    if (!show) { if (_help) _help.close('api'); return; }
+    if (_help) return;
+    let pinned = false;
+    _help = createPopover({ anchor: button, name: 'load-help', title: 'What the Load buttons do', wide: true, trigger: 'manual',
+        within: () => button.closest('.modal'),
+        render: (body, ctl) => { ctl.surface.classList.add('load-help-popover'); body.appendChild(helpContent()); },
+        onClose: () => { pinned = false; } });
+    const open = () => { if (!_help.isOpen()) _help.open(); };
+    button.addEventListener('mouseenter', open);
+    button.addEventListener('mouseleave', () => { if (!pinned) _help.close('other'); });
+    button.addEventListener('click', () => {
+        pinned = !pinned;
+        if (pinned) open(); else _help.close('anchor');
+    });
+    const modal = document.getElementById('session-modal');
+    modal.addEventListener('hidden.bs.modal', () => _help.close('api'));
+    modal.addEventListener('hide.bs.modal', clearTips);
 }

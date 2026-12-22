@@ -341,7 +341,7 @@ test("colours handed to a large 3D plot are opaque: a translucent one turns dept
 
 test("the focused cell's 3D trace is one point with no position until a cell is focused, drawn over the cloud", () => {
   const t = focusTrace3d({ pointSize: 4 }, look);
-  assert.equal(t.type, "scatter3d"); assert.equal(t.name, "Focused Cell"); assert.equal(t.alwaysontop, true);
+  assert.equal(t.type, "scatter3d"); assert.equal(t.name, "Focused cell"); assert.equal(t.alwaysontop, true);
   assert.deepEqual([t.x, t.y, t.z], [[null], [null], [null]]);
   assert.equal(t.hoverinfo, "skip"); assert.equal(t.showlegend, false);
   assert.deepEqual(focusTrace3d({ pointSize: 4 }, look, [1, 2, 3]).z, [3]);

@@ -26,8 +26,8 @@
  *   says so once and keeps the stored value. Launch 4: ANNZARRO_DESKTOP_DATA_DIR wins over the stored folder, the row is
  *   read-only with its sentence, choosing is refused and no dialog line is printed.
  * Launch 5 (profile B, no variable): the server is killed: Settings closes, the app window shows the error page with the
- *   data folder and Choose Data Folder...; Settings... opens nothing; Retry starts the server and Settings... works again; kill
- *   again; Choose Data Folder... on the error page starts the server on the chosen folder and the window loads.
+ *   data folder and Choose data folder...; Settings... opens nothing; Retry starts the server and Settings... works again; kill
+ *   again; Choose data folder... on the error page starts the server on the chosen folder and the window loads.
  * Launches 6 and 7 (profile C): closing the last app window with Settings open ends the process and frees the port on
  *   Windows and Linux, and keeps both on macOS; with keep-running on it stays, turning it off with no app window open does
  *   not quit, closing Settings then does.
@@ -282,7 +282,7 @@ async function windowAndBridge(run, dirs) {
     await row.waitFor();
     const box = row.locator('input[type=number]');
     await box.fill('7');
-    await box.blur();
+    await box.blur();       // a number is taken when its field is left
     await until('the change stored', async () => (await row.locator('.badge').innerText()) === 'changed');
     const seen = await until('the app window reading it', async () => {
         const values = await pageA.evaluate(async () => (await (await fetch('/api/v1/policy/effective')).json()).values);
@@ -518,7 +518,7 @@ async function serverGone(dirs) {
         const pid0 = await kill('first kill');
         await closed;
         check(settingsPages(run).length === 0, 'killing the server closes the Settings window');
-        check(await page.locator('#dataFolderBtn').isVisible(), 'the error page offers Choose Data Folder...');
+        check(await page.locator('#dataFolderBtn').isVisible(), 'the error page offers Choose data folder...');
         const named = (await page.locator('#dataFolder').innerText()).replace(/^Data folder:\s*/, '');
         check(samePath(named, defaultDir), `and names the data folder (${named})`);
         check(await menuClick(app, 'settings'), 'Settings... is still in the menu');
@@ -533,7 +533,7 @@ async function serverGone(dirs) {
         const pid1 = await serverPid(page);
         check(pid1 && pid1 !== pid0, `Retry starts the server again (process ${pid0} -> ${pid1}) and Settings opens`);
 
-        // Choose Data Folder... on the error page
+        // Choose data folder... on the error page
         const chosen = folderWith('folder-d');
         await kill('second kill');
         await until('the Settings window closed', () => settingsPages(run).length === 0);

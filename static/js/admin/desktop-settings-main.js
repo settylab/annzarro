@@ -31,6 +31,7 @@ import { h, setChildren } from './dom.js';
 import { mountThemeToggle } from '../utils/theme-toggle.js';
 import { installBuildWatch } from '../utils/build-watch.js';
 import { appRoot } from '../utils/app-url.js';
+import '../utils/dialog-close.js';
 
 /** Badge words, by the server's `source`. */
 export const SOURCE_LABELS = {   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
@@ -90,7 +91,7 @@ export const diagnostics = {   // export-unused-ok: the Node test (desktop-setti
                 setChildren(about,
                     h('div', { id: 'diagnostics-versions', text: `AnnZarro ${s.appVersion || 'unknown'}${s.serverVersion ? `, server ${s.serverVersion}` : ''}` }),
                     h('button', {
-                        type: 'button', class: 'btn btn-sm btn-outline-secondary mt-2', id: 'diagnostics-show-log', text: 'Show Log File',
+                        type: 'button', class: 'btn btn-sm btn-outline-secondary mt-2', id: 'diagnostics-show-log', text: 'Show log file',
                         onclick: async () => {
                             try {
                                 await bridge.showLogFile();

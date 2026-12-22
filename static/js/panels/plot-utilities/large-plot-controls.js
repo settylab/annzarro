@@ -8,7 +8,7 @@
  * the Hover picker (the tooltip shows the name, position and colour; extra
  * columns are not read) and the table filter (a cell table cannot list this
  * many cells), each with a tooltip naming the way out. Hover, click and the
- * Highlight Focused Cell toggle work in this mode.
+ * Highlight focused cell toggle work in this mode.
  * Below the threshold (or with a subset on) everything is enabled again, with
  * the tooltips it had before. A 3D Cell Plot above the threshold is drawn in large-plot mode too (large-3d-083.md), up to
  * threeDMax(); above that the 3D toggle is off with the reason on hover and keyboard focus. A toggle that is on keeps its state;

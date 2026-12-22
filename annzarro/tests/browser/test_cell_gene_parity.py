@@ -65,7 +65,6 @@ LINK = np.load(os.path.join(ORACLE, "linkage.npz"), allow_pickle=False)
 B = [str(g) for g in DOT["genes"]]
 assert B == GENES[:12]
 REL = 1e-9
-STATS = ["mean", "fraction_of_cells", "mean_expressing"]
 LAYERS = ["X", "logged", "counts"]
 LABEL = {"mean": "Mean", "fraction_of_cells": "Fraction of cells", "mean_expressing": "Mean of expressing cells"}
 SCALED = {"none": "not scaled", "var": "scaled 0 to 1 per gene", "group": "scaled 0 to 1 per group",
@@ -113,12 +112,12 @@ def served(tmp_path_factory):
 # ------------------------------------------------------------------ helpers
 
 def _grouping(groupby):
-    """A grouping of one factor that offers what the oracle has, as a user would set it up."""
+    """A grouping of one factor, as a user would set it up."""
     if groupby == "score_bin":
         part = {"source": {"type": "obs", "key": "score"}, "binning": {"method": "equal_width", "bins": 4}}
     else:
         part = {"source": {"type": "obs", "key": groupby}}
-    return {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [part], "offered": STATS, "layers": LAYERS}
+    return {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [part]}
 
 
 def _link(page, served, plot, grouping, genes=B):
@@ -128,7 +127,7 @@ def _link(page, served, plot, grouping, genes=B):
 
 
 def _csv(page):
-    """Download CSV, the button in Plot Options ▸ Export: the header and the rows, as text."""
+    """Download CSV, the button in Plot options ▸ Export: the header and the rows, as text."""
     if page.locator("[data-popover='plot-options']").count() == 0:
         page.click(f"{TP} .cgene-options-btn")
     with page.expect_download() as got:
@@ -271,9 +270,9 @@ def test_difference_2_raw_is_never_offered_as_a_layer(page, served):
     scanpy's only when the same matrix is chosen (here, scanpy with use_raw=False and the same layer)."""
     _, store = served
     assert "X" in zarr_compat.open_group(store, mode="r")["raw"], "the dataset has a .raw"
-    # even a grouping whose (retired) recipe names "raw" does not get it: the dataset's layers are X and its layers
+    # the dataset's layers are X and its layers: .raw is not among them
     _link(page, served, {"color": {"stat": "mean", "layer": "logged"}, "size": {"stat": "fraction_of_cells", "layer": "logged"}},
-          {**_grouping("cell_type"), "layers": [*LAYERS, "raw"]})
+          _grouping("cell_type"))
     for sel in (".cgene-color-layer", ".cgene-size-layer"):
         values = page.locator(f"{TP} {sel}").evaluate("e => [...e.options].map(o => o.value)")
         assert set(values) == set(LAYERS), (sel, values)

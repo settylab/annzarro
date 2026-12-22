@@ -9,9 +9,6 @@
  * refreshes (each of which added yet more), and one focus change ran N table
  * reloads against N stale DataTables.
  *
- * `setupColumnSelectionEvents` had the same shape on the panel's option
- * controls (export, length, toggles), re-run on every focus change.
- *
  * Run:  node --test annzarro/tests/js/table-listeners.test.mjs
  */
 import test from 'node:test';
@@ -37,7 +34,6 @@ globalThis.CustomEvent = class extends Event {
 };
 
 const { setupTableEventListeners } = await import('../../../static/js/panels/table-utilities/listeners.js');
-const { setupColumnSelectionEvents } = await import('../../../static/js/panels/table-utilities/table-ui-make.js');
 
 for (const entityType of ['cells', 'genes']) {
     test(`${entityType} table: N refreshes leave ONE set of document listeners`, () => {
@@ -47,8 +43,8 @@ for (const entityType of ['cells', 'genes']) {
         for (let i = 0; i < 5; i++) {
             if (cleanup) cleanup();
             cleanup = setupTableEventListeners({
-                id: 'p1', settings: {}, tableContainer: null, dataTable: null,
-                entityType, title: 't', refreshTable: () => { refreshes++; }
+                id: 'p1', settings: {}, dataTable: null,
+                entityType, refreshTable: () => { refreshes++; }
             });
         }
         document.dispatchEvent(new CustomEvent('refreshTable', { detail: { id: 'p1' } }));
@@ -60,13 +56,3 @@ for (const entityType of ['cells', 'genes']) {
         assert.equal(refreshes, 1);
     });
 }
-
-test('re-running setupColumnSelectionEvents leaves one listener per control', () => {
-    let exports = 0;
-    const onExport = () => { exports++; };
-    document.addEventListener('exportTableToCsv', onExport);
-    for (let i = 0; i < 4; i++) setupColumnSelectionEvents('p2', {}, 'cells');
-    el('export-csv-p2').dispatchEvent(new Event('click'));
-    document.removeEventListener('exportTableToCsv', onExport);
-    assert.equal(exports, 1);
-});

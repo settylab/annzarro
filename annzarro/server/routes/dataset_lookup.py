@@ -27,7 +27,7 @@ from collections import OrderedDict
 
 from flask import jsonify, request
 
-from .. import access, confinement, listing_probes
+from .. import access, confinement, listing_probes, path_display, request_body
 from ...core.remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -52,13 +52,23 @@ def _local_entry(config, path):
     from . import dataset_folders
     if "\x00" in path:
         return None
+    user = access.restricted_user()
+    if user:
+        path = path_display.name_read(path)
+        if path is None:
+            return None
     data_dir = os.path.expanduser(config.get("data_dir"))
     expanded = os.path.expanduser(path)
     # a relative path names a store in the data directory (confinement.resolve_relative_dataset_paths)
     full = expanded if os.path.isabs(expanded) else os.path.join(data_dir, os.path.normpath(expanded))
+    if not os.path.isabs(expanded) and "://" not in path:
+        # a restricted user's names are what they were shown, as in every other request
+        granted = confinement._display_spelling(expanded)
+        if not granted and confinement._is_unclear(expanded, full):
+            return None
+        full = granted or full
     if "://" in path or not confinement.listable(config, full):
         return None
-    user = access.restricted_user()
     if user and not access.may_read(user, full):
         return None
     name = os.path.basename(full.rstrip(os.sep)) or full
@@ -168,7 +178,7 @@ def register_dataset_lookup_routes(app_, api_version):
     @app_.route(f"/api/{api_version}/datasets/lookup", methods=["POST"])
     @access.gate("listing")
     def lookup_datasets():
-        body = request.get_json(silent=True)
+        body = request_body.json_value()
         paths = body.get("paths") if isinstance(body, dict) else None
         if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
             return jsonify({"error": "paths must be a list of strings", "reason": "bad_request"}), 400
@@ -176,4 +186,6 @@ def register_dataset_lookup_routes(app_, api_version):
             return jsonify({"error": f"At most {MAX_PATHS} paths per request; {len(paths)} sent.",
                             "reason": "cap_exceeded", "requested": len(paths), "limit": MAX_PATHS,
                             "unit": "paths"}), 400
-        return jsonify({"results": lookup(app_.config, paths)})
+        # an entry without a store repeats the path as it was sent
+        return jsonify({"results": [{**entry, "path": path_display.own(entry["path"])} if "status" in entry else entry
+                                    for entry in lookup(app_.config, paths)]})

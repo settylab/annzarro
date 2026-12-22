@@ -123,7 +123,7 @@ test('#38 with Hide NaN on: the missing points are hidden, and the panel says so
     assert.ok(!traces.some(t => t.name === NO_VALUE_CATEGORY));
     const cov = classifyFilterStats(filterStats, 'cells');
     assert.equal(cov.headline(), '4 of 6 cells shown');
-    assert.match(cov.lines()[0], /color: filtered out \(2 cells\) -- points with no color value \(Hide NaN is on\)/);
+    assert.match(cov.lines()[0], /color: filtered out \(2 cells\): points with no color value \(Hide NaN is on\)/);
 });
 
 test('#38: Hide NaN and the NA trace agree on what is missing', () => {
@@ -305,7 +305,7 @@ test('#38/#46: switching to a categorical colour with Hide NaN on draws only wha
         // the update is queued and reads the stored colors first: it ends after the call returns. Wait for the traces, not for a time
         for (let i = 0; i < 1000 && !added.length; i++) await new Promise((r) => setImmediate(r));
     } finally { globalThis.Plotly = saved; setPlotlyBatching(true); }
-    const points = added.filter(t => t.name !== 'Focused Cell' && !isLegendProxy(t));
+    const points = added.filter(t => t.name !== 'Focused cell' && !isLegendProxy(t));
     const drawn = points.reduce((n, t) => n + t.x.length, 0);
     assert.equal(drawn, 5, `traces: ${added.map(t => `${t.name}:${t.x.length}`).join(' ')}`);
     assert.ok(!points.some(t => t.name === NO_VALUE_CATEGORY), 'hidden points are not drawn under NA');

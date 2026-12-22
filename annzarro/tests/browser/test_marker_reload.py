@@ -3,7 +3,8 @@
 The page keeps a restore marker in the browser's storage while a draw or restore runs, and for a second after the page goes
 quiet (session-manager.js SETTLE_MS). A reload reads a marker that is still standing as "the page ended mid-draw" and holds
 the view back. A page that goes while nothing is in flight now takes its marker with it (pagehide); one that goes during a
-draw keeps it, which is what test_crash_restore pins for a page that ended.
+draw keeps it, which is what test_crash_restore pins for a page that ended. A step back (Back, Undo) is the exception: it goes
+to a view the tab has shown before, so a reload during it opens that view.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -25,7 +26,7 @@ FAST = "ui:\n  autosave:\n    interval_ms: 300\n"
 MARKER = "() => !!localStorage.getItem('annzarro_restoring')"
 #: the page is quiet (no draw, no restore, no overlay) and its marker still stands: the settle window
 QUIET_WITH_MARKER = """() => { const m = window.sessionManager && window.sessionManager.restoreMarker();
-  return !!m && m.hold === 0 && !document.querySelector('.loading-overlay, .spinner-border') && !!localStorage.getItem('annzarro_restoring')
+  return !!m && m.hold === 0 && !document.querySelector('.az-wait[data-state=working]') && !!localStorage.getItem('annzarro_restoring')
     && !!document.querySelector('.tile[data-tile-id] .js-plotly-plot'); }"""
 OPEN = "() => window.annzarro && window.annzarro.getDataset && window.annzarro.getDataset().status === 'open'"
 
@@ -96,6 +97,17 @@ def _one_closed(page, root, data):
     page.wait_for_function("() => !localStorage.getItem('annzarro_restoring') && history.state && history.state.azPage")
     page.click(f'.tile[data-tile-id="{B}"] .tile-close')
     page.wait_for_function(f"() => {IDX} === 1")
+
+
+def test_a_reload_while_undo_is_applied_opens_the_view_undo_returns_to(page_on):
+    """The marker that stands is that of the view being left, whose draw has not finished; it says nothing of the view Undo returns to."""
+    page, root, data = page_on
+    _one_closed(page, root, data)
+    page.evaluate("() => window.sessionManager.beginRestore('test')")      # stands in for the unfinished draw
+    page.evaluate("() => history.back()")
+    page.wait_for_function(f"() => {IDX} === 0")
+    assert _status_after_reload(page) == "open", "the view Undo returned to opens by itself"
+    assert page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id]')].map((t) => t.dataset.tileId).sort()") == [A, B]
 
 
 def test_a_new_draw_after_a_step_back_is_held_back_like_any_other(page_on):

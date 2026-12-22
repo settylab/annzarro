@@ -24,7 +24,7 @@ export function checkNewPassword(current, next, confirm, username) {
     if (!current) return 'Enter your current password.';
     if (next.length < MIN_PASSWORD) return `The new password needs at least ${MIN_PASSWORD} characters.`;
     if (next.toLowerCase() === String(username || '').toLowerCase()) return 'The new password must differ from your username.';
-    if (next === current) return 'Pick a password different from the current one.';
+    if (next === current) return 'Choose a password different from the current one.';
     if (next !== confirm) return 'The two new passwords differ.';
     return '';
 }

@@ -3,7 +3,7 @@
 A gene plot's points are genes, its axes and colours come from the gene axis
 or from one cell's row (read by the cell's dataset row), so other cells
 change none of it. It used to be redrawn, with its requests, on every part
-step, and dimmed under "Loading part 2..." while it was.
+step, and said "Loading part 2..." only where it was.
 
 One headless Chromium session on the committed 200-cell fixture with a
 50-cell subset (four parts): a cell plot, a cell table, a gene plot drawn
@@ -104,10 +104,11 @@ WATCH = """() => {
   jQuery(document).on('draw.dt', (e) => bump(tileOf(e.target)));
 }"""
 
-BUSY = """() => [...document.querySelectorAll('.loading-overlay, .spinner-border, .subset-loading')]
+BUSY = """() => [...document.querySelectorAll('.az-wait[data-state=working], .ps-tag[data-tag="wait"]')]
     .filter(e => e.offsetParent !== null).length"""
-DIMMED = """() => [...document.querySelectorAll('.tile')].filter(
-    t => t.querySelector('.tile-content.subset-loading')).map(t => t.dataset.tileId)"""
+#: the tiles that say they wait (the loading display's line or its badge)
+WAITING = """() => [...document.querySelectorAll('.tile')].filter(
+    t => t.querySelector('.tile-content > .az-wait, .ps-tag[data-tag="wait"]')).map(t => t.dataset.tileId)"""
 
 
 def _quiet(page, timeout=40):
@@ -143,10 +144,10 @@ def test_a_part_step_reloads_only_the_panels_that_read_the_cells(root):
             page.evaluate(WATCH)
             reads.clear()
             page.click("#subset-part-next")
-            dimmed = set()
+            waiting = set()
             end = time.time() + 40
             while time.time() < end and page.input_value("#subset-part-input") != "2":
-                dimmed.update(page.evaluate(DIMMED))
+                waiting.update(page.evaluate(WAITING))
                 page.wait_for_timeout(20)
             _quiet(page)
             draws = page.evaluate("window.__draws")
@@ -154,7 +155,7 @@ def test_a_part_step_reloads_only_the_panels_that_read_the_cells(root):
             assert draws.get("gene-plot-G", 0) == 0, f"the gene plot was redrawn: {draws}"
             assert draws.get("gene-table-H", 0) == 0, f"the gene table was redrawn: {draws}"
             assert not any(r.startswith("data/layer/X") for r in reads), f"the gene plot read its rows again: {reads}"
-            assert not ({"gene-plot-G", "gene-table-H"} & dimmed), f"dimmed under Loading part: {dimmed}"
+            assert not ({"gene-plot-G", "gene-table-H"} & waiting), f"said Loading part: {waiting}"
         finally:
             browser.close()
 
@@ -181,5 +182,42 @@ def test_a_gene_plot_coloured_by_a_cell_keeps_that_cell_through_part_steps(root)
                 _quiet(page)
             assert page.evaluate(SIGNATURE) == before
             assert "cell_0006" in before
+        finally:
+            browser.close()
+
+
+def test_count_plot_cell_gene_plot_and_grouping_say_what_part_of_the_dataset_they_show(root):
+    """A part of the dataset is never counted as if it were all of it: each names the dataset's cells and the part."""
+    by_type = {"type": "obs", "key": "cell_type"}
+    cfg = {"cell-count-C": {"id": "cell-count-C", "mode": "bar", "x": {"source": dict(by_type, column="")}},
+           "cell-gene-P": {"id": "cell-gene-P", "mode": "dots", "cellAxis": by_type,
+                           "color": {"stat": "mean", "layer": "X"}, "size": {"stat": "fraction_of_cells", "layer": "X"},
+                           "sections": [{"source": "gene-signature-S1", "rows": "genes"}]},
+           "gene-signature-S1": {"id": "gene-signature-S1", "title": "Markers", "genes": ["GENE000", "GENE001"]},
+           "cell-grouping-A": {"id": "cell-grouping-A", "version": 1, "partitionings": [{"source": by_type}]}}
+    def link(*shown):      # the grouping is opened by itself: it is its own strip that is read
+        split = {"type": "split", "direction": "vertical", "panes": [{"percentage": 50}] * 2,
+                 "children": [{"type": "tile", "id": i} for i in shown]}
+        view = {"v": 1, "subset": SPEC, "layout": {
+            "v": 1, "controlState": {i: True for i in shown}, "panelConfigs": cfg,
+            "hierarchy": [split if len(shown) > 1 else {"type": "tile", "id": shown[0]}]}}
+        enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+        return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}"
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            says = """([id, words]) => { const t = document.querySelector(`.tile[data-tile-id="${id}"]`);
+                return !!t && words.every(w => t.innerText.includes(w)); }"""
+            plots = ["of 200 cells shown", "not in part 1 of 4"]
+            for shown, words in ((("cell-count-C", "cell-gene-P"), plots),
+                                 (("cell-grouping-A",), ["50 of 200 cells in a group", "150 not in part 1 of 4"])):
+                page = browser.new_page(viewport={"width": 1500, "height": 1300})
+                page.goto(link(*shown))
+                for tile in shown:
+                    try:
+                        page.wait_for_function(says, arg=[tile, words], timeout=20000)
+                    except playwright.TimeoutError:
+                        pytest.fail(f"{tile}: " + page.inner_text(f'.tile[data-tile-id="{tile}"]')[-600:])
+                page.close()
         finally:
             browser.close()

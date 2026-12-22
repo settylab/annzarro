@@ -19,7 +19,7 @@ import time
 
 from flask import current_app, jsonify, render_template, request, session
 
-from . import access, permissions
+from . import access, permissions, request_body
 from .admin.guard import _harden, csrf_ok, csrf_token, with_csp
 from .admin.users import record_audit, weak_password_reason
 from .auth import UnsupportedPasswordHash
@@ -57,8 +57,7 @@ def register_account_routes(app):
             return _error(403, "csrf_failed", "The page is out of date. Reload it and try again.")
         if request.mimetype != "application/json":
             return _error(415, "json_required", "Send the request as application/json.")
-        body = request.get_json(silent=True)
-        body = body if isinstance(body, dict) else {}
+        body = request_body.json_object()
         current, new = body.get("current"), body.get("new")
         if not isinstance(current, str) or not current or not isinstance(new, str):
             return _error(400, "bad_request", "Give your current password and a new one.")

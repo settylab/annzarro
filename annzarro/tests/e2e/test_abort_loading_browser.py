@@ -3,7 +3,7 @@
 Opens the committed fixture (200 cells) and holds every data request in the
 page for a while (a slow connection) to make loads long. Checks that
 
-  - the loading overlay offers Cancel only after a moment (1.5 s);
+  - the loading display (a line where nothing is drawn, a badge where something is) shows after a moment (a quarter of a second);
   - Cancel aborts the panel's requests, starts no new one, and leaves the
     previous plot with a tag, or a placeholder with Load when there was none;
     Load then reads the data again; a table does the same;
@@ -19,6 +19,8 @@ ANNZARRO_REQUIRE_BROWSER=1. Screenshots go to $ANNZARRO_E2E_SHOTS when set.
 import base64
 import json
 import os
+
+from annzarro.tests.ui_helpers import wait_until_settled
 
 from .test_subset_parts_browser import (  # noqa: F401  (server is a fixture)
     _skip_or_fail, server, sync_api)
@@ -54,7 +56,7 @@ HOLD = """() => {
 }"""
 
 STATE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
-  const d = g && g._fullData ? g._fullData.filter(t => t.name !== 'Focused Cell' && t.meta !== 'az-legend') : [];
+  const d = g && g._fullData ? g._fullData.filter(t => t.name !== 'Focused cell' && t.meta !== 'az-legend') : [];
   return { drawn: d.length > 0, n: d.reduce((s, t) => s + (t.x ? t.x.length : 0), 0),
            numeric: d.some(t => t.marker && Array.isArray(t.marker.color) && typeof t.marker.color[0] === 'number'),
            names: d.map(t => t.name) }; }"""
@@ -109,7 +111,7 @@ class _Page:
 
     def wait_drawn(self, pid, timeout=40_000):
         self.page.wait_for_function(f"(id) => ({STATE})(id).drawn", arg=pid, timeout=timeout)
-        self.page.wait_for_timeout(500)
+        wait_until_settled(self.page)       # what was still to be drawn is drawn
 
     def hold(self, ms, only=None):
         """Hold the data requests (those whose URL contains `only`) for `ms`."""
@@ -117,14 +119,34 @@ class _Page:
         self.page.evaluate(f"() => {{ window.__hold = u => ({cond}) ? {ms} : 0; window.__net = []; }}")
         self.requests.clear()
 
+    def wait_held(self, *parts):
+        """Until a held request is under way for each of `parts` (of its URL): the load it belongs to has begun."""
+        self.page.wait_for_function("parts => parts.every(p => window.__net.some(r => r.url.includes(p)))",
+                                    arg=list(parts), timeout=20_000)
+
+    def wait_answered(self):
+        """Until every held request has been answered or aborted (none of them can bring anything later) and the page is at rest."""
+        self.page.wait_for_function("() => window.__net.every(r => r.settled)", timeout=20_000)
+        wait_until_settled(self.page)
+
     def net(self):
         return self.page.evaluate("() => window.__net")
 
     def overlay(self, pid):
-        return self.page.locator(f'.tile[data-tile-id="{pid}"] .loading-overlay')
+        """What says the panel waits: the line where nothing is drawn, the badge in the bottom bar where something is."""
+        return self.page.locator(f'.tile[data-tile-id="{pid}"] .az-wait[data-state=working], .tile[data-tile-id="{pid}"] .ps-tag[data-tag="wait"]')
 
     def cancel_button(self, pid):
-        return self.page.locator(f'.tile[data-tile-id="{pid}"] .loading-overlay .load-cancel').last
+        return self.page.locator(f'.tile[data-tile-id="{pid}"] .az-wait[data-state=working] button').last
+
+    def press_cancel(self, pid, timeout=10_000):
+        """Cancel, from the line or, where a drawing is kept, from the badge's pop-over."""
+        self.overlay(pid).first.wait_for(state="visible", timeout=timeout)
+        line = self.cancel_button(pid)
+        if not line.count():
+            self.page.locator(f'.tile[data-tile-id="{pid}"] .ps-tag[data-tag="wait"]').click()
+            line = self.page.locator(f'.tile[data-tile-id="{pid}"] .ps-pop[data-pop="wait"] [data-ps-action="cancel"]')
+        line.click()
 
     def refresh(self, pid):
         self.page.evaluate("""async (id) => {
@@ -146,18 +168,34 @@ class _Page:
         self.browser.close()
 
 
-def test_cancel_button_shows_only_after_a_moment(server):
+def test_the_badge_and_its_cancel_come_after_a_moment_and_the_line_by_the_css(server):
     base, dataset = server
     with sync_api.sync_playwright() as pw:
         s = _Page(pw, base, dataset, {"cell-plot-A": "leiden"})
         try:
             s.hold(6000)
             s.refresh("cell-plot-A")
-            s.overlay("cell-plot-A").first.wait_for(timeout=5000)
-            s.page.wait_for_timeout(400)
-            assert not s.cancel_button("cell-plot-A").is_visible(), "Cancel is shown at once; a quick load would flash it"
-            s.cancel_button("cell-plot-A").wait_for(state="visible", timeout=4000)
+            # a quick load shows nothing: the badge comes after a quarter of a second, and no line lies over the drawing
+            assert s.overlay("cell-plot-A").count() == 0, "the badge was there at once"
+            s.overlay("cell-plot-A").first.wait_for(state="visible", timeout=5000)
+            assert s.page.locator('.tile[data-tile-id="cell-plot-A"] .az-wait').count() == 0, "a line lies over the drawing"
+            s.page.locator('.tile[data-tile-id="cell-plot-A"] .ps-tag[data-tag="wait"]').click()
+            s.page.locator('.tile[data-tile-id="cell-plot-A"] .ps-pop[data-pop="wait"] [data-ps-action="cancel"]').wait_for(state="visible", timeout=4000)
             s.shot("cancel-button.png", "cell-plot-A")
+        finally:
+            s.close()
+
+
+def test_the_line_where_nothing_is_drawn_comes_after_a_moment_by_the_css(server):
+    base, dataset = server
+    with sync_api.sync_playwright() as pw:
+        s = _Page(pw, base, dataset, {"cell-plot-A": "leiden"}, initial_hold=6000)
+        try:
+            s.page.wait_for_selector("#subset-button:not([hidden])", timeout=60_000)
+            s.page.locator('.tile[data-tile-id="cell-plot-A"] .az-wait[data-state=working]').first.wait_for(state="attached", timeout=10_000)
+            delay = s.page.evaluate("(id) => { const s = getComputedStyle(document.querySelector(`.tile[data-tile-id=\"${id}\"] .az-wait`)); return [s.animationName, s.animationDelay]; }", "cell-plot-A")
+            assert delay == ["az-wait-in", "0.25s"], delay
+            s.cancel_button("cell-plot-A").wait_for(state="visible", timeout=4000)
         finally:
             s.close()
 
@@ -170,11 +208,11 @@ def test_cancel_aborts_requests_keeps_the_plot_and_load_reads_again(server):
             before = s.state("cell-plot-A")
             s.hold(8000)
             s.refresh("cell-plot-A")
-            s.cancel_button("cell-plot-A").wait_for(state="visible", timeout=6000)
+            s.overlay("cell-plot-A").first.wait_for(state="visible", timeout=6000)
             held = s.net()
             assert held, "the refresh sent no data request; this tests nothing"
             s.requests.clear()
-            s.cancel_button("cell-plot-A").click()
+            s.press_cancel("cell-plot-A")
             s.page.wait_for_timeout(1500)
             net = s.net()
             assert [r["url"] for r in net if not r["aborted"] and not r["settled"]] == [], "requests still running after Cancel"
@@ -182,7 +220,7 @@ def test_cancel_aborts_requests_keeps_the_plot_and_load_reads_again(server):
                 f"not aborted: {[r['url'][-70:] for r in net[:len(held)] if not r['aborted']]}"
             assert len(net) == len(held), "Cancel started new requests"
             assert s.requests == [], f"data requests were sent after Cancel: {s.requests}"
-            assert s.overlay("cell-plot-A").count() == 0, "the overlay is still up"
+            assert s.overlay("cell-plot-A").count() == 0, "the badge is still up"
             assert s.state("cell-plot-A") == before, "the previous plot is not kept"
             tag = s.page.locator('.tile[data-tile-id="cell-plot-A"] .ps-tag[data-tag="cancelled"]')
             assert tag.count() == 1, "the panel does not say loading was cancelled"
@@ -209,7 +247,7 @@ def test_cancel_on_the_first_load_leaves_placeholders_with_load(server):
             s.page.wait_for_selector("#subset-button:not([hidden])", timeout=60_000)
             plot_cancel = s.cancel_button("cell-plot-A")
             plot_cancel.wait_for(state="visible", timeout=10_000)
-            table_cancel = s.page.locator('.tile[data-tile-id="cell-table-A"] .load-cancel')
+            table_cancel = s.cancel_button("cell-table-A")
             table_cancel.wait_for(state="visible", timeout=10_000)
             s.shot("cancel-button-table.png", "cell-table-A")
             plot_cancel.click()
@@ -217,7 +255,7 @@ def test_cancel_on_the_first_load_leaves_placeholders_with_load(server):
             for tile in ("cell-plot-A", "cell-table-A"):
                 s.page.wait_for_selector(f'.tile[data-tile-id="{tile}"] .coverage-placeholder', timeout=5000)
                 text = s.page.inner_text(f'.tile[data-tile-id="{tile}"] .coverage-placeholder')
-                assert "cancelled" in text.lower(), f"{tile}: {text!r}"
+                assert "canceled" in text.lower(), f"{tile}: {text!r}"
                 assert s.page.locator(f'.tile[data-tile-id="{tile}"] .ps-action[data-ps-action="redraw"]').count() == 1
             s.shot("cancelled-placeholder-plot.png", "cell-plot-A")
             s.shot("cancelled-placeholder-table.png", "cell-table-A")
@@ -238,10 +276,10 @@ def test_a_newer_colour_aborts_the_older_load_and_wins(server):
         try:
             s.hold(3000, only="cell_type")             # the older choice is the slow one
             s.pick_colour("cell-plot-A", "cell_type")
-            s.page.wait_for_timeout(300)
+            s.wait_held("cell_type")
             s.pick_colour("cell-plot-A", "total_counts")
             s.page.wait_for_function(f"(id) => ({STATE})(id).numeric", arg="cell-plot-A", timeout=20_000)
-            s.page.wait_for_timeout(5000)              # the slow reply would be here by now
+            s.wait_answered()                          # the slow reply has come by now, or never will
             assert s.state("cell-plot-A")["numeric"], "the older colour was drawn over the newer"
             older = [r for r in s.net() if "cell_type" in r["url"]]
             assert older and all(r["aborted"] for r in older), "the older colour's request was not aborted"
@@ -256,9 +294,10 @@ def test_a_colour_change_during_a_whole_plot_load_is_not_overwritten(server):
         try:
             s.hold(3000, only="leiden")                # the whole load, which reads leiden
             s.refresh("cell-plot-A")
-            s.page.wait_for_timeout(500)
+            s.wait_held("leiden")
             s.pick_colour("cell-plot-A", "cell_type")
-            s.page.wait_for_timeout(6000)              # the whole load would be done by now
+            s.page.wait_for_function(f"(id) => ({STATE})(id).names.some(n => {json.dumps(sorted(CELL_TYPES))}.includes(n))", arg="cell-plot-A", timeout=20_000)
+            s.wait_answered()                          # the whole load has had its replies by now, or never will
             names = set(map(str, s.state("cell-plot-A")["names"]))
             assert names & CELL_TYPES and not names & LEIDEN, f"the plot is coloured by {sorted(names)}, not by cell_type"
         finally:
@@ -273,9 +312,9 @@ def test_closing_a_loading_panel_aborts_its_requests_and_the_other_goes_on(serve
             s.hold(4000)
             s.refresh("cell-plot-A")
             s.refresh("cell-plot-B")
-            s.page.wait_for_timeout(600)
+            s.wait_held("leiden", "cell_type", "X_umap")
             s.page.evaluate("""() => document.querySelector('.tile[data-tile-id="cell-plot-A"] .tile-close').click()""")
-            s.page.wait_for_timeout(6000)
+            s.wait_answered()
             net = s.net()
             mine = [r for r in net if "leiden" in r["url"]]
             theirs = [r for r in net if "cell_type" in r["url"]]

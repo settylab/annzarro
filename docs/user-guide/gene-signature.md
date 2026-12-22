@@ -20,7 +20,7 @@ A Gene Signature panel. **Methods ▾** (1) and **Distribution** (2) in the stat
 
 ## Build a list
 
-1. Add a **Gene Signature** panel (**Create New Panel** → **Gene Signature**, or split a tile).
+1. Add a **Gene Signature** panel (**Create new panel** → **Gene Signature**, or split a tile).
 2. Tick genes in the list, or type part of a name in **Search genes**. A Cell-Gene Plot can also hand over its single genes:
    {ref}`cell-gene-single-genes`.
 3. Choose the signature where you choose any source: a Gene Plot's **Table** menu, a Gene Set Analysis
@@ -198,9 +198,7 @@ genes in this dataset, and "Signature 'T cell score' was deleted" (with **Choose
 
 Plots and tables that use it follow your edits. A quick score updates a moment after you stop editing, and
 the plot shows the previous score ("Showing the previous 'T cell score'. Updating.") until the new one is
-there. When the new score would take 5 seconds or more, edits collect instead: the plot keeps the previous
-score and says "3 changes are not applied. About 40 seconds." The signature's panel says so as well, with
-**Update score** to apply them.
+there, however long it takes. An edit made meanwhile replaces the one being computed.
 
 (gene-signature-scoring)=
 ### Methods: the settings of each method
@@ -243,11 +241,9 @@ The pop-over says which methods and layers plots and tables read ("Used by 2 plo
 X, counts"), so you can see what an edit recomputes. **Reset to defaults** puts every parameter back; it never
 changes a method or a layer a plot uses, and it asks first only when a score a plot or table shows would change.
 
-A change to a parameter is an edit of the signature, like a tick: a quick score updates after a short pause, and one
-that would take 5 seconds or more waits behind **Update score**. A clip edit asks the server for nothing when no
-plot shows a z-score mean, and a seed edit recomputes only control-adjusted scores. Links and panel sets keep every
-parameter. A link made before this release, which listed the methods and layers a signature offered, opens with
-every plot and table on the method and layer it showed.
+A change to a parameter is an edit of the signature, like a tick: the score updates after a short pause. A clip edit asks the server for
+nothing when no plot shows a z-score mean, and a seed edit recomputes only control-adjusted scores. Links and panel sets keep every
+parameter.
 
 ```{figure} ../_static/screens/user-guide/signature-methods.png
 :class: screenshot
@@ -332,15 +328,14 @@ mean · X").
 A **Gene Table** is a source of a gene score exactly as a signature is. The one difference is how the genes
 are chosen: a signature's are ticked by hand, a table's are the rows that pass its filter. Everything else is
 the same: the score, the cost estimate and its three tiers, the methods and layers, the notices over a plot,
-**Update score**, and **Distribution**.
+and **Distribution**.
 
 Pick a gene table (in a plot's item list under a layer, or on a Cell Table's **Gene score** tab) from the **Gene tables**
 section, then an aggregation and a layer, as for a signature. The label names the table ("Gene Table 1 · mean").
 
 **What the genes are.** The rows that pass the table's filter now: its conditions and its search box, the same
 rows that a Gene Plot filtered by the table or a Gene Set Analysis panel reads. Change the filter and the
-score follows, as it does when a signature is edited: a quick score updates a moment after you stop, and one
-that would take 5 seconds or more collects behind **Update score**. A filter that passes the same genes as
+score follows, as it does when a signature is edited: it updates a moment after you stop. A filter that passes the same genes as
 before asks the server for nothing, and a score computed for a set of genes is kept, so going back to a filter you
 had used is instant.
 
@@ -351,7 +346,7 @@ genes, then scoring them", a **Build filter** button for a table of 200,000 rows
 for a few seconds), or why a table is too large or cannot be built. A table whose filter depends on a table that
 reads its score, through a hand-edited link, is named as a circle and nothing is computed.
 
-**Score methods, in the table.** Beside the column chooser's buttons, in the table's controls, a Gene Table has
+**Score methods, in the table.** In the table's controls a Gene Table has
 **Score methods ▾**, the same pop-over as a signature's **Methods ▾** (without down genes, which a table does not have),
 and **Distribution**. The table is still a table first: nothing folds open in the panel, and both buttons go with the
 controls when these are hidden. The table stores the parameters, and nothing else about the score, in its
@@ -362,17 +357,16 @@ Analysis and Gene Plot filters read the table as before.
 
 A Cell Table can show a signature's score as a column, so you can sort the cells by it, filter on it and
 export it. Open the table's
-column chooser and choose the **Gene score** tab. Under each signature are the score columns the table has
-("mean · counts"), each with its tick box, then one row: **[layer ▾] [aggregation button] [Add column]**. Choose a layer and, with the symbol button, a method
-(the symbols are explained under {ref}`interface-symbols`), graded as a plot's selects are, and press **Add column**: the column is ticked, and **Apply Changes** puts it
-in the table (the row says "Added …. Apply Changes to show it in the table."). The tab never lists every combination of method and layer. Add as many as you like: several
-signatures, and several methods or layers of one, are several columns, and each is computed once however many plots
-and tables use it.
+**Columns** and choose **Gene score**. Choose a signature, a layer and, with the symbol button, a method (the symbols are
+explained under {ref}`interface-symbols`), graded as a plot's selects are, and press **Add**: the column is in the table
+at once. The signature's columns already there are listed under that line as ticked rows. Add as many as you like:
+several signatures, and several methods or layers of one, are several columns, and each is computed once however many
+plots and tables use it.
 
 The table appears at once. A score that is not there yet shows as `T cell score (computing)`, with
 `computing…` in its cells, and the column fills in where it is when the score arrives: the table is not
 built again, so your sort order, page, search and scroll stay as they were. Every state says what it is,
-in the words a plot uses and with the same buttons (**Compute**, **Cancel**, **Retry**, **Update score**,
+in the words a plot uses and with the same buttons (**Compute**, **Cancel**, **Retry**,
 **Open signature**), over the table and as a tag in its status strip:
 
 | The score is | The column says | Sort | Filter | Export |
@@ -384,8 +378,8 @@ in the words a plot uses and with the same buttons (**Compute**, **Cancel**, **R
 | cancelled, refused, failed or with no genes in this dataset | `T cell score (no score)`, `no score` | off | holds the rows | off, naming the column |
 | its signature was deleted | `T cell score (deleted)`, `no score` | off | holds the rows | off |
 
-The states with no score add **Remove column**. A column whose signature is deleted stays in the table, and
-in the chooser's selected list, until you remove it.
+The states with no score add **Remove column**. A column whose signature is deleted stays in the table until
+you remove it.
 
 **Sorting and filtering** run in the browser, on the numbers the table holds, as for any numeric column:
 use the column header, the **Filter** conditions (a score is a number, so it offers greater than, less than,
@@ -414,7 +408,7 @@ still decides whether a table of that size opens.
 :class: screenshot
 :alt: The column chooser of a Cell Table on its Gene score tab: for each signature a row with a layer select, the aggregation button showing the z-score mean symbol and an Add column button.
 
-The **Gene score** tab of a Cell Table: for each signature, a layer, the aggregation button and **Add column**.
+**Gene score** in a Cell Table's **Columns**: a signature, a layer, the aggregation button and **Add**.
 ```
 
 ## Close, reopen, share
@@ -424,7 +418,7 @@ links), its scoring settings and nothing computed. Share links, saved panel sets
 Forward all carry it, closed or open. The panel chooser lists a closed signature with its name; pick
 **Reopen** to open it again under the same name, so the plots and analyses that use it keep using it.
 
-**Long lists make long links.** Share Link says so when the link passes 8,000 characters, gives its length and suggests a panel set; it still copies the link. A share link carries the whole view in the part after `#`, deflated, so it is
+**Long lists make long links.** Share link says so when the link passes 8,000 characters, gives its length and suggests a panel set; it still copies the link. A share link carries the whole view in the part after `#`, deflated, so it is
 never sent to the server and has no server-side limit. A list of genes compresses by about half: a link holding
 one signature is about 3,400 characters at 500 gene symbols, 12,000 at 2,000, 29,000 at 5,000 and 106,000 at 20,000
 (Ensembl ids compress better: 2,100, 7,300, 18,000 and 71,000). The browser's address bar holds links of this size, but chat and

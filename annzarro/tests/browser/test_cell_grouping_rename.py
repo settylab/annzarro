@@ -269,19 +269,24 @@ def test_the_levels_editor_keeps_its_rows_and_focus_while_the_groups_recompute(p
     _release(held)
 
 
-def test_the_counts_are_stale_while_the_groups_recompute_and_update_in_place(page, served):
+def test_no_count_is_shown_while_the_groups_recompute_and_the_counts_come_with_the_reply(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
     _ready(page)
     page.click(EDIT)
     page.wait_for_selector(f"{P} .cgrp-level[data-id='c:T cell']")
+    assert page.inner_text(f"{B_ROW} .cgrp-level__n") == "500"
     held = _delay_computes(page)
     page.uncheck(f"{P} .cgrp-level[data-id='c:T cell'] input[type=checkbox]")
-    page.wait_for_selector(f"{P} .cgrp-level__n.is-stale")
     _computing(page)
-    assert page.inner_text(f"{P} .cgrp-level[data-id='c:B cell'] .cgrp-level__n") == "500", "the last counts stay"
+    shown = f"{P} .cgrp-level__n, {A} .az-card[data-index='0'] .az-card__preview"
+    counted = "(s) => [...document.querySelectorAll(s)].map((e) => e.textContent.replace(/ · \\+\\d+$/, '')).filter((t) => /\\d/.test(t))"     # '+4': the levels not listed
+    try:
+        until(page, f"(s) => ({counted})(s).length === 0", shown, timeout=10)
+    except AssertionError:
+        raise AssertionError(f"counts of before are shown while the groups recompute: {page.evaluate(counted, shown)}") from None
+    assert page.locator(f"{P} .cgrp-level").count() > 0, "the levels stay, without their counts of before"
     _release(held)
-    until(page, "() => !document.querySelector(\"[data-popover='levels'] .cgrp-level__n.is-stale\")")
-    assert page.inner_text(f"{P} .cgrp-level[data-id='@other'] .cgrp-level__n") == "300" or page.locator(f"{P} .cgrp-level__n").count() > 0
+    until(page, "(s) => (document.querySelector(s) || {}).textContent === '500'", f"{B_ROW} .cgrp-level__n")
 
 
 def test_a_rename_sends_no_request_and_never_blanks_the_editor(page, served):
@@ -295,6 +300,6 @@ def test_a_rename_sends_no_request_and_never_blanks_the_editor(page, served):
     page.keyboard.press("Enter")
     until(page, "() => !document.querySelector('.cgrp-level--editing')")
     waits.expect_stays(lambda: not held.held and len(page.calls) == asked and page.locator(f"{P} .az-card__wait").count() == 0
-                       and page.locator(f"{P} .cgrp-level__n.is-stale").count() == 0,
+                       and page.inner_text(f"{B_ROW} .cgrp-level__n") == "500",
                        "a rename is a label: past the live delay a request would have gone", page=page, seconds=1.0)
     assert page.inner_text(f"{B_ROW} .cgrp-level__label") == "no request"

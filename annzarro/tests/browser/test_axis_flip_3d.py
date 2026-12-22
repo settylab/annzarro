@@ -1,4 +1,4 @@
-"""Flip x, y and z in Plot Options for a 3D Cell or Gene Plot (operator, 2026-12-03).
+"""Flip x, y and z in Plot options for a 3D Cell or Gene Plot (operator, 2026-12-03).
 
 In 3D, Flip x and Flip y reverse scene.xaxis and scene.yaxis and Flip z (shown in 3D only) reverses scene.zaxis. A flip switched on a
 drawn 3D plot is a relayout: the points are not redrawn (no Plotly.newPlot or react, the same trace arrays) and the camera stays.
@@ -48,6 +48,8 @@ def test_each_flip_reverses_its_scene_axis_and_only_that_one(page, server, axis)
 
 def test_a_flip_keeps_the_camera_and_redraws_nothing(page, server):
     _open_3d(page, server)
+    # the 2D plot beside it has had its own first draw: the count below is of every plot's
+    until(page, "(id) => { const gd = (%s)(id); return !!gd && (gd.data || []).some(t => t.x && t.x.length > 1); }" % GD, B)
     # a camera the user turned to, and a count of every full draw from now on
     page.evaluate("""(id) => { const gd = (%s)(id); window.__draws = 0;
         for (const f of ['newPlot', 'react']) { const o = Plotly[f]; Plotly[f] = function (...a) { window.__draws++; return o.apply(this, a); }; }

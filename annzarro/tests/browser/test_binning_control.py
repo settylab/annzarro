@@ -71,8 +71,8 @@ def _expand(page, i):
 
 def _ctrl_ready(page, card=0):
     """The reply has come: the preview is drawn."""
-    # drawn from the reply of THIS binning: while the next reply is on its way the editor shows the last one, marked stale
-    until(page, "(s) => !!document.querySelector(s + ' .pbc-hist:not(.is-empty)') && !document.querySelector(s + ' .is-stale')", BIN)
+    # drawn from the reply of THIS binning: until it comes the bins have no counts
+    until(page, "(s) => !!document.querySelector(s + ' .pbc-hist:not(.is-empty)') && [...document.querySelectorAll(s + ' .cgrp-level__n')].some((e) => /\\d/.test(e.textContent))", BIN)
 
 
 def _binning(page, i=0):
@@ -304,7 +304,7 @@ def test_a_range_on_equal_width_bins_clamps_and_says_how_many(page, served):
     _open_binned(page, served, [{"source": {"type": "obs", "key": "score"}, "binning": {"method": "equal_width"}}])
     _ready(page)
     _ctrl_ready(page)
-    assert page.inner_text(f"{CTRL} .pbc-range-help") == "Values outside go into the first or last bin, labelled ≤ and ≥."
+    assert page.inner_text(f"{CTRL} .pbc-range-help") == "Values outside go into the first or last bin, labeled ≤ and ≥."
     page.fill(f"{CTRL} .pbc-range-lo", "3")
     page.press(f"{CTRL} .pbc-range-lo", "Enter")
     _wait_binning(page, {"method": "equal_width", "range": [3, None]})

@@ -418,7 +418,7 @@ test('Padding sets the gap between a label and its tick; the default is 4', () =
     assert.ok(xy(S3.sceneLabels(withOpts({ padding: 12 }), S3.DEFAULT_CAMERA)).every((a) => Math.abs(a.xshift) === 12));
     assert.equal(S3.labelOptions3d({ labels3d: { padding: 99 } }).padding, 40);
     assert.deepEqual(S.normalizeCellGene({ labels3d: { rotation: 'along', padding: 10 } }).config.labels3d, { rotation: 'along', padding: 10 });
-    // Rotation Angle keeps its angle beside it (the shared Plot Options writes one value per field), clamped to -90..90
+    // Rotation Angle keeps its angle beside it (the shared Plot options writes one value per field), clamped to -90..90
     assert.deepEqual(S.normalizeCellGene({ labels3d: { rotation: 'angle', angle: 120 } }).config.labels3d, { rotation: 'angle', angle: 90 });
     assert.deepEqual(S.normalizeCellGene({ labels3d: { rotation: 120 } }).config.labels3d, { rotation: 'angle', angle: 90 }, 'a bare number reads as an Angle');
     assert.deepEqual(S3.labelOptions3d({ labels3d: { rotation: 'angle', angle: -30 } }).rotation, -30);
@@ -426,7 +426,7 @@ test('Padding sets the gap between a label and its tick; the default is 4', () =
     assert.equal(S.normalizeCellGene({ labels3d: { rotation: 'diagonal', padding: 'x' } }).problems.length, 2);
 });
 
-test('Plot Options ▸ Labels apply in 3D: an axis\'s labels hidden take its title with them; the other stays', () => {
+test('Plot options ▸ Labels apply in 3D: an axis\'s labels hidden take its title with them; the other stays', () => {
     const shown = { annotations: { labels: { genes: false } } };
     assert.deepEqual(S3.labelOptions3d(shown).show, { genes: false, groups: true });
     const fig = D.buildFigure(model({ rows: 3, groups: 2, ...shown }), LIGHT);

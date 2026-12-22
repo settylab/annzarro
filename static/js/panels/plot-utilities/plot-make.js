@@ -1,32 +1,32 @@
-import { hw } from '../../utils/host-words.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
-import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
-import { outsideDetail } from '../../utils/subset.js';
+import { withSubsetCoverage } from './subset-coverage.js';
+export { withSubsetCoverage };
 import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
 import { autoPointCount, debounced, plotArea, prefitArea, restyleDone } from '../../utils/view-point-style.js';
-import { highlightFocusedEntity, noteFocusOutside, updatePlotElements, restyleMarkers } from './plot-update.js';
+import { highlightFocusedEntity, noteFocusOutside, restyleMarkers } from './plot-update.js';
 import { updateColorSliderUI, updateColorControlsVisibility, showPointStyle, showColorSortControl } from './panel-ui-update.js';
 import { applyAutoPointStyle, pointStyleBase, greyMarker, styleArea } from '../../utils/point-style.js';
 export { pointStyleBase };
-import { getPositioningByLocation, applyAllAestheticSettings, initializeAestheticsSettings } from './plot-aesthetics-menu.js';
-import { colorbarPosition, tickKeys, axisPaths } from './plot-options.js';
+import { getPositioningByLocation, initializeAestheticsSettings } from './plot-aesthetics-menu.js';
+import { tickKeys, axisPaths, plotMargins } from './plot-options.js';
 import { colourBar } from './colour-bar.js';
 import { plotColour, modebarColours, constantColour, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
-import { arrayMin, arrayMax, inferValueType, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
+import { inferValueType, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
+import { colourRange } from './color-bound.js';
 import {
   Coverage, GAP, classifyColumn, classifyValues, classifyMatrixColumn,
-  classifyError, classifyFilterStats, missingEntity, unreadableCell, classifyFocusRow
+  classifyError, classifyFilterStats, missingEntity, unreadableCell, classifyFocusRow, compactCount
 } from '../../utils/coverage.js';
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { loadRankInfo, rankedGroupNames, colourSeriesFields, withIndexRanks } from './colour-entries-load.js';
 import { clearColourTags } from '../../utils/colour-entries-table.js';
-import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
+import { drawPlot, drawReady, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
 import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, dropStaleLargeDraw, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
@@ -36,6 +36,8 @@ import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_AD
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { formatHoverValue, hoverTemplateFor, hoverColourName, hoverSaysIt } from './hover-template.js';
+export { formatHoverValue, hoverTemplateFor };
 import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { NO_HOVER } from './hover-columns.js';
@@ -45,6 +47,8 @@ import { releasePlot } from '../../utils/release-plot.js';
 import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity } from '../../utils/large-3d-look.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
+import { wait } from '../../utils/wait.js';
+import { WAIT } from '../../utils/wait-words.js';
 import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt, isList } from '../../utils/take-at.js';
 import { landedAreDrawn } from './request-update.js';
@@ -54,200 +58,6 @@ import {
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
   triedFor, grantOf, grantTry, loadGranted, threeDAskAbove, settleTried, noteDrawn
 } from '../../utils/memory-guard-ui.js';
-const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-
-/** What each loading overlay says: the step the panel is on (a status line per panel). */
-const OPERATION_TEXT = {
-  'axis-data': 'Reading coordinates…',
-  'names': 'Reading cell names…',
-  'full-plot': 'Drawing…',
-  'recolour': 'Recolouring…',
-  'refresh': 'Refreshing…',
-  'table-data': 'Reading table…'
-};
-// the loads of a panel that the Cancel button can stop (utils/load-scope.js)
-const CANCELLABLE = new Set(['full-plot', 'axis-data', 'recolour', 'table-data']);
-
-/**
- * Manages loading indicators for plot operations with built-in counter to handle
- * concurrent loading operations properly.
- */
-class LoadingIndicator {
-  constructor() {
-    this._counters = new WeakMap(); // Use WeakMap to avoid memory leaks
-    this._instanceId = Date.now().toString(36); // Unique instance identifier
-  }
-
-  /**
-   * Generate a stable ID for a container
-   * @param {HTMLElement} container - The container element
-   * @returns {string} - A stable identifier
-   */
-  _getContainerId(container) {
-    // If container already has an ID or data-id attribute, use it
-    if (container.id) return container.id;
-    if (container.dataset.id) return container.dataset.id;
-    
-    // If container doesn't have an ID, generate one and store it
-    if (!container.dataset.loadingId) {
-      // Create a stable ID based on DOM position
-      const domPath = [];
-      let node = container;
-      while (node && node !== document.body) {
-        const siblings = Array.from(node.parentNode?.children || []);
-        const index = siblings.indexOf(node);
-        domPath.unshift(index);
-        node = node.parentNode;
-      }
-      
-      // Create a stable ID that persists for this DOM element
-      const stableId = `loading-container-${this._instanceId}-${domPath.join('-')}`;
-      container.dataset.loadingId = stableId;
-    }
-    
-    return container.dataset.loadingId;
-  }
-
-  /**
-   * Shows a loading indicator for the specified container if not already showing
-   * @param {HTMLElement} plotContainer - The container to show loading indicator in
-   * @param {string} operation - Identifier for the loading operation
-   * @returns {void}
-   */
-  show(plotContainer, operation) {
-    if (!plotContainer) return;
-    
-    // Generate a stable container ID
-    const containerId = this._getContainerId(plotContainer);
-    
-    // Initialize counter map for this container if needed
-    if (!this._counters.has(plotContainer)) {
-      this._counters.set(plotContainer, new Map());
-    }
-    
-    const operationCounts = this._counters.get(plotContainer);
-    const currentCount = operationCounts.get(operation) || 0;
-    operationCounts.set(operation, currentCount + 1);
-    
-    // Only modify DOM if this is the first concurrent operation of this type
-    if (currentCount === 0) {
-      const overlayId = `loading-overlay-${containerId}-${operation}`;
-      // Check if overlay already exists and remove it if it does (handles edge cases)
-      const existingOverlay = document.getElementById(overlayId);
-      if (existingOverlay) existingOverlay.remove();
-      
-      // Create new overlay
-      const overlay = document.createElement('div');
-      overlay.id = overlayId;
-      overlay.className = 'loading-overlay';
-      overlay.dataset.operation = operation; // Store operation for fallback cleanup
-      overlay.dataset.containerId = containerId; // Store containerId for fallback cleanup
-      // Cancel appears after a moment (css), so a quick load does not flash it
-      const cancellable = CANCELLABLE.has(operation);
-      overlay.innerHTML = '<div class="spinner"></div> ' + escapeHtmlText(OPERATION_TEXT[operation] || 'Loading…') + (cancellable
-        ? '<button type="button" class="btn btn-sm btn-outline-secondary load-cancel" title="Stop loading and keep what is shown">Cancel</button>' : '');
-      overlay.setAttribute('role', 'status');
-      if (cancellable) {
-        overlay.onclick = (e) => {
-          if (e.target.closest('.load-cancel')) cancelLoads(plotContainer, true);
-        };
-      }
-      
-      // Make sure container has position relative/absolute for proper overlay
-      const containerPosition = window.getComputedStyle(plotContainer).position;
-      if (containerPosition === 'static') {
-        plotContainer.style.position = 'relative';
-      }
-      
-      plotContainer.appendChild(overlay);
-    }
-  }
-
-  /**
-   * Hides the loading indicator for the specified container
-   * @param {HTMLElement} plotContainer - The container to hide loading indicator in
-   * @param {string} operation - Identifier for the loading operation 
-   * @returns {void}
-   */
-  hide(plotContainer, operation) {
-    if (!plotContainer) return;
-    
-    // Get the stable container ID
-    const containerId = this._getContainerId(plotContainer);
-    
-    // Find and remove operation counts
-    if (this._counters.has(plotContainer)) {
-      const operationCounts = this._counters.get(plotContainer);
-      const currentCount = operationCounts.get(operation) || 0;
-      
-      if (currentCount <= 1) {
-        // Last or only operation is complete
-        operationCounts.delete(operation);
-        
-        // Remove any overlay for this operation
-        const overlayId = `loading-overlay-${containerId}-${operation}`;
-        const overlay = document.getElementById(overlayId);
-        if (overlay) {
-          overlay.remove();
-        } else {
-          // Fallback: find by data attributes if ID approach fails
-          const fallbackOverlays = plotContainer.querySelectorAll(
-            `.loading-overlay[data-operation="${operation}"][data-container-id="${containerId}"]`
-          );
-          fallbackOverlays.forEach(el => el.remove());
-        }
-      } else {
-        // Decrement counter for concurrent operations
-        operationCounts.set(operation, currentCount - 1);
-      }
-      
-      // Clean up the container entry if no more operations
-      if (operationCounts.size === 0) {
-        this._counters.delete(plotContainer);
-      }
-    } else {
-      // Fallback: if counter tracking failed, attempt cleanup by data attributes
-      const allOverlays = plotContainer.querySelectorAll(
-        `.loading-overlay[data-operation="${operation}"]`
-      );
-      allOverlays.forEach(el => el.remove());
-    }
-  }
-  
-  /**
-   * Clean up all loading indicators for a container when it's being destroyed
-   * @param {HTMLElement} plotContainer - The container being destroyed
-   */
-  cleanupContainer(plotContainer) {
-    if (!plotContainer) return;
-    
-    // First, delete the counter entry
-    if (this._counters.has(plotContainer)) {
-      this._counters.delete(plotContainer);
-    }
-    
-    // Then remove all loading overlays from the container
-    const overlays = plotContainer.querySelectorAll('.loading-overlay');
-    overlays.forEach(overlay => overlay.remove());
-  }
-}
-
-// Create a singleton instance
-export const loadingIndicator = new LoadingIndicator();
-
-// Make loadingIndicator globally available for cleanup.
-//
-// Guarded because an UNGUARDED touch here is why nothing in this repo has ever
-// executed `loadAxisData`. This is the only module-scope global reference in
-// the file, so without the guard the whole module throws on import under
-// `node --test`, and a test cannot reach the function no matter how it is
-// written. That is not a testing inconvenience -- it is the structural reason a
-// `ReferenceError` in this file's catch block survived four commits and two
-// review rounds while every suite stayed green. See
-// `annzarro/tests/js/axis-coverage.test.mjs`, which imports this module.
-if (typeof window !== 'undefined') {
-  window.loadingIndicator = loadingIndicator;
-}
 
 /** Below this many labels a hover's labels are not worth a guard check (65,536: a few MB). */
 let HOVER_GUARD_MIN = 65536;
@@ -374,10 +184,11 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
   // unclassified, unwrapped, and with the loading indicator still up. Fixing
   // the scope bug by hoisting widened that region from 3 lines to 39 and put
   // two `DataManager` calls inside it. So `expected` is DECLARED here and
-  // ASSIGNED inside the `try`, and `loadingIndicator.show()` has moved in there
+  // ASSIGNED inside the `try`, and the loading display's `wait()` has moved in there
   // too. `unit` and `source` read only the arguments.
   let coverage = null;
   let expected = null;
+  const waiting = {};         // this read's own key in the loading display: two axes read at once are two
   const unit = plotType === 'genes' ? 'genes' : 'cells';
   const source = seriesSource(settings);
 
@@ -419,12 +230,10 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
   try {
     // Inside the try: everything below can throw, and must be classified when
     // it does. The `finally` hides the indicator whether or not it was shown.
-    if (plotContainer) {
-      loadingIndicator.show(plotContainer, 'axis-data');
-    }
     const entities = plotType === 'genes' ? DataManager.getGenes() : DataManager.getCells();
     // (names kept on the server are not an array, but they count the cells)
     expected = entities && typeof entities.length === 'number' ? entities.length : null;
+    wait(plotContainer, { text: WAIT.axis(compactCount(expected || 0), unit), cancel: () => cancelLoads(plotContainer, true) }, waiting);
 
     const { type, key, column } = settings;
     const datasetPath = DataManager.getCurrentDataset();
@@ -826,10 +635,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
       || classifyError(error, { unit, source, total: expected });
     throw wrapped;
   } finally {
-    // Hide loading indicator if container was provided
-    if (plotContainer) {
-      loadingIndicator.hide(plotContainer, 'axis-data');
-    }
+    wait(plotContainer, null, waiting);
   }
 }
 
@@ -862,12 +668,11 @@ export function followDrawnPoints(plotContainer, settings, drawn, id = plotConta
  * @param {Object} settings - The settings object for the plot (e.g., axes settings for x, y, z, color).
  * @param {Object} data - A mutable data cache object (e.g., { x, y, z, color, cells, ... }).
  * @param {string|number} id - A unique identifier used to build element selectors.
- * @param {boolean} isFirstLoad - Flag indicating if this is the first load of the panel.
  * @param {AbortSignal} [signal] - Optional abort signal to allow cancellation.
  *
  * @returns {Promise<void>}
  */
-export async function loadDataAndCreatePlot(container, plotContainer, settings, data, id, isFirstLoad = false, signal = null) {
+export async function loadDataAndCreatePlot(container, plotContainer, settings, data, id, signal = null) {
   // the subset dialog's load-time estimate learns from these draws
   const started = performance.now();
   // the browser memory guard's ledger: reserved before the draw, committed
@@ -888,11 +693,11 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // came here before the names did and said the dataset had none, for good.
     // Wait for them; only an opened dataset without names gets that sentence.
     if (DataManager.namesPending()) {
-      loadingIndicator.show(plotContainer, 'names');
+      wait(plotContainer, { text: WAIT.names }, 'names');
       try {
         await DataManager.whenNamesLoaded();
       } finally {
-        loadingIndicator.hide(plotContainer, 'names');
+        wait(plotContainer, null, 'names');
       }
       check(signal);
     }
@@ -989,8 +794,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (token === null) return;
     reserved = token;
 
-    // Show loading indicator
-    loadingIndicator.show(plotContainer, 'full-plot');
+    wait(plotContainer, { text: WAIT.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'), cancel: () => cancelLoads(plotContainer, true) }, 'full-plot');
     overlay = true;
 
     // Validate each axis (x, y, z, color) in settings.
@@ -1102,7 +906,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     setStatusTag(plotContainer, 'large', null);
     // every tried draw is tagged and recorded, a regular one too (a doomed plot of a few thousand points can be tried: amendment 1)
     setStatusTag(plotContainer, 'tried', !isGenePlot ? triedTag(plotContainer) : null);
-    // a normal plot above the large-plot threshold (Plot Options, Drawing mode) says so in its strip
+    // a normal plot above the large-plot threshold (Plot options, Drawing mode) says so in its strip
     setStatusTag(plotContainer, 'normal', !isGenePlot && nPoints > largePlotPoints() ? normalPlotTag(nPoints) : null);
     clearLarge3dLookTags(plotContainer);
     setStatusTag(plotContainer, 'focus', null);
@@ -1290,13 +1094,13 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const superseded = () => commitWrite(signal, () => data.generation !== generation) !== false;
       const hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
       commitOrStop(signal, () => { data.hoverExtra = hoverExtra; });
-      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, isFirstLoad);   // F8: a task turn first, so queued edits replace this draw
+      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, signal);   // F8: a task turn first, so queued edits replace this draw
       drawn = true;
       commitWrite(signal, () => { plotContainer.__azDrawnDataset = DataManager.getCurrentDataset(); });
       if (superseded()) return;
       await applyHoverInfo(plotContainer, data, settings);
       if (superseded()) return;
-      await applyLogColorbar(plotContainer, data, settings);
+      await applyLogColorbar(plotContainer, data);
       if (superseded()) return;
       await sortTracesByColor(plotContainer, settings);
       if (superseded()) return;
@@ -1335,57 +1139,6 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       // clear data
       plotContainer.data = [];
       
-      // Create a more detailed error message
-      // `suggestedActions` used to live here too. Its only writer was the
-      // focused-cell arm below, which no longer exists, so it was left always
-      // empty and still concatenated into the hint markup -- an inert branch in
-      // a change whose whole subject is inert branches.
-      let errorDetails = '';
-      
-      // Check if the error is related to a specific axis
-      if (error.message && error.message.includes('Failed to load data for')) {
-        // Extract the axis information
-        const axisInfo = error.message.match(/\((.*?)\)/);
-        if (axisInfo && axisInfo[1]) {
-          const [type, key, column] = axisInfo[1].split('.');
-          
-          // Create a more user-friendly error message
-          if (type && key) {
-            errorDetails = `<br><br><strong>Failed data:</strong> ${escapeHtml(type)} "${escapeHtml(key)}"`;
-            if (column) {
-              errorDetails += `, column "${escapeHtml(column)}"`;
-            }
-            
-            // Add potential solutions based on the error type
-            errorDetails += '<br><br><strong>Possible solutions:</strong><ul>';
-            
-            if (type === 'layer') {
-              errorDetails += '<li>Check if the selected layer exists in the dataset</li>';
-              errorDetails += '<li>Verify that the specified cell/gene is valid</li>';
-            } else if (type === 'obsm' || type === 'varm') {
-              errorDetails += '<li>Check if the embedding or reduction exists</li>';
-              errorDetails += '<li>Verify that the column index or name is valid</li>';
-            } else if (type === 'obsp' || type === 'varp') {
-              // Reaching here now means the MATRIX itself could not be read.
-              // An absent or unfocused cell/gene no longer arrives as an error
-              // at all -- it renders the plot and states itself in the coverage
-              // notice -- so the advice that used to live here ("ensure a
-              // cell/gene is focused", plus a block keyed on the message
-              // "Focused cell not found") described a failure this code no
-              // longer produces, and pointed at a matrix that had loaded fine.
-              // Stale advice on a real failure is worse than none: it sends the
-              // reader to the wrong question.
-              errorDetails += '<li>Check if the connectivity matrix exists in this dataset</li>';
-              errorDetails += `<li>${hw.checkLogFor} a read error on this key</li>`;
-            } else if (type === 'obs' || type === 'var') {
-              errorDetails += '<li>Check if the column name exists in the obs/var table</li>';
-            }
-            
-            errorDetails += '</ul>';
-          }
-        }
-      }
-      
       // Only update the UI for actual errors, not abort errors.
       // The classification carried on the error says WHY; the existing
       // troubleshooting hints are kept underneath it as the "what to do next".
@@ -1397,7 +1150,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
         const others = otherPlotCount(id);
         const say = loadFailureText(nCellsNow, others);
         drawPlaceholder(plotContainer, null, 'cells', { say: { severity: 'error', ...say },
-          actions: [['redraw', 'Try again'], ['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']] });
+          actions: [['redraw', 'Retry'], ['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']] });
         noteOutOfMemory(id);
         return;
       }
@@ -1406,19 +1159,12 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       drawPlaceholder(plotContainer, coverage, unit);
       // a reload must not draw this again by itself (session-manager.js, the restore marker)
       if (isOutOfMemory(error) || coverage.gaps.some(g => g.kind === 'memory')) noteOutOfMemory(id);
-      // out of memory: the data is there, and the placeholder says what helps
-      if (errorDetails && !coverage.gaps.some(g => g.kind === 'memory')) {
-        const extra = document.createElement('div');
-        extra.className = 'coverage-placeholder__hints';
-        extra.innerHTML = errorDetails;
-        plotContainer.appendChild(extra);
-      }
     }
   } finally {
     // Always hide the loading indicator in the finally block to ensure it happens
     // regardless of success, error or abortion; once, and only if this load
     // showed it: a newer load of the panel may have its own up by now
-    if (overlay) loadingIndicator.hide(plotContainer, 'full-plot');
+    if (overlay) wait(plotContainer, null, 'full-plot');
     if (reserved) {
       // a tried draw keeps its marker a while after its first full frame (memory-guard-ui.js settleTried)
       if (drawn && plotContainer.__azTriedDraw) settleTried(id); else unmark();
@@ -1629,7 +1375,6 @@ export function refusalActions(isGenePlot = false) {
  * @param {Object} settings - Object with plot configuration (axes, colors, palettes, etc).
  * @param {Object} data - Data object containing x, y (and optionally z), cells/genes, color, etc.
  * @param {string|number} id - An identifier used to connect the plot to UI controls.
- * @param {boolean} isFirstLoad - Flag indicating if this is the first load of the panel.
  *
  * @returns {Promise<void>}
  */
@@ -1638,7 +1383,8 @@ export function refusalActions(isGenePlot = false) {
  * 
  * @param {Object} data - Data object containing all data values
  * @param {Object} settings - Plot settings
- * @returns {Object} - Object containing indexMask and filter statistics
+ * @returns {Object} - indexMask, filter statistics, and for a number colour the colours of the cells drawn but for Hide outliers
+ *   (`colours`) and the range drawn over them (`range`)
  */
 /**
  * The coverage of a colour the dataset's structure says is not there, or null.
@@ -1665,19 +1411,6 @@ export function seriesSource(series) {
   const provider = getSource(series.type);
   if (provider) return provider.titleOf(series);
   return `${series.type}.${series.key}` + (series.column ? `.${series.column}` : '');
-}
-
-/**
- * A cell panel's coverage with the cells the subset (or its part) does not
- * show counted in: the total becomes the dataset's, as in the header's
- * "Cells: 50 of 200", and one reason says where the rest are.
- * @param {Coverage} coverage
- * @param {string} [unit]  'cells' (the default) or 'genes', which no subset limits
- * @returns {Coverage}
- */
-export function withSubsetCoverage(coverage, unit = 'cells') {
-  if (unit !== 'cells') return coverage;
-  return coverage.withOutside(DataManager.getCellsNotInSubset(), outsideDetail(DataManager.getSubset()));
 }
 
 /**
@@ -1734,7 +1467,7 @@ export function panelLoadCoverage(data, settings, unit) {
  * The relayout that puts the 2D axes where they belong for these settings and points: a zoom or pan the user chose
  * comes first (the axes stay where the user put them; returning autorange here reset that view on every recolour);
  * otherwise the axes are fitted (autorange, reversed when flipped) between the bounds of ALL the points (fitKeys), so
- * the range does not depend on the marker size, on what Hide NaN / Hide Outliers or a table filter removed, or on
+ * the range does not depend on the marker size, on what Hide NaN / Hide outliers or a table filter removed, or on
  * what a legend click hides.
  * @param {Object} data - plot data (x.values, y.values)
  * @param {Object} settings
@@ -1784,7 +1517,7 @@ export async function loadHoverColumns(settings, plotType, plotContainer = null,
       }
       const loaded = await loadAxisData({ type: h.type, key: h.key, column: h.column || '' }, plotType, null, { signal });
       if (loaded && Array.isArray(loaded.values)) {
-        out.push({ label: h.column ? `${h.key}.${h.column}` : h.key, values: loaded.values });
+        out.push({ source: h, label: h.column ? `${h.key}.${h.column}` : h.key, values: loaded.values });
       }
     } catch (err) {
       if (isAbort(err)) throw err;
@@ -1793,30 +1526,6 @@ export async function loadHoverColumns(settings, plotType, plotContainer = null,
     }
   }
   return out;
-}
-
-export function formatHoverValue(v) {
-  if (v === null || v === undefined) return 'NA';
-  if (typeof v === 'number') {
-    if (!Number.isFinite(v)) return 'NA';
-    return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(4)));
-  }
-  return String(v);
-}
-
-export function hoverTemplateFor(trace, settings, data) {
-  let t = '%{text}<br>x: %{x:.4~g}<br>y: %{y:.4~g}';
-  if (settings.z) t += '<br>z: %{z:.4~g}';
-  if (trace.marker && Array.isArray(trace.marker.color) && trace.marker.colorscale !== undefined) {
-    t += data.colorLog ? '<br>log10 c: %{marker.color:.4~g}' : '<br>c: %{marker.color:.4~g}';
-  } else if (Array.isArray(trace._azLabels)) {
-    // a colour group's trace (many categories): each point's category is in hovertext
-    return t + '%{hovertext}<extra></extra>';
-  } else if (data.colorType === 'categorical' && trace.name && trace.name !== 'Not in table') {
-    t += `<br>${trace.name}`;
-  }
-  if (data.hoverExtra && data.hoverExtra.length) t += '%{hovertext}';
-  return t + '<extra></extra>';
 }
 
 function sameHovertext(a, b) {
@@ -1843,10 +1552,11 @@ export async function applyHoverInfo(plotContainer, data, settings) {
     // a point is found by the id the data holds (a name, or a token when the
     // names are fetched when needed), which customdata keeps in step with it
     const ids = Array.isArray(trace.customdata) ? trace.customdata : trace.text;
+    const colour = hoverColourName(settings);
     const hovertext = rowOf || labels ? ids.map((name, j) => {
       const r = rowOf ? rowOf.get(name) : undefined;
-      const own = labels ? `<br>${plotlyText(labels[j])}${trace._azNote ? ` ${plotlyText(trace._azNote)}` : ''}` : '';   // _azNote: how the category's colour entry is drawn
-      return own + (r === undefined ? '' : extra.map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
+      const own = labels ? `<br>${colour ? `${colour}: ` : ''}${plotlyText(labels[j])}${trace._azNote ? ` ${plotlyText(trace._azNote)}` : ''}` : '';   // _azNote: how the category's colour entry is drawn
+      return own + (r === undefined ? '' : extra.filter(e => !(e.source && hoverSaysIt(e.source, settings, trace, data))).map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
     }) : null;
     // A restyle recomputes the whole figure (1.3 s at 1M points with a
     // colour each): only traces whose hover changes are restyled.
@@ -1960,13 +1670,7 @@ function _comparisonSortOrder(colors, key) {
  * Min/Max, else the values' own.
  */
 export function colorSortKey(colors, settings, trace = null) {
-  let min = settings.colorMin, max = settings.colorMax;
-  if (min == null || max == null) {
-    let lo = Infinity, hi = -Infinity;
-    for (const v of colors) if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
-    if (min == null) min = lo;
-    if (max == null) max = hi;
-  }
+  const [min, max] = colourRange(settings, colors);
   // the map as the trace draws it, else as the settings name it
   const m = (trace && trace.marker) || {};
   const scale = typeof m.colorscale === 'string' ? m.colorscale : settings.colorScale;
@@ -2035,7 +1739,7 @@ export function applyLogColor(data, settings) {
   data.colorLog = { floor };
 }
 
-export async function applyLogColorbar(gd, data, settings) {
+export async function applyLogColorbar(gd, data) {
   if (!gd || !Array.isArray(gd.data) || typeof Plotly === 'undefined') return;
   // a typed array too (a gene score's float32 values): the log ticks were left off a score recoloured into the plot
   const idx = gd.data.findIndex(t => t && t.marker && (Array.isArray(t.marker.color) || ArrayBuffer.isView(t.marker.color))
@@ -2043,14 +1747,9 @@ export async function applyLogColorbar(gd, data, settings) {
   if (idx < 0) return;
   const update = {};
   if (data.colorLog) {
-    // over the drawn range: the set Min/Max, else the data's
-    let lo = settings.colorMin, hi = settings.colorMax;
-    if (lo == null || hi == null) {
-      const finite = data.color.filter(v => Number.isFinite(v));
-      if (lo == null) lo = finite.length ? arrayMin(finite) : NaN;
-      if (hi == null) hi = finite.length ? arrayMax(finite) : NaN;
-    }
-    const ticks = logColorbarTicks(lo, hi);
+    // over the range drawn
+    const { cmin, cmax } = gd.data[idx].marker;
+    const ticks = logColorbarTicks(cmin, cmax);
     update['marker.colorbar.tickvals'] = [ticks ? ticks.tickvals : null];
     update['marker.colorbar.ticktext'] = [ticks ? ticks.ticktext : null];
   } else {
@@ -2095,7 +1794,7 @@ export function createFilterMask(data, settings) {
   };
 
   const totalPts = data.x.values.length;
-  if (totalPts === 0) return { indexMask: null, filterStats };
+  if (totalPts === 0) return { indexMask: null, filterStats, colours: [], range: colourRange(settings, []) };
 
   // 1. Build per-axis masks & NaN-counts (loops: at 1M points the
   // map/filter/every closures were 50 ms of a recolour)
@@ -2152,16 +1851,16 @@ export function createFilterMask(data, settings) {
   // 4. Build color masks & stats (for numerical coloring)
   let colorValidMask = null;
   let colorRangeMask = null;
+  const numerical = data.colorType === 'numerical' && isList(data.color);
+  // If table filtering is active, we only apply NaN and outlier filtering to table entities
+  const applyToAll = !hasTableFilter || !tableEntities;
 
-  if (data.colorType === 'numerical' && isList(data.color)) {
-    // If table filtering is active, we only apply outlier filtering to table entities
-    const applyToAll = !hasTableFilter || !tableEntities;
-    
+  if (numerical) {
     // a) "valid number" mask - count NaNs for statistics
     if (settings.hideNaN) {
       if (applyToAll) {
         // Apply to all data points
-        colorValidMask = Array.from(data.color, v => v != null && !isNaN(v));
+        colorValidMask = Array.from(data.color, v => v != null && isFinite(v));
       } else {
         // Apply only to table entities
         colorValidMask = Array(totalPts).fill(true);
@@ -2169,7 +1868,7 @@ export function createFilterMask(data, settings) {
         // Mark NaN values within table entities as false
         data[data.entities].forEach((entity, i) => {
           if (tableEntities.has(entity)) {
-            if (data.color[i] == null || isNaN(data.color[i])) {
+            if (data.color[i] == null || !isFinite(data.color[i])) {
               colorValidMask[i] = false;
             }
           }
@@ -2182,45 +1881,12 @@ export function createFilterMask(data, settings) {
       // (settylab/annzarro#37).
       filterStats.colorNaN = colorValidMask.filter(keep => !keep).length;
     }
-
-    // b) "in-range" mask for outliers
-    if (settings.hideOutliers) {
-      const numericVals = Array.from(data.color).filter(v => !isNaN(v));
-      const cmin = settings.colorMin ?? arrayMin(numericVals);
-      const cmax = settings.colorMax ?? arrayMax(numericVals);
-
-      if (applyToAll) {
-        // Apply to all data points
-        colorRangeMask = Array.from(data.color, v =>
-          v == null        // always keep null
-          || isNaN(v)      // always keep NaN
-          || (v >= cmin && v <= cmax)
-        );
-      } else {
-        // Apply only to table entities
-        colorRangeMask = Array(totalPts).fill(true);
-        
-        // Mark outliers within table entities as false
-        data[data.entities].forEach((entity, i) => {
-          if (tableEntities.has(entity)) {
-            const v = data.color[i];
-            if (v != null && !isNaN(v) && (v < cmin || v > cmax)) {
-              colorRangeMask[i] = false;
-            }
-          }
-        });
-      }
-      
-      // Count what the mask removes; see colorNaN above.
-      filterStats.colorOutliers = colorRangeMask.filter(keep => !keep).length;
-    }
   }
 
   // Categorical colour: Hide NaN hides points with no category. It used to
   // act on numerical colours only, so on a categorical colour it did nothing.
   // Without Hide NaN those points are drawn under NA (processCategories).
   if (data.colorType === 'categorical' && isList(data.color) && settings.hideNaN) {
-    const applyToAll = !hasTableFilter || !tableEntities;
     colorValidMask = Array.from(data.color, (v, i) =>
       !isMissingCategory(v) || (!applyToAll && !tableEntities.has(data[data.entities][i])));
     // What the mask removes, as for numerical colours (settylab/annzarro#37).
@@ -2246,8 +1912,40 @@ export function createFilterMask(data, settings) {
   
   // Only apply these filters if the corresponding settings are enabled
   if (colorValidMask && settings.hideNaN) masks.push(colorValidMask);
-  if (colorRangeMask && settings.hideOutliers) masks.push(colorRangeMask);
   if (tableFilterMask && removesOthers) masks.push(tableFilterMask);
+
+  // The colours of the cells drawn, Hide outliers aside: the range is theirs (colourRange), for the boxes, the trace and the bar
+  // alike, and Hide outliers hides what lies outside it
+  const colours = numerical ? data.color.filter((_, i) => masks.every(m => m[i])) : null;
+  const range = numerical ? colourRange(settings, colours) : null;
+  if (numerical && settings.hideOutliers) {
+    const [cmin, cmax] = range;
+    if (applyToAll) {
+      // Apply to all data points
+      colorRangeMask = Array.from(data.color, v =>
+        v == null        // always keep null
+        || !isFinite(v)  // always keep NaN and the infinities: no value
+        || (v >= cmin && v <= cmax)
+      );
+    } else {
+      // Apply only to table entities
+      colorRangeMask = Array(totalPts).fill(true);
+      
+      // Mark outliers within table entities as false
+      data[data.entities].forEach((entity, i) => {
+        if (tableEntities.has(entity)) {
+          const v = data.color[i];
+          if (v != null && isFinite(v) && (v < cmin || v > cmax)) {
+            colorRangeMask[i] = false;
+          }
+        }
+      });
+    }
+    
+    // Count what the mask removes; see colorNaN above.
+    filterStats.colorOutliers = colorRangeMask.filter(keep => !keep).length;
+    masks.push(colorRangeMask);
+  }
 
   // 6. Build the final indexMask
   // (a point passes when every mask has it)
@@ -2284,7 +1982,7 @@ export function createFilterMask(data, settings) {
   }
   filterStats.exclusive = only;
 
-  return { indexMask, filterStats };
+  return { indexMask, filterStats, colours, range };
 }
 
 /**
@@ -2593,7 +2291,7 @@ export function filterDataPoints(data, settings) {
  * (large-plot.js), so the two look the same.
  * @param {Object} settings  panel settings (defaults are written into it)
  * @param {Object|null} data  the panel's series, for stable axis ranges under
- *   Hide NaN / Hide Outliers; null to skip that
+ *   Hide NaN / Hide outliers; null to skip that
  * @param {HTMLElement} [gd]  the graph it is for: it keeps the extents of the points its axes are fitted to (axis-fit.js)
  * @param {Object} [points]  the series x and y the fit is over, when `data` is null (large-plot mode)
  * @returns {Object} Plotly layout
@@ -2826,7 +2524,7 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   if (settings) {
     // Apply margin settings if defined
     if (settings.margins) {
-      layout.margin = { ...settings.margins };      // a copy: Plotly writes the legend columns' margin into the layout's, and that is not the saved view
+      layout.margin = plotMargins(settings);        // a copy, so what Plotly writes into the layout's is not the saved view
     }
 
     // Apply background color settings
@@ -2958,9 +2656,17 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   return layout;
 }
 
-export async function createPlot(container, plotContainer, settings, data, id, isFirstLoad = false) {
-  
-  
+export async function createPlot(container, plotContainer, settings, data, id, signal = null) {
+  // Everything that is waited for comes first. From here to the draw there is no await: the settings are read and the
+  // figure is built in one go, so an option changed while this waited is in it
+  const wanted = data.generation;
+  const uns = data.colorType === 'categorical' && !data.colorColours && settings.color
+    ? await DataManager.loadUns({ datasetPath: DataManager.getCurrentDataset(), unsKey: `${settings.color.key}_colors` })
+      .catch((error) => { console.warn(`Error fetching custom colors from uns.${settings.color.key}_colors:`, error); })
+    : null;   // undefined: the read failed, and nothing is said about the column's colours
+  await drawReady();
+  check(signal);
+  if (data.generation !== wanted) throw abortError('Plot data is from a previous dataset');     // a newer load took `data` over
   // Determine if this is a gene plot or cell plot
   const isGenePlot = settings && settings.highlightFocusedGene !== undefined;
   const entityKey = isGenePlot ? 'genes' : 'cells';
@@ -3017,7 +2723,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
   }
 
   // Create filter mask to gather statistics and handle filtering
-  const { indexMask, filterStats } = createFilterMask(data, settings);
+  const masked = createFilterMask(data, settings);
+  const { indexMask, filterStats } = masked;
   // automatic size and opacity follow the points that are left to draw
   followDrawnPoints(plotContainer, settings, filterStats.shown, id);
 
@@ -3075,105 +2782,66 @@ export async function createPlot(container, plotContainer, settings, data, id, i
 
     // Derive the unique category values
     const catValues = filteredData.colorCategories || sortedDistinct(filteredData.color);
-    const colorKey = `${settings.color.key}_colors`;
-    const datasetPath = DataManager.getCurrentDataset();
+    // a provider's colours are its own; a column's are stored in uns
+    let customColors = filteredData.colorColours || null;
+    if (uns && uns.data) customColors = Array.isArray(uns.data) ? uns.data : [uns.data];
+    // Process categories using the uns (custom) colors if available.
+    // The processCategories function now handles both table filtering modes:
+    // 1. When removeNonTableEntries is true, only table entities are shown
+    // 2. When removeNonTableEntries is false, non-table entities are shown in gray
+    const categoricalTraces = processCategories(settings, filteredData, catValues, customColors);
     
-    try {
-      // a provider's colours are its own; a column's are stored in uns
-      let customColors = filteredData.colorColours || null;
-      const response = customColors ? null : await DataManager.loadUns({
-        datasetPath: datasetPath,
-        unsKey: colorKey
-      });
-      if (response && response.data) {
-        customColors = Array.isArray(response.data)
-          ? response.data
-          : [response.data];
-      }
-      
-      // Process categories using the uns (custom) colors if available.
-      // The processCategories function now handles both table filtering modes:
-      // 1. When removeNonTableEntries is true, only table entities are shown
-      // 2. When removeNonTableEntries is false, non-table entities are shown in gray
-      const categoricalTraces = processCategories(settings, filteredData, catValues, customColors);
-      
-      // Set up the legend (Show Legend off: none, as when it is switched off in Plot Options)
-      layout.showlegend = settings.showLegend !== false;
-      layout.legend = { 
-        ...(layout.legend || {}), 
-        title: { 
-          text: colourTitle(settings.color),
-          font: { 
-            size: legendTitleFontSize(settings),
-            family: settings.fontFamily || DEFAULT_FONT,
-            color: plotColour(settings, 'textColor')
-          }
+    // Set up the legend (Show Legend off: none, as when it is switched off in Plot options)
+    layout.showlegend = settings.showLegend !== false;
+    layout.legend = { 
+      ...(layout.legend || {}), 
+      title: { 
+        text: colourTitle(settings.color),
+        font: { 
+          size: legendTitleFontSize(settings),
+          family: settings.fontFamily || DEFAULT_FONT,
+          color: plotColour(settings, 'textColor')
         }
-      };
+      }
+    };
 
-      // Position the legend based on settings
-      const position = settings.legendPosition || 'right';
-      const posConfig = getPositioningByLocation(position);
-      
-      layout.legend.orientation = posConfig.legendOrientation;
-      layout.legend.x = posConfig.legendX;
-      layout.legend.y = posConfig.legendY;
-      layout.legend.xanchor = posConfig.legendXanchor;
-      layout.legend.yanchor = posConfig.legendYanchor;
-      legendOptionsIntoLayout(layout, settings);
-      
-      // Create the plot with categorical traces
-      await drawPlot(
-        plotContainer,
-        categoricalTraces,
-        layout,
-        window.plotlyDefaultConfig || {
-          responsive: false,
-          displayModeBar: true,
-          displaylogo: false,
-          modeBarButtonsToRemove: [...MODEBAR_REMOVE]
-        },
-        panelCoverage,
-        unit
-      );
-      notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours, categoricalTraces.entriesTag || null);
-      if (settings.categoryPalette === 'uns' && !filteredData.colorColours) {
-        setStatusTag(plotContainer, UNS_PALETTE_TAG,
-          unsPaletteTag(customColors, categoricalTraces.categoryCount));
-      }
-      
-      // Attach click handler and highlight focused entity if needed
-      attachClickHandler(plotContainer, categoricalTraces, filteredData, settings);
-      if (settings[highlightKey]) {
-        highlightFocusedEntity(plotContainer, filteredData, settings);
-      }
-      return;
-    } catch (error) {
-      console.warn(`Error fetching custom colors from uns.${colorKey}:`, error);
-      
-      // Fallback: process without custom colors
-      const categoricalTraces = processCategories(settings, filteredData, catValues);
-      
-      await drawPlot(
-        plotContainer,
-        categoricalTraces,
-        layout,
-        window.plotlyDefaultConfig || {
-          responsive: false,
-          displayModeBar: true,
-          displaylogo: false,
-          modeBarButtonsToRemove: [...MODEBAR_REMOVE]
-        },
-        panelCoverage,
-        unit
-      );
-      
-      attachClickHandler(plotContainer, categoricalTraces, filteredData, settings);
-      if (settings[highlightKey]) {
-        highlightFocusedEntity(plotContainer, filteredData, settings);
-      }
-      return;
+    // Position the legend based on settings
+    const position = settings.legendPosition || 'right';
+    const posConfig = getPositioningByLocation(position);
+    
+    layout.legend.orientation = posConfig.legendOrientation;
+    layout.legend.x = posConfig.legendX;
+    layout.legend.y = posConfig.legendY;
+    layout.legend.xanchor = posConfig.legendXanchor;
+    layout.legend.yanchor = posConfig.legendYanchor;
+    legendOptionsIntoLayout(layout, settings);
+    
+    // Create the plot with categorical traces
+    await drawPlot(
+      plotContainer,
+      categoricalTraces,
+      layout,
+      window.plotlyDefaultConfig || {
+        responsive: false,
+        displayModeBar: true,
+        displaylogo: false,
+        modeBarButtonsToRemove: [...MODEBAR_REMOVE]
+      },
+      panelCoverage,
+      unit
+    );
+    notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours, categoricalTraces.entriesTag || null);
+    if (uns !== undefined && settings.categoryPalette === 'uns' && !filteredData.colorColours) {
+      setStatusTag(plotContainer, UNS_PALETTE_TAG,
+        unsPaletteTag(customColors, categoricalTraces.categoryCount));
     }
+    
+    // Attach click handler and highlight focused entity if needed
+    attachClickHandler(plotContainer, categoricalTraces, filteredData, settings);
+    if (settings[highlightKey]) {
+      highlightFocusedEntity(plotContainer, filteredData, settings);
+    }
+    return;
   } else if (filteredData.colorType === 'numerical') {
     // Check if table filtering is active but entries are not being removed
     if (settings.tableFilter && settings.tableFilter !== 'none' && 
@@ -3199,23 +2867,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         }
       });
       
-      // Update color sliders with the loaded data while preserving saved settings
-      updateColorSliderUI(container, filteredData, settings, id, isFirstLoad);
-      
-      let cmin = settings.colorMin;
-      let cmax = settings.colorMax;
-      
-      // If either setting is not defined (i.e. null or undefined), compute valid values and update only the missing one.
-      if (cmin == null || cmax == null) {
-        const validValues = filteredData.color.filter(v => !isNaN(v));
-      
-        if (cmin == null) {
-          cmin = arrayMin(validValues);
-        }
-        if (cmax == null) {
-          cmax = arrayMax(validValues);
-        }
-      }
+      updateColorSliderUI(container, data, settings, id, masked);
+      const [cmin, cmax] = masked.range;
       
       // Common colorbar settings for table entities
       const colorbarSettings = colourBar(settings, colourTitle(settings.color));
@@ -3258,16 +2911,14 @@ export async function createPlot(container, plotContainer, settings, data, id, i
           let keepPoint = true;
           
           // Apply color NaN filtering if enabled
-          if (settings.hideNaN && (filteredData.color[idx] === null || isNaN(filteredData.color[idx]))) {
+          if (settings.hideNaN && (filteredData.color[idx] === null || !isFinite(filteredData.color[idx]))) {
             keepPoint = false;
           }
           
           // Apply outlier filtering if enabled
           if (keepPoint && settings.hideOutliers) {
             const colorVal = filteredData.color[idx];
-            if (colorVal !== null && !isNaN(colorVal)) {
-              const cmin = settings.colorMin ?? arrayMin(filteredData.color.filter(v => !isNaN(v)));
-              const cmax = settings.colorMax ?? arrayMax(filteredData.color.filter(v => !isNaN(v)));
+            if (colorVal !== null && isFinite(colorVal)) {
               if (colorVal < cmin || colorVal > cmax) {
                 keepPoint = false;
               }
@@ -3336,23 +2987,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
       baseTrace.marker.reversescale = settings.colorReversed;
       baseTrace.marker.showscale = settings.showLegend !== false;     // Show Legend off hides the colour bar too
       
-      // Update color sliders with the loaded data while preserving saved settings
-      updateColorSliderUI(container, filteredData, settings, id, isFirstLoad);
-      
-      let cmin = settings.colorMin;
-      let cmax = settings.colorMax;
-      
-      // If either setting is not defined (i.e. null or undefined), compute valid values and update only the missing one.
-      if (cmin == null || cmax == null) {
-        const validValues = filteredData.color.filter(v => !isNaN(v));
-      
-        if (cmin == null) {
-          cmin = arrayMin(validValues);
-        }
-        if (cmax == null) {
-          cmax = arrayMax(validValues);
-        }
-      }
+      updateColorSliderUI(container, data, settings, id, masked);
+      const [cmin, cmax] = masked.range;
       
       baseTrace.marker.cmin = cmin;
       baseTrace.marker.cauto = false;   // as a restyle of cmin leaves it: an equal min and max drew otherwise

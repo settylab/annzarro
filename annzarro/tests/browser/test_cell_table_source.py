@@ -12,6 +12,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402,F401  (fixtures: served, page)
     C, P, TA, _open, _plot, _traces, _wait_legend, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -49,9 +50,8 @@ def test_the_grouping_entry_lists_the_cell_tables_and_picking_one_stores_it(page
 
 
 def _notice(page):
-    return page.evaluate("""(t) => { const el = document.querySelector(t + ' .score-notice');
-        return el ? { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
-            actions: [...el.querySelectorAll('[data-ps-action]')].map((b) => b.dataset.psAction + '|' + b.textContent.trim()) } : null; }""", C)
+    """The card, the line, or the badge's pop-over."""
+    return lh.any_notice(page, C)
 
 
 def test_a_closed_table_is_read_once_built_and_the_plot_is_coloured_by_it(page, served):
@@ -63,12 +63,12 @@ def test_a_closed_table_is_read_once_built_and_the_plot_is_coloured_by_it(page, 
 def test_a_table_that_asks_before_it_builds_leaves_the_points_uncoloured_with_the_notice_and_build_colours_them(served, browser_for_limits):
     page = browser_for_limits
     _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P,))
-    until(page, "(t) => !!document.querySelector(t + ' .score-notice')", C)
+    until(page, lh.ASKS, C)
     notice = _notice(page)
     assert notice["state"] == "ask" and "Building 'Table 1'" in notice["text"], notice
     assert "score-compute|Build filter" in notice["actions"], notice
     assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data.filter((d) => d.name && d.name.startsWith('in ')).length", C) == 0
-    page.click(f"{C} .score-notice [data-ps-action='score-compute']")
+    lh.press(page, C, "score-compute")
     _wait_legend(page, ["in Table 1", "not in Table 1"])
     assert _notice(page) is None
 

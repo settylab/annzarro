@@ -1,6 +1,8 @@
 import { previewEdits } from './gesture-lod-host.js';
+import { CLOUD_CAMERA } from '../../utils/scene-3d.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { registerCameraExport, setStatusTag, nudgeStatusTag, exportWithCoverage } from '../../utils/panel-surface.js';
+import { notFinal } from '../../utils/load-scope.js';
 import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js';
 import { hasLegendEntries } from '../../utils/legend-entries.js';
 import { applyLegendOptions, legendOrientation, legendTitleText, legendTitleFontSize, legendTitleKeys } from '../../utils/legend-options.js';
@@ -8,12 +10,12 @@ import { restyleMarkers, restyleFocus } from './plot-update.js';
 import { exportFigure, exportRanges } from './export-layout.js';
 import { FOCUS_DEFAULTS } from '../../utils/focus-style.js';
 import {
-  plotColour, isFollowing, modebarColours, THEMED_COLOURS
+  plotColour, isFollowing, modebarColours, THEMED_COLOURS, hoverLabel
 } from '../../utils/plot-theme.js';
 import { THEME_EVENT } from '../../utils/theme.js';
 import {
   normalizePlotOptions, tickKeys, axisPaths, colorbarPosition, colorbarExtras,
-  applyPreset, pickStyle, adoptStyle, exportOptions, STYLE_KEYS
+  applyPreset, pickStyle, adoptStyle, exportOptions, STYLE_KEYS, plotMargins
 } from './plot-options.js';
 import { exportImage, fullImage, snapshotImage, canSnapshot, snapshotSize } from '../../utils/plot-export.js';
 import {
@@ -41,7 +43,7 @@ import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js
  */
 
 /**
- * The Cell Plot's and Gene Plot's presets for the shared Plot Options: Publication and Bare as plot-options.js defines them,
+ * The Cell Plot's and Gene Plot's presets for the shared Plot options: Publication and Bare as plot-options.js defines them,
  * Default as the session default (or the built-in look) puts the plot back on Default. A copy of the settings comes back; a
  * look change that is not Default takes the plot off Default, as every change of the look does.
  */
@@ -55,7 +57,7 @@ registerPresets((config, name, kind) => {
 });
 
 /**
- * The plot's Plot Options on the shared pop-over (ui/popover.js; WP-5b, design note options-ux-080 section 5): Escape
+ * The plot's Plot options on the shared pop-over (ui/popover.js; WP-5b, design note options-ux-080 section 5): Escape
  * from anywhere and a press outside close it, focus goes into it and back to its button, one pop-over is open
  * page-wide, and opening it moves nothing in the panel. Its groups are the shared order (aesthetics-kinds.js), each
 
@@ -148,7 +150,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     },
     config: () => settings,
     commit: (next, label) => { adapter.commit(next, label); options.update(); showPointStyle(id, settings); },
-    // a slider dragged in Plot Options: previews drawn live, one step at the release (plot-undo.js observes the settings then)
+    // a slider dragged in Plot options: previews drawn live, one step at the release (plot-undo.js observes the settings then)
     transaction: (label) => {
       const tx = adapter.transaction(label);
       holdUndo(id, true);
@@ -189,12 +191,10 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     onClose: (reason) => { menuButton.dataset.closedBy = reason; },
     onOpen: (body, ctl) => {
       ctl.surface.classList.add('aesthetics-popover');
-      menuButton.classList.add('btn-aesthetics-active');
       syncColourControls(id, settings);     // a colour that follows the theme has nothing to reset
       return () => {
         sizeWatch?.disconnect();
         sizeWatch = null;
-        menuButton.classList.remove('btn-aesthetics-active');
       };
     }
   });
@@ -253,7 +253,7 @@ function exportGuard(gd, settings) {
 
 /** The presets' tooltips (the buttons are the shared renderer's); Default says which look it puts back. */
 const PRESET_TITLES = {
-  publication: () => 'White background, no grid, five ticks per axis, Arial at a larger size, a short colour bar with three ticks. The scale bar stays as it is',
+  publication: () => 'White background, no grid, five ticks per axis, Arial at a larger size, a short color bar with three ticks. The scale bar stays as it is',
   bare: () => 'Only the points: no margins, legend, axis labels or grid. For figures and overlays.', minimal: () => 'Bare with its legend: no axes, grid or margins, and the legend (the color bar of numbers) stays.',
   default: (session) => (session ? 'Session default style: the look every plot on Default has' : 'Built-in style')
 };
@@ -482,7 +482,7 @@ export function restyleDefaultPlots(kind = null) {
     let n = 0;
     for (const panel of pm.getActivePanels()) {
         const type = panel.getType && panel.getType();
-        // the shared Plot Options' kinds follow the default themselves (options-popover.js)
+        // the shared Plot options' kinds follow the default themselves (options-popover.js)
         if (!(type in STYLE_TYPES) || LOOK_TYPES.includes(type) || (kind && type !== kind)) continue;
         const cfg = panel.getConfig();
         if (cfg.styleDefault !== true) continue;
@@ -860,7 +860,8 @@ export function applyThemeColors(plotContainer, settings) {
         'xaxis.tickcolor': plotColour(settings, 'axisColor'),
         'yaxis.tickcolor': plotColour(settings, 'axisColor'),
         'modebar.color': modebarColours(settings).color,
-        'modebar.activecolor': modebarColours(settings).activecolor
+        'modebar.activecolor': modebarColours(settings).activecolor,
+        'hoverlabel': hoverLabel()
     };
     
     // For 3D plots
@@ -911,7 +912,7 @@ function updateMargins(plotContainer, settings) {
     if (!plotContainer) return;
     
     const update = {
-        'margin': { ...settings.margins }
+        'margin': plotMargins(settings)
     };
     
     Plotly.relayout(plotContainer, update);
@@ -1161,6 +1162,16 @@ export function getPositioningByLocation(position) {
 // module‑scope flag
 let _exportInProgress = false;
 
+/** A failed export or copy: a tag in the status strip that stays until the next export succeeds. */
+const failInStatus = (gd, text, why) => { setStatusTag(gd, 'export', { text, severity: 'error', title: why, pop: { text: why } }); nudgeStatusTag(gd, 'export'); };
+
+/** Nothing is saved while anything on the page is computed or drawn (load-scope.js `notFinal`); true when refused. */
+export function refuseSave(gd, verb) {
+  const why = notFinal(gd);
+  if (why) failInStatus(gd, `Not ${verb}`, `${why} Save it again when it is drawn.`);
+  return !!why;
+}
+
 /**
  * Export the plot as an image
  * @param {HTMLElement} plotContainer - Plot container element
@@ -1169,7 +1180,7 @@ let _exportInProgress = false;
  * @param {string} [how]             - 'full' (drawn again at the export's size) or 'shown' (as on screen)
  */
 export async function exportPlot(plotContainer, format, settings, how = 'full') {
-  if (!plotContainer) return;
+  if (!plotContainer || refuseSave(plotContainer, 'exported')) return;
   if (_exportInProgress) {
     console.warn('Export already in progress – please wait.');
     return;
@@ -1215,23 +1226,12 @@ function refuseInStatus(gd, verb, check) {
 }
 
 /**
- * An export or copy that failed: a tag in the panel's status strip that stays
- * until the next export succeeds, not a message that vanishes in seconds.
- * @param {HTMLElement} gd - the plot
- * @param {string} text - the tag
- * @param {string} why - the sentence under it
- */
-function failInStatus(gd, text, why) {
-  setStatusTag(gd, 'export', { text, severity: 'error', title: why, pop: { text: why } });
-  nudgeStatusTag(gd, 'export');
-}
-
-/**
  * The modebar camera: a full-resolution PNG when it fits; otherwise the
  * status strip says why, with "Export as shown" (a click, never a reroute).
  */
 registerCameraExport(async (gd, opts) => {
-  // the panel's own export size and scale (Plot Options), else the toolbar's
+  if (refuseSave(gd, 'exported')) return;
+  // the panel's own export size and scale (Plot options), else the toolbar's
   const o = typeof gd.__exportOptions === 'function' ? gd.__exportOptions()
     : { width: opts.width || 1200, height: opts.height || 800, scale: opts.scale || 1 };
   const check = exportCheckGl(gd, o);
@@ -1252,7 +1252,7 @@ registerCameraExport(async (gd, opts) => {
  * @returns {Promise<boolean>} whether the image was copied
  */
 export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
-    if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
+    if (!plotContainer || !plotContainer._fullLayout || refuseSave(plotContainer, 'copied')) return false;       // nothing drawn, or not the present state
     // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); the size in `settings` is the size on screen for Copy (Ctrl/Cmd+C;
     // operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
     const opts = exportOptions(settings);
@@ -1302,7 +1302,6 @@ export function applyAllAestheticSettings(plotContainer, settings) {
     
     // The colours on screen: the ones the user set, the app theme's for the rest
     const gridColor = plotColour(settings, 'gridColor');
-    const textColor = plotColour(settings, 'textColor');
     const axisColor = plotColour(settings, 'axisColor');
     const zeroLineColor = plotColour(settings, 'zeroLineColor');
     const bgColor = plotColour(settings, 'bgColor');
@@ -1310,7 +1309,7 @@ export function applyAllAestheticSettings(plotContainer, settings) {
     // First, update the basic layout (without legend/colorbar details)
     const update = {
         // Basic layout
-        'margin': { ...settings.margins },
+        'margin': plotMargins(settings),
         'paper_bgcolor': bgColor,
         'plot_bgcolor': bgColor,
         'hovermode': settings.showHoverInfo ? 'closest' : false,
@@ -1409,11 +1408,7 @@ export function applyAllAestheticSettings(plotContainer, settings) {
         
         // 3D interaction settings
         if (!settings.enableZoom && !settings.enablePan) {
-            update['scene.camera'] = {
-                up: { x: 0, y: 0, z: 1 },
-                center: { x: 0, y: 0, z: 0 },
-                eye: { x: 1.25, y: 1.25, z: 1.25 }
-            };
+            update['scene.camera'] = JSON.parse(JSON.stringify(CLOUD_CAMERA));
         }
     }
     

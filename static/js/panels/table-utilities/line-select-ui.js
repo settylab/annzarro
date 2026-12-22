@@ -26,7 +26,7 @@ import { notify } from '../../utils/notify.js';
 import {
     axisMap, lineCondition, rightPolygon, clipLine, snap45, fitInside, columnRef, plotMode
 } from '../../utils/line-select.js';
-import { getColumnDisplayName } from './table-data.js';
+import { getColumnDisplayName } from './column-read.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const TABLE_SOURCES = {

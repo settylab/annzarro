@@ -30,6 +30,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 
 from ..core.zarr_reader import ZarrFormatError
 from ..utils import paths, private_files
+from . import atomic_store
 
 logger = logging.getLogger(__name__)
 
@@ -210,6 +211,8 @@ def _probe_once(entry_path, probe):
             # A real dataset this server cannot read. Listing it, with the reason, beats dropping
             # it: a store that silently vanishes is as unexplained as one that silently reads as empty.
             counts = exc
+        except atomic_store.LockTimeout as exc:
+            return exc              # being written: no failure to remember, and the read waited for it already
         except Exception as exc:
             if attempt + 1 < attempts:
                 time.sleep(_retry_delay())
@@ -233,7 +236,8 @@ _flights = {}       # entry path -> Future of the probe in progress
 def probe_counts(entry_path, probe):
     """
     (cells, genes) for a listing entry, None if it could not be read as a dataset this time, or the
-    ZarrFormatError when it is one in a zarr format this server cannot read. ``probe`` does the
+    ZarrFormatError when it is one in a zarr format this server cannot read, or the LockTimeout
+    when it is being written (kept nowhere). ``probe`` does the
     expensive open; it runs only when the entry's stat signature differs from the cached one, or
     when the last probe failed. A second caller for a store being probed waits for that probe.
     """

@@ -6,16 +6,15 @@
  * Decision 31: a plot or table chooses any METHOD read from any LAYER; nothing is offered or withheld. The signature's
  * panel holds only the parameters of each method (clip, bins, controls, seed, detect_above), and the stored recipe
  * holds those and `method` and `input`: the pair a consumer saved without a layer resolves to (X for every link made
- * before layers were stored), never shown as a setting. A link made before decision 31 also stored `offered` and
- * `layers`; they are read only for that pair (`writableOptions`, options-model.js `legacyPair`) and never written back.
+ * before layers were stored), never shown as a setting.
  *
  * A pair that cannot be computed is graded `cannot`, with a sentence that names the method and says why ("% of total
  * cannot be computed on 'X': it has negative values."); a pair that misleads is `warn`, with its note.
  */
 
 import {
-    REASON, legacyPair, quoted, cleanThreshold, cleanWhole, createOptionsModel, figure, kindWord, parseClipText, parseSeedText, parseThresholdText,
-    parseWholeText, useText, withoutLegacy
+    REASON, quoted, cleanThreshold, cleanWhole, createOptionsModel, figure, kindWord, parseClipText, parseSeedText, parseThresholdText,
+    parseWholeText, useText
 } from './options-model.js';
 
 // The pure parts every method table shares live in options-model.js; this file is the gene signature's method table,
@@ -42,8 +41,6 @@ const METHOD_ALIASES = Object.freeze({ detected: 'fraction_of_genes' });
 /** `method` under its current id. */
 export const canonicalMethod = (method) => (typeof method === 'string' && METHOD_ALIASES[method]) || method;
 export const DEFAULT_METHOD = 'zscore_mean';
-/** What an old link's missing `offered` list meant (before decision 31): read for links only. */
-export const DEFAULT_OFFERED = Object.freeze(['zscore_mean', 'mean', 'sum']);
 
 /**
  * The methods that can score a signature with down genes: score = the up side minus the down side, each side scored on
@@ -139,11 +136,11 @@ export function gradeOption(method, layer, kind, hasDown = false, ctx = {}) {
             ? ` (values here range from ${figure(ctx.stats.min)} to ${figure(ctx.stats.max)})` : '';
         if (share > DETECT_TOO_MANY) {
             return { grade: 'cannot', code: 'detect_high',
-                reason: REASON.cannotOn(label, name, `almost every value is above ${figure(t)}${range}. Raise Expressed above.`) };
+                reason: REASON.cannotOn(label, name, `almost every value is above ${figure(t)}${range}. Raise expressed above.`) };
         }
         if (share < DETECT_TOO_FEW) {
             return { grade: 'cannot', code: 'detect_low',
-                reason: REASON.cannotOn(label, name, `almost no value is above ${figure(t)}${range}.${t > 0 ? ' Lower Expressed above.' : ''}`) };
+                reason: REASON.cannotOn(label, name, `almost no value is above ${figure(t)}${range}.${t > 0 ? ' Lower expressed above.' : ''}`) };
         }
         return ok;
     }
@@ -231,7 +228,7 @@ export function cleanClip(value) {
 
 
 /** The keys of the option fields, in the order they are stored. */
-export const OPTION_KEYS = Object.freeze(['input', 'method', 'offered', 'layers', 'clip', 'seed', 'bins', 'controls', 'detect_above', 'methods']);
+export const OPTION_KEYS = Object.freeze(['input', 'method', 'clip', 'seed', 'bins', 'controls', 'detect_above', 'methods']);
 
 /**
  * Custom methods (offered-removal-080.md section 4) come after 0.8.0; the field is reserved now, so a link made by a later
@@ -249,30 +246,23 @@ export function reservedMethods(value) {
     }
 }
 
-/** `src` with a method held under an old id read as the current one (the method, and each of an old link's `offered`). */
+/** `src` with a method held under an old id read as the current one. */
 function readAliases(src) {
-    const old = canonicalMethod(src.method) !== src.method || (Array.isArray(src.offered) && src.offered.some((m) => canonicalMethod(m) !== m));
-    return !old ? src : { ...src, method: canonicalMethod(src.method), ...(Array.isArray(src.offered) ? { offered: src.offered.map(canonicalMethod) } : {}) };
+    return canonicalMethod(src.method) === src.method ? src : { ...src, method: canonicalMethod(src.method) };
 }
 
 /**
  * The option fields a saved config describes, every one valid. Anything missing or invalid takes its default, so a
- * hand-edited link still opens. An old link's `offered`/`layers` give its method and input (the first of each).
+ * hand-edited link still opens.
  * @param {Object} [raw]
- * @returns {{input: string, method: string, offered: string[], layers: string[], clip: (number|null), seed: (number|null),
+ * @returns {{input: string, method: string, clip: (number|null), seed: (number|null),
  *   bins: number, controls: number, detect_above: number}}
  */
 export function normalizeOptions(raw) {
     const src = readAliases(raw && typeof raw === 'object' ? raw : {});
-    // `method` and `input` are the pair an old consumer without a layer resolves to (the score route reads them too);
-    // an old link names them through its first `offered` method and its first `layers` entry.
-    const offered = cleanOffered(src.offered, METHODS.includes(src.method) ? src.method : DEFAULT_METHOD);
-    const asked = typeof src.input === 'string' && src.input ? src.input : DEFAULT_INPUT;
-    const layers = cleanLayers(src.layers, asked);
-    // since decision 31 a stored recipe has no `offered`: its `method` is the method itself
-    const method = !Array.isArray(src.offered) && METHODS.includes(src.method) ? src.method : offered[0];
     return {
-        input: layers[0], method, offered, layers,
+        input: typeof src.input === 'string' && src.input ? src.input : DEFAULT_INPUT,
+        method: METHODS.includes(src.method) ? src.method : DEFAULT_METHOD,
         clip: 'clip' in src ? cleanClip(src.clip) : DEFAULT_CLIP,
         seed: Number.isInteger(src.seed) && src.seed >= 0 ? src.seed : null,
         bins: cleanWhole(src.bins, DEFAULT_BINS, BINS_RANGE),
@@ -281,21 +271,14 @@ export function normalizeOptions(raw) {
     };
 }
 
-/**
- * The option fields a config STORES since decision 31: `normalizeOptions` minus the retired `offered` and `layers`, which
- * are only read to find the old default pair (`method` the first offered, `input` the stored input, else the first
- * layer) and never written back. A link made before keeps drawing what it drew.
- * @param {Object} [raw]
- */
+/** The option fields a config stores: `normalizeOptions` and the reserved custom `methods`, when there are any. */
 export function writableOptions(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    const pair = legacyPair(MODEL, src);
     const methods = reservedMethods(src.methods);
-    return { ...withoutLegacy(normalizeOptions({ ...src, input: pair.layer, offered: [pair.method], layers: undefined })),
-        input: pair.layer, method: pair.method, ...(methods ? { methods } : {}) };
+    return { ...normalizeOptions(src), ...(methods ? { methods } : {}) };
 }
 
-/** Whether the PARAMETERS are the defaults (a gene table then stores nothing); the retired offered/layers are not compared. */
+/** Whether the PARAMETERS are the defaults (a gene table then stores nothing). */
 export function isDefaultParams(options) {
     const a = writableOptions(options);
     const b = writableOptions({});
@@ -305,7 +288,7 @@ export function isDefaultParams(options) {
 /** The option fields as a config stores them: a plain copy. */
 export function storedOptions(options) {
     const o = normalizeOptions(options);
-    return { ...o, offered: [...o.offered], layers: [...o.layers] };
+    return { ...o };
 }
 
 /** The option fields of anything that has them (a recipe, a config): only the schema's keys. */
@@ -326,7 +309,7 @@ export function isDefaultOptions(options) {
 // The signature's method table as an options model (options-model.js): the rest of this file's exports are its functions
 
 const MODEL = createOptionsModel({
-    methods: METHOD_INFO, defaultMethod: DEFAULT_METHOD, defaultOffered: DEFAULT_OFFERED, defaultLayer: 'X',
+    methods: METHOD_INFO, defaultMethod: DEFAULT_METHOD, defaultLayer: 'X',
     paramDefaults: PARAM_DEFAULTS,
     sameParam: (key, have, want) => {
         const v = have === undefined ? null : have;
@@ -345,5 +328,5 @@ export const SIGNATURE_MODEL = MODEL;
 /** Decision 31: every method on `layer` (all six), every impossible one disabled with its reason. See options-model.js. */
 export const { methodChoices: scoreMethodChoices, layerChoices: scoreLayerChoices, pairAfter: scorePairAfter } = MODEL;
 export const {
-    methodInfo, methodLabel, methodShort, isMethodDefault, cleanOffered, cleanLayers, paramsOf
+    methodInfo, methodLabel, methodShort, isMethodDefault, paramsOf
 } = MODEL;

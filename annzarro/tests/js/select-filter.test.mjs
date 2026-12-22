@@ -75,22 +75,21 @@ test("filterRows reads each entry once: one pass over 5,000", () => {
   assert.equal(reads - r.rows.length, 5000);      // one read per entry; copying each hit into its row reads it once more
 });
 
-test("filterRows costs the same per entry at 10x the entries (linear); a quadratic regression would cost about 10x more per entry", () => {
-  // Equal total work at both sizes (500 x 150 runs, 5000 x 15), so both timings are as long and scheduler jitter cancels; the ratio of
-  // two timings on one machine at one moment does not depend on its load, as an absolute bound does. Linear is about 1, quadratic about 10.
-  const perEntry = (n, runs) => {
-    const e = Array.from({ length: n }, (_, i) => opt(`gene_${i}_x`));
-    let fastest = Infinity;
-    for (let rep = 0; rep < 5; rep++) {
+test("filterRows costs the same per entry at 10x the entries (linear)", () => {
+  // Equal total work at both sizes (500 x 150 runs, 5000 x 15), timed in turn, so a busy moment of the machine falls on both; the fastest
+  // of each is compared. The ratio does not depend on the machine's speed, as an absolute bound does. Measured:
+  // 1.2 as it is, 4 when every entry searches the whole list.
+  const sizes = [[500, 150], [5000, 15]].map(([n, runs]) => ({ n, runs, e: Array.from({ length: n }, (_, i) => opt(`gene_${i}_x`)), fastest: Infinity }));
+  for (let rep = 0; rep < 12; rep++) {
+    for (const size of sizes) {
       const t0 = performance.now();
-      for (let i = 0; i < runs; i++) filterRows(e, "gene 7");
-      fastest = Math.min(fastest, performance.now() - t0);
+      for (let i = 0; i < size.runs; i++) filterRows(size.e, "gene 7");
+      if (rep >= 2) size.fastest = Math.min(size.fastest, performance.now() - t0);      // the first two warm up the compiled code
     }
-    return fastest / (n * runs);
-  };
-  perEntry(500, 150); perEntry(5000, 15);                 // warm up the compiled code
-  const ratio = perEntry(5000, 15) / perEntry(500, 150);
-  assert.ok(ratio < 2.5, `per entry, 5000 entries cost ${ratio.toFixed(2)}x 500 (linear is about 1, quadratic about 10)`);
+  }
+  const [small, large] = sizes.map((size) => size.fastest / (size.n * size.runs));
+  const ratio = large / small;
+  assert.ok(ratio < 2.5, `per entry, 5000 entries cost ${ratio.toFixed(2)}x 500 (1.2 is usual, 4 is a search of the whole list per entry)`);
 });
 
 test("stepActive steps over disabled rows and headings, stops at both ends, pages, and starts from none", () => {

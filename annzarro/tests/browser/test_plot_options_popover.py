@@ -1,4 +1,4 @@
-"""Plot Options popover: the arrow keys of its number boxes, and closing only on a press that starts outside.
+"""Plot options popover: the arrow keys of its number boxes, and closing only on a press that starts outside.
 
 1. The Focused opacity box shows its value (1 by default), so the arrow keys and the
    mouse spinner step from it (1, 0.95, 0.9), not from the minimum; an emptied box with a
@@ -18,6 +18,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_plot_options import A, DRAWN, _link, _menu, page, server  # noqa: E402,F401  (fixtures)
 
 
@@ -38,6 +39,7 @@ def engine_page(request, server):
             page.wait_for_function(DRAWN, arg=A, timeout=60000)
             page.wait_for_timeout(1000)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

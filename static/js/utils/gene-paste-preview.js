@@ -20,7 +20,7 @@ const FORMAT_LABELS = { list: 'Gene list', table: 'Table column', gmt: 'GMT gene
 const SHOWN_NAMES = 300;
 const SHOWN_SETS = 200;
 
-const fmt = (n) => Number(n).toLocaleString('en-GB');
+import { count as fmt } from './count.js';
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 /**
@@ -84,12 +84,12 @@ export function mountGenePaste(container, o) {
     const errorBox = el('div', { class: 'gp-error', role: 'alert', hidden: true, 'data-testid': 'gp-error' });
     const previewBtn = el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Preview', disabled: true, 'data-testid': 'gp-preview-btn', onclick: () => fromTextarea() });
     const chooseBtn = el('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm', text: 'Choose file', 'data-testid': 'gp-choose', onclick: () => fileInput.click() });
-    const cancelBtn = o.onCancel ? el('button', { type: 'button', class: 'btn btn-link btn-sm gp-cancel', text: 'Cancel', 'data-testid': 'gp-cancel', onclick: () => o.onCancel() }) : null;
+    const cancelBtn = o.onCancel ? el('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm gp-cancel', text: 'Cancel', 'data-testid': 'gp-cancel', onclick: () => o.onCancel() }) : null;
     inputStage.append(
-        el('div', { class: 'gp-head' }, [el('strong', { text: hw.pasteOrUploadGenes }), cancelBtn]),
+        el('div', { class: 'gp-head' }, [el('strong', { text: hw.pasteOrUploadGenes })]),
         textarea,
         el('div', { class: 'gp-hint', text: 'Any separator: new line, comma, semicolon, tab, space or a mix. ' + hw.neverLeaves }),
-        el('div', { class: 'gp-filerow' }, [chooseBtn, el('span', { class: 'gp-drop', text: 'or drop one here' }), fileInput, previewBtn]),
+        el('div', { class: 'gp-filerow' }, [chooseBtn, el('span', { class: 'gp-drop', text: 'or drop one here' }), fileInput, previewBtn, cancelBtn]),
         el('div', { class: 'gp-hint', text: 'CSV, TSV, TXT, GMT, GRP' }),
         errorBox
     );
@@ -261,7 +261,7 @@ export function mountGenePaste(container, o) {
             if (!setCounts.has(i)) setCounts.set(i, matchGenes(sets[i].genes, { ...matchOpts, currentGenes: [] }).matched);
             return setCounts.get(i);
         };
-        const filter = el('input', { type: 'search', class: 'form-control form-control-sm', placeholder: 'Find a set', 'aria-label': 'Find a set', value: st.setFilter, 'data-key': 'setfilter', 'data-testid': 'gp-setfilter' });
+        const filter = el('input', { type: 'search', class: 'form-control form-control-sm', placeholder: 'Search sets', 'aria-label': 'Find a set', value: st.setFilter, 'data-key': 'setfilter', 'data-testid': 'gp-setfilter' });
         const list = el('div', { class: 'gp-sets', role: 'radiogroup', 'aria-label': 'Gene sets' });
         const note = el('div', { class: 'gp-hint' });
         const fill = () => {
@@ -294,7 +294,7 @@ export function mountGenePaste(container, o) {
         const rows = [];
         if (!m.total) {
             rows.push(el('div', { class: 'gp-note', 'data-testid': 'gp-none', text: parsed.format === 'table'
-                ? 'No gene names in that column. Pick another column, or tick or untick Header row.'
+                ? 'No gene names in that column. Choose another column, or tick or untick Header row.'
                 : 'No gene names found.' }));
         } else {
             rows.push(countRow(m.toAdd.length, 'will be added', null, 'gp-c-add'));

@@ -28,7 +28,7 @@ test('a usage row has one count per counted kind, all zero to begin with', () =>
 });
 
 test('the module exposes only its functions, not the table', () => {
-    assert.deepEqual(Object.keys(K).sort(), ['countsAs', 'emptyUsage', 'isConsumer']);
+    assert.deepEqual(Object.keys(K).sort(), ['countsAs', 'emptyUsage', 'isConsumer', 'usageOf']);
 });
 
 test('each usage row is a fresh object', () => {

@@ -96,8 +96,13 @@ server:
       type: array
       items:
         type: string
-      description: Further names a shared server without sign-in answers to in the Host header (a name a proxy gives it); a port is ignored
+      description: Further names a server without sign-in answers to in the Host header
       default: []
+      security: internal
+    host_check:
+      type: boolean
+      description: Whether a server without sign-in refuses a request for a name that is not its own (Host header)
+      default: true
       security: internal
     workers:
       type: integer
@@ -802,7 +807,7 @@ ui:
         normal_plot_max_points:
           type: integer
           minimum: 0
-          description: A Cell Plot set to Normal plot in Plot Options is drawn as a normal plot up to this many cells (above it, in large-plot mode); 0 turns the choice off
+          description: A Cell Plot set to Normal plot in Plot options is drawn as a normal plot up to this many cells (above it, in large-plot mode); 0 turns the choice off
           default: 5000000
         layout_motion:
           type: string
@@ -893,7 +898,7 @@ ui:
           default: Autosave
         show_in_list:
           type: boolean
-          description: List the last sessions (up to 3) first, on the welcome screen and in Load Panel Set
+          description: List the last sessions (up to 3) first, on the welcome screen and in Load panel set
           default: true
         auto_restore:
           type: [string, boolean]
@@ -973,20 +978,6 @@ limits:
       description: >-
         Seconds one run that was started with Try anyway, above refuse_s, may hold a compute slot before the server stops it. 0 turns Try anyway off. An estimate above ten times this is not tried.
       default: 1800
-    live_update_s:
-      type: number
-      minimum: 0
-      maximum: 50
-      description: >-
-        Estimated seconds below which a computation updates live while it is edited and runs in the light lane; above it, edits wait for Update. Never above ask_first_s.
-      default: 5
-    progress_bar_s:
-      type: number
-      minimum: 0
-      maximum: 100
-      description: >-
-        Seconds (estimated, or waited so far) after which a computation shows a progress bar.
-      default: 10
     refresh_min_interval_large_s:
       type: number
       minimum: 0

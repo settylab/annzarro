@@ -1,5 +1,5 @@
 {
-  "lint_warning_cap": 178,
+  "lint_warning_cap": 102,
   "l1_budget_seconds": {
     "planned": 480,
     "hard": 600
@@ -91,6 +91,11 @@
       "annzarro/tests/browser/test_hover_copy.py::test_c_in_3d[regular]": "0.8.2 regression memory: the late-pick race of test_c_in_3d, platform independent",
       "annzarro/tests/browser/test_plot_behavior_parity.py::test_wheel_zoom_every_step[cell-gene-dots]": "0.8.2 regression memory: the wheel-zoom step race (lastT), reproducible locally",
       "annzarro/tests/browser/test_cell_gene_3d_scroll.py::test_cell_gene_3d_zooms_at_every_wheel_step": "0.8.2 regression memory: the same wheel-step class in 3D",
+      "annzarro/tests/browser/test_load_superseded.py::test_switching_dataset_mid_link_drops_the_links_panels": "0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3",
+      "annzarro/tests/browser/test_load_superseded.py::test_back_during_a_switch_stops_the_older_load_and_shows_the_entry": "0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3",
+      "annzarro/tests/browser/test_load_clarity.py::test_link_names_every_tile_from_the_start": "0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3",
+      "annzarro/tests/browser/test_load_clarity.py::test_tiles_are_busy_then_ready_and_a_loading_panel_closes": "0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3",
+      "annzarro/tests/browser/test_load_clarity.py::test_a_panel_set_load_closes_the_dialog_and_shows_its_tiles": "0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3",
       "annzarro/tests/e2e/test_cell_count_end_to_end.py::test_counts_per_group_are_drawn_as_the_store_counts_them": "operator flow: Cell-Count drawn end to end from a real store",
       "annzarro/tests/e2e/test_cell_grouping_end_to_end.py::test_a_grouping_built_from_an_obs_column_lists_the_groups_with_their_counts": "operator flow: a grouping built and drawn end to end from a real store",
       "annzarro/tests/e2e/test_cell_gene_end_to_end.py::test_the_matrix_is_drawn_from_a_grouping_and_a_signature": "operator flow: Cell-Gene matrix drawn end to end from a real store (flake fixed by tB)",
