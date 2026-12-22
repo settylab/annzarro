@@ -669,6 +669,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
   // the browser memory guard's ledger: reserved before the draw, committed
   // once it is drawn, cancelled otherwise (memoryGate)
   let reserved = 0, drawn = false, overlay = false;
+  const line = {};      // this load's own waiting line: a load it replaced ends later and takes away only its own
   try {
     // Check if operation is already aborted before doing anything
     check(signal);
@@ -785,8 +786,10 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (token === null) return;
     reserved = token;
 
-    wait(plotContainer, { text: WAIT.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'), cancel: () => cancelLoads(plotContainer, true) }, 'full-plot');
+    wait(plotContainer, { text: WAIT.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'), cancel: () => cancelLoads(plotContainer, true) }, line);
     overlay = true;
+    // at once when it is replaced or stopped: not all it waits for ends with it (the store's category colours)
+    if (signal) signal.addEventListener('abort', () => wait(plotContainer, null, line), { once: true });
 
     // Validate each axis (x, y, z, color) in settings.
     for (const axis of ['x', 'y', 'z', 'color']) {
@@ -1155,7 +1158,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // Always hide the loading indicator in the finally block to ensure it happens
     // regardless of success, error or abortion; once, and only if this load
     // showed it: a newer load of the panel may have its own up by now
-    if (overlay) wait(plotContainer, null, 'full-plot');
+    if (overlay) wait(plotContainer, null, line);
     if (reserved) {
       // a tried draw keeps its marker a while after its first full frame (memory-guard-ui.js settleTried)
       if (drawn && plotContainer.__azTriedDraw) settleTried(id); else unmark();
