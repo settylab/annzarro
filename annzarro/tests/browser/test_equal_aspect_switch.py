@@ -314,6 +314,10 @@ def test_a_zoom_comes_back_with_the_window_size(browser, server):
                 view = _resized(page, view)
                 _same_zoom(first, view, f"window {size}")
             _same_ranges(first, view, "the first window size again")
+            # A resize that carries no ranges: the listener that restores the zoom after it, which the window sizes above do not
+            # reach (their fit sets both ranges itself, resize-zoom.js). Made by a relayout of the size alone
+            page.evaluate("() => { const gd = %s; return Plotly.relayout(gd, {width: gd._fullLayout.width, height: gd._fullLayout.height * 0.6}); }" % GD)
+            _same_zoom(first, _resized(page, view), "after a relayout of the size alone")
             assert not errors, errors
         finally:
             browser.close()
