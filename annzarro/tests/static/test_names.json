@@ -333,6 +333,7 @@
   "test_the_tool_answer_on_the_wire_is_at_most_the_bound"
  ],
  "annzarro/tests/agent/plotspec/test_build.py": [
+  "test_a_colour_the_page_picks_is_decided_at_open",
   "test_a_document_without_panels_builds",
   "test_a_look_key_is_in_the_look_and_a_family_picks_its_rule",
   "test_a_panel_of_a_type_nobody_describes_is_left_out_with_a_finding",

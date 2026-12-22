@@ -790,7 +790,7 @@
         },
         "color": {
           "kind": "dataRef",
-          "doc": "What colors the points. type \"none\" (the default) draws neutral points. A numeric source uses colorScale and the color range; a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor.",
+          "doc": "What colors the points. type \"none\" (the default) draws neutral points. A numeric source uses colorScale and the color range; a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor. Left out, the page takes the dataset's clustering column where there is one; write type \"none\" for no color.",
           "slots": [
             "obs",
             "obsm",
@@ -2037,7 +2037,7 @@
         },
         "color": {
           "kind": "dataRef",
-          "doc": "What colors the points. type \"none\" (the default) draws neutral points. A numeric source uses colorScale and the color range; a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor.",
+          "doc": "What colors the points. type \"none\" (the default) draws neutral points. A numeric source uses colorScale and the color range; a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor. Left out, the page takes `highly_variable` where there is one; write type \"none\" for no color.",
           "slots": [
             "var",
             "varm",
