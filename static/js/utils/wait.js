@@ -57,7 +57,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 function drawn(host) {
     const gd = host._fullLayout ? host : host.querySelector && host.querySelector('.js-plotly-plot');
     if (gd) return !!gd._fullLayout;
-    return Array.from(host.children).some((c) => !/\b(az-wait|coverage-placeholder|score-notice|az-badge-anchor|plot-status)\b/.test(c.getAttribute('class') || ''));
+    return Array.from(host.children).some((c) => !/\b(az-wait|coverage-placeholder|filter-notice|score-notice|az-badge-anchor|plot-status)\b/.test(c.getAttribute('class') || ''));
 }
 
 /** What a badge hangs on: the plot itself (its strip is always there), a table's info line, or a corner of the host. */

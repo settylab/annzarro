@@ -34,6 +34,7 @@ OVER = "(h) => !h.querySelector('.az-wait') && !h.hasAttribute('aria-busy') && !
 VIEWS = {**{name: ps.CASES[name][0]["view"] for name in ("cell-table-colour", "cell-mask-removed", "cell-plain")}, "gene-plain": ps.panel_set(ps.gene_plot())["view"],
          "cell-by-batch": ps.panel_set(ps.cell_plot(color=ps.column("obs", "batch")))["view"]}
 AXES, COLOURS = re.compile("/api/v1/data/(obsm|varm)/"), re.compile("batch_colors")
+AXES_AND_VALUES = re.compile(r"/api/v1/data/(obsm/|obs\?.*columns=batch)")
 
 
 def prepare(folder):
@@ -99,6 +100,14 @@ def drawn_and_over(page, let_go, panel):
 def test_a_plot_that_loads_again_for_its_table_says_it_waits_until_it_is_drawn(opened, case):
     page, let_go = opened(case)
     # the table has its rows, and the plot has begun again with them
+    page.wait_for_function("(id) => /of [\\d,]+/.test(document.querySelector(`.tile[data-tile-id=\"${id}\"] .dataTables_info`)?.textContent || '')", arg=ps.T)
+    page.wait_for_function(f"(id) => !/Table 1/.test(({WORDS})(id))", arg=ps.CELLS)
+    says_it_waits(page, ps.CELLS)
+    drawn_and_over(page, let_go, ps.CELLS)
+
+
+def test_the_line_of_the_new_load_is_there_when_the_notice_of_its_table_goes(opened):
+    page, let_go = opened("cell-mask-removed", AXES_AND_VALUES)      # no answer arrives, so nothing says the line again
     page.wait_for_function("(id) => /of [\\d,]+/.test(document.querySelector(`.tile[data-tile-id=\"${id}\"] .dataTables_info`)?.textContent || '')", arg=ps.T)
     page.wait_for_function(f"(id) => !/Table 1/.test(({WORDS})(id))", arg=ps.CELLS)
     says_it_waits(page, ps.CELLS)

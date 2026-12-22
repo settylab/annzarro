@@ -7177,11 +7177,17 @@
  "annzarro/tests/browser/test_waiting_badge_of_a_replaced_table_load.py": [
   "test_a_table_told_twice_of_other_cells_says_updating_until_it_has_them"
  ],
+ "annzarro/tests/browser/test_waiting_for_its_turn.py": [
+  "test_a_newer_load_that_waits_for_the_turn_keeps_the_line",
+  "test_a_plot_that_waits_for_its_turn_says_so_until_it_draws",
+  "test_the_line_goes_with_the_wait_when_the_plot_is_not_drawn"
+ ],
  "annzarro/tests/browser/test_waiting_line_of_a_replaced_load.py": [
   "test_a_plot_that_loads_again_for_its_table_says_it_waits_until_it_is_drawn",
   "test_a_redraw_while_the_first_load_waits_keeps_the_line",
   "test_a_replaced_load_that_still_waits_for_the_colours_says_nothing_over_the_new_plot",
-  "test_no_line_is_left_when_the_newer_load_is_stopped"
+  "test_no_line_is_left_when_the_newer_load_is_stopped",
+  "test_the_line_of_the_new_load_is_there_when_the_notice_of_its_table_goes"
  ],
  "annzarro/tests/browser/test_webgl_contexts.py": [
   "test_a_2d_plot_creates_one_webgl_context",
@@ -16473,6 +16479,7 @@
  "annzarro/tests/js/wait.test.mjs": [
   "Cancel stops the work; a question has its own buttons, the first one filled, and the host is not busy",
   "a caller says what it waits for; one element holds it; nothing left takes it away",
+  "a notice over an empty panel is not a drawing: the line is said beside it and stays when it goes",
   "a repaint with the same words keeps the buttons, so the focus stays on one; a new function is called",
   "a rest (an empty question) shows the line with no button; `line` leaves the host unfaded",
   "an element the page took away is made again by the next call",

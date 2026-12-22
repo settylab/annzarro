@@ -780,14 +780,14 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     }
 
     dropStaleLargeDraw(plotContainer, settings);      // a draw of settings this load replaced does not keep the turn; will it fit next to the other panels? (utils/memory-guard-ui.js)
-    const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints, signal);
-    if (token === null) return;
-    reserved = token;
-
-    wait(plotContainer, { text: WAIT.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'), cancel: () => cancelLoads(plotContainer, true) }, line);
-    overlay = true;
+    const say = (text) => { wait(plotContainer, { text, cancel: () => cancelLoads(plotContainer, true) }, line); overlay = true; };
     // at once when it is replaced or stopped: not all it waits for ends with it (the store's category colours)
     if (signal) signal.addEventListener('abort', () => wait(plotContainer, null, line), { once: true });
+    const token = await memoryGate(plotContainer, settings, id, isGenePlot, nPoints, signal, () => say(WAIT.turn));
+    if (token === null) return;
+    reserved = token;
+    check(signal);      // replaced or stopped in the gate: its line would stay
+    say(WAIT.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'));
 
     // Validate each axis (x, y, z, color) in settings.
     for (const axis of ['x', 'y', 'z', 'color']) {
@@ -1229,7 +1229,7 @@ function refuseAboveThreeD(plotContainer, container, settings, nCells) {
   }
 }
 
-async function memoryGate(plotContainer, settings, id, isGenePlot, n, signal = null) {
+async function memoryGate(plotContainer, settings, id, isGenePlot, n, signal = null, queued = null) {
   const unit = isGenePlot ? 'genes' : 'cells';
   const large = !isGenePlot && drawPath(settings, n).large;
   plotContainer.__azNormalHeld = null;       // set below when the memory guard holds a normal plot back (amendment 2, 3.2)
@@ -1246,7 +1246,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n, signal = n
     pixels: Math.round((plotContainer.clientWidth || 0) * (plotContainer.clientHeight || 0) * (window.devicePixelRatio || 1) ** 2),
     livePlot: !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length)
   };
-  let ticket = await takeTurn(id, p, signal);
+  let ticket = await takeTurn(id, p, signal, queued);
   // closed while it waited
   if (!plotContainer.isConnected) { releaseTurn(ticket); return null; }
   p.livePlot = !!(plotContainer._fullLayout && Array.isArray(plotContainer.data) && plotContainer.data.length);
@@ -1272,7 +1272,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n, signal = n
       plotContainer.__azNormalWhy = result.why || 'does not fit';
       releaseTurn(ticket);
       Object.assign(p, { large: true, normal: false, translucent: translucent3d(settings, false, n, true) });
-      ticket = await takeTurn(id, p, signal);
+      ticket = await takeTurn(id, p, signal, queued);
       result = asLarge;
     }
   }
