@@ -51,7 +51,7 @@ export const descriptor = {
         title: string('The panel title shown in its header.', { maxLength: 200, plots: 'none', why: 'the title names the panel; nothing is computed from it', label: 'Title' }),
         x: axis('x', { nullable: false, label: 'X' }),
         y: axis('y', { nullable: false, label: 'Y' }),
-        z: dataRef('The z axis. Absent (undefined): the panel picks a third axis, which makes the plot 3D when the embedding has one. '
+        z: dataRef('The z axis. Absent (undefined): the panel chooses a third axis, which makes the plot 3D when the embedding has one. '
             + 'null forces a 2D plot.', CELL_SLOTS, { role: 'axis', nullable: true, extraFields: ['locked'], via: 'axis', filledAtOpen: true, label: 'Z' }),
         xaxisTitle: string('A custom x axis title; empty: named after the data.', { plots: 'look', label: 'X axis title' }),
         yaxisTitle: string('A custom y axis title; empty: named after the data.', { plots: 'look', label: 'Y axis title' }),
@@ -94,7 +94,7 @@ export const descriptor = {
         enablePan: boolean('false forbids panning.', { default: true, plots: 'look', label: 'Enable pan' }),
         tableFilter: panelRef('A Cell Table whose passing rows are the only cells drawn in full; "none" draws every cell.', 'cell-table',
             { nullable: true, default: 'none', noneValue: 'none', via: 'filter', label: 'Input table' }),
-        removeNonTableEntries: boolean('With a tableFilter: leaves out the cells the table filters out, instead of drawing them grey.', { default: false, plots: 'data', rule: 'table.filter', param: 'remove', label: 'Remove filtered cells' }),
+        removeNonTableEntries: boolean('With a tableFilter: leaves out the cells the table filters out, instead of drawing them gray.', { default: false, plots: 'data', rule: 'table.filter', param: 'remove', label: 'Remove filtered cells' }),
         subsettedCells: list('A stored list of cell ids to show. Kept for old links and null by default; the panel does not draw from it.',
             string('A cell id.'), { nullable: true, default: null, plots: 'none', why: 'kept for old links; the panel does not draw from it', label: 'Cell subset' }),
         hideNonSubset: boolean('Hides the values not in the cell subset. Kept for old links; the panel takes the setting but nothing sets it now.', { default: false, plots: 'none', why: 'old links only; nothing sets it now', label: 'Hide non-subset' }),

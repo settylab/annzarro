@@ -57,7 +57,7 @@ export const descriptor = {
         }, { default: { threshold: 10, mode: 'keep' }, plots: 'data', rule: 'groups.build', param: 'small', label: 'Small groups' }),
         detect_above: number('The Expressed above threshold in data units: a cell counts a gene as detected when its value is above this (for the fraction-of-cells statistics).', { min: 0, default: 0, plots: 'data', rule: ['stat.fraction_of_cells', 'stat.mean_expressing'], param: 'detect_above', label: 'Expressed above' }),
         clip: number('Clip of the z-score mean (an absolute value above 0), or null for no clip.', { min: 0, nullable: true, default: 10, plots: 'data', rule: 'stat.zscore_mean', param: 'clip', label: 'Z-score clip' }),
-        colors: object('How the groups are coloured.', {
+        colors: object('How the groups are colored.', {
             by: number('Index (from 0) of the factor whose colors the groups take; absent or "own": the grouping’s own palette.', { integer: true, min: 0 }),
             palette: string('Name of the palette for the grouping’s own colors.')
         }, { plots: 'look', label: 'Group colors' }),

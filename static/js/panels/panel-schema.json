@@ -447,7 +447,7 @@
     "keys": {
       "type": {
         "kind": "string",
-        "doc": "The slot: `obs`, `obsm`, `obsp`, `layer`, `var`, `varm`, `varp`, or a provider type; `none` for a constant colour."
+        "doc": "The slot: `obs`, `obsm`, `obsp`, `layer`, `var`, `varm`, `varp`, or a provider type; `none` for a constant color."
       },
       "key": {
         "kind": "string",
@@ -749,7 +749,7 @@
         },
         "z": {
           "kind": "dataRef",
-          "doc": "The z axis. Absent (undefined): the panel picks a third axis, which makes the plot 3D when the embedding has one. null forces a 2D plot.",
+          "doc": "The z axis. Absent (undefined): the panel chooses a third axis, which makes the plot 3D when the embedding has one. null forces a 2D plot.",
           "slots": [
             "obs",
             "obsm",
@@ -1176,7 +1176,7 @@
         },
         "removeNonTableEntries": {
           "kind": "boolean",
-          "doc": "With a tableFilter: leaves out the cells the table filters out, instead of drawing them grey.",
+          "doc": "With a tableFilter: leaves out the cells the table filters out, instead of drawing them gray.",
           "plots": "data",
           "rule": "table.filter",
           "param": "remove",
@@ -1997,7 +1997,7 @@
         },
         "z": {
           "kind": "dataRef",
-          "doc": "The z axis. null forces a 2D plot. Absent: when the panel is made with no x and no z at all it starts 2D (z null); a stored config that has x but no z keeps the old meaning, where the panel picks a third axis, which makes the plot 3D.",
+          "doc": "The z axis. null forces a 2D plot. Absent: when the panel is made with no x and no z at all it starts 2D (z null); a stored config that has x but no z keeps the old meaning, where the panel chooses a third axis, which makes the plot 3D.",
           "slots": [
             "var",
             "varm",
@@ -2422,7 +2422,7 @@
         },
         "removeNonTableEntries": {
           "kind": "boolean",
-          "doc": "With a tableFilter: leaves out the genes the table filters out, instead of drawing them grey.",
+          "doc": "With a tableFilter: leaves out the genes the table filters out, instead of drawing them gray.",
           "plots": "data",
           "rule": "table.filter",
           "param": "remove",
@@ -4561,7 +4561,7 @@
               },
               "colors": {
                 "kind": "object",
-                "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+                "doc": "How the factor is colored; the colors of the groups are drawn from these.",
                 "keys": {
                   "palette": {
                     "kind": "string",
@@ -4570,13 +4570,13 @@
                   },
                   "overrides": {
                     "kind": "object",
-                    "doc": "Level id to CSS colour, for single levels.",
+                    "doc": "Level id to CSS color, for single levels.",
                     "open": true,
                     "keys": {}
                   },
                   "start": {
                     "kind": "number",
-                    "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                    "doc": "The color of the default palette that the first level takes, so that factors do not repeat each other’s colors. Chosen by the app when a factor is added.",
                     "integer": true,
                     "min": 0,
                     "max": 63,
@@ -4679,7 +4679,7 @@
         },
         "colors": {
           "kind": "object",
-          "doc": "How the groups are coloured.",
+          "doc": "How the groups are colored.",
           "plots": "look",
           "label": "Group colors",
           "keys": {
@@ -6497,7 +6497,7 @@
             },
             "colors": {
               "kind": "object",
-              "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+              "doc": "How the factor is colored; the colors of the groups are drawn from these.",
               "keys": {
                 "palette": {
                   "kind": "string",
@@ -6506,13 +6506,13 @@
                 },
                 "overrides": {
                   "kind": "object",
-                  "doc": "Level id to CSS colour, for single levels.",
+                  "doc": "Level id to CSS color, for single levels.",
                   "open": true,
                   "keys": {}
                 },
                 "start": {
                   "kind": "number",
-                  "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                  "doc": "The color of the default palette that the first level takes, so that factors do not repeat each other’s colors. Chosen by the app when a factor is added.",
                   "integer": true,
                   "min": 0,
                   "max": 63,
@@ -6756,7 +6756,7 @@
             },
             "colors": {
               "kind": "object",
-              "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+              "doc": "How the factor is colored; the colors of the groups are drawn from these.",
               "keys": {
                 "palette": {
                   "kind": "string",
@@ -6765,13 +6765,13 @@
                 },
                 "overrides": {
                   "kind": "object",
-                  "doc": "Level id to CSS colour, for single levels.",
+                  "doc": "Level id to CSS color, for single levels.",
                   "open": true,
                   "keys": {}
                 },
                 "start": {
                   "kind": "number",
-                  "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                  "doc": "The color of the default palette that the first level takes, so that factors do not repeat each other’s colors. Chosen by the app when a factor is added.",
                   "integer": true,
                   "min": 0,
                   "max": 63,
@@ -7015,7 +7015,7 @@
             },
             "colors": {
               "kind": "object",
-              "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+              "doc": "How the factor is colored; the colors of the groups are drawn from these.",
               "keys": {
                 "palette": {
                   "kind": "string",
@@ -7024,13 +7024,13 @@
                 },
                 "overrides": {
                   "kind": "object",
-                  "doc": "Level id to CSS colour, for single levels.",
+                  "doc": "Level id to CSS color, for single levels.",
                   "open": true,
                   "keys": {}
                 },
                 "start": {
                   "kind": "number",
-                  "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                  "doc": "The color of the default palette that the first level takes, so that factors do not repeat each other’s colors. Chosen by the app when a factor is added.",
                   "integer": true,
                   "min": 0,
                   "max": 63,
@@ -7452,7 +7452,7 @@
                 },
                 "colors": {
                   "kind": "object",
-                  "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+                  "doc": "How the factor is colored; the colors of the groups are drawn from these.",
                   "keys": {
                     "palette": {
                       "kind": "string",
@@ -7461,13 +7461,13 @@
                     },
                     "overrides": {
                       "kind": "object",
-                      "doc": "Level id to CSS colour, for single levels.",
+                      "doc": "Level id to CSS color, for single levels.",
                       "open": true,
                       "keys": {}
                     },
                     "start": {
                       "kind": "number",
-                      "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                      "doc": "The color of the default palette that the first level takes, so that factors do not repeat each other’s colors. Chosen by the app when a factor is added.",
                       "integer": true,
                       "min": 0,
                       "max": 63,

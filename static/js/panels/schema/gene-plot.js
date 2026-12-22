@@ -48,7 +48,7 @@ export const descriptor = {
         x: axis('x', { nullable: false, label: 'X' }),
         y: axis('y', { nullable: false, label: 'Y' }),
         z: dataRef('The z axis. null forces a 2D plot. Absent: when the panel is made with no x and no z at all it starts 2D (z null); '
-            + 'a stored config that has x but no z keeps the old meaning, where the panel picks a third axis, which makes the plot 3D.', GENE_SLOTS, { role: 'axis', nullable: true, extraFields: ['locked'], via: 'axis', filledAtOpen: true, label: 'Z' }),
+            + 'a stored config that has x but no z keeps the old meaning, where the panel chooses a third axis, which makes the plot 3D.', GENE_SLOTS, { role: 'axis', nullable: true, extraFields: ['locked'], via: 'axis', filledAtOpen: true, label: 'Z' }),
         xaxisTitle: string('A custom x axis title; empty: named after the data.', { plots: 'look', label: 'X axis title' }),
         yaxisTitle: string('A custom y axis title; empty: named after the data.', { plots: 'look', label: 'Y axis title' }),
         zaxisTitle: string('A custom z axis title (3D); empty: named after the data.', { plots: 'look', label: 'Z axis title' }),
@@ -90,7 +90,7 @@ export const descriptor = {
         enablePan: boolean('false forbids panning.', { default: true, plots: 'look', label: 'Enable pan' }),
         tableFilter: panelRef('A Gene Table (or a Gene Signature) whose passing genes are the only ones drawn in full; "none" draws every gene.', ['gene-table', 'gene-signature'],
             { nullable: true, default: 'none', noneValue: 'none', via: 'filter', label: 'Input table' }),
-        removeNonTableEntries: boolean('With a tableFilter: leaves out the genes the table filters out, instead of drawing them grey.', { default: false, plots: 'data', rule: 'table.filter', param: 'remove', label: 'Remove filtered genes' }),
+        removeNonTableEntries: boolean('With a tableFilter: leaves out the genes the table filters out, instead of drawing them gray.', { default: false, plots: 'data', rule: 'table.filter', param: 'remove', label: 'Remove filtered genes' }),
         subsettedGenes: list('A stored list of gene names to show. Kept for old links and null by default; the panel does not draw from it.',
             string('A gene name.'), { nullable: true, default: null, plots: 'none', why: 'kept for old links; the panel does not draw from it', label: 'Gene subset' }),
         hideNonSubset: boolean('Hides the values not in the gene subset. Kept for old links; the panel takes the setting but nothing sets it now.', { default: false, plots: 'none', why: 'old links only; nothing sets it now', label: 'Hide non-subset' }),

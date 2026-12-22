@@ -794,6 +794,7 @@
       "key": [
        "c:k"
       ],
+      "keep": true,
       "extra": 1
      }
     ]
@@ -1909,19 +1910,30 @@
      }
     ],
     "order": {
+     "by": "size",
+     "reverse": true,
      "keys": [
       [
        "c:b"
       ],
       [
        "c:a"
+      ],
+      [
+       "c:a"
+      ],
+      [
+       "@small"
+      ],
+      [
+       4
       ]
      ]
     }
    },
    "rule": {
-    "rule": null,
-    "reverse": false,
+    "rule": "size",
+    "reverse": true,
     "known": true
    }
   },
@@ -1956,7 +1968,8 @@
     ],
     "order": {
      "by": "size",
-     "reverse": true
+     "reverse": true,
+     "keys": []
     }
    },
    "rule": {
@@ -2495,7 +2508,12 @@
        "key": "p"
       },
       "order": {
-       "by": "name"
+       "by": "name",
+       "keys": [
+        [
+         "c:a"
+        ]
+       ]
       }
      }
     ]
@@ -2578,8 +2596,11 @@
      }
     ],
     "offered": [
+     "pct_expressing",
+     "mean",
+     "bogus",
      "fraction_of_cells",
-     "mean"
+     7
     ]
    },
    "rule": {
@@ -2910,6 +2931,9 @@
        "key": "p"
       }
      }
+    ],
+    "offered": [
+     "bogus"
     ]
    },
    "rule": {
@@ -2950,6 +2974,9 @@
      }
     ],
     "layers": [
+     "counts",
+     "",
+     3,
      "counts",
      "X"
     ]
@@ -8173,6 +8200,11 @@
      "key": "cell-grouping-g"
     },
     "view": "3d",
+    "limits": [
+     0,
+     5
+    ],
+    "center": 1.5,
     "dotMin": 0.2,
     "dotMax": 0.9,
     "heightLimits": [
@@ -8189,14 +8221,14 @@
      "layer": "X"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "counts",
      "detect_above": 0.5
     },
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "color \"pct_expressing\" with style fields",
@@ -8239,22 +8271,31 @@
      "key": "cell-grouping-g"
     },
     "view": "3d",
+    "limits": [
+     0,
+     5
+    ],
+    "center": 1.5,
     "dotMin": 0.2,
     "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
     "colorScale": "RdBu",
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "counts",
      "detect_above": 0.5
     },
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "color \"bogus\" with style fields and a height",
@@ -10008,6 +10049,8 @@
      5
     ],
     "center": 1.5,
+    "dotMin": 0.2,
+    "dotMax": 0.9,
     "heightLimits": [
      0,
      3
@@ -10077,6 +10120,8 @@
      5
     ],
     "center": 1.5,
+    "dotMin": 0.2,
+    "dotMax": 0.9,
     "heightLimits": [
      0,
      3
@@ -11279,13 +11324,17 @@
     "center": 1.5,
     "dotMin": 0.2,
     "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
     "colorScale": "RdBu",
     "color": {
      "stat": "mean",
      "layer": "X"
     },
     "height": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "counts",
      "detect_above": 0.5
     },
@@ -11619,15 +11668,24 @@
      "type": "cell-group",
      "key": "cell-grouping-g"
     },
+    "limits": [
+     0,
+     5
+    ],
+    "center": 1.5,
     "dotMin": 0.2,
     "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
     "colorScale": "RdBu",
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "height": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "view": "3d",
@@ -11638,7 +11696,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "old colour id and a height that is not an object",
@@ -11674,11 +11732,20 @@
      "type": "cell-group",
      "key": "cell-grouping-g"
     },
+    "limits": [
+     0,
+     5
+    ],
+    "center": 1.5,
     "dotMin": 0.2,
     "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
     "colorScale": "RdBu",
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "size": {
@@ -11688,7 +11755,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "old size id only",
@@ -11728,6 +11795,8 @@
      5
     ],
     "center": 1.5,
+    "dotMin": 0.2,
+    "dotMax": 0.9,
     "heightLimits": [
      0,
      3
@@ -11782,19 +11851,30 @@
      "type": "cell-group",
      "key": "cell-grouping-g"
     },
+    "limits": [
+     0,
+     5
+    ],
+    "center": 1.5,
+    "dotMin": 0.2,
+    "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
     "colorScale": "RdBu",
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "old height only",
@@ -11836,9 +11916,13 @@
     "center": 1.5,
     "dotMin": 0.2,
     "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
     "colorScale": "RdBu",
     "height": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "color": {
@@ -13339,10 +13423,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -13381,10 +13469,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -13392,7 +13485,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "map \"Bluered\" pct_expressing scale undefined center 0",
@@ -13423,10 +13516,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -13434,7 +13532,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 0
   },
   {
    "name": "map \"Bluered\" pct_expressing scale undefined center \"2\"",
@@ -13465,10 +13563,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -13507,11 +13610,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -13551,11 +13658,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -13563,7 +13675,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "map \"Bluered\" pct_expressing scale z_pooled center 0",
@@ -13595,11 +13707,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -13607,7 +13724,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": null
+   "center": 0
   },
   {
    "name": "map \"Bluered\" pct_expressing scale z_pooled center \"2\"",
@@ -13639,11 +13756,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15569,10 +15691,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15611,10 +15737,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15622,7 +15753,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "map \"RdBu\" pct_expressing scale undefined center 0",
@@ -15653,10 +15784,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15664,7 +15800,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 0
   },
   {
    "name": "map \"RdBu\" pct_expressing scale undefined center \"2\"",
@@ -15695,10 +15831,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15737,11 +15878,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15781,11 +15926,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15793,7 +15943,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "map \"RdBu\" pct_expressing scale z_pooled center 0",
@@ -15825,11 +15975,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -15837,7 +15992,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": null
+   "center": 0
   },
   {
    "name": "map \"RdBu\" pct_expressing scale z_pooled center \"2\"",
@@ -15869,11 +16024,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -17799,10 +17959,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -17841,10 +18005,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -17852,7 +18021,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "map \"Picnic\" pct_expressing scale undefined center 0",
@@ -17883,10 +18052,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -17894,7 +18068,7 @@
     "sections": []
    },
    "scale": "none",
-   "center": null
+   "center": 0
   },
   {
    "name": "map \"Picnic\" pct_expressing scale undefined center \"2\"",
@@ -17925,10 +18099,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -17967,11 +18146,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -18011,11 +18194,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -18023,7 +18211,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": null
+   "center": 1.5
   },
   {
    "name": "map \"Picnic\" pct_expressing scale z_pooled center 0",
@@ -18055,11 +18243,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -18067,7 +18260,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": null
+   "center": 0
   },
   {
    "name": "map \"Picnic\" pct_expressing scale z_pooled center \"2\"",
@@ -18099,11 +18292,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Picnic",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20029,10 +20227,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20071,10 +20273,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20113,10 +20320,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20155,10 +20367,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20197,11 +20414,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20241,11 +20462,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20285,11 +20511,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -20329,11 +20560,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Reds",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22259,10 +22495,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22301,10 +22541,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22343,10 +22588,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22385,10 +22635,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22427,11 +22682,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22471,11 +22730,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22515,11 +22779,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -22559,11 +22828,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Viridis",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24489,10 +24763,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24531,10 +24809,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24573,10 +24856,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24615,10 +24903,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24657,11 +24950,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24701,11 +24998,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24745,11 +25047,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -24789,11 +25096,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Greys",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -26719,10 +27031,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -26761,10 +27077,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -26803,10 +27124,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -26845,10 +27171,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -26887,11 +27218,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -26931,11 +27266,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -26975,11 +27315,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -27019,11 +27364,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Portland",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -28949,10 +29299,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -28991,10 +29345,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -29033,10 +29392,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -29075,10 +29439,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -29117,11 +29486,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -29161,11 +29534,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -29173,7 +29551,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0
+   "center": 1.5
   },
   {
    "name": "map \"\" pct_expressing scale z_pooled center 0",
@@ -29205,11 +29583,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -29249,11 +29632,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31179,10 +31567,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31221,10 +31613,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31263,10 +31660,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31305,10 +31707,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31347,11 +31754,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31391,11 +31802,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31403,7 +31819,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0
+   "center": 1.5
   },
   {
    "name": "map 0 pct_expressing scale z_pooled center 0",
@@ -31435,11 +31851,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -31479,11 +31900,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": 0,
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33409,10 +33835,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33451,10 +33881,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33493,10 +33928,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33535,10 +33975,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33577,11 +34022,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33621,11 +34070,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33633,7 +34087,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0
+   "center": 1.5
   },
   {
    "name": "map null pct_expressing scale z_pooled center 0",
@@ -33665,11 +34119,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -33709,11 +34168,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": null,
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35639,10 +36103,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35681,10 +36149,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35723,10 +36196,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35765,10 +36243,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35807,11 +36290,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35851,11 +36338,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35863,7 +36355,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0
+   "center": 1.5
   },
   {
    "name": "map \"bluered\" pct_expressing scale z_pooled center 0",
@@ -35895,11 +36387,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -35939,11 +36436,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "bluered",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -37869,10 +38371,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -37911,10 +38417,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -37953,10 +38464,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -37995,10 +38511,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -38037,11 +38558,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -38081,11 +38606,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -38093,7 +38623,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0
+   "center": 1.5
   },
   {
    "name": "map \"RdBu_r\" pct_expressing scale z_pooled center 0",
@@ -38125,11 +38655,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -38169,11 +38704,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "RdBu_r",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40099,10 +40639,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40141,10 +40685,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40183,10 +40732,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40225,10 +40779,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40267,11 +40826,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40311,11 +40874,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40323,7 +40891,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0
+   "center": 1.5
   },
   {
    "name": "map \"NoSuchMap\" pct_expressing scale z_pooled center 0",
@@ -40355,11 +40923,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -40399,11 +40972,16 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42280,9 +42858,13 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42320,9 +42902,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42360,9 +42947,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42400,9 +42992,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42440,10 +43037,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "scale": "z_pooled",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42482,10 +43083,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "scale": "z_pooled",
+    "center": 1.5,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42493,7 +43099,7 @@
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0
+   "center": 1.5
   },
   {
    "name": "map undefined pct_expressing scale z_pooled center 0",
@@ -42524,10 +43130,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "scale": "z_pooled",
+    "center": 0,
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -42566,10 +43177,15 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "scale": "z_pooled",
+    "center": "2",
+    "limits": [
+     0,
+     2
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -46563,6 +47179,9 @@
      "type": "cell-group",
      "key": "cell-grouping-g"
     },
+    "offer": [
+     "mean"
+    ],
     "color": {
      "stat": "mean",
      "layer": "X"
@@ -46634,8 +47253,7 @@
      "stat": "fraction_of_cells",
      "layer": "X"
     },
-    "sections": [],
-    "dotSmallest": 2
+    "sections": []
    },
    "scale": "none",
    "center": null

@@ -286,7 +286,8 @@
       "key": [
        "c:a",
        "c:x"
-      ]
+      ],
+      "keep": true
      }
     ],
     "visible": {
@@ -666,7 +667,8 @@
     ],
     "order": {
      "by": "size",
-     "reverse": true
+     "reverse": true,
+     "keys": "x"
     }
    },
    "rule": {
@@ -776,6 +778,8 @@
      }
     ],
     "order": {
+     "by": "count",
+     "reverse": true,
      "keys": [
       [
        "c:a"
@@ -786,7 +790,7 @@
    "rule": {
     "rule": null,
     "reverse": false,
-    "known": true
+    "known": false
    },
    "newer": false
   },
@@ -932,7 +936,12 @@
       },
       "order": {
        "by": "size",
-       "reverse": true
+       "reverse": true,
+       "keys": [
+        [
+         "c:a"
+        ]
+       ]
       }
      }
     ]
@@ -1090,6 +1099,10 @@
      }
     ],
     "offered": [
+     "constructor",
+     "toString",
+     "__proto__",
+     "pct_expressing",
      "fraction_of_cells",
      "mean"
     ]
@@ -1116,7 +1129,10 @@
      }
     ],
     "layers": [
-     "X"
+     null,
+     "X",
+     "X",
+     ""
     ]
    },
    "rule": {
@@ -1865,9 +1881,14 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
+    "limits": [
+     0,
+     50
+    ],
+    "center": 25,
     "colorScale": "RdBu",
     "size": {
      "stat": "fraction_of_cells",
@@ -1876,8 +1897,12 @@
     "sections": []
    },
    "scale": "none",
-   "center": null,
-   "bar": {}
+   "center": 25,
+   "bar": {
+    "min": 0,
+    "max": 50,
+    "center": 25
+   }
   },
   {
    "name": "size pct_expressing, colour mean: limits kept",
@@ -1902,6 +1927,8 @@
      0,
      3
     ],
+    "dotMin": 0.1,
+    "dotMax": 0.9,
     "sections": []
    },
    "scale": "none",
@@ -1958,7 +1985,7 @@
     },
     "view": "3d",
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "height": {
@@ -1969,6 +1996,10 @@
      0,
      4
     ],
+    "limits": [
+     0,
+     1
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -1977,7 +2008,10 @@
    },
    "scale": "none",
    "center": null,
-   "bar": {}
+   "bar": {
+    "min": 0,
+    "max": 1
+   }
   },
   {
    "name": "colour pct with height null: heightLimits dropped",
@@ -1991,9 +2025,13 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
+    "heightLimits": [
+     0,
+     4
+    ],
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -2043,7 +2081,7 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "size": {
@@ -2051,12 +2089,13 @@
      "layer": "counts"
     },
     "scale": "z_pooled",
+    "center": 1,
     "sections": []
    },
    "scale": "z_pooled",
-   "center": 0,
+   "center": 1,
    "bar": {
-    "center": 0
+    "center": 1
    }
   },
   {
@@ -2378,8 +2417,7 @@
      "stat": "fraction_of_cells",
      "layer": "X"
     },
-    "sections": [],
-    "dotSmallest": 2
+    "sections": []
    },
    "scale": "none",
    "center": null,
@@ -2585,10 +2623,11 @@
      "key": "cell-grouping-g"
     },
     "color": {
-     "stat": "fraction_of_cells",
+     "stat": "mean",
      "layer": "X"
     },
     "colorScale": "Bluered",
+    "center": 0.5,
     "size": {
      "stat": "fraction_of_cells",
      "layer": "X"
@@ -2596,8 +2635,10 @@
     "sections": []
    },
    "scale": "none",
-   "center": null,
-   "bar": {}
+   "center": 0.5,
+   "bar": {
+    "center": 0.5
+   }
   },
   {
    "name": "empty configuration",

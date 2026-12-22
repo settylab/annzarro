@@ -109,10 +109,10 @@ test('another answer to the question while Copy waits for the server copies noth
     assert.doesNotMatch(w.text(), /Copied/);
 });
 
-test('a server that does not answer is said, and Try again asks', async () => {
+test('a server that does not answer is said, and Retry asks', async () => {
     const w = await give([new Error('x'), CONNECT]);
     assert.match(w.text(), /AnnZarro did not give a prompt/);
-    await w.press('Try again');
+    await w.press('Retry');
     assert.ok(w.text().includes(CONNECT));
 });
 

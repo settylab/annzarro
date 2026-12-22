@@ -25,10 +25,10 @@ export const binningOf = ({ outside, outsideDefault = outside[0], outsideDoc, ed
     edges_within: enumOf('kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.', EDGES_WITHIN, { default: EDGES_WITHIN[0] , plots: 'data', rule: ['bin.equal_width', 'bin.equal_count', 'bin.log'], param: 'edges_within' })
 });
 
-const FACTOR_COLORS = object('How the factor is coloured; the colours of the groups are drawn from these.', {
+const FACTOR_COLORS = object('How the factor is colored; the colors of the groups are drawn from these.', {
     palette: string('Name of a palette (a built-in one or one stored with the dataset).', { plots: 'look' }),
-    overrides: object('Level id to CSS colour, for single levels.', {}, { open: true }),
-    start: number('The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.', { integer: true, min: 0, max: 63, default: 0 , plots: 'look' })
+    overrides: object('Level id to CSS color, for single levels.', {}, { open: true }),
+    start: number('The color of the default palette that the first level takes, so that factors do not repeat each other’s colors. Chosen by the app when a factor is added.', { integer: true, min: 0, max: 63, default: 0 , plots: 'look' })
 });
 
 /**

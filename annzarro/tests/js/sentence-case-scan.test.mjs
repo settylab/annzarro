@@ -46,7 +46,10 @@ const SENTENCES = new Set([
     'Use Tick all', 'Needs Equal aspect', 'On Default', 'Under Log', 'What the Load buttons do', 'Turn on Reverse for light',
     'Combining needs Dataset colors', 'Turn on Hole', 'Choose Groups first', 'The Gene legend is shown', 'The Group legend is off',
     'Scale changed to None', 'Use it for Color', 'Same as Color', 'Show as Heatmap', 'Remove Color by', 'Same as All groups',
-    'The content is the About'
+    'The content is the About',
+    'Run the agent in Windows', 'Added to Current panels', 'Copy Python', 'Close the Agents panel',
+    // sentences of the panel schema that name a control, a color map or a setting
+    'The Color by', 'The Links list', 'The Links section', 'Picnic or Bluered', 'Min and Max where set'
 ]);
 
 function walk(dir, ext, out = []) {

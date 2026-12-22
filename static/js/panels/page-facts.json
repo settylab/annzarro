@@ -698,7 +698,7 @@
       "params": {},
       "outputs": {},
       "code": "static/js/utils/count-plot-model.js#shareValues",
-      "pseudocode": "one constant colour for every bar: no number is computed"
+      "pseudocode": "one constant color for every bar: no number is computed"
     },
     "count.count": {
       "version": 1,
@@ -1969,7 +1969,7 @@
     },
     "large.mode": {
       "version": 1,
-      "math": "whether the plot is drawn in large mode (more points than the site's threshold) and, in it, the 64 edges of the colour bins",
+      "math": "whether the plot is drawn in large mode (more points than the site's threshold) and, in it, the 64 edges of the color bins",
       "params": {},
       "outputs": {
         "in_force": {
@@ -2075,7 +2075,7 @@
       "notices": "The notices the tile states, by kind (the notice fact).",
       "drawn": "What the graph holds, read from its own layout and data, or null (the drawn fact).",
       "inputs": "What the panel reads, as the summary of its configuration: [{label, value, missing?}].",
-      "problems": "What the configuration's normaliser objects to, as [{field, reason}]; empty for a type with no normaliser."
+      "problems": "What the configuration's normalizer objects to, as [{field, reason}]; empty for a type with no normalizer."
     },
     "facts": {
       "coverage": {

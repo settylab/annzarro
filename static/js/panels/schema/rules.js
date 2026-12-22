@@ -109,7 +109,7 @@ export const RULES = Object.freeze(Object.fromEntries([
         fraction_of_total: { outputs: scoreOutputs(false) }
     }),
     ...methods('count', COUNT, {
-        none: { pseudocode: 'one constant colour for every bar: no number is computed', reference: undefined, code: 'static/js/utils/count-plot-model.js#shareValues', outputs: {} },
+        none: { pseudocode: 'one constant color for every bar: no number is computed', reference: undefined, code: 'static/js/utils/count-plot-model.js#shareValues', outputs: {} },
         count: { code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid', outputs: { counts: out('grid'), shape: out('int[]'), cells_counted: out('int'), cells_shown: out('int') } },
         stat: { params: { stat: 'measure.stat', threshold: 'measure.above' }, code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
         'share:all': SHARE, 'share:x': SHARE, 'share:split': SHARE, 'share:row': SHARE, 'share:column': SHARE, 'share:total': SHARE,
@@ -195,7 +195,7 @@ export const RULES = Object.freeze(Object.fromEntries([
         code: 'static/js/utils/count-plot-model.js#countTable', reference: 'count_table' })],
     ['axis.extent', rule(1, { math: 'the finite extent of the drawn values of an axis, padded by the marker radius in data units, so a marker at the end is not cut; a flat axis is widened; the extent is [least, greatest]',
         params: {}, outputs: { extent: out('float64[]', { by: 'page', at: PIXELS }) }, code: 'static/js/panels/plot-utilities/axis-fit.js#fitExtent', pseudocode: 'depends on the marker size in px and the plot area; only the page has them' })],
-    ['large.mode', rule(1, { math: 'whether the plot is drawn in large mode (more points than the site\'s threshold) and, in it, the 64 edges of the colour bins',
+    ['large.mode', rule(1, { math: 'whether the plot is drawn in large mode (more points than the site\'s threshold) and, in it, the 64 edges of the color bins',
         params: {}, outputs: { in_force: out('int', { by: 'page', at: ['points'] }), edges: out('float64[]', { by: 'page', at: ['points'] }) }, code: 'static/js/panels/plot-utilities/large-plot.js#drawPath',
         pseudocode: 'the threshold is the site\'s configuration and the bins are the page\'s own; no reference function' })],
     ['cellgene.dots', rule(1, { math: 'the diameter of each dot of a dot plot in px, from the Size statistic, the smallest and largest dot and the cell\'s room',

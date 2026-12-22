@@ -134,7 +134,7 @@ export function createGiveSection(env) {
         if (shown.kind === 'none') return [note(shown.note, 'fw-semibold')];
         const notes = [shown.code !== false && known.plainHttpBeyondLoopback ? note(UNENCRYPTED_PAGE, 'fw-semibold') : null, shown.note ? note(shown.note) : null,
             shown.code !== false && known.desktop && known.platform === 'win32' ? note(WSL) : null];
-        if (failed) return [...notes, h('p', { class: 'small text-danger mb-1', attrs: { role: 'alert' }, text: NO_PROMPT }), button('Try again', () => { failed = false; refresh(); }, { focusKey: 'give-again' })];
+        if (failed) return [...notes, h('p', { class: 'small text-danger mb-1', attrs: { role: 'alert' }, text: NO_PROMPT }), button('Retry', () => { failed = false; refresh(); }, { focusKey: 'give-again' })];
         if (shown.kind === 'needs_string') return [...notes, note('Asking AnnZarro for the prompt\u2026')];
         return [...notes, h('pre', { class: 'agents-line', text: shown.text, attrs: { tabindex: '0', 'aria-label': 'Prompt for your agent' } }),
             h('div', { class: 'd-flex align-items-center gap-2 mt-1' }, button('Copy', copyPrompt, { kind: 'primary', focusKey: 'give-copy' }), status),
@@ -157,7 +157,7 @@ export function createGiveSection(env) {
             noDataset ? h('p', { class: 'small fw-semibold mb-1', text: OPEN_DATASET_FIRST }) : null, choices.length ? question(choices) : null, ...promptParts(shown, known)]);
         const last = toShow && shown.kind !== 'needs_string' && top.lastChild;
         if (last) { toShow = false; if (last.scrollIntoView) last.scrollIntoView({ block: 'nearest' }); }
-        // the control that held the focus is gone (Try again): the next one to press, else the heading of the step
+        // the control that held the focus is gone (Retry): the next one to press, else the heading of the step
         if (held && !top.contains(document.activeElement)) (top.querySelector('button') || top.firstChild).focus({ preventScroll: true });
     }
 

@@ -18,7 +18,7 @@ const TILE = Object.freeze({
     notices: 'The notices the tile states, by kind (the notice fact).',
     drawn: 'What the graph holds, read from its own layout and data, or null (the drawn fact).',
     inputs: 'What the panel reads, as the summary of its configuration: [{label, value, missing?}].',
-    problems: 'What the configuration\'s normaliser objects to, as [{field, reason}]; empty for a type with no normaliser.'
+    problems: 'What the configuration\'s normalizer objects to, as [{field, reason}]; empty for a type with no normalizer.'
 });
 
 /** The facts a tile carries, and the keys of each (the server keeps these and drops any other key). */

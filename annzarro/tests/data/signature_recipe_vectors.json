@@ -742,7 +742,7 @@
    ],
    "down": [],
    "input": "X",
-   "method": "mean",
+   "method": "zscore_mean",
    "clip": 10,
    "seed": null,
    "bins": 25,
@@ -769,7 +769,7 @@
     "a"
    ],
    "down": [],
-   "input": "counts",
+   "input": "X",
    "method": "zscore_mean",
    "clip": 10,
    "seed": null,

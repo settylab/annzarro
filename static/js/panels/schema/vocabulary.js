@@ -126,7 +126,7 @@ export function kindsUsed(descriptor) {
  */
 // export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const DATA_REF_KEYS = Object.freeze({
-    type: string('The slot: `obs`, `obsm`, `obsp`, `layer`, `var`, `varm`, `varp`, or a provider type; `none` for a constant colour.'),
+    type: string('The slot: `obs`, `obsm`, `obsp`, `layer`, `var`, `varm`, `varp`, or a provider type; `none` for a constant color.'),
     key: string('The key in that slot, e.g. `X_umap`, a column name, a layer name; `_index` is the index.'),
     column: string('obsm and varm: the dimension (0, 1, 2); obsp, varp and layer: the cell or gene name (the focused one when `locked` is false); a score or grouping: its sub-key. A number is accepted.', { accepts: ['number'] }),
     locked: boolean('true pins `column`: the axis keeps that cell or gene instead of following the focus.'),
