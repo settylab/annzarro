@@ -210,6 +210,7 @@ def test_the_chooser_lists_each_signature_with_an_add_row_and_takes_several_at_o
         open_line(page, TID, "gene-score", sig)
         assert listed(page, TID, "gene-score") == [], "nothing ticked: no method x layer pair is listed"
         assert not page.locator(f"{SURFACE} .az-sf-empty").is_visible(), '"No match" with nothing searched'
+        assert page.inner_text(f"{SURFACE} .az-sf-count") == "", "no count of nothing"
         methods.append(len(add_row_entries(page, line)))
     assert methods == [6, 6], "every method, in each source's line"
     for sig, sub in ((SIG, "zscore_mean"), (SIG, "mean"), ("gene-signature-U", "zscore_mean")):
