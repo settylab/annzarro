@@ -289,7 +289,7 @@ def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None,
                                       + (" genes, not run" if "note" in s else " groups" if "groups" in s else "") for s in states)
                       + (f"; dropped settings {dropped}" if dropped else "")
                       + (f"; errors {errors}" if errors else ""))
-                page.close()
+                ctx.close()      # not the page alone: after 18 contexts left open the next page did not load
             browser.close()
     finally:
         proc.terminate()
