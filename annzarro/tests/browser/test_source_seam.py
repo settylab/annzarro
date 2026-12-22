@@ -19,6 +19,7 @@ import re
 import urllib.parse
 
 import pytest
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -89,6 +90,7 @@ def page(served):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

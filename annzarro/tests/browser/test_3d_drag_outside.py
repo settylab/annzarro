@@ -21,6 +21,7 @@ else:
 from annzarro.tests.browser.test_axis_flip_3d import A, _open_3d, server  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import GD, _open  # noqa: E402
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 EYE = "(id) => { const e = (%s)(id)._fullLayout.scene._scene.getCamera().eye; return [e.x, e.y, e.z]; }" % GD
 BOX = "(id) => { const r = (%s)(id).getBoundingClientRect(); return {x: r.x, y: r.y, width: r.width, height: r.height}; }" % GD
@@ -37,6 +38,7 @@ def page(server, request):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

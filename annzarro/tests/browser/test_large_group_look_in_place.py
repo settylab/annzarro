@@ -21,6 +21,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import C, GA, P, TYPES, _grouping, _open, _plot, _wait_legend, by  # noqa: E402
 from annzarro.tests.browser.test_large_group_colour import large_served  # noqa: E402,F401  (the fixture)
@@ -49,6 +50,7 @@ def page(large_served):
             page.calls = []
             page.on("request", lambda r: page.calls.append(r.url) if "/data/cell_groups" in r.url and r.method == "POST" else None)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

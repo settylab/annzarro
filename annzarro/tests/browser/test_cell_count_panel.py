@@ -33,6 +33,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
@@ -83,6 +84,7 @@ def page(served):
             page.on("request", lambda r: page.calls.append(json.loads(r.post_data or "{}"))
                     if "/data/cell_groups" in r.url and r.method == "POST" else None)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

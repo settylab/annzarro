@@ -34,6 +34,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
@@ -86,6 +87,7 @@ def page(served):
             page.on("request", lambda r: page.calls.append(json.loads(r.post_data or "{}"))
                     if "/data/cell_groups" in r.url and r.method == "POST" else None)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -570,12 +572,19 @@ def _hold_recomputes(page):
     return held
 
 
+def _equal_width_compute(request):
+    """The compute of the picked method: opening the editor sends one of its own for the method before."""
+    body = request.post_data or ""
+    return "cell_groups" in request.url and '"equal_width"' in body and "estimate_only" not in body
+
+
 def test_a_slow_recompute_leaves_the_groups_as_they_are_and_says_it_in_the_loading_line(page, served):
     _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+    with page.expect_request(_equal_width_compute):
+        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'computing'", A)
     # past 250 ms (a CSS delay): the groups of the last result stay as they are, with the loading line and its Cancel in the status zone
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
@@ -584,7 +593,7 @@ def test_a_slow_recompute_leaves_the_groups_as_they_are_and_says_it_in_the_loadi
     assert grid == ["1", "none", "auto"], "the groups are readable and usable"
     until(page, "(s) => { const w = document.querySelector(s + ' .cgrp-status > .az-wait'); return !!w && getComputedStyle(w).visibility === 'visible'; }", A)
     assert _status(page)["actions"] == ["Cancel"]
-    assert held, "the recompute was asked for"
+    assert any(_equal_width_compute(route.request) for route in held), "the recompute was asked for"
     # the line has its bar at once: no clock decides it (the old rule showed it after 10 s)
     assert page.get_attribute(f"{A} .cgrp-status .az-wait__bar", "role") == "progressbar"
     for route in held:
@@ -601,26 +610,63 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+    with page.expect_request(_equal_width_compute):
+        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
-    page.click(f"{A} .cgrp-status .az-wait button")
+    width = [route.request for route in held if _equal_width_compute(route.request)]
+    assert width, "the recompute was asked for"
+    with page.expect_event("requestfailed", lambda request: request == width[0]):
+        page.click(f"{A} .cgrp-status .az-wait button")
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy') && document.querySelector(s + ' .cgrp-status').dataset.state !== 'computing'", A)
     assert page.query_selector(f"{A} .cgrp-status .az-wait") is None
 
 
+def _replay_recomputes(page):
+    """Ask the server each groups request once, then answer the same request from that reply, at once however busy the server is."""
+    replies, asked = {}, []
+
+    def handler(route):
+        body = route.request.post_data
+        asked.append(body in replies)
+        if body not in replies:
+            reply = route.fetch()
+            headers = {k: v for k, v in reply.headers.items() if k not in ("content-encoding", "content-length")}
+            replies[body] = {"status": reply.status, "headers": headers, "body": reply.body()}
+        route.fulfill(**replies[body])
+
+    page.route("**/api/v1/data/cell_groups*", handler)
+    return asked
+
+
 def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
-    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
-    _ready(page)
-    # every frame: is the line visible? (the CSS holds it back for a quarter second)
-    page.evaluate("""(s) => { window.__flash = false;
-        const tick = () => { const w = document.querySelector(s + ' .az-wait');
-            if (w && getComputedStyle(w).visibility === 'visible') window.__flash = true;
-            requestAnimationFrame(tick); };
+    asked = _replay_recomputes(page)
+
+    def recompute():
+        page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+        with page.expect_response(lambda response: _equal_width_compute(response.request)):
+            pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+        _ready(page, text=f"10 groups · {N:,} of {N:,} cells in a group")     # the ten bins' reply is shown
+
+    # once against the server, for its replies; then the same again in a fresh page, answered from them
+    for watched in (False, True):
+        _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+        _ready(page)
+        if watched:
+            break
+        recompute()
+    del asked[:]
+    # is the line ever visible? as it enters the page, and on every frame (the CSS holds it back for a quarter second)
+    page.evaluate("""(s) => { window.__line = false; window.__flash = false;
+        const look = () => { const w = document.querySelector(s + ' .az-wait');
+            if (!w) return;
+            window.__line = true;
+            if (getComputedStyle(w).visibility === 'visible') window.__flash = true; };
+        new MutationObserver(look).observe(document.querySelector(s), { childList: true, subtree: true });
+        const tick = () => { look(); requestAnimationFrame(tick); };
         tick(); }""", A)
-    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
-    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
-    _ready(page)
+    recompute()
+    assert asked and all(asked), "every reply of the watched recompute was at hand"
+    assert page.evaluate("() => window.__line"), "a loading line was there to be shown"
     assert page.evaluate("() => window.__flash") is False
 
 

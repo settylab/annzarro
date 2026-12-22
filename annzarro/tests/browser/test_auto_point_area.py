@@ -22,6 +22,7 @@ import time
 import urllib.parse
 
 import pytest
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_plot_options import open_point_size  # noqa: E402  (the point size is in Plot options since WP-5b)
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -65,6 +66,7 @@ def page(server):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

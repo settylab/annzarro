@@ -8,7 +8,10 @@ replacing that control changes this module and not the tests. A test of the cont
 the helpers at the end of this module are what those tests and the ones that choose a dataset
 through the dialog share.
 """
+import time
 import urllib.parse
+
+from annzarro.tests.browser.waits import expect_stays
 
 #: The state of the page's current dataset (``window.annzarro.getDataset()``), as a JavaScript function.
 STATE = "() => (window.annzarro && window.annzarro.getDataset) ? window.annzarro.getDataset() : null"
@@ -185,3 +188,78 @@ def choose_map(page, selector, value, *, timeout=10_000):
     got = page.evaluate(_CHOOSE_PALETTE, [selector, value])
     assert "error" not in got, got["error"]
     page.wait_for_function(_PICKER_NAME, arg=[selector, value], timeout=timeout)
+
+
+# ---- the page at rest ----
+
+# the value of `snapshot` (a JavaScript function) unchanged over `frames` animation frames; a page that never rests fails
+_STILL = """async ({ frames, ms }) => {
+  const snapshot = %s;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const end = performance.now() + ms;
+  let last = JSON.stringify(snapshot());
+  for (let still = 0; still < frames; still += 1) {
+    await frame();
+    const now = JSON.stringify(snapshot());
+    if (now !== last) { still = 0; last = now; }
+    if (performance.now() > end) throw new Error('still moving after ' + ms + ' ms: ' + now.slice(0, 2000));
+  }
+}"""
+
+
+def wait_still(page, snapshot, *, frames=10, timeout=30_000):
+    """Wait until ``snapshot()`` (JavaScript) has not changed for ``frames`` frames. An old state is still too: wait
+    for what the test is about first, and for this afterwards."""
+    page.evaluate(_STILL % snapshot, {"frames": frames, "ms": timeout})
+
+
+_TILES = """() => [...document.querySelectorAll('.tile, .js-plotly-plot, .notification')]
+    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.className]; })"""
+
+
+def wait_until_settled(page, *, timeout=60_000):
+    """Wait until the page says its figures are final (``annzarroHeadless.settled``, what ``annzarro export`` waits
+    for: no dataset or figure load in flight, every plot drawn or saying why not), then until no tile, plot or notice
+    has moved for 10 frames. For a view that was just loaded; after a change on a settled page, wait for the change first.
+    Use this where the app's own word that its figures are final is enough; use browser/settle.py (count_due, wait_state) to
+    count requests and timers from outside and to get back a state to compare.
+    """
+    page.wait_for_function("() => !!(window.annzarroHeadless && window.annzarroPlots)", timeout=timeout)
+    page.evaluate("""async (ms) => {
+        const reply = await window.annzarroHeadless.settled(window.annzarroPlots(), { timeoutMs: ms });
+        if (!reply.ok) throw new Error('the page did not settle: ' + JSON.stringify(reply));
+    }""", timeout)
+    wait_still(page, _TILES, timeout=timeout)
+
+
+_HEADER = """() => [...document.querySelectorAll('#app-header, #app-header *, #dataset-stats, #dataset-stats *')]
+    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.getAttribute('class'), e.value, e.scrollLeft, e.childElementCount ? '' : e.textContent]; })"""
+
+
+def wait_header_still(page, frames=10):
+    """For layout measurements of the header and the dataset bar, after what the test waits for has arrived: fonts
+    loaded, and the header, the bar and the focus inputs unmoved and unchanged for ``frames`` frames."""
+    page.evaluate("async () => { await document.fonts.ready; }")
+    wait_still(page, _HEADER, frames=frames)
+
+
+# A page may throw from a timer a while after it has loaded, and no event says that none is coming. Where a test fails on
+# page errors, the page therefore stays open for as long as its loading used to sleep: a test that runs longer pays
+# nothing, a shorter one waits out the rest at its end.
+def expect_late_errors(page, seconds):
+    """Call where a page has finished loading."""
+    page._late_errors_until = max(getattr(page, "_late_errors_until", 0.0), time.monotonic() + seconds)
+
+
+def wait_for_late_errors(page):
+    """Call before the page is closed and its errors are read."""
+    if page.is_closed():
+        return
+    left = getattr(page, "_late_errors_until", 0.0) - time.monotonic()
+    if left > 0:
+        expect_stays(lambda: True, "a timer of the loaded page may still throw: no event says none is coming",
+                     page=page, seconds=left)
+    try:
+        page.evaluate("() => 0")     # errors are delivered only while a call runs: one more call brings in those already thrown
+    except Exception:                # a page that crashed or is navigating: the call has run all the same, and the list is still read
+        pass

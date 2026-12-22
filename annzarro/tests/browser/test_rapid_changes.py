@@ -18,6 +18,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import rapid_helpers as R  # noqa: E402
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
 from annzarro.tests.ui_helpers import choose_in_browser, open_browser, wait_for_open  # noqa: E402
@@ -58,6 +59,7 @@ def session(request, server, large_server):
             page.on("pageerror", lambda e: errors.append(f"{e} {getattr(e, 'stack', '')}"))
             holder = R.Holder(page)
             yield page, holder, root, data
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

@@ -31,6 +31,7 @@ else:
 
 from annzarro.tests.browser.test_settings_typing_kept import press_slowly  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.server.admin_helpers import ADMIN, PASSWORD, USER  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -93,6 +94,7 @@ def admin_page(browser, server):
     page.goto(url + "/admin#settings")
     page.wait_for_selector('.policy-row[data-key="t.limit"]')
     yield page
+    wait_for_late_errors(page)
     assert not errors, errors
     context.close()
 

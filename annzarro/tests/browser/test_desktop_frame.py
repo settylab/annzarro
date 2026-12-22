@@ -29,6 +29,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
+from annzarro.tests.ui_helpers import expect_late_errors, wait_for_late_errors, wait_header_still  # noqa: E402
 
 WIDTHS = [800, 900, 1000, 1100, 1280, 1500, 1920]
 MAC_LIGHTS = (0, 0, 80, 24)          # x0, y0, x1, y1: the traffic lights (14..~66 px, 8..24 px)
@@ -86,12 +87,20 @@ def open_page(browser, server):
         page.goto(server + "/")
         page.wait_for_selector("#app-header .app-title")
         page.wait_for_function("() => document.getElementById('theme-toggle').children.length > 0")
-        page.wait_for_timeout(400)  # the header's fitting (header-fit.js)
+        page.wait_for_function("() => !!(window.annzarro && window.annzarro.ready)")
+        page.evaluate("() => window.annzarro.ready")       # the page has finished starting
+        wait_header_still(page)                            # and the header's fitting (header-fit.js) with it
+        expect_late_errors(page, 0.4)
         page.errors = errors
         return page
     yield make
+    late = []
     for c in contexts:
+        for page in c.pages:
+            wait_for_late_errors(page)
+            late += getattr(page, "errors", [])
         c.close()
+    assert not late, late
 
 
 def _hits(box, rect):

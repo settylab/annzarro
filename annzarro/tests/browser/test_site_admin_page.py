@@ -31,6 +31,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.server.admin_helpers import ADMIN, PASSWORD  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -116,6 +117,7 @@ def section(browser, hosted):
     page.goto(hosted + "/admin#site")
     page.wait_for_selector("#site-checklist")
     yield page
+    wait_for_late_errors(page)
     assert not errors, errors
     context.close()
 

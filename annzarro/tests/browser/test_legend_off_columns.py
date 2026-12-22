@@ -1,6 +1,7 @@
 """Legend off with several columns: every column legend goes, with its title note and the room it took; on again brings them back."""
 import pytest
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.ui_helpers import expect_late_errors, wait_until_settled  # noqa: E402
 
 from annzarro.tests.browser.test_legend_columns import (  # noqa: F401
     TILE, LINEAGES, server, page, _open, _read, _settled, _link,
@@ -19,14 +20,18 @@ SET = """([id, on]) => { const box = document.getElementById('show-legend-' + id
 
 def _toggle(page, on):
     page.evaluate(SET, ["cell-plot-M", on])
-    page.wait_for_timeout(2500)
+    # the change itself first (every legend and the title's note gone, or a legend back), then nothing moves any more
+    page.wait_for_function("""([sel, on]) => { const gd = document.querySelector(sel);
+        return !!gd && !!gd.layout && (on ? gd.querySelectorAll('g.legend g.traces').length > 0
+            : !gd.querySelector('g.legend, g.legend2, g.legend3, g.legend4') && !(gd.layout.annotations || []).some(a => a && a.name === 'az-legend-title')); }""", arg=[TILE, on], timeout=30000)
+    wait_until_settled(page)
 
 
 def _menu(page):
     page.click("#aesthetics-menu-btn-cell-plot-M")
     page.wait_for_selector("details[data-panel='cell-plot-M']", state="visible")
     page.click("details[data-panel='cell-plot-M'][data-section='legend'] summary")
-    page.wait_for_timeout(300)
+    page.wait_for_function("() => document.querySelector(\"details[data-panel='cell-plot-M'][data-section='legend']\").open")
 
 
 @pytest.mark.parametrize("columns,align", [(2, None), (3, None), (2, "centre")])
@@ -60,7 +65,8 @@ def _open_off(page, server, columns, **extra):
     root, store = server
     page.goto(_link(root, store, legendColumns=columns, showLegend=False, **extra))
     until(page, "(sel) => { const g = document.querySelector(sel); return !!g && !!g._fullLayout && g.data.length > 5; }", TILE, timeout=60)
-    page.wait_for_timeout(3000)
+    wait_until_settled(page)
+    expect_late_errors(page, 3.0)
 
 
 @pytest.mark.parametrize("columns", [2, 3])
@@ -91,7 +97,7 @@ def test_continuous_colour_and_back_keeps_the_columns(page, server):
     _open(page, server, 2)
     page.select_option(CSEL, "total_counts")
     page.wait_for_function("(sel) => { const g = document.querySelector(sel); return !!g._fullLayout && !g.querySelector('g.legend g.traces'); }", arg=TILE, timeout=30000)
-    page.wait_for_timeout(2500)
+    wait_until_settled(page)
     cont = page.evaluate(VISIBLE, TILE)
     assert cont["legends"] == 0 and cont["note"] == 0, cont
     page.select_option(CSEL, "lineage")
