@@ -63,7 +63,7 @@ annzarro start --no-browser --port 8765 --data-dir /path/to/stores --detach
 annzarro stop        # later; stops the server started with --detach
 ```
 
-`--detach` writes its PID to `~/.annzarro/server.pid`; `annzarro stop` reads that file and
+`--detach` returns when the server answers; if it does not start, the command says why. It writes its PID to `~/.annzarro/server.pid`; `annzarro stop` reads that file and
 signals the process only if it is your own `annzarro start`, so it only stops a server started
 with `--detach` by the same user (with the same `ANNZARRO_HOME`).
 

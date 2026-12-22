@@ -31,7 +31,7 @@ Start the server in the foreground, served by waitress with HTTP keep-alive (a p
 | `--idle-stop MINUTES` | Stop the server after this many minutes without a request (`server.idle_stop_min`, default 0: never). A request to `/api/v1/health` does not count. `annzarro panel-sets open --start` starts its one-dataset server with 120. |
 | `--auth-disabled` | Login off, even on a network address. There a `SECURITY` warning is logged and the header shows "No login". |
 | `--no-browser` | Do not open a browser. Also implied by the environment variable `ANNZARRO_HEADLESS`. |
-| `--detach` | Start the server in the background and write its PID to `<state dir>/server.pid` (`~/.annzarro/server.pid` by default), mode 0600. |
+| `--detach` | Start the server in the background and write its PID to `<state dir>/server.pid` (`~/.annzarro/server.pid` by default), mode 0600. The command returns when the server answers, after two minutes at most. If the server does not start, it says why and exits with code 1. |
 | `--development` | Use the `development` defaults (Flask debug mode with the reloader and interactive debugger, CORS on, login off, DEBUG logging). Never on a reachable host. |
 | `--config FILE` | As the global option. |
 | `--venv-path PATH` | Accepted for the desktop app's launcher; has no effect. |

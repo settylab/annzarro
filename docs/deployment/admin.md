@@ -314,6 +314,7 @@ the same password confirmation as other admin changes. A page that is already op
 
 The Settings section is generated from the **policy registry**: one list of keys, each with a
 type, a default and a description, grouped by area (panels, outbound, data, limits, features, site and plot display).
+A number is saved when you leave its field or press Enter. If a change is refused, a message names the setting and says why.
 
 Every setting on the admin pages, here and in the other sections, has an info mark and a **Guide**
 link. Hover over the mark, or tab to it, for what the setting does, its default and what it
