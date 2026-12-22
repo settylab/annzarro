@@ -152,4 +152,8 @@
 .cgene-entries, .cgene-sections, .cgene-sections > .az-card { min-width: 0; }
 .cgene-sections.az-cards { overflow-x: hidden; }
 .cgene-section .az-card__bar { flex-wrap: wrap; }
-.cgene-section .az-card__head { flex: 1 1 17rem; }      /* title and count whole: the controls wrap first */
+.cgene-section .az-card__head { flex: 1 1 0; min-width: min-content; }      /* one line: the first genes give way first, then the kind's word */
+.cgene-section .az-card__preview { contain: inline-size; }      /* takes what is left, and no part of the line's least width */
+@container azcards (400px <= width <= 500px) { .cgene-section .cgene-kind { display: none; } }      /* narrower, the buttons wrap anyway */
+/* the control grid scrolls in a short panel; its toolbar stays whole at the bottom */
+.cgene-controls > .cgene-toolbar { position: sticky; bottom: -6px; margin-bottom: -6px; padding-bottom: 6px; background: var(--az-bg); z-index: 2; }

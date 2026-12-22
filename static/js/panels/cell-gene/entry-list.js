@@ -106,6 +106,11 @@ export function createSectionList({ D, model, on }) {
             onOpen: () => on.op(i, 'open'), onMove: (from, to) => on.move(from, to),
             menu: { label: `More for ${s.title}`, onOp: (op) => on.op(i, op),
                 items: SECTION_OPS.map(({ op, label }) => ({ op, label, disabled: (op === 'up' && i === 0) || (op === 'down' && i === n - 1) })) } });
+        if (s.word) {
+            const summary = made.element.querySelector('.az-card__summary');      // the kind's word is a part a narrow card drops
+            summary.textContent = '';
+            summary.append(el('span', { class: 'cgene-kind', text: `${s.word} ` }), s.summary.slice(s.word.length + 1));
+        }
         if (s.way) {
             // the note's way out: one undoable edit (Genes / One row), shown only when the section would then draw
             const note = made.element.querySelector('.az-card__note');
@@ -212,7 +217,7 @@ export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThresho
             const r = resolveSource(section.source);
             const title = sectionTitle(section, () => r.title);
             return {
-                title, rows: section.rows,
+                title, rows: section.rows, word: r.kind && title === r.title ? KIND_WORD[r.kind] || r.kind : '',
                 // `signature · 8 genes`, or `signature Source · 8 genes` when the title is the user's own; the first genes after it
                 summary: r.kind ? `${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''} · ${sectionLine(r)}` : r.empty,
                 preview: r.genes && r.genes.length ? `${r.genes.slice(0, 6).join(', ')}${r.genes.length > 6 ? ', \u2026' : ''}` : '',

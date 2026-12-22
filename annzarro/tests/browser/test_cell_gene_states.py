@@ -399,6 +399,17 @@ def test_a_section_reads_its_count_whole_in_a_narrow_panel(page, served):
         assert summary.evaluate("e => !e.offsetParent || e.scrollWidth <= e.clientWidth"), width
 
 
+def test_a_section_card_keeps_one_line_and_the_toolbar_whole_in_a_short_narrow_panel(page, served):
+    _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "Gene Signature 1", GENES[:10])}, open_ids=(P, S1))
+    page.set_viewport_size({"width": 1000, "height": 700})
+    page.locator(f"{TP} .cgene-section .az-card__summary").wait_for()
+    tops = page.eval_on_selector(f"{TP} .cgene-section .az-card__bar",
+                                 "b => [...b.querySelectorAll('button')].filter(x => x.offsetParent && x.offsetHeight).map(x => x.getBoundingClientRect().top)")
+    assert max(tops) - min(tops) < 8, tops
+    bar, box = page.evaluate("""s => [s + ' .cgene-toolbar', s + ' .cgene-controls'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.top, r.bottom]; })""", TP)
+    assert bar[0] >= box[0] and bar[1] <= box[1] + 0.5, (bar, box)
+
+
 # ------------------------------------------------------------------ the strip follows the drawing
 
 def test_the_strip_does_not_keep_the_count_of_a_drawing_that_is_gone(page, served):
