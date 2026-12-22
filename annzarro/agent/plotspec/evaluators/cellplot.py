@@ -269,6 +269,25 @@ def _entry_hidden(ctx, values, codes, group_panel, levels, hidden):
     return np.asarray([(missing if page._missing_category(v) else e) in hidden for v, e in zip(values.tolist(), entries)], dtype=bool)
 
 
+def _text_numbers(ctx, node, column):
+    """The numbers the page draws of an ``obs`` column of texts that are mostly numbers, or None when it is no such column. A stored text column has
+    levels here too, but the server sends the page none, so the page looks at the texts (plot-make.js ``loadAxisData``)."""
+    if column.kind not in ("category", "text") or ctx.reader.get_obs_var_codes("cells", ctx.path, column_name=node["source"]["key"], indices=[0]) is not None:
+        return None
+    texts = [None if v is None else ref_rows._js_string(v) for v in _cells_of(column)[0]]
+    if not page.text_reads_as_numbers(texts):
+        return None
+    read = {t: math.nan if t is None else page.number_of(t) for t in set(texts)}
+    return np.asarray([read[t] for t in texts], dtype=np.float64)
+
+
+def _axis(ctx, node):
+    """The values of an axis over the shown cells; a text column of numbers is placed as the numbers are."""
+    column = _read(ctx, node)
+    numbers = _text_numbers(ctx, node, column) if (node.get("source") or {}).get("slot") == "obs" else None
+    return np.asarray(column.values) if numbers is None else numbers
+
+
 def _colour(ctx, panel, n, entries_off=()):
     """``(values over the shown cells, kind 'numerical'|'categorical'|None, log floor or None, the colour node's step, the cells of the
     groups turned off or None, the number of levels of a stored category, the cells of the legend entries ``entries_off`` or None)``.
@@ -293,13 +312,9 @@ def _colour(ctx, panel, n, entries_off=()):
             values, kind = np.asarray([None if v is None else ref_rows._js_string(v) for v in column.values.tolist()], dtype=object), "categorical"
         else:
             raise Refused("source_kind", f"A colour of kind {column.kind!r} is not read by the evaluator.")
-        # a stored text column has levels here too, but the server sends the page none, so the page looks at the texts, and draws texts that are
-        # mostly numbers as the numbers ``parseFloat`` reads (plot-make.js processNumericValues)
-        if source.get("slot") == "obs" and column.kind in ("category", "text") \
-                and ctx.reader.get_obs_var_codes("cells", ctx.path, column_name=source["key"], indices=[0]) is None \
-                and page.text_reads_as_numbers(values.tolist()):
-            read = {v: math.nan if v is None else _table_columns.js_parse_float(v) for v in set(values.tolist())}
-            values, kind, levels = np.asarray([read[v] for v in values.tolist()], dtype=np.float64), "numerical", None
+        numbers = _text_numbers(ctx, node, column) if source.get("slot") == "obs" else None
+        if numbers is not None:
+            values, kind, levels = numbers, "numerical", None
     else:
         for i in node.get("inputs") or []:
             groups, score = ctx.result(i, "groups.build"), None
@@ -342,8 +357,8 @@ def _make_plot(ctx, panel):
     for a in ("x", "y"):
         if ids[a][1] is None:
             raise Refused("decided_at_open", f"The {a} axis is chosen by the page at open.")
-    m.axes = [np.asarray(_read(ctx, ids[a][1]).values) for a in ("x", "y")]
-    m.z = np.asarray(_read(ctx, ids["z"][1]).values) if ids["z"][1] is not None else None
+    m.axes = [_axis(ctx, ids[a][1]) for a in ("x", "y")]
+    m.z = _axis(ctx, ids["z"][1]) if ids["z"][1] is not None else None
     for a in m.axes + ([m.z] if m.z is not None else []):
         if len(a) != m.n:
             raise Refused("input_not_ok", "An axis does not cover the shown cells.")

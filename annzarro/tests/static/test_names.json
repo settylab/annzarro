@@ -456,11 +456,13 @@
   "test_64_levels_and_cells_with_no_value_have_an_entry_each",
   "test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts",
   "test_a_categorical_column_with_numbers_for_names_stays_categorical",
+  "test_a_column_of_dates_is_no_scale",
   "test_a_group_turned_off_and_hidden_is_left_out_once",
   "test_a_hidden_group_of_a_grouping_is_known_by_its_key",
   "test_a_hidden_level_of_a_column_is_not_drawn",
   "test_a_point_greyed_by_a_table_is_no_point_of_the_entry",
   "test_a_text_column_of_numbers_has_a_range_and_a_text_that_is_no_number_no_value",
+  "test_a_text_column_of_numbers_places_the_points_as_the_numbers_do",
   "test_a_text_column_the_page_reads_as_numbers_is_told_as_the_numbers_are",
   "test_an_entry_is_known_by_its_name_as_the_page_writes_it",
   "test_hidden_levels_of_a_numerical_colour_do_nothing",
@@ -469,7 +471,7 @@
   "test_more_than_64_levels_share_entries_and_are_refused_only_with_a_hidden_one",
   "test_the_cells_with_no_value_are_an_entry_of_their_own",
   "test_the_mask_keeps_the_hidden_levels_as_its_setting",
-  "test_the_page_decides_on_numbers_as_the_reference_does"
+  "test_the_page_reads_a_text_as_a_number_as_the_reference_does"
  ],
  "annzarro/tests/agent/plotspec/test_computed_columns.py": [
   "test_a_column_has_the_title_the_page_gives_it",
@@ -3716,6 +3718,8 @@
  ],
  "annzarro/tests/browser/test_colour_range_cells_drawn.py": [
   "test_a_limit_typed_under_center_sets_both_ends_around_0",
+  "test_a_text_that_begins_with_a_number_has_its_own_place_on_an_axis",
+  "test_a_text_that_begins_with_a_number_is_whole_in_the_hover",
   "test_enter_on_the_number_a_box_shows_sets_that_limit",
   "test_hide_outliers_with_center_and_one_limit_draws_no_point_beyond_the_range",
   "test_log_says_that_a_locked_min_at_0_no_longer_holds",
@@ -4155,8 +4159,10 @@
   "test_typing_asks_once_per_pause_and_an_empty_query_asks_nothing"
  ],
  "annzarro/tests/browser/test_dataset_early_open.py": [
+  "test_a_dataset_opened_from_outside_during_the_start_ends_the_browser",
   "test_a_request_after_the_button_is_wired_but_before_the_panels_started_opens_the_browser_once_they_have",
-  "test_a_request_before_the_app_started_opens_the_browser_once"
+  "test_a_request_before_the_app_started_opens_the_browser_once",
+  "test_the_browser_asked_for_during_the_start_is_still_open_when_the_start_has_ended"
  ],
  "annzarro/tests/browser/test_dataset_path_link.py": [
   "test_relative_link_names_the_dataset_once_and_relative"
@@ -6029,6 +6035,7 @@
  "annzarro/tests/browser/test_plot_numbers_drawn.py": [
   "test_a_grey_cell_of_a_hidden_level_stays",
   "test_a_text_column_of_numbers_is_a_scale",
+  "test_a_text_that_is_not_all_a_number_has_no_value_and_no_place",
   "test_the_hidden_entries_are_left_out_of_the_number_as_of_the_page"
  ],
  "annzarro/tests/browser/test_plot_options.py": [
@@ -9977,6 +9984,7 @@
   "log colour: Min/Max are data values, drawn in log10",
   "log colour: floor clamps zeros and negatives, missing stays missing",
   "log colour: saved views store data values; older views (log10 under Log) still open",
+  "numberOf: a text is a number only when all of it is one",
   "the naive spread really does overflow at this size (bug is real)"
  ],
  "annzarro/tests/js/auto-opacity.test.mjs": [

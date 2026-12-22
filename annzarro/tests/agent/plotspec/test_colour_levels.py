@@ -147,15 +147,16 @@ def test_64_levels_and_cells_with_no_value_have_an_entry_each(path, data):
 # ------------------------------------------------------------------------------------------------ a text column of numbers
 
 #: every ninth text is another spelling, or no number; the rest are 0 to 11
-MIXED = [("1e3", 1000), (" 7 ", 7), ("3 cells", 3), ("n/a", np.nan), ("", np.nan)]
+MIXED = [("1e3", 1000), (" 7 ", 7), ("1,401", 1401), ("3 cells", np.nan), ("n/a", np.nan), ("", np.nan)]
 
 
 @pytest.fixture(scope="module")
 def text_and_number(tmp_path_factory, data):
     """Text columns, each beside the same numbers stored as numbers."""
     i = np.arange(st.N_OBS)
-    odd = [MIXED[k // 9 % 5] if k % 9 == 0 else (str(k % 12), k % 12) for k in i]
-    obs = data.obs.assign(twelve_n=(i % 12).astype(np.float32), mixed=np.array([t for t, _ in odd], dtype=object), mixed_n=np.array([v for _, v in odd], dtype=np.float32))
+    odd = [MIXED[k // 9 % 6] if k % 9 == 0 else (str(k % 12), k % 12) for k in i]
+    obs = data.obs.assign(twelve_n=(i % 12).astype(np.float32), mixed=np.array([t for t, _ in odd], dtype=object), mixed_n=np.array([v for _, v in odd], dtype=np.float32),
+                          dates=np.array([f"2021-02-{k % 28 + 1:02d}" for k in i], dtype=object))
     return st._write_store(str(tmp_path_factory.mktemp("text_numbers") / "plot.zarr"), "csc", st.PlotData(obs, data.x, data.counts, data.obsm))
 
 
@@ -174,8 +175,22 @@ def test_a_text_column_the_page_reads_as_numbers_is_told_as_the_numbers_are(text
 
 def test_a_text_column_of_numbers_has_a_range_and_a_text_that_is_no_number_no_value(text_and_number):
     answer = nh.run(plot({"type": "obs", "key": "mixed"}, hideNaN=True), text_and_number)
-    assert [nh.number(answer, "cell-plot-a#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [0, 1000]
-    assert nh.number(answer, "cell-plot-a#mask", "points.drop", "drawn") == nh.held("int", st.N_OBS - 400)
+    assert [nh.number(answer, "cell-plot-a#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [0, 1401]
+    assert nh.number(answer, "cell-plot-a#mask", "points.drop", "drawn") == nh.held("int", st.N_OBS - 499)
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_a_text_column_of_numbers_places_the_points_as_the_numbers_do(text_and_number, axis):
+    def told(column):
+        return counts(plot(POPULATION, **{axis: {"type": "obs", "key": column}}), text_and_number)
+    assert told("mixed") == told("mixed_n") and told("mixed")["no_xyz"] == nh.held("int", 499)
+    assert told("twelve") == told("twelve_n") and told("twelve")["no_xyz"] == nh.held("int", 0)
+
+
+def test_a_column_of_dates_is_no_scale(text_and_number):
+    answer = nh.run(plot({"type": "obs", "key": "dates"}, hideNaN=True), text_and_number)
+    assert nh.number(answer, "cell-plot-a#colorScale", "color.domain", "lo") == {"value": None, "why": "refused", "reason": "not_numeric_colour"}
+    assert nh.number(answer, "cell-plot-a#mask", "points.drop", "drawn") == nh.held("int", st.N_OBS)
 
 
 def test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts(tmp_path, data):
@@ -188,23 +203,28 @@ def test_a_categorical_column_with_numbers_for_names_stays_categorical(path):
     assert drawn(plot({"type": "obs", "key": "digit_levels"}, ["3"], hideOutliers=True, colorMin=0, colorMax=4), path) == nh.held("int", 8100)
 
 
-def test_the_page_decides_on_numbers_as_the_reference_does(tmp_path):
-    numeric = ["12.5", "-3", "0", "1e5", ".5", "5.", "+7", "12abc", "0x1F", "1,5", "Infinity", "-Infinityx", " 12", "\t12", "\u30003", "\ufeff3"]
-    text = ["", " ", "abc", "NaN", "infinity", "e5", ".", "-", "--5", "\u0661\u0662", "\u200b3", "true", "+.", "- 5"]
+def test_the_page_reads_a_text_as_a_number_as_the_reference_does(tmp_path):
+    numeric = ["12.5", "-3", "0", "1e5", ".5", "5.", "+7", "0x1F", "0b11", "0o17", "Infinity", "-Infinity", "1e999", "-0", " 12", "\t12 ", "\u30003", "\ufeff3", "1,401", "-1,234,567.5",
+               " +12,345. ", "\xa01,000\u2028", "1" * 400]
+    text = ["", " ", "\u3000", "abc", "NaN", "nan", "inf", "-inf", "infinity", "Infinityx", "1_000", "\u0661\u0662", "\uff11", "1,\u0662\u0663\u0664", "\u200b3", "\x1c3", "\x853", "e5", "1e", "0x", "-0x1F", "0x1G",
+            "1,5", "12,34", "1234,567", ",123", "1,234e3", "1,234,56", "1,000,", "0,x10", "$1,000", "2021-02-05", "17_AAAC401-1", "24h", "12abc", ".", "-", "--5", "true", "+.", "- 5", "5\n6"]
     columns = [[t] for t in numeric + text] + [[], [None, None], [None] * 95 + ["1"] * 4 + ["x"], [None] * 95 + ["1"] * 3 + ["x"] * 2]
     for n in (100, 1000, 7999, 8000, 12001):                                    # the 80 % line, and where the stride changes
         for share in (79, 80, 81):
-            columns.append([numeric[i % 16] if i * 100 < n * share else "x" for i in range(n)])
+            columns.append([numeric[i % len(numeric)] if i * 100 < n * share else "x" for i in range(n)])
         step = max(1, n // 4000)
         columns += [["1" if (i % step == 0) == on else "x" for i in range(n)] for on in (True, False)]
     node = shutil.which("node")
     if node is None:
         pytest.skip("node not on PATH")
     (tmp_path / "columns.json").write_text(json.dumps(columns), encoding="utf-8")
-    script = (f"import fs from 'node:fs'; import {{ inferValueType }} from {json.dumps(ARRAY_STATS.as_uri())};\n"
-              f"console.log(JSON.stringify(JSON.parse(fs.readFileSync({json.dumps(str(tmp_path / 'columns.json'))}, 'utf8')).map((c) => inferValueType(c))));")
+    script = (f"import fs from 'node:fs'; import {{ inferValueType, numberOf }} from {json.dumps(ARRAY_STATS.as_uri())};\n"
+              f"const columns = JSON.parse(fs.readFileSync({json.dumps(str(tmp_path / 'columns.json'))}, 'utf8'));\n"
+              f"console.log(JSON.stringify([columns.map((c) => inferValueType(c)), columns.slice(0, {len(numeric + text)}).map((c) => String(numberOf(c[0])))]));")
     out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr[-2000:]
-    want = json.loads(out.stdout)
+    want, read = json.loads(out.stdout)
+    assert [page.number_of(t) for t in numeric] == [float(r.replace("Infinity", "inf")) for r in read[:len(numeric)]] and "NaN" not in read[:len(numeric)]
+    assert {str(page.number_of(t)) for t in text} == {"nan"} and set(read[len(numeric):]) == {"NaN"}
     assert {"numerical", "categorical"} == set(want)
     assert [page.text_reads_as_numbers(c) for c in columns] == [w == "numerical" for w in want]

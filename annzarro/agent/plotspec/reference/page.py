@@ -38,6 +38,7 @@ import re
 import numpy as np
 
 from . import rule
+from .rows import _JS_SPACE, js_to_number
 
 #: the colour maps whose draw order is by |v| whatever the range (utils/color-scales.js DIVERGING_SCALES)
 DIVERGING_SCALES = ("RdBu", "Picnic", "Bluered")
@@ -98,14 +99,22 @@ def _has_axis_value(v):
     return True
 
 
-_PARSES = re.compile("[%s]*[+-]?(Infinity|[0-9]|[.][0-9])" % re.escape("\t\n\v\f\r \xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(map(chr, range(0x2000, 0x200B)))))
+_THOUSANDS = re.compile("[%s]*[+-]?[0-9]{1,3}(,[0-9]{3})+([.][0-9]*)?[%s]*" % (_JS_SPACE, _JS_SPACE))
+
+
+def number_of(text):
+    """The number the page takes a text for, NaN when not all of it is one (array-stats.js ``numberOf``): ``Number(text)``, thousands commas allowed,
+    and a blank text is none."""
+    if not text.strip(_JS_SPACE):
+        return math.nan
+    return js_to_number(text.replace(",", "") if _THOUSANDS.fullmatch(text) else text)
 
 
 def text_reads_as_numbers(values, sample=1000):
-    """Whether the page takes a column of texts (None missing) for a numerical one: ``parseFloat`` reads 80 % or more of the first ``sample``
-    present values of every ``n // (4 * sample)``-th (array-stats.js ``inferValueType``)."""
+    """Whether the page takes a column of texts (None missing) for a numerical one: 80 % or more of the first ``sample`` present values of every
+    ``n // (4 * sample)``-th are numbers (:func:`number_of`; array-stats.js ``inferValueType``)."""
     present = [v for v in values[::max(1, len(values) // (4 * sample))] if v is not None][:sample]
-    return bool(present) and sum(1 for v in present if _PARSES.match(v)) / len(present) >= 0.8
+    return bool(present) and sum(1 for v in present if not math.isnan(number_of(v))) / len(present) >= 0.8
 
 
 def _missing_category(v):

@@ -33,7 +33,8 @@ TRACES = """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
 def _make_store(path):
     base = st.make_data(st.SEED)
     i = np.arange(st.N_OBS)
-    more = base.obs.assign(twelve=(i % 12).astype(str).astype(object), decimals=pd.Categorical((i % 3).astype(str)))
+    more = base.obs.assign(twelve=(i % 12).astype(str).astype(object), decimals=pd.Categorical((i % 3).astype(str)),
+                           mixed=np.array([["1,401", "3 cells", ""][k // 9 % 3] if k % 9 == 0 else str(k % 12) for k in i], dtype=object))
     return stored_levels(path, st.PlotData(more, base.x, base.counts, base.obsm), decimals=np.array([0.0, 1.0, 2.5]))
 
 
@@ -93,4 +94,14 @@ def test_a_text_column_of_numbers_is_a_scale(page, served):
     assert nh.number(answer, f"{P}#draw", "draw.order", "order") == nh.held("cells:int64", np.argsort(np.arange(st.N_OBS) % 12, kind="stable"))
     _, told, _ = drawn(page, served, {P: _plot(color={**color, "log": True}, hideOutliers=False)}, 1)
     assert told == nh.held("int", st.N_OBS)
-    assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data[0].marker.color.filter((v) => Number.isFinite(v)).length", C) == st.N_OBS - st.N_OBS // 12
+    assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data[0].marker.color.filter((v) => Number.isFinite(v)).length", C) == st.N_OBS
+
+
+def test_a_text_that_is_not_all_a_number_has_no_value_and_no_place(page, served):
+    """One thousand of 9,000 texts are "1,401", "3 cells" or empty: only the first is a number, for the colour and for an axis."""
+    got, told, answer = drawn(page, served, {P: _plot(color=obs("mixed"), hideNaN=True)}, 1)
+    no = sum(1 for k in range(0, st.N_OBS, 9) if k // 9 % 3)
+    assert [t["n"] for t in got] == [st.N_OBS - no] and told == nh.held("int", st.N_OBS - no)
+    assert [got[0]["cmin"], got[0]["cmax"]] == [nh.number(answer, f"{P}#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [0, 1401]
+    got, told, _ = drawn(page, served, {P: {**_plot(color=obs("measure")), "x": obs("mixed")}}, 1)
+    assert [t["n"] for t in got] == [st.N_OBS - no] and told == nh.held("int", st.N_OBS - no)
