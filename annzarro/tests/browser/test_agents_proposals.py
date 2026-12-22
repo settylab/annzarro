@@ -5,6 +5,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -1220,6 +1221,10 @@ SAVED = """async () => { await window.sessionManager.saveToLocalStorage(); retur
 #: the view before the preview fails, but only after longer than a Discard waits for it (5 s)
 FAIL_LATE = """() => { for (const k of ['applyLayoutStep', 'restoreLayout', 'replacePanel'])
     window.PanelManager[k] = async () => { await new Promise((r) => setTimeout(r, 7000)); throw new Error('test'); }; }"""
+#: Discard is pressed `ms` after the bar appears
+SOON = """(ms) => new MutationObserver((_, me) => { const press = () => [...document.querySelectorAll('#agents-preview-bar button')].find((b) => b.textContent.trim() === 'Discard');
+    if (press()) { me.disconnect(); setTimeout(() => { const b = press(); if (b) b.click(); }, ms); } }).observe(document.body, { childList: true, subtree: true })"""
+FEWER = {"n": None, "seed": 0, "where": [{"col": "grp", "op": "<", "value": 50}]}
 
 
 def test_an_undecided_proposal_is_never_the_users_last_session(server, browser):
@@ -1239,4 +1244,69 @@ def test_an_undecided_proposal_is_never_the_users_last_session(server, browser):
     page.go_back()
     expect_stays(own, "nor is it while the view before is awaited, and once that has failed", page=page, seconds=9.0, interval=0.5)
     assert page.query_selector(STUCK) and P3 in _tiles(page), "the case: the proposal is still on screen"
+    ctx.close()
+
+
+@pytest.mark.parametrize("ms, delay", [(0, 0), (200, 0), (0, 400), (500, 400)])
+def test_a_discard_soon_after_the_bar_appears_brings_back_the_users_cells(server, browser, ms, delay):
+    """`delay`: how much later each answer of the server comes, ms."""
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    mine = page.evaluate(CELLS)
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    page.evaluate("(ms) => { const real = window.fetch; window.fetch = async (...a) => { if (ms) await new Promise((r) => setTimeout(r, ms)); return real(...a); }; }", delay)
+    page.evaluate(SOON, ms)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_selector("#agents-preview-bar", state="detached", timeout=40000)
+    _wait(page, lambda: page.evaluate(CELLS) == mine and _tiles(page) == [P1], "the user's own view is back")
+    expect_stays(lambda: page.evaluate(CELLS) == mine and _tiles(page) == [P1], "nothing of the proposal comes later", page=page, seconds=4.0)
+    ctx.close()
+
+
+def test_a_discard_after_the_store_is_gone_shows_nothing_of_the_proposal(server, browser):
+    _, a, _ = server
+    path = os.path.join(os.path.dirname(a), "gone.zarr")
+    _store(path)
+    mock = _mock(path)
+    ctx, page = _open(browser, server, mock, dataset=path, subset={"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["z"]}]})
+    mine = page.evaluate(CELLS)
+    page.click(f"{_card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=path))} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    page.wait_for_function(f"(mine) => ({CELLS})() !== mine", arg=mine)
+    shutil.rmtree(path)
+    _discard(page)
+    page.wait_for_function("() => window.annzarro.getDataset().status === 'nodata'", timeout=30000)
+    page.wait_for_selector("#agents-preview-bar", state="detached", timeout=30000)
+    _wait(page, lambda: _tiles(page) == [P1], "the user's layout, without data")
+    ctx.close()
+
+
+@pytest.mark.parametrize("closed", ["by hand", "by a link", "by hand, then a reload"])
+def test_a_panel_the_user_had_closed_keeps_its_settings_when_the_discard_needs_a_second_try(server, browser, closed):
+    """The proposal opens the closed panel with settings of its own."""
+    root, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock, panels={**ONE, P2: plot(P2)})
+    if closed == "by a link":
+        paste(page, link(root, a, {P2: plot(P2)}))
+        page.click("#open-link-open")
+    else:
+        page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+    _wait(page, lambda: _tiles(page) == [P2], "P1 is closed")
+    page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
+    if "reload" in closed:
+        assert _reloaded(page) == "open"
+    assert page.evaluate(CONFIGS)[P1]["pointSize"] == 3
+    page.click(f"{_card(page, mock.propose(_doc(CHANGED), dataset=a))} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    page.evaluate(BREAK)
+    page.go_back()
+    page.wait_for_selector(STUCK, timeout=20000)
+    page.evaluate(MEND)
+    _discard(page)
+    page.wait_for_selector("#agents-preview-bar", state="detached", timeout=40000)
+    _wait(page, lambda: _tiles(page) == [P2], "the user's own view is back")
+    assert page.evaluate(CONFIGS)[P1]["pointSize"] == 3
     ctx.close()
