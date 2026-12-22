@@ -4,6 +4,7 @@
     gate.py L1 [WORKTREE]            static, compile check, lint, Node suites, the L1 manifest's Python and browser tests
     gate.py L2 [WORKTREE] [--repeat N] [--py310] [--cpu-throttle N]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
     gate.py L3 [WORKTREE]            everything
+    gate.py L1|L2|L3 [WORKTREE] [--resume [RUNDIR]] [--browser-workers N]   finish a stopped run; browser lane workers
     gate.py plan [WORKTREE] [--base REF] [--budget S] [--map FILE] [--declare WHY]   the L2 impact tests of this diff
                                      -> .gate/L2-plan.txt and a verdict (L2 SUFFICIENT or WIDE: reasons)
     gate.py map build --out FILE SHARD... build testmap.sqlite from per-test coverage records (layers/testmap.py)
@@ -23,7 +24,16 @@ links, panel-set open or the axis-change load path, not a default. The run heade
 Two lanes run at once. Lane B (preflight, static, compile310, lint, node, python) fails fast: if the static stage
 fails the browser lane is stopped. Lane A is the browser tests. Every failed test is rerun alone ONCE, only to label it
 (``reproduced`` or ``passed alone: flake suspect``); the exit code stays non-zero either way, so nothing is retried
-to green. Each run appends one line to the gate ledger (``ANNZARRO_GATE_LEDGER``, default
+to green.
+
+A level that was killed or timed out can be finished: ``gate.py L3 --resume [RUNDIR]``, on the same commit with a
+clean tree both times. ``run.json`` in the run's folder keeps each stage's result as it ends, and the browser tests'
+results are read from what the recorder wrote test by test (layers/record.py). Stages that ended are not run again,
+failed or not; of the browser tests only those without a result run; a test that failed stays failed. A browser stage
+passes only when every collected test has a result and none failed. ``gate.py status`` says what an unfinished run
+passed, failed and never ran. ``--browser-workers N`` sets the browser lane's workers (default: config.json).
+
+Each run appends one line to the gate ledger (``ANNZARRO_GATE_LEDGER``, default
 ``~/.annzarro-rt/gate-ledger.jsonl``): level, worktree, HEAD, a hash of the uncommitted diff, manifest version,
 per-stage seconds and results, load averages, failed ids with labels.
 
@@ -49,6 +59,7 @@ BUDGET_RUNS = 20
 BUDGET_MEDIAN_S = 480
 BUDGET_P90_S = 600
 MAX_CLASSIFY = 30           # more failures than this: label nothing, the run is broken, not flaky
+RUN_STATE = "run.json"
 PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
 # Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
 STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_changelog_fragments.py",
@@ -168,6 +179,7 @@ class Result(object):
         self.name, self.lane, self.status, self.rc = name, lane, status, rc
         self.seconds, self.log, self.note = round(seconds, 1), log, note
         self.failed = failed or []     # [(node id, label)]
+        self.interrupted = False       # stopped from outside: not a result, a resumed run runs it again
 
     def as_dict(self):
         return dict(name=self.name, lane=self.lane, status=self.status, rc=self.rc, seconds=self.seconds,
@@ -229,13 +241,13 @@ def classify(stage, ids, cwd, env, logdir, runner, cancel):
     return labels
 
 
-def run_stage(stage, cwd, base_env, logdir, runner, cancel):
-    log = os.path.join(logdir, stage.name + ".log")
+def run_stage(stage, cwd, base_env, logdir, runner, cancel, part=1):
+    log = os.path.join(logdir, stage.name + (".part%d" % part if part > 1 else "") + ".log")
     if stage.skip_reason:
         return Result(stage.name, stage.lane, SKIP, note=stage.skip_reason, log=log)
     env = dict(base_env, **stage.env)
     started = time.time()
-    rc = runner(stage, cwd, env, log, cancel)
+    rc = runner(stage, cwd, env, log, cancel) if stage.argv else 0      # no argv: an earlier part ran it all
     seconds = time.time() - started
     if rc is None:
         return Result(stage.name, stage.lane, CANCEL, seconds=seconds, log=log)
@@ -244,20 +256,161 @@ def run_stage(stage, cwd, base_env, logdir, runner, cancel):
     if stage.check:
         ok_check, note = stage.check(text)
         ok = ok and ok_check
+    recorded = []
+    if stage.name == "browser":
+        tally = browser_tally(logdir)
+        recorded = sorted(tally["failed"])
+        if tally["collected"]:
+            ok = ok and not recorded and not tally["never"]
+            note = tally_line(tally)
+    # killed by a signal, or (pytest's exit 2) stopped with browser tests left over
+    interrupted = rc < 0 or (rc == 2 and stage.name == "browser" and bool(tally["never"]))
+    if interrupted:
+        note = "stopped (exit %d)%s" % (rc, "; " + note if note else "")
     failed = []
-    if not ok:
+    if not ok and not interrupted:
         ids = (stage.ids_from or failed_ids)(text) if stage.pytest_base else []
+        ids += [i for i in recorded if i not in ids]
         failed = classify(stage, ids, cwd, env, logdir, runner, cancel)
-    return Result(stage.name, stage.lane, PASS if ok else FAIL, rc=rc, seconds=seconds, log=log, note=note,
-                  failed=failed)
+    elif interrupted:
+        failed = [(i, "failed before the stop") for i in recorded]
+    result = Result(stage.name, stage.lane, PASS if ok else FAIL, rc=rc, seconds=seconds, log=log, note=note,
+                    failed=failed)
+    result.interrupted = interrupted
+    return result
 
 
-def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
-    """Lane threads side by side; within a lane, in order. A failed ``static`` stage stops the other lane."""
+# ----------------------------------------------------------------------------------------------- unfinished runs
+
+def json_lines(path):
+    """The complete JSON lines of a file that a killed process may have left half a line in."""
+    for line in read_log(path).splitlines():
+        try:
+            yield json.loads(line)
+        except ValueError:
+            pass
+
+
+def browser_tally(logdir):
+    """What the recorder says of the browser tests of a run folder, over all its parts.
+
+    ``failed`` stays failed whatever a later line says; ``never`` is collected and without a result; ``running`` is
+    started, without a result, when a part stopped."""
+    collected, started, done, failed = set(), set(), {}, {}
+    record = os.path.join(logdir, "durations.jsonl")
+    for row in json_lines(record + ".progress"):
+        collected.update(row.get("collected", ()))
+        if "start" in row:
+            started.add(row["start"])
+        for key in ("failed", "crashed"):
+            if key in row:
+                failed[row[key]] = row.get("error", "")
+                if key == "crashed":
+                    done[row[key]] = "crashed"
+    for row in json_lines(record):
+        done[row["nodeid"]] = row["outcome"]
+        if row["outcome"] in ("failed", "error"):
+            failed.setdefault(row["nodeid"], row.get("error", ""))
+    collected = {i for i in collected if is_browser(i)}
+    failed = {i: e for i, e in failed.items() if is_browser(i)}
+    done = {i: o for i, o in done.items() if is_browser(i)}
+    never = collected - set(done)
+    return dict(collected=sorted(collected), done=done, failed=failed, never=sorted(never),
+                running=sorted(never & started))
+
+
+def tally_line(t):
+    skipped = sum(1 for o in t["done"].values() if o == "skipped")
+    passed = sum(1 for i, o in t["done"].items() if i not in t["failed"] and o != "skipped")
+    return "%d collected: %d passed, %d failed, %d skipped, %d never ran" % (
+        len(t["collected"]), passed, len(t["failed"]), skipped, len(t["never"]))
+
+
+def clean_tree(root):
+    rc, out = git(root, "status", "--porcelain", "--untracked-files=all")
+    return rc == 0 and not [ln for ln in out.splitlines() if not ln[3:].startswith(".gate/")]
+
+
+def load_state(logdir):
+    try:
+        with open(os.path.join(logdir, RUN_STATE), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def save_state(logdir, state):
+    os.makedirs(logdir, exist_ok=True)
+    path = os.path.join(logdir, RUN_STATE)
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(state, fh, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def unfinished_runs(root, level=None):
+    """``[(run folder, state)]``, oldest first."""
+    out = []
+    for logdir in sorted(glob.glob(os.path.join(root, ".gate", "runs", "*"))):
+        state = load_state(logdir)
+        if state and not state["finished"] and level in (None, state["level"]):
+            out.append((logdir, state))
+    return out
+
+
+def resumable(root, level, which):
+    """The run folder and state ``--resume`` names, or a SystemExit saying why it cannot be finished."""
+    if which == "latest":
+        runs = unfinished_runs(root, level)
+        if not runs:
+            raise SystemExit("--resume: no unfinished %s run in %s" % (level, os.path.join(root, ".gate", "runs")))
+        logdir, state = runs[-1]
+    else:
+        logdir, state = os.path.abspath(which), load_state(which)
+    if not state:
+        raise SystemExit("--resume: %s has no readable %s" % (logdir, RUN_STATE))
+    head = tree_id(root)[0]
+    why = ("it is finished" if state["finished"] else
+           "it is a %s run" % state["level"] if state["level"] != level else
+           "it ran on %s, HEAD is %s" % (state["head"][:10], head[:10]) if state["head"] != head else
+           "it started on a tree with uncommitted changes" if not state["clean"] else
+           "the tree has uncommitted changes" if not clean_tree(root) else None)
+    if why:
+        raise SystemExit("--resume: %s cannot be finished: %s" % (logdir, why))
+    return logdir, state
+
+
+def resume_stages(stages, state, logdir):
+    """The stages of a later part: ended ones carried as they ended, the browser stage cut to the tests left."""
+    carried = []
+    for st in stages:
+        ended = state["stages"].get(st.name)
+        if ended:
+            res = Result(st.name, st.lane, ended["status"], rc=ended["rc"], seconds=ended["seconds"], log=ended["log"],
+                         note=ended["note"], failed=[tuple(f) for f in ended["failed"]])
+            carried.append(res)
+        elif st.name == "browser":
+            tally = browser_tally(logdir)
+            if tally["collected"] and not tally["never"]:
+                st.argv = []
+            elif tally["collected"]:
+                rest = os.path.join(logdir, "rest.txt")
+                with open(rest, "w", encoding="utf-8") as fh:
+                    fh.write("\n".join(tally["never"]) + "\n")
+                st.argv += ["--select-from", rest]      # the last --select-from wins (L1 has its own before it)
+    return carried
+
+
+def run_lanes(stages, cwd, env, logdir, runner, say=say_now, part=1, carried=(), ended=None):
+    """Lane threads side by side; within a lane, in order. A failed ``static`` stage stops the other lane.
+    ``carried`` results stand for their stages; ``ended(result)`` is called for each stage that ran to its end."""
     os.makedirs(logdir, exist_ok=True)
     cancel = threading.Event()
-    lanes, results, lock = {}, [], threading.Lock()
-    for st in stages:
+    lanes, results, lock = {}, list(carried), threading.Lock()
+    for res in carried:
+        say("[%s] %-10s %-9s (from an earlier part)" % (res.lane, res.name, res.status))
+        if res.status == FAIL and res.name in ("static", "preflight", "manifest"):
+            cancel.set()
+    for st in [s for s in stages if s.name not in {r.name for r in carried}]:
         lanes.setdefault(st.lane, []).append(st)
 
     def work(lane_stages):
@@ -265,9 +418,15 @@ def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
             if cancel.is_set():
                 res = Result(st.name, st.lane, CANCEL)
             else:
-                res = run_stage(st, cwd, env, logdir, runner, cancel)
+                try:
+                    res = run_stage(st, cwd, env, logdir, runner, cancel, part)
+                except Exception as exc:    # a lane thread that died would leave its stages out of the verdict
+                    res = Result(st.name, st.lane, FAIL, note="the gate could not run it: %r" % (exc,))
+                    res.interrupted = True
             with lock:
                 results.append(res)
+                if ended and res.status != CANCEL and not res.interrupted:
+                    ended(res)
                 say("[%s] %-10s %-9s %6.0fs%s" % (res.lane, res.name, res.status, res.seconds,
                                                    "  " + clip(res.note, 1500) if res.note else ""))
             if res.status == FAIL and res.name in ("static", "preflight", "manifest"):
@@ -278,6 +437,10 @@ def run_lanes(stages, cwd, env, logdir, runner, say=say_now):
         t.start()
     for t in threads:
         t.join()
+    for st in stages:
+        if st.name not in {r.name for r in results}:
+            results.append(Result(st.name, st.lane, FAIL, note="no result: its lane stopped"))
+            results[-1].interrupted = True
     order = {st.name: i for i, st in enumerate(stages)}
     results.sort(key=lambda r: order.get(r.name, 99))
     return results
@@ -487,7 +650,7 @@ def level_stages(level, root, config, options, py=None):
     logdir = options["logdir"]
     record = ["--durations-jsonl", os.path.join(logdir, "durations.jsonl")]
     lanes = config["lanes"]
-    py_w, br_w = lanes["python"]["workers"], lanes["browser"]["workers"]
+    py_w, br_w = lanes["python"]["workers"], options.get("browser_workers") or lanes["browser"]["workers"]
     stages = []
     compile310 = Stage("compile310", "B", [py310 or "python3.10", "-m", "compileall", "-q", "annzarro"],
                       skip_reason=None if py310 else "no Python 3.10 (set ANNZARRO_GATE_PY310 to the ci310 python)")
@@ -596,8 +759,19 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
         except ValueError as exc:
             raise SystemExit(str(exc))
     config = load_config(root)
-    run_id = time.strftime("%Y%m%dT%H%M%S")
-    logdir = os.path.join(root, ".gate", "runs", "%s-%s" % (run_id, level))
+    repeat = max(1, int(options.get("repeat") or 1)) if level == "L2" else 1
+    workers = options.get("browser_workers") or config["lanes"]["browser"]["workers"]
+    if workers < 1:
+        raise SystemExit("--browser-workers needs a number of 1 or more")
+    state = None
+    if options.get("resume"):
+        if repeat > 1:
+            raise SystemExit("--resume finishes one run, not a --repeat")
+        logdir, state = resumable(root, level, options["resume"])
+    else:
+        logdir = os.path.join(root, ".gate", "runs", "%s-%s" % (time.strftime("%Y%m%dT%H%M%S"), level))
+        while os.path.exists(os.path.join(logdir, RUN_STATE)):        # two runs in one second keep apart
+            logdir += "x"
     options["logdir"] = logdir
     head, diff = tree_id(root)
     started, load_start = time.time(), loadavg()
@@ -615,14 +789,36 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
             say("[B] preflight  FAIL  " + p)
         results.append(Result("preflight", "B", FAIL, note="; ".join(problems)))
     else:
-        repeat = max(1, int(options.get("repeat") or 1)) if level == "L2" else 1
         for n in range(repeat):
             if repeat > 1:
                 say("-- repeat %d of %d" % (n + 1, repeat))
                 options["logdir"] = os.path.join(logdir, "repeat%d" % (n + 1))
             stages = level_stages(level, root, config, options)
-            results += run_lanes(stages, root, gate_env(root), options["logdir"], runner, say)
+            carried, ended = [], None
+            if repeat == 1:
+                listed = read_l2_ids(root) if level == "L2" else None       # .gate/ is not part of the commit
+                if state is None:
+                    state = dict(level=level, head=head, clean=clean_tree(root), l2=listed, parts=[], stages={},
+                                 finished=False)
+                elif state["l2"] != listed:
+                    raise SystemExit("--resume: the L2 test list is not the one the run started with")
+                state["parts"].append(dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), browser_workers=workers))
+                if len(state["parts"]) > 1:
+                    say("part %d of the run in %s; browser before it: %s"
+                        % (len(state["parts"]), logdir, tally_line(browser_tally(logdir))))
+                    carried = resume_stages(stages, state, logdir)
+                save_state(logdir, state)
+
+                def ended(res):
+                    state["stages"][res.name] = dict(res.as_dict(), log=res.log, failed=res.failed)
+                    save_state(logdir, state)
+            results += run_lanes(stages, root, gate_env(root), options["logdir"], runner, say,
+                                 part=len(state["parts"]) if state else 1, carried=carried, ended=ended)
+        if repeat == 1:
+            state["finished"] = not any(r.interrupted for r in results)
+            save_state(logdir, state)
     wall = time.time() - started
+    parts = len(state["parts"]) if state else 1
     failed = [r for r in results if r.status == FAIL]
     result = PASS if not failed else FAIL
     entry = dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), level=level, worktree=root, head=head, diff=diff,
@@ -631,6 +827,10 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                  failed=[dict(id=i, label=lab) for r in results for i, lab in r.failed],
                  skipped=[r.name for r in results if r.status == SKIP],
                  toolchain_drift=["%s %s (pinned %s)" % d for d in drift])
+    if "browser" in [r.name for r in results]:
+        entry["browser_workers"] = workers
+    if parts > 1:
+        entry.update(parts=state["parts"], run=logdir)
     if options.get("repeat"):
         entry["repeat"] = options["repeat"]
     if options.get("cpu_throttle"):
@@ -638,6 +838,11 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
     if ledger:
         append_ledger(entry)
     report(level, results, wall, say)
+    if parts > 1:
+        say("This verdict is put together from %d parts (%s); the seconds are the last part's." % (parts, logdir))
+    if state and not state["finished"]:
+        say("UNFINISHED: a stage was stopped before its end. What is left runs with: gate %s --resume %s (same commit, "
+            "clean tree)" % (level, logdir))
     return (0 if result == PASS else 1), entry
 
 
@@ -726,7 +931,19 @@ def cmd_status(root, say=say_now):
             "%s x%s passed %s" % (",".join(r.get("ids", [])), r.get("repeat"), r.get("passed"))
         if r.get("cpu_throttle"):
             extra += " cpu_throttle=%g" % r["cpu_throttle"]
+        if r.get("parts"):
+            extra += " parts=%d" % len(r["parts"])
         say("%s %s %s %s" % (r["ts"], r["level"], r["result"], extra))
+    for logdir, state in unfinished_runs(root):
+        if state["head"] == head:
+            tally = browser_tally(logdir)
+            say("UNFINISHED %s run %s: stages ended: %s; browser %s"
+                % (state["level"], logdir, ", ".join("%s=%s" % (n, s["status"]) for n, s in state["stages"].items())
+                   or "none", tally_line(tally)))
+            for i, error in tally["failed"].items():
+                say("  failed: %s  %s" % (clip(i, 300), clip((error.strip().splitlines() or [""])[-1], 200)))
+            for i in tally["running"]:
+                say("  was running when it stopped: %s" % clip(i, 300))
     return 0 if rows else 1
 
 
@@ -745,7 +962,8 @@ def budget_verdict(walls):
 
 def cmd_budget(root, say=say_now):
     version = manifest_version(root)
-    rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version][-BUDGET_RUNS:]
+    rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version
+            and not r.get("parts")][-BUDGET_RUNS:]
     if len(rows) < 5:
         say("budget: %d L1 runs of manifest %s in the ledger; need at least 5" % (len(rows), version))
         return 2
@@ -1124,6 +1342,10 @@ def main(argv=None):
         p.add_argument("--py310", action="store_true")
         p.add_argument("--cpu-throttle", type=float, default=None, metavar="N",
                        help="L2 only: slow every browser page N times (N > 1); recorded in the log and the ledger")
+        p.add_argument("--resume", nargs="?", const="latest", default=None, metavar="RUNDIR",
+                       help="finish a killed or timed-out run of this level (default: the latest unfinished one)")
+        p.add_argument("--browser-workers", type=int, default=None, metavar="N",
+                       help="browser lane workers (default: config.json); recorded in the ledger")
     p = sub.add_parser("rerun")
     p.add_argument("ids", nargs="+")
     p.add_argument("--repeat", type=int, default=1)
@@ -1178,7 +1400,8 @@ def main(argv=None):
             except ValueError as exc:
                 parser.error(str(exc))
         code, _ = run_level(args.cmd, resolve_root(args.worktree),
-                            dict(repeat=args.repeat, py310=args.py310, cpu_throttle=args.cpu_throttle))
+                            dict(repeat=args.repeat, py310=args.py310, cpu_throttle=args.cpu_throttle,
+                                 resume=args.resume, browser_workers=args.browser_workers))
         return code
     if args.cmd == "rerun":
         if args.cpu_throttle is not None:
