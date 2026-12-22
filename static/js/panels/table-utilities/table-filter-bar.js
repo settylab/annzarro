@@ -107,9 +107,9 @@ export function createFilterBar(id, rows, { after, line }) {
 
     const controls = () => [...search.parentElement.querySelectorAll('input, select, button')];
     const takeBuilder = () => { if (builder) builderSlot.append(builder); };
-    // SearchBuilder places its AND/OR buttons by measuring the box, which measures nothing while it is kept out of sight;
-    // its own resize handler places them again
-    const placeLogic = () => globalThis.$?.(window).trigger('resize.dtsb');
+    // SearchBuilder places each group's AND/OR button by measuring the box, which measures nothing while it is kept out of
+    // sight; its top group places them all again when told (not by a window resize, which it throttles)
+    const placeLogic = () => builder && globalThis.$?.(builder).find('.dtsb-group').first().trigger('dtsb-redrawLogic');
     // a select is only as wide as its ceiling allows: what it cuts off is said whole on hover
     const titleSelects = () => {
         for (const select of builder?.querySelectorAll('select') || []) select.title = select.selectedOptions[0]?.textContent.trim() || '';

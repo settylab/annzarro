@@ -78,10 +78,10 @@ NUMBER = _condition(LONG, "between", ["10", "60"], "num")
 KIND = _condition("kind", "=", [LEVEL], "string")
 
 
-def _open(page, server, criteria, shown=True):
+def _open(page, server, criteria, shown=True, logic="AND"):
     root, store = server
     columns = [{"type": "obs", "key": k, "column": ""} for k in ("kind", LONG)]
-    configs = {TABLE: {"id": TABLE, "title": "cells", "columns": columns, "searchBuilderConfig": {"logic": "AND", "criteria": criteria}},
+    configs = {TABLE: {"id": TABLE, "title": "cells", "columns": columns, "searchBuilderConfig": {"logic": logic, "criteria": criteria}},
                OTHER: {"id": OTHER, "title": "others", "columns": columns}}
     view = {"v": 1, "subset": None, "layout": {
         "v": 1, "hierarchy": [{"type": "split", "direction": "horizontal", "panes": [{"percentage": 50}, {"percentage": 50}],
@@ -179,3 +179,52 @@ def test_it_takes_the_width_its_conditions_need_and_does_not_shrink_while_open(p
     page.click(f"{TAB} .az-filter-btn")
     open_filter(page, TABLE)
     assert page.evaluate(width) == 440
+
+
+#: each group of the builder, outer first: its own AND/OR button's text, whether that button is what a press at its
+#: centre reaches, and where it stands against the group's own rows
+LABELS = """(sel) => [...document.querySelectorAll(sel + ' .dtsb-group')].map((group) => {
+    const label = group.querySelector(':scope > .dtsb-logicContainer .dtsb-logic');
+    const r = label.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    const rows = [...group.querySelectorAll(':scope > .dtsb-criteria, :scope > .dtsb-group')].map((e) => e.getBoundingClientRect());
+    const hit = document.elementFromPoint(x, y);
+    return { text: label.textContent.trim(), reached: label.contains(hit),
+             beside: y >= rows[0].top && y <= rows[rows.length - 1].bottom && r.right <= Math.min(...rows.map((b) => b.left)) + 1 }; })"""
+
+
+def _logics(details):
+    return [details["logic"], *[g for c in details["criteria"] if "criteria" in c for g in _logics(c)]]
+
+
+@pytest.mark.parametrize("width", [1400, 500])
+@pytest.mark.parametrize("outer, inner", [("AND", "OR"), ("OR", "AND")])
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_every_group_has_its_own_and_or_beside_its_rows_and_it_switches_that_group(server, engine, outer, inner, width):
+    criteria = [KIND, {"logic": inner, "criteria": [NUMBER, KIND]}]
+    with playwright.sync_playwright() as pw:
+        browser = getattr(pw, engine).launch()
+        page = browser.new_page(viewport={"width": 1400, "height": 1000})
+        try:
+            _open(page, server, criteria, logic=outer)
+            page.set_viewport_size({"width": width, "height": 1000})
+            line = page.locator(f"{TAB} .az-filter-line__text").get_attribute("title")
+            inside = line[line.index("(") + 1:line.index(")")]
+            assert f" {inner.lower()} " in inside and f" {outer.lower()} " in line.replace(f"({inside})", ""), line
+            pop = open_filter(page, TABLE)
+            page.wait_for_selector(f"{pop} .dtsb-group .dtsb-group select.dtsb-value")
+            details = f"() => {DT}.searchBuilder.getDetails()"
+
+            def labels(want):
+                page.wait_for_function(f"(a) => JSON.stringify(({LABELS})(a[0]).map((l) => l.text)) === a[1]",
+                                       arg=[pop, json.dumps(want, separators=(",", ":"))])
+                got = page.evaluate(LABELS, pop)
+                assert _logics(page.evaluate(details)) == want and all(g["reached"] and g["beside"] for g in got), got
+
+            labels([outer, inner])
+            swap = {"AND": "OR", "OR": "AND"}
+            page.click(f"{pop} .dtsb-group .dtsb-group > .dtsb-logicContainer .dtsb-logic")
+            labels([outer, swap[inner]])
+            page.click(f"{pop} .dtsb-logic >> nth=0")
+            labels([swap[outer], swap[inner]])
+        finally:
+            browser.close()
