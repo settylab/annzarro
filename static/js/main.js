@@ -1095,7 +1095,7 @@ const App = (function() {
      */
     function _reconcileClosedPanels(view) {
         const can = (type) => PanelManager.canRestoreClosed(type);
-        const { add, replace } = reconcileClosed(closedPanelsOfView(view, can, carried).closed, PanelManager.panelStates());
+        const { add, replace } = reconcileClosed(closedPanelsOfView(view, can, carried.anew()).closed, PanelManager.panelStates());
         return PanelManager.restoreClosedPanels([...add, ...replace]);
     }
 
@@ -1108,7 +1108,7 @@ const App = (function() {
         // a link or a panel set is loaded: whatever was being built is for another view
         TableResolver.reset();
         const can = (type) => PanelManager.canRestoreClosed(type);
-        const planned = mergeClosedPlans(closedPanelsOfView(view, can, carried).closed, extra, can, carried);
+        const planned = mergeClosedPlans(closedPanelsOfView(view, can, carried.anew()).closed, extra, can, carried);
         return PanelManager.restoreClosedPanels(planned);
     }
 

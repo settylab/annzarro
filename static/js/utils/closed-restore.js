@@ -14,6 +14,7 @@
  * `tableFilter` names a closed table finds it registered.
  */
 import { collectTileIds, panelTypeFromTileId, DERIVED_CONFIG_KEYS } from './deeplink.js';
+import { DatasetState } from './dataset-state.js';
 
 /** Keys of a saved config that are about the page, not the panel. */
 const NOT_CONFIGURATION = ['_closed', 'active'];
@@ -32,10 +33,25 @@ function cleanConfig(id, config) {
 /**
  * The closed panels that cannot be built here (their type switched off or unknown to this version): configuration only,
  * kept so that saving the view again writes them back as they came. They are no panels: nothing lists or draws them.
+ * They are those of the view shown: an arriving view and a step of the history start anew, another dataset empties them,
+ * Add to current panels adds, Clear closed panels drops.
  */
 export function createCarried() {
     const kept = new Map();
+    let dataset = null;      // the open one, as DatasetState last said
     return {
+        /** Empty, for the panels of the view that arrives. */
+        anew() {
+            kept.clear();
+            return this;
+        },
+        /** The dataset state changed: another dataset, or none for the view, is not theirs. The same one again is. */
+        follow({ status, path }) {
+            if (status === 'nodata') { kept.clear(); dataset = null; }
+            if (status !== 'open') return;
+            if (dataset !== null && dataset !== path) kept.clear();
+            dataset = path;
+        },
         /** @param {Array<{id: string, config: Object}>} entries */
         keep(entries) {
             for (const { id, config } of entries) if (id && config) kept.set(id, JSON.parse(JSON.stringify(config)));
@@ -61,6 +77,7 @@ export function createCarried() {
 
 /** The page's own. */
 export const carried = createCarried();
+DatasetState.subscribe((state) => carried.follow(state));
 
 /**
  * The closed panels of a view: the panels of `layout.panelConfigs` that have

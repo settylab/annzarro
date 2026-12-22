@@ -23,7 +23,9 @@ else:
 
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_restore_closed_panels import (  # noqa: E402,F401  (fixtures and helpers)
-    CLOSED, _link, _wait_plot, page, server)
+    CLOSED, _link, _view, _wait_plot, page, server)
+from annzarro.tests.browser.test_panel_set_loads_closed import _on, server as two_stores  # noqa: E402,F401
+from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
 
 OFF = "gene-set-F"          # its type is switched off by the policy below
 NEWER = "widget-thing-9"    # no such type here
@@ -33,6 +35,7 @@ KEPT = {
 }
 
 
+CT = {"type": "obs", "key": "cell_type", "column": ""}
 # whether the address's view holds panel `id` (#view=z1. is raw deflate in base64url); for `until`, which awaits it
 ADDRESS_HAS = """async (id) => {
     const text = atob(location.hash.slice('#view=z1.'.length).replaceAll('-', '+').replaceAll('_', '/'));
@@ -150,3 +153,107 @@ def test_add_to_current_panels_keeps_them_and_brings_the_sets_own(held, server):
     assert {k: configs.get(k) for k in KEPT} == KEPT, "what was there stays"
     newer = [c for i, c in configs.items() if i.startswith("widget-thing-")]
     assert len(newer) == 2 and all(c["futureField"] == KEPT[NEWER]["futureField"] for c in newer), newer
+
+
+# ------------------------------------------------------------------ they are the view's own
+
+OTHER = "gadget-thing-1"      # view B's own panel of a type not known here
+KEPT_B = {OTHER: {"id": OTHER, "title": "Of view B", "n": 2}}
+
+
+def _on_store(two_stores, store, panels, table):
+    """The link to a view on `store`: one open cell table and `panels` closed."""
+    cfg = {table: {"id": table, "title": table, "columns": [CT]}, **panels}
+    enc = base64.urlsafe_b64encode(json.dumps(_view([table], cfg)).encode()).decode().rstrip("=")
+    return _on(two_stores, store).split("#")[0] + "#view=" + enc
+
+
+def _unlisted(page):
+    """The ids of the panels of unknown types the view holds now."""
+    ids = page.evaluate("() => Object.keys(window.sessionManager.captureView().layout.panelConfigs)")
+    return sorted(i for i in ids if i in (NEWER, OTHER))
+
+
+def _arrive(page, table):
+    page.wait_for_selector(f".tile[data-tile-id='{table}'] table", timeout=30000)
+    until(page, "async () => (await window.annzarroHeadless.settled([], {timeoutMs: 30000})).ok")
+
+
+@pytest.fixture
+def view_a(page, two_stores):
+    """View A open on the first of two datasets, beside a saved panel set of view B."""
+    page.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")
+    name = f"view-b-{uuid.uuid4().hex[:8]}"
+    page.goto(_on_store(two_stores, "fixture_small.zarr", KEPT_B, "cell-table-950"))
+    _arrive(page, "cell-table-950")
+    assert page.evaluate("(n) => window.sessionManager.saveSession(n)", name)["status"] == "success"
+    page.goto(two_stores.split("?")[0])
+    page.goto(_on_store(two_stores, "fixture_small.zarr", {NEWER: KEPT[NEWER]}, "cell-table-900"))
+    page.reload()
+    _arrive(page, "cell-table-900")
+    assert _unlisted(page) == [NEWER]
+    page.azSetB, page.azServer = name, two_stores
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    return page
+
+
+def _open_link(page, url, then):
+    _paste_link(page, url)
+    page.click("#open-link-open")
+    _arrive(page, then)
+
+
+def test_a_loaded_set_or_link_brings_its_own_and_back_returns_the_earlier_ones(view_a, two_stores):
+    page = view_a
+    assert page.evaluate("(n) => window.sessionManager.loadSession(n)", page.azSetB)["status"] == "success"
+    _arrive(page, "cell-table-950")
+    assert _unlisted(page) == [OTHER], "A's are not in B"
+    base = two_stores.split("?")[0].rstrip("/")
+    name = f"after-b-{uuid.uuid4().hex[:8]}"
+    saved = _save_and_read(page, two_stores, name)["view"]["layout"]["panelConfigs"]
+    assert OTHER in saved and NEWER not in saved, f"B's saved set ({base})"
+    page.click("#btn-share-link")
+    page.wait_for_function("() => navigator.clipboard.readText().then(t => t.includes('#view='))")
+    link = _from_link(page.evaluate("() => navigator.clipboard.readText()"))["layout"]["panelConfigs"]
+    assert OTHER in link and NEWER not in link, "B's link"
+    page.click("#view-undo")
+    _arrive(page, "cell-table-900")
+    until(page, "(i) => i in window.sessionManager.captureView().layout.panelConfigs", NEWER)
+    assert _unlisted(page) == [NEWER], "Back"
+    page.click("#view-redo")
+    _arrive(page, "cell-table-950")
+    assert _unlisted(page) == [OTHER], "Forward"
+    # a link opened in the page is a view arriving too
+    _open_link(page, _on_store(two_stores, "fixture_small.zarr", {NEWER: KEPT[NEWER]}, "cell-table-960"), "cell-table-960")
+    assert _unlisted(page) == [NEWER]
+
+
+def test_the_same_dataset_again_keeps_them_and_another_dataset_empties_them(view_a, two_stores):
+    page = view_a
+    path = page.evaluate("() => new URLSearchParams(location.search).get('dataset_path')")
+    page.evaluate("(p) => window.annzarro.openDataset(p)", path)
+    assert _unlisted(page) == [NEWER], "the same dataset opened again"
+    page.reload()
+    _arrive(page, "cell-table-900")
+    assert _unlisted(page) == [NEWER], "a reload"
+    page.evaluate("(p) => window.annzarro.openDataset(p)", path.replace("fixture_small", "other_small"))
+    _arrive(page, "cell-table-900")
+    assert _unlisted(page) == []
+
+
+def test_a_link_overtaken_while_its_dataset_loads_has_replaced_nothing(view_a):
+    page = view_a
+    path = page.evaluate("() => new URLSearchParams(location.search).get('dataset_path')")
+    held = []
+    page.route(lambda url: "other_small" in url and "/api/v1/data/" in url and "structure" in url,
+               lambda route: held.append(route))
+    with page.expect_request(lambda r: "other_small" in r.url and "structure" in r.url):
+        _paste_link(page, _on_store(page.azServer, "other_small.zarr", KEPT_B, "cell-table-950"))
+        page.click("#open-link-open")
+    page.evaluate("(p) => window.annzarro.openDataset(p)", path)       # the open dataset again: the link is given up
+    for route in held:
+        route.continue_()
+    until(page, "async () => (await window.annzarroHeadless.settled([], {timeoutMs: 30000})).ok")
+    configs = page.evaluate("() => Object.keys(window.sessionManager.captureView().layout.panelConfigs)")
+    assert "cell-table-950" not in configs, "the link built nothing"
+    assert _unlisted(page) == [NEWER]

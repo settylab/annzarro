@@ -187,3 +187,20 @@ test('dropping the carried panels spares the ones in use, and its undo puts the 
     undo();
     assert.deepEqual(carry.into({}), { 'a-1': { n: 1 }, 'b-2': { n: 2 } });
 });
+
+test('the carried panels are those of the view shown: a new view and another dataset empty them, the same one does not', () => {
+    const carry = createCarried();
+    const one = [{ id: 'a-1', config: {} }];
+    carry.follow({ status: 'open', path: 'a.zarr' });
+    carry.keep(one);
+    carry.follow({ status: 'opening', path: 'b.zarr' });       // a load under way has replaced nothing yet
+    carry.follow({ status: 'open', path: 'a.zarr' });          // it failed or was overtaken, or the same dataset again
+    assert.deepEqual(carry.ids(), ['a-1']);
+    carry.follow({ status: 'open', path: 'b.zarr' });
+    assert.deepEqual(carry.ids(), []);
+    carry.keep(one);
+    carry.follow({ status: 'nodata', path: 'gone.zarr' });
+    assert.deepEqual(carry.ids(), []);
+    carry.keep(one);
+    assert.deepEqual(carry.anew().ids(), []);
+});
