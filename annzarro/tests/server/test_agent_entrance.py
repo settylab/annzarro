@@ -807,6 +807,38 @@ def test_the_port_is_free_when_the_stop_returns_however_late_the_loops_thread_is
         stopped.set()
 
 
+class _ClosesInTwoSteps(socket.socket):
+    """``socket.close()`` as Python does it: marked closed first, then the system is asked. The loop's thread is held between the two."""
+
+    def __init__(self, sock):
+        super().__init__(sock.family, sock.type, fileno=sock.detach())
+        self.setblocking(False)
+        self.marked = threading.Event()
+
+    def close(self):
+        number = self.detach()
+        self.marked.set()
+        if number >= 0:
+            if threading.current_thread().name == "agent-entrance":
+                time.sleep(0.5)
+            os.close(number)
+
+
+def test_the_port_is_free_when_the_loops_thread_is_in_the_middle_of_closing_it(serve, monkeypatch):
+    """Two threads close each socket: the loop's own at its end, and the stop. The second finds it marked closed while the port is still open."""
+    served, shutdown = serve(), entrance._Server.shutdown
+    servers = list(served.entrance._servers)
+    for server in servers:
+        server.socket = _ClosesInTwoSteps(server.socket)
+
+    def loops_thread_first(server):
+        shutdown(server)
+        assert server.socket.marked.wait(20)
+    monkeypatch.setattr(entrance._Server, "shutdown", loops_thread_first)
+    served.entrance.close()
+    assert servers and not any(listeners.held_by_another(served.port, address) for address in served.entrance.addresses)
+
+
 # ---- settings ----------------------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name,value", [("entrance", "no"), ("entrance", 0), ("port", "8001"), ("port", 65536), ("port", -1), ("port", True),
