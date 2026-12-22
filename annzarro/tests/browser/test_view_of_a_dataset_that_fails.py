@@ -215,6 +215,9 @@ def test_a_second_link_during_the_load_is_the_only_one_applied(page, server):
         _open_link(page, _link(server, B, TB))
     until(page, "() => document.getElementById('tile-container').inert")
     assert _seen(page)["tiles"] == [TA], "the old view stands while the other dataset is read"
+    saved = page.evaluate("() => window.sessionManager.saveToLocalStorage()")
+    assert saved["status"] == "skipped", ("the old panels would be kept under the new dataset", saved)
+    assert not page.evaluate("async () => (await window.annzarroHeadless.settled([], {timeoutMs: 500})).ok")
     _open_link(page, _link(server, A, "cell-table-960"))
     _arrived(page, "cell-table-960")
     page.stores.release()

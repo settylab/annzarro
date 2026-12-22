@@ -793,7 +793,7 @@ const SessionManager = (function() {
      * @returns {Promise<Object>} - Save result
      */
     async function saveToLocalStorage() {
-        if (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0)) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way, none of its panels there yet: the empty page is not the user's
+        if (globalThis.document?.getElementById('tile-container')?.inert || (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0))) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way (its dataset being read, or none of its panels there yet): what is on screen is not to be kept
         try {
             // Only autosave if we have panels to save
             const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();

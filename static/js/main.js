@@ -970,11 +970,11 @@ const App = (function() {
     let _viewEpoch = 0;
     function _supersedeViews() { return ++_viewEpoch; }   // ends the views being applied (their `gone()` turns true); the epoch of the one that takes over
     const _superseded = { status: 'cancelled', message: 'Another dataset or view was opened first.' };
-    const _arrival = createArrival({ currentDataset: () => DataManager.getCurrentDataset() });
+    const _arrival = createArrival({ currentDataset: () => DataManager.getCurrentDataset(), loading: (path) => (_isLoadingDataset && _lastLoadedDatasetPath === path ? _datasetLoadDone : null) });
 
     async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], onArrive = null } = {}) {
         const gone = () => epoch !== _viewEpoch;
-        const enter = once(() => { _adoptViewStyle(view); if (onArrive) onArrive(); });     // what replaces the screen: when the dataset is in, at once for a view shown without it
+        const enter = once(() => { if (onArrive) onArrive(); _adoptViewStyle(view); });     // what replaces the screen: when the dataset is in, at once for a view shown without it
         // Where the view's store is here: its path, the path relative to the
         // data directory, or a store in the data directory with the same
         // cells and genes (or, for a view without a fingerprint, the same

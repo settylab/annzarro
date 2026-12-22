@@ -3,6 +3,7 @@
  * state) runs only once the view's dataset is in: an open that fails, is canceled or is overtaken leaves
  * the page as it was. The dataset load calls `dataIn` when everything that can fail has been read, before any panel is told.
  */
+import { beginWork } from '../utils/settle-bus.js';
 import { replaceSessionStyles, saveSessionStylesTo, viewStyleChange } from '../utils/session-style.js';
 
 /**
@@ -17,13 +18,23 @@ export function adoptViewStyle(view, restyle) {
     restyle();
 }
 
-/** While a view's dataset is read, what is on screen is of the dataset before: it takes no input, or it would ask the new one. */
+/**
+ * While a view's dataset is read, what is on screen is of the dataset before: it takes no input, or it would ask the new
+ * one, and it is neither saved nor linked, or it would name the new one. An export meanwhile waits.
+ */
+let endHold = null;
 function holdPanels(on) {
-    for (const el of document.querySelectorAll('#tile-container, .focus-col')) el.inert = on;
+    if (on && !document.querySelector('#tile-container .tile[data-tile-id]')) return;      // no view on screen: the welcome screen stays usable
+    for (const el of document.querySelectorAll('#tile-container, .focus-col, #btn-save-session, #btn-share-link')) el.inert = on;
+    if (on && !endHold) endHold = beginWork('another view');
+    else if (!on && endHold) { endHold(); endHold = null; }
 }
 
-/** @param {{currentDataset: () => ?string, hold?: (on: boolean) => void}} host */
-export function createArrival({ currentDataset, hold = holdPanels }) {
+/**
+ * @param {{currentDataset: () => ?string, loading?: (path: string) => ?Promise, hold?: (on: boolean) => void}} host
+ *   loading(): the end of the load of `path` that runs now (a Refresh reads it in the view's place), else null
+ */
+export function createArrival({ currentDataset, loading = () => null, hold = holdPanels }) {
     let pending = null;
     return {
         /**
@@ -35,6 +46,7 @@ export function createArrival({ currentDataset, hold = holdPanels }) {
             hold(true);
             try {
                 await load();
+                for (let running; !mine.done && !gone() && (running = loading(path));) await running;
             } finally {
                 if (pending === mine) { pending = null; hold(false); }
             }
