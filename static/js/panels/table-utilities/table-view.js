@@ -15,8 +15,10 @@ import { getColumnDisplayName } from './column-read.js';
 import { escapeAttr } from './table-definitions.js';
 import { TableColumns } from './table-columns.js';
 
-/** Milliseconds after the last of a burst of edits before the table is built. */
+/** An edit builds the table at once; edits that follow one within BURST_MS are gathered and built once, after the last. */
 const BURST_MS = 250;
+/** Long enough for the tick or the menu that made the edit to be painted before the build takes the page. */
+const PAINT_MS = 30;
 
 /**
  * The state of a column in words, and the one thing to do about it: `{text, op, fraction, failed}` (empty text while it is there).
@@ -60,6 +62,7 @@ export const OP_LABELS = Object.freeze(OPS);
  */
 export function createTableView({ id, settings, container, dataTable, rebuild, undo }) {
     let timer = null;
+    let lastEdit = -Infinity;
     let disposed = false;
     let menu = null;
     let renamer = null;               // fn(key): opens the name field of a column's card (columns-surface.js)
@@ -126,7 +129,9 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     function ask(now) {
         container()?.setAttribute('data-az-pending', '');       // the table shown is not yet the one the settings describe
         clearTimeout(timer);
-        timer = setTimeout(build, now ? 0 : BURST_MS);
+        const follows = performance.now() - lastEdit < BURST_MS;
+        lastEdit = performance.now();
+        timer = setTimeout(build, now ? 0 : follows ? BURST_MS : PAINT_MS);
     }
 
     /**
