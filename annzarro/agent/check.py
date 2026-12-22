@@ -157,7 +157,7 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
     "bad_color": ("warning", "a color is not written #rgb, #rrggbb or #rrggbbaa"),
     "too_long": ("warning", "a text is longer than the key reads"),
     "too_many_items": ("warning", "a list holds more entries than the panel reads"),
-    "bad_subset": ("warning", "a subset is not an object, null or \"all\", or the page or the server refuses its `n`, `seed`, `balance` or `part`"),
+    "bad_subset": ("warning", "a subset is not an object, null or \"all\", or the page or the server refuses a value in it"),
     "focus_not_checked": ("note", "a focused cell was not looked up: the connection does not read data values"),
     "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
     "source_note": ("note", "the set was found with a note"),
@@ -1080,8 +1080,8 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
     the set opens on the default."""
     if not isinstance(subset, dict):
         return False
-    where = subset.get("where") if isinstance(subset.get("where"), list) else []
-    balance = filter_intent.stored_subset(subset)["balance"]
+    read = filter_intent.stored_subset(subset)
+    where, balance = read["where"], read["balance"]
     if where or balance:
         add(finding("note", "subset_sets_filter", "This set carries a filter: opening it changes which cells every panel shows, and the filter "
                     "the user carries to other datasets.", path=pointer("view", "subset"),
@@ -1105,13 +1105,12 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
                     suggest=[near] if near else None))
 
     def walk(items: Any, where_path: Tuple[Any, ...]) -> None:
-        for i, c in enumerate(items if isinstance(items, list) else []):
-            if not isinstance(c, dict):
+        for i, c in enumerate(items):
+            if "refused" in c:
                 continue
             if filter_intent.is_group(c):
-                for logic in ("any", "all"):
-                    if isinstance(c.get(logic), list):
-                        walk(c[logic], where_path + (i, logic))
+                logic = "any" if "any" in c else "all"
+                walk(c[logic], where_path + (i, logic))
             elif not has(c.get("col")):
                 missing(where_path + (i,), c.get("col"))
 
@@ -1119,7 +1118,7 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
         missing(("balance",), balance)
     walk(where, ("where",))
     for i, c in enumerate(where):
-        if not isinstance(c, dict) or filter_intent.is_group(c) or not has(c.get("col")):
+        if "refused" in c or filter_intent.is_group(c) or not has(c.get("col")):
             continue
         for part in filter_intent.dormant_of([c], has, levels):
             gone = part.get("values") or []

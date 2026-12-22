@@ -401,6 +401,7 @@
   "test_a_balance_that_is_no_text_is_the_text_the_page_makes_of_it",
   "test_a_balance_the_page_ignores_is_no_balance_in_the_step",
   "test_a_balance_without_a_number_of_cells_is_a_subset_the_page_drops_and_the_evaluator_is_refused",
+  "test_a_filter_written_by_hand_is_sent_as_the_page_sends_it_or_refused_in_words",
   "test_a_number_condition_keeps_as_number_and_nothing_else_there",
   "test_a_numeric_zero_part_is_no_part_in_the_step_and_in_the_request",
   "test_a_stored_form_the_page_never_writes_means_the_same_cells",

@@ -69,19 +69,68 @@ def _whole(value: Any) -> Any:
     return f"<{type(value).__name__} of {len(value)}>" if hasattr(value, "__len__") else "<value>"
 
 
+class _Refused(ValueError):
+    """A condition the page or the server refuses; the words name no column and no value of it."""
+
+
+def _number(value: Any) -> Any:
+    """``Number(value)`` of a condition, as the page's request writes it (``"3"``, ``[3]`` and ``3.0`` are 3, ``true`` is 1)."""
+    from annzarro.agent.plotspec.evaluators._table_columns import js_number
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise _Refused("a number is missing in a condition")
+    x = float(value) if isinstance(value, bool) else js_number(js_string(value))
+    if not math.isfinite(x):
+        raise _Refused("a condition compares with a value that is no number")
+    return int(js_string(x)) if x.is_integer() and abs(x) < 1e21 else x
+
+
+def _js_length(text: str) -> int:
+    return len(text.encode("utf-16-be", "surrogatepass")) // 2
+
+
 def _condition(c: Any, depth: int = 1) -> Dict[str, Any]:
-    """A condition or group with its ``as`` left out unless it is ``"number"``, the one value the page writes; what is no object is one without a
-    column, which the server refuses as the page does. Groups nested deeper than the server takes are refused, and stay as they are."""
-    if not isinstance(c, dict):
-        return {}
+    """A condition or group as the page's request holds it (``canonicalCondition`` of ``static/js/utils/subset.js``), or :class:`_Refused`."""
+    from annzarro.core.subset import EMPTY_OPS, MAX_GROUP_DEPTH, MAX_NEEDLE, MAX_VALUES, NUMERIC_OPS, STRING_OPS
     if is_group(c):
-        return c if depth > 2 else {k: [_condition(m, depth + 1) for m in v] if k in ("any", "all") and isinstance(v, list) else v for k, v in c.items()}
-    return {k: v for k, v in c.items() if k != "as" or v == "number"}
+        logic = "any" if isinstance(c.get("any"), list) else "all"
+        if depth > MAX_GROUP_DEPTH:
+            raise _Refused(f"groups of conditions nest at most {MAX_GROUP_DEPTH} deep")
+        if not c[logic]:
+            raise _Refused("a group of conditions needs at least one condition")
+        return {logic: [_condition(m, depth + 1) for m in c[logic]]}
+    if not isinstance(c, dict) or not isinstance(c.get("col"), str) or not c["col"]:
+        raise _Refused("every condition needs a column")
+    op, value = c.get("op"), c.get("value")
+    if op not in (*TEXT_OPS, *STRING_OPS, *EMPTY_OPS, *NUMERIC_OPS):
+        raise _Refused("a condition has an operator that does not exist")
+    out = {"col": c["col"], "op": op}
+    if op in EMPTY_OPS:
+        return out
+    if op in TEXT_OPS:
+        values = c.get("values")
+        if not isinstance(values, list) or not values:
+            raise _Refused(f"a condition with `{op}` needs a list `values` with at least one value")
+        texts = sorted({js_string(v) for v in values}, key=lambda t: t.encode("utf-16-be", "surrogatepass"))      # JavaScript's order
+        if len(texts) > MAX_VALUES:
+            raise _Refused(f"a condition lists more than {MAX_VALUES} values")
+        return {**out, "values": texts}
+    if op in STRING_OPS:
+        text = "" if value is None else js_string(value)
+        if not 0 < _js_length(text) <= MAX_NEEDLE:
+            raise _Refused(f"a condition with `{op}` needs a text of 1 to {MAX_NEEDLE} characters")
+        return {**out, "value": text}
+    if op == "between":
+        if not isinstance(value, list) or len(value) != 2:
+            raise _Refused("a condition with `between` needs two numbers")
+        out["value"] = sorted(_number(v) for v in value)
+    else:
+        out["value"] = _number(value)
+    return {**out, "as": "number"} if c.get("as") == "number" else out
 
 
 def stored_subset(given: Dict[str, Any]) -> Dict[str, Any]:
     """The ``n``, ``seed``, ``where`` and ``balance`` of a stored subset, and its ``part`` when it is not the first, as the page reads them. This
-    is the one reader of a stored subset. A value for which the page drops the subset stays one the server refuses, so whoever asks for the cells
+    is the one reader of a stored subset. A condition that is refused is ``{"refused": <why>}``, which the server refuses as well. A value for which the page drops the subset stays one the server refuses, so whoever asks for the cells
     is refused, and shows the default as the page does (:func:`subset_refused` has the words)."""
     where, balance, part, n = given.get("where"), given.get("balance"), _whole(given.get("part")), _whole(given.get("n"))
     if not balance and not isinstance(balance, (list, dict)) or balance != balance:      # falsy in JavaScript: no balance; [] and {} are not
@@ -90,18 +139,38 @@ def stored_subset(given: Dict[str, Any]) -> Dict[str, Any]:
         balance = js_string(balance)
         if balance == "" and n is not None:                                              # String([]): the page's second pass drops it
             balance = None
-    out = {"n": n, "seed": _whole(given.get("seed", 0)), "where": [_condition(c) for c in where] if isinstance(where, list) else [], "balance": balance}
+    conditions = []
+    for c in where if isinstance(where, list) else []:
+        try:
+            conditions.append(_condition(c))
+        except _Refused as e:
+            conditions.append({"refused": str(e)})
+    out = {"n": n, "seed": _whole(given.get("seed", 0)), "where": conditions, "balance": balance}
     if part is not None and not (part == 0 and type(part) is int):
         out["part"] = part
     return out
 
 
+def subset_body(read: Dict[str, Any]) -> Dict[str, Any]:
+    """The request the page sends for what :func:`stored_subset` read (a step of the specification holds the same keys)."""
+    body = {"n": read.get("n"), "seed": read.get("seed", 0)}
+    return {**body, **{k: read[k] for k in ("balance", "where", "part") if read.get(k) not in (None, [])}}
+
+
+def subset_text(body: Dict[str, Any]) -> str:
+    """The ``subset`` parameter of a request, as compact as the page writes it: the server limits its length."""
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+
+
 def subset_refused(given: Dict[str, Any]) -> Optional[str]:
-    """Why the page or the server refuses the ``n``, ``seed``, ``balance`` or ``part`` of a stored subset, in the server's words and without the
-    stored value, or ``None``."""
+    """Why the page or the server refuses a stored subset, in words without a value of it, or ``None``."""
     from annzarro.core.subset import SubsetError, parse_spec
+    read = stored_subset(given)
+    for c in read["where"]:
+        if "refused" in c:
+            return c["refused"]
     try:
-        parse_spec({k: v for k, v in stored_subset(given).items() if k != "where"})
+        parse_spec(subset_text(subset_body(read)))
     except SubsetError as e:
         return e.message.partition(", got ")[0]
     return None

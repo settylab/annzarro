@@ -5,22 +5,9 @@ The subset is resolved as the routes resolve a ``subset`` parameter (``annzarro.
 function sets ``ctx.rows`` to the sorted dataset rows of the cells shown (None for every cell, which is how the product serves a subset that keeps
 them all) so that every later node reads the shown cells only. The reference ``subset_rows`` is the second party of the tests, not used here.
 """
-import json
-
 import numpy as np
 
-
-
-def _body(step):
-    """The subset parameter the page would send for this step: ``n``, ``seed``, ``where``, ``balance`` and, when a part is stepped to, ``part``."""
-    body = {"n": step.get("n"), "seed": step.get("seed", 0)}
-    if step.get("balance") is not None:
-        body["balance"] = step["balance"]
-    if step.get("where"):
-        body["where"] = step["where"]
-    if step.get("part") is not None:
-        body["part"] = step["part"]
-    return body
+from annzarro.agent.filter_intent import subset_body as _body, subset_text
 
 
 def _dataset_order(rows):
@@ -65,7 +52,7 @@ def subset_rank(ctx, node_id, node, step):
     from annzarro.core import subset as cell_subset
     reader, path = ctx.reader, ctx.path
     try:
-        resolved = cell_subset.resolve(reader, path, json.dumps(_body(step)), None, client=None, low=False)
+        resolved = cell_subset.resolve(reader, path, subset_text(_body(step)), None, client=None, low=False)
     except cell_subset.SubsetError as e:
         raise Refused(e.reason, e.message) from e
     if resolved is None:                                    # every cell: the product serves it without a subset
