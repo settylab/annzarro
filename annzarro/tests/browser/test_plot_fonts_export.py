@@ -17,6 +17,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
+from annzarro.tests.ui_helpers import wait_for_late_errors, wait_until_settled  # noqa: E402
 from annzarro.tests.browser.test_plot_options import (  # noqa: E402,F401
     A, B, GD, _cfgs, _close_menu, _menu, _open, _settings,
 )
@@ -44,6 +45,7 @@ def page(server):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("dialog", lambda d: errors.append(f"browser dialog: {d.message}") or d.dismiss())
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -81,7 +83,7 @@ def test_publication_sets_arial_three_ticks_and_a_short_colour_bar(page, server)
         page.click(f"#preset-publication-{pid}")
         _close_menu(page, pid)
     page.wait_for_function("(id) => (%s)(id)._fullData.find(t => t.marker && t.marker.colorbar).marker.colorbar.nticks === 3" % GD, arg=B)
-    page.wait_for_timeout(500)
+    wait_until_settled(page)
     bar = page.evaluate(BAR, B)
     assert bar["nticks"] == 3 and bar["len"] == 0.4, bar
     _all_in(page, ARIAL, size=16)
@@ -96,7 +98,7 @@ def test_a_live_change_of_the_font_reaches_legend_and_colour_bar(page, server):
         page.select_option(f"#font-family-{pid}", SERIF)
         _close_menu(page, pid)
     page.wait_for_function("(id) => (%s)(id)._fullData.find(t => t.marker && t.marker.colorbar).marker.colorbar.tickfont.family === 'Georgia, serif'" % GD, arg=B)
-    page.wait_for_timeout(400)
+    wait_until_settled(page)
     _all_in(page, SERIF)
     # and the size, on top of the family
     for pid in (A, B):
@@ -104,7 +106,7 @@ def test_a_live_change_of_the_font_reaches_legend_and_colour_bar(page, server):
         page.eval_on_selector(f"#font-size-{pid}", "e => { e.value = 18; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }")
         _close_menu(page, pid)
     page.wait_for_function("(id) => (%s)(id)._fullLayout.legend.font.size === 18" % GD, arg=A)
-    page.wait_for_timeout(400)
+    wait_until_settled(page)
     _all_in(page, SERIF, size=18)
 
 
@@ -124,25 +126,25 @@ def test_the_default_png_is_twice_the_size_set(page, server, tmp_path):
     out = tmp_path / "a.png"
     dl.value.save_as(out)
     assert _png_size(out) == (2400, 1600)
-    page.wait_for_timeout(500)
+    wait_until_settled(page)
     # a size set by the user is kept as set, then doubled
     _menu(page, A, "export")
     page.fill(f"#plot-width-{A}", "1000")
     page.press(f"#plot-width-{A}", "Tab")
     page.fill(f"#plot-height-{A}", "500")
     page.press(f"#plot-height-{A}", "Tab")
-    page.wait_for_timeout(400)
+    wait_until_settled(page)
     _menu(page, A, "export")
     with page.expect_download() as dl:
         page.click(f"#download-png-{A}")
     dl.value.save_as(tmp_path / "b.png")
-    page.wait_for_timeout(500)
+    wait_until_settled(page)
     _menu(page, A, "export")
     assert _png_size(tmp_path / "b.png") == (2000, 1000)
     # unticked: exactly the pixels set
     _menu(page, A, "export")
     page.uncheck(f"#scale-export-{A}")
-    page.wait_for_timeout(300)
+    wait_until_settled(page)
     assert _settings(page, A)["scaleExport"] is False
     with page.expect_download() as dl:
         page.click(f"#download-png-{A}")
@@ -192,7 +194,7 @@ def _pick(page, pid, field):
         page.wait_for_function("([sel, v]) => [...document.querySelector(sel).options].some(o => o.value === v)",
                                arg=[col, field["column"]], timeout=15000)
         page.select_option(col, field["column"])
-    page.wait_for_timeout(2500)
+    wait_until_settled(page)
 
 
 def _bar_kept(page, step):
@@ -213,7 +215,7 @@ def test_colour_bar_and_legend_keep_their_options_through_a_colour_change(page, 
     page.click(f"#preset-publication-{B}")
     _menu(page, B, "legend")
     page.select_option(f"#colorbar-position-{B}", "bottom")
-    page.wait_for_timeout(800)
+    wait_until_settled(page)
     _close_menu(page, B)
     _bar_kept(page, "after Publication")
     for step, field in (("another continuous column", UMAP0), ("a gene", GENE), ("total counts again", CONT)):
