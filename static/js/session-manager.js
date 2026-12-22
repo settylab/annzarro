@@ -795,6 +795,7 @@ const SessionManager = (function() {
      */
     async function saveToLocalStorage() {
         if (_autosaveHeld) return { status: 'skipped', message: 'Autosave is held' };
+        if (onUndecidedPreview()) return { status: 'skipped', message: 'A proposal is being previewed' };
         try {
             // Only autosave if we have panels to save
             const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();

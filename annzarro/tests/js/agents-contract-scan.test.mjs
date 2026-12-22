@@ -230,7 +230,6 @@ function scan(src, name, ban, raw = false) {
  */
 const ALLOWED = [
     { file: 'static/js/agents/button-state.js', line: 'const ACTIVE_MS = 5 * 60 * 1000;', why: 'how recently an agent counts as active in the button, 5 minutes; not the unlock key lifetime' },
-    { file: 'static/js/agents/panel-waiting.js', line: "const where = r.current ? ` ${panelWords({ type: r.current.type || ((r.panels || []).find((x) => x.id === r.current.panel) || {}).type, title: r.current.title }, 40)} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';", why: 'a title length for a panel, not limits.nameChars; coincidence' },
 ];
 
 const electron = path.join(root, 'annzarro/desktop/electron');

@@ -330,3 +330,49 @@ def test_a_tab_that_runs_no_animation_frames_still_draws(page):
         return Promise.race([run(), new Promise((resolve) => setTimeout(() => resolve({ status: 'hung' }), 100000))]);
     }""", [_doc(), STORE])
     assert got["status"] == "success" and all(got["ok"]), got
+
+
+#: What stands for a minute of the page's timers, ms.
+MINUTE_MS = 1000
+
+#: what the page plans for a minute later comes after `MINUTE_MS`
+SHORT_MINUTE = """(ms) => { const real = window.setTimeout; window.setTimeout = (fn, wait, ...rest) => real.call(window, fn, wait === 60000 ? ms : wait, ...rest); }"""
+
+
+def test_a_drawing_and_a_pause_may_last_over_a_minute_and_closing_the_frame_ends_the_call(page):
+    """A frame that is removed while it draws may never answer, and the lane would wait for good. The frame's reads of data are held here."""
+    held, holding = [], [True]
+
+    def data(route):
+        if holding[0] and route.request.frame.parent_frame:
+            held.append(route)
+        else:
+            route.continue_()
+    page.route("**/data/**", data)
+    _start(page)
+    page.evaluate(SHORT_MINUTE, MINUTE_MS)
+    page.evaluate("""([doc, store]) => {
+        window.ids = Object.keys(doc.view.layout.panelConfigs);
+        window.later = (ms) => { window.isLater = false; setTimeout(() => { window.isLater = true; }, ms); };
+        window.ends = (call) => Promise.race([call.then((r) => r.status, (e) => `error: ${e.message}`), new Promise((r) => setTimeout(r, 45000, 'hung'))]);
+        window.opens = (frame) => frame.headless().open(doc, { dataset: store, staged: true, only: ids, timeoutMs: 120000 });
+        window.runs = (frame, open) => frame.run(open ? doc : null, { ids: ids.slice(0, 1), formats: ['png'], timeoutMs: 90000, width: 640, height: 480, ...(open ? { open: { dataset: store } } : {}) }, {});
+    }""", [_doc(), STORE])
+    page.evaluate("async ([store, ms]) => { window.frame = await __host.open({ id: 'long', dataset: store }); window.opening = opens(frame); opening.catch(() => {}); later(ms); }",
+                  [STORE, MINUTE_MS * 1.3])
+    page.wait_for_function("() => window.isLater", timeout=MINUTE_MS * 2 + 30000)
+    assert held, "the case: the opening waits for the server"
+    there = "() => !!document.querySelector('iframe[data-az-stage]')"
+    assert page.evaluate(there), "the frame was removed under a call"
+    holding[0] = False
+    for route in held:
+        route.continue_()
+    assert page.evaluate("() => ends(opening)") == "success"
+    page.evaluate("(ms) => later(ms)", MINUTE_MS * 1.3)      # the user goes on working: the next plot waits for a pause
+    page.wait_for_function("() => window.isLater", timeout=MINUTE_MS * 2 + 30000)
+    assert page.evaluate(there), "the frame was removed while the drawing waited for a pause"
+    assert page.evaluate("() => ends(runs(frame, false))") == "success"
+    holding[0] = True
+    for call in ("opens(frame)", "runs(frame, true)"):
+        got = page.evaluate("async (store) => { const frame = await __host.open({ id: 'closed', dataset: store }); const call = ends(" + call + "); __host.close(); return call; }", STORE)
+        assert got == "error: The drawing frame was closed.", call

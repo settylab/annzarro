@@ -131,6 +131,8 @@ test('the drawing status in the app says where it draws', async (t) => {
     install();
     t.after(() => { delete globalThis.document; delete globalThis.bootstrap; });
     const { drawingSection } = await import('../../../static/js/agents/panel-waiting.js');
+    const { setAgentHook } = await import('../../../static/js/agents/hooks.js');
+    setAgentHook('drawing', (await import('../../../static/js/agents/drawing-status.js')).fillDrawing);
     const renders = [{ id: 'r', status: 'drawing', agent: 'Claude', total: 2, current: { index: 1, type: 'cell-plot' } }];
     const words = (state) => drawingSection(state, { api: {}, cancel() {} }).map((n) => n.textContent).join(' ');
     assert.match(words({ renders, policy: { reach: { desktop: true } } }), /AnnZarro draws in the background/);

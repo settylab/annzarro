@@ -128,7 +128,7 @@ export function createController(env) {
             const at = shown;
             const answer = await api.state(latest ? etag : null, pageId);      // a page that shows nothing needs the whole answer
             if (at !== shown) return { status: 'old' };
-            if (answer.status === 'unchanged' && latest) { uploader.onState(latest); panel.looked(); }
+            if (answer.status === 'unchanged' && latest) { uploader.onState(latest); panel.looked(); showButton(); }      // an agent goes quiet without a change
             return answer;
         },
         onState: (s) => apply(s),
