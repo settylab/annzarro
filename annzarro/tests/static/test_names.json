@@ -4125,7 +4125,8 @@
  ],
  "annzarro/tests/browser/test_desktop_words.py": [
   "test_a_walk_of_the_desktop_app_never_says_server_host_upload_or_remote",
-  "test_the_walk_does_see_the_words_on_the_web"
+  "test_the_walk_does_see_the_words_on_the_web",
+  "test_the_welcome_list_names_its_place_before_the_server_has_said_who_asks"
  ],
  "annzarro/tests/browser/test_disabled_panels.py": [
   "test_disabled_panel_is_a_placeholder_and_not_in_the_menu",
@@ -4296,6 +4297,7 @@
   "test_a_link_opened_and_not_changed_is_one_entry",
   "test_a_toggle_before_the_first_write_is_one_entry_and_the_late_draw_adds_none",
   "test_another_dataset_before_the_first_write_leaves_the_first_one_to_go_back_to",
+  "test_back_while_the_address_takes_a_control_s_memory_is_one_step",
   "test_options_edited_before_the_first_draw_are_drawn_by_it_and_are_one_entry",
   "test_two_changes_before_the_first_write_never_make_back_leave_the_app"
  ],
@@ -14128,6 +14130,9 @@
   "the example row names a cell and a dataset",
   "the first matching rule wins; a rule that extracts nothing is skipped",
   "trailing spaces and a newline are trimmed"
+ ],
+ "annzarro/tests/js/place-facts.test.mjs": [
+  "the desktop app says \"On this computer\" from the start, and other facts do not change that"
  ],
  "annzarro/tests/js/plane-zoom.test.mjs": [
   "a drawing takes the zoom made on its plane, with the axes it follows, and no other",

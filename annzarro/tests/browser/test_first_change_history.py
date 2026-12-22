@@ -205,3 +205,42 @@ def test_two_changes_before_the_first_write_never_make_back_leave_the_app(page_o
     step(page)      # the first Back is still in the app (it has its own history state)
     assert page.evaluate("() => !!(history.state && history.state.azPage)")
     R.check_live_raw(page, data, [A])
+
+
+#: a write of the address whose view holds the x axis control's memory of its pick waits until `release()`
+HOLD_MEMORY_WRITE = """(() => { const Real = window.CompressionStream;
+  window.CompressionStream = function (format) {
+    const look = new TransformStream({ async transform(chunk, out) {
+      const x = JSON.parse(new TextDecoder().decode(chunk)).layout.panelConfigs['cell-plot-A'].x;
+      const picks = x.history && x.history.obs && x.history.obs.columns;
+      if (picks && 'total_counts' in picks && !window.released) await new Promise((go) => { window.release = () => { window.released = true; go(); }; });
+      out.enqueue(chunk); } });
+    return { writable: look.writable, readable: look.readable.pipeThrough(new Real(format)) }; }; })()"""
+
+
+def test_back_while_the_address_takes_a_control_s_memory_is_one_step(page_on):
+    """A control notes for itself what was picked, and the address is written once more for it. That is no change of the view: a Back
+    pressed during that write shows the view before, and is not taken back."""
+    page, _holder, root, data = page_on
+    page.add_init_script(HOLD_MEMORY_WRITE)
+    page.goto(make_link(root, data / FIRST, ids=(A,)))
+    page.wait_for_selector(f'.tile[data-tile-id="{A}"] .js-plotly-plot', timeout=60000)
+    R.idle(page)
+    settled_address(page)
+    R.choose(page, A, "x", R.AXES["counts"])
+    R.check_address(page, FIRST, {A: ("counts", "umap1", "cell_type")})
+    R.idle(page)
+    settled_address(page)
+    # the field that is shown already, picked once more: the control notes it, and the view stays as it is
+    page.select_option(f'.tile[data-tile-id="{A}"] .axis-key-select[data-axis="x"]', "total_counts")
+    page.wait_for_function("() => !!window.release", timeout=30000)
+    R.idle(page)
+    page.evaluate("() => { window.steps = []; addEventListener('popstate', (e) => window.steps.push(e.state.azIdx || 0)); }")
+    before = page.evaluate("() => history.state.azIdx")
+    page.go_back()
+    page.wait_for_function("() => window.steps.length > 0", timeout=15000)
+    page.evaluate("() => window.release()")
+    expect_stays(lambda: page.evaluate("() => window.steps.length") == 1, "a Back taken back is a second step: nothing to wait for", page=page, seconds=1.5)
+    assert page.evaluate("() => history.state.azIdx || 0") == before - 1
+    R.idle(page)
+    assert page.evaluate(R.CONFIG, A)["x"]["key"] != "total_counts"
