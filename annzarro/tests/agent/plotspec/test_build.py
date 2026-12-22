@@ -119,6 +119,18 @@ def test_the_embedding_case_has_its_steps_in_the_order_of_the_code():
     assert spec["order"].index("cell-plot-a#rows") < spec["order"].index("cell-plot-a#color") < spec["order"].index("cell-plot-a#draw")
 
 
+NONE = {"type": "none", "key": "", "column": ""}
+
+
+@pytest.mark.parametrize("color, picked", [({}, True), ({"color": None}, True), ({"color": {**NONE, "auto": True}}, True), ({"color": NONE}, False)],
+                         ids=["not named", "null", "the page's own none", "a none that was chosen"])
+def test_a_colour_the_page_picks_is_decided_at_open(color, picked):
+    config = {"id": "cell-plot-a", **case_module.umap(color=NONE)}
+    del config["color"]
+    draw = build(case_module.panel_set("t", {"cell-plot-a": {**config, **color}}), site=SITE)["nodes"]["cell-plot-a#draw"]
+    assert ("color" in {k["key"] for k in draw["decided_at_open"]}) is picked
+
+
 def test_a_look_key_is_in_the_look_and_a_family_picks_its_rule():
     document = case_module.panel_set("t", {
         "cell-plot-a": {"id": "cell-plot-a", **case_module.umap(color={"type": "obs", "key": "measure"}), "colorReversed": True, "colorScale": "Viridis"},

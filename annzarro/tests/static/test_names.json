@@ -333,6 +333,7 @@
   "test_the_tool_answer_on_the_wire_is_at_most_the_bound"
  ],
  "annzarro/tests/agent/plotspec/test_build.py": [
+  "test_a_colour_the_page_picks_is_decided_at_open",
   "test_a_document_without_panels_builds",
   "test_a_look_key_is_in_the_look_and_a_family_picks_its_rule",
   "test_a_panel_of_a_type_nobody_describes_is_left_out_with_a_finding",
@@ -5556,6 +5557,9 @@
   "test_the_cell_plot_makes_an_empty_grouping_beside_itself_focuses_it_and_says_so_once",
   "test_undo_closes_an_untouched_grouping_the_plot_made_and_leaves_an_edited_one"
  ],
+ "annzarro/tests/browser/test_no_colour_stays.py": [
+  "test_a_colour_set_to_none_stays_none"
+ ],
  "annzarro/tests/browser/test_no_unnamed_legend.py": [
   "test_a_categorical_legend_survives_an_axis_change",
   "test_open_without_the_colour_then_change_an_axis",
@@ -6750,7 +6754,7 @@
  "annzarro/tests/browser/test_view_diff_clustering.py": [
   "test_a_gene_set_following_a_closed_table_says_it_follows_gene_set_follows_a_closed_table_only_through_the_settle",
   "test_a_live_none_colour_against_a_link_that_writes_leiden_says_color_by_live_colour_none_against_a_link_that_writes_leiden",
-  "test_a_live_none_colour_against_its_own_capture_says_color_by_live_colour_none_against_its_own_capture"
+  "test_a_live_none_colour_against_its_own_capture_says_nothing_changes_and_stays_none"
  ],
  "annzarro/tests/browser/test_view_diff_prediction.py": [
   "test_pair_eleven_another_arrangement_and_other_shares_is_one_layout_row_and_every_panel_unchanged",

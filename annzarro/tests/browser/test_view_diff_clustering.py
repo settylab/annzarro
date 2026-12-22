@@ -123,7 +123,7 @@ def test_a_live_none_colour_against_a_link_that_writes_leiden_says_color_by_live
         page.close()
 
 
-def test_a_live_none_colour_against_its_own_capture_says_color_by_live_colour_none_against_its_own_capture(server, browser):
+def test_a_live_none_colour_against_its_own_capture_says_nothing_changes_and_stays_none(server, browser):
     page, seen = open_page(browser, _link(server, _view([P1], {P1: _plot(P1, color=GRP)})))
     try:
         _settled(page)
@@ -135,7 +135,8 @@ def test_a_live_none_colour_against_its_own_capture_says_color_by_live_colour_no
         toast(page, "Link opened")
         _settled(page)
         after = page.evaluate(CAPTURE)["layout"]["panelConfigs"][P1]
-        assert "Color by" in said and "Nothing on screen changes." not in said, f"own capture: colour {before.get('color')} -> {after.get('color')}; card: {said}"
+        assert before["color"]["type"] == after["color"]["type"] == "none", (before["color"], after["color"])
+        assert "Color by" not in said and "Nothing on screen changes." in said, f"own capture: colour {before.get('color')} -> {after.get('color')}; card: {said}"
     finally:
         page.close()
 

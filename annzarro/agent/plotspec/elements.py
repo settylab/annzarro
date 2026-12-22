@@ -398,7 +398,12 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
     columns = [{"node": f"{pid}#column:{labels[it['toks'][1]]}", "ref": it["value"], "key": column_key(it["value"])} for it in items
                if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels]
     return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
-            "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
+            "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and (n not in cfg or _page_picks(s, cfg[n]))]}
+
+
+def _page_picks(spec, ref):
+    """Whether the page fills a written colour (role ``any``) at open: null, or a none that carries the page's own mark ``auto``."""
+    return spec.get("role") == "any" and (ref is None or (isinstance(ref, dict) and ref.get("type") == "none" and bool(ref.get("auto"))))
 
 
 def _names_a_cell(schema, ref, entity):

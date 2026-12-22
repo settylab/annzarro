@@ -53,7 +53,8 @@ export const descriptor = {
         yaxisTitle: string('A custom y axis title; empty: named after the data.', { plots: 'look', label: 'Y axis title' }),
         zaxisTitle: string('A custom z axis title (3D); empty: named after the data.', { plots: 'look', label: 'Z axis title' }),
         color: dataRef('What colors the points. type "none" (the default) draws neutral points. A numeric source uses colorScale and the color range; '
-            + 'a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor.',
+            + 'a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor. '
+            + 'Left out, the page takes `highly_variable` where there is one; write type "none" for no color.',
         GENE_SLOTS, { role: 'any', nullable: true, extraFields: ['locked', 'log', 'logFloor'], via: 'axis', filledAtOpen: true, default: { type: 'none', key: '', column: '' }, label: 'Color by' }),
         pointSize: number('Marker size in px. Used while autoPointSize is false.',
             { followsSwitch: 'autoPointSize', min: 0, default: () => (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5, defaultNote: 'Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one.', plots: 'look', label: 'Point size' }),

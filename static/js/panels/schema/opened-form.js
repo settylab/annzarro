@@ -66,6 +66,7 @@ function openPlot(type, config, env) {
         // A new Gene Plot (options name no axis at all) opens in 2D; stored options that say nothing about z keep the old meaning: 3D when there is a third axis
         ? { x: undefined, y: undefined, z: (options.x === undefined && options.z === undefined) ? null : undefined, ...settingsOf(descriptor) }
         : { x: undefined, y: undefined, z: undefined, ...settingsOf(descriptor) };
+    settings.color.auto = true;       // the page's own none, not one the user chose: the dataset's default takes its place (dataset-fill.js)
     Object.assign(settings, restoreColorRange(options));
     legacyFont(settings);
     if (type === 'cell-plot') settings.hoverInfo = shownHoverInfo(settings.hoverInfo, 'cells');
@@ -166,12 +167,12 @@ function markChosen(type, form, config, env) {
     const refs = keysWith(type, 'filledAtOpen').filter((k) => specs[k].kind === 'dataRef' && (specs[k].role === 'axis' || !env.live));
     const required = (k) => specs[k].nullable === false;
     for (const k of refs) {
-        const missing = specs[k].role === 'any' ? (!config[k] || config[k].type === 'none' || (config[k].auto && filled === null)) : config[k] === undefined && form[k] === undefined;
+        const missing = specs[k].role === 'any' ? (!config[k] || (config[k].auto && (config[k].type === 'none' || filled === null))) : config[k] === undefined && form[k] === undefined;
         const typeless = required(k) && (!form[k] || !form[k].type);
         if (!missing && !typeless) continue;
         // with a cells row (the subset will differ) the count may cross the large-plot threshold, so a Cell Plot axis taken from obs is chosen when it opens (design 12.2)
         if (filled && k in filled && !(env.cellsRow && hasLargeMode(type) && filled[k] && filled[k].type === 'obs')) form[k] = filled[k];
-        else if (filled && !required(k)) { if (specs[k].role === 'any' && config[k] && config[k].auto) delete form[k]; }
+        else if (filled && !required(k)) { if (specs[k].role === 'any' && config[k] && config[k].auto && config[k].type !== 'none') delete form[k]; }
         else form[k] = CHOSEN;       // never unset for an axis: a gap can only read "chosen when it opens"
     }
     if (specs.equalAspect && specs.equalAspect.filledAtOpen && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
