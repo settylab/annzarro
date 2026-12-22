@@ -110,6 +110,11 @@ export function createFilterBar(id, rows, { after, line }) {
     // SearchBuilder places its AND/OR buttons by measuring the box, which measures nothing while it is kept out of sight;
     // its own resize handler places them again
     const placeLogic = () => globalThis.$?.(window).trigger('resize.dtsb');
+    // a select is only as wide as its ceiling allows: what it cuts off is said whole on hover
+    const titleSelects = () => {
+        for (const select of builder?.querySelectorAll('select') || []) select.title = select.selectedOptions[0]?.textContent.trim() || '';
+    };
+    builderSlot.addEventListener('change', () => queueMicrotask(titleSelects));
     const pop = createPopover({
         anchor: button, name: 'table-filter', title: 'Filter', wide: true, stay: true, fit: true, trigger: 'manual',
         render(body, ctl) {
@@ -117,7 +122,7 @@ export function createFilterBar(id, rows, { after, line }) {
             body.append(search, builderSlot, foot);
             takeBuilder();
             paint();
-            queueMicrotask(placeLogic);      // once the surface is in the page
+            queueMicrotask(() => { placeLogic(); titleSelects(); });      // once the surface is in the page
             return () => { if (builder && home) home.append(builder); };
         }
     });
@@ -223,6 +228,7 @@ export function createFilterBar(id, rows, { after, line }) {
             if (pop.isOpen()) {
                 takeBuilder();
                 placeLogic();
+                titleSelects();
                 if (focusAt >= 0) controls()[focusAt]?.focus({ preventScroll: true });
             }
             focusAt = -1;
