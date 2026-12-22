@@ -398,7 +398,7 @@ const App = (function() {
             // a start-up that failed before the applier was set: the loads waiting for it go on (closed panels)
             SessionManager.startupEnded();
             _opener.ready();
-            _bootDone();
+            _starting = false; _bootDone();
         }
     }
 
@@ -421,7 +421,7 @@ const App = (function() {
     let _datasetInfo = null;
     let _browser = { open: async () => null, close() {}, isOpen: () => false };
 
-    let _bootDone = () => {};
+    let _bootDone = () => {}, _starting = true;       // _starting: until the start-up has ended, well or not
     const _booted = new Promise(resolve => { _bootDone = resolve; });
     // a click on the dataset button, Ctrl/Cmd+O or the desktop menu before the app started opens the browser, once, now
     const _opener = createReadyOpener((options) => _showChangeDataset({ browse: true, ...options }));
@@ -502,8 +502,8 @@ const App = (function() {
             if (state.status === 'open' && state.path && !isRemote(state.path)) window.api.datasetOpened(state.path);
             else if (state.status === 'none') window.api.datasetOpened(null);
         }
-        // an open that something else started (the desktop app's menu or a drop) ends the browser
-        if (_browser.isOpen() && state.status === 'opening' && !(previous && previous.path === state.path && previous.status === 'opening')) _browser.close();
+        // an open that something else started (the desktop app's menu or a drop) ends the browser; the page's own open as it starts does not
+        if (!_starting && _browser.isOpen() && state.status === 'opening' && !(previous && previous.path === state.path && previous.status === 'opening')) _browser.close();
     }
 
     /** Share link needs a dataset: without one the button is off and says why, instead of a notice after the click. @private */
