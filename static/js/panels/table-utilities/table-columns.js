@@ -172,7 +172,8 @@ function makeReader() {
         render(type, i) {
             const series = reader.codes || reader.vec;
             if (!series || !(i < series.length)) {
-                return type === 'display' ? `<span class="text-muted az-score-wait">${escapeText(reader.view.cell || '')}</span>` : '';
+                const why = reader.view.why ? ` title="${escapeText(reader.view.why)}"` : '';
+                return type === 'display' ? `<span class="text-muted az-score-wait"${why}>${escapeText(reader.view.cell || '')}</span>` : '';
             }
             if (reader.codes) {
                 const code = reader.codes[i];

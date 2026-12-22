@@ -12,7 +12,7 @@ import { seriesOf } from '../../utils/score-column.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { loadColumnData, getColumnDisplayName, seriesOfValues } from './column-read.js';
 
-const WORDS = Object.freeze({ the: 'the formula', none: 'no values', ready: 'the formula is computed', cell: 'no value' });
+const WORDS = Object.freeze({ the: 'the formula', none: 'no values', ready: 'the formula is computed', cell: '\u2013' });       // nothing was read: a dash, never "no value"
 
 /** Whether reading the column `key` leads back to it, through the formulas of the table's columns (`peer(key)` gives one). */
 export function readsItself(key, formula, peer, seen = new Set()) {

@@ -32,7 +32,7 @@ function done() {
     next.resolve();       // the place passes on
 }
 
-const WORDS = Object.freeze({ the: 'the column', none: 'no values', ready: 'the column is read', cell: 'no value' });
+const WORDS = Object.freeze({ the: 'the column', none: 'no values', ready: 'the column is read', cell: '\u2013' });       // nothing was read: a dash, never "no value"
 const words = (none) => ({ ...WORDS, none });
 
 /**
