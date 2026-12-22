@@ -300,14 +300,14 @@ def test_a_table_filter_a_hover_column_and_axes_changed_while_loading(session, o
     run.page.select_option(a + ".table-filter-select", TABLE)
     run.page.fill(t + "input[type=search]", SEARCH)
     run.change("cell-plot-A", "x", "pca0")
-    run.page.select_option(a + ".hover-columns-select", ["cell_type", "total_counts"])
+    run.page.select_option(a + ".hover-columns-select", ["leiden", "total_counts"])   # not the colour, which has its own line
     run.page.click(a + "#remove-non-table-entries-cell-plot-A")
     run.change("cell-plot-A", "y", "pca1")
 
     def extra():
         cfg = run.page.evaluate("() => { const c = window.PanelManager.getPanel('cell-plot-A').getConfig(); return [c.tableFilter, c.removeNonTableEntries, c.hoverInfo.map(h => h.key)] }")
-        assert cfg == [TABLE, True, ["_index", "cell_type", "total_counts"]], cfg
-        R.check_hover(run.page, run.data, run.store, "cell-plot-A", ["cell_type", "total_counts"], MATCHED)
+        assert cfg == [TABLE, True, ["_index", "leiden", "total_counts"]], cfg
+        R.check_hover(run.page, run.data, run.store, "cell-plot-A", ["leiden", "total_counts"], MATCHED)
 
     run.finish(order, rows={"cell-plot-A": MATCHED}, extra=extra)
 
