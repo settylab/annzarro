@@ -17,6 +17,7 @@ import pytest
 import zarr
 
 from annzarro.tests.browser.loading_helpers import start_server
+from annzarro.tests.browser.test_memory_guard import until
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -218,8 +219,10 @@ def test_other_cells_of_the_same_number_while_a_column_is_read_never_show_a_valu
             app.page.wait_for_selector(f"{BOX} .dataTables_scrollBody tbody tr", timeout=60_000)
             app.wait_read()
             first = [name for name, _ in app.page.evaluate(PAIRS, [TABLE, 1])]
+            subset = "async () => (await import('/static/js/data-manager.js')).DataManager.getSubsetParam()"
+            before = app.page.evaluate(subset)
             app.page.click("#subset-part-next")
-            app.page.wait_for_function("async () => (await import('/static/js/data-manager.js')).DataManager.getSubsetParam().includes('1')")
+            until(app.page, "async (before) => (await import('/static/js/data-manager.js')).DataManager.getSubsetParam() !== before", before)
 
             def values_are_their_cells():
                 for name, text in app.page.evaluate(PAIRS, [TABLE, 1]):
