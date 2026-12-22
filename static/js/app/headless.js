@@ -161,7 +161,9 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const loads = loadsInFlight();
         const work = workUnderWay();
         // a computation upstream that asks first (a score a table's filter reads): with nothing else under way, nothing will draw
-        const cost = !loads && !work.length ? openQuestions() : [];
+        // a drawn plot keeps its drawing while it asks, without what it asks for (no colour, say): it is not final, whatever else is under way
+        const open = openQuestions();
+        const cost = (id, drawn) => (drawn || (!loads && !work.length) ? open.find((q) => q.panelId === id) : undefined);
         const panels = {};
         for (const id of ids) {
             const tile = tileOf(id);
@@ -180,8 +182,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             if (missing) terminal = { state: 'error', message: missing };
             else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
-            else if (!drawn && cost.some((q) => q.panelId === id)) {          // a question in this panel's own chain
-                const q = cost.find((c) => c.panelId === id);
+            else if (cost(id, drawn)) {          // a question in this panel's own chain
+                const q = cost(id, drawn);
                 terminal = { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
             }
             panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
