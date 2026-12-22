@@ -24,13 +24,14 @@ export function watchLinkNavigation({ behind, stop }) {
     };
     if (window.navigation && typeof window.navigation.addEventListener === 'function') {
         window.navigation.addEventListener('navigate', (event) => {
-            // Back and Forward between our own entries are applied in place; our own writes are no link, and a link is a
-            // change of the fragment the browser makes, never a history.pushState or replaceState
-            if (event.navigationType === 'traverse' || !event.hashChange || isOwnNavigation()) return;
+            // Back and Forward between our own entries are applied in place; our own writes are no link
+            if (event.navigationType === 'traverse' || isOwnNavigation()) return;
             if (!event.destination.sameDocument) return;
-            // The very address shown, while the screen holds the view that address names: nothing to apply.
-            // (With a change not yet written to the address, the link is a different view: apply it.)
-            if (event.destination.url === window.location.href && !behind()) return;
+            // The very address shown (the browser says hashChange false), while the screen holds the view that address
+            // names: nothing to apply. (With a change not yet written to the address, the link is a different view.)
+            // To another address, a link changes the fragment: history.pushState or replaceState never is one.
+            const same = event.destination.url === window.location.href;
+            if (same ? !behind() : !event.hashChange) return;
             reloadForLink(new URL(event.destination.url));
         });
     } else {
