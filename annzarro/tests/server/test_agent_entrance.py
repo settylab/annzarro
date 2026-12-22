@@ -44,7 +44,7 @@ def _system_ports_from():
 
 
 #: the last blocks of ports chosen here; more would only be open files
-_blocks = collections.deque(maxlen=100)
+_blocks = collections.deque(maxlen=20)
 
 
 def free_port():
