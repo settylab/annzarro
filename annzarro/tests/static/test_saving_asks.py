@@ -39,6 +39,10 @@ ASKS = {
 }
 OTHER = {
     "admin/users.js": (3, "a password"),
+    "agents/drawn-section.js": (4, "an image that was drawn for an agent and is kept on the server"),
+    "agents/panel-connect.js": (2, "the text that connects an agent"),
+    "agents/panel-give.js": (2, "a text for an agent"),
+    "agents/proposal-card.js": (1, "a picture shown on a card, not saved"),
     "dataset-sets-section.js": (2, "a panel set"),
     "session-manager.js": (2, "a panel set"),
     "panels/cell-gene.js": (1, "calls the plot menu's export, which asks"),

@@ -135,7 +135,7 @@
         {"id": "annzarro/tests/browser/test_score_consumers.py::test_a_count_plot_measure_on_a_score_has_the_layer_select_and_the_method_button", "reason": "greedy", "seconds": 1.192},
         {"id": "annzarro/tests/browser/test_score_consumers.py::test_cell_plot_colour_on_pct_of_total_counts_in_two_clicks_with_no_panel_opened", "reason": "greedy", "seconds": 2.508},
         {"id": "annzarro/tests/browser/test_search_and_badge.py::test_the_badge_names_the_balance_after_apply", "reason": "greedy", "seconds": 3.855},
-        {"id": "annzarro/tests/browser/test_session_default_style.py::test_badges_never_overlap_the_card_icons[560]", "reason": "greedy", "seconds": 4.852},
+        {"id": "annzarro/tests/browser/test_session_default_style.py::test_badges_never_overlap_the_card_icons[560 px]", "reason": "greedy", "seconds": 4.852},
         {"id": "annzarro/tests/browser/test_site_admin_page.py::test_a_config_files_texts_are_shown_and_survive_looking_and_saving[chromium]", "reason": "greedy", "seconds": 3.097},
         {"id": "annzarro/tests/browser/test_site_admin_page.py::test_a_saved_text_shows_in_the_footer_at_once", "reason": "greedy", "seconds": 1.908},
         {"id": "annzarro/tests/browser/test_site_links.py::test_the_text_page_is_readable_on_a_phone[dark]", "reason": "greedy", "seconds": 2.577},
