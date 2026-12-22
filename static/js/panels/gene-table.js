@@ -166,6 +166,7 @@ const GeneTablePanel = (function() {
             // table, closing it and the Cancel button abort it. `signal` is
             // the one of the update that asks for it.
             signal = beginLoad(_tableContainer, 'table', signal);
+            const line = {};      // this load's own waiting line: a load it replaced ends later and takes away only its own
             // A table that is built from nothing (opened, or its first load) takes over the filter of
             // any background build of it (utils/table-resolver.js): the build ends before it loads a
             // second copy of the rows, and the plots wait for this table
@@ -189,7 +190,7 @@ const GeneTablePanel = (function() {
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
                 // the rows (or the old table) stay as they are, with the badge in the info line, until the new ones are there
-                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
+                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, line);
                 let preloaded = null;
                 if (inPlace && _dataTable) {
                     await TableColumns.swap(_id, _settings.columns, _plotType, signal);
@@ -290,7 +291,7 @@ const GeneTablePanel = (function() {
                     throw error;
                 }
             } finally {
-                wait(_tableContainer, null, 'table-data');
+                wait(_tableContainer, null, line);
                 endLoad(_tableContainer, signal);
                 if (_view) _view.built();
             }

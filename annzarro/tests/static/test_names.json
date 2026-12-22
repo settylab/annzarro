@@ -7162,6 +7162,9 @@
   "test_an_except_list_in_the_link_leaves_those_groups_out_of_the_plot",
   "test_an_only_list_in_the_link_draws_only_those_groups"
  ],
+ "annzarro/tests/browser/test_waiting_badge_of_a_replaced_table_load.py": [
+  "test_a_table_told_twice_of_other_cells_says_updating_until_it_has_them"
+ ],
  "annzarro/tests/browser/test_waiting_line_of_a_replaced_load.py": [
   "test_a_plot_that_loads_again_for_its_table_says_it_waits_until_it_is_drawn",
   "test_a_redraw_while_the_first_load_waits_keeps_the_line",
@@ -16450,6 +16453,7 @@
   "a quick job that ends before 250 ms puts no badge at all",
   "a short wait of the panel does not hide the long one: the pop-over says each",
   "a strip tag is a button only when it has something to open",
+  "a tile and what is drawn in it share one badge: the one that ends first leaves it to the other",
   "progress frames do not postpone the badge",
   "where nothing is drawn the line is as built, and the badge never shows"
  ],

@@ -29,6 +29,16 @@ const WAYS = new WeakMap();
 /** host -> {anchor, timer, shown}: where its badge is, and whether it is on. */
 const BADGES = new WeakMap();
 const BADGE_AFTER_MS = 250;
+/** anchor -> the badges of the hosts that are on it: a tile and the table in it share the table's info line. */
+const ON = new WeakMap();
+
+/** A badge leaves its anchor: the tag is another host's then, or goes. */
+function leave(state) {
+    const on = ON.get(state.anchor);
+    if (on) on.delete(state);
+    const other = on && [...on].pop();
+    if (other) other.put(); else setStatusTag(state.anchor, 'wait', null);
+}
 /** The anchors (a table's info line, a corner) already set up to carry tags with no count of their own. */
 const PREPARED = new WeakSet();
 /** anchor -> the buttons of its badge's pop-over [name, label, fn], as last said: the strip draws their names, a click runs the function. */
@@ -80,8 +90,11 @@ function badge(host, now, rest = [], due = false) {
         state.timer = null;
         const now = state.now;
         const anchor = anchorOf(host, true);
-        if (state.anchor && state.anchor !== anchor) setStatusTag(state.anchor, 'wait', null);
+        if (state.anchor && state.anchor !== anchor) leave(state);
         state.anchor = anchor;
+        if (!ON.has(anchor)) ON.set(anchor, new Set());
+        ON.get(anchor).add(state);
+        state.put = put;
         if (anchor !== host && !PREPARED.has(anchor)) {      // a table's line or a corner has no count to state: only its tags speak
             PREPARED.add(anchor);
             renderCoverageNotice(anchor, Coverage.complete(0, 'rows'), 'rows');
@@ -99,7 +112,7 @@ function badge(host, now, rest = [], due = false) {
     if (!now) {
         if (state.timer) clearTimeout(state.timer);
         state.timer = null;
-        if (state.shown && state.anchor) setStatusTag(state.anchor, 'wait', null);
+        if (state.shown && state.anchor) leave(state);
         state.shown = false;
         state.now = null;            // the last wait is not kept: its Cancel closes over the panel
         state.rest = null;

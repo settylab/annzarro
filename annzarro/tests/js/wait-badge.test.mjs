@@ -165,3 +165,24 @@ test('a short wait of the panel does not hide the long one: the pop-over says ea
         assert.ok(html.includes('Reading 60 cells…') && html.includes('Stops by itself after 30 minutes.'), html);
     } finally { mock.timers.reset(); }
 });
+
+test('a tile and what is drawn in it share one badge: the one that ends first leaves it to the other', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        for (const first of ['tile', 'host']) {
+            const { panel, host, tag } = setup({ drawn: true });
+            panel.querySelector = (s) => (s === '.js-plotly-plot' ? host : null);
+            const hosts = { tile: panel, host };
+            wait(panel, { text: 'Loading part 2…' }, 'subset');
+            wait(host, { text: 'Reading 500 rows…', count: '1 of 2' }, 'rows');
+            mock.timers.tick(250);
+            const other = first === 'tile' ? 'host' : 'tile';
+            wait(hosts[first], null, first === 'tile' ? 'subset' : 'rows');
+            assert.equal(tag(), other === 'host' ? 'Updating… 1 of 2' : 'Updating…', `${first} ended first`);
+            wait(hosts[other], null, other === 'tile' ? 'subset' : 'rows');
+            assert.equal(tag(), null);
+        }
+    } finally {
+        mock.timers.reset();
+    }
+});
