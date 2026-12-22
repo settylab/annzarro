@@ -418,8 +418,10 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
         app.config.update(DEFAULT_CONFIG)
     if not app.config.get("data_dir"):
         app.config["data_dir"] = default_data_dir()
+    # a server without sign-in answers only to its own names: before every other check, on every route (host_rule.py). Installed
+    # before configure_app(), whose hooks would otherwise read the body of a request that is about to be refused
     from annzarro.server import host_rule
-    host_rule.install(app)       # the names a server without sign-in answers to: before every other check
+    host_rule.install(app)
     from annzarro.server import panel_sets
     panel_sets.log_startup(app.config)
     
@@ -451,11 +453,6 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.session_interface = _LoginCookieInterface()
-
-    # a server without sign-in answers only to its own names: before every other check, on every route (host_rule.py). Installed
-    # before configure_app(), whose hooks would otherwise read the body of a request that is about to be refused
-    from annzarro.server import host_rule
-    host_rule.install(app)
 
     # Configure the app
     configure_app(app, app.config)

@@ -147,3 +147,9 @@ def test_the_body_of_a_refused_request_is_never_read(tmp_path):
     environ["wsgi.input"] = Body()
     _, status, _ = run_wsgi_app(app, environ, buffered=True)
     assert status.startswith("403") and not reads
+
+
+def test_the_rule_is_installed_once_and_before_every_other_hook(build):
+    hooks = build().application.before_request_funcs[None]
+    ours = [n for n, hook in enumerate(hooks) if hook.__module__ == "annzarro.server.host_rule"]
+    assert ours == [0], [f"{hook.__module__}.{hook.__name__}" for hook in hooks]
