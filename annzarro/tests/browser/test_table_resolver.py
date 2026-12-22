@@ -33,6 +33,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import SET_FREE, STORE, _serve, until  # noqa: E402
+from annzarro.tests.browser.table_filter import search, search as type_search  # noqa: E402
 
 HOLD = "window.__azTableLimits = { AUTO_ROWS: 0, ASK_ROWS: 1000000000 };"
 PASS = re.compile(r"^cell_01\d\d$")        # the table's search "cell_01": cells 0100 to 0199
@@ -486,7 +487,7 @@ def test_reopened_table_still_reading_is_read_by_its_kept_selection_until_its_fi
     """The same search and cells: the plot keeps what the table kept. Another search: the plot waits, and never shows rows of the old one."""
     _reopen_with_reads_held(page, server)
     wait_names(page, PASS)
-    page.fill(f"{tile(table_id(0))} .dataTables_filter input", "cell_00")
+    search(page, table_id(0), "cell_00")
     wait_notice(page)
     page.evaluate("() => window.__readOn()")
     wait_names(page, PASS0)
@@ -496,7 +497,7 @@ def test_reopened_table_still_reading_is_read_by_its_kept_selection_until_its_fi
 def test_a_reopened_table_closed_while_still_reading_keeps_its_selection_only_for_the_same_filter(page, server, search, expected):
     _reopen_with_reads_held(page, server)
     if search:
-        page.fill(f"{tile(table_id(0))} .dataTables_filter input", search)
+        type_search(page, table_id(0), search)
         wait_notice(page)
     page.evaluate("() => window.PanelManager.closePanel('cell-table-t0')")
     page.evaluate("() => window.__readOn()")
@@ -585,7 +586,7 @@ def test_race_back_and_forward_with_other_settings_rebuilds(page, server):
     page.wait_for_selector(f"{tile(table_id(0))} .dataTables_scrollBody tbody tr", timeout=30000)
     # outwait the history merge window (MERGE_MS) so the next change starts its own entry
     page.wait_for_timeout(2500)
-    page.fill(f'{tile(table_id(0))} input[type="search"]', "cell_00")
+    search(page, table_id(0), "cell_00")
     wait_names(page, PASS0)
     # outwait the history merge window (MERGE_MS) so the next change starts its own entry
     page.wait_for_timeout(2500)

@@ -366,6 +366,7 @@ const Config = (function() {
         SPLIT_HORIZONTAL: { key: 'h', modifiers: {} },
         SPLIT_VERTICAL: { key: 'v', modifiers: {} },
         TOGGLE_CONTROLS: { key: 't', modifiers: {} },
+        FILTER_TABLE: { key: 'f', modifiers: {} },
         // opens Load panel set; not in a text field, not over a dialog
         LOAD_SESSION_KEY: { key: 'l', modifiers: {} },
         // copies the hover label while one shows (utils/hover-copy.js)

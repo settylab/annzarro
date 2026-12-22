@@ -223,7 +223,7 @@ def test_a_filter_dropdown_of_values_is_text(server, browser):
     page, seen = _open(browser, _link(server, {"cell-table-b": table}),
                        ".tile[data-tile-id='cell-table-b'] table tbody tr")
     try:
-        page.wait_for_selector(".dtsb-criteria", timeout=30000)
+        page.wait_for_selector(".dtsb-criteria", state="attached", timeout=30000)
         options = page.evaluate("[...document.querySelectorAll('.dtsb-criteria select option')].map(o => o.textContent)")
         assert any(PAY2 in o for o in options), options
         _quiet(page, seen)

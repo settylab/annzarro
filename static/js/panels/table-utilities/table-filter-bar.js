@@ -6,6 +6,7 @@
  * when it closes; the search box and its toggles are the bar's own and read and write through the DataTable. A table built
  * again is `adopt`ed: the pop-over stays, with the new builder.
  */
+import { Config } from '../../config.js';
 import { createPopover } from '../../ui/popover.js';
 import { lineSelectButton } from './line-select-ui.js';
 import { isDerived } from '../../utils/line-select.js';
@@ -54,6 +55,18 @@ const BARS = new Map();
 /** The bar of the table panel `id`, if it has one. */
 export const filterBarOf = (id) => BARS.get(id) || null;
 
+/** F: the filter of the table under the pointer, else of the one with the focus; not while typing, not under a dialog. */
+function onKey(e) {
+    if (e.key.toLowerCase() !== Config.KEYBOARD_SHORTCUTS.FILTER_TABLE.key || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.modal.show')) return;
+    const tile = document.querySelector('.tile[data-tile-id]:hover') || document.activeElement?.closest('.tile[data-tile-id]');
+    const bar = tile && BARS.get(tile.dataset.tileId);
+    if (!bar) return;
+    e.preventDefault();
+    bar.open();
+}
+if (typeof document !== 'undefined') document.addEventListener('keydown', onKey);
+
 const element = (tag, props) => Object.assign(document.createElement(tag), props);
 
 /**
@@ -96,7 +109,7 @@ export function createFilterBar(id, rows, { after, line }) {
     const controls = () => [...search.parentElement.querySelectorAll('input, select, button')];
     const takeBuilder = () => { if (builder) builderSlot.append(builder); };
     const pop = createPopover({
-        anchor: button, name: 'table-filter', title: 'Filter', wide: true, stay: true, fit: true,
+        anchor: button, name: 'table-filter', title: 'Filter', wide: true, stay: true, fit: true, trigger: 'manual',
         render(body, ctl) {
             ctl.surface.dataset.table = id;
             body.append(search, builderSlot, foot);
@@ -167,6 +180,8 @@ export function createFilterBar(id, rows, { after, line }) {
         lineCount.textContent = counted;
         foot.textContent = counted;
     }
+
+    button.addEventListener('click', () => (pop.isOpen() ? pop.close('anchor') : open()));
 
     /** Open the pop-over, with the bar shown first if the panel's controls are hidden. */
     function open() {
