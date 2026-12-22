@@ -821,7 +821,7 @@ class _ClosesInTwoSteps(socket.socket):
         if number >= 0:
             if threading.current_thread().name == "agent-entrance":
                 time.sleep(0.5)
-            os.close(number)
+            socket.close(number)
 
 
 def test_the_port_is_free_when_the_loops_thread_is_in_the_middle_of_closing_it(serve, monkeypatch):

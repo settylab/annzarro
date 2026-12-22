@@ -482,6 +482,7 @@ jobs:
           annzarro/tests/server/test_secret_key.py
           annzarro/tests/utils/test_loopback.py
           annzarro/tests/utils/test_server_record.py
+          annzarro/tests/server/test_start_detach.py
           --deselect annzarro/tests/server/test_agent_guards.py
           --deselect annzarro/tests/server/test_agent_owner.py
 
@@ -542,6 +543,9 @@ jobs:
           annzarro/tests/server/test_secret_key.py
           annzarro/tests/utils/test_loopback.py
           annzarro/tests/utils/test_server_record.py
+          annzarro/tests/utils/test_windows_access.py
+          annzarro/tests/headless/test_cdp_windows.py
+          annzarro/tests/server/test_start_detach.py
 
   # LQ1: the gzip budget of the Plotly bundle under stock zlib.
   stock-zlib:
