@@ -566,8 +566,26 @@ export function fastSelectConditions(Criteria, $) {
 /**
  * Both changes of SearchBuilder's conditions that a table needs: the search in one pass, and columns found by their key.
  * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
+ * @param {Object} [Group]  $.fn.dataTable.Group (SearchBuilder)
  */
-export function installCriteriaChanges(Criteria) {
+export function installCriteriaChanges(Criteria, Group) {
     installCriteriaSearch(Criteria);
     installRebuildByKey(Criteria);
+    installHeldSearch(Group);
+}
+
+/**
+ * While a table holds its rows back for a column its filter names (`_azHeld`, set at each draw), the filter is not run over them: they are not
+ * shown, and the table is built again with the values.
+ * @param {Object} Group  $.fn.dataTable.Group (SearchBuilder)
+ */
+export function installHeldSearch(Group) {
+    if (!Group || !Group.prototype || Group.prototype.search.azHeld) return;
+    const theirs = Group.prototype.search;
+    const search = function (rowData, rowIdx) {
+        const st = this._azSettings || (this._azSettings = this.s.dt.settings()[0]);
+        return st._azHeld === true || theirs.call(this, rowData, rowIdx);
+    };
+    search.azHeld = true;
+    Group.prototype.search = search;
 }

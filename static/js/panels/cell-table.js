@@ -4,8 +4,9 @@
  */
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
-import { createTablePanelStructure, initializeTableUIState, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
-import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, pinPanelFocusPlaceholders, getColumnKey } from './table-utilities/table-data.js';
+import { createTablePanelStructure, settleSavedColumns, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
+import { mountColumns } from './table-utilities/columns-surface.js';
+import { loadTableData, initializeDataTable, releaseTable, closeTable, keptSelection, applyLineToSettings, replaceRowsInPlace, pinPanelFocusPlaceholders, getColumnKey } from './table-utilities/table-data.js';
 import { Coverage, GAP, classifyError, compactCount } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../utils/load-scope.js';
@@ -14,19 +15,19 @@ import { WAIT } from '../utils/wait-words.js';
 import { setupTableEventListeners } from './table-utilities/listeners.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
-import { commit as commitMemory, forget as forgetMemory } from '../utils/memory-guard-ui.js';
+import { commit as commitMemory } from '../utils/memory-guard-ui.js';
 import { tableMayLoad } from './table-utilities/table-memory.js';
-import { TableScores } from './table-utilities/table-scores.js';
-import { bindScoreColumns } from './table-utilities/table-score-ui.js';
-import { isScoreColumn, sameScoreColumn } from '../utils/score-column.js';
+import { TableColumns } from './table-utilities/table-columns.js';
+import { bindColumns } from './table-utilities/table-score-ui.js';
+import { isScoreColumn } from '../utils/score-column.js';
 import { pinLayers, sourceInput } from '../utils/score-source.js';
-import { removeColumnFromChooser } from './table-utilities/table-ui-make.js';
 import { TableResolver } from '../utils/table-resolver.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { createCellMethods } from './cell-grouping/methods.js';
 import { METHODS_TEXT, cleanMethods } from '../utils/group-statistics.js';
 import { CELLS } from '../utils/definitions.js';
 import './table-utilities/table-background.js';
+import { keepForReopen, takeKept } from './table-utilities/table-selection.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
 
 const CellTablePanel = (function() {
@@ -53,6 +54,7 @@ const CellTablePanel = (function() {
             responsive: false, // Disable responsive (use container size)
             fixedHeader: true, // Always use fixed header
             searchBuilderConfig: { criteria: [] },
+            filterFolded: false,
             searchText: '',
             // the search box's toggles (regex, smart, case): saved with the panel
             searchRegex: false,
@@ -68,6 +70,7 @@ const CellTablePanel = (function() {
         // configuration only when one is not at its default. Kept apart from the DataTable's settings.
         let _methods = cleanMethods(options.methods);
         let _methodsUi = null;
+        let _view = null;                   // the columns: edits, header menus, the Columns list (table-utilities/columns-surface.js)
         let _undo = null;                   // Undo of the table's settings (table-utilities/table-undo.js)
         delete _settings.methods;
         // A "focused cell/gene" placeholder from an older view names the
@@ -81,11 +84,14 @@ const CellTablePanel = (function() {
         async function init() {
             try {
                 // Create panel structure with settings
-                const { tableContainer, controlsContainer, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
+                const { tableContainer, controlsContainer, columnsButton, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
                 
                 // Store references for later use
                 _tableContainer = tableContainer;
                 _controlsContainer = controlsContainer;
+                if (_view) _view.dispose();
+                _view = mountColumns({ id: _id, rows: _plotType, button: columnsButton, settings: () => _settings, container: () => _tableContainer,
+                    dataTable: () => _dataTable, rebuild: () => refreshTable(), undo: () => _undo });
                 mountMethods();
                 mountUndo();
                 
@@ -98,6 +104,7 @@ const CellTablePanel = (function() {
             
                 
                 // If a dataset is already loaded, initialize the panel
+                takeKept(_id, _settings, _plotType);
                 if (isDatasetLoaded) {
                     await onDatasetLoaded(DataManager.getCurrentDataset());
                 }
@@ -152,10 +159,7 @@ const CellTablePanel = (function() {
             }
             giveBack(_settings, config, ['methods']);
             setMethods(cleanMethods(config.methods));
-            const length = document.getElementById(`table-length-${_id}`);
-            if (length) length.value = String(_settings.pageLength || 25);
             await refreshTable();
-            await settleColumnChooser(_settings, _plotType);
         }
 
         /** The method fields become `next` (cleaned); the saved state hears it. */
@@ -185,7 +189,7 @@ const CellTablePanel = (function() {
                 }
                 
                 // Initialize UI state with the dataset
-                await initializeTableUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer);
+                settleSavedColumns(_settings);
                 
                 // Always initialize the table, even if no columns are selected
                 await refreshTable();
@@ -263,15 +267,15 @@ const CellTablePanel = (function() {
                 wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getCells().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
                 if (inPlace && _dataTable) {
+                    await TableColumns.swap(_id, _settings.columns, _plotType, signal);
                     const tableData = preloaded = await loadTableData(_settings, _plotType, signal);
                     if (signal.aborted) {
                         throw new DOMException('Table refresh aborted after loading data', 'AbortError');
                     }
-                    TableScores.prune(_id, _settings.columns);
+                    TableColumns.prune(_id, _settings.columns);
                     if (replaceRowsInPlace(_dataTable, tableData)) {
                         renderCoverageNotice(_tableContainer, tableData.coverage, 'cells');
-                        // the score columns say what they are for these cells
-                        bindScoreColumns(_dataTable, _settings, _tableContainer);
+                        bindColumns(_dataTable, _settings, _tableContainer, { rebuild: () => { refreshTable(); }, entityType: _plotType });
                         return;
                     }
                 }
@@ -290,7 +294,7 @@ const CellTablePanel = (function() {
                 }
                 
                 // a score column taken out of the table stops wanting its score
-                TableScores.prune(_id, _settings.columns);
+                TableColumns.prune(_id, _settings.columns);
 
                 // Destroy existing DataTable if it exists
                 if (_dataTable) {
@@ -303,7 +307,7 @@ const CellTablePanel = (function() {
                 // Initialize DataTable
                 if (tableData.data.length > 0) {
                     _opened = true;        // its rows are told from inside the next call
-                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType);
+                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType, { rebuild: () => { refreshTable(); } });
                     claimed = false;       // initializeDataTable told the resolver and the plots
                     // its rows, in the browser memory guard's ledger (a subset change redraws them)
                     commitMemory(_id, { kind: 'cell-table', n: tableData.data.length });
@@ -364,6 +368,7 @@ const CellTablePanel = (function() {
             } finally {
                 wait(_tableContainer, null, 'table-data');
                 endLoad(_tableContainer, signal);
+                if (_view) _view.built();
             }
         }
         
@@ -372,20 +377,13 @@ const CellTablePanel = (function() {
          */
         function cleanup() {
             cancelLoads(_tableContainer);
-            if (_dataTable) {
-                // what other panels still read (a plot's table filter, the
-                // panel set) stays, as values; the DataTable's rows go
-                releaseTable(_dataTable, _settings, { rowNames: DataManager.getCells(), rows: _dataTable.rows().count() });
-                _dataTable = null;
-            }
-            forgetMemory(_id);
+            closeTable(_dataTable, _settings, DataManager.getCells());
+            _dataTable = null;
             if (_methodsUi) { _methodsUi.destroy(); _methodsUi = null; }
             if (_undo) { _undo.dispose(); _undo = null; }
-            // a closed table wants its scores only when something that filters by it needs them
-            TableScores.release(_id);
-            // its filter is now its closed selection (set above); nothing is rebuilt
-            TableResolver.panelClosed(_id);
             
+            if (_view) { _view.dispose(); _view = null; }
+
             _container.innerHTML = '';
         }
         
@@ -401,6 +399,7 @@ const CellTablePanel = (function() {
             
             // Call the standard cleanup
             cleanup();
+            keepForReopen(_id, null);              // deleted: nothing takes its place
         }
         
         /**
@@ -442,12 +441,7 @@ const CellTablePanel = (function() {
                     if (!datasetStructure) {
                         throw new Error('Failed to load dataset structure');
                     }
-                    // The chooser keeps only the columns it can tick in this
-                    // dataset; keep asking for the rest so the table says
-                    // which are missing instead of dropping them unannounced.
-                    const requested = Array.isArray(_settings.columns) ? _settings.columns.slice() : [];
-                    await initializeTableUIState(_id, _settings, datasetStructure, _plotType, _controlsContainer);
-                    _settings.columns = requested;
+                    settleSavedColumns(_settings);
                     // rows swapped into the table shown when the columns match
                     await refreshTable(signal, { inPlace: true });
                     // what another dataset (or the first one, for a panel made before it) made of the settings is no step of the user's
@@ -542,7 +536,6 @@ const CellTablePanel = (function() {
         async function applyLine(line) {
             const added = applyLineToSettings(_settings, line);
             await refreshTable();
-            await settleColumnChooser(_settings, _plotType);
             if (_undo) _undo.rebase();             // another panel's change
             return added;
         }
@@ -555,7 +548,7 @@ const CellTablePanel = (function() {
          */
         function setClosedSelection(selection) {
             if (_dataTable) return false;
-            _settings.closedSelection = keptSelection(selection);
+            _settings.closedSelection = keptSelection(selection, _settings);
             return true;
         }
 
@@ -588,8 +581,7 @@ const CellTablePanel = (function() {
          * @param {Object} column
          */
         async function removeColumn(column) {
-            removeColumnFromChooser(_id, _settings, column, sameScoreColumn);
-            await refreshTable();
+            if (_view) _view.remove([column]);
         }
 
         /**
@@ -608,7 +600,7 @@ const CellTablePanel = (function() {
          * @param {{visible?: () => boolean}} [opts]
          */
         function scoreGate(opts = {}) {
-            return TableScores.gateOf(_id, { columns: _settings.columns, searchBuilderConfig: _settings.searchBuilderConfig }, opts);
+            return TableColumns.gateFor(_id, _settings, opts);
         }
 
         // Public API

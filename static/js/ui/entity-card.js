@@ -97,9 +97,11 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
     // Rename starts once the menu has closed: closing gives the focus back to ⋯, and an editor opened before that would lose it at once,
     // which a click-away takes for a way out (it saved and closed "briefly")
     let renameWanted = false;
-    const pop = createPopover({ anchor: more, name: 'card-menu', title: menu.label, menu: true,
+    // (parent: a card inside a pop-over opens its menu without closing that)
+    const pop = createPopover({ anchor: more, parent: more, name: 'card-menu', title: menu.label, menu: true,
         render: (body) => {
-            for (const { op, label, disabled } of items) {
+            for (const { op, label, disabled, note } of items) {
+                if (note) { body.appendChild(el('div', { class: 'az-card__why' }, label)); continue; }
                 body.appendChild(el('button', { type: 'button', role: 'menuitem', class: 'az-card__op', data: { op }, disabled: !!disabled,
                     on: { click: () => { if (op === 'rename') renameWanted = true; else menu.onOp(op); } } }, label));
             }

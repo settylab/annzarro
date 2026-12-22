@@ -1,32 +1,34 @@
 /**
  * Utilities for loading and processing table data
  */
+import { bindFilterFold } from './table-filter-fold.js';
+import { CONDITION_NAMES } from './condition-names.js';
 import { notify } from '../../utils/notify.js';
 import { refuseFile } from '../../utils/load-scope.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { NO_VALUE_CELL, isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
+import { searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
-import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
+import { isDerived, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
 import { RemoteNames } from '../../utils/remote-names.js';
-import { populateColumnsCellTable, populateColumnsGeneTable, setupColumnSelectionEvents, syncSelectedColumns, cellTableSources, geneTableSources } from './table-ui-make.js'
-import { freezeSelection } from '../../utils/closed-table.js';
+import { freezeTableState, keptSelection, selectionStands, keepForReopen } from './table-selection.js';
+import { forget as forgetMemory } from '../../utils/memory-guard-ui.js';
+
+export { keptSelection };
 import { getColumnKey } from '../../utils/column-key.js';
 import { TableResolver } from '../../utils/table-resolver.js';
 import { lineSelectButton } from './line-select-ui.js';
 import { bindNameFocus } from './name-focus.js';
-import { isScoreColumn } from '../../utils/score-column.js';
-import { tableHalfOf, rowsOf } from '../../utils/table-source.js';
-import { getSource } from '../../utils/source-registry.js';
-import { TableScores } from './table-scores.js';
-import { bindScoreColumns, FILTER_COLUMNS } from './table-score-ui.js';
-import {
-    Coverage, GAP, ROLE, classifyColumn, classifyValues, classifyMatrixColumn,
-    classifyError, missingEntity, unreadableCell, classifyFocusRow
-} from '../../utils/coverage.js';
+import { TableColumns } from './table-columns.js';
+import { bindColumns, FILTER_COLUMNS } from './table-score-ui.js';
+import { columnDefinition, escapeAttr, heldAsSaved, heldPending } from './table-definitions.js';
+import { FOCUSED_CELL_COLUMNS, FOCUSED_GENE_COLUMNS, getColumnDisplayName } from './column-read.js';
+import { Coverage, GAP } from '../../utils/coverage.js';
 
 /**
- * Load data for a table
+ * The table's data: the rows (the names of the cells or genes) and a DataTables column for each of the table's columns, made at once
+ * from what the columns' entries hold (table-columns.js). A column that is not read yet is drawn as "…" and fills in when it is there;
+ * nothing here waits for a column. `heldTypes` names the columns that have no values yet but have a condition saved on them.
  * @param {Object} settings - The table settings
  * @param {string} entityType - Type of entities ('cells' or 'genes')
  * @param {AbortSignal} [signal] - Optional abort signal to allow cancellation
@@ -34,20 +36,16 @@ import {
  */
 export async function loadTableData(settings, entityType, signal = null) {
     try {
-        // Check if already aborted
         if (signal && signal.aborted) {
             throw new DOMException('Table data loading aborted', 'AbortError');
         }
-        
-        // Load entity index based on entity type. Cells whose names are
-        // fetched when needed (huge datasets) are rows with a token in place
-        // of the name; the Cell ID column shows the names of the rows on the
-        // page (showCellNames), and a sort, search or export on the names
+        // Cells whose names are fetched when needed (huge datasets) are rows with a token in place of the name; the Cell ID
+        // column shows the names of the rows on the page (showCellNames), and a sort, search or export on the names
         // loads them all once (loadAllCellNames).
         const entityIndex = entityType === 'cells'
             ? DataManager.getCellsForPanel()
             : DataManager.getGenes();
-        
+
         if (!entityIndex || entityIndex.length === 0) {
             const err = new Error(`No ${entityType} found in dataset`);
             // This one genuinely RESTRICTS: with no entity names there are no
@@ -57,25 +55,11 @@ export async function loadTableData(settings, entityType, signal = null) {
                 { source: `${entityType} names`, unit: entityType });
             throw err;
         }
-        // One entry per requested column. A column that never lands in this
-        // list has not been classified, and Coverage.merge turns that into a
-        // visible UNREPORTED rather than an absence nobody notices.
-        const columnCoverages = [];
-        const booleanColumns = [];   // data keys of Yes/No columns (search-builder.js)
-        
-        // Check if aborted after fetching entity index
-        if (signal && signal.aborted) {
-            throw new DOMException('Table data loading aborted after entity index fetch', 'AbortError');
-        }
-        
-        // First initialize the data array with the entity index
         const data = entityIndex.map(entity => ({ "_index": entity }));
-        
-        // Create basic column definitions with entity index
         const columnDefinitions = [{
             title: entityType === 'cells' ? 'Cell ID' : 'Gene ID',
             data: '_index',
-            className: 'dt-center entity-index',
+            className: 'entity-index',
             render: function(data, type) {
                 // a token: the name if it is in the browser, else filled in
                 // when the row is shown. Live, not captured: the rows are
@@ -96,133 +80,30 @@ export async function loadTableData(settings, entityType, signal = null) {
                 return data;
             }
         }];
-        
-        // Only process additional columns if specified
-        if (settings.columns && settings.columns.length > 0) {
-            // For each column, load the data and create column definitions
-            for (const column of settings.columns) {
-                // Check for abort before loading each column
-                if (signal && signal.aborted) {
-                    throw new DOMException(`Table data loading aborted before loading column ${getColumnKey(column)}`, 'AbortError');
-                }
-                
-                // A source's column (a gene-signature score, a provider's series) is not loaded here: the table is
-                // built at once and the column fills in place when the series is there
-                // (panels/table-utilities/table-score-ui.js). Its cells are read from the series by row, so no row
-                // object gets a property for it.
-                if (isScoreColumn(column) && rowsOf(column) === entityType) {
-                    columnCoverages.push(Coverage.complete(entityIndex.length, entityType));
-                    columnDefinitions.push(scoreColumnDefinition(column, getColumnKey(column),
-                        TableScores.readerOf(settings.id || settings._tableId || '', column)));
-                    continue;
-                }
+        // A column with more distinct values than VALUE_LIST_MAX (the Cell ID, a barcode) is filtered by typing:
+        // SearchBuilder's "Equals" dropdown would hold one option per row.
+        const idType = manyValuesType(entityIndex, VALUE_LIST_MAX) || impossibleDayType(entityIndex, settings.searchBuilderConfig, '_index');
+        if (idType) columnDefinitions[0].searchBuilderType = idType;
 
-                // Load data based on column type
-                const loaded = await loadColumnData(column, entityType, signal);
-                const columnData = loaded.values;
-                
-                // Check if aborted after loading column data
-                if (signal && signal.aborted) {
-                    throw new DOMException(`Table data loading aborted after loading column ${getColumnKey(column)}`, 'AbortError');
-                }
-                
-                // Add column data to the data object. EXACTLY ONE coverage is
-                // pushed per requested column: pushing the loader's verdict here
-                // and a second one below would count one bad column twice in the
-                // notice.
-                const columnKey = getColumnKey(column);
-                if (Array.isArray(columnData) && columnData.length === entityIndex.length) {
-                    columnCoverages.push(loaded.coverage);
-                    data.forEach((row, i) => {
-                        row[columnKey] = columnData[i];
-                    });
-                    
-                    // Add column definition
-                    const displayName = getColumnDisplayName(column);
-                    if (isBooleanColumn(columnData)) {
-                        // Yes/No for display, filtering and type detection, so
-                        // a SearchBuilder "Equals Yes" matches (it saw raw
-                        // booleans, typed the column num, and kept 0 rows)
-                        booleanColumns.push(columnKey);
-                        columnDefinitions.push({
-                            title: escapeAttr(displayName),   // the header is markup: the name as text
-                            searchBuilderTitle: displayName,   // SearchBuilder lists it as text
-                            data: columnKey,
-                            className: 'dt-center',
-                            type: 'string',
-                            render: renderBoolean
-                        });
-                        continue;
-                    }
-                    columnDefinitions.push({
-                        title: escapeAttr(displayName),   // the header is markup: the name as text
-                            searchBuilderTitle: displayName,   // SearchBuilder lists it as text
-                        data: columnKey,
-                        className: 'dt-center',
-                        render: function(data, type) {
-                            if (type === 'display') {
-                                // Format based on data type
-                                if (data === null || data === undefined) {
-                                    return NO_VALUE_CELL;
-                                } else if (typeof data === 'number') {
-                                    return data.toFixed(4).replace(/\.?0+$/, '');
-                                } else if (typeof data === 'boolean') {
-                                    return data ? 'Yes' : 'No';
-                                }
-                                // a value of the dataset: shown as text, not parsed as markup
-                                return escapeAttr(data);
-                            }
-                            return data;
-                        }
-                    });
-                } else {
-                    // The column is DROPPED from the table here. That used to be
-                    // console-only: the user saw a table simply missing a column
-                    // they had asked for, with no indication why.
-                    console.error(`Column data length (${columnData?.length}) doesn't match entity count (${entityIndex.length}) for ${columnKey}`);
-                    // When the loader already said WHY -- absent from the
-                    // dataset, failed read, unfindable cell -- that reason is
-                    // the news and stands as the column's one coverage. Only a
-                    // length mismatch the loader thought was fine needs its own.
-                    columnCoverages.push(
-                        loaded.coverage.isComplete
-                            ? Coverage.missing(GAP.FAILED,
-                                `returned ${Array.isArray(columnData) ? columnData.length : 0} values for ${entityIndex.length} ${entityType}, `
-                                + 'so the column was left out of the table',
-                                { source: columnKey, unit: entityType, total: entityIndex.length,
-                                  role: ROLE.DESCRIBES })
-                            : loaded.coverage);
-                }
-            }
+        const id = settings.id || settings._tableId || '';
+        TableColumns.use(id, entityType);
+        const out = { booleans: [], held: new Map(), keys: new Set((settings.columns || []).map(getColumnKey)) };
+        for (const column of settings.columns || []) {
+            TableColumns.readerOf(id, column);
+            columnDefinitions.push(columnDefinition(column, getColumnKey(column), TableColumns.entry(id, column), settings.searchBuilderConfig, out));
         }
-        
-        // Final abort check before returning
         if (signal && signal.aborted) {
             throw new DOMException('Table data loading aborted before completion', 'AbortError');
         }
-        
-        // A column with more distinct values than VALUE_LIST_MAX (the Cell
-        // ID, a barcode, a float column of a gene table) is filtered by
-        // typing: SearchBuilder's "Equals" dropdown would hold one option per
-        // row. A numeric one keeps the number conditions (manyValuesType).
-        columnDefinitions.forEach(def => {
-            if (def.searchBuilderType) return;       // a score column: numbers, filtered by typing
-            const values = def.data === '_index' ? entityIndex : data.map(row => row[def.data]);
-            const type = manyValuesType(values, VALUE_LIST_MAX) || impossibleDayType(values, settings.searchBuilderConfig, def.data);
-            if (type) def.searchBuilderType = type;
-        });
-
         return {
-            coverage: Coverage.merge(
-                columnCoverages.length ? columnCoverages : [Coverage.complete(entityIndex.length, entityType)],
-                entityType
-            ),
+            coverage: TableColumns.coverageOf(id, settings.columns || [], entityIndex.length, entityType),
             data: data,
             columns: columnDefinitions,
-            booleanColumns: booleanColumns,
+            booleanColumns: out.booleans,
+            heldTypes: out.held,
             entityIndex: entityIndex
         };
-        
+
     } catch (error) {
         // Only log non-abort errors
         if (!error || error.name !== 'AbortError') {
@@ -234,355 +115,6 @@ export async function loadTableData(settings, entityType, signal = null) {
         }
         throw error;
     }
-}
-
-/**
- * The DataTables column of a source (a gene-signature score, or a provider's series). Its `data` is a key no row
- * has (the row objects stay as they are); the cell is the reader's: the value at the row's position, or the word
- * for the state the source is in (utils/score-column.js). A numerical column is filtered and sorted by number, a
- * categorical one by its label (typed, as the name of a cell is).
- * @param {Object} column - `{type, key, column, label}`
- * @param {string} columnKey
- * @param {{render: Function}} reader - panels/table-utilities/table-scores.js
- */
-function scoreColumnDefinition(column, columnKey, reader) {
-    const categorical = (getSource(column.type) || {}).valueType === 'categorical';
-    // a provider whose categories are few enough to list says so: its "Equals" lists them (a grouping's groups, CAT-6)
-    const half = tableHalfOf(column);
-    const listed = categorical && !!half && half.listsCategories === true;
-    return {
-        title: escapeAttr(getColumnDisplayName(column)),   // the header is markup: the name as text
-        searchBuilderTitle: getColumnDisplayName(column),   // SearchBuilder lists it as text
-        data: columnKey,
-        defaultContent: '',
-        className: 'dt-center az-score-col',
-        type: categorical ? 'string' : 'num',
-        searchBuilderType: listed ? 'string' : categorical ? TEXT_ONLY_TYPE : TEXT_ONLY_NUM_TYPE,
-        render: (data, type, row, meta) => reader.render(type, meta.row)
-    };
-}
-
-/**
- * Load data for a specific column
- * @param {Object} column - The column configuration
- * @param {string} entityType - Type of entities ('cells' or 'genes')
- * @param {AbortSignal} [signal] - Optional abort signal to allow cancellation
- * @returns {Promise<Array>} - The column data
- */
-async function loadColumnData(column, entityType, signal = null) {
-    if (isDerived(column)) return loadDerivedColumn(column, entityType, signal);
-    const { type, key, column: columnName } = column;
-    const source = `${type}.${key}` + (columnName ? `.${columnName}` : '');
-    const expected = entityType === 'cells'
-        ? (DataManager.getCells() || []).length
-        : (DataManager.getGenes() || []).length;
-
-    // A table column DESCRIBES rows that are on screen regardless of whether it
-    // could be read: 75,000 rows do not vanish because one column is missing.
-    // Without this the panel's merged `shown` fell to 0 and the notice read
-    // "No cells shown (of 75,000)" above a fully populated table.
-    const opts = { unit: entityType, source, role: ROLE.DESCRIBES };
-
-    try {
-        const loaded = await _loadColumnValues(column, entityType, signal);
-
-        // A response body, when there is one, is classified as a body -- NOT as
-        // the array extracted from it. `response.data[key]` is `undefined` both
-        // when the column is absent from the dataset and when the read failed,
-        // so extracting first destroys the one discriminator the server gives
-        // us. This is the whole reason the plot and the table used to give
-        // opposite answers for one response.
-        if (loaded.response) {
-            return {
-                values: loaded.values,
-                coverage: classifyColumn({
-                    column: loaded.column, response: loaded.response,
-                    expected, ...opts
-                })
-            };
-        }
-
-        // Paths with no response body to inspect say for themselves what they
-        // could not find; everything else goes through the same value
-        // classifier the plot uses.
-        if (loaded.unresolved) {
-            // A placeholder the panel should have pinned when it was made
-            // (pinFocusPlaceholders). Reading the current focus here would
-            // make the column follow it, so it is reported, not guessed.
-            return {
-                values: loaded.values,
-                coverage: Coverage.missing(GAP.UNREPORTED,
-                    `this column names no ${loaded.unresolved}: it is a "focused ${loaded.unresolved}" `
-                    + `placeholder that was not resolved to a ${loaded.unresolved} -- remove it and add `
-                    + `the ${loaded.unresolved} you want`,
-                    { ...opts, total: expected })
-            };
-        }
-        if (loaded.unavailable) {
-            // One sentence, shared with the plot -- see missingEntity().
-            const { kind, name, cell } = loaded.unavailable;
-            return {
-                values: loaded.values,
-                coverage: kind === 'cell'
-                    ? unreadableCell(cell || (name ? { name } : null), { ...opts, total: expected })
-                    : missingEntity(kind, name, { ...opts, total: expected })
-            };
-        }
-        if (loaded.matrixKey !== undefined) {
-            // obsm/varm/obsp/varp/layer bodies carry no key-presence signal,
-            // so they go through the matrix rule the plot uses. Reading this
-            // identical body by a different rule is what once made the table
-            // say "failed to read" (error) beside the plot's "not in this
-            // dataset" (warning), on one page.
-            // A slice taken AT one entity (obsp/varp row, layer row/column)
-            // carries `slice`, so an all-blank one names that entity and the
-            // fix -- the same sentence the plot gives (classifyFocusRow).
-            return {
-                values: loaded.values,
-                coverage: loaded.slice
-                    ? classifyFocusRow({
-                        values: loaded.values, expected, key: loaded.matrixKey,
-                        ...loaded.slice, ...opts
-                    })
-                    : classifyMatrixColumn({
-                        values: loaded.values, expected, key: loaded.matrixKey, ...opts
-                    })
-            };
-        }
-        if (loaded.unsupported) {
-            // Nobody taught the table to load this column type. That is a
-            // defect in our code, and UNREPORTED is what says so out loud
-            // rather than dressing it up as missing data.
-            return {
-                values: loaded.values,
-                coverage: Coverage.missing(GAP.UNREPORTED,
-                    `the table does not know how to load a "${type}" column`,
-                    { ...opts, total: expected })
-            };
-        }
-
-        return {
-            values: loaded.values,
-            coverage: classifyValues({ values: loaded.values, expected, ...opts })
-        };
-    } catch (error) {
-        if (error && error.name === 'AbortError') throw error;
-        console.error(`Error loading column data for ${source}:`, error);
-        // The all-null fallback is kept -- the table still renders -- but the
-        // reason now travels with it instead of being logged and dropped.
-        return {
-            values: Array(expected).fill(null),
-            coverage: (error.coverage ? error.coverage.asDescribing() : null)
-                || classifyError(error, { ...opts, total: expected })
-        };
-    }
-}
-
-/**
- * A derived column of the line-selection tool: y - m*x of two columns of this
- * table's rows (utils/line-select.js). Its sources are read like any column,
- * so a source that is missing or unreadable says so in the coverage, and the
- * derived values are null where a source value is.
- * @param {Object} column - {type: 'derived', key, expr: {y, x, m}}
- * @param {string} entityType - 'cells' or 'genes'
- * @param {AbortSignal} [signal]
- * @returns {Promise<{values: Array, coverage: Object}>}
- */
-async function loadDerivedColumn(column, entityType, signal = null) {
-    const { y, x, m } = column.expr;
-    const ly = await loadColumnData(y, entityType, signal);
-    const lx = await loadColumnData(x, entityType, signal);
-    const expected = entityType === 'cells'
-        ? (DataManager.getCells() || []).length
-        : (DataManager.getGenes() || []).length;
-    const source = column.key;
-    const readable = (l) => Array.isArray(l.values) && l.values.length === expected;
-    if (!readable(ly) || !readable(lx)) {
-        return {
-            values: Array(expected).fill(null),
-            coverage: Coverage.merge([ly.coverage, lx.coverage], entityType)
-        };
-    }
-    const values = derivedValues(ly.values, lx.values, m);
-    const sources = [ly.coverage, lx.coverage];
-    return {
-        values,
-        coverage: sources.every(c => c.isComplete)
-            ? classifyValues({ values, expected, unit: entityType, source, role: ROLE.DESCRIBES })
-            : Coverage.merge(sources, entityType)
-    };
-}
-
-/**
- * Fetch one table column's raw values, together with the PROVENANCE its caller
- * needs to classify them. Throws on failure.
- *
- * Returns `{ values, response?, column?, unavailable?, unsupported? }`:
- *
- *   - `response` + `column` -- an obs/var body, to be classified as a body.
- *     Returning `response.data[key]` alone would collapse "the column is not in
- *     this dataset" (key ABSENT) and "the read failed" (key present, empty)
- *     into one indistinguishable `undefined`, which is precisely how the table
- *     came to contradict the plot about the same server response.
- *   - `unavailable` -- `{kind, name, cell?}` for a cell/gene that is not in
- *     THIS dataset (or, `cell` from DataManager.locateCell, a cell outside the
- *     subset that an older server cannot read). It used to return a full-length array of nulls, which the
- *     classifier could only read as "legitimately blank"; the sentence is now
- *     built by `missingEntity`, shared with the plot.
- *   - `matrixKey` -- this came from an obsm/varm/obsp/varp/layer member, whose
- *     body has no key-presence signal (see `classifyMatrixColumn`).
- *   - `slice` -- `{kind, name, focused}` when that read was taken AT one cell
- *     or gene (obsp/varp row, layer row/column), for `classifyFocusRow`.
- *   - `unsupported` -- an unrecognised column type; a defect in this function.
- *
- * Callers must go through `loadColumnData`, which attaches the Coverage.
- */
-async function _loadColumnValues(column, entityType, signal = null) {
-    const { type, key, column: columnName } = column;
-
-    // obsp/varp answer with a LIST OF ROWS. Reaching straight for `data[0]`
-    // turns an empty body -- `{"data": []}`, the server's measured shape for an
-    // absent key -- into `undefined`, which is indistinguishable from a
-    // malformed row and classifies as a read failure. That is B1's
-    // extract-before-classify shape one level down, and it made the table say
-    // "failed to read" where the plot said "not in this dataset" for the same
-    // body. An empty body stays an empty ARRAY so `classifyMatrixColumn` can
-    // recognise it.
-    const firstRow = (body) =>
-        (Array.isArray(body) && body.length > 0) ? body[0] : [];
-
-    try {
-        // Check if already aborted before any data loading
-        if (signal && signal.aborted) {
-            throw new DOMException(`Table column data loading aborted for ${type}.${key}.${columnName}`, 'AbortError');
-        }
-        
-        // Load data based on column type and entity type
-        if (entityType === 'cells') {
-            // Cell table data
-            if (type === 'obs') {
-                const obsData = await DataManager.loadObs({
-                    signal,
-                    columns: [key]
-                });
-                return { values: obsData.data ? obsData.data[key] : undefined,
-                         response: obsData, column: key };
-            } else if (type === 'obsm') {
-                const obsmData = await DataManager.loadObsm({
-                    signal,
-                    obsmKey: key,
-                    columnName: columnName
-                });
-                return { values: obsmData.data, matrixKey: key };
-            } else if (type === 'obsp') {
-                // The named cell; a cell the subset does not show is read by
-                // its dataset row (DataManager.locateCell)
-                if (FOCUSED_CELL_COLUMNS.has(columnName)) return unresolvedPlaceholder('cell', DataManager.getCells().length);
-                const name = columnName;
-                const cell = await DataManager.locateCell(name);
-                if (DataManager.cellRowParams(cell)) {
-                    const obspData = await DataManager.loadObsp({ obspKey: key, cell, signal });
-                    return { values: firstRow(obspData.data), matrixKey: key,
-                             slice: { kind: 'cell', name, focused: false } };
-                }
-                return {
-                    values: Array(DataManager.getCells().length).fill(null),
-                    unavailable: { kind: 'cell', name, cell }
-                };
-            } else if (type === 'layer') {
-                if (FOCUSED_GENE_COLUMNS.has(columnName)) {
-                    return unresolvedPlaceholder('gene', DataManager.getCells().length);
-                } else {
-                    // For fixed gene in layer
-                    const geneIndex = DataManager.getGeneIndex(columnName);
-                    
-                    if (geneIndex >= 0) {
-                        const layerData = await DataManager.loadLayer({
-                            signal,
-                            layerName: key,
-                            cols: [geneIndex]
-                        });
-                        return { values: layerData.data, matrixKey: key,
-                                 slice: { kind: 'gene', name: columnName, focused: false } };
-                    }
-                    return {
-                        values: Array(DataManager.getCells().length).fill(null),
-                        unavailable: { kind: 'gene', name: columnName }
-                    };
-                }
-            }
-        } else {
-            // Gene table data
-            if (type === 'var') {
-                const varData = await DataManager.loadVar({
-                    signal,
-                    columns: [key]
-                });
-                return { values: varData.data ? varData.data[key] : undefined,
-                         response: varData, column: key };
-            } else if (type === 'varm') {
-                const varmData = await DataManager.loadVarm({
-                    signal,
-                    varmKey: key,
-                    columnName: columnName
-                });
-                return { values: varmData.data, matrixKey: key };
-            } else if (type === 'varp') {
-                if (FOCUSED_GENE_COLUMNS.has(columnName)) {
-                    return unresolvedPlaceholder('gene', DataManager.getGenes().length);
-                } else {
-                    // For fixed gene in varp
-                    const geneIndex = DataManager.getGeneIndex(columnName);
-                    
-                    if (geneIndex >= 0) {
-                        const varpData = await DataManager.loadVarp({
-                            signal,
-                            varpKey: key,
-                            rows: [geneIndex]
-                        });
-                        return { values: firstRow(varpData.data), matrixKey: key,
-                                 slice: { kind: 'gene', name: columnName, focused: false } };
-                    }
-                    return {
-                        values: Array(DataManager.getGenes().length).fill(null),
-                        unavailable: { kind: 'gene', name: columnName }
-                    };
-                }
-            } else if (type === 'layer') {
-                // The named cell's expression row; also for a cell the
-                // subset does not show (see obsp above)
-                if (FOCUSED_CELL_COLUMNS.has(columnName)) return unresolvedPlaceholder('cell', DataManager.getGenes().length);
-                const name = columnName;
-                const cell = await DataManager.locateCell(name);
-                if (DataManager.cellRowParams(cell)) {
-                    const layerData = await DataManager.loadLayer({ layerName: key, cell, signal });
-                    return { values: layerData.data, matrixKey: key,
-                             slice: { kind: 'cell', name, focused: false } };
-                }
-                return {
-                    values: Array(DataManager.getGenes().length).fill(null),
-                    unavailable: { kind: 'cell', name, cell }
-                };
-            }
-        }
-        
-        return { values: [], unsupported: true };
-    } catch (error) {
-        // Rethrow -- including aborts. The all-null fallback and the reason for
-        // it now live together in loadColumnData's catch. Swallowing here is
-        // what turned a read failure into a column of "N/A" that looked exactly
-        // like data which is legitimately absent.
-        console.error(`Error loading column data for ${type}.${key}.${columnName}:`, error);
-        throw error;
-    }
-}
-
-const FOCUSED_CELL_COLUMNS = new Set(['focused_cell', '_focused_cell']);
-const FOCUSED_GENE_COLUMNS = new Set(['focused_gene', '_focused_gene']);
-
-/** All-null values for a placeholder column that names no entity. */
-function unresolvedPlaceholder(kind, n) {
-    return { values: Array(n).fill(null), unresolved: kind };
 }
 
 /**
@@ -633,7 +165,7 @@ export function pinFocusPlaceholders(columns, searchBuilderConfig, { cell = null
         }
         const to = { ...col, column: name };
         pinned.push({ from: col, to });
-        renames.set(getColumnKey(col), { key: getColumnKey(to), title: `${to.key}: ${name}` });
+        renames.set(getColumnKey(col), { key: getColumnKey(to), title: col.name || `${to.key}: ${name}` });
         // the same entity already a column of this table: one column, both conditions
         if (!has(to)) out.push(to);
     }
@@ -703,40 +235,6 @@ export function pinPanelFocusPlaceholders(settings, title = 'Table') {
 export { getColumnKey };
 
 /**
- * Get display name for a column
- *
- * A column picked from a cell or gene is named after it ("connectivities:
- * HSPC_Old_1#..."). A placeholder column from an older session is pinned to
- * a name when its panel is made (pinFocusPlaceholders); one that reaches here
- * names no entity and says so.
- * @param {Object} column - The column object
- * @returns {string} - The display name
- */
-export function getColumnDisplayName(column) {
-    if (isDerived(column)) {
-        return column.key;
-    } else if (isScoreColumn(column)) {
-        return tableHalfOf(column).label(column);
-    } else if (column.type === 'obs' || column.type === 'var') {
-        return `${column.key}`;
-    } else if (column.type === 'obsm' || column.type === 'varm') {
-        return `${column.key}:${column.column}`;
-    } else if (column.type === 'obsp' || column.type === 'varp' || column.type === 'layer') {
-        // a cell the subset does not show is still a column, and says so
-        const notShown = name => (DataManager.cellShown(name) === false ? ' (not shown)' : '');
-        if (FOCUSED_CELL_COLUMNS.has(column.column)) {
-            return `${column.key}: no cell (unresolved placeholder)`;
-        } else if (FOCUSED_GENE_COLUMNS.has(column.column)) {
-            return `${column.key}: no gene (unresolved placeholder)`;
-        } else if (column.column) {
-            return `${column.key}: ${column.column}${notShown(column.column)}`;
-        }
-        return `${column.key}`;
-    }
-    return `${column.type}:${column.key}:${column.column}`;
-}
-
-/**
  * Initialize DataTables instance
  * @param {HTMLElement} tableContainer - The container for the table
  * @param {Object} tableData - The table data
@@ -745,54 +243,18 @@ export function getColumnDisplayName(column) {
  * @returns {Object} - The DataTables instance
  */
 /**
- * Turn a table's live views of its DataTable (`currentEntries`,
- * `searchBuilderConfig`, `searchText`, getters defined by initializeDataTable) into plain
- * values, before the DataTable is destroyed.
- *
- * Other panels read them from a closed table: a plot whose table filter is
- * this table keeps showing the rows that passed it, and the panel set keeps
- * its filter. Through the getters they kept the destroyed DataTable, and
- * every row of its data, alive for as long as the closed panel was kept for
- * Reopen. The values are the same; only the rows are let go.
- *
- * Row indexes only mean something for the cells the rows were loaded for, so
- * the filter is also kept as names (`closedSelection`): a plot filtered by
- * the closed table uses them after a subset or part change.
- * @param {Object} settings - the table panel's settings
- * @param {Object} [opts]
- * @param {ArrayLike<string>} [opts.rowNames] - the name of each row, in row order
- * @param {number} [opts.rows] - rows the table had
+ * A table panel closes: what other panels still read (a plot's table filter, the panel set) stays, as values, and the DataTable's rows,
+ * the columns it wanted and its listeners go. Its filter is then its closed selection; nothing is rebuilt.
+ * @param {Object|null} dataTable
+ * @param {Object} settings - the panel's settings
+ * @param {ArrayLike<string>} rowNames - the name of each row, in row order
  */
-export function freezeTableState(settings, { rowNames = null, rows = 0 } = {}) {
-    for (const key of ['currentEntries', 'searchBuilderConfig', 'searchText']) {
-        const desc = Object.getOwnPropertyDescriptor(settings, key);
-        if (!desc || !desc.get) continue;
-        let value;
-        try {
-            value = settings[key];
-        } catch {
-            value = key === 'currentEntries' ? [] : key === 'searchText' ? '' : {};
-        }
-        Object.defineProperty(settings, key, {
-            value: key === 'currentEntries' ? Array.from(value || []) : value,
-            writable: true, configurable: true, enumerable: desc.enumerable
-        });
-    }
-    // the filter as names, for the cells of any later subset or part
-    // (utils/closed-table.js); never copied into a config (toJSON)
-    if (rowNames) {
-        const selection = freezeSelection(settings.currentEntries, rowNames, rows);
-        settings.closedSelection = keptSelection(selection);
-    }
-}
-
-/**
- * A closed table's selection as its settings hold it (utils/closed-table.js): the rows that passed, by name, for
- * whoever filters by the table. Derived, so it is never copied into a config, a link or a panel set (toJSON).
- * @param {{passing, seen}|null} selection
- */
-export function keptSelection(selection) {
-    return selection ? { ...selection, toJSON: () => undefined } : null;
+export function closeTable(dataTable, settings, rowNames) {
+    if (dataTable) releaseTable(dataTable, settings, { rowNames, rows: dataTable.rows().count() });
+    forgetMemory(settings.id);
+    keepForReopen(settings.id, settings.closedSelection);
+    TableColumns.release(settings.id);        // a closed table wants its columns only when something that filters by it needs them
+    TableResolver.panelClosed(settings.id);
 }
 
 /**
@@ -865,7 +327,13 @@ function trackSearchBuilder() {
  * @param {Object} [opts] - freezeTableState's options
  */
 export function releaseTable(dataTable, settings, opts = {}) {
+    // a table closed while its rows are held (a column its filter reads is not there) keeps no selection: those rows are not its filter's
+    if (opts.rowNames && settings.id && TableColumns.gateFor(settings.id, settings)) {
+        opts = { ...opts, rowNames: null };
+        if (!selectionStands(settings.id, settings)) settings.closedSelection = null;
+    }
     freezeTableState(settings, opts);
+    if (settings.id) TableColumns.setShown(settings.id, null);
     let st = null;
     let node = null;
     let tableNode = null;
@@ -884,17 +352,18 @@ export function releaseTable(dataTable, settings, opts = {}) {
             if (st._azBox) $(st._azBox).off('.azDerived');
             st._azOptions = st._azBox = st._azScoreSync = null;
             for (const key of Object.keys(st)) {
-                if (/^ao.*Callback$/.test(key) && Array.isArray(st[key])) st[key].length = 0;
+                if (/^ao.*(Callback|InitComplete)$/.test(key) && Array.isArray(st[key])) st[key].length = 0;
             }
             // the options as given, and the copies DataTables made of them
             // (`aoColumns`, `aaData`): their render functions close over the rows
             if (st.oInit) {
-                for (const key of ['data', 'aaData', 'columns', 'aoColumns']) st.oInit[key] = null;
+                for (const key of Object.keys(st.oInit)) st.oInit[key] = null;           // all of them: a callback or a button's filename closes over the panel
             }
             for (const key of ['aoData', 'aoColumns', 'aiDisplay', 'aiDisplayMaster', 'aoHeader', 'aoFooter', 'aoPreSearchCols']) {
                 if (Array.isArray(st[key])) st[key].length = 0;
             }
             st._panelSettings = null;
+            st._buttons = null;          // the buttons' config (a filename function) closes over the panel; DataTables' select ordering keeps `st`
         }
         // handlers and data of every element of the table, the original <table>
         // (restored where it was, outside the wrapper) included
@@ -907,8 +376,7 @@ export function releaseTable(dataTable, settings, opts = {}) {
  * condition uses any more. SearchBuilder says every change of its conditions (a condition deleted
  * or its column changed, a group deleted, Clear all) on its container; each time, the derived
  * columns still named by the filter are worked out, and any other is removed from the table's
- * columns and from the column chooser's list, with ONE rebuild of the table (the same event the
- * Apply changes button sends). Nothing else changes: a table with no derived column, or none
+ * columns, with ONE rebuild of the table. Nothing else changes: a table with no derived column, or none
  * orphaned, does nothing here. Ordinary columns, the axes a line added included, always stay.
  * @param {HTMLElement} tableContainer
  * @param {Object} dataTable - DataTables API instance
@@ -918,7 +386,7 @@ function watchDerivedColumns(tableContainer, dataTable, settings) {
     const $box = $(tableContainer);
     $box.off('.azDerived');
     const check = () => {
-        if (!Array.isArray(settings.columns) || !settings.columns.some(isDerived)) return;
+        if (!Array.isArray(settings.columns) || !settings.columns.some(isDerived) || dataTable.settings()[0]._azFilling) return;
         let details;
         try {
             details = dataTable.searchBuilder.getDetails();
@@ -928,7 +396,6 @@ function watchDerivedColumns(tableContainer, dataTable, settings) {
         const gone = orphanedDerived(settings.columns, referencedKeys(details), getColumnKey);
         if (!gone.length) return;
         settings.columns = settings.columns.filter(c => !gone.includes(c));
-        syncSelectedColumns(settings.id, settings);
         document.dispatchEvent(new CustomEvent('columnsUpdated', { detail: { id: settings.id, columns: settings.columns } }));
     };
     // a deleted condition or group, a column changed (SearchBuilder's events on its box)
@@ -967,7 +434,7 @@ export function searchSmart(regex, smart) {
  * @param {string} entityType - 'cells' or 'genes'
  * @param {{headless?: boolean}} [options]
  */
-export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false, retry = false } = {}) {
+export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false, retry = false, rebuild = null } = {}) {
     trackSearchBuilder();
     // Clear the container and add a table element
     tableContainer.innerHTML = '<table class="table table-sm table-striped" style="width:100%"></table>';
@@ -1003,7 +470,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         order: tableData.data && tableData.data.length && RemoteNames.isToken(tableData.data[0]._index) ? [] : [[0, 'asc']],
         info: true,
         searching: true,
-        lengthChange: false, // Hide default length selector as we have our own
+        lengthChange: true, // the rows per page, at the foot beside the pager
         pageLength: settings.pageLength || 25,
         lengthMenu: [10, 25, 50, 100, 250],
         // Default search options
@@ -1020,7 +487,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         // and its label overflowed onto the builder.
         dom: '<"row az-sb-row"<"col-12"Q>><"row az-search-row"<"col-12"f>>' +
              '<"row az-table-row"<"col-sm-12"tr>>' +
-             '<"row"<"col-sm-12 col-md-7"i><"col-sm-12 col-md-5"p>>',
+             '<"row az-foot-row"<"col-12"<"az-foot-info"i>lp>>',
         responsive: false, // Never use responsive mode
         scrollX: true, // Always enable horizontal scrolling
         // The body's height is the panel's (styles.css overrides the inline
@@ -1035,6 +502,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         autoWidth: true, // essential for column name alignment with content
         // Use Bootstrap 5 styling
         language: {
+            lengthMenu: '_MENU_ rows',
             searchBuilder: {
                 button: {
                     0: '<i class="fas fa-filter"></i> Filter',
@@ -1087,6 +555,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                 greyscale: false, // Use full colors for better visibility
                 i18n: {
                     add: 'Add condition',
+                    conditions: CONDITION_NAMES,
                     button: {
                         0: '<i class="fas fa-filter"></i> Filter',
                         _: '<i class="fas fa-filter"></i> Filters (%d)'
@@ -1107,6 +576,8 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     value: 'Value'
                 }
             },
+        // the filter is not run over rows that are held back for a column it names (utils/search-builder.js installHeldSearch)
+        preDrawCallback: (st) => { st._azHeld = heldPending(settings.id, tableData.heldTypes); },
         initComplete: function() {
             // The DataTable instance is available as 'this' in the callback
             const api = this.api();
@@ -1253,7 +724,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
     try {
         // Add Bootstrap 5 specific classes and styling
         tableOptions.classes = {
-            sTable: 'table table-striped table-hover',
+            sTable: 'dataTable table table-striped table-hover',
             sWrapper: 'dataTables_wrapper dt-bootstrap5',
             sFilterInput: 'form-control form-control-sm',
             sLengthSelect: 'form-select form-select-sm',
@@ -1275,14 +746,14 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         if (!tableOptions.dom.includes('Q')) {
             tableOptions.dom = '<"row az-sb-row"<"col-12"Q>><"row az-search-row"<"col-12"f>>' +
                                '<"row az-table-row"<"col-sm-12"tr>>' +
-                               '<"row"<"col-sm-12 col-md-7"i><"col-sm-12 col-md-5"p>>';
+                               '<"row az-foot-row"<"col-12"<"az-foot-info"i>lp>>';
         }
         
         // Initialize with SearchBuilder extension explicitly; it applies the
         // saved conditions (preDefined) in the same pass. No rebuild after
         // it: that rebuilt the filter from its own getDetails() and ran the
         // search over every row a second time (6 s at 484,125 rows).
-        installCriteriaChanges($.fn.dataTable.Criteria);
+        installCriteriaChanges($.fn.dataTable.Criteria, $.fn.dataTable.Group);
         dataTable = $(table).DataTable(tableOptions);
         // From here on, edits of the filter drop a line filter's derived column that nothing uses any
         // more. Attached after the table was built, so the conditions it was built from never purge.
@@ -1298,7 +769,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         console.error('Error initializing DataTable with SearchBuilder criteria:', error);
         // a saved filter that cannot be built is dropped: built again with an empty, working filter editor
         const rebuilt = retry ? null : rebuildWithoutFilter(settings, error, tableContainer,
-            retryWith(initializeDataTable, tableContainer, tableData, settings, entityType, { headless, retry: true }));
+            retryWith(initializeDataTable, tableContainer, tableData, settings, entityType, { headless, retry: true, rebuild }));
         if (rebuilt) return rebuilt;
         failedFilterNotice(tableContainer, error);
         dataTable = $(table).DataTable();
@@ -1312,7 +783,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         get() {
           // this function will run each time someone does `settings.searchBuilderConfig`
           try {
-            return dataTable.searchBuilder ? dataTable.searchBuilder.getDetails() : {};
+            return dataTable.searchBuilder ? heldAsSaved(dataTable.searchBuilder.getDetails(), tableData.heldTypes) : {};
           } catch (error) {
             console.warn('Failed to get searchBuilder details, returning empty object', error);
             return {};
@@ -1332,6 +803,9 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
           }
         }
       });
+
+    // the rows per page are the table's own control: kept with the panel
+    dataTable.on('length.dt', (e, st, length) => { settings.pageLength = length; });
 
     // Keep track of previous entries to detect changes
     let previousEntries = [];
@@ -1363,7 +837,15 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         showCellNames(dataTable);
     }
 
-    // Add event listeners for data redraw (after search/filter changes)
+    // Initialize previousEntries with a deep copy
+    previousEntries = [...settings.currentEntries];
+
+    // The columns say what state they are in, and fill in place from here on
+    bindColumns(dataTable, settings, tableContainer, { rebuild, entityType });
+    dataTable.one('destroy.dt', bindFilterFold(dataTable.table().container(), dataTable, settings));
+
+    // Add event listeners for data redraw (after search/filter changes). Registered after the columns' own draw listener, so a
+    // panel told of the new rows finds them recorded as this filter's (table-columns.js setShown) and does not wait for more
     dataTable.on('draw.dt', function() {
         // Get the current entries (deep copy since toArray() is already made in the getter)
         const currentEntries = [...settings.currentEntries];
@@ -1396,12 +878,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         }
     });
     
-    // Initialize previousEntries with a deep copy
-    previousEntries = [...settings.currentEntries];
-
-    // The gene-signature score columns say what state they are in, and fill in place from here on
-    bindScoreColumns(dataTable, settings, tableContainer);
-
     // The opened table has its rows and its filter: the plots that read it may stop waiting
     // (utils/table-resolver.js), and are told next
     if (settings.id) TableResolver.panelPublished(settings.id);
@@ -1418,11 +894,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
 
     // Return the DataTables instance
     return dataTable;
-}
-
-/** An attribute value: the characters that would end it escaped. */
-function escapeAttr(text) {
-    return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /**
@@ -1615,101 +1086,6 @@ export function applyLineToSettings(settings, { x, y, cond }) {
 }
 
 /**
- * The column chooser after columns were added from outside it: it lists them
- * and ticks them, so the next tick in the chooser keeps them (the chooser
- * rebuilds the table's columns from its ticks).
- * @param {Object} settings - the table panel's settings
- * @param {string} tableRows - 'cells' or 'genes'
- */
-export async function settleColumnChooser(settings, tableRows) {
-    await refreshColumnChooser(settings, tableRows);
-    syncSelectedColumns(settings.id, settings);
-}
-
-/**
- * Rebuild a table's column chooser: its lists of focused and locked entities
- * change with the focus and with every lock in every plot.
- * @param {Object} panelSettings - The table panel's settings
- * @param {string} tableRows - The table's rows ('cells' or 'genes')
- */
-export async function refreshColumnChooser(panelSettings, tableRows) {
-    if (!panelSettings?.id) return;
-    const datasetStructure = await DataManager.getDatasetStructure(DataManager.getCurrentDataset());
-    if (!datasetStructure) return;
-    // Which tabs exist depends on the TABLE, not on the focus.
-    const sources = tableRows === 'cells' ? cellTableSources() : geneTableSources();
-
-    //Make everything blank to start fresh
-    for (const source of sources) {
-        const contentContainer = document.getElementById(`${source.id}-content-${panelSettings.id}`);
-        if (contentContainer == null) return;
-        // the add row's choice goes with the rebuild (table-ui-make.js buildEntityTab puts it back)
-        const addState = contentContainer.querySelector('.az-entity-add');
-        contentContainer.__keptAdd = addState && addState.__state ? addState.__state() : null;
-        contentContainer.innerHTML = '';
-
-        // a search field only on the long column lists (see createDataTabs)
-        if (['obs', 'obsm', 'var', 'varm'].includes(source.id)) {
-            const searchContainer = document.createElement('div');
-            searchContainer.className = 'input-group input-group-sm mb-2';
-
-            const searchIcon = document.createElement('span');
-            searchIcon.className = 'input-group-text';
-            searchIcon.innerHTML = '<i class="fas fa-search"></i>';
-
-            const searchInput = document.createElement('input');
-            searchInput.type = 'text';
-            searchInput.className = 'form-control column-search';
-            searchInput.placeholder = `Search ${source.label.toLowerCase()}...`;
-            searchInput.setAttribute('data-tab', source.id);
-
-            searchContainer.appendChild(searchIcon);
-            searchContainer.appendChild(searchInput);
-            contentContainer.appendChild(searchContainer);
-        }
-
-        //Add back the checkboxList element
-        const checkboxList = document.createElement('div');
-        checkboxList.className = 'checkbox-list';
-        contentContainer.appendChild(checkboxList);
-    }
-
-    //Add them back
-    if (tableRows === 'cells') {
-        populateColumnsCellTable(sources, datasetStructure, panelSettings.id, panelSettings);
-    }
-    else {
-        populateColumnsGeneTable(sources, datasetStructure, panelSettings.id, panelSettings);
-    }
-
-    // Set up event listeners for column selection
-    setupColumnSelectionEvents(panelSettings.id, panelSettings, tableRows);
-}
-
-/**
- * Update table when focus changes
- *
- * Only the column chooser is rebuilt, since it offers the new focused
- * entity. The table itself never changes: every column names its cell or
- * gene (issue #9), so a focus change cannot move a column, its values or the
- * filter conditions on it.
- * @param {Object} dataTable - The DataTables instance
- * @param {string} entity - The focused entity
- * @param {string} entityType - Which focus changed ('cells' or 'genes')
- * @param {string} [tableEntityType] - The table's own rows ('cells' or 'genes').
- *     Defaults to the opposite of `entityType`, the only pairing that existed
- *     before tables listened to both foci.
- */
-export async function updateTableOnFocusChange(dataTable, entity, entityType, tableEntityType) {
-    const panelSettings = dataTable.settings()[0]._panelSettings;
-    if (!panelSettings || !panelSettings.columns) {
-        return;
-    }
-    const tableRows = tableEntityType || (entityType === 'genes' ? 'cells' : 'genes');
-    await refreshColumnChooser(panelSettings, tableRows);
-}
-
-/**
  * Export table data to CSV using DataTables built-in export functionality
  * @param {Object} dataTable - The DataTables instance
  */
@@ -1718,7 +1094,7 @@ export async function exportTableToCsv(dataTable) {
         // a score column that is not ready has no values to write: say which, and write nothing
         const live = typeof dataTable.api === 'function' ? dataTable.api() : dataTable;
         const owner = live.settings()[0]._panelSettings;
-        const blocked = owner && owner.id ? TableScores.entries(owner.id).find(e => !e.reader.view.exportable) : null;
+        const blocked = owner && owner.id ? TableColumns.entries(owner.id).find(e => !e.reader.view.exportable) : null;
         if (blocked) {
             notify('CSV export is not available', blocked.reader.view.exportNote, 'warning');
             return;

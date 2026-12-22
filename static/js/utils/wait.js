@@ -8,7 +8,7 @@
  * again). Both show 250 ms after the work starts (the line: css `az-wait-in`; the badge: a timer), so quick work shows nothing.
  *
  * `wait(host, say, key)`: `say` is null (this caller waits no more) or
- *   {text, detail?, count?, done?, total?, cancel?, cancelLabel?, ask?: [[label, fn, primary?, name?], ...], tick?: {id, ticked}, line?}.
+ *   {text, detail?, count?, done?, total?, cancel?, cancelLabel?, also?: [[label, fn], ...], ask?: [[label, fn, primary?, name?], ...], tick?: {id, ticked}, line?}.
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
  * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). `line`
  * is a place in the flow (the track stands still and the host is not busy). One display per host; each caller (an operation, the
@@ -66,6 +66,9 @@ function anchorOf(host, make) {
     return corner || null;
 }
 
+/** The buttons of what is said: the question's, or Cancel; then any other way (`also`). */
+const waysOf = (now) => [...(now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : [])), ...(now.also || [])];
+
 /** The badge: put (after 250 ms) or taken away at once. */
 function badge(host, now, rest = []) {
     const state = BADGES.get(host) || { anchor: null, timer: null, shown: false, now: null };
@@ -83,7 +86,7 @@ function badge(host, now, rest = []) {
             renderCoverageNotice(anchor, Coverage.complete(0, 'rows'), 'rows');
             clearCoverageNotice(anchor);
         }
-        const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : []);
+        const ways = waysOf(now);
         state.shown = true;
         TAGWAYS.set(anchor, ways.map(([label, fn, , name], i) => [name || `wait-${i}`, label, fn]));
         setStatusTag(anchor, 'wait', { text: now.ask ? 'Out of date' : `Updating…${now.count ? ` ${now.count}` : ''}`,
@@ -97,6 +100,8 @@ function badge(host, now, rest = []) {
         state.timer = null;
         if (state.shown && state.anchor) setStatusTag(state.anchor, 'wait', null);
         state.shown = false;
+        state.now = null;            // the last wait is not kept: its Cancel closes over the panel
+        state.rest = null;
     } else if (state.shown) put();
     else if (!state.timer) state.timer = setTimeout(put, BADGE_AFTER_MS);
 }
@@ -186,7 +191,7 @@ export function wait(host, say, key = '') {
         bar.removeAttribute('aria-valuenow');
         fill.style.width = '';
     }
-    const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : []);
+    const ways = waysOf(now);
     WAYS.set(el, ways);
     paintButtons(buttons, ways, el);
     return now === say ? 'line' : null;

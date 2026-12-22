@@ -32,10 +32,13 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_columns import SURFACE, listed, open_columns  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import served, _url, N, DATA  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+from annzarro.tests.browser.table_columns import add_column, apply_columns  # noqa: E402
 
 GA, GB = "cell-grouping-A", "cell-grouping-B"
 TA = "cell-table-T"
@@ -139,10 +142,7 @@ def _api(page, expr):
 
 
 def _notice(page):
-    return page.evaluate("""(box) => { const el = document.querySelector(box + ' .score-notice');
-        if (!el) return null;
-        return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
-                 actions: [...el.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) }; }""", BOX)
+    return lh.table_notice(page, BOX)
 
 
 def _held(page):
@@ -180,10 +180,9 @@ def _theme(page, mode):
 
 
 def _open_chooser(page):
-    """Show the column chooser's cell-group tab."""
-    page.click(f"#cell-group-tab-{TA}")
-    page.wait_for_selector(f"#cell-group-content-{TA}.show .az-score-group", state="visible")
-    page.wait_for_function("(id) => getComputedStyle(document.getElementById('cell-group-content-' + id)).opacity === '1'", arg=TA)
+    """Show the Columns list's cell groupings."""
+    open_columns(page, TA, "cell-group")
+    page.wait_for_selector(f"{SURFACE} [role=option]")
 
 
 # ------------------------------------------------------------------ 1. the chooser
@@ -191,20 +190,17 @@ def _open_chooser(page):
 def test_the_chooser_has_a_cell_group_tab_and_a_ticked_grouping_is_a_column_named_by_its_title(page, served):
     configs = {TA: _table(), GA: _grouping(), GB: _grouping(GB, "Grouping 2", [CONDITION])}
     _open(page, served, configs, open_ids=(TA, GA))
-    until(page, "(id) => !!document.querySelector('#cell-group-content-' + id + ' .column-checkbox')", TA)
-    tabs = page.evaluate("(t) => [...document.querySelectorAll(t + ' .data-type-tabs .nav-tabs button')].map(b => b.textContent.trim())", T)
-    assert "Cell groupings" in tabs and "cell-group" not in tabs and "gene-score" not in tabs, tabs
-    boxes = page.evaluate("""(id) => [...document.querySelectorAll('#cell-group-content-' + id + ' .column-checkbox')]
-        .map(b => [b.dataset.type, b.dataset.key, b.checked, b.disabled, b.nextElementSibling.textContent])""", TA)
-    assert sorted(boxes) == [["cell-group", GA, False, False, "Grouping 1"], ["cell-group", GB, False, False, "Grouping 2"]], \
-        "every grouping, open or closed, by its title"
-    page.evaluate("(id) => { const b = document.querySelector('#cell-group-content-' + id + ' .column-checkbox[data-key=\"%s\"]'); b.click(); }" % GA, TA)
+    _open_chooser(page)
+    chips = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
+    assert "Cell groupings" in chips and "cell-group" not in chips and "gene-score" not in chips, chips
+    assert sorted(listed(page, TA, "cell-group")) == [["Grouping 1", False], ["Grouping 2", False]], "every grouping, open or closed, by its title"
+    add_column(page, TA, "tick", "Grouping 1", apply=False)
     # the grouping's own panel is open: its groups (and the focused gene's statistics, G9c) are asked without codes, in
     # requests whose order against the table's depends on timing alone, so the table's request is told by what it asks
     before = len(_computes(page))
     before_page = page.evaluate("() => window.__cellGroupCalls.length")
     assert not any(c["want"]["codes"] for c in _computes(page)), "no one reads the codes before the table has the column"
-    page.click(f"#apply-columns-{TA}")
+    apply_columns(page, TA)
     until(page, "([box]) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim().startsWith('Grouping 1'))", [BOX])
     cols = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns.map(c => [c.type, c.key, c.label || null])", TA)
     assert ["cell-group", GA, "Grouping 1"] in cols
@@ -334,19 +330,18 @@ def test_a_grouping_built_from_this_table_can_be_shown_but_not_filtered_on_here(
     configs = {TA: _table(), GA: _grouping(partitionings=[{"source": {"type": "table", "key": TA}}, CELL_TYPE]),
                GB: _grouping(GB, "Grouping 2", [CONDITION])}
     _open(page, served, configs, open_ids=(TA, GA))
-    until(page, "(id) => document.querySelectorAll('#cell-group-content-' + id + ' .column-checkbox').length === 2", TA)
-    got = page.evaluate("""(id) => [...document.querySelectorAll('#cell-group-content-' + id + ' .form-check')].map(row => {
-        const b = row.querySelector('.column-checkbox'); const note = row.querySelector('.az-option-note');
-        return [b.dataset.key, b.disabled, note ? note.textContent : null,
-                note ? b.getAttribute('aria-describedby') === note.id : null]; })""", TA)
-    assert sorted(got, key=lambda r: r[0]) == [[GA, False, "Can't be filtered here: Grouping 1 depends on this table", True],
-                                              [GB, False, None, None]], got
     _open_chooser(page)
+    until(page, "(s) => document.querySelectorAll(s + ' [role=option]').length === 2", SURFACE)
+    got = page.eval_on_selector_all(f"{SURFACE} [role=option]", """rows => rows.map(r => [r.querySelector('.az-sf-text').textContent,
+        r.getAttribute('aria-disabled') === 'true', (r.querySelector('.az-sf-alt') || {}).textContent || null])""")
+    by_title = {r[0]: r[1:] for r in got}
+    assert by_title["Grouping 1"] == [False, "Can't be filtered here: Grouping 1 depends on this table"], got
+    assert by_title["Grouping 2"][0] is False and by_title["Grouping 2"][1] in (None, "closed"), got
     _shot(page, "g10-menu-loop-light")
     # it can be shown: each cell's group beside its row, with no loop
-    for key in (GA, GB):
-        page.evaluate("([id, k]) => document.querySelector('#cell-group-content-' + id + ' .column-checkbox[data-key=\"' + k + '\"]').click()", [TA, key])
-    page.click(f"#apply-columns-{TA}")
+    for title in ("Grouping 1", "Grouping 2"):
+        add_column(page, TA, "tick", title, apply=False)
+    apply_columns(page, TA)
     until(page, "(box) => ['Grouping 1', 'Grouping 2'].every(t => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim().startsWith(t)))", BOX)
     _filled(page, _index(page, "Grouping 1"))
     _filled(page, _index(page, "Grouping 2"))
@@ -368,7 +363,7 @@ def test_a_table_filtering_on_a_grouping_built_from_it_shows_the_cycle_state_fro
     ring = {TA: _table([OBS_TYPE, by(GA)], searchBuilderConfig=equals(GA, "Grouping 1", "in Table 1 | B cell")),
             GA: _grouping(partitionings=[{"source": {"type": "table", "key": TA}}, CELL_TYPE])}
     _open(page, served, ring, open_ids=(TA, GA))
-    until(page, "(box) => { const el = document.querySelector(box + ' .score-notice'); return !!el && el.dataset.state === 'cycle'; }", BOX)
+    lh.wait_table_notice(page, BOX, "cycle")
     note = _notice(page)
     assert note["text"].startswith("'Grouping 1' and 'Table 1' depend on each other."), note
     assert note["actions"] == ["score-open|Open grouping", "score-unfilter|Remove this filter"], note
@@ -385,8 +380,9 @@ def test_a_table_filtering_on_a_grouping_built_from_it_shows_the_cycle_state_fro
     _shot(page, "g10-cycle-dark")
     _theme(page, "light")
     # Remove this filter ends the loop: the conditions on the column go, the column stays, and the grouping computes
-    page.click(f"{BOX} .score-notice [data-ps-action='score-unfilter']")
-    until(page, "(box) => !document.querySelector(box + ' .score-notice') && !document.querySelector(box + ' .az-score-held-note')", BOX)
+    lh.table_action(page, BOX, "score-unfilter")
+    lh.wait_no_table_notice(page, BOX)
+    until(page, "(box) => !document.querySelector(box + ' .az-score-held-note')", BOX)
     cfg = page.evaluate("(id) => JSON.stringify(window.PanelManager.getPanel(id).getConfig().searchBuilderConfig || {})", TA)
     assert key_of(GA) not in cfg, cfg
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'ready'", A)
@@ -442,6 +438,7 @@ def test_a_saved_value_no_row_has_now_is_kept_and_shows_no_rows(page, served):
     page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
     page.wait_for_selector(f"{BOX} .dataTables_scrollBody", state="attached", timeout=30000)
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows().count() === 50", BOX)
+    until(page, "(box) => !!document.querySelector(box + ' .dtsb-criteria select.dtsb-value')", BOX)      # the builder is made once the column is read
     assert page.evaluate("(box) => document.querySelector(box + ' .dtsb-criteria select.dtsb-value').value", BOX) == "Platelet", \
         "the condition keeps its value"
     assert _api(page, "dt.rows({search: 'applied'}).count()") == 0, "and shows no rows, as the link says"

@@ -88,7 +88,8 @@ DT = f"jQuery(document.querySelector('{TAB} table[id^=DataTables_Table]')).DataT
 def _wait_rows(page):
     page.wait_for_function(f"() => {{ const t = document.querySelector('{TAB} table[id^=DataTables_Table]');"
                            f" return t && {DT}.rows().count() === {N_CELLS}"
-                           f" && {DT}.columns().count() === 3; }}", timeout=90000)
+                           f" && {DT}.columns().count() === 3"
+                           f" && !document.querySelector('.az-score-held') && !document.querySelector('th[data-score-state=reading]'); }}", timeout=90000)
 
 
 def _count(page, want, secs=30):

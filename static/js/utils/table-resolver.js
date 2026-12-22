@@ -560,10 +560,9 @@ export function createResolver(host, options = {}) {
         rec.owner = 'none';
         rec.opening = false;
         rec.outcome = null;
-        if (wasOpening) {
-            const panel = host.panel(id);
-            host.notify(id, panel ? panel.kind : 'cell-table');
-        }
+        const panel = host.panel(id);
+        // closed while being opened, or with no rows kept (closed while they were held): the dependants ask again
+        if (wasOpening || (panel && !heldSelection(panel))) host.notify(id, panel ? panel.kind : 'cell-table');
     }
 
     /** The panel is gone for good (deleted, or replaced by one restored from a link or step). */

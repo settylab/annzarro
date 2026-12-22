@@ -96,7 +96,7 @@ def _view(criteria, logic="AND"):
 
 def _wait_table(page):
     page.wait_for_function(f"() => {{ const t = document.querySelector('{TAB} .dataTables_scrollBody table');"
-                           f" return t && {DT}.columns().count() === 4 && {DT}.rows().count() === {N_CELLS}; }}", timeout=90000)
+                           f" return t && {DT}.columns().count() === 4 && {DT}.rows().count() === {N_CELLS} && !document.querySelector('.az-score-held') && !document.querySelector('th[data-score-state=reading]'); }}", timeout=90000)
 
 
 def _rows(page):

@@ -1,0 +1,203 @@
+/**
+ * The columns of a table, each read by itself (panels/table-utilities/table-columns.js, column-half.js, column-read.js):
+ * the series a read makes, the states, the gate, a change of the cells that keeps the old values until the new are there.
+ *
+ * Run:  node --test annzarro/tests/js/table-columns.test.mjs
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { DataManager } from '../../../static/js/data-manager.js';
+import { seriesOfValues } from '../../../static/js/panels/table-utilities/column-read.js';
+import { TableColumns } from '../../../static/js/panels/table-utilities/table-columns.js';
+import { rowsKey, usedColumns, columnView } from '../../../static/js/utils/score-column.js';
+import { getColumnKey } from '../../../static/js/utils/column-key.js';
+
+const cells = (n) => Array.from({ length: n }, (_, i) => `cell_${i}`);
+const AGE = { type: 'obs', key: 'age' };
+const TYPE = { type: 'obs', key: 'celltype' };
+
+function serve(rows, body) {
+    const saved = { ...DataManager };
+    DataManager.getCells = () => rows;
+    DataManager.getCellsForPanel = () => rows;
+    DataManager.getGenes = () => [];
+    DataManager.loadObs = async ({ columns, signal }) => {
+        const answer = body(columns[0], signal);
+        return answer instanceof Promise ? answer : { data: { [columns[0]]: answer } };
+    };
+    return () => Object.assign(DataManager, saved);
+}
+
+/** A read the test ends itself. */
+function gated() {
+    const waiting = new Map();
+    return {
+        body: (key) => new Promise((resolve) => waiting.set(key, resolve)),
+        asked: (key) => waiting.has(key),
+        forget: (key) => waiting.delete(key),
+        answer: (key, values) => waiting.get(key)({ data: { [key]: values } })
+    };
+}
+
+const until = async (test, what) => {
+    for (let i = 0; i < 400; i++) { if (test()) return; await new Promise((r) => setTimeout(r, 5)); }
+    assert.fail(`timed out: ${what}`);
+};
+
+test('numbers are one Float64Array with NaN for no value; Yes/No are codes over No and Yes; text is codes over its distinct texts', () => {
+    const numbers = seriesOfValues([1.5, null, 3, undefined]);
+    assert.ok(numbers.values instanceof Float64Array);
+    assert.equal(numbers.values[0], 1.5);
+    assert.ok(Number.isNaN(numbers.values[1]) && Number.isNaN(numbers.values[3]));
+    const yesNo = seriesOfValues([true, false, null, true]);
+    assert.equal(yesNo.boolean, true);
+    assert.deepEqual(yesNo.categories, ['No', 'Yes']);
+    assert.deepEqual([...yesNo.codes], [1, 0, yesNo.MISSING, 1]);
+    const text = seriesOfValues(['b', 'a', null, 'b', 7]);
+    assert.deepEqual(text.categories, ['b', 'a', '7'], 'a mix of text and numbers is text');
+    assert.equal(text.codes[2], text.MISSING);
+    const none = seriesOfValues([null, null]);
+    assert.ok(none.values instanceof Float64Array, 'a column of no values at all is numeric: no value everywhere');
+});
+
+test('a float64 value is kept to the last digit (a score is shown as float32, a column of the dataset is not)', async () => {
+    const restore = serve(cells(3), () => [123456789.123456, 16777217, 0.1]);
+    try {
+        TableColumns.release('t1');
+        TableColumns.use('t1', 'cells');
+        const reader = TableColumns.readerOf('t1', AGE);
+        await TableColumns.settle('t1', [AGE], 'cells');
+        assert.equal(reader.render('filter', 0), 123456789.123456);
+        assert.equal(reader.render('sort', 1), 16777217);
+        assert.equal(reader.render('display', 2), '0.1');
+    } finally { restore(); TableColumns.release('t1'); }
+});
+
+test('a column says "…" while it is read, its state when it ended, and Stop and Retry act on one column', async () => {
+    const hold = gated();
+    const restore = serve(cells(4), hold.body);
+    try {
+        TableColumns.release('t2');
+        const reader = TableColumns.readerOf('t2', TYPE);
+        const other = TableColumns.readerOf('t2', AGE);
+        assert.equal(reader.view.kind, 'pending');
+        assert.match(reader.render('display', 0), /…/);
+        assert.equal(reader.view.suffix, '', 'no word in the header while it is read');
+        assert.equal(reader.view.sortable, false);
+        await until(() => TableColumns.entry('t2', TYPE).handle, 'entry');
+        assert.equal(TableColumns.stop('t2', TYPE), true);
+        assert.equal(reader.view.state, 'stopped');
+        assert.equal(reader.view.suffix, '(stopped)');
+        assert.equal(other.view.kind, 'pending', 'the others are still being read');
+        await until(() => hold.asked('age'), 'age asked');
+        hold.answer('age', [1, 2, 3, 4]);
+        await until(() => other.view.kind === 'ready', 'age arrives');
+        hold.forget('celltype');            // the read that was stopped asked once
+        assert.equal(TableColumns.retry('t2'), true);
+        await until(() => hold.asked('celltype'), 'retry asks again');
+        hold.answer('celltype', ['a', 'b', 'a', 'b']);
+        await until(() => reader.view.kind === 'ready', 'celltype arrives');
+        assert.equal(reader.render('display', 1), 'b');
+    } finally { restore(); TableColumns.release('t2'); }
+});
+
+test('a column not in the dataset says so, one that failed says failed, and neither can be sorted', async () => {
+    const restore = serve(cells(4), (key) => (key === 'age' ? Promise.resolve({ data: {} }) : Promise.reject(new Error('the server did not answer'))));
+    try {
+        TableColumns.release('t3');
+        const absent = TableColumns.readerOf('t3', AGE);
+        const failed = TableColumns.readerOf('t3', TYPE);
+        await TableColumns.settle('t3', [AGE, TYPE], 'cells');
+        assert.equal(absent.view.suffix, '(not in this dataset)');
+        assert.equal(failed.view.suffix, '(failed)');
+        assert.equal(absent.view.sortable || failed.view.sortable, false);
+        assert.equal(absent.view.exportable || failed.view.exportable, false);
+        const notice = TableColumns.noticeOf(TableColumns.entry('t3', TYPE));
+        assert.deepEqual(notice.actions.map((a) => a[0]), ['score-retry', 'score-remove']);
+        assert.equal(TableColumns.noticeOf(TableColumns.entry('t3', AGE)), null, 'absent is said by the coverage notice');
+    } finally { restore(); TableColumns.release('t3'); }
+});
+
+test('the gate holds the rows while a column the filter names is being read, and only that one', async () => {
+    const hold = gated();
+    const restore = serve(cells(3), hold.body);
+    try {
+        TableColumns.release('t4');
+        TableColumns.readerOf('t4', AGE);
+        TableColumns.readerOf('t4', TYPE);
+        const named = { criteria: [{ origData: getColumnKey(AGE), type: 'num', condition: '>', value: ['1'] }], logic: 'AND' };
+        const columns = [AGE, TYPE];
+        const gate = TableColumns.gateOf('t4', { columns, searchBuilderConfig: named });
+        assert.equal(gate.state, 'waiting');
+        assert.equal(gate.scoreState, 'reading');
+        assert.equal(TableColumns.gateOf('t4', { columns, searchBuilderConfig: { criteria: [] } }), null, 'a column no condition names does not hold the rows');
+        const text = TableColumns.gateOf('t4', { columns, searchBuilderConfig: { criteria: [] }, searchText: 'x' });
+        assert.ok(text, 'with search text, a column being read holds them');
+        await until(() => hold.asked('age') && hold.asked('celltype'), 'asked');
+        hold.answer('age', [1, 2, 3]);
+        hold.answer('celltype', ['a', 'a', 'b']);
+        await TableColumns.settle('t4', columns, 'cells');
+        assert.equal(TableColumns.gateOf('t4', { columns, searchBuilderConfig: named }), null);
+        assert.equal(TableColumns.gateOf('t4', { columns, searchBuilderConfig: { criteria: [] }, searchText: 'x' }), null, 'once read, nothing holds');
+    } finally { restore(); TableColumns.release('t4'); }
+});
+
+test('rows made when a column the filter names had no values are held until the table is built again', async () => {
+    const restore = serve(cells(3), () => [1, 2, 3]);
+    try {
+        TableColumns.release('t5');
+        TableColumns.readerOf('t5', AGE);
+        const named = { criteria: [{ origData: getColumnKey(AGE), type: 'num', condition: '>', value: ['1'] }] };
+        const config = { columns: [AGE], searchBuilderConfig: named };
+        TableColumns.setShown('t5', 'age:0');               // the key the rows were made with: no values
+        await TableColumns.settle('t5', [AGE], 'cells');
+        const gate = TableColumns.gateOf('t5', config);
+        assert.equal(gate && gate.state, 'waiting', 'the column is there, the rows were made without it');
+        TableColumns.setShown('t5', TableColumns.keyOf('t5', config));
+        assert.equal(TableColumns.gateOf('t5', config), null, 'built again with the values: not held');
+    } finally { restore(); TableColumns.release('t5'); }
+});
+
+test('other cells: the old values stay until the new are there, then take their place at once', async () => {
+    const hold = gated();
+    const restore = serve(cells(3), (key) => { if (!hold.first) { hold.first = true; return Promise.resolve({ data: { [key]: [10, 20, 30] } }); } return hold.body(key); });
+    try {
+        TableColumns.release('t6');
+        const reader = TableColumns.readerOf('t6', AGE);
+        await TableColumns.settle('t6', [AGE], 'cells');
+        assert.equal(reader.render('display', 0), '10');
+        TableColumns.refill('t6', [AGE], 'cells');
+        await until(() => hold.asked('age'), 'reread asked');
+        assert.equal(reader.render('display', 0), '10', 'the rows still show the old cells');
+        assert.equal(reader.view.kind, 'ready', 'and the column is not "reading"');
+        const done = TableColumns.settle('t6', [AGE], 'cells');
+        hold.answer('age', [7, 8, 9]);
+        await done;
+        assert.equal(reader.render('display', 0), '10', 'not taken until adopted');
+        TableColumns.adopt('t6');
+        assert.equal(reader.render('display', 0), '7');
+    } finally { restore(); TableColumns.release('t6'); }
+});
+
+test('rowsKey: which columns the filter names have values, and with search text which shown columns do', () => {
+    const have = new Set([getColumnKey(AGE)]);
+    const hasValues = (c) => have.has(getColumnKey(c));
+    const named = { criteria: [{ origData: getColumnKey(AGE) }] };
+    assert.equal(rowsKey({ searchBuilderConfig: named }, [AGE, TYPE], hasValues, getColumnKey), `${getColumnKey(AGE)}:1`);
+    have.clear();
+    assert.equal(rowsKey({ searchBuilderConfig: named }, [AGE, TYPE], hasValues, getColumnKey), `${getColumnKey(AGE)}:0`);
+    assert.equal(rowsKey({ searchBuilderConfig: { criteria: [] } }, [AGE, TYPE], hasValues, getColumnKey), '', 'no filter, no text: nothing to disagree about');
+    assert.match(rowsKey({ searchText: 'x' }, [AGE, TYPE], hasValues, getColumnKey), /~obs_age_main:0\|~obs_celltype_main:0/);
+    assert.deepEqual(usedColumns([AGE, TYPE], named, getColumnKey), [AGE]);
+});
+
+test('columnView: reading says "…" and nothing in the header; the dataset words are kept', () => {
+    const view = columnView({ state: 'reading', words: { the: 'the column', none: 'no values', ready: 'the column is read', cell: 'no value' } }, 'age');
+    assert.equal(view.kind, 'pending');
+    assert.equal(view.suffix, '');
+    assert.equal(view.cell, '…');
+    const gone = columnView({ state: 'absent', words: { the: 'the column', none: 'not in this dataset', ready: '', cell: 'no value' } }, 'age');
+    assert.equal(gone.suffix, '(not in this dataset)');
+    assert.equal(gone.cell, 'no value');
+});

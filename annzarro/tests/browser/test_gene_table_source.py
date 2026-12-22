@@ -264,7 +264,7 @@ def test_a_tables_gene_score_is_two_buttons_beside_the_column_chooser_and_the_ta
     _wait_coloured(page)
     assert page.inner_text(METHODS).replace("\n", " ").strip() == "Score methods ▾"
     assert page.inner_text(f"{G} [data-distribution]") == "Distribution"
-    assert page.evaluate("(g) => !!document.querySelector(g + ' .column-actions [data-score-options]')", G), "beside the column chooser"
+    assert page.evaluate("(g) => !!document.querySelector(g + ' .az-table-bar [data-score-options]')", G), "in the table's toolbar"
     assert page.query_selector(f"{G} .gsig-scoring, {G} .gsig-inspect, {G} .gsig-inspect__toggle") is None, "no Scores offered, no Inspect"
     assert page.query_selector(f"{G} .dataTables_scrollBody table"), "the table is there"
     # nothing is stored for a table at the defaults

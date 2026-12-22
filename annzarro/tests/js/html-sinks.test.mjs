@@ -41,7 +41,7 @@ const ALLOW = {
   "panels/plot-utilities/panel-ui-make.js :: scale": "a name from the colour scale list",
   "panels/plot-utilities/panel-ui-make.js :: scaleOptionLabel(scale)": "a label from the colour scale list",
   "panels/plot-utilities/panel-ui-make.js :: id": "a panel id, which is made of letters, digits, _ and - (layoutWithSafeIds, createPanel)",
-  "panels/table-utilities/table-score-ui.js :: reader.render('display', r)": "table-scores.js render: every label goes through escapeText",
+  "panels/table-utilities/table-score-ui.js :: reader.render('display', r)": "table-columns.js render: every label goes through escapeText",
   "utils/dataset-info.js :: renderSafeMarkdown(readme.text, { headingBase: compact ? 5 : 4 })": "safe-markdown.js escapes all text and allows a fixed set of tags",
   "utils/panel-surface.js :: html": "stripHtml/placeholderHtml below: every text goes through escapeHtml",
   "subset-dialog.js :: html": "built above; the names in it go through escapeHtml",

@@ -1,4 +1,4 @@
-"""A Cell Table filtered by a score that is still computed is not a table that keeps no cell (static/js/panels/table-utilities/table-scores.js).
+"""A Cell Table filtered by a score that is still computed is not a table that keeps no cell (static/js/panels/table-utilities/table-columns.js).
 
 The answer with the score comes last, for a grouping of the table (read by a Count Plot) and for a Cell Plot that shows the table's
 cells. The score column names its method, or leaves it out as a set written by hand may: the page then fills in the method, and the

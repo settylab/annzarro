@@ -219,7 +219,8 @@ export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThresho
             return {
                 title, rows: section.rows, word: r.kind && title === r.title ? KIND_WORD[r.kind] || r.kind : '',
                 // `signature · 8 genes`, or `signature Source · 8 genes` when the title is the user's own; the first genes after it
-                summary: r.kind ? `${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''} · ${sectionLine(r)}` : r.empty,
+                // a source that cannot be read yet has no count to give (the note says what is waited for)
+                summary: r.kind ? [`${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''}`, r.recipe && sectionLine(r)].filter(Boolean).join(' · ') : r.empty,
                 preview: r.genes && r.genes.length ? `${r.genes.slice(0, 6).join(', ')}${r.genes.length > 6 ? ', \u2026' : ''}` : '',
                 note: r.kind && r.empty ? r.empty : oneRowNote(config, section, r, title),
                 quietNote: !!r.blank,

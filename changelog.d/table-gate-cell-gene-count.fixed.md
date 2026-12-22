@@ -1,0 +1,1 @@
+- A Cell-Gene Plot section from a Gene Table that is still waiting for a column no longer says "0 genes"; it says it is waiting.

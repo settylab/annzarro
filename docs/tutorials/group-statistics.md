@@ -90,9 +90,9 @@ the plot.
 Panel set file: {download}`tut-gstat-monocytes.json <../_static/panelsets/tutorials/tut-gstat-monocytes.json>`.
 ::::
 
-7. Add a **Gene Table** with `kompot_de_Young_to_Old_is_de` from the `var` tab and, from the **Cell groupings** tab, the
-   columns `Monocyte` and `Neutrophil` on `kompot_de_Young_to_Old_fold_change` with **x̄** (section 3 shows the tab).
-   Press **Apply changes** and rename the table "Moves in monocytes".
+7. Add a **Gene Table** with `kompot_de_Young_to_Old_is_de` from **var** and, from **Cell groupings** in **Columns**, the
+   columns `Monocyte` and `Neutrophil` on `kompot_de_Young_to_Old_fold_change` with **x̄** (section 3 shows it).
+   Rename the table "Moves in monocytes".
 8. **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
    **OR**: `Monocyte: mean · kompot_de_Young_to_Old_fold_change` **Greater Than** `0.25`, or the same **Less Than**
    `-0.25`. The table keeps 9 genes.
@@ -147,18 +147,17 @@ Panel set file: {download}`tut-gstat-columns.json <../_static/panelsets/tutorial
 
 *The question: which of the nine move in monocytes and not in neutrophils?*
 
-1. Add a **Gene Table**. In its column chooser, on the `var` tab, tick `kompot_de_Young_to_Old_is_de` and
+1. Add a **Gene Table**. In its **Columns**, choose **var** and tick `kompot_de_Young_to_Old_is_de` and
    `kompot_de_Young_to_Old_mean_lfc`. Rename the table "In monocytes, not in neutrophils".
-2. Open the **Cell groupings** tab. Its add row reads `[group ▾] [layer ▾] [x̄]` and **Add column**. Choose `Monocyte`,
-   the layer `kompot_de_Young_to_Old_fold_change`, keep **x̄**, and press **Add column**. Do the same for `Mono P`
-   (monocyte progenitors) and `Neutrophil`. Press **Apply changes**. Each new column fills in once its statistic has
-   come.
+2. Choose **Cell groupings**. Its line reads `[group ▾] [layer ▾] [x̄]` and **Add**. Choose `Monocyte`, the layer
+   `kompot_de_Young_to_Old_fold_change`, keep **x̄**, and press **Add**. Do the same for `Mono P` (monocyte progenitors)
+   and `Neutrophil`. Each new column is in the table at once and fills in once its statistic has come.
 
 ```{figure} ../_static/screens/tutorials/gstat-table-tab.png
 :class: screenshot
 :alt: The Cell groupings tab of a gene table's column chooser: under the heading Cell types, three ticked columns, each starting with x-bar, for Monocyte, Mono P and Neutrophil; below them the add row with a group select, a layer select, an x-bar button and Add column.
 
-The **Cell groupings** tab: one column per group, layer and statistic, and the add row for the next.
+**Cell groupings**: one column per group, layer and statistic, and the line for the next.
 ```
 
 3. Open **Advanced search** and **Add condition**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**; `Monocyte: mean ·

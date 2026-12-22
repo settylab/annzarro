@@ -18,7 +18,7 @@
 import { createPanelUndo, labelByKeys } from '../../ui/panel-undo.js';
 
 /** Settings that are derived, transient or the panel's identity: no part of a step. */
-const NOT_STATE = new Set(['currentEntries', 'closedSelection', 'filteredCells', 'controlsVisible', 'title', 'id', 'isSelectionTile']);
+const NOT_STATE = new Set(['currentEntries', 'closedSelection', 'filteredCells', 'controlsVisible', 'filterFolded', 'title', 'id', 'isSelectionTile']);
 
 /** What a key of the settings is called in an Undo label. */
 // export-unused-ok: read by the Node tests of the labels

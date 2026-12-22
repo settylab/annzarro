@@ -346,7 +346,7 @@ genes, then scoring them", a **Build filter** button for a table of 200,000 rows
 for a few seconds), or why a table is too large or cannot be built. A table whose filter depends on a table that
 reads its score, through a hand-edited link, is named as a circle and nothing is computed.
 
-**Score methods, in the table.** Beside the column chooser's buttons, in the table's controls, a Gene Table has
+**Score methods, in the table.** In the table's controls a Gene Table has
 **Score methods ▾**, the same pop-over as a signature's **Methods ▾** (without down genes, which a table does not have),
 and **Distribution**. The table is still a table first: nothing folds open in the panel, and both buttons go with the
 controls when these are hidden. The table stores the parameters, and nothing else about the score, in its
@@ -357,12 +357,11 @@ Analysis and Gene Plot filters read the table as before.
 
 A Cell Table can show a signature's score as a column, so you can sort the cells by it, filter on it and
 export it. Open the table's
-column chooser and choose the **Gene score** tab. Under each signature are the score columns the table has
-("mean · counts"), each with its tick box, then one row: **[layer ▾] [aggregation button] [Add column]**. Choose a layer and, with the symbol button, a method
-(the symbols are explained under {ref}`interface-symbols`), graded as a plot's selects are, and press **Add column**: the column is ticked, and **Apply changes** puts it
-in the table (the row says "Added …. Apply changes to show it in the table."). The tab never lists every combination of method and layer. Add as many as you like: several
-signatures, and several methods or layers of one, are several columns, and each is computed once however many plots
-and tables use it.
+**Columns** and choose **Gene score**. Choose a signature, a layer and, with the symbol button, a method (the symbols are
+explained under {ref}`interface-symbols`), graded as a plot's selects are, and press **Add**: the column is in the table
+at once. The signature's columns already there are listed under that line as ticked rows. Add as many as you like:
+several signatures, and several methods or layers of one, are several columns, and each is computed once however many
+plots and tables use it.
 
 The table appears at once. A score that is not there yet shows as `T cell score (computing)`, with
 `computing…` in its cells, and the column fills in where it is when the score arrives: the table is not
@@ -379,8 +378,8 @@ in the words a plot uses and with the same buttons (**Compute**, **Cancel**, **R
 | cancelled, refused, failed or with no genes in this dataset | `T cell score (no score)`, `no score` | off | holds the rows | off, naming the column |
 | its signature was deleted | `T cell score (deleted)`, `no score` | off | holds the rows | off |
 
-The states with no score add **Remove column**. A column whose signature is deleted stays in the table, and
-in the chooser's selected list, until you remove it.
+The states with no score add **Remove column**. A column whose signature is deleted stays in the table until
+you remove it.
 
 **Sorting and filtering** run in the browser, on the numbers the table holds, as for any numeric column:
 use the column header, the **Filter** conditions (a score is a number, so it offers greater than, less than,
@@ -409,7 +408,7 @@ still decides whether a table of that size opens.
 :class: screenshot
 :alt: The column chooser of a Cell Table on its Gene score tab: for each signature a row with a layer select, the aggregation button showing the z-score mean symbol and an Add column button.
 
-The **Gene score** tab of a Cell Table: for each signature, a layer, the aggregation button and **Add column**.
+**Gene score** in a Cell Table's **Columns**: a signature, a layer, the aggregation button and **Add**.
 ```
 
 ## Close, reopen, share
