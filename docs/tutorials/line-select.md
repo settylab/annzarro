@@ -55,9 +55,8 @@ One line, one condition. The tool linked the plot to the table, so the cut cells
 
 What the table did for you:
 
-- It added the two axis columns, `X_umap:0` and `X_umap:1`, if it had not got them.
-- It added a third column computed from them, `X_umap:1 − 0.0586207·X_umap:0` (that is
-  `y − m·x` for the slope `m` of your line).
+- It added one column computed from the plot's two axes, `X_umap:1 − 0.0586207·X_umap:0` (that is
+  `y − m·x` for the slope `m` of your line). The axes themselves are not added as columns.
 - It added one condition on that column, **Greater than or equal to −2.13103**, the line's
   intercept, to Advanced search.
 - If the plot had no table selected in its **Table** control, the tool selected this one.
@@ -67,7 +66,7 @@ What the table did for you:
 The tool stays armed, so draw the next cut at once. Drawn from top to bottom, a line removes what is
 on your right, which is the left of the screen: a vertical line at x = 1.5 takes away the arm at
 the left. A vertical or horizontal line needs no computed column. The condition goes directly on the
-axis column.
+one axis column it cuts, here `X_umap:0`, which the table adds if it has not got it.
 
 ```{figure} ../_static/screens/tutorials/line-select-two.png
 :class: screenshot
@@ -78,7 +77,7 @@ Two lines: 4,968 of the 8,090 cells are left. The Line filter button (1) is no l
 
 Press **Esc** to leave the tool (clicking **Line filter** again does the same). Each line is an
 ordinary condition: change its number, or remove it with its **Delete** button, and the table and
-the plot follow. When no condition uses a computed column any more (you deleted its line, or used **Clear all**), the table drops that column too; the two axis columns stay.
+the plot follow. When no condition uses a computed column any more (you deleted its line, or used **Clear all**), the table drops that column too. The axis column of a vertical or horizontal line stays.
 
 ```{figure} ../_static/screens/tutorials/line-select-conditions.png
 :class: screenshot
@@ -89,8 +88,8 @@ The two conditions in Advanced search, joined by AND.
 ```
 
 Nothing about the plot is stored: the conditions are on the table's own columns. If you change the
-plot's axes afterwards, the table does not change, and a new line on the plot adds the columns of
-its new axes. The columns, the conditions and the link to the plot are kept in panel sets,
+plot's axes afterwards, the table does not change, and a new line on the plot adds the column of
+its new condition. The columns, the conditions and the link to the plot are kept in panel sets,
 sessions and share links ({doc}`../user-guide/panel-sets`).
 
 (tut-ls-area)=

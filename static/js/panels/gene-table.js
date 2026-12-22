@@ -587,16 +587,16 @@ const GeneTablePanel = (function() {
         
         /**
          * Filter by a line drawn on a plot (the line-selection tool,
-         * utils/line-select.js): its columns and its condition go into the
+         * utils/line-select.js): its column and its condition go into the
          * settings, and the table is built again from them.
          * @param {{x: Object, y: Object, cond: Object}} line
-         * @returns {Promise<{columns: Object[], column: Object}>}
+         * @returns {Promise<Object>} the column the condition is on
          */
         async function applyLine(line) {
-            const added = applyLineToSettings(_settings, line);
+            const column = applyLineToSettings(_settings, line);
             await refreshTable();
             if (_undo) _undo.rebase();             // another panel's change
-            return added;
+            return column;
         }
 
         /**

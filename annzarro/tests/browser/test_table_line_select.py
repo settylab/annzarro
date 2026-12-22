@@ -5,7 +5,7 @@ categorical x axis. Armed from the table's Line button:
 
   - B says why it cannot take a line when the mouse is over it, before any click;
   - a line dragged on A previews the side to be filtered out, and on release adds
-    the two axes' columns, a derived column and ONE condition on it to the table,
+    a derived column (not the two axes') and ONE condition on it to the table,
     and selects the table in A's table filter; every row the table drops is on the
     right of the line AS DRAWN (checked on the screen, also with a reversed axis);
   - Shift snaps to 45 degrees: a horizontal line puts the condition on the y column
@@ -19,6 +19,7 @@ categorical x axis. Armed from the table's Line button:
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
+import csv
 import json
 import os
 import shutil
@@ -253,9 +254,11 @@ def _wait_filtered(page, before):
 # Every row of the table (the filter is not applied to `data()`), put on the screen of plot A,
 # and which side of the mouse line it is on; with whether the table keeps it.
 SIDES = """async ([p1, p2]) => {
-  // the values of a column are the table's readers' (table-columns.js), not the fields of its rows
-  const { TableColumns } = await import('/static/js/panels/table-utilities/table-columns.js');
-  const at = (key, i) => TableColumns.entry('%s', { type: 'obsm', key: 'X_umap', column: key }).reader.render('sort', i);
+  // the axes are read as the line's column reads them: the table need not have them as columns
+  const { loadColumnData } = await import('/static/js/panels/table-utilities/column-read.js');
+  const axes = {};
+  for (const column of ['0', '1']) axes[column] = (await loadColumnData({ type: 'obsm', key: 'X_umap', column }, 'cells')).values;
+  const at = (column, i) => axes[column][i];
   const dt = %s, geo = window.__azPts.geo;
   const px = (v, range, length, vertical) => { const [r0, r1] = range; return vertical
       ? (1 - (v - r0) / (r1 - r0)) * length : ((v - r0) / (r1 - r0)) * length; };
@@ -272,7 +275,7 @@ SIDES = """async ([p1, p2]) => {
     out[(right ? 'right' : 'left') + (isKept ? 'Kept' : 'Dropped')]++;
   });
   return out;
-}""" % (TABLE, _DT)
+}""" % _DT
 
 
 def _sides(page, p1, p2):
@@ -313,12 +316,10 @@ def test_line_drawn_on_a_plot_filters_the_right_side(server):
             crit = details["criteria"][0]
             assert crit["condition"] in ("<=", ">="), crit
             assert "X_umap:1" in crit["data"] and "X_umap:0" in crit["data"], crit
-            # the columns: both axes and the derived one
+            # the columns: the derived one only; it reads the two axes itself
             cols = page.evaluate(f"""() => PanelManager.getPanel('{TABLE}').getConfig().columns""")
-            assert {"type": "obsm", "key": "X_umap", "column": "0"} in cols
-            assert {"type": "obsm", "key": "X_umap", "column": "1"} in cols
-            derived = [c for c in cols if c["type"] == "derived"]
-            assert len(derived) == 1 and derived[0]["key"] == crit["data"], (cols, crit)
+            assert len(cols) == 2 and cols[0] == OBS("cell_type"), cols
+            assert cols[1]["type"] == "derived" and cols[1]["key"] == crit["data"], (cols, crit)
             # the right of the line (as drawn) is gone, the left is kept
             _assert_right_is_dropped(_sides(page, a, b))
             # the plot is filtered by the table now
@@ -378,7 +379,7 @@ def test_shift_snaps_and_an_axis_parallel_line_needs_no_derived_column(server):
             crit = details["criteria"][0]
             assert crit["data"] == "X_umap:1", crit
             cols = page.evaluate(f"""() => PanelManager.getPanel('{TABLE}').getConfig().columns""")
-            assert not [c for c in cols if c["type"] == "derived"], cols
+            assert cols == [OBS("cell_type"), UMAP("1")], cols       # the one column the condition is on
             # horizontal, left to right: the right (below on the screen) is dropped
             value = float(crit["value"][0])
             assert crit["condition"] == ">="
@@ -842,6 +843,35 @@ def test_the_badge_follows_the_tables_title(server):
             browser.close()
 
 
+def test_a_slanted_lines_column_reads_its_axes_itself_to_be_shown_edited_and_exported(server):
+    """The table has neither axis column: the formula column shows its values, its editor names both, and the CSV has them."""
+    root, store = server
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, root, store)
+        try:
+            _arm(page)
+            _drag(page, (0.1, 0.8), (0.9, 0.3))
+            _wait_filtered(page, N_CELLS)
+            derived, axes = _columns(page)
+            assert len(derived) == 1 and axes == [], (derived, axes)
+            button = _line_button(page)
+            if button.evaluate("(e) => e.classList.contains('active')"):
+                button.click()                                       # leave the tool: the table is free to use
+            with page.expect_download() as download:
+                page.click(f"#export-csv-{TABLE}")
+            rows = list(csv.reader(open(download.value.path(), encoding="utf-8")))
+            at = rows[0].index(derived[0])
+            assert len(rows) - 1 == _rows(page) and all(float(r[at]) == float(r[at]) for r in rows[1:]), rows[:3]
+            page.locator(f"#table-container-{TABLE} .dataTables_scrollHead th").nth(2).locator(".az-col-more").click()
+            page.click("[data-popover='column-menu'] [data-op='edit']")
+            text = page.locator(".az-fx-text")
+            text.wait_for()
+            assert "X_umap:1" in text.input_value() and "X_umap:0" in text.input_value(), text.input_value()
+            assert not errors, errors
+        finally:
+            browser.close()
+
+
 # --- derived columns that no condition uses any more are removed -------------------------------
 
 def _apply(page, m, b, op=">="):
@@ -893,14 +923,14 @@ def test_deleting_one_of_two_line_conditions_drops_only_its_derived_column(serve
             _apply(page, 0.5, -1)
             _apply(page, -0.25, 2, "<=")
             derived, axes = _columns(page)
-            assert len(derived) == 2 and len(axes) == 2, (derived, axes)
+            assert len(derived) == 2 and axes == [], (derived, axes)     # a slanted line adds no axis column
             assert _listed(page) == 2
             _count_rebuilds(page)
             _delete_condition(page, 0)                        # the first line's condition
             _settled(page, 1)
             left, axes = _columns(page)
             assert left == [derived[1]], (left, derived)      # the second line's column stays
-            assert len(axes) == 2, axes                       # the axis columns always stay
+            assert axes == [], axes
             assert _listed(page) == 1
             assert page.evaluate("window.__rebuilds") == 1    # one rebuild for one change
             assert len(_details(page)["criteria"]) == 1
@@ -925,14 +955,14 @@ def test_a_derived_column_stays_while_any_condition_uses_it(server):
             assert page.evaluate("window.__rebuilds") == 0    # nothing removed: nothing rebuilt
             _delete_condition(page, 0)
             _settled(page, 0)
-            assert _listed(page) == 0 and len(_columns(page)[1]) == 2
+            assert _listed(page) == 0 and _columns(page)[1] == []
             assert page.evaluate("window.__rebuilds") == 1
             assert not errors, errors
         finally:
             browser.close()
 
 
-def test_clear_all_drops_every_derived_column_and_keeps_the_axes(server):
+def test_clear_all_drops_every_derived_column_and_keeps_the_others(server):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser, page, errors = _open(pw, root, store)
@@ -945,7 +975,8 @@ def test_clear_all_drops_every_derived_column_and_keeps_the_axes(server):
             _in_filter(page, ".dtsb-clearAll")
             _settled(page, 0)
             derived, axes = _columns(page)
-            assert derived == [] and len(axes) == 2, (derived, axes)
+            assert derived == [] and axes == [], (derived, axes)
+            assert page.evaluate(f"PanelManager.getPanel('{TABLE}').getConfig().columns") == [OBS("cell_type")]
             assert _listed(page) == 0
             assert page.evaluate("window.__rebuilds") == 1
             assert _rows(page) == N_CELLS

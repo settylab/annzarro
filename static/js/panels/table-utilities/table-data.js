@@ -376,7 +376,7 @@ export function releaseTable(dataTable, settings, opts = {}) {
  * or its column changed, a group deleted, Clear all) on its container; each time, the derived
  * columns still named by the filter are worked out, and any other is removed from the table's
  * columns, with ONE rebuild of the table. Nothing else changes: a table with no derived column, or none
- * orphaned, does nothing here. Ordinary columns, the axes a line added included, always stay.
+ * orphaned, does nothing here. Ordinary columns, the one a horizontal or vertical line added included, always stay.
  * @param {HTMLElement} tableContainer
  * @param {Object} dataTable - DataTables API instance
  * @param {Object} settings - the panel's settings (columns, id)
@@ -914,32 +914,29 @@ export function replaceRowsInPlace(dataTable, tableData) {
 
 /**
  * Put a drawn line into a table's settings (the line-selection tool,
- * utils/line-select.js): the columns it needs, and its condition on the
+ * utils/line-select.js): the column its condition is on, and the condition on the
  * filter, joined to the conditions already there by an outer AND. The table
  * is rebuilt from the settings by the caller (refreshTable).
  *
- * A slanted line adds its two axes' columns and the derived column y - m*x
- * (an identical one already in the table is reused); a horizontal line only
- * the y column, a vertical one only the x column, with the condition on
- * that column itself.
+ * A slanted line adds only the derived column y - m*x (an identical one
+ * already in the table is reused), which reads its two sources itself
+ * (column-read.js); a horizontal line the y column, a vertical one the x
+ * column, with the condition on that column itself.
  *
  * @param {Object} settings - the table panel's settings
  * @param {{x: Object, y: Object, cond: Object}} line - the axes' columns
  *     ({type, key, column}) and lineCondition() of the line
- * @returns {{columns: Object[], column: Object}} the columns added or found, and the one
- *     the condition is on
+ * @returns {Object} the column the condition is on, added or found
  */
 export function applyLineToSettings(settings, { x, y, cond }) {
     // the filter as values (the DataTable's live view goes with the rebuild)
     freezeTableState(settings);
     const columns = Array.isArray(settings.columns) ? settings.columns.slice() : [];
-    const found = [];
     const ensure = (ref) => {
         const have = columns.find(c => sameColumn(c, ref));
-        if (have) { found.push(have); return have; }
+        if (have) return have;
         const added = { type: ref.type, key: ref.key, column: ref.column };
         columns.push(added);
-        found.push(added);
         return added;
     };
     let target;
@@ -948,8 +945,6 @@ export function applyLineToSettings(settings, { x, y, cond }) {
     } else if (cond.kind === 'vertical') {
         target = ensure(x);
     } else {
-        ensure(x);
-        ensure(y);
         let derived = derivedColumn(y, x, cond.m, getColumnDisplayName);
         const same = columns.find(c => sameExpr(c, derived));
         if (same) {
@@ -962,14 +957,13 @@ export function applyLineToSettings(settings, { x, y, cond }) {
             }
             columns.push(derived);
         }
-        found.push(derived);
         target = derived;
     }
     const value = cond.kind === 'slope' ? cond.b : cond.value;
     settings.columns = columns;
     settings.searchBuilderConfig = addCriterion(settings.searchBuilderConfig,
         numberCriterion(getColumnDisplayName(target), getColumnKey(target), cond.op, value));
-    return { columns: found, column: target };
+    return target;
 }
 
 /**
