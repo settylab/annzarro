@@ -35,7 +35,7 @@ def test_an_export_whose_computation_asks_first_ends_at_once_and_writes_nothing(
                            "--panels", panel, "--format", "svg", "--out", str(out) + os.sep, "--timeout", str(TIMEOUT), "--no-sandbox",
                            "--config", str(tmp_path / "site.yaml"), *extra],
                           cwd=tmp_path, env=dict(os.environ, ANNZARRO_HOME=str(tmp_path / "home")),
-                          capture_output=True, text=True, timeout=TIMEOUT * 3)
+                          capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT * 3)
     took = time.time() - began
     said = done.stdout + done.stderr
     assert done.returncode != 0 and not os.listdir(out), (done.returncode, os.listdir(out), said[-800:])

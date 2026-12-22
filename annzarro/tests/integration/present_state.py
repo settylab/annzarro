@@ -154,7 +154,7 @@ class Export:
                    ANNZARRO_HOME=os.path.join(folder, "home"))
         began = time.time()
         done = subprocess.run([sys.executable, "-m", "annzarro.cli", "export", store, "--panel-set", paths["set.json"], "--panels", panel, "--format", "svg",
-                               "--out", self.out + os.sep, "--timeout", str(timeout), "--no-sandbox", *more], cwd=folder, env=env, capture_output=True, text=True, timeout=timeout * 4 + 120)
+                               "--out", self.out + os.sep, "--timeout", str(timeout), "--no-sandbox", *more], cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", timeout=timeout * 4 + 120)
         self.seconds, self.rc, self.said = time.time() - began, done.returncode, done.stdout + done.stderr
         self.files = sorted(os.listdir(self.out))
 
