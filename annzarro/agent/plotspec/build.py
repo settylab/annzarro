@@ -6,10 +6,9 @@ panel's look and what is not captured, the order in which the elements can be co
 are ``null`` here; a later lane fills them. Nothing in this module names a panel type, a configuration key or a rule: a new setting reaches the
 specification through its descriptor, and ``reads`` (see ``build``) lets a test hold every data key to that.
 """
-import math
 
 from annzarro import __version__
-from annzarro.agent import facts
+from annzarro.agent import facts, filter_intent
 from annzarro.agent.check import panel_type_of
 from annzarro.agent.plotspec import elements as el
 from annzarro.agent.plotspec.graph import order as order_elements
@@ -108,7 +107,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES,
     return {
         "spec": SPEC_FORMAT, "version": SPEC_VERSION, "annzarro": __version__, "document_sha256": _sha(document),
         "dataset": dict(dataset) if dataset else None,
-        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site, findings), "focus": {"gene": None, "cell": None}},
+        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site), "focus": {"gene": None, "cell": None}},
         "nodes": out_nodes,
         "graph": [[a, b, what] for a, b, what in edges if a in out_nodes or a == SUBSET or a in FOCUS.values()],
         "order": [n for n in done["order"] if n == SUBSET or n in FOCUS.values() or n in out_nodes],
@@ -152,83 +151,14 @@ def _sha(document):
         return None
 
 
-def _whole(value):
-    """The subset's ``n``/``seed`` as the server reads it: a whole float is its int (JS sends 3000.0 as 3000); any other scalar the server
-    refuses (3000.5, a bool, a string) is kept as given, so the evaluator refuses it too; what is too large or not a scalar becomes a bounded
-    marker string, which is refused as well."""
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    if isinstance(value, float) and not math.isfinite(value):
-        return "<not a finite number>"                  # NaN and infinity are no JSON: a marker string, which the server refuses as well
-    if value is None or isinstance(value, (bool, float)):
-        return value
-    if isinstance(value, int):
-        return value if value.bit_length() <= 64 else "<integer too large>"
-    if isinstance(value, str):
-        return value if len(value) <= 64 else f"<string of {len(value)}>"
-    return f"<{type(value).__name__} of {len(value)}>" if hasattr(value, "__len__") else "<value>"
-
-
-def _js_truthy(value):
-    """JS truthiness of a stored balance (``if (spec.balance)``): None, false, 0, -0.0 and "" are falsy; a list and {} are truthy (unlike Python for {})."""
-    if value is None or value is False or value == "":
-        return False
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return value != 0 and value == value
-    return True
-
-
-def _js_text_is_empty(value):
-    """Whether JS ``String(value)`` is "" for a stored list or text: ``String([])``, ``String([""])``, ``String([null])`` and ``String([[]])`` are, and a
-    list of two (even two nulls) is ",". A number, a bool and an object are never empty text."""
-    if isinstance(value, list):
-        return len(value) == 0 or (len(value) == 1 and (value[0] is None or _js_text_is_empty(value[0])))
-    return value == ""
-
-
-def _balance_ignored(value, n):
-    """Whether the page shows the subset as if it held no balance. With a number of cells its first pass keeps a truthy one as ``String(balance)`` and
-    the second (``if (spec.balance)``) drops that text when it is empty: ``[]``, ``[""]``, ``[null]`` and ``[[]]`` are no balance. Without a number
-    of cells a truthy one makes it drop the subset, ``[]`` too."""
-    return not _js_truthy(value) or (n is not None and _js_text_is_empty(value))
-
-
-def _typed(given, findings):
-    """The subset's ``where``, ``balance`` and ``part`` as the page means them, without copying a wrong-typed value. What the page ignores (a
-    ``where`` that is no list, a ``balance`` that is falsy or empty text in JS) is left out, and the subset is the plain one. What makes the page
-    or the server refuse the subset is left out with a finding: a condition that is no object; and a ``balance`` in effect that is no column name,
-    which stays as a value no reader takes for a name (a list or an object as ``{}``). ``part`` is read as ``n`` and ``seed`` are."""
-    def drop(what):
-        if findings is not None:
-            findings.append(_finding("warning", "subset_value_dropped", None, f"The subset's {what} is not of a type the server reads; it is left out of the specification."))
-    where, balance, part = given.get("where"), given.get("balance"), given.get("part")
-    where = where if isinstance(where, list) else []
-    entries = [c for c in where if isinstance(c, dict)]
-    if len(entries) < len(where):
-        drop("`where` condition")
-    if _balance_ignored(balance, given.get("n")):
-        balance = None
-    elif not isinstance(balance, str):
-        drop("`balance`")
-        balance = _whole(balance) if isinstance(balance, (bool, int, float)) and not isinstance(_whole(balance), str) else {}
-    if part is not None:
-        part = _whole(part)                            # as ``n`` and ``seed``: a whole float is its int, a value the server refuses is kept or marked
-    return entries, balance, part
-
-
-def _subset(given, named, dataset, site, findings=None):
-    """The effective subset with the site's defaults written in (``default: true`` when the document names none). ``n`` and ``seed`` are
-    written as the server reads them (``_whole``)."""
+def _subset(given, named, dataset, site):
+    """The effective subset with the site's defaults written in (``default: true`` when the document names none). A
+    stored subset is read by ``filter_intent.stored_subset`` alone."""
     rule = "subset.rank@%s" % facts.rule("subset.rank")["version"]
     if named and (given is None or given == "all"):                              # null and "all" are every cell on the page, written explicitly
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
-        where, balance, part = _typed(given, findings)
-        out = {"rule": rule, "n": _whole(given.get("n")), "seed": _whole(given["seed"]) if "seed" in given else 0, "where": where, "balance": balance,
-               "default": False}
-        if part is not None and not (part == 0 and type(part) is int):      # a part stepped to: written only then, as the product writes it
-            out["part"] = part
-        return out
+        return {"rule": rule, **filter_intent.stored_subset(given), "default": False}
     if site is None:
         from annzarro.agent.check import site_defaults
         site = site_defaults()

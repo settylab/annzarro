@@ -33,7 +33,7 @@ def numbers_of(answer):
 
 def test_the_bound_holds_for_a_subset_condition_list_and_names_what_it_left_out(store):
     """Mutation: the last step of `_fit` removed, or `left_out` not naming the list (the answer fits and no one learns what is missing)."""
-    where = [{"key": "population", "op": "in", "values": ["v" * 390 + str(i)]} for i in range(1000)]
+    where = [{"col": "population", "op": "in", "values": ["v" * 390 + str(i)]} for i in range(1000)]
     doc = case_module.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap()}}, subset={"n": 100, "seed": 1, "where": where})
     answer = plot_spec(store, doc, numbers=False)
     assert answer_module._size(answer) <= answer_module.MAX_ANSWER_BYTES
