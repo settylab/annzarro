@@ -353,7 +353,7 @@ def test_an_update_shows_the_previous_values_with_sort_on_and_export_off_until_i
     assert st["header"] == "T cell score (updating)" and not st["sortOff"] and st["exportOff"]
     assert st["exportNote"] == "Available when 'T cell score' is updated"
     assert _column(page, 2) == before, "previous values stay"
-    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)")
+    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)", position={"x": 8, "y": 8})     # its name: the middle can be its ⋯ button
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().order()[0][0] === 2", BOX)
     assert _api(page, "dt.order()[0][0]") == 2, "sort works on the previous values"
     _finish(page, 1, [float(v) * 2 for v in RAMP])
