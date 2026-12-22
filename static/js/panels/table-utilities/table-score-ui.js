@@ -12,6 +12,7 @@
 import { actions } from '../../utils/source-actions.js';
 import { painter } from '../../utils/host-binding.js';
 import { describeHeldRows, dropConditions, usedColumns, isScoreColumn } from '../../utils/score-column.js';
+import { createWidths, nameTexts, widestTexts } from './table-widths.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { wait } from '../../utils/wait.js';
 import { WAIT } from '../../utils/wait-words.js';
@@ -107,6 +108,11 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         }, 40);
     };
 
+    // one width per column, set once its values are in (table-widths.js): the first column's names, then each column's
+    const setWidth = createWidths(dataTable, container);
+    const fitNames = () => { if (setWidth(0, () => nameTexts(dataTable), true)) adjust(); };
+    st._azFitNames = fitNames;          // names read for the page on screen arrive after the draw (table-data.js)
+
     /** The header cell: the name, then the state in brackets (none while the column is being read). */
     const decorate = (entry) => {
         const idx = indexOf(entry);
@@ -140,6 +146,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             span.remove();
             adjust();
         }
+        if ((entry.reader.vec || entry.reader.codes) && setWidth(idx, () => widestTexts(entry.reader), !!entry.reader.codes)) adjust();
         th.dataset.exportTitle = TableColumns.fullLabelOf(entry);
         th.classList.toggle('az-sort-off', !view.sortable);
         th.setAttribute('aria-disabled', view.sortable ? 'false' : 'true');
@@ -305,6 +312,11 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         rebuildTimer = setTimeout(() => { rebuildTimer = null; rebuild(); }, 0);
     };
 
+    /** Whether the order or the set of the rows can depend on this column: it is sorted on, searched or in a condition. And the
+     * first arrivals after a draw that left the conditions unrun (`_azHeld`: set by a draw, for the next one) draw to clear that. */
+    const takesPart = (entry) => !!st._azHeld || !!dataTable.search() || dataTable.order().some(([i]) => i === indexOf(entry))
+        || usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName).some((c) => getColumnKey(c) === entry.key);
+
     const sink = (entry, changed) => {
         if (!container.isConnected) return;
         if (changed) {
@@ -317,11 +329,15 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 if (!pending) askRebuild();
                 return;
             }
-            invalidate(entry);
+            invalidate(entry);           // its cells on the page are written, and what a sort or a search reads of it
             markFilterable();            // the builder lists it from now on
-            // sorts and filters again where the user is: 'page' alone would draw the old order
             st._azFilling = true;          // a column filling in is not the user's change of the filter (watchDerivedColumns)
-            try { dataTable.draw(false); } catch { /* destroyed meanwhile */ } finally { st._azFilling = false; }
+            try {
+                // the rows are sorted and filtered again (every one of them) only when the column takes part in either; else the
+                // header is set to the cells and the rows stand as the filter's, as a draw would record them
+                if (takesPart(entry)) dataTable.draw(false);       // false: where the user is; 'page' alone would draw the old order
+                else { keepKey(); dataTable.columns.adjust(); }
+            } catch { /* destroyed meanwhile */ } finally { st._azFilling = false; }
             hold();
             exportState();
             sayColumns();
@@ -360,6 +376,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         if (hold()) tellPanels(id, entityType);
     });
     const syncAll = () => {
+        fitNames();
         for (const entry of TableColumns.entries(id)) decorate(entry);
         markFilterable();
         keepKey();
