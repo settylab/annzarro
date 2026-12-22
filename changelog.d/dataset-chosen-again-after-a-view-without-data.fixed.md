@@ -1,0 +1,1 @@
+**Choosing the dataset that was open before a view without its own data now names it.** After a link to a dataset that is not here, choosing the earlier dataset again showed its panels while the dataset bar still named the missing one.
