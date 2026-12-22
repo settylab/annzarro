@@ -150,7 +150,8 @@ def test_an_agent_the_user_removed_is_told_why_and_asks_anew(site, port):
     assert site.tab.post(f"grants/{site.row()['id']}/revoke").status_code == 200
     assert site.whoami(fw=fw) == "The user removed this agent. To connect again, ask the user for a new prompt."
     said, failed = site.connect(site.prompt(port=port))
-    assert not failed and said.startswith("The user removed this agent.") and CODE.search(said)
+    assert not failed and CODE.search(said)
+    assert said.startswith("The user removed this agent. This is a new request.\n") and "new prompt" not in said, "it has the new prompt already"
 
 
 def test_a_paused_agent_is_told_so(site):
