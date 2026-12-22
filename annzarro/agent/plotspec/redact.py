@@ -32,10 +32,13 @@ characters start a name (:class:`LengthIndex`, a fixed 16 MB filter): the same m
 writes of a name (``describe.label``: whitespace collapsed, control characters gone) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
 scanned, so the redaction of a redacted tree is the tree.
 """
+import html
 import itertools
+import json
 import operator
 import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Union
+from urllib.parse import quote, unquote
 
 import numpy as np
 
@@ -68,12 +71,34 @@ def _forms(name: str) -> Iterable[str]:
                     yield cleaned
 
 
+def _spelled(name: str) -> Set[str]:
+    """``name`` as the page writes it inside other text: in a formula's brackets, in a column's key, and quoted for JSON, HTML, a plot or an address."""
+    from annzarro.agent.plotspec.elements import key_text
+    out = {name, name.replace("]", "]]")}
+    out |= {key_text(n) for n in out}
+    return out | {html.escape(name), html.escape(name).replace("&#x27;", "&#39;"), name.replace("&", "&amp;").replace("<", "&lt;").replace("%{", "%\u200b{"),
+                  json.dumps(name)[1:-1], json.dumps(name, ensure_ascii=False)[1:-1], quote(name, safe="!~*'()")}
+
+
+def _read_back(s: str) -> Set[str]:
+    """What ``s`` says where it holds one of the spellings of :func:`_spelled` (a space that a key wrote as ``_`` is read as one space)."""
+    key = re.sub("␞([0-9a-f]{1,6})␞", lambda m: chr(min(int(m[1], 16), 0x10FFFF)), s)
+    out = {key, key.replace("_", " "), html.unescape(s).replace("%\u200b{", "%{"), unquote(s)}
+    out |= {t.replace("]]", "]") for t in (s, *out)}
+    if "\\" in s:
+        try:
+            out.add(json.loads(f'"{s}"'))
+        except ValueError:
+            pass
+    return out - {s}
+
+
 def _table(names: Union[Iterable[Any], Mapping[str, str]], label: str) -> Dict[str, str]:
     given = names.items() if isinstance(names, Mapping) else ((n, label) for n in names)
     table: Dict[str, str] = {}
     for n, lab in given:
         if isinstance(n, str) and n and not _LABEL_RE.fullmatch(n):
-            for form in _forms(n):
+            for form in itertools.chain(_forms(n), sorted(_spelled(n))):
                 table.setdefault(form, lab)
     return table
 
@@ -519,7 +544,9 @@ def stored_table(document: Any, names: Any, *, extra: Iterable[str] = (), struct
     typed to find cells (:func:`typed_to_find`) is not a name of the set and is not in this table: it is written where it stands, whole.
     ``structure``: the names the dataset lists itself (columns, layers: :func:`structure_names`). A cell named like one is shown in clear in every
     place, as a word of the answer is: rewritten in some places and not in others it would tell which is which."""
-    hits = find_names(document_strings(document, extra), names)
+    strings = document_strings(document, extra)
+    strings += {t for s in strings if s not in structure and not is_protected(s) for t in _read_back(s)}
+    hits = find_names(strings, names)
     table: Dict[str, str] = {}
     for hit in hits:
         if hit and not is_protected(hit) and hit not in structure:

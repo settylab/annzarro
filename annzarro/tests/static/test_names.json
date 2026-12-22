@@ -936,6 +936,12 @@
  "annzarro/tests/agent/plotspec/test_redact_scale_layouts.py": [
   "test_one_cold_plot_spec_holds_the_memory_bound_on_every_store_layout"
  ],
+ "annzarro/tests/agent/plotspec/test_redact_spellings.py": [
+  "test_a_column_of_the_dataset_is_no_spelling_of_a_name",
+  "test_a_filter_on_a_cells_own_column_names_it_in_no_answer",
+  "test_a_formula_that_reads_a_cell_names_it_in_no_answer",
+  "test_another_spelling_of_a_name_is_found_and_withheld"
+ ],
  "annzarro/tests/agent/plotspec/test_redact_stored.py": [
   "test_a_cell_name_cut_at_the_value_limit_of_a_wrong_typed_value_in_a_stored_set_leaves_no_prefix",
   "test_a_cell_name_cut_at_thirty_in_a_stored_subset_value_leaves_no_prefix",

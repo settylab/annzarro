@@ -26,13 +26,17 @@ INSTANCED = ("factor", "column", "section")           # aspects with one element
 _SPECIAL = re.compile(r"[.\[\]()\\]")
 
 
+def key_text(text):
+    """``text`` as a column's key holds it: a run of spaces is ``_``, a character that DataTables reads is its code between two marks."""
+    return _SPECIAL.sub(lambda m: f"␞{ord(m.group(0)):x}␞", re.sub(r"\s+", "_", text))
+
+
 def column_key(ref):
     """The key a table gives a column, as ``static/js/utils/column-key.js#getColumnKey`` writes it (a filter condition names its column by it)."""
     text = f"{ref.get('type')}_{ref.get('key')}_{ref.get('column') or 'main'}"
     text += f"__of_{ref['layer']}" if ref.get("layer") else ""
     text += f"__as_{ref['stat']}" if ref.get("stat") else ""
-    text = re.sub(r"\s+", "_", text)
-    return _SPECIAL.sub(lambda m: f"␞{ord(m.group(0)):x}␞", text)
+    return key_text(text)
 
 
 def column_title(ref):
