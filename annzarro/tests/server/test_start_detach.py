@@ -83,3 +83,34 @@ def test_where_nobody_may_look_the_server_is_left_running(monkeypatch):
         assert sleeper.poll() is not None
     finally:
         sleeper.kill()
+
+
+HOLDS = "import socket, sys, time; held = socket.create_server(('127.0.0.1', int(sys.argv[1]))); print('held', flush=True); time.sleep(float(sys.argv[2])); sys.exit('no app')"
+
+
+def _holds(seconds):
+    """A process that listens before it can answer, as a start with agents on does, and ends without an answer."""
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    return subprocess.Popen([sys.executable, "-c", HOLDS, str(port), str(seconds)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT), port
+
+
+def test_a_server_that_listens_and_ends_before_it_answers_did_not_start():
+    process, port = _holds(3)
+    try:
+        assert process.stdout.readline() == b"held\n"
+        said = server._wait_until_it_listens(process, port)
+        assert said and "it ended with exit code 1" in said and "no app" in said
+    finally:
+        process.kill()
+
+
+def test_a_server_that_listens_and_is_slow_to_answer_is_left_running():
+    process, port = _holds(60)
+    try:
+        assert process.stdout.readline() == b"held\n"
+        started = time.monotonic()
+        assert server._wait_until_it_listens(process, port, limit=3) is None
+        assert process.poll() is None and time.monotonic() - started >= 3
+    finally:
+        process.kill()

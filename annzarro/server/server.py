@@ -81,27 +81,44 @@ def _end(proc):
         proc.kill()
 
 
+def _answers(address, port) -> bool:
+    """Whether a listening server gives any HTTP answer, with or without TLS."""
+    import http.client
+    import ssl
+    address = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(address, address)
+    for connection in (http.client.HTTPConnection(address, port, timeout=2),
+                       http.client.HTTPSConnection(address, port, timeout=2, context=ssl._create_unverified_context())):
+        with contextlib.suppress(OSError, http.client.HTTPException), contextlib.closing(connection):
+            connection.request("HEAD", "/api/v1/config")
+            connection.getresponse()
+            return True
+    return False
+
+
 def _wait_until_it_listens(proc, port, limit=None):
-    """None once the started process, or a child of it, listens on ``port`` itself; else why not, in words. That something answers
-    there says nothing: it can be another server."""
+    """None once the started process, or a child of it, listens on ``port`` itself and answers there; else why not, in words. That something
+    answers there says nothing alone: it can be another server. Nor does listening: with agents on that comes before the app is made."""
     import psutil
     last = collections.deque(maxlen=15)
     reader = threading.Thread(target=lambda: last.extend(line.decode("utf-8", "replace").rstrip() for line in proc.stdout), daemon=True)
     reader.start()                                          # a full pipe would stop the server
     end = time.monotonic() + (DETACH_WAIT_S if limit is None else limit)
-    looked = False
+    looked = listens = False
     while proc.poll() is None and time.monotonic() < end:
         with contextlib.suppress(psutil.Error):
             own = psutil.Process(proc.pid)
             for one in [own, *own.children(recursive=True)]:                    # Windows: a venv's python starts another
                 sockets = getattr(one, "net_connections", None) or one.connections           # its name before psutil 6
-                if any(c.status == psutil.CONN_LISTEN and int(port) in (0, c.laddr.port) for c in sockets(kind="tcp")):
-                    return None
+                own_port = next((c.laddr for c in sockets(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr.port == int(port)), None)
+                if own_port:
+                    listens = True
+                    if _answers(own_port.ip, own_port.port):
+                        return None
             looked = True
         time.sleep(0.2)
     if proc.poll() is None:
-        if not looked:
-            logger.warning("Whether it listens on port %s cannot be seen here.", port)
+        if listens or not looked:
+            logger.warning("It listens on port %s and has not answered yet." if listens else "Whether it listens on port %s cannot be seen here.", port)
             return None
         _end(proc)
         return f"nothing of it listened on port {port} in time, so it was ended.\n" + "\n".join(last)
