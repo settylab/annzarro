@@ -28,6 +28,8 @@
  *       name: 'cluster',                 // becomes data-popover="cluster" on the surface (test hook)
  *       title: 'Cluster',                // header text, aria-labelledby of the dialog
  *       wide: false,                     // 440 px instead of 320 px
+ *       stay: false,                     // a press outside does not close it
+ *       fit: false,                      // as wide as its content (CSS sets the limits), and never narrower again while open
  *       render: (body, ctl) => { ... },  // fills body on every open; may return a cleanup function
  *       onClose: (reason) => { ... }     // after every close; see CLOSE_REASONS
  *   });
@@ -224,7 +226,7 @@ function focusables(root) {
  *            readonly surface:(HTMLElement|null)}}
  */
 export function createPopover(cfg) {
-    const { anchor, name, title = '', wide = false, menu = false, render, onClose, parent = null, trigger = 'click', within = null } = cfg;
+    const { anchor, name, title = '', wide = false, stay = false, fit = false, menu = false, render, onClose, parent = null, trigger = 'click', within = null } = cfg;
     const token = ++serial;
     let parentToken = null;          // the pop-over this one was opened from inside, while it is open
     const surfaceId = `az-popover-${token}`;
@@ -236,6 +238,7 @@ export function createPopover(cfg) {
     let pressedInside = null;
     let last = null;                 // {id, index} of the control used last, to focus it again
     let isOpen = false;
+    let widest = 0;                  // `fit`: the widest it has been since it opened
     let peeking = null;              // {line, onEscape} while one control is shown alone over the plot
 
     anchor.setAttribute('aria-haspopup', menu ? 'menu' : 'dialog');
@@ -257,13 +260,15 @@ export function createPopover(cfg) {
         // measured at its natural height: the body's scroll is kept across (a surface without a cap has no scroll)
         const scrolled = body && body !== surface ? body.scrollTop : surface.scrollTop;
         surface.style.maxHeight = 'none';
-        surface.style.width = `${wide ? POPOVER_WIDE : POPOVER_WIDTH}px`;
+        surface.style.width = fit ? '' : `${wide ? POPOVER_WIDE : POPOVER_WIDTH}px`;
+        if (fit) surface.style.minWidth = widest ? `${Math.min(widest, vw - 2 * POPOVER_MARGIN)}px` : '';
         const natural = { width: wide ? POPOVER_WIDE : POPOVER_WIDTH, height: surface.offsetHeight };
         if (menu && !wide) natural.width = Math.max(surface.offsetWidth, 192);
+        if (fit) widest = Math.max(widest, natural.width = surface.offsetWidth);
         const p = placePopover(r, natural, { width: vw, height: vh });
         surface.style.left = `${p.left}px`;
         surface.style.top = `${p.top}px`;
-        surface.style.width = `${p.width}px`;
+        if (!fit || p.sheet) surface.style.width = `${p.width}px`;
         surface.style.maxHeight = `${p.maxHeight}px`;
         surface.dataset.side = p.side;
         if (body && body !== surface) body.scrollTop = scrolled; else surface.scrollTop = scrolled;
@@ -339,7 +344,7 @@ export function createPopover(cfg) {
         if (!e.target.isConnected) return;       // a control the surface drew again is not outside it
         // a download (an export, Download CSV) saves through a link the page clicks for itself: not a click of the user's
         if (e.target.closest && e.target.closest('a[download]')) return;
-        if (!was) close('outside');
+        if (!was && !stay) close('outside');
     };
 
     function endPeek() {
@@ -369,6 +374,7 @@ export function createPopover(cfg) {
         if (parentToken !== null) registry.openChild(parentToken, token, () => close('other'));
         else registry.open(token, () => close('other'));
         isOpen = true;
+        widest = 0;
         surface = document.createElement('div');
         surface.id = surfaceId;
         surface.className = `az-popover${menu ? ' az-popover-menu' : ''}${wide ? ' az-popover-wide' : ''}`;

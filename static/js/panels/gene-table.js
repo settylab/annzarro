@@ -24,6 +24,7 @@ import { bindColumns } from './table-utilities/table-score-ui.js';
 import './table-utilities/table-background.js';
 import { keepForReopen, takeKept } from './table-utilities/table-selection.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
+import { filterBarOf } from './table-utilities/table-filter-bar.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { createScoreOptions } from './score-options/score-options.js';
 import { distributionSource } from './cell-count/controls-model.js';
@@ -84,7 +85,7 @@ const GeneTablePanel = (function() {
         async function init() {
             try {
                 // Create panel structure with settings
-                const { tableContainer, controlsContainer, columnsButton, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
+                const { tableContainer, controlsContainer, columnsButton, loadingScreen } = createTablePanelStructure(_container, _id, _settings, 'genes');
                 
                 // Store references for later use
                 _tableContainer = tableContainer;
@@ -326,6 +327,7 @@ const GeneTablePanel = (function() {
             _dataTable = null;
             
             if (_view) { _view.dispose(); _view = null; }
+            filterBarOf(_id)?.destroy();
 
             _container.innerHTML = '';
         }

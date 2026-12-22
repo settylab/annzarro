@@ -95,11 +95,11 @@ function syncButtons() {
     }
 }
 
-/** The Line button for a table (its search-options row). */
+/** The Line button for a table (in its bar). */
 export function lineSelectButton(tableId, rows) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn btn-sm az-line-select-btn';
+    btn.className = 'btn btn-sm btn-outline-primary az-line-select-btn';
     btn.setAttribute('data-table', tableId);
     btn.setAttribute('aria-label', 'Line selection');
     btn.title = `Line filter: draw a line on a plot of ${rows}. The side to the right of the line is filtered out of this table.`;

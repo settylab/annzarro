@@ -105,7 +105,8 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     const writing = () => {
         const box = container();
         const at = document.activeElement;
-        return !!(box && at && box.contains(at) && at.closest('.dtsb-searchBuilder') && at.matches('input, select'));
+        const here = !!(box && at && (box.contains(at) || at.closest(`[data-popover="table-filter"][data-table="${CSS.escape(id)}"]`)));
+        return here && !!at.closest('.dtsb-searchBuilder') && at.matches('input, select');
     };
 
     async function build() {

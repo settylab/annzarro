@@ -909,20 +909,19 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
   width: 100%;
 }
 
-/* 3) Pin the SearchBuilder row, the search row and the last row (info/paging)
-      to their natural height */
+/* SearchBuilder's row is its home while the Filter pop-over is closed (table-filter-bar.js): never shown */
+.table-container > [id$="_wrapper"] > .row.az-sb-row { display: none; }
+
+/* 3) Pin the last row (info/paging) to its natural height */
 .table-container > [id$="_wrapper"] > .row:first-child,
-.table-container > [id$="_wrapper"] > .row.az-search-row,
 .table-container > [id$="_wrapper"] > .row:last-child {
   flex: 0 0 auto;
 }
 
-/* 4) The table's row takes the height left between the search row and the
-      info/pager row; the scroll body inside it fills that, and is the only
-      thing that scrolls. By class, not position: with the search on its own
-      row the table is the THIRD row, and nth-child(2) stretched the search
-      row into an empty band. The row's own scrollbars are off so the body's
-      is the one the wheel handover sees. */
+/* 4) The table's row takes the height left above the info/pager row; the
+      scroll body inside it fills that, and is the only thing that scrolls. By
+      class, not position. The row's own scrollbars are off so the body's is
+      the one the wheel handover sees. */
 .table-container > [id$="_wrapper"] > .row.az-table-row {
   flex: 1 1 auto;
   min-height: 0;
@@ -1160,84 +1159,8 @@ button.dtsb-button {
     background-color: rgba(0, 123, 255, 0.1);
 }
 
-/* DataTables search container, label, and options for Bootstrap 5 integration */
-.dt-search-container {
-    display: flex;
-    align-items: center;
-    margin-bottom: 8px;
-    width: 100%;
-}
-
-.dt-search-label {
-    font-size: 0.9rem;
-    font-weight: 500;
-    color: var(--az-text-2);
-    white-space: nowrap;
-    margin-right: 8px;
-    margin-bottom: 0 !important;
-}
-
-/* DataTables search input with Bootstrap 5 styling */
-.dataTables_filter input.form-control {
-    border-radius: 0.25rem;
-    border: 1px solid var(--az-control-border);
-    padding: 0.25rem 0.5rem;
-    font-size: 0.875rem;
-    line-height: 1.5;
-    height: calc(1.5em + 0.5rem + 2px);
-    width: auto !important;
-    min-width: 200px;
-}
-
-.dataTables_filter input.form-control:focus {
-    border-color: #86b7fe;
-    outline: 0;
-    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
-}
-
-/* The text search: a slim full-width row below the SearchBuilder (table-data.js dom) */
-.az-search-row .dataTables_filter {
-    width: 100%;
-    margin: 0;
-    text-align: left;
-}
-
-.az-search-row .dt-search-container.az-search-line {
-    flex-wrap: nowrap;
-    gap: 6px;
-    margin-bottom: 4px;
-    /* the Advanced search box's own inset (its border and 0.5rem padding), so the Line filter button and the
-       last search option do not sit against the panel's edge */
-    padding-inline: calc(0.5rem + 1px);
-}
-
-.az-search-row .dataTables_filter input.form-control {
-    width: 100% !important;
-    min-width: 0;
-    margin-left: 0;
-}
-
-.az-search-line .dt-search-options {
-    margin-bottom: 0;
-    flex-shrink: 0;
-}
-
-.az-search-line .dt-search-option {
-    width: 30px;
-    height: 26px;
-}
-
-/* DataTables search options with Bootstrap 5 styling */
-.dt-search-options {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 8px;
-}
-
+/* The search's three toggles, in the Filter pop-over */
 .dt-search-option {
-    /* the help (::after, ::before) is placed against the button: without this it was placed against the
-       table's wrapper, and showed above the Advanced search box */
-    position: relative;
     width: 36px; 
     height: 30px;
     display: flex;
@@ -1266,56 +1189,6 @@ button.dtsb-button {
     color: white;
     border-color: #0d6efd;
     box-shadow: 0 1px 3px rgba(13, 110, 253, 0.3);
-}
-
-/* Add tooltips to make it clearer what each button does */
-.dt-search-option::after {
-    content: attr(title);
-    position: absolute;
-    top: -35px;
-    left: 50%;
-    transform: translateX(-50%);
-    background-color: #343a40;
-    color: white;
-    font-size: 11px;
-    padding: 4px 8px;
-    border-radius: 4px;
-    white-space: nowrap;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.2s ease, visibility 0.2s ease;
-    z-index: 1000;
-    pointer-events: none;
-}
-
-.dt-search-option::before {
-    content: "";
-    position: absolute;
-    top: -10px;
-    left: 50%;
-    transform: translateX(-50%);
-    border-width: 5px;
-    border-style: solid;
-    border-color: #343a40 transparent transparent transparent;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.2s ease, visibility 0.2s ease;
-    z-index: 1000;
-    pointer-events: none;
-}
-
-.dt-search-option:hover::after,
-.dt-search-option:hover::before {
-    opacity: 1;
-    visibility: visible;
-}
-
-/* the help of the last two buttons is anchored to the button's right edge (their help is wider than the
-   room left to the right), so the panel's edge does not cut it off */
-.dt-search-options > .dt-search-option:nth-last-child(-n+2)::after {
-    left: auto;
-    right: 0;
-    transform: none;
 }
 
 /* Gene Set Analysis panel (panels/gene-set.js): controls in the plot
@@ -4473,40 +4346,10 @@ mark.dsi-mark { background: rgba(255, 200, 0, 0.5); color: inherit; padding: 0 0
     pointer-events: none;
 }
 
-.az-line-select-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-shrink: 0;
-    margin-right: 0.5rem;
-    height: 26px;
-    padding: 0 0.6rem;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    color: var(--az-text, inherit);
-    background-color: var(--az-surface-2);
-    border: 1px solid var(--az-border-strong);
-}
+.az-line-select-btn { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 
-.az-line-select-btn:hover {
-    background-color: var(--az-surface-3);
-}
-
-/* the label goes first on a narrow table; the icon and the tooltip stay */
-.dt-search-container {
-    container-type: inline-size;
-}
-
-@container (max-width: 380px) {
-    .az-line-select-text {
-        display: none;
-    }
-    .az-line-select-btn {
-        padding: 0 0.5rem;
-    }
-}
+/* lines in effect, the tool left */
+.az-line-select-btn.is-on:not(.active) { background-color: var(--az-accent-bg); }
 
 .az-line-select-btn.active {
     background-color: #dc3545;
@@ -4671,7 +4514,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .az-sort-off.sorting_desc::before, .az-sort-off.sorting_desc::after { opacity: 0.12 !important; }
 .az-score-wait { font-style: italic; }
 /* A filter that reads a score that is not ready holds the rows: nothing is shown, nothing is counted */
-.az-score-held .dataTables_wrapper > .row:not(.az-sb-row):not(.az-search-row) { display: none; }
+.az-score-held .dataTables_wrapper > .row:not(.az-sb-row) { display: none; }
 .az-score-held-note { margin: 0.5rem 0; padding: 0.5rem 0.75rem; font-size: 0.875rem; }
 .az-score-sym { margin-right: 0.125rem; }
 

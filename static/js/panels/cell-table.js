@@ -29,6 +29,7 @@ import { CELLS } from '../utils/definitions.js';
 import './table-utilities/table-background.js';
 import { keepForReopen, takeKept } from './table-utilities/table-selection.js';
 import { createTableUndo, changesTableState, giveBack } from './table-utilities/table-undo.js';
+import { filterBarOf } from './table-utilities/table-filter-bar.js';
 
 const CellTablePanel = (function() {
     /**
@@ -84,7 +85,7 @@ const CellTablePanel = (function() {
         async function init() {
             try {
                 // Create panel structure with settings
-                const { tableContainer, controlsContainer, columnsButton, loadingScreen } = createTablePanelStructure(_container, _id, _settings);
+                const { tableContainer, controlsContainer, columnsButton, loadingScreen } = createTablePanelStructure(_container, _id, _settings, 'cells');
                 
                 // Store references for later use
                 _tableContainer = tableContainer;
@@ -383,6 +384,7 @@ const CellTablePanel = (function() {
             if (_undo) { _undo.dispose(); _undo = null; }
             
             if (_view) { _view.dispose(); _view = null; }
+            filterBarOf(_id)?.destroy();
 
             _container.innerHTML = '';
         }
