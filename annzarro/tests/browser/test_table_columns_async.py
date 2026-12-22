@@ -25,6 +25,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
 
 N_CELLS = 200
@@ -245,7 +246,7 @@ def test_export_is_off_until_every_column_is_there_and_a_failed_read_can_be_retr
     app.until("(id) => [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th[data-score-state]`)].some(th => th.dataset.scoreState === 'failed')", TABLE)
     assert app.page.locator(f"#export-csv-{TABLE}").is_disabled()
     assert "failed" in " ".join(h["text"] for h in app.eval(HEADS, TABLE))
-    app.page.locator(f"{BOX} [data-ps-action='score-retry'], {BOX} [data-action='score-retry']").first.click()
+    lh.table_action(app.page, BOX, "score-retry")
     app.until("(id) => [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th[data-score-state]`)].every(th => th.dataset.scoreState === 'ready')", TABLE)
     assert app.page.locator(f"#export-csv-{TABLE}").is_enabled()
 
@@ -270,10 +271,10 @@ def test_a_sorted_column_shows_its_arrow_and_the_table_stands_in_from_the_panels
     app.until(READY, TABLE)
     app.page.locator(f"{BOX} .dataTables_scrollHead th").nth(2).click()
     app.page.wait_for_selector(f"{BOX} .dataTables_scrollHead th.sorting_asc")
-    arrows = """(box) => ['::before', '::after'].map((side) => { const s = getComputedStyle(document.querySelector(`${box} .dataTables_scrollHead th.sorting_asc`), side);
-        return [s.content, Number(s.opacity)]; })"""
-    (up, up_opacity), (down, down_opacity) = app.eval(arrows, BOX)
-    assert up.startswith('"\u25b2"') and down.startswith('"\u25bc"') and up_opacity > 0.5 > down_opacity, (up, up_opacity, down, down_opacity)
+    arrow = """(box) => { const s = getComputedStyle(document.querySelector(`${box} .dataTables_scrollHead th.sorting_asc`), '::after');
+        return [s.content, Number(s.opacity)]; }"""
+    content, opacity = app.eval(arrow, BOX)
+    assert content.startswith('"\u25b2"') and opacity > 0.5, (content, opacity)      # one arrow, after the name
     insets = app.eval("""(box) => { const c = document.querySelector(box).getBoundingClientRect();
         return ['.dataTables_info', '.dataTables_scroll', '.az-search-line button'].map((s) => document.querySelector(`${box} ${s}`).getBoundingClientRect().x - c.x); }""", BOX)
     assert all(x >= 8 for x in insets), insets

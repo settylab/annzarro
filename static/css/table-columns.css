@@ -68,14 +68,17 @@
 .az-filter-folded > .dtsb-group { display: none !important; }
 .az-filter-summary { flex: 1 1 auto; min-width: 0; margin: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bs-secondary-color); }
 
-/* The sort arrow stands right after a header's name and its menu, not at the far edge of a wide column */
-.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc) { padding-right: 0.75rem !important; }
+/* The sort arrow stands right after a header's name and its menu, not at the far edge of a wide column: with every inset
+   left at auto it sits where the text ends and takes no width or height of its own, and the cell keeps room for it. */
+.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc) { padding-right: 1.5rem !important; }
 .table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::before { content: none !important; }
 .table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::after {
-    position: static; display: inline-block; margin-left: 4px; line-height: 1; vertical-align: middle; }
+    inset: auto !important; margin-left: 4px; line-height: inherit; }
 .table-container table.dataTable > thead > tr > th.sorting::after { content: "\2195" !important; }
-.table-container table.dataTable > thead > tr > th.sorting_asc::after { content: "\25b2" !important; }
-.table-container table.dataTable > thead > tr > th.sorting_desc::after { content: "\25bc" !important; }
+.table-container table.dataTable > thead > tr > th.sorting_asc::after { content: "\25b2" !important; opacity: 0.6 !important; }
+.table-container table.dataTable > thead > tr > th.sorting_desc::after { content: "\25bc" !important; opacity: 0.6 !important; }
+
+.table-container table.dataTable > thead > tr > th.az-sort-off:is(.sorting, .sorting_asc, .sorting_desc)::after { opacity: 0.12 !important; }
 
 /* A header's column menu is as wide as its words */
 [data-popover="column-menu"] { width: max-content !important; min-width: 9rem; max-width: min(22rem, calc(100vw - 16px)); }
