@@ -3,7 +3,7 @@ and quoted for JSON, HTML, a plot's text or an address."""
 import html
 import json
 import logging
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 import numpy as np
 import pytest
@@ -12,6 +12,7 @@ from annzarro.agent.check import check_panel_set
 from annzarro.agent.plotspec import redact as rd
 from annzarro.agent.plotspec.answer import plot_spec
 from annzarro.agent.plotspec.elements import column_key
+from annzarro.server.agent import told
 from annzarro.tests import zarr_compat
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import store as st
@@ -56,6 +57,56 @@ def test_another_spelling_of_a_name_is_found_and_withheld(spelling, also_plain):
     assert made["text"] == f"a {rd.CELL_LABEL} b"
 
 
+def _quoted(text, times):
+    """The text of a formula that reads the formula ``text``, that of one that reads this one, and so on, as the page quotes an operand."""
+    for _ in range(times):
+        text = f"[{text.replace(']', ']]')}] * 2"
+    return text
+
+
+ESCAPED = "".join(f"\\u{ord(c):04x}" for c in NAME)
+UNLISTED = {
+    **{f"formula of a formula, {n} deep": _quoted(f"L: {NAME}", n) for n in (2, 3, 6)},
+    **{f"key of a formula of a formula, {n} deep": column_key({"type": "derived", "key": _quoted(f"L: {NAME}", n)}) for n in (2, 6)},
+    "address of a form": quote_plus(NAME), "address in small letters": quote(NAME, safe="").lower().replace("qx", "QX"),
+    "html by number": "".join(f"&#{ord(c)};" for c in NAME), "html by hexadecimal number": "".join(f"&#x{ord(c):x};" for c in NAME),
+    "html, the quotes as they are": html.escape(NAME, quote=False), "json, every letter": ESCAPED, "json in json": json.dumps(json.dumps(NAME)),
+    "a piece of json": json.dumps({"cell": NAME}), "html in json": json.dumps(html.escape(NAME)), "an address in html": html.escape(quote(NAME)),
+}
+
+
+@pytest.mark.parametrize("spelling", UNLISTED)
+@pytest.mark.parametrize("also_plain", [True, False], ids=["the name stands beside it", "only this spelling"])
+def test_a_text_that_still_says_a_name_is_withheld_whole(spelling, also_plain):
+    document = {"text": f"a {UNLISTED[spelling]} b", "other": "a [L] * 2 + 1 b", **({"column": NAME} if also_plain else {})}
+    made = rd.redactor(rd.stored_table(document, {NAME}))(document)
+    assert made["text"] in (rd.CELL_LABEL, f"a {rd.CELL_LABEL} b") or made["text"].startswith(f'a {{"cell": "{rd.CELL_LABEL}')
+    assert made["other"] == document["other"]
+
+
+def test_a_text_written_over_more_often_than_is_read_back_is_withheld_whole():
+    deep = NAME
+    for _ in range(12):
+        deep = html.escape(deep)
+    document = {"text": deep, "other": "plain"}
+    assert rd.redactor(rd.stored_table(document, {NAME}))(document) == {"text": rd.CELL_LABEL, "other": "plain"}
+
+
+def test_a_short_name_is_known_where_a_text_is_nothing_else():
+    document = {"text": "a&#93;", "other": "a&#93; b"}
+    assert rd.redactor(rd.stored_table(document, {"a]"}))(document) == {"text": rd.CELL_LABEL, "other": "a&#93; b"}
+
+
+def test_a_column_is_not_withheld_for_a_cell_that_is_only_called_like_it():
+    document = {"key": "T_cell", "title": "T_cell_marker plot"}
+    assert rd.stored_table(document, {"T cell"}, structure=frozenset(["T_cell"])) == {}
+
+
+def test_a_label_says_no_name():
+    document = {"title": "QXYZ cell * 2", "column": "QXYZ", "other": "name"}
+    assert rd.redactor(rd.stored_table(document, {"QXYZ", "name"}))(document)["title"] == f"{rd.CELL_LABEL} cell * 2"
+
+
 def test_a_column_of_the_dataset_is_no_spelling_of_a_name():
     document = {"key": "cell_type", "text": "cell_type"}
     assert rd.stored_table(document, {"cell type"}, structure=frozenset(["cell_type"])) == {}
@@ -82,5 +133,23 @@ def test_a_filter_on_a_cells_own_column_names_it_in_no_answer(path, name):
         "cell-table-a": {"id": "cell-table-a", "columns": [column], "searchBuilderConfig": {"logic": "AND", "criteria": [criterion]}},
         "cell-plot-c": {"id": "cell-plot-c", **cs.umap(), "tableFilter": "cell-table-a"}}))
     for answer in (plot_spec(path, ref, values=False), check_panel_set(path, ref, values=False).as_dict()):
+        said = json.dumps(answer, ensure_ascii=False)
+        assert "AAACC" not in said and "QX" not in said
+
+
+@pytest.mark.parametrize("name", ["s1.AAACCTG-1", NAME])
+def test_a_formula_that_reads_a_formula_names_the_cell_in_no_answer(path, name):
+    inner = _quoted(f"L: {name}", 1)
+    outer = _quoted(inner, 1)
+    column = {"type": "obsp", "key": "L", "column": name}
+    formulas = [{"type": "derived", "key": inner, "column": "", "formula": {"f": "$0 * 2", "text": inner, "of": [column]}}]
+    formulas.append({"type": "derived", "key": outer, "column": "", "formula": {"f": "$0 * 2", "text": outer, "of": [{"col": column_key(formulas[0])}]}})
+    criterion = {"condition": ">", "data": outer, "origData": column_key(formulas[1]), "type": "num", "value": ["1"]}
+    ref = st.store_set(path, cs.panel_set("p", {
+        "cell-table-a": {"id": "cell-table-a", "columns": formulas, "searchBuilderConfig": {"logic": "AND", "criteria": [criterion]}},
+        "cell-plot-c": {"id": "cell-plot-c", **cs.umap(), "tableFilter": "cell-table-a"}}))
+    checked = check_panel_set(path, ref, values=False)
+    notice = told.teller(told.make(checked.document, checked.shown)["pairs"])(f"'{outer}' was stopped.")
+    for answer in (plot_spec(path, ref, values=False), checked.as_dict(), notice):
         said = json.dumps(answer, ensure_ascii=False)
         assert "AAACC" not in said and "QX" not in said

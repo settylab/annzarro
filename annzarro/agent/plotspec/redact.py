@@ -80,17 +80,42 @@ def _spelled(name: str) -> Set[str]:
                   json.dumps(name)[1:-1], json.dumps(name, ensure_ascii=False)[1:-1], quote(name, safe="!~*'()")}
 
 
-def _read_back(s: str) -> Set[str]:
-    """What ``s`` says where it holds one of the spellings of :func:`_spelled` (a space that a key wrote as ``_`` is read as one space)."""
-    key = re.sub("␞([0-9a-f]{1,6})␞", lambda m: chr(min(int(m[1], 16), 0x10FFFF)), s)
-    out = {key, key.replace("_", " "), html.unescape(s).replace("%\u200b{", "%{"), unquote(s)}
-    out |= {t.replace("]]", "]") for t in (s, *out)}
-    if "\\" in s:
-        try:
-            out.add(json.loads(f'"{s}"'))
-        except ValueError:
-            pass
-    return out - {s}
+READ_BACK_ROUNDS = 4                                # chosen: the page writes at most two spellings over each other (a formula's brackets in a column's key)
+_KEY_CODE = re.compile("\u241e([0-9a-f]{1,6})\u241e")
+_JSON_CODE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
+_JSON_MARKS = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _one_spelling_less(t: str) -> Iterable[str]:
+    """``t`` with one of its spellings read: a key's codes, an address, HTML or a plot's text, JSON, brackets doubled any number of times."""
+    if "\u241e" in t:
+        yield _KEY_CODE.sub(lambda m: chr(min(int(m[1], 16), 0x10FFFF)), t)
+    if "%" in t:
+        yield unquote(t)
+    if "&" in t or "%\u200b{" in t:
+        yield html.unescape(t).replace("%\u200b{", "%{")
+    if "\\" in t:
+        read = _JSON_CODE.sub(lambda m: chr(int(m[1], 16)) if m[1] else _JSON_MARKS.get(m[2], m[2]), t)
+        yield read.encode("utf-16", "surrogatepass").decode("utf-16", "replace")      # two halves of a sign are one
+    while "]]" in t:
+        t = t.replace("]]", "]")
+        yield t
+
+
+def _read_back(s: str) -> Optional[Set[str]]:
+    """What ``s`` says once its spellings are read, also where one is written over another (a ``_`` is read as a space too, as a key writes one);
+    None for a text that is still not plain after :data:`READ_BACK_ROUNDS` rounds: nobody knows what it says, so it is withheld whole."""
+    seen = {s, s.replace("+", " ")}                                       # an address writes a space as ``+``
+    new = set(seen)
+    for _ in range(READ_BACK_ROUNDS):
+        new = {r for t in new for r in _one_spelling_less(t)} - seen
+        if not new:
+            break
+        seen |= new
+    else:
+        if any(r not in seen for t in new for r in _one_spelling_less(t)):
+            return None
+    return (seen | {t.replace("_", " ") for t in seen}) - {s}
 
 
 def _table(names: Union[Iterable[Any], Mapping[str, str]], label: str) -> Dict[str, str]:
@@ -190,8 +215,25 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
     def text(s: str) -> str:
         if s in cache:
             return cache[s]
-        out = cache[s] = _text(s)
+        out = _text(s)
+        if not (s in table or s in whole or _LABEL_RE.fullmatch(out) or (protect is not None and protect(out))):
+            out = still_said(out) or out
+        cache[s] = out
         return out
+
+    def still_said(s: str) -> Optional[str]:
+        """The label for a text that says a name in a spelling the table does not hold: it is written whole, for nobody knows where the name ends."""
+        pieces = _LABEL_RE.split(s)
+        for piece in pieces:
+            back = _read_back(piece) if not _LABEL_RE.fullmatch(piece) else ()
+            if back is None:
+                return label
+            for t in back:
+                if len(pieces) == 1 and t in table:
+                    return table[t]
+                for i, j in scan(t, table, index):
+                    return table[t[i:j]]
+        return None
 
     def _text(s: str) -> str:
         s = cut_paths(s)
@@ -545,9 +587,12 @@ def stored_table(document: Any, names: Any, *, extra: Iterable[str] = (), struct
     ``structure``: the names the dataset lists itself (columns, layers: :func:`structure_names`). A cell named like one is shown in clear in every
     place, as a word of the answer is: rewritten in some places and not in others it would tell which is which."""
     strings = document_strings(document, extra)
-    strings += {t for s in strings if s not in structure and not is_protected(s) for t in _read_back(s)}
     hits = find_names(strings, names)
-    table: Dict[str, str] = {}
+    read = {s: _read_back(s) for s in strings if s not in structure and not is_protected(s)}
+    table: Dict[str, str] = {s: CELL_LABEL for s, back in read.items() if back is None}
+    for hit in find_names({t for back in read.values() for t in back or ()}, names):
+        if structure.isdisjoint(_forms(hit)):                                     # a cell only called like a column is no reason to withhold the column
+            hits.add(hit)
     for hit in hits:
         if hit and not is_protected(hit) and hit not in structure:
             table[hit] = CELL_LABEL
