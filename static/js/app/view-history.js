@@ -39,6 +39,7 @@ export function createViewHistory(host) {
     let _urlSyncTimer = null;
     let _urlSyncSince = 0;      // when the update pending was first asked for
     let _urlSyncOn = false;
+    let _left = false;          // a link was put in the address: the page reloads to show it
     let _openedViewKey = null;  // the view the page showed when the address began to follow it (the link it opened with)
     let _urlSyncView = null;    // the dataset and JSON of the view the bar holds
     // The view the page opened with, kept when the user acts before the address first follows the view (the first write is
@@ -199,7 +200,7 @@ export function createViewHistory(host) {
         return _bootTarget ? { ..._bootTarget } : null;
     }
     function _startUrlSync() {
-        if (_urlSyncOn) return;
+        if (_urlSyncOn || _left) return;
         _urlSyncOn = true;
         // the page starts with the entry it was opened on: its own name goes into the Navigation API's state, which the writes of page start dropped
         stepReturn.shown();
@@ -298,9 +299,11 @@ export function createViewHistory(host) {
         // a new or reset session default is in the address at once: a reload before the delay must not read the old one
         onSessionStyleChange(() => _syncUrlNow());
         _syncUrlSoon();
-        watchLinkNavigation({ behind: _addressBehindView, stop: () => { _urlSyncOn = false; _urlSyncTimer = clearTimeout(_urlSyncTimer); } });
         createUndoControls({ history: api }).start();
     }
+    // from the page's start: a link put in the address while the first view still opens reloads too, or that view would write over it
+    watchLinkNavigation({ behind: () => !_urlSyncOn || _addressBehindView(),      // (still opening: not known to be there)
+        stop: () => { _left = true; _urlSyncOn = false; _urlSyncTimer = clearTimeout(_urlSyncTimer); } });
     function _syncUrlSoon() {
         if (!_urlSyncOn) return;
         const now = Date.now();
