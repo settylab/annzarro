@@ -30,11 +30,10 @@ from annzarro.server.policy import agents as settings
 from annzarro.utils import host_words
 from annzarro.utils.loopback import is_loopback
 from . import datasets, owner
+from .instance import HEADER as INSTANCE_HEADER
 
 logger = logging.getLogger(__name__)
 #: the warning about an undeclared proxy is logged once a process
-from .instance import HEADER as INSTANCE_HEADER
-
 _warned_undeclared_proxy = False
 #: the ``reason`` of an ``insecure_transport``: a proxy says HTTPS and ``server.proxy_count`` does not declare it. Advice only
 UNDECLARED_PROXY = "undeclared_proxy"

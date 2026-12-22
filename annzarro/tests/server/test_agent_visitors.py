@@ -86,10 +86,10 @@ def test_a_start_with_it_on_says_so_once(tmp_path, monkeypatch):
     for module in (visitor_routes, agent_package):
         monkeypatch.setattr(module.logger, "warning", lambda text, *args: said.append(text))
     make_agent_app(tmp_path / "on", agent=dict(ON))
-    assert said.count(visitor_routes.STARTED) == 1 and agent_package.NO_SIGN_IN not in said, "that only an unlocked tab has agents is not so here"
+    assert said.count(visitor_routes.STARTED) == 1 and not any(agent_package.NO_SIGN_IN in text for text in said), "that only an unlocked tab has agents is not so here"
     said.clear()
     make_agent_app(tmp_path / "off")
-    assert said == [agent_package.NO_SIGN_IN]
+    assert said == [agent_package.NO_SIGN_IN + agent_package.UNLOCK]
 
 
 # ---- a visitor and their agent ------------------------------------------------------------------------------------------------------------

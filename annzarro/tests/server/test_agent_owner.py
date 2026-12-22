@@ -212,6 +212,38 @@ def test_the_workers_of_one_start_empty_the_run_directory_once(tmp_path, monkeyp
     assert len(made) == 1
 
 
+def test_of_two_starts_at_the_same_moment_the_second_one_leaves_agents_off(tmp_path, monkeypatch):
+    from annzarro.server.agent import nonces
+    config = {"state_dir": str(state_dir_of(tmp_path))}
+    assert owner.another_start(config) is None, "both asked before either had written"
+    assert owner.start_views(config) is None
+    nonce = nonces.make(config)
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getppid())
+    assert "is running with this state directory" in str(owner.start_views(config)) and nonces.fresh(config, nonce)
+
+
+def test_a_run_file_of_an_earlier_start_with_the_same_pid_is_not_kept(tmp_path, monkeypatch):
+    """As in a container, where gunicorn gets the same pid again after a crash."""
+    app = make_agent_app(tmp_path, auth=False)
+    instance, first = app.extensions["annzarro_agent"].instance, run_of(app)
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getpid())
+    assert owner.start_run(app.config, instance) is None and run_of(app) == first, "a worker of the same start keeps it"
+    owner.run_file(app.config, instance).write_text(json.dumps({**first, "started": "2001-01-01T00:00:00+00:00"}))
+    assert owner.start_run(app.config, instance) is None and run_of(app)["secret"] != first["secret"]
+
+
+def test_a_start_in_a_state_folder_another_computer_used_last_says_so(tmp_path, monkeypatch):
+    app = make_agent_app(tmp_path, auth=False)
+    said, path = [], owner.run_file(app.config, app.extensions["annzarro_agent"].instance)
+    monkeypatch.setattr(owner.logger, "warning", lambda text, *args: said.append(text % args))
+    make_agent_app(tmp_path, auth=False)
+    assert said == [], "this computer's own"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "host": "node7"}))
+    make_agent_app(tmp_path, auth=False)
+    assert len(said) == 1 and "was last used by an AnnZarro started on node7. If that one still runs" in said[0]
+
+
 # ---- the handshake ---------------------------------------------------------------------------------------------------------
 
 def test_the_server_proves_it_holds_the_secret_with_the_documented_hmac(tmp_path):
@@ -941,6 +973,19 @@ def test_a_browser_that_does_not_open_the_file_leaves_no_file_and_no_key(tmp_pat
         assert json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())["keys"] == {}
     assert owner.LOCKED_SENTENCE in capsys.readouterr().out
     assert not any("#owner=" in line or "azown" in line for line in server_log)
+
+
+@pytest.mark.parametrize("entrance", [True, False])
+def test_a_start_and_the_page_advise_the_unlock_command_only_where_it_works(tmp_path, monkeypatch, capsys, entrance):
+    from annzarro.server import agent
+    said = []
+    monkeypatch.setattr(agent.logger, "warning", lambda text, *args: said.append(text))
+    app = make_agent_app(tmp_path, auth=False, agent={"connections": True, "entrance": entrance})
+    assert _open(app, monkeypatch, result=True)[0].startswith("file:"), "the tab of the start is unlocked either way"
+    printed = capsys.readouterr().out
+    assert [owner.UNLOCK_OFF in text for text in (said[-1], printed)] == [not entrance] * 2
+    assert [("run `annzarro agent unlock`" in text.lower()) for text in (said[-1], printed)] == [entrance] * 2
+    assert ("unlock" in app.test_client().get("/api/v1/agent/hello").get_json()) is not entrance
 
 
 def test_login_on_opens_the_plain_address_and_makes_no_file(tmp_path, monkeypatch, capsys):

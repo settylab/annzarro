@@ -74,7 +74,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
 
     const button = mountAgentsButton(anchor);
     controller = createController({
-        api, button, ownerStore: store, visitorStore: visitor, instance: hello.instance, location: loc, identity,
+        api, button, ownerStore: store, visitorStore: visitor, unlockOff: hello.unlock === false, instance: hello.instance, location: loc, identity,
         told: { request: createTold(areas.tab, hello.instance), agent: createTold(areas.browser, hello.instance) },
         desktop, reportLane: createLaneReporter(globalThis.api),
         proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },

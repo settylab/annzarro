@@ -4,7 +4,7 @@ With login off there is one agent user, the owner, and a page is the owner's onl
 requester is the operating-system user who started this server is a per-run secret in a file only that user can read
 (``<state_dir>/run/agent-<instance>.json``, 0600 in a 0700 directory). The secret never travels: both sides prove they know it with
 HMAC-SHA256 (wire encoding: M2-CONTRACT section 4a). What the proof buys is two things and nothing more: an unlock key for a page, and
-(grants step) a pending grant without a code. It cannot allow an agent.
+a request of an agent on this computer, which waits for the user's Allow. It cannot allow an agent.
 
 Everything several workers must agree on (used nonces, unlock keys, owner tokens) is in small JSON files of the run directory, changed
 under ``atomic_store`` locks; the run directory is emptied at start and at a clean stop.
@@ -369,6 +369,10 @@ def another_start(config):
     return None
 
 
+OTHER_COMPUTER = ("This state folder was last used by an AnnZarro started on %s. If that one still runs, its local agents can no longer find it: "
+                  "use one state folder for one running AnnZarro.")
+
+
 def start_run(config, instance, entrance=None):
     """Write the run file (once per start: the starting process writes it, its workers read it) and empty the handshake files, so no
     key, nonce or token of an earlier run is alive. With an ``entrance`` the file names its address and AnnZarro's key, which the
@@ -383,8 +387,11 @@ def start_run(config, instance, entrance=None):
         except (OSError, ValueError):
             current = None
         if (under_gunicorn() and isinstance(current, dict) and current.get("pid") == owner_pid()
-                and _HEX64.match(str(current.get("secret", "")))):
+                and process.alive(owner_pid(), current.get("started")) and _HEX64.match(str(current.get("secret", "")))):
             return None      # another worker of the same start; anywhere else, every call is a start of its own
+        host = isinstance(current, dict) and current.get("host")
+        if host and host != socket.gethostname():
+            logger.warning("Agents: " + OTHER_COMPUTER, host)
         url = local_url(config)
         record = {"instance": instance, "url": url, "port": urlsplit(url).port, "pid": owner_pid(),
                   "started": datetime.now(timezone.utc).isoformat(), "secret": secrets.token_hex(32),
@@ -417,6 +424,9 @@ def start_views(config):
     with atomic_store.locked(mark):             # the workers of one start come together
         if under_gunicorn() and _holder(config) == (owner_pid(), True):
             return None
+        problem = another_start(config)             # one that came in since it was asked
+        if problem:
+            return problem
         views.drop_all(config)
         limits.clear(config)        # the counts belong to one start
         levels.drop_all(config)     # no level outlives the server that gave it
@@ -614,6 +624,13 @@ def lock(config) -> None:
 
 OPEN_PREFIX = "open-"
 LOCKED_SENTENCE = "This page opens locked. Run `annzarro agent unlock` and paste the key into the page."
+UNLOCK_OFF = ("`annzarro agent unlock` does not work while `agent.entrance` is off: only the browser tab that `annzarro start` opens is "
+              "unlocked. To unlock other pages, turn `agent.entrance` on and start AnnZarro again.")
+
+
+def unlock_off(config) -> bool:
+    """Whether no command gives a key for a page: the command goes to the address for agents only."""
+    return not config.get("auth_enabled", False) and not settings.setting(config, "agent.entrance")
 
 
 def _open_files(config):

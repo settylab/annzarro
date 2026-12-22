@@ -408,7 +408,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         now = clock()
         mine = [r for r in data["requests"].values() if r["grant"] == grant["id"] and r["status"] in ("queued", "claimed")]
         if sum(1 for r in mine if r["status"] == "queued") >= QUEUED_PER_AGENT or len(mine) >= QUEUED_PER_AGENT + 1:
-            raise RenderError("too_many_requests", 429, retry_after=_retry(data, grant["id"], now))
+            raise RenderError("too_many_requests", 429, retry_after=15)      # when a place gets free is unknown
         rows = data["hourly"].setdefault(grant["id"], [])
         if len(rows) >= lim["requests_per_hour"] or sum(r[1] for r in rows) + len(chosen) > lim["plots_per_hour"]:
             raise RenderError("rate_limited", 429, retry_after=max(1, int(rows[0][0] + 3600 - now)) if rows else 60)
@@ -436,11 +436,6 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         shutil.rmtree(directory, ignore_errors=True)
         raise
     return made
-
-
-def _retry(data, gid, now):
-    """Seconds until a queue place of this agent can free up: unknown, so a short answer that an agent may repeat."""
-    return 15
 
 
 def _write(path: Path, content: bytes):

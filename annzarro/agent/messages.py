@@ -31,12 +31,6 @@ def clean_name(text) -> str:
     return " ".join(kept.split())[:NAME_CHARS].strip()
 
 
-def written_invitation(letters: str) -> str:
-    """The invitation's 16 characters as people copy it: ``4Z6Q-Q4KH-L6CY-WH27-A8``."""
-    whole = letters + fingerprint.check_characters(letters)
-    return "-".join(whole[i:i + 4] for i in range(0, len(whole), 4))
-
-
 def read_invitation(text) -> str:
     """The 16 characters of an invitation, with or without its check characters, read without regard to case, hyphens and spaces.
     :class:`fingerprint.NotCopiedRight` where the check characters do not fit, ValueError for anything else that is none."""

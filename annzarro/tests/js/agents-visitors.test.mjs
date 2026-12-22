@@ -29,7 +29,7 @@ beforeEach(() => { install(); globalThis.window = new EventTarget(); globalThis.
 afterEach(() => { if (open) open.poller.stop(); open = null; for (const name of ['window', 'document', 'bootstrap', 'location']) delete globalThis[name]; });
 
 /** A page on a server that knows the proofs in `known`: 'visitor' or 'owner' for each. It answers 304 where the tag fits, as the real one does. */
-async function page({ loc = LOOPBACK, visitors = true, kept = new Kept(), known = {}, full = false } = {}) {
+async function page({ loc = LOOPBACK, visitors = true, kept = new Kept(), known = {}, full = false, unlockOff = false } = {}) {
     globalThis.location = loc;
     const w = { known, made: 0, full, asked: [], kept };
     const owner = { ...createOwnerStore(kept, INSTANCE), watch() {} };      // no other tab here
@@ -55,7 +55,7 @@ async function page({ loc = LOOPBACK, visitors = true, kept = new Kept(), known 
     w.button = { state: null, lock() { this.state = 'lock'; }, hide() { this.state = 'hidden'; }, show() { this.state = 'shown'; }, isLocked: () => false, onOpen(fn) { this.open = fn; }, setExpanded() {} };
     const real = console.error;
     console.error = () => {};
-    open = w.c = createController({ api, button: w.button, ownerStore: owner, visitorStore: visitor, instance: INSTANCE, location: loc, openDatasets: () => [], later: (fn) => fn() });
+    open = w.c = createController({ api, button: w.button, ownerStore: owner, visitorStore: visitor, unlockOff, instance: INSTANCE, location: loc, openDatasets: () => [], later: (fn) => fn() });
     console.error = real;
     await w.c.start();
     w.owner = owner;
@@ -141,6 +141,14 @@ test('where the places are taken the dialog says so and the page stays locked', 
     await w.press(dialog, 'Go on as a visitor');
     assert.match(dialog.textContent, /Too many visitors have agents here just now\. Try again later, or ask the administrator of this AnnZarro\./);
     assert.deepEqual([w.c.mode(), w.visitor.get()], ['locked', null]);
+});
+
+test('where no command gives a key, the locked page says what does and asks for none', async () => {
+    const w = await page({ visitors: false, unlockOff: true });
+    const dialog = w.dialog();
+    assert.deepEqual([dialog.querySelectorAll('input').length, w.labels(dialog).includes('Unlock')], [0, false]);
+    assert.match(dialog.textContent, /does not work while the setting agent\.entrance is off: only the browser tab that “annzarro start” opens is unlocked\./);
+    assert.doesNotMatch(dialog.textContent, /They unlock this page/);
 });
 
 test('where visitors may have none, nothing is offered: away from the computer no button, on it whose agents they are', async () => {

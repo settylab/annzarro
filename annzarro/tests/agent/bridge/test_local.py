@@ -104,7 +104,7 @@ def test_the_client_proof_is_single_use_by_the_client_too(stub, state):
 def test_an_empty_state_directory_says_another_user_and_sends_nothing(stub, tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir(mode=0o700)
-    with pytest.raises(local.LocalError, match="started by another user, or its run file cannot be read"):
+    with pytest.raises(local.LocalError, match="started by another user, or it is not running"):
         local.unlock(str(empty))
     assert stub.requests == []
 
@@ -127,7 +127,7 @@ def test_a_run_folder_with_the_group_bit_of_a_shared_disk_is_private(stub, state
     assert (state / "run").stat().st_mode & 0o7777 == 0o2700
     assert local.unlock(str(state))["key"] == "K" * 32
     (state / "run").chmod(0o2750)
-    with pytest.raises(local.LocalError, match="cannot be read"):
+    with pytest.raises(local.LocalError, match="or it is not running"):
         local.unlock(str(state))
 
 
@@ -191,7 +191,7 @@ def test_cli_without_a_run_file_fails_with_the_message_and_sends_nothing(stub, t
     empty = tmp_path / "e"
     empty.mkdir(mode=0o700)
     assert main(["agent", "unlock", "--state-dir", str(empty)]) == 1
-    assert "started by another user, or its run file cannot be read" in capsys.readouterr().err
+    assert "started by another user, or it is not running" in capsys.readouterr().err
     assert stub.requests == []
 
 
@@ -264,7 +264,7 @@ def _ended():
 
 @pytest.mark.parametrize("host,asked,said", [("node01", None, "This AnnZarro was started on node01. Run the agent there, or use the prompt from its Agents panel."),
                                              ("node01", "abcdef01", "No AnnZarro of yours with the instance abcdef01 is running here."),
-                                             (None, None, "This AnnZarro was started by another user, or its run file cannot be read.")],
+                                             (None, None, "This AnnZarro was started by another user, or it is not running.")],
                          ids=["another computer", "another instance is asked for", "this computer"])
 def test_a_run_file_whose_process_is_not_here_names_the_computer_it_is_from(stub, state, host, asked, said):
     write_run(state, stub, pid=_ended(), host=host or socket.gethostname())

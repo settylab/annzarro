@@ -48,7 +48,8 @@ def _answer_hello():
         return hello.answer(current_app.config, app_state().instance, request.environ[listeners.SIGNED].key, request.args.get("invite"))
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
                         "protocol": PROTOCOL,
-                        **({"visitors": True} if agent_settings.visitors_on(current_app.config) else {})})
+                        **({"visitors": True} if agent_settings.visitors_on(current_app.config) else {}),
+                        **({"unlock": False} if owner.unlock_off(current_app.config) else {})})
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -63,8 +64,8 @@ def _finish(response):
     return response
 
 
-NO_SIGN_IN = ("This AnnZarro has no sign-in. Other users of this machine can open it and see its data. Agents work only in a browser tab "
-              "you unlocked: run `annzarro agent unlock` and paste the key into the page.")
+NO_SIGN_IN = "This AnnZarro has no sign-in. Other users of this machine can open it and see its data. "
+UNLOCK = "Agents work only in a browser tab you unlocked: run `annzarro agent unlock` and paste the key into the page."
 
 
 def ready(config, login_off):
@@ -153,7 +154,7 @@ def register(app, config) -> None:
         cannot_start.add_to(app)
         return
     if login_off and not agent_settings.visitors_on(config):
-        logger.warning(NO_SIGN_IN)
+        logger.warning(NO_SIGN_IN + (owner.UNLOCK_OFF if owner.unlock_off(config) else UNLOCK))
     instance = app.extensions["annzarro_agent"].instance
     from . import pairing
     if pairing.kdf()["name"] != "scrypt":

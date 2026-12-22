@@ -206,7 +206,7 @@ def _connect_direct(target: Target, timeout: float = TIMEOUT_S) -> socket.socket
     raise ConnectionFailed(f"Nothing answers at `{shown}` from this machine ({_reason(last)}).")
 
 
-#: our words for a network failure; the library's text goes to the log (stderr), never into a message an agent reads
+#: our words for a network failure; the library's text goes to the log (stderr; info, since another way may still be tried), never into a message an agent reads
 _FAILURES = ((socket.timeout, "timed out"), (TimeoutError, "timed out"), (ConnectionRefusedError, "connection refused"),
              (ConnectionResetError, "connection reset"), (ConnectionAbortedError, "connection aborted"), (BrokenPipeError, "connection closed"),
              (socket.gaierror, "the name does not resolve"), (FileNotFoundError, "no such file"), (PermissionError, "permission denied"),
@@ -220,7 +220,7 @@ _VERIFY = {9: "certificate not yet valid", 10: "certificate has expired", 18: "s
 def _reason(e: Optional[BaseException]) -> str:
     if not e:
         return "failed"
-    logger.warning("Network failure: %s%s", type(e).__name__, f": {e}" if isinstance(e, OSError) else "")      # others quote the far end
+    logger.info("An attempt to connect failed: %s%s", type(e).__name__, f": {e}" if isinstance(e, OSError) else "")      # others quote the far end
     for kind, words in _FAILURES:
         if isinstance(e, kind):
             return words

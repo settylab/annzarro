@@ -49,6 +49,14 @@ def test_with_the_door_in_reach_the_pages_port_is_never_used(site, monkeypatch):
     assert site.whoami()["datasets"] == ["a.zarr"] and site.row()["way"] == "encrypted"
 
 
+def test_a_connection_that_succeeds_by_the_other_way_warns_of_nothing(site, caplog):      # noqa: F811
+    caplog.set_level("INFO", logger=transport.logger.name)
+    said, failed = site.connect(site.prompt(port=free_port()))
+    assert not failed and site.found().waiting["way"] == "page", said
+    told = [(r.levelname, r.getMessage()) for r in caplog.records if r.name == transport.logger.name]
+    assert told and all(level == "INFO" and "ConnectionRefusedError" in text for level, text in told), told
+
+
 @pytest.mark.parametrize("what", ["another key", "plain text", "silence"])
 def test_another_program_at_the_doors_port_is_named_and_the_signed_way_taken(site, another_door, tmp_path, monkeypatch, what):      # noqa: F811
     listener = None

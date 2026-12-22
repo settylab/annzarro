@@ -58,6 +58,8 @@ export const VISITORS_AGENTS = `Your agents here belong to this browser. They en
 export const TOO_MANY_VISITORS = 'Too many visitors have agents here just now. Try again later, or ask the administrator of this AnnZarro.';
 /** In place of the key's field, where the connection is open to everyone on the way. */
 export const UNLOCK_ELSEWHERE = 'To unlock it, open AnnZarro on the computer it runs on, through an SSH tunnel, or over HTTPS.';
+/** In place of the key's field, where no command gives a key: the setting closes the address the command goes to. */
+export const UNLOCK_OFF = `“${commands.unlock}” does not work while the setting agent.entrance is off: only the browser tab that “annzarro start” opens is unlocked. To unlock other pages, turn agent.entrance on and start AnnZarro again.`;
 /** To the owner. */
 export const VISITORS_MAY = 'Every visitor of this AnnZarro can connect agents (agent.visitors).';
 
