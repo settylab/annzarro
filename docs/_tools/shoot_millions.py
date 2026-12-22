@@ -122,7 +122,7 @@ def main():
         sh.log.append("step 33: preview = " + page.locator("#subset-preview").inner_text().replace("\n", " | "))
         save(page, "millions-dialog", "#subset-modal .modal-content")
         page.click("#subset-apply")
-        page.wait_for_function("document.getElementById('subset-button').title.includes('balanced by cell_line_id')",
+        page.wait_for_function("() => document.getElementById('subset-button').title.includes('balanced by cell_line_id')",
                                timeout=120000)
         wait_status(page, "part 1 of 957")
         sh.log.append("step 33: badge title = " + page.evaluate(

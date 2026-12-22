@@ -38,6 +38,7 @@ STORE = "bm_aging_annzarro.zarr"
 FC = "kompot_de_Young_to_Old_fold_change"
 LOG = "logged_counts"
 MID, STAGE = "cell-grouping-ct", "cell-grouping-stage"
+from tut_ui import SURFACE, open_columns  # noqa: E402
 PLOT, PLOT2, TABLE, CG, TABLE2 = "gene-plot-gs", "gene-plot-gs2", "gene-table-gs", "cell-gene-gs", "gene-table-gs2"
 CT_YOUNG, CT_OLD = "cell-table-young", "cell-table-old"
 IS_DE = {"type": "var", "key": "kompot_de_Young_to_Old_is_de", "column": ""}
@@ -364,12 +365,13 @@ def shoot(s, only):
                                arg=T(TABLE2), timeout=15000)
         expect("rows visible without scrolling", len(table_rows(page, TABLE2)), 6)
         crop(s, page, TABLE2, "gstat-columns-table")
-        # the column chooser on its Cell groupings tab
-        page.locator(f"#group-stat-tab-{TABLE2}").click()
-        page.wait_for_selector(f"#group-stat-content-{TABLE2}", state="visible")
-        page.wait_for_timeout(500)
-        fits(page, f"#group-stat-content-{TABLE2}", "gstat-table-tab")
-        page.locator(f"#group-stat-content-{TABLE2}").screenshot(path=str(OUT / "gstat-table-tab.png"))
+        # the Columns list on Cell groupings
+        toggle = page.locator(f"{T(TABLE2)} [id^=columns-btn-]")
+        if not toggle.is_visible():
+            page.locator(f"{T(TABLE2)} .tile-toggle-controls").first.click()
+        open_columns(page, T(TABLE2), "Cell groupings")
+        page.wait_for_timeout(800)
+        page.locator(SURFACE).screenshot(path=str(OUT / "gstat-table-tab.png"))
         page.context.close()
 
     if want("stages"):
@@ -406,6 +408,8 @@ def shoot(s, only):
         print("NUMBER notice:", page.evaluate("""(s) => [...document.querySelectorAll(s + ' *')].filter(e => e.children.length === 0
             && /group/i.test(e.textContent)).map(e => e.textContent.trim()).slice(0, 8)""", T(PLOT)))
         page.mouse.move(2, 2)
+        page.locator(T(PLOT)).scroll_into_view_if_needed()       # the edit happened in a tile further down
+        page.wait_for_timeout(500)
         fits(page, f"{T(PLOT)} .tile-content", "gstat-group-changed")
         page.locator(f"{T(PLOT)} .tile-content").screenshot(path=str(OUT / "gstat-group-changed.png"))
         # the grouping's Undo brings the group and the axis back
