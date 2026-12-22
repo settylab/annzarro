@@ -3738,6 +3738,7 @@
  "annzarro/tests/browser/test_cell_gene_3d.py": [
   "test_3d_label_options_side_and_justify_are_undoable_and_hidden_in_2d",
   "test_3d_labels_start_at_their_tick_on_the_right_and_end_there_on_the_left",
+  "test_a_camera_set_at_once_moves_the_titles_on_screen",
   "test_a_stored_3d_drawn_in_2d_over_the_cap_has_the_controls_that_act_in_2d",
   "test_an_option_changed_just_after_a_turn_draws_the_labels_for_the_camera_on_screen",
   "test_labels_switch_live_and_the_camera_keeps_turning_through_the_switch",

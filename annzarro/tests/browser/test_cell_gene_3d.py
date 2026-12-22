@@ -593,6 +593,36 @@ Z_CLEAR = [None,
            {"eye": {"x": -1.2, "y": -1.9, "z": 0.9}, "center": {"x": 0, "y": 0, "z": 0}, "up": {"x": 0, "y": 0, "z": 1}}]
 
 
+# how far each axis title on screen stands from its place: its tick as the scene last projected it, and the layout's shifts
+TITLES_OFF = """(s) => { const g = document.querySelector(s); const fl = g._fullLayout; const sz = fl._size; const d = fl.scene.domain;
+  const svg = g.querySelector('.main-svg').getBoundingClientRect();
+  return fl.scene._scene.fullSceneLayout.annotations.map((a, i) => { if (a.name !== 'x title' && a.name !== 'y title') return null;
+    const p = a._pdata; const r = g.querySelector(`g.annotation-scene[data-index="${i}"] rect.bg`).getBoundingClientRect();
+    const want = g.layout.scene.annotations[i];
+    const x = sz.l + d.x[0] * sz.w + 0.5 * (1 + p[0] / p[3]) * sz.w * (d.x[1] - d.x[0]) + want.xshift;
+    const y = sz.t + (1 - d.y[1]) * sz.h + 0.5 * (1 - p[1] / p[3]) * sz.h * (d.y[1] - d.y[0]) - want.yshift;
+    return [a.name, Math.round((r.left + r.right) / 2 - svg.left - x), Math.round((r.top + r.bottom) / 2 - svg.top - y)]; }).filter(Boolean); }"""
+
+
+def test_a_camera_set_at_once_moves_the_titles_on_screen(page, served):
+    _open3d(page, served, genes=8, view="3d", mode="dots", labels3d={"rotation": "xvertical"})
+    _mesh_drawn(page)
+    _labels(page)
+    before = page.evaluate("(s) => document.querySelector(s).layout.scene.annotations.map(a => [a.xshift, a.yshift])", PLOT)
+    # the same edges as the starting camera's, so only the titles' offsets change
+    camera = {"eye": {"x": 2.2, "y": -0.4, "z": 1.1}, "center": {"x": 0, "y": 0, "z": 0}, "up": {"x": 0, "y": 0, "z": 1}}
+    page.evaluate("([s, c]) => window.Plotly.relayout(document.querySelector(s), {'scene.camera': c})", [PLOT, camera])
+    after = page.evaluate("(s) => document.querySelector(s).layout.scene.annotations.map(a => [a.xshift, a.yshift])", PLOT)
+    assert before != after, "this camera asks for other offsets"
+    end = time.time() + 5
+    while True:
+        off = page.evaluate(TITLES_OFF, PLOT)
+        if len(off) == 2 and all(abs(x) <= 2 and abs(y) <= 2 for _, x, y in off):
+            break
+        if time.time() > end:
+            raise AssertionError(("titles off their place on screen (px)", off))
+
+
 def test_no_height_label_meets_a_gene_or_group_label_at_any_camera(page, served):
     _open3d(page, served, genes=12, view="3d", mode="heatmap")
     _mesh_drawn(page)
