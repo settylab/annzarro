@@ -72,6 +72,11 @@ def ended(why, code="") -> Said:
     return Said(f"{text.split(' Ask ')[0]} {CONNECT_ANEW}", ASK_PROMPT)
 
 
+def ended_before(why) -> str:
+    """The same above a new request, which this run goes on to make: the agent has its prompt."""
+    return ended(why).text.replace(CONNECT_ANEW, "This is a new request.")
+
+
 def another_key(address) -> Said:
     return Said(f"The program at `{address}` is not the AnnZarro of this prompt: its key is another one. Nothing was sent. If AnnZarro was given a "
                 f"new key, ask the user for a new prompt.", TELL)
