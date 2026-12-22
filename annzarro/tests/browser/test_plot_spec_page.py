@@ -32,7 +32,6 @@ from annzarro.agent.plotspec.reference import page as page_rules, stats  # noqa:
 from annzarro.core import cell_grid, cell_groups, gene_score, get_reader, group_features  # noqa: E402
 from annzarro.tests.agent.plotspec import cases as cs, store as st  # noqa: E402
 from annzarro.tests.agent.plotspec.numbers_helpers import DATASET  # noqa: E402
-from annzarro.tests.browser.figure_reads import DATA_OF, TICKS_OF  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 
 SUBSET = {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}
@@ -107,22 +106,6 @@ DOCUMENTS = {
     "d1_shown": lambda: _case("d1_shown"),
 }
 
-#: The page can say "ready" before a figure is final (the strict xfail below), so the capture waits for more than that.
-#: ALL OF THIS GOES when the page's own answer is enough: ``FINAL``, ``COLOURED`` and their two waits in ``_capture``.
-#: ``FINAL``: what the final figure of two documents shows: three bars for three groups, and every cell of an unfiltered table in the table.
-FINAL = {
-    "linked_panels": "() => { const t = (" + TICKS_OF + ")(document.querySelector('[data-tile-id=\"cell-count-d\"] .js-plotly-plot')); return !!t && t.length === 3; }",
-    "d1_shown": "() => { const t = document.querySelector('[data-tile-id=\"cell-table-a\"] tbody'); return !!t && /\\tin Cell Table/.test(t.innerText) && !/not in Cell Table/.test(t.innerText); }",
-}
-#: ``COLOURED``: no coloured Cell Plot still shows its points in one grey (a text as the colour of the one trace ``Points`` or ``In table``):
-#: each trace has a number per point as its colour, or is the trace of a group.
-COLOURED = """(ids) => ids.every((id) => {
-  const data = (""" + DATA_OF + """)(`[data-tile-id="${id}"] .js-plotly-plot`);
-  const points = (data || []).filter((t) => t.customdata && t.customdata.length && t.name !== 'Not in table');
-  const numbers = (t) => { const c = t.marker && t.marker.color; return !!c && typeof c !== 'string' && Array.from(c).some((v) => Number.isFinite(v) && v !== 0); };
-  return points.length > 0 && points.every((t) => numbers(t) || !['Points', 'In table'].includes(t.name));
-})"""
-
 
 # ------------------------------------------------------------------------------------------------ the two sides
 
@@ -145,7 +128,7 @@ READ = """() => {
 }"""
 
 
-def _capture(browser, root, store, document, final=None):
+def _capture(browser, root, store, document):
     """Open the document in a fresh page; the figures when the page says they are final, and every request it made for them."""
     page = browser.new_page(viewport={"width": 1500, "height": 1100})
     sent = []
@@ -160,10 +143,6 @@ def _capture(browser, root, store, document, final=None):
         ids = list(document["view"]["layout"]["panelConfigs"])
         done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [ids, {"timeoutMs": 60000}])
         assert done["ok"] is True, done
-        configs = document["view"]["layout"]["panelConfigs"]
-        page.wait_for_function(COLOURED, arg=[i for i in ids if i.startswith("cell-plot") and configs[i].get("color")], timeout=20000)
-        if final:
-            page.wait_for_function(final, timeout=20000)
         figures = page.evaluate(READ)
     finally:
         page.close()
@@ -223,7 +202,7 @@ def captured(store, tmp_path_factory):
 
             def get(name, document=None):
                 if name not in made:
-                    made[name] = _capture(browser, root, store, document or DOCUMENTS[name](), FINAL.get(name))
+                    made[name] = _capture(browser, root, store, document or DOCUMENTS[name]())
                 return made[name]
             get.browser, get.root = browser, root
             yield get
@@ -576,9 +555,7 @@ def test_the_page_resolves_the_documents_subset(captured, name):
 
 @pytest.mark.parametrize("column", [
     pytest.param({"column": ""}, id="written"),
-    pytest.param({}, id="left_out", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-        "The page drops an obs column of a Cell Table that has no `column` key, and the filter on it: populateColumnSection compares it with '' "
-        "(static/js/panels/table-utilities/table-ui-make.js). The check finds nothing, and the evaluator applies the filter."))),
+    pytest.param({}, id="left_out"),
 ])
 def test_a_table_filters_on_an_obs_column_whose_entry_has_no_column_key(captured, store, column):
     document = cs.case("table", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population", **column}],
@@ -588,15 +565,8 @@ def test_a_table_filters_on_an_obs_column_whose_entry_has_no_column_key(captured
     assert captured(f"table {column}", document)["figures"]["cell-table-a"]["passing"] == want
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "window.annzarroHeadless.settled() says ready while a Count Plot still shows the counts of the earlier table filter: the facts of "
-    "static/js/app/headless.js hold no such state for a panel that has drawn."))
 def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_computed(captured, store):
-    """The final figure is drawn, the table is narrowed, and the answer with the new counts is held back while the page is asked.
-
-    When the page waits for work under way, this passes and the strict marker fails the run. Then remove together: this xfail marker (the test
-    stays, as a plain one), ``FINAL`` and ``COLOURED`` with their two waits in ``_capture``, and the wait for ``FINAL`` here (``settled`` says it).
-    """
+    """The final figure is drawn, the table is narrowed, and the answer with the new counts is held back while the page is asked."""
     def counts(request):
         body = json.loads(request.post_data) if request.url.split("?")[0].endswith("/cell_groups") else {}
         return body.get("shape") == "grid" and not body.get("estimate_only")
@@ -607,7 +577,7 @@ def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_comput
         page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
         page.evaluate("async () => { await window.annzarro.ready; }")
         page.evaluate("([d, o]) => window.annzarroHeadless.open(d, o)", [_case("linked_panels"), {"dataset": store, "timeoutMs": 60000}])
-        page.wait_for_function(FINAL["linked_panels"], timeout=20000)
+        assert page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [["cell-count-d"], {"timeoutMs": 60000}])["ok"] is True
         page.route("**/api/v1/data/cell_groups*", lambda route: None if counts(route.request) else route.continue_())
         with page.expect_request(counts, timeout=20000):
             page.fill('.tile[data-tile-id="cell-table-a"] input[type="search"]', "cell_00")
