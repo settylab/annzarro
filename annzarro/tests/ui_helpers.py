@@ -8,7 +8,10 @@ replacing that control changes this module and not the tests. A test of the cont
 the helpers at the end of this module are what those tests and the ones that choose a dataset
 through the dialog share.
 """
+import time
 import urllib.parse
+
+from annzarro.tests.browser.waits import expect_stays
 
 #: The state of the page's current dataset (``window.annzarro.getDataset()``), as a JavaScript function.
 STATE = "() => (window.annzarro && window.annzarro.getDataset) ? window.annzarro.getDataset() : null"
@@ -236,3 +239,22 @@ def wait_header_still(page, frames=10):
     loaded, and the header, the bar and the focus inputs unmoved and unchanged for ``frames`` frames."""
     page.evaluate("async () => { await document.fonts.ready; }")
     wait_still(page, _HEADER, frames=frames)
+
+
+# A page may throw from a timer a while after it has loaded, and no event says that none is coming. Where a test fails on
+# page errors, the page therefore stays open for as long as its loading used to sleep: a test that runs longer pays
+# nothing, a shorter one waits out the rest at its end.
+def expect_late_errors(page, seconds):
+    """Call where a page has finished loading."""
+    page._late_errors_until = max(getattr(page, "_late_errors_until", 0.0), time.monotonic() + seconds)
+
+
+def wait_for_late_errors(page):
+    """Call before the page is closed and its errors are read."""
+    if page.is_closed():
+        return
+    left = getattr(page, "_late_errors_until", 0.0) - time.monotonic()
+    if left > 0:
+        expect_stays(lambda: True, "a timer of the loaded page may still throw: no event says none is coming",
+                     page=page, seconds=left)
+    page.evaluate("() => 0")     # errors are delivered only while a call runs: one more call brings in those already thrown

@@ -13,6 +13,7 @@ import pytest
 
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401  (fixtures and helpers)
     A, B, DRAWN, GD, _cfgs, _link, page, server)
+from annzarro.tests.ui_helpers import expect_late_errors
 
 TITLE = """(id) => { const gd = (%s)(id);
     const t = gd.querySelector('.legend .legendtitletext');
@@ -68,6 +69,7 @@ def test_the_title_is_above_the_entries_and_aligned_as_set(page, server, positio
     page.wait_for_function("(id) => (%s)(id).querySelectorAll('g.legend g.traces, g.legend2 g.traces').length === 3" % GD, arg=A, timeout=30000)
     want = _expected(align, position)
     page.wait_for_function(SETTLED, arg=[A, bool(columns) and want == "centre"], polling="raf", timeout=30000)
+    expect_late_errors(page, 1.8)
     t = page.evaluate(TITLE, A)
     assert "cell_type" in t["text"], t
     # clear of the first entry: a gap that grows with the font

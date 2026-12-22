@@ -36,7 +36,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
-from annzarro.tests.ui_helpers import wait_still  # noqa: E402
+from annzarro.tests.ui_helpers import expect_late_errors, wait_for_late_errors, wait_still  # noqa: E402
 
 SHOTS = os.environ.get("TILE_GROW_SHOTS")
 
@@ -138,6 +138,7 @@ MEASURE = """() => {
 def settle(page, ready_js, timeout=40):
     page.wait_for_function(ready_js, timeout=timeout * 1000)
     rest(page)
+    expect_late_errors(page, 1.5)
 
 
 def rest(page):
@@ -204,10 +205,11 @@ def mkpage(browser, server):
         page = ctx.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        pages.append((ctx, errors))
+        pages.append((ctx, page, errors))
         return page
     yield make
-    for ctx, errors in pages:
+    for ctx, page, errors in pages:
+        wait_for_late_errors(page)
         ctx.close()
         assert not errors, errors
 

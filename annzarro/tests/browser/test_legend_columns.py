@@ -27,7 +27,7 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 import zarr
 
 from annzarro.tests.browser.test_many_categories import DATA_DIR, N, _categorical, _free_port
-from annzarro.tests.ui_helpers import wait_still
+from annzarro.tests.ui_helpers import expect_late_errors, wait_for_late_errors, wait_still
 from annzarro.tests.zarr_compat import open_group
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -88,6 +88,7 @@ def page():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -116,6 +117,7 @@ def _open(page, server, columns=None, entries=LINEAGES, **extra):
         _settled(page, columns)
     else:
         _still(page)
+    expect_late_errors(page, 2.0 if columns and columns > 1 else 0.8)
 
 
 SETTLED = """([sel, k]) => { const g = document.querySelector(sel); const fl = g._fullLayout;

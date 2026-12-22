@@ -18,6 +18,7 @@ from annzarro.tests.browser import test_many_categories as M
 from annzarro.tests.browser.test_legend_columns import _still
 from annzarro.tests.browser.test_many_categories import server  # noqa: F401  (the fixture)
 from annzarro.tests.browser.test_plot_options import page  # noqa: F401  (the fixture)
+from annzarro.tests.ui_helpers import expect_late_errors
 
 TILE = '.tile[data-tile-id="cell-plot-M"] .js-plotly-plot'
 
@@ -31,6 +32,7 @@ def _go(page, root, store, **extra):
     page.goto(head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("="))
     page.wait_for_function("() => document.querySelectorAll('%s .legend g.traces').length >= 20" % TILE, timeout=60000)
     _still(page)
+    expect_late_errors(page, 1.5)
 
 
 EXPORT = """async ([how, format]) => {
@@ -138,6 +140,7 @@ def test_title_size_and_gap(page, server):
     page.goto(f"{root}/?dataset_path={store}#view={enc}")
     page.wait_for_function("() => document.querySelectorAll('%s .legend g.traces').length >= 20" % TILE, timeout=60000)
     _still(page)
+    expect_late_errors(page, 1.5)
     again = page.evaluate(SIZES)
     assert again["size"] == 24 and abs(again["gap"] - gap30["gap"]) < 2, (again, gap30)
     # Reset puts the box and the look back

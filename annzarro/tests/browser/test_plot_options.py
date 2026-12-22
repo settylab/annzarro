@@ -22,7 +22,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
-from annzarro.tests.ui_helpers import wait_until_settled  # noqa: E402
+from annzarro.tests.ui_helpers import expect_late_errors, wait_for_late_errors, wait_until_settled  # noqa: E402
 
 A, B = "cell-plot-A", "cell-plot-B"
 # the shared order of Plot options (WP-5b, options-ux-080 section 4): Text after Presets, the plot's own groups after Axes
@@ -48,6 +48,7 @@ def page(server):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("dialog", lambda d: errors.append(f"browser dialog: {d.message}") or d.dismiss())
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -83,6 +84,7 @@ def _open(page, root, cfgs=None):
     for pid in (A, B):
         page.wait_for_function(DRAWN, arg=pid, timeout=60000)
     wait_until_settled(page)
+    expect_late_errors(page, 1.5)
 
 
 def _full(page, pid, path):
