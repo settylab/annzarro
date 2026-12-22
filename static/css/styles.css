@@ -984,56 +984,25 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
    first row. */
 .table-container > [id$="_wrapper"] .dataTables_scrollBody table,
 .table-container > [id$="_wrapper"] .dataTables_scrollHead table {
+  margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
 
-/* Compact row height for all DataTables */
-table.dataTable tbody tr {
-    height: 24px !important;
-    max-height: 24px !important;
-}
-  
-
-/* DataTables with Bootstrap 5 styling improvements */
-table.dataTable {
-    width: 100% !important;
-    margin-bottom: 1rem;
-    margin-top: 0.75rem;
-    clear: both;
-    border-collapse: separate;
-    border-spacing: 0;
+/* A header stays one line, so its sort arrows sit beside its name and the header's height does not change with the panel's width. */
+.table-container > [id$="_wrapper"] .dataTables_scroll thead th {
+  white-space: nowrap;
 }
 
-/* Header styling - make it more prominent */
-table.dataTable thead th {
-    position: relative;
-    background-color: var(--az-surface-2);
-    font-weight: 600;
-    border-bottom: 2px solid var(--az-border);
-    padding: 0.75rem !important;
-    text-align: left;
-    vertical-align: bottom;
+/* Bootstrap's grid rows reach past their box; the table and its foot stand in from the panel's edges as the controls above them do. */
+.table-container > [id$="_wrapper"] > .row {
+  margin-inline: 0;
 }
-
-/* Row styling */
-table.dataTable tbody tr {
-    background-color: var(--az-surface);
-    transition: background-color 0.15s ease;
+.table-container > [id$="_wrapper"] > .row > [class*="col-"] {
+  padding-inline: 0;
 }
-
-table.dataTable tbody tr:nth-of-type(odd) {
-    background-color: rgba(0, 0, 0, 0.02);
-}
-
-table.dataTable tbody tr:hover {
-    background-color: rgba(0, 123, 255, 0.05);
-}
-
-/* Cell styling */
-table.dataTable tbody td {
-    padding: 0.5rem 0.75rem !important;
-    vertical-align: middle;
-    border-bottom: 1px solid var(--az-border);
+.table-container > [id$="_wrapper"] > .row.az-table-row,
+.table-container > [id$="_wrapper"] > .row:last-child {
+  padding-inline: calc(0.5rem + 1px);
 }
 
 /* Pagination styling */
@@ -1251,7 +1220,7 @@ button.dtsb-button.dtsb-clear:hover {
 /* DataTables search input with Bootstrap 5 styling */
 .dataTables_filter input.form-control {
     border-radius: 0.25rem;
-    border: 1px solid var(--az-border-strong);
+    border: 1px solid var(--az-control-border);
     padding: 0.25rem 0.5rem;
     font-size: 0.875rem;
     line-height: 1.5;

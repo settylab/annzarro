@@ -36,7 +36,7 @@ function sourceDefinition(column, columnKey, reader) {
         searchBuilderTitle: getColumnDisplayName(column),   // SearchBuilder lists it as text
         data: columnKey,
         defaultContent: '',
-        className: 'dt-center az-score-col',
+        className: 'az-score-col',
         type: categorical ? 'string' : 'num',
         searchBuilderType: listed ? 'string' : categorical ? TEXT_ONLY_TYPE : TEXT_ONLY_NUM_TYPE,
         render: (data, type, row, meta) => reader.render(type, meta.row)
@@ -77,7 +77,7 @@ function searchTypeOf(reader, filter, key) {
 function datasetDefinition(column, key, entry, filter, out) {
     const { reader } = entry;
     const name = getColumnDisplayName(column);
-    const def = { title: escapeAttr(name), searchBuilderTitle: name, data: key, defaultContent: '', className: 'dt-center',
+    const def = { title: escapeAttr(name), searchBuilderTitle: name, data: key, defaultContent: '',
         render: (data, type, row, meta) => reader.render(type, meta.row) };
     if (reader.vec || reader.codes) {
         if (entry.snap && entry.snap.boolean) {

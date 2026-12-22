@@ -58,7 +58,7 @@ export async function loadTableData(settings, entityType, signal = null) {
         const columnDefinitions = [{
             title: entityType === 'cells' ? 'Cell ID' : 'Gene ID',
             data: '_index',
-            className: 'dt-center entity-index',
+            className: 'entity-index',
             render: function(data, type) {
                 // a token: the name if it is in the browser, else filled in
                 // when the row is shown. Live, not captured: the rows are
@@ -725,7 +725,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
     try {
         // Add Bootstrap 5 specific classes and styling
         tableOptions.classes = {
-            sTable: 'table table-striped table-hover',
+            sTable: 'dataTable table table-striped table-hover',
             sWrapper: 'dataTables_wrapper dt-bootstrap5',
             sFilterInput: 'form-control form-control-sm',
             sLengthSelect: 'form-select form-select-sm',

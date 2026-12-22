@@ -263,3 +263,17 @@ def test_stop_ends_one_column_and_leaves_the_others_reading(app):
     states = {h["text"].split(" ")[0]: h["state"] for h in app.eval(HEADS, TABLE)}
     assert states["total_counts"] == "stopped" and states["leiden"] == "reading"
     app.release()
+
+
+def test_a_sorted_column_shows_its_arrow_and_the_table_stands_in_from_the_panels_edges(app):
+    app.open([KIND, COUNTS])
+    app.until(READY, TABLE)
+    app.page.locator(f"{BOX} .dataTables_scrollHead th").nth(2).click()
+    app.page.wait_for_selector(f"{BOX} .dataTables_scrollHead th.sorting_asc")
+    arrows = """(box) => ['::before', '::after'].map((side) => { const s = getComputedStyle(document.querySelector(`${box} .dataTables_scrollHead th.sorting_asc`), side);
+        return [s.content, Number(s.opacity)]; })"""
+    (up, up_opacity), (down, down_opacity) = app.eval(arrows, BOX)
+    assert up.startswith('"\u25b2"') and down.startswith('"\u25bc"') and up_opacity > 0.5 > down_opacity, (up, up_opacity, down, down_opacity)
+    insets = app.eval("""(box) => { const c = document.querySelector(box).getBoundingClientRect();
+        return ['.dataTables_info', '.dataTables_scroll', '.az-search-line button'].map((s) => document.querySelector(`${box} ${s}`).getBoundingClientRect().x - c.x); }""", BOX)
+    assert all(x >= 8 for x in insets), insets
