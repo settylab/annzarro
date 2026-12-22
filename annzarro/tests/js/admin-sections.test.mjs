@@ -185,9 +185,9 @@ test("health: workers, a stale badge, refusals summed over workers", async () =>
   await router.show("health");
   const rows = findAll(view, (n) => n.tagName === "TR").slice(1);
   assert.equal(rows.length, 2);
-  assert.match(rows[0].textContent, /4121.*2 s.*12,031.*410\/1024 MB.*480 MB.*1\.5 GB.*read_busy 3, session_quota_user 1/);
+  assert.match(rows[0].textContent, /4121.*2 s.*12,031.*410\/1024 MB.*480 MB.*1\.5 GB.*read busy 3, session quota user 1/);
   assert.match(rows[1].textContent, /4122.*stale.*9,870.*idle/);
-  assert.match(view.textContent, /Refusals by reason: read_busy 3, outside_data_dir 2, session_quota_user 1/);
+  assert.match(view.textContent, /Refusals by reason: read busy 3, outside data dir 2, session quota user 1/);
   assert.match(view.textContent, /Memory1\.5 GB/);
   assert.match(view.textContent, /alice \d\d:\d\d \| bob/);
   assert.match(view.textContent, /Top readers now: bob 410 MB \(share 512 MB\)/);
