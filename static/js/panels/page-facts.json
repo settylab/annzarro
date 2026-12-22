@@ -2072,7 +2072,7 @@
       "rect": "The tile in page pixels: [x, y, width, height], whole numbers.",
       "coverage": "What the status strip says is shown of what, or null (the coverage fact).",
       "notices": "The notices the tile states, by kind (the notice fact).",
-      "drawn": "What the graph holds, read from its own layout and data, or null (the drawn fact).",
+      "drawn": "What the graph holds, read from its own layout and data, or null (the drawn fact; null too while the plot asks the user, whatever it shows meanwhile).",
       "inputs": "What the panel reads, as the summary of its configuration: [{label, value, missing?}].",
       "problems": "What the configuration's normalizer objects to, as [{field, reason}]; empty for a type with no normalizer."
     },
