@@ -189,6 +189,7 @@ def view_a(page, two_stores):
     assert page.evaluate("(n) => window.sessionManager.saveSession(n)", name)["status"] == "success"
     page.goto(two_stores.split("?")[0])
     page.goto(_on_store(two_stores, "fixture_small.zarr", {NEWER: KEPT[NEWER]}, "cell-table-900"))
+    _arrive(page, "cell-table-900")      # a reload while the view is drawn holds it back, as after a tab that died
     page.reload()
     _arrive(page, "cell-table-900")
     assert _unlisted(page) == [NEWER]
@@ -291,3 +292,27 @@ def test_an_analysis_keeps_its_source_table_of_a_type_not_available_here(page, s
     page.select_option(chosen, other)
     assert page.evaluate(saved) == other
     assert not page.evaluate(said)
+
+
+def test_an_analysis_keeps_a_source_the_view_came_without(page, server):
+    """A view naming a table it does not hold: analyzing the first table there is would answer for other genes."""
+    gs, other, gone = "gene-set-G", "gene-table-H", "gene-table-999"
+    cfgs = {gs: {"id": gs, "tableFilter": gone}, other: {"id": other, "title": "Another table"}}
+    page.goto(_url(server.split("?")[0].rstrip("/"), _view([gs, other], cfgs)))
+    tile = f".tile[data-tile-id=\"{gs}\"]"
+    said = f"() => (document.querySelector('{tile}')?.innerText || '').includes('is not in this view')"
+    until(page, said)
+    until(page, "async () => (await window.annzarroHeadless.settled([], {timeoutMs: 30000})).ok")
+    saved = "() => window.sessionManager.captureView().layout.panelConfigs['gene-set-G'].tableFilter"
+    assert page.evaluate(saved) == gone and page.evaluate(said)
+    chosen = f"{tile} select[id^=gs-source-]"
+    assert page.eval_on_selector(chosen, "s => s.value") == gone
+    page.select_option(chosen, other)
+    assert page.evaluate(saved) == other and not page.evaluate(said)
+    # one that was there and is removed: the next one is followed, and said
+    page.select_option(chosen, other)
+    page.evaluate("() => { window.PanelManager.createPanelNextTo('gene-table', 'gene-set-G'); }")
+    until(page, f"() => document.querySelectorAll('{chosen.replace(chr(39), '')} option').length === 2")
+    page.evaluate("(id) => window.PanelManager.deletePanel(id) && null", other)      # as Close and delete does
+    until(page, f"() => (document.querySelector('{tile}')?.innerText || '').includes('following the next one')")
+    assert page.evaluate(saved) not in (other, gone)
