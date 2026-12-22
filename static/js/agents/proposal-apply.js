@@ -14,6 +14,7 @@ import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
+import { Config } from '../config.js';
 import { DatasetState } from '../utils/dataset-state.js';
 
 const PHASE = named(enums.proposalPhases);
@@ -190,6 +191,7 @@ export function createProposals(env) {
             // what will change is read from the view BEFORE the open: afterwards every tile reads Unchanged
             const diff = await diffOnScreen(host().dataset(), panelSetToView(got.document).view, undefined, host().keptWhere(), SessionManager, 'proposal');
             if (!onItsDataset(proposal) || mine !== gaveUp) return;
+            if (Config.AUTOSAVE.ENABLED) SessionManager.saveToLocalStorage();      // none is made until the preview is over
             const id = beginPreview();      // from here what is on screen is not the user's view
             let done = null;
             openingOn = host().dataset();

@@ -148,8 +148,9 @@ export function noted(state, url) {
     return state;
 }
 
-/** Whether the entry on screen is a preview nobody decided, shown or being taken back: a reload leaves it. */
+/** Whether what is on screen is a preview nobody decided, being opened, shown or taken back: a reload leaves it, and it is no session of the user's. */
 export const onUndecidedPreview = () => {
+    if (active || ending) return true;
     const mark = markOf(window.history.state);
     return !!mark && !keptNow.has(mark.id) && !kept().includes(mark.id);
 };

@@ -1211,3 +1211,32 @@ def test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up(s
     assert 4000 < got["waited"] < 9000, got
     assert got["opened"] == 0 and got["previewing"] is None and not got["bar"], got
     ctx.close()
+
+
+# ------------------------------------------------------------------------- the user's last session, cells and closed panels after a preview
+
+#: the autosave's tick, then the views that the next start offers
+SAVED = """async () => { await window.sessionManager.saveToLocalStorage(); return window.sessionManager.lastSessions().map((s) => s.session.view.layout); }"""
+#: the view before the preview fails, but only after longer than a Discard waits for it (5 s)
+FAIL_LATE = """() => { for (const k of ['applyLayoutStep', 'restoreLayout', 'replacePanel'])
+    window.PanelManager[k] = async () => { await new Promise((r) => setTimeout(r, 7000)); throw new Error('test'); }; }"""
+
+
+def test_an_undecided_proposal_is_never_the_users_last_session(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    card = _card(page, mock.propose(_doc(CHANGED), dataset=a))
+    page.evaluate("() => { for (const k of Object.keys(localStorage)) if (k.startsWith('annzarro_autosave')) localStorage.removeItem(k); }")
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+
+    def own():
+        saved = page.evaluate(SAVED)
+        return len(saved) == 1 and P3 not in json.dumps(saved[0]["hierarchy"]) and saved[0]["panelConfigs"][P1]["pointSize"] == 3
+    assert own(), "the last session is the user's view from just before the preview"
+    page.evaluate(FAIL_LATE)
+    page.go_back()
+    expect_stays(own, "nor is it while the view before is awaited, and once that has failed", page=page, seconds=9.0, interval=0.5)
+    assert page.query_selector(STUCK) and P3 in _tiles(page), "the case: the proposal is still on screen"
+    ctx.close()
