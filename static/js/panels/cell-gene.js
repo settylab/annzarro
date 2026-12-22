@@ -102,7 +102,7 @@ import {
 } from './cell-gene/controls.js';
 import { createSectionList, sectionsModelOf, entryOps, planEntriesOf } from './cell-gene/entry-list.js';
 import {
-    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes, NOTICE_WORDS
+    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes, NOTICE_WORDS, chooserOf
 } from './cell-gene/states.js';
 import { noGenes, drawNoGenes } from './cell-gene/no-genes.js';
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
@@ -178,7 +178,7 @@ actions.register({
         'score-retry': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.retry(); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec && typeOf(panelOf(rec.axisId)) === GROUPING_TYPE ? rec : null; },
             run: (rec, host) => { openPanel(rec.axisId, host.__azPanelId); } },
-        'score-choose': { target: (host) => (host.__azChooser ? host.__azChooser : null), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'score-choose': { target: (host) => chooserOf(host, binding.shownRecord(host)), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
         'cgene-choose-genes': { target: (host) => panelOfHost(host), run: (panel) => { panel.chooseGenes(); } },
         // Asks first (UX 3.5): Fewer genes opens the section list
         'fewer-genes': { target: (host) => (binding.shownRecord(host) ? panelOfHost(host) : null), run: (panel) => { panel.fewerGenes(); } },

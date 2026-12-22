@@ -186,8 +186,9 @@ export function describePlot(snap, ctx, plot, words) {
         case 'failed':
             // a reason the page has its own sentence for is the generic notice's (a limit, a busy server)
             if (Object.hasOwn(VOCABULARY.reasons, snap.reason)) break;
+            // what the dataset does not have stays missing: the way out is another column or layer, not the same request again
             return say('failed', 'error', S.tags.failed, S.failed(String(snap.message || S.noAnswer).replace(/[.\s]+$/, '')), '',
-                [['score-retry', S.buttons.retry]]);
+                [snap.reason === 'key_not_found' ? ['score-choose', 'Choose another'] : ['score-retry', S.buttons.retry]]);
         case 'queued': {
             // waiting for one of the page's own slots: its own computations are ahead
             const own = plot && typeof plot.ownJobAhead === 'function' ? plot.ownJobAhead() : null;
@@ -317,4 +318,10 @@ export function vsRestNotes({ stats, groups, names, threshold, factors, title, o
     if (factors >= 2 && withCells.length > 1) rest = anyOff ? V.whatRestOn(withCells.length - 1, title) : V.whatRest(withCells.length - 1, title);
     else if (factors < 2 && anyOff) rest = V.restOff(off.groups, off.cells);
     return { few: fewTag, noRest, rest };
+}
+
+/** The select Choose another goes to: the Color layer's for a layer that is missing, else the Groups column's. */
+export function chooserOf(host, rec) {
+    const snap = rec && rec.handle.read();
+    return /no layer/.test((snap && snap.message) || '') ? host.closest('.tile').querySelector('.cgene-color-layer') : host.__azChooser || null;
 }

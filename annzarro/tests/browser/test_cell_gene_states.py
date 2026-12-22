@@ -380,6 +380,16 @@ def test_sections_without_one_usable_gene_give_a_card_and_no_figure(page, served
     page.wait_for_selector(".cgene-add-pop, .cgene-pop, [data-popover]", timeout=10000)
 
 
+def test_a_missing_layer_offers_another_layer_and_no_retry(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=_sections(1),
+                                  color={"stat": "mean", "layer": "no_layer"}), S1: _sig(S1, "Some", GENES[:2])})
+    choose = page.locator(f"{TP} button:has-text('Choose another')")
+    choose.first.wait_for(timeout=20000)
+    assert page.locator(f"{TP} button:has-text('Retry')").count() == 0
+    choose.first.click()
+    assert page.evaluate("document.activeElement.classList.contains('cgene-color-layer')")
+
+
 def test_a_section_reads_its_count_whole_in_a_narrow_panel(page, served):
     _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "All genes of this dataset", GENES[:10])}, open_ids=(P, S1))
     summary = page.locator(f"{TP} .cgene-section .az-card__summary")
