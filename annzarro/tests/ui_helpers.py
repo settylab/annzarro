@@ -185,3 +185,29 @@ def choose_map(page, selector, value, *, timeout=10_000):
     got = page.evaluate(_CHOOSE_PALETTE, [selector, value])
     assert "error" not in got, got["error"]
     page.wait_for_function(_PICKER_NAME, arg=[selector, value], timeout=timeout)
+
+
+# ---- the page at rest ----
+
+_AT_REST = """async (ms) => {
+  const reply = await window.annzarroHeadless.settled(window.annzarroPlots(), { timeoutMs: ms });
+  if (!reply.ok) throw new Error('the page did not settle: ' + JSON.stringify(reply));
+  const seen = () => JSON.stringify([...document.querySelectorAll('.tile, .js-plotly-plot, .notification')]
+    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.className]; }));
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  let last = seen();
+  for (let still = 0; still < 10; still += 1) {
+    await frame();
+    const now = seen();
+    if (now !== last) { still = 0; last = now; }
+  }
+}"""
+
+
+def wait_until_settled(page, *, timeout=60_000):
+    """Wait until the page says its figures are final (``annzarroHeadless.settled``, what ``annzarro export`` waits
+    for: no dataset or figure load in flight, every plot drawn or saying why not), then until no tile, plot or notice
+    has moved for 10 frames. For a view that was just loaded; after a change on a settled page, wait for the change first.
+    """
+    page.wait_for_function("() => !!(window.annzarroHeadless && window.annzarroPlots)", timeout=timeout)
+    page.evaluate(_AT_REST, timeout)

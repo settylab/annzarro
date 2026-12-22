@@ -35,6 +35,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.compat.make_corpus import STATE_JS, TREE_JS
+from annzarro.tests.ui_helpers import wait_until_settled
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -100,7 +101,7 @@ def _settle(page):
     page.wait_for_function("() => window.PanelManager && PanelManager.getActivePanels().length > 0", timeout=30000)
     page.wait_for_function("() => window.annzarroPlotState && !JSON.parse(window.annzarroPlotState()).loading",
                            timeout=30000)
-    page.wait_for_timeout(2500)
+    wait_until_settled(page)
 
 
 def _normal(node):
@@ -161,8 +162,8 @@ def test_an_older_view_opens_with_its_layout_and_panels(server, browser, folder,
             page.goto(entry["link"].replace("{root}", server))
         else:
             page.goto(server + "/")
-            page.wait_for_function("() => !!window.PanelManager", timeout=30000)
-            page.wait_for_timeout(1000)
+            page.wait_for_function("() => !!(window.annzarro && window.annzarro.ready)", timeout=30000)
+            page.evaluate("() => window.annzarro.ready")       # the page has finished starting
             page.click("#btn-load-session")
             page.wait_for_selector("#session-modal", state="visible")
             page.click("#toggle-upload-btn")
