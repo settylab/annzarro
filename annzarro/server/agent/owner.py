@@ -383,7 +383,7 @@ def start_run(config, instance, entrance=None):
         except (OSError, ValueError):
             current = None
         if (under_gunicorn() and isinstance(current, dict) and current.get("pid") == owner_pid()
-                and _HEX64.match(str(current.get("secret", "")))):
+                and process.alive(owner_pid(), current.get("started")) and _HEX64.match(str(current.get("secret", "")))):
             return None      # another worker of the same start; anywhere else, every call is a start of its own
         url = local_url(config)
         record = {"instance": instance, "url": url, "port": urlsplit(url).port, "pid": owner_pid(),
@@ -417,6 +417,9 @@ def start_views(config):
     with atomic_store.locked(mark):             # the workers of one start come together
         if under_gunicorn() and _holder(config) == (owner_pid(), True):
             return None
+        problem = another_start(config)             # one that came in since it was asked
+        if problem:
+            return problem
         views.drop_all(config)
         limits.clear(config)        # the counts belong to one start
         levels.drop_all(config)     # no level outlives the server that gave it

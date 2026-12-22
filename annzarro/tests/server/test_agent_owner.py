@@ -212,6 +212,27 @@ def test_the_workers_of_one_start_empty_the_run_directory_once(tmp_path, monkeyp
     assert len(made) == 1
 
 
+def test_of_two_starts_at_the_same_moment_the_second_one_leaves_agents_off(tmp_path, monkeypatch):
+    from annzarro.server.agent import nonces
+    config = {"state_dir": str(state_dir_of(tmp_path))}
+    assert owner.another_start(config) is None, "both asked before either had written"
+    assert owner.start_views(config) is None
+    nonce = nonces.make(config)
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getppid())
+    assert "is running with this state directory" in str(owner.start_views(config)) and nonces.fresh(config, nonce)
+
+
+def test_a_run_file_of_an_earlier_start_with_the_same_pid_is_not_kept(tmp_path, monkeypatch):
+    """As in a container, where gunicorn gets the same pid again after a crash."""
+    app = make_agent_app(tmp_path, auth=False)
+    instance, first = app.extensions["annzarro_agent"].instance, run_of(app)
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getpid())
+    assert owner.start_run(app.config, instance) is None and run_of(app) == first, "a worker of the same start keeps it"
+    owner.run_file(app.config, instance).write_text(json.dumps({**first, "started": "2001-01-01T00:00:00+00:00"}))
+    assert owner.start_run(app.config, instance) is None and run_of(app)["secret"] != first["secret"]
+
+
 # ---- the handshake ---------------------------------------------------------------------------------------------------------
 
 def test_the_server_proves_it_holds_the_secret_with_the_documented_hmac(tmp_path):
