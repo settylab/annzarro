@@ -11,6 +11,7 @@ import { Coverage, GAP } from '../../utils/coverage.js';
 import { seriesOf } from '../../utils/score-column.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { loadColumnData, getColumnDisplayName, seriesOfValues } from './column-read.js';
+import { COLUMN_HALF } from './column-half.js';
 
 const WORDS = Object.freeze({ the: 'the formula', none: 'no values', ready: 'the formula is computed', cell: '\u2013' });       // nothing was read: a dash, never "no value"
 
@@ -64,6 +65,7 @@ export const FORMULA_HALF = {
     label: getColumnDisplayName,
     fullLabel: getColumnDisplayName,
     describe(snap) {
+        if (snap?.state === 'stopped') return COLUMN_HALF.describe(snap);              // stopped as any column is
         if (!snap || snap.state !== 'failed') return null;
         const headline = `'${snap.title}' cannot be computed.`;
         return { state: 'failed', severity: 'error', tag: { text: 'Formula failed', title: headline }, headline, text: snap.message,

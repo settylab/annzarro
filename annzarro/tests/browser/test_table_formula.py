@@ -153,6 +153,26 @@ def test_the_editor_keeps_what_is_written_while_a_column_arrives(page, served):
     expect(page.locator(f"{FX} .az-fx-text")).to_be_focused()
 
 
+def test_a_stopped_formula_says_so_below_the_rows_as_any_stopped_column_does(page, served):
+    held = []
+    page.route("**/api/v1/data/obs?*", lambda route: held.append(route) if "columns=n01" in route.request.url else route.continue_())
+    formula = {"type": "derived", "key": "n01 * 2", "column": "", "formula": {"f": "$0 * 2", "of": [_obs("n01")], "text": "n01 * 2"}}
+    _open_view(page, served, [_obs("n00"), formula], ready=False)
+    page.click(f'{BOX} .ps-tag[data-tag="wait"]')
+    page.click(f'{BOX} .ps-pop[data-pop="wait"] [data-ps-action="cancel"]')
+    tile = f'.tile[data-tile-id="{TID}"]'                                    # the status line is the tile's
+    tag = page.locator(f'{tile} .ps-tag[data-tag="score"]')
+    expect(tag).to_have_text("Column stopped")
+    export = page.locator(f"{tile} [id^=export-csv-]")
+    expect(export).to_have_attribute("title", "'n01 * 2' has stopped: retry it, or remove the column to export")
+    tag.click()
+    expect(page.locator(f'{tile} .ps-pop[data-pop="score"]')).to_contain_text("'n01 * 2' was stopped.")
+    page.unroute("**/api/v1/data/obs?*")
+    page.click(f'{tile} .ps-pop[data-pop="score"] [data-ps-action="score-retry"]')
+    expect(export).to_be_enabled()
+    expect(tag).to_have_count(0)
+
+
 def test_a_filter_on_a_formula_holds_the_rows_until_it_is_computed(page, served):
     held = []
     page.route("**/api/v1/data/obs?*", lambda route: held.append(route) if "columns=n01" in route.request.url else route.continue_())
