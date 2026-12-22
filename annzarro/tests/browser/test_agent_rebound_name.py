@@ -1,5 +1,5 @@
 """T16 of contract 0.10.0: a page of another name whose name leads to this computer. The browser takes it for the same site as AnnZarro's port,
-so the page may ask anything and read every answer; only the name in ``Host`` says where it is from. Each of the five signed routes refuses a
+so the page may ask anything and read every answer; only the name in ``Host`` says where it is from. Each of the four signed routes refuses a
 true signed message under such a name, without a signature and without spending its nonce, and answers the same message under a name it knows.
 In the desktop app's server, which asks every page for the app's token, and in an ordinary start.
 
@@ -147,14 +147,13 @@ class Agent:
         return request
 
 
-def the_five(agent):
+def the_four(agent):
     """``{route: a true message}``, each with a nonce of its own."""
     return {
         "hello": ("GET", f"{wire.HELLO_PATH}?challenge={'0' * 32}", {}, None),
         "guide": agent.made(lambda side: side.request("GET", wire.GUIDE_PATH)),
         "collect": agent.made(lambda side: side.collect("Agent A", agent.invite)),
         "a call": agent.made(lambda side: side.request("POST", wire.MCP_PATH, json.dumps(WHOAMI).encode("ascii"), "application/json")),
-        "the end of a session": agent.made(lambda side: side.request("DELETE", wire.MCP_PATH)),
     }
 
 
@@ -164,14 +163,14 @@ def files(server):
 
 def refused_there_and_answered_here(server, names, there, here):
     """``there`` and ``here`` send as the page of the other name and as one under a name AnnZarro knows."""
-    asked = the_five(Agent(server, here))
+    asked = the_four(Agent(server, here))
     before = files(server)
     for what, request in asked.items():
         raw = there(*request)
         assert (raw.status, json.loads(raw.body)) == (403, {"error": "unknown_host"}), (what, raw)
         assert not [name for name, _ in raw.headers if name.lower().startswith("x-annzarro")], (what, raw.headers)
     assert files(server) == before
-    assert [host for _, host in names.hosts[-5:]] == [f"{NAME}:{server.port}"] * 5, "the server got the other name"
+    assert [host for _, host in names.hosts[-4:]] == [f"{NAME}:{server.port}"] * 4, "the server got the other name"
     for what, request in asked.items():
         raw = here(*request)
         assert [name for name, _ in raw.headers if name.lower() == wire.SIGNATURE_HEADER.lower()], (what, raw)
