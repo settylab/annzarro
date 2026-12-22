@@ -231,7 +231,7 @@ ALLOWED = {
 
 def _reaches(source):
     """``{what: [lines]}``: the ways to read names or to open a store that ``source`` names, as an import, an attribute, a name, or a string given to a call that
-    looks one up (``getattr``, ``import_module``). The code an export writes is text, not code, and is not looked at."""
+    looks one up (``getattr``, ``import_module``)."""
     found = {}
     for node in ast.walk(ast.parse(source)):
         said = {getattr(node, "attr", None), getattr(node, "id", None)}

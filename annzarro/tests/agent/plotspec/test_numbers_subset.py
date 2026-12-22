@@ -158,6 +158,18 @@ def test_an_unknown_column_is_refused(data, path):
     assert made["value"] is None and made["why"] == "refused"
 
 
+@pytest.mark.parametrize("letters, count", [("level", 170), ("L\u00f6\u00df", 180)], ids=["spaces", "umlauts"])
+def test_a_filter_the_page_can_send_is_not_too_long_for_the_evaluator(data, path, letters, count):
+    """The server takes 2,000 characters. The page writes no space after a comma and an \u00f6 as itself, and so does the evaluator."""
+    levels = sorted(set(data.obs["population"].astype(str)))[:1] + [f"{letters}{i:03d}" for i in range(count)]
+    where = [{"col": "population", "op": "in", "values": levels}]
+    body = {"n": None, "seed": 0, "where": where}
+    page = len(json.dumps(body, separators=(",", ":"), ensure_ascii=False))
+    assert page <= 2000 < len(json.dumps(body)) and (letters != "level" or page > 1900), (page, len(json.dumps(body)))
+    want = int((data.obs["population"].astype(str) == levels[0]).sum())
+    assert want > 0 and nh.number(run(document(body), path), ELEMENT, EVALUATOR, "taken") == nh.held("int", want)
+
+
 # ------------------------------------------------------------------------------------------------ the shown rows seen by a later node
 
 def context(spec, doc, path):

@@ -4,6 +4,7 @@ import logging
 
 import pytest
 
+from annzarro.agent import filter_intent
 from annzarro.agent.plotspec import answer as answer_module
 from annzarro.agent.plotspec.answer import MAX_ANSWER_BYTES, plot_spec
 from annzarro.agent.plotspec.build import _subset
@@ -36,30 +37,30 @@ def one_plot(subset=None, **envelope):
 @pytest.mark.parametrize("key", ["n", "seed"])
 @pytest.mark.parametrize("numbers", [False, True])
 def test_a_subset_n_or_seed_the_server_refuses_is_kept_or_marked_and_the_answer_fits(store, key, bad, written, numbers):
-    """Replaces ``..._is_null_with_a_finding``: the answer no longer says the value was dropped (the page does not drop it, it refuses it and opens on
-    its default); the value is kept as given, or is a bounded marker the evaluator refuses as well (test_spec_reads_every_key)."""
+    """Replaces ``..._is_null_with_a_finding``: the page refuses the subset and opens on its default, and the check says so; the
+    value is kept as given, or is a bounded marker the evaluator refuses as well (test_spec_reads_every_key)."""
     answer = plot_spec(store, one_plot({key: bad}), numbers=numbers)
     assert answer_module._size(answer) <= MAX_ANSWER_BYTES
     assert answer["view"]["subset"][key] == written
-    assert not [f for f in answer["findings"] if f["code"] == "subset_value_dropped"]
+    assert [f["code"] for f in answer["findings"] if "subset" in f["code"]] == ["bad_subset"]
 
 
 def test_a_whole_n_and_seed_are_kept_and_not_reported():
-    out = _subset({"n": 50, "seed": 3}, True, None, None, findings := [])
-    assert (out["n"], out["seed"], findings) == (50, 3, [])
+    out = _subset({"n": 50, "seed": 3}, True, None, None)
+    assert (out["n"], out["seed"], filter_intent.subset_refused({"n": 50, "seed": 3})) == (50, 3, None)
 
 
 def test_a_whole_float_part_is_its_int_and_is_not_reported():
     """``part`` is read as ``n`` and ``seed`` are (the server's ``_int`` takes 2.0): a whole float is its int, nothing is dropped."""
-    out = _subset({"n": 100, "seed": 1, "part": 2.0}, True, None, None, findings := [])
-    assert out["part"] == 2 and isinstance(out["part"], int) and findings == []
+    out = _subset({"n": 100, "seed": 1, "part": 2.0}, True, None, None)
+    assert out["part"] == 2 and isinstance(out["part"], int) and filter_intent.subset_refused({"n": 100, "seed": 1, "part": 2.0}) is None
 
 
 @pytest.mark.parametrize("bad,written", [(0.5, 0.5), ("half", "half"), (True, True), ([1], "<list of 1>")])
 def test_a_part_the_server_refuses_is_kept_or_marked_as_n_and_seed_are(store, bad, written):
     answer = plot_spec(store, one_plot({"n": 100, "seed": 1, "part": bad}), numbers=False)
     assert answer["view"]["subset"]["part"] == written
-    assert not [f for f in answer["findings"] if f["code"] == "subset_value_dropped"]
+    assert [f["code"] for f in answer["findings"] if "subset" in f["code"]] == ["bad_subset"]
 
 
 def test_a_subset_key_that_is_a_list_or_object_becomes_its_count_in_fit():

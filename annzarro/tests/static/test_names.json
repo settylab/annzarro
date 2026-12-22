@@ -398,8 +398,11 @@
   "test_x_y_and_z_are_inputs_of_the_point_mask"
  ],
  "annzarro/tests/agent/plotspec/test_build_subset.py": [
+  "test_a_balance_that_is_no_text_is_the_text_the_page_makes_of_it",
   "test_a_balance_the_page_ignores_is_no_balance_in_the_step",
   "test_a_balance_without_a_number_of_cells_is_a_subset_the_page_drops_and_the_evaluator_is_refused",
+  "test_a_filter_written_by_hand_is_sent_as_the_page_sends_it_or_refused_in_words",
+  "test_a_number_condition_keeps_as_number_and_nothing_else_there",
   "test_a_numeric_zero_part_is_no_part_in_the_step_and_in_the_request",
   "test_a_stored_form_the_page_never_writes_means_the_same_cells",
   "test_a_stored_subset_is_canonicalised_twice_and_the_second_pass_drops_an_empty_balance",
@@ -408,6 +411,7 @@
   "test_check_bad_subset_warns_exactly_where_the_page_drops_the_subset",
   "test_every_non_numeric_or_bad_part_is_written_and_the_page_drops_it",
   "test_the_builder_carries_a_stored_part_of_the_subset_and_writes_none_for_part_zero",
+  "test_the_check_says_in_words_what_the_page_or_the_server_refuses_of_a_subset",
   "test_the_evaluator_asks_for_the_cells_the_page_asks_for"
  ],
  "annzarro/tests/agent/plotspec/test_cases.py": [
@@ -706,6 +710,7 @@
  "annzarro/tests/agent/plotspec/test_numbers_subset.py": [
   "test_a_balance_without_a_count_is_refused_with_the_products_reason",
   "test_a_different_seed_takes_different_rows",
+  "test_a_filter_the_page_can_send_is_not_too_long_for_the_evaluator",
   "test_a_later_node_reads_only_the_shown_cells",
   "test_a_part_of_a_stepped_subset",
   "test_an_unknown_column_is_refused",
@@ -1835,10 +1840,11 @@
   "test_a_gene_plot_may_filter_by_a_gene_signature_and_a_cell_plot_may_not_name_a_plot",
   "test_a_hierarchy_nested_past_the_limit_is_a_finding_not_a_crash",
   "test_a_misspelt_key_names_its_nearest_key",
+  "test_a_number_of_cells_written_as_a_float_is_that_number",
   "test_a_repeated_slip_is_listed_25_times_then_counted",
   "test_a_subset_the_page_applied_exactly_is_not_flagged_whatever_its_spelling",
   "test_a_subset_the_page_would_not_apply_is_counted_as_the_default",
-  "test_a_subset_the_server_would_refuse_is_not_applied",
+  "test_a_subset_the_server_would_refuse_is_not_applied_and_a_key_the_page_does_not_know_changes_nothing",
   "test_a_tile_id_with_control_characters_is_an_error_and_never_reaches_a_render",
   "test_a_valid_small_set_is_clean_on_both_zarr_versions",
   "test_a_value_not_allowed_lists_what_is",
@@ -1857,6 +1863,7 @@
   "test_negative_set_gives_its_finding",
   "test_normal_form_writes_the_hierarchy_in_normal_form_and_stamps_the_version",
   "test_only_ascii_digits_are_a_position",
+  "test_only_the_key_of_a_group_that_the_page_reads_is_looked_up",
   "test_render_records_are_cleaned_and_cut_and_stems_are_unique",
   "test_subset_findings",
   "test_subset_findings_never_error_and_carry_the_column_and_a_hint",

@@ -220,5 +220,110 @@
   "requested": null,
   "applied": null,
   "same": true
+ },
+ {
+  "name": "a balance in a list",
+  "requested": {
+   "n": 50,
+   "balance": [
+    "cell_type"
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0,
+   "balance": "cell_type"
+  },
+  "same": true
+ },
+ {
+  "name": "a balance of empty text",
+  "requested": {
+   "n": 50,
+   "balance": ""
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0
+  },
+  "same": true
+ },
+ {
+  "name": "a where that is no list",
+  "requested": {
+   "n": 50,
+   "where": {}
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0
+  },
+  "same": true
+ },
+ {
+  "name": "a key the page does not know",
+  "requested": {
+   "n": 50,
+   "bogus": 1
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0
+  },
+  "same": true
+ },
+ {
+  "name": "a number written as text",
+  "requested": {
+   "n": 50,
+   "where": [
+    {
+     "col": "a",
+     "op": ">",
+     "value": "3"
+    }
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0,
+   "where": [
+    {
+     "col": "a",
+     "op": ">",
+     "value": 3
+    }
+   ]
+  },
+  "same": true
+ },
+ {
+  "name": "a balance in a list, another column shown",
+  "requested": {
+   "n": 50,
+   "balance": [
+    "cell_type"
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0,
+   "balance": "leiden"
+  },
+  "same": false
+ },
+ {
+  "name": "a condition the page refuses",
+  "requested": {
+   "n": 50,
+   "where": [
+    5
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0
+  },
+  "same": false
  }
 ]
