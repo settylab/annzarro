@@ -572,12 +572,19 @@ def _hold_recomputes(page):
     return held
 
 
+def _equal_width_compute(request):
+    """The compute of the picked method: opening the editor sends one of its own for the method before."""
+    body = request.post_data or ""
+    return "cell_groups" in request.url and '"equal_width"' in body and "estimate_only" not in body
+
+
 def test_a_slow_recompute_leaves_the_groups_as_they_are_and_says_it_in_the_loading_line(page, served):
     _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+    with page.expect_request(_equal_width_compute):
+        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'computing'", A)
     # past 250 ms (a CSS delay): the groups of the last result stay as they are, with the loading line and its Cancel in the status zone
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
@@ -586,7 +593,7 @@ def test_a_slow_recompute_leaves_the_groups_as_they_are_and_says_it_in_the_loadi
     assert grid == ["1", "none", "auto"], "the groups are readable and usable"
     until(page, "(s) => { const w = document.querySelector(s + ' .cgrp-status > .az-wait'); return !!w && getComputedStyle(w).visibility === 'visible'; }", A)
     assert _status(page)["actions"] == ["Cancel"]
-    assert held, "the recompute was asked for"
+    assert any(_equal_width_compute(route.request) for route in held), "the recompute was asked for"
     # the line has its bar at once: no clock decides it (the old rule showed it after 10 s)
     assert page.get_attribute(f"{A} .cgrp-status .az-wait__bar", "role") == "progressbar"
     for route in held:
@@ -603,9 +610,13 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
     _ready(page)
     held = _hold_recomputes(page)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+    with page.expect_request(_equal_width_compute):
+        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A)
-    page.click(f"{A} .cgrp-status .az-wait button")
+    width = [route.request for route in held if _equal_width_compute(route.request)]
+    assert width, "the recompute was asked for"
+    with page.expect_event("requestfailed", lambda request: request == width[0]):
+        page.click(f"{A} .cgrp-status .az-wait button")
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy') && document.querySelector(s + ' .cgrp-status').dataset.state !== 'computing'", A)
     assert page.query_selector(f"{A} .cgrp-status .az-wait") is None
 
