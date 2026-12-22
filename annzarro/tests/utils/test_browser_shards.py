@@ -1,12 +1,14 @@
 """CI's browser shards (``pytest --shard I/N``) run every browser test exactly once."""
 import glob
+import json
 import os
 import subprocess
 import sys
 
 import pytest
 
-from annzarro.tests.shards import load_durations, parse_shard, split
+from annzarro.tests.shards import (MAX_UNRECORDED, load_durations, parse_shard, split, unrecorded,
+                                   write_durations)
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 BROWSER = sorted(os.path.relpath(p, REPO).replace(os.sep, "/")
@@ -32,6 +34,31 @@ def test_the_recorded_durations_balance_the_shards():
     durations = load_durations()
     loads = [sum(durations.get(f, 0) for f in s) for s in split(BROWSER, SHARDS, durations)]
     assert max(loads) < 1.25 * sum(loads) / SHARDS, loads
+
+
+def test_most_browser_files_have_a_recorded_duration():
+    missing = unrecorded(BROWSER, load_durations())
+    assert len(missing) <= MAX_UNRECORDED * len(BROWSER), (
+        f"{len(missing)} of {len(BROWSER)} browser files have no recorded duration, so the shards are guesswork; "
+        "refresh: python -m annzarro.tests.shards .gate/runs/<run>-L3/durations.jsonl")
+
+
+def test_the_gates_recording_is_summed_per_browser_file(tmp_path):
+    a, b = "annzarro/tests/browser/test_a.py", "annzarro/tests/browser/test_b.py"
+    rows = [(a + "::test_1", 2.0), (a + "::test_2[x y]", 3.0), (b + "::test_1", 1.0), ("annzarro/tests/e2e/test_c.py::test_1", 9.0)]
+    recording, out = tmp_path / "durations.jsonl", tmp_path / "durations.json"
+    recording.write_text("".join(json.dumps({"nodeid": n, "total": t}) + "\n" for n, t in rows))
+    write_durations(str(recording), str(out), files=[a, b])
+    assert load_durations(str(out)) == {a: 5.0, b: 1.0}
+
+
+def test_a_recording_of_a_few_files_does_not_replace_the_durations(tmp_path):
+    a = "annzarro/tests/browser/test_a.py"
+    recording, out = tmp_path / "durations.jsonl", tmp_path / "durations.json"
+    recording.write_text(json.dumps({"nodeid": a + "::test_1", "total": 2.0}) + "\n")
+    with pytest.raises(SystemExit):
+        write_durations(str(recording), str(out), files=[a, "annzarro/tests/browser/test_b.py"])
+    assert not out.exists()
 
 
 @pytest.mark.parametrize("text", ["0/4", "5/4", "1", "a/b", ""])
