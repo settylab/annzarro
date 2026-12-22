@@ -59,7 +59,8 @@ def _method_of(config):
     """The method the page reads from a stored configuration (``legacyPair``); refused for an old one."""
     if "offered" in config:
         raise _unsure("a list of offered methods")
-    method = config.get("method")           # an old id such as "detected" is no method here: the page's legacyPair reads it before the alias
+    method = config.get("method")
+    method = gene_score.METHOD_ALIASES.get(method, method) if isinstance(method, str) else method       # an old id, as the page's readAliases reads it
     return method if method in METHODS else DEFAULT_METHOD
 
 

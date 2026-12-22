@@ -688,7 +688,7 @@
    ],
    "down": [],
    "input": "X",
-   "method": "zscore_mean",
+   "method": "fraction_of_genes",
    "clip": 10,
    "seed": null,
    "bins": 25,
