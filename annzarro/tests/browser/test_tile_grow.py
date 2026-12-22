@@ -348,6 +348,13 @@ def test_dragging_the_row_handle_and_a_split_handle_still_resize(server, mkpage)
     m, m2 = measure(page)
     check(m, m2)
     shot(page, "row-dragged")
+    # Undo and Redo put the row's stored height on the open page
+    page.wait_for_function("() => /^Undo: /.test(document.getElementById('view-undo').title)", timeout=30000)
+    page.click("#view-undo")
+    page.wait_for_function("h => document.querySelector('.tile-container > .panel-wrapper').getBoundingClientRect().height < h - 100", arg=after["wrappers"][0]["h"])
+    page.click("#view-redo")
+    page.wait_for_function("h => Math.abs(document.querySelector('.tile-container > .panel-wrapper').getBoundingClientRect().height - h) <= 3", arg=after["wrappers"][0]["h"], timeout=10000)
+    rest(page)
     # dragging back up below the content shrinks to the content, not past it
     hb = page.locator(".tile-container > .split-handle.horizontal").first.bounding_box()
     page.mouse.move(hb["x"] + 100, hb["y"] + 2)
