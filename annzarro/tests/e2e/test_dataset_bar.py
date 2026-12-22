@@ -12,7 +12,8 @@ import os
 import pytest
 
 from annzarro.tests.ui_helpers import (
-    BUTTON, button_state, button_text, dataset_path, open_dataset, start_open_dataset, wait_for_open)
+    BUTTON, button_state, button_text, dataset_path, open_dataset, start_open_dataset, wait_for_open,
+    wait_header_still)
 
 from .dsb_servers import (  # noqa: F401  (fixtures)
     NAMES, SHOTS, SUBSTORE, SUBSTORE_LONG, Session, empty_server, server, single_server, sync_api)
@@ -33,6 +34,13 @@ def _shot(page, name, **kw):
     if SHOTS:
         os.makedirs(SHOTS, exist_ok=True)
         page.screenshot(path=os.path.join(SHOTS, name), **kw)
+
+
+def _loaded(page):
+    """The open dataset has put its counts in the bar and focused its first cell and gene (both come after `open`)."""
+    page.wait_for_function("""() => /Cells:/.test(document.getElementById('dataset-stats').innerText)
+        && !!document.getElementById('focused-cell').value && !!document.getElementById('focused-gene').value""", timeout=60_000)
+    wait_header_still(page)
 
 
 def _geometry(page):
@@ -57,14 +65,18 @@ def test_the_button_has_five_states(server):
         assert page.get_attribute(BUTTON, "aria-label") == "Open a dataset"
         assert page.get_attribute(BUTTON, "aria-haspopup") == "dialog"
         # opening: while the dataset loads, busy, naming it
-        page.route("**/api/v1/data/dataset_structure*", lambda route: (page.wait_for_timeout(1500), route.continue_()))
+        held = []
+        page.route("**/api/v1/data/dataset_structure*", lambda route: held.append(route))
         start_open_dataset(page, os.path.join(data, "short.zarr"))
         page.wait_for_function("() => document.querySelector('#dataset-button').dataset.state === 'opening'", timeout=10_000)
         assert button_text(page).startswith("Opening short.zarr")
         assert page.get_attribute(BUTTON, "aria-busy") == "true"
         # open: the name and a caret, the whole path as the tooltip
-        wait_for_open(page, "short.zarr")
+        assert held, "the structure is held back, so the dataset was still opening"
+        for route in held:
+            route.continue_()
         page.unroute("**/api/v1/data/dataset_structure*")
+        wait_for_open(page, "short.zarr")
         assert button_state(page) == "open" and button_text(page) == "short.zarr"
         assert page.get_attribute(BUTTON, "aria-busy") == "false"
         assert page.get_attribute(BUTTON, "aria-label") == "Dataset: short.zarr. Change dataset"
@@ -94,7 +106,7 @@ def test_the_bar_says_the_dataset_once_and_drops_the_old_label(single_server):
     page = s.page
     try:
         wait_for_open(page, "only_one.zarr")                     # the only dataset opens at start
-        page.wait_for_timeout(1000)
+        _loaded(page)
         bar = page.inner_text("#dataset-stats")
         assert "Dataset:" not in bar and "Only One" not in bar, bar
         assert button_text(page) == "only_one.zarr"
@@ -119,7 +131,7 @@ def test_refresh_stays_beside_the_button_with_long_names(server, width, badge):
         open_dataset(page, os.path.join(data, NAMES[1]))
         if badge:
             _badge(page)
-        page.wait_for_timeout(800)
+        _loaded(page)
         g = _geometry(page)
         assert abs(g["refresh"]["y"] - g["button"]["y"]) < 5, g
         assert g["refresh"]["x"] >= g["button"]["r"] - 1, "the refresh icon is beside the button, not over it"
@@ -139,11 +151,11 @@ def test_a_long_name_never_changes_the_header_and_the_bar_stays_one_line(server,
     page = s.page
     try:
         open_dataset(page, os.path.join(data, "short.zarr"))
-        page.wait_for_timeout(800)
+        _loaded(page)
         short = _geometry(page)
         for name in (NAMES[3], NAMES[4], SUBSTORE_LONG):
             open_dataset(page, os.path.join(data, name))
-            page.wait_for_timeout(800)
+            _loaded(page)
             g = _geometry(page)
             assert g["header"]["h"] == short["header"]["h"] and g["cls"] == short["cls"], (name[:30], g["header"], short["header"], g["cls"], short["cls"])
             assert g["bar"]["h"] == short["bar"]["h"] <= BAR_MAX, "the bar is one line, whatever the name"
@@ -163,7 +175,7 @@ def test_the_button_cuts_a_long_name_in_the_middle_and_keeps_its_end(server, wid
     page = s.page
     try:
         open_dataset(page, os.path.join(data, name))
-        page.wait_for_timeout(800)
+        _loaded(page)
         shown = page.eval_on_selector("#dataset-button-name", "e => ({text: e.textContent.trim(), sw: e.scrollWidth, cw: e.clientWidth})")
         assert shown["sw"] <= shown["cw"], f"cut again by the CSS: {shown}"
         assert "…" in shown["text"], f"a name this long is cut at {width}px: {shown}"
@@ -213,9 +225,10 @@ def test_focus_inputs_show_a_whole_gene_and_cell_name(server, width, badge, whic
         open_dataset(page, os.path.join(data, NAMES[1] if which == "long" else which))
         if badge:
             _badge(page)
+        _loaded(page)                  # or the dataset's own first cell and gene replace the ones set here
         page.evaluate("""([g, c]) => { document.getElementById('focused-gene').value = g;
             document.getElementById('focused-cell').value = c; }""", [ENSG, BARCODE])
-        page.wait_for_timeout(800)
+        wait_header_still(page)
         for sel, value, least in (("#focused-gene", ENSG, 168), ("#focused-cell", BARCODE, 190)):
             size = page.eval_on_selector(sel, "e => ({w: e.getBoundingClientRect().width, sw: e.scrollWidth, cw: e.clientWidth})")
             assert size["w"] >= least, f"{sel} is {size['w']:.0f}px wide"
@@ -239,8 +252,9 @@ def test_a_real_cell_name_is_shown_whole_and_a_too_long_one_ends_visibly(server,
         open_dataset(page, os.path.join(data, "short.zarr"))
         # the dataset focuses its first cell once loaded: set ours after it, or that one replaces it
         page.wait_for_function("() => document.getElementById('focused-cell').value !== ''", timeout=60_000)
+        _loaded(page)
         page.evaluate("v => { document.getElementById('focused-cell').value = v; }", real)
-        page.wait_for_timeout(600)
+        wait_header_still(page)
         assert page.eval_on_selector("#focused-cell", "e => e.value") == real
         size = page.eval_on_selector("#focused-cell", "e => ({w: e.getBoundingClientRect().width, sw: e.scrollWidth, cw: e.clientWidth, title: e.title})")
         if width >= 1920:
@@ -249,7 +263,7 @@ def test_a_real_cell_name_is_shown_whole_and_a_too_long_one_ends_visibly(server,
             assert size["sw"] <= size["cw"] or size["title"] == real, size
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "page scrolls sideways"
         page.evaluate("v => { document.getElementById('focused-cell').value = v; }", long)
-        page.wait_for_timeout(600)
+        wait_header_still(page)
         info = page.eval_on_selector("#focused-cell", "e => ({w: e.getBoundingClientRect().width, title: e.title, left: e.scrollLeft, sw: e.scrollWidth, cw: e.clientWidth})")
         assert info["w"] <= 421, info
         assert info["title"] == long, "the whole value is in the tooltip"
@@ -278,7 +292,7 @@ def test_the_header_gives_way_in_steps(server):
         for gene, width in [(g, w) for g in (ENSG, ENSG + "_antisense_transcript") for w in range(1920, 799, -24)]:
             page.evaluate("g => { document.getElementById('focused-gene').value = g; }", gene)
             page.set_viewport_size({"width": width, "height": 1000})
-            page.wait_for_timeout(150)
+            wait_header_still(page, 5)
             st = page.evaluate("""() => { const h = document.getElementById('app-header');
                 const cell = document.getElementById('focused-cell'), gene = document.getElementById('focused-gene');
                 return {cls: h.className.split(' '), value: cell.value, geneCut: gene.scrollWidth > gene.clientWidth + 1,
@@ -360,7 +374,7 @@ def test_a_short_name_with_a_badge_and_a_long_title_keeps_one_row(server, width)
         page.evaluate("""([title]) => { document.querySelector('.app-title').textContent = title;
             const a = document.getElementById('auth-indicator'); a.textContent = 'Signed in: alice (user)'; a.hidden = false; }""", [DEMO_TITLE])
         open_dataset(page, os.path.join(data, "short.zarr"))
-        page.wait_for_timeout(900)
+        _loaded(page)
         g = _geometry(page)
         assert g["header"]["h"] < 100 and "header-wrapped" not in g["cls"], g
         assert g["bar"]["h"] <= BAR_MAX and not g["sideways"]
@@ -382,9 +396,10 @@ def test_the_focus_inputs_follow_the_font_they_are_drawn_in(server, width, lette
     try:
         page.add_style_tag(content=f"#focused-gene, #focused-cell {{ letter-spacing: {letter_spacing}; }}")
         open_dataset(page, os.path.join(data, "short.zarr"))
+        _loaded(page)
         page.evaluate("""([g, c]) => { document.getElementById('focused-gene').value = g;
             document.getElementById('focused-cell').value = c; }""", [ENSG, BARCODE])
-        page.wait_for_timeout(1000)
+        wait_header_still(page)
         for sel, value in (("#focused-gene", ENSG), ("#focused-cell", BARCODE)):
             size = page.eval_on_selector(sel, "e => ({sw: e.scrollWidth, cw: e.clientWidth})")
             assert size["sw"] <= size["cw"], f"{sel} cuts {value}: {size}"
@@ -416,7 +431,7 @@ def test_ctrl_r_reloads_the_page_in_the_browser_build_instead_of_refreshing_the_
     page = s.page
     try:
         open_dataset(page, os.path.join(data, "short.zarr"))
-        page.wait_for_timeout(1000)
+        _loaded(page)
         posts = []
         page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "/data/refresh" in r.url else None)
         page.locator("body").click(position={"x": 5, "y": 400})

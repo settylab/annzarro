@@ -19,6 +19,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import (  # noqa: E402,F401
     A, CELL_TYPE, GA, LEVELS, _cards, _grouping, _open, _ready, _recipe, _state, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -44,6 +45,7 @@ def page(served):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.add_init_script(RECORD)
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

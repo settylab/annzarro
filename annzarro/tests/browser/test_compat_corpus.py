@@ -34,7 +34,9 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.compat.make_corpus import STATE_JS, TREE_JS
+from annzarro.tests.ui_helpers import wait_until_settled
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -96,11 +98,51 @@ def browser():
         b.close()
 
 
+# A release's old view may throw a while after it has opened (a timer). A case's page is therefore not closed when the case
+# ends but when two later cases have ended, and never before it has been open for OLD_PAGE_S with its panels loaded.
+OLD_PAGE_S = 2.5
+OLD_PAGES = 2
+
+
+class _OldPages:
+    def __init__(self):
+        self.held, self.late = [], []
+
+    def hold(self, case, ctx, page, errors, loaded_at):
+        self.held.append((case, ctx, page, errors, loaded_at))
+        while len(self.held) > OLD_PAGES:
+            self.close_oldest()
+
+    def close_oldest(self):
+        case, ctx, page, errors, loaded_at = self.held.pop(0)
+        try:
+            left = loaded_at + OLD_PAGE_S - time.monotonic()
+            if left > 0:
+                expect_stays(lambda: True, "a timer of the old page may still throw: no event says none is coming",
+                             page=page, seconds=left)
+            page.evaluate("() => 0")        # delivers a page error still queued
+        finally:
+            ctx.close()
+        self.late += [f"{case}: {error}" for error in errors]
+
+
+@pytest.fixture(scope="module")
+def old_pages(browser):
+    keep = _OldPages()
+    yield keep
+    while keep.held:
+        keep.close_oldest()
+    assert not keep.late, "page errors thrown after a case had passed:\n" + "\n".join(keep.late)
+
+
 def _settle(page):
+    """Returns when the panels had stopped loading: the page's age is counted from there."""
     page.wait_for_function("() => window.PanelManager && PanelManager.getActivePanels().length > 0", timeout=30000)
     page.wait_for_function("() => window.annzarroPlotState && !JSON.parse(window.annzarroPlotState()).loading",
                            timeout=30000)
-    page.wait_for_timeout(2500)
+    loaded_at = time.monotonic()
+    wait_until_settled(page)
+    return loaded_at
 
 
 def _normal(node):
@@ -151,18 +193,19 @@ def test_the_recorded_tree_in_the_normal_form():
 
 
 @pytest.mark.parametrize("folder, manifest, name, entry, kind", ENTRIES)
-def test_an_older_view_opens_with_its_layout_and_panels(server, browser, folder, manifest, name, entry, kind):
+def test_an_older_view_opens_with_its_layout_and_panels(request, server, browser, old_pages, folder, manifest, name, entry, kind):
     ctx = browser.new_context(viewport={"width": 1400, "height": 1000})
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    passed = False
     try:
         if kind == "link":
             page.goto(entry["link"].replace("{root}", server))
         else:
             page.goto(server + "/")
-            page.wait_for_function("() => !!window.PanelManager", timeout=30000)
-            page.wait_for_timeout(1000)
+            page.wait_for_function("() => !!(window.annzarro && window.annzarro.ready)", timeout=30000)
+            page.evaluate("() => window.annzarro.ready")       # the page has finished starting
             page.click("#btn-load-session")
             page.wait_for_selector("#session-modal", state="visible")
             page.click("#toggle-upload-btn")
@@ -171,7 +214,7 @@ def test_an_older_view_opens_with_its_layout_and_panels(server, browser, folder,
             page.locator("#upload-card .session-load").click(timeout=30000)
             page.wait_for_selector(".tile[data-tile-id]", timeout=30000)
             at_load = " ".join(page.eval_on_selector_all(".notification", "els => els.map(e => e.innerText)"))
-        _settle(page)
+        loaded_at = _settle(page)
         state = page.evaluate(STATE_JS)
         want = entry["restored"]
         assert page.query_selector(".panel-no-data") is None, "opened without data"
@@ -186,5 +229,9 @@ def test_an_older_view_opens_with_its_layout_and_panels(server, browser, folder,
         else:
             assert "Opened on another path" not in notices, notices      # a fingerprint names the store: nothing is guessed
         assert not errors, errors
+        passed = True
     finally:
-        ctx.close()
+        if passed:
+            old_pages.hold(request.node.callspec.id, ctx, page, errors, loaded_at)     # closed later; its errors fail the module
+        else:
+            ctx.close()

@@ -15,8 +15,10 @@ import re
 import pytest
 
 from annzarro.tests.browser import test_many_categories as M
+from annzarro.tests.browser.test_legend_columns import _still
 from annzarro.tests.browser.test_many_categories import server  # noqa: F401  (the fixture)
 from annzarro.tests.browser.test_plot_options import page  # noqa: F401  (the fixture)
+from annzarro.tests.ui_helpers import expect_late_errors
 
 TILE = '.tile[data-tile-id="cell-plot-M"] .js-plotly-plot'
 
@@ -26,9 +28,11 @@ def _go(page, root, store, **extra):
     head, enc = link.split("#view=")
     view = json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4)))
     view["layout"]["panelConfigs"]["cell-plot-M"].update(extra)
+    page.goto("about:blank")        # a link that differs only in its hash would not load afresh
     page.goto(head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("="))
     page.wait_for_function("() => document.querySelectorAll('%s .legend g.traces').length >= 20" % TILE, timeout=60000)
-    page.wait_for_timeout(1500)
+    _still(page)
+    expect_late_errors(page, 1.5)
 
 
 EXPORT = """async ([how, format]) => {
@@ -97,6 +101,17 @@ SIZES = """() => { const gd = document.querySelector('%s');
            layout: gd._fullLayout.legend.title.font.size }; }""" % TILE
 
 
+def _set_gap(page, value):
+    """Type a gap and wait until the title is redrawn with it and nothing moves."""
+    text = "() => document.querySelector('%s').layout.legend.title.text" % TILE
+    before = page.evaluate(text)
+    page.fill("#legend-title-gap-cell-plot-M", value)
+    page.press("#legend-title-gap-cell-plot-M", "Tab")
+    page.wait_for_function("(before) => { const gd = document.querySelector('%s'); return !!gd && !!gd.layout && gd.layout.legend.title.text !== before; }" % TILE,
+                           arg=before, timeout=15000)
+    _still(page)
+
+
 def test_title_size_and_gap(page, server):
     root, store = server
     _go(page, root, store)
@@ -106,36 +121,34 @@ def test_title_size_and_gap(page, server):
     page.click("details[data-panel='cell-plot-M'][data-section='legend'] summary")
     page.fill("#legend-title-size-cell-plot-M", "24")
     page.press("#legend-title-size-cell-plot-M", "Tab")
-    page.wait_for_timeout(800)
+    page.wait_for_function("() => document.querySelector('%s')._fullLayout.legend.title.font.size === 24" % TILE, timeout=15000)
+    _still(page)
     big = page.evaluate(SIZES)
     assert big["size"] == 24, big
-    page.fill("#legend-title-gap-cell-plot-M", "30")
-    page.press("#legend-title-gap-cell-plot-M", "Tab")
-    page.wait_for_timeout(600)
+    _set_gap(page, "30")
     gap30 = page.evaluate(SIZES)
-    page.fill("#legend-title-gap-cell-plot-M", "0")
-    page.press("#legend-title-gap-cell-plot-M", "Tab")
-    page.wait_for_timeout(600)
+    _set_gap(page, "0")
     gap0 = page.evaluate(SIZES)
     assert gap30["gap"] > gap0["gap"] + 15, (gap30, gap0)
-    page.fill("#legend-title-gap-cell-plot-M", "30")
-    page.press("#legend-title-gap-cell-plot-M", "Tab")
-    page.wait_for_timeout(600)
+    _set_gap(page, "30")
     # saved with the panel, and drawn again from the layout
     s = page.evaluate("() => window.PanelManager.saveLayout().panelConfigs['cell-plot-M']")
     assert (s["legendTitleSize"], s["legendTitleGap"]) == (24, 30), s
     link = page.evaluate("""() => { const l = window.PanelManager.saveLayout(); return btoa(JSON.stringify({ v: 1, subset: null, layout: l })); }""")
     enc = link.replace("+", "-").replace("/", "_").rstrip("=")
+    page.goto("about:blank")
     page.goto(f"{root}/?dataset_path={store}#view={enc}")
     page.wait_for_function("() => document.querySelectorAll('%s .legend g.traces').length >= 20" % TILE, timeout=60000)
-    page.wait_for_timeout(1000)
+    _still(page)
+    expect_late_errors(page, 1.5)
     again = page.evaluate(SIZES)
     assert again["size"] == 24 and abs(again["gap"] - gap30["gap"]) < 2, (again, gap30)
     # Reset puts the box and the look back
     page.click("#aesthetics-menu-btn-cell-plot-M")
     page.click("details[data-panel='cell-plot-M'][data-section='legend'] summary")
     page.click("#reset-section-legend-cell-plot-M")             # the Legend group's one Reset (the title size and gap were all that was set)
-    page.wait_for_timeout(600)
+    page.wait_for_function("() => document.querySelector('%s')._fullLayout.legend.title.font.size === 14" % TILE, timeout=15000)
+    _still(page)
     back = page.evaluate(SIZES)
     assert back["size"] == 14 and abs(back["gap"] - base["gap"]) < 2, (back, base)
 

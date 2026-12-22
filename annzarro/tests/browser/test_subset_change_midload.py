@@ -34,6 +34,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
@@ -116,6 +117,7 @@ def page(server):
             page.on("pageerror", lambda e: page.errors.append(str(e)))
             page.add_init_script(f"({SLOW})({SLOW_MS})")
             yield page
+            wait_for_late_errors(page)
             assert not page.errors, page.errors
         finally:
             browser.close()

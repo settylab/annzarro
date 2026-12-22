@@ -14,6 +14,7 @@ import os
 
 import pytest
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import rapid_helpers as R
 from annzarro.tests.browser.loading_helpers import make_link, start_server
 from annzarro.tests.browser.waits import expect_stays
@@ -49,6 +50,7 @@ def page_on(server):
             page.on("pageerror", lambda e: errors.append(f"{e} {getattr(e, 'stack', '')}"))
             holder = R.Holder(page, series_only=True)
             yield page, holder, root, data
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()

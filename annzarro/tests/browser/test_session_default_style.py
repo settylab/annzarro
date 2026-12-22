@@ -23,6 +23,8 @@ import urllib.request
 
 import pytest
 
+from annzarro.tests.ui_helpers import expect_late_errors, wait_for_late_errors, wait_until_settled
+
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
 else:
@@ -76,6 +78,7 @@ def page(served):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -113,7 +116,8 @@ def _open(page, served):
     page.goto(_link(served))
     for pid in (A, B):
         page.wait_for_function(DRAWN, arg=pid, timeout=60000)
-    page.wait_for_timeout(1000)
+    wait_until_settled(page)
+    expect_late_errors(page, 1.0)
 
 
 def _menu(page, pid, section):
@@ -128,8 +132,8 @@ def _menu(page, pid, section):
 
 def _change(page, selector, value):
     page.fill(selector, str(value))
-    page.press(selector, "Tab")
-    page.wait_for_timeout(400)
+    page.press(selector, "Tab")             # the change is stored at once; the plot is drawn again after it
+    wait_until_settled(page)
 
 
 def _settings(page, pid):
@@ -192,7 +196,7 @@ def _ask_close_all(page, clear):
     ask = page.locator(".notification-ask")
     if clear:
         ask.locator("input[type=checkbox]").check()
-    page.wait_for_timeout(700)
+    page.wait_for_function("() => document.querySelector('.notification-ask').getAnimations({ subtree: true }).every(a => a.playState === 'finished')")
     return ask
 
 
@@ -284,7 +288,8 @@ def test_a_reload_of_the_tab_keeps_it_and_a_new_tab_does_not(page, served):
     assert page.evaluate("() => Object.keys(sessionStorage)").count("annzarro_session_style") == 1
     page.reload()
     page.wait_for_function("(id) => !!document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`)", arg=n1, timeout=60000)
-    page.wait_for_timeout(1500)
+    wait_until_settled(page)
+    expect_late_errors(page, 1.5)
     assert _look(page, n1) == (18, 4, True)                              # still on Default, still following
     assert _look(page, B)[:2] == (12, None)
     assert _settings(page, _new_plot(page))["fontSize"] == 18
@@ -308,8 +313,9 @@ def test_close_all_keeps_it_without_the_tick_and_clears_it_with_the_tick(page, s
     ask = _ask_close_all(page, clear=True)
     with page.expect_navigation(timeout=30000):
         ask.get_by_role("button", name="Close all", exact=True).click()
-    page.wait_for_function("() => document.readyState === 'complete'")
-    page.wait_for_timeout(1500)
+    page.wait_for_function("() => document.readyState === 'complete' && !!(window.annzarro && window.annzarro.ready)")
+    page.evaluate("() => window.annzarro.ready")            # the page has finished starting
+    expect_late_errors(page, 1.5)
     assert "annzarro_session_style" not in page.evaluate("() => Object.keys(sessionStorage)")
     _open(page, served)
     assert not _note_shown(page, A)
@@ -330,7 +336,7 @@ def test_a_link_carries_the_default_and_renders_the_same_for_the_receiver(page, 
     receiver = page.context.browser.new_context(viewport={"width": 1500, "height": 1000}).new_page()
     receiver.goto(_link(served))
     receiver.wait_for_function(DRAWN, arg=A, timeout=60000)
-    receiver.wait_for_timeout(1000)
+    wait_until_settled(receiver)
     _menu(receiver, A, "text")
     _change(receiver, f"#font-size-{A}", 9)
     _menu(receiver, A, "apply")
@@ -340,7 +346,7 @@ def test_a_link_carries_the_default_and_renders_the_same_for_the_receiver(page, 
     _settled_link(receiver, n1)
     receiver.reload()
     receiver.wait_for_function(DRAWN, arg=n1, timeout=60000)
-    receiver.wait_for_timeout(1500)
+    wait_until_settled(receiver)
     assert _look(receiver, n1) == (18, 4, True)
     assert _settings(receiver, _new_plot(receiver))["fontSize"] == 18
 
@@ -355,7 +361,7 @@ def test_a_link_carries_the_default_and_renders_the_same_for_the_receiver(page, 
     _settled_link(receiver, n2)
     receiver.reload()
     receiver.wait_for_function(DRAWN, arg=n2, timeout=60000)
-    receiver.wait_for_timeout(1500)
+    wait_until_settled(receiver)
     assert _look(receiver, n2)[:2] == (12, None)
     assert not _note_shown(receiver, A)
 
@@ -388,7 +394,7 @@ def test_a_panel_set_carries_it_and_applies_it_only_when_its_panels_open(page, s
     loaded = page.evaluate("(n) => window.sessionManager.loadSession(n, {mode: 'current'})", "with-style")
     assert loaded["status"] == "success", loaded
     page.wait_for_function("(id) => !!document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`)", arg=n1, timeout=60000)
-    page.wait_for_timeout(1500)
+    wait_until_settled(page)
     assert _look(page, n1) == (18, 4, True)
     assert _note_shown(page, n1)
     assert _settings(page, _new_plot(page))["fontSize"] == 18
@@ -396,7 +402,7 @@ def test_a_panel_set_carries_it_and_applies_it_only_when_its_panels_open(page, s
     # opening the set saved without a default clears it (it has plots on Default)
     loaded = page.evaluate("(n) => window.sessionManager.loadSession(n, {mode: 'current'})", "without-style")
     assert loaded["status"] == "success", loaded
-    page.wait_for_timeout(2500)
+    wait_until_settled(page)
     assert not _note_shown(page, page.evaluate(TILES)[0])
 
 

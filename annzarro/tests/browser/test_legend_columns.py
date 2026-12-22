@@ -27,6 +27,7 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 import zarr
 
 from annzarro.tests.browser.test_many_categories import DATA_DIR, N, _categorical, _free_port
+from annzarro.tests.ui_helpers import expect_late_errors, wait_for_late_errors, wait_still
 from annzarro.tests.zarr_compat import open_group
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -36,6 +37,8 @@ else:
 
 LINEAGES = 14
 LABELS = [f"Haematopoietic lineage {i:02d} progenitor" for i in range(LINEAGES)]    # 40 characters
+GENE_GROUPS = [f"Gene group {i:02d}" for i in range(LINEAGES)]
+GENE_TILE = '.tile[data-tile-id="gene-plot-M"] .js-plotly-plot'
 LONG_NAME = "a_colour_column_with_a_very_long_name_for_its_title"
 TILE = '.tile[data-tile-id="cell-plot-M"] .js-plotly-plot'
 
@@ -49,6 +52,8 @@ def server(tmp_path_factory):
     obs = open_group(os.path.join(store, "obs"), mode="a")
     _categorical(obs, "lineage", np.arange(N) % LINEAGES, LABELS)
     _categorical(obs, LONG_NAME, np.arange(N) % 3, ["a", "b", "c"])
+    var = open_group(os.path.join(store, "var"), mode="a")          # 20 genes: a categorical column for a Gene Plot
+    _categorical(var, "gene_group", np.arange(20) % LINEAGES, GENE_GROUPS)
     zarr.consolidate_metadata(store)
     (home / "c.yaml").write_text("ui: {}\n")
     exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
@@ -83,6 +88,7 @@ def page():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not errors, errors
         finally:
             browser.close()
@@ -103,12 +109,15 @@ def _open(page, server, columns=None, entries=LINEAGES, **extra):
     root, store = server
     if columns:
         extra["legendColumns"] = columns
+    page.goto("about:blank")        # a link that differs only in its hash would not load afresh
     page.goto(_link(root, store, **extra))
     page.wait_for_function("(sel) => { const g = document.querySelector(sel); return !!g && !!g._fullLayout && g.querySelectorAll('g.legend g.traces, g.legend2 g.traces, g.legend3 g.traces').length >= %d; }" % entries,
                            arg=TILE, timeout=60000)
     if columns and columns > 1:
         _settled(page, columns)
-    page.wait_for_timeout(800)
+    else:
+        _still(page)
+    expect_late_errors(page, 2.0 if columns and columns > 1 else 0.8)
 
 
 SETTLED = """([sel, k]) => { const g = document.querySelector(sel); const fl = g._fullLayout;
@@ -117,9 +126,23 @@ SETTLED = """([sel, k]) => { const g = document.querySelector(sel); const fl = g
 
 
 def _settled(page, k):
-    """The columns are placed: every legend drawn and the placement recorded; then let the last relayout end."""
+    """The columns are placed: every legend drawn and the placement recorded, and nothing moves any more."""
     page.wait_for_function(SETTLED, arg=[TILE, k], timeout=30000)
-    page.wait_for_timeout(1200)
+    _still(page)
+
+
+# margins, legend boxes, entries, title and annotations as drawn: unchanged for 20 frames
+STILL = """([sel, token]) => { const gd = document.querySelector(sel);
+    const rects = [...gd.querySelectorAll('g.legend, g.legend2, g.legend3, g.legend rect.bg, g.legend2 rect.bg, g.legend3 rect.bg, g.traces, text[class$="titletext"], g.infolayer g.annotation text')]
+        .map(n => { const r = n.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    const seen = JSON.stringify([gd._fullLayout._size, rects]);
+    const s = window.__still && window.__still.token === token && window.__still.seen === seen ? window.__still : { token, seen, frames: 0 };
+    s.frames += 1; window.__still = s;
+    return s.frames > 20; }"""
+
+
+def _still(page):
+    page.wait_for_function(STILL, arg=[TILE, str(time.monotonic())], polling="raf", timeout=30000)
 
 
 READ = """(sel) => { const gd = document.querySelector(sel);
@@ -184,7 +207,7 @@ def test_one_column_is_the_legend_it_always_was(page, server):
     assert len(_read(page)["boxes"]) == 3
     page.evaluate("(sel) => Plotly.relayout(document.querySelector(sel), { 'meta.azLegendColumns': 1 })", TILE)
     page.wait_for_function("(sel) => !document.querySelector(sel).layout.legend2 && document.querySelector(sel).layout.meta.azColPlaced === false", arg=TILE, timeout=30000)
-    page.wait_for_timeout(1000)
+    _still(page)
     after = page.evaluate("(sel) => { const g = document.querySelector(sel); return { x: g.layout.legend.x, y: g.layout.legend.y, xa: g.layout.legend.xanchor, r: g._fullLayout._size.r }; }", TILE)
     assert after == before, (before, after)
     r = _read(page)
@@ -229,6 +252,15 @@ STATE = """(sel) => { const gd = document.querySelector(sel);
     return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.every(x => x === 1) ? 'shown' : v.every(x => x === 0) ? 'hidden' : 'mixed'])); }"""
 
 
+HIDDEN = "() => window.PanelManager.saveLayout().panelConfigs['cell-plot-M'].color.hiddenLevels || []"
+
+
+def _stored(page, count):
+    """The Color row's hidden levels once there are `count` of them. Plotly's own toggle hides points too and stores nothing."""
+    page.wait_for_function("n => (%s)().length === n" % HIDDEN, arg=count, timeout=10000)
+    return page.evaluate(HIDDEN)
+
+
 def test_hide_and_isolate_work_from_any_column(page, server):
     _open(page, server, 3)
     items = _items(page)
@@ -243,17 +275,54 @@ def test_hide_and_isolate_work_from_any_column(page, server):
     until(page, "([sel, n]) => document.querySelector(sel).data.filter(t => t.visible === 'legendonly' && t.meta === 'az-points').length === n", [TILE, 1], timeout=10)
     state = page.evaluate(STATE, TILE)
     assert list(state.values()).count("hidden") == 1 and "mixed" not in state.values(), state
+    assert len(_stored(page, 1)) == 1
     page.mouse.click(last["x"], last["y"])
     page.wait_for_function("([sel]) => !document.querySelector(sel).data.some(t => t.visible === 'legendonly')", arg=[TILE], timeout=10000)
+    _stored(page, 0)
     # a double click isolates it among the categories of every column; another shows all again
     page.mouse.dblclick(last["x"], last["y"])
     until(page, "([sel, n]) => document.querySelector(sel).data.filter(t => t.visible === 'legendonly' && t.meta === 'az-points').length === n", [TILE, LINEAGES - 1], timeout=10)
     state = page.evaluate(STATE, TILE)
     assert list(state.values()).count("shown") == 1 and list(state.values()).count("hidden") == LINEAGES - 1, state
+    alone_last = _stored(page, LINEAGES - 1)
     page.mouse.dblclick(first["x"], first["y"])        # from another column: that one alone now
     page.wait_for_function("([sel]) => { const d = document.querySelector(sel).data; const shown = d.filter(t => t.meta === 'az-points' && t.visible !== 'legendonly'); return shown.length === 1 && shown[0].legendgroup === d.find(t => t.meta === 'az-legend').legendgroup; }", arg=[TILE], timeout=10000)
+    assert _stored(page, LINEAGES - 1) != alone_last
     page.mouse.dblclick(first["x"], first["y"])
     page.wait_for_function("([sel]) => !document.querySelector(sel).data.some(t => t.visible === 'legendonly')", arg=[TILE], timeout=10000)
+    _stored(page, 0)
+
+
+def test_isolate_reaches_every_column_of_a_gene_plot(page, server):
+    """A Gene Plot stores no hidden levels: the columns' own double-click handler is what isolates an entry across them
+    (Plotly would isolate it within its own legend and leave the other columns shown)."""
+    root, store = server
+    cfg = {"id": "gene-plot-M", "title": "genes", "z": None, "legendColumns": 3,
+           "x": {"type": "layer", "key": "X", "column": "CELL0000"}, "y": {"type": "layer", "key": "X", "column": "CELL0001"},
+           "color": {"type": "var", "key": "gene_group", "column": ""}}
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "gene-plot-M", "controlsVisible": True}],
+                               "controlState": {"gene-plot-M": True}, "panelConfigs": {"gene-plot-M": cfg}}}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    page.goto(f"{root}/?dataset_path={store}#view={enc}")
+    page.wait_for_function("(sel) => { const g = document.querySelector(sel); return !!g && !!g._fullLayout && g.querySelectorAll('g.legend g.traces, g.legend2 g.traces, g.legend3 g.traces').length >= %d; }" % LINEAGES,
+                           arg=GENE_TILE, timeout=60000)
+    page.wait_for_function(SETTLED, arg=[GENE_TILE, 3], timeout=30000)
+    wait_still(page, "() => [...document.querySelectorAll('g.legend g.traces, g.legend2 g.traces, g.legend3 g.traces')]"
+                     ".map(g => { const r = g.getBoundingClientRect(); return [r.x, r.y]; })")
+    items = page.evaluate("""(sel) => [...document.querySelector(sel).querySelectorAll('g.legend g.traces, g.legend2 g.traces, g.legend3 g.traces')].map(g => {
+        const r = g.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })""", GENE_TILE)
+    assert len(items) == LINEAGES
+    last, first = items[-1], items[0]
+    assert last["x"] > first["x"] + 100
+    hidden = "([sel, n]) => document.querySelector(sel).data.filter(t => t.meta === 'az-points' && t.visible === 'legendonly').length === n"
+    page.mouse.click(last["x"], last["y"])
+    until(page, hidden, [GENE_TILE, 1], timeout=10)
+    page.mouse.click(last["x"], last["y"])
+    until(page, hidden, [GENE_TILE, 0], timeout=10)
+    page.mouse.dblclick(last["x"], last["y"])
+    until(page, hidden, [GENE_TILE, LINEAGES - 1], timeout=10)
+    page.mouse.dblclick(last["x"], last["y"])
+    until(page, hidden, [GENE_TILE, 0], timeout=10)
 
 
 EXPORT = """async ([sel, how, width, height]) => {
@@ -419,7 +488,7 @@ def test_the_menu_sets_and_resets_the_alignment(page, server):
     page.select_option("#legend-title-align-cell-plot-M", "")                   # back to Auto: the choice that writes absent
     assert page.evaluate("() => window.PanelManager.saveLayout().panelConfigs['cell-plot-M'].legendTitleAlign ?? null") is None
     page.wait_for_function("(sel) => ![...document.querySelector(sel).querySelectorAll('g.infolayer g.annotation text')].some(t => t.textContent.trim() === 'lineage')", arg=TILE, timeout=15000)
-    page.wait_for_timeout(500)
+    _still(page)
     r = page.evaluate(ALIGN, TILE)
     assert abs(r["title"]["left"] - r["dot"]["left"]) <= 1, r
 
@@ -466,7 +535,7 @@ OVER = """(sel) => { const gd = document.querySelector(sel); const root = gd.get
 def test_a_long_title_over_short_labels_stays_inside_the_graph(page, server, columns):
     _open(page, server, columns, entries=3, colour=LONG_NAME, legendTitleAlign="markers", legendPosition="right")
     r = page.evaluate(OVER, TILE)
-    assert r["titleRight"] <= r["width"] - 2, ("the title is cut by the graph's edge", r)
+    assert r["titleRight"] <= r["width"] - 8, ("the title is at or past the graph's edge: no room was made for it", r)
     assert r["titleLeft"] >= r["plotRight"], ("the title lies over the plot", r)
     # exported: as shown and full, the title's right edge is inside the image
     for how in ("shown", "full"):
@@ -481,4 +550,5 @@ def test_a_long_title_over_short_labels_stays_inside_the_graph(page, server, col
                 const b = t.getBoundingClientRect();
                 return { right: b.right - root.left, width: root.width };
             } finally { host.remove(); } }""", [TILE, how, LONG_NAME])
-        assert e["right"] <= e["width"] - 2, (how, e)
+        # as shown is the drawn graph with its room; a full export is laid out anew and only has to hold the title
+        assert e["right"] <= e["width"] - (8 if how == "shown" else 2), (how, e)

@@ -25,6 +25,7 @@ import urllib.request
 
 import numpy as np
 import pytest
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 import scipy.sparse as sp
 
@@ -103,6 +104,7 @@ def page(server):
             page.on("pageerror", lambda e: page.errors.append(str(e)))
             page.on("request", lambda r: page.rows.append(r.url) if "/data/obsp/" in r.url else None)
             yield page
+            wait_for_late_errors(page)
             assert not page.errors, page.errors
         finally:
             browser.close()
