@@ -25,7 +25,7 @@ A Gene Signature panel. **Methods ▾** (1) and **Distribution** (2) in the stat
    {ref}`cell-gene-single-genes`.
 3. Choose the signature where you choose any source: a Gene Plot's **Table** menu, a Gene Set Analysis
    panel's **Source** menu, or, for a Cell Plot or Cell Table, a **layer** source with the signature picked in
-   its item list, or the **Gene score** tab of a Cell Table (see below).
+   its item list, or **Gene score** in a Cell Table's **Columns** (see below).
 
 The panel states how many genes it holds in the status banner at its bottom ("5 of 3,000 genes selected"), the same
 strip a plot has for "n of N cells shown": it stays in place as the list changes, and **details** opens how many genes
@@ -130,7 +130,7 @@ There is no menu in the signature's panel for this. A signature is chosen from t
 - A *Gene Set Analysis* panel's **Source** menu lists it by name, with no "(closed)" mark, because a
   signature needs no rows of its own.
 - A *Cell Plot* takes its score as a **layer** source: pick the layer, then the signature in the item list that
-  follows (see below). A *Cell Table* takes it on its **Gene score** tab. Each of those menus
+  follows (see below). A *Cell Table* takes it under **Gene score** in **Columns**. Each of those menus
   ends with **New signature…**, which opens a new signature beside the panel.
 - A *Cell-Gene Plot* can make one from its single genes: **Make a signature from these N genes**
   ({ref}`cell-gene-single-genes`).
@@ -330,7 +330,7 @@ are chosen: a signature's are ticked by hand, a table's are the rows that pass i
 the same: the score, the cost estimate and its three tiers, the methods and layers, the notices over a plot,
 and **Distribution**.
 
-Pick a gene table (in a plot's item list under a layer, or on a Cell Table's **Gene score** tab) from the **Gene tables**
+Pick a gene table (in a plot's item list under a layer, or under **Gene score** in a Cell Table's **Columns**) from the **Gene tables**
 section, then an aggregation and a layer, as for a signature. The label names the table ("Gene Table 1 · mean").
 
 **What the genes are.** The rows that pass the table's filter now: its conditions and its search box, the same
@@ -406,7 +406,7 @@ still decides whether a table of that size opens.
 
 ```{figure} ../_static/screens/user-guide/signature-table-score.png
 :class: screenshot
-:alt: The column chooser of a Cell Table on its Gene score tab: for each signature a row with a layer select, the aggregation button showing the z-score mean symbol and an Add column button.
+:alt: The Columns list of a Cell Table with Gene score chosen among the source chips: the signature select reading "Stem cell markers (closed)", below it the layer select, the aggregation button showing the z-score mean symbol and Add, and at the foot the one column in the table.
 
 **Gene score** in a Cell Table's **Columns**: a signature, a layer, the aggregation button and **Add**.
 ```

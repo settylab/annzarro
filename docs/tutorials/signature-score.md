@@ -45,12 +45,12 @@ cut-off: how much the gene changes in monocytes, and how many monocytes express 
    layer `logged_counts`, open the button and choose **Fraction of cells**, and press **Add** again. The columns are named "Monocyte: mean · kompot_de_Young_to_Old_fold_change" and "Monocyte: fraction of cells ·
    logged_counts".
 4. In **Advanced search** add three conditions: `kompot_de_Young_to_Old_is_de` **Equals** `Yes`; the mean fold change column
-   **Greater Than** `0.15`; the fraction column **Greater Than** `0.1`. The first leaves the 190 called genes, the second 18
+   **Greater than** `0.15`; the fraction column **Greater than** `0.1`. The first leaves the 190 called genes, the second 18
    of them, the third 17. The strip reads "Showing 1 to 17 of 17 entries (filtered from 16,285 total entries)". A fold change in a gene that few cells
    of the group express rests on few counts; the third condition keeps the list to genes the monocytes express (it drops
    Ifitm1, which 9.5% of monocytes express). Rename the table **Up in monocytes table**.
 5. Make a second table, **Down in monocytes table**, with the same columns and conditions, the mean fold change column **Less
-   Than** `-0.15`: 9 genes, with or without the third condition.
+   than** `-0.15`: 9 genes, with or without the third condition.
 
 ```{figure} ../_static/screens/tutorials/sig-table-lo.png
 :class: screenshot

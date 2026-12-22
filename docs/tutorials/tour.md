@@ -372,13 +372,13 @@ needs no new data from the server, because the plot already holds every cell.
 22. Start a new layout (or split any tile) with a **Cell Table**: tick `Age`,
     `highres_celltype` and `kompot_da_Young_to_Old_lfc_zscore` (**Columns**).
 23. **Add condition**: `highres_celltype` · `Equals` · `HSC`.
-24. **Add condition** again: `kompot_da_Young_to_Old_lfc_zscore` · `Greater Than` · type `2`.
+24. **Add condition** again: `kompot_da_Young_to_Old_lfc_zscore` · `Greater than` · type `2`.
     The vertical **AND** button left of the conditions combines them; click it to switch to OR.
     The footer reads "Showing 1 to 25 of 290 entries (filtered from 8,090 total entries)".
 
     ```{figure} ../_static/screens/paper/fig2-table-controls.png
     :class: screenshot
-    :alt: Cell table with its controls open. Available columns tabs obs, obsm, obsp, layers, Gene score, Cell groupings; Selected columns Age, highres_celltype, kompot_da_Young_to_Old_lfc_zscore; Advanced search (2) with highres_celltype Equals HSC AND kompot_da_Young_to_Old_lfc_zscore Greater Than 2; 290 of 8,090 entries.
+    :alt: Cell table with its controls open: the Columns 3 button, Methods, Undo and Export CSV; Advanced search (2) with highres_celltype Equals HSC AND kompot_da_Young_to_Old_lfc_zscore Greater than 2; the columns Cell ID, highres_celltype, kompot_da_Young_to_Old_lfc_zscore and Age; 290 of 8,090 entries.
     :width: 80%
 
     The table with its controls open and the two conditions.

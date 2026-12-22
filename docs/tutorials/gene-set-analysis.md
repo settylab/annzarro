@@ -61,10 +61,10 @@ differentially expressed, and that also rise in one chosen monocyte.
 
 | Column | Condition | Value | Genes left |
 |---|---|---|---|
-| `kompot_de_Young_to_Old_mahalanobis` | Greater Than | `5` | 369 |
-| `kompot_de_Young_to_Old_mean_lfc` | Greater Than | `0.05` | 109 |
+| `kompot_de_Young_to_Old_mahalanobis` | Greater than | `5` | 369 |
+| `kompot_de_Young_to_Old_mean_lfc` | Greater than | `0.05` | 109 |
 | `kompot_de_Young_to_Old_is_de` | Equals | `Yes` | 62 |
-| `kompot_de_Young_to_Old_fold_change: Mature_Young_2#…` | Greater Than | `0` | 56 |
+| `kompot_de_Young_to_Old_fold_change: Mature_Young_2#…` | Greater than | `0` | 56 |
 
 The first two are the volcano corner of {doc}`../user-guide/tables-and-filters` (109 genes); the
 label and the cell's column narrow it to 56.

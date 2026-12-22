@@ -76,7 +76,7 @@ The mean log fold change of Chil3 is −0.061, but per cell it runs from −0.66
 where the loss is:
 
 8. In the table, add the focused gene's column of the fold-change layer (**Columns**, **layers**: choose the layer and tick `Chil3`,
-   listed as `(focused)`). **Add condition**: that column **Less Than** `-0.25`. The table keeps 531 cells.
+   listed as `(focused)`). **Add condition**: that column **Less than** `-0.25`. The table keeps 531 cells.
 
 ```{figure} ../_static/screens/tutorials/cg-column-cells.png
 :class: screenshot
@@ -189,8 +189,8 @@ A gene table counts the directions from the two rows themselves, for any pair of
 1. Add a gene table with the column `kompot_de_Young_to_Old_is_de` (**var**) and, from
    **layers** in **Columns**, the fold-change columns for the locked monocyte and for the focused cell (one tick each).
 2. Build this filter in **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
-   holds two AND groups: (monocyte column **Greater Than** `0` AND focused-cell column **Less Than** `0`) and
-   (monocyte column **Less Than** `0` AND focused-cell column **Greater Than** `0`). To nest a group, use
+   holds two AND groups: (monocyte column **Greater than** `0` AND focused-cell column **Less than** `0`) and
+   (monocyte column **Less than** `0` AND focused-cell column **Greater than** `0`). To nest a group, use
    the arrow button next to a condition.
 3. The table reads "Showing 1 to 25 of 75 entries".
 
@@ -224,8 +224,8 @@ posterior standard deviation. Kompot's variance here is shared by all genes of a
    is per cell, this colour repeats the y position scaled by 1/0.072; it marks which genes clear
    the noise in the LMPP.
 2. In the gene table, use the z-score layer's columns for the two cells and the filter
-   `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND monocyte z **Not Between** `-1.96` and `1.96` AND focused-cell
-   z **Not Between** `-1.96` and `1.96`.
+   `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND monocyte z **Not between** `-1.96` and `1.96` AND focused-cell
+   z **Not between** `-1.96` and `1.96`.
 3. The table keeps 3 genes: AW112010, H2-Q7 and Psmb9, all changing in the same direction in both cells.
 
 ```{figure} ../_static/screens/tutorials/cg-noise-page.png
