@@ -52,7 +52,7 @@ const CellPlotPanel = (function() {
             x: undefined,
             y: undefined,
             z: undefined, // undefined will try to set this, null will force 2d
-            color: { type: 'none', key: '', column: '' }, // Start with no coloring
+            color: { type: 'none', key: '', column: '', auto: true }, // no color yet: the dataset's default takes its place (panel-ui-make.js)
             pointSize: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5,
             pointOpacity: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7,
             autoPointSize: true,      // size and opacity follow the points per plot area

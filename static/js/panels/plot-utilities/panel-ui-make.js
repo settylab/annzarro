@@ -437,8 +437,8 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
   
   // Try to set a default color if not already defined
   function trySetDefaultColor() {
-    if (settings.color && settings.color.type !== 'none') {
-      return; // Color is already defined
+    if (settings.color && !(settings.color.type === 'none' && settings.color.auto)) {
+      return; // Color is already defined; a none without the mark `auto` is the user's choice
     }
     
     // For gene plots, try to use 'highly_variable' from var as a default color

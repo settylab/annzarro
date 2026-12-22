@@ -49,7 +49,7 @@ const GenePlotPanel = (function() {
             // Stored options that say nothing about z (undefined) keep the old meaning: the init picks a
             // third axis, 3D. null forces 2D.
             z: (options.x === undefined && options.z === undefined) ? null : undefined,
-            color: { type: 'none', key: '', column: '' }, // Start with no coloring
+            color: { type: 'none', key: '', column: '', auto: true }, // no color yet: the dataset's default takes its place (panel-ui-make.js)
             pointSize: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5,
             pointOpacity: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7,
             autoPointSize: true,      // size and opacity follow the points per plot area
