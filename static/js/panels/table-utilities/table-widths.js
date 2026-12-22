@@ -60,33 +60,51 @@ export function createWidths(dataTable, container) {
     container.addEventListener('mouseover', title);
     dataTable.one('destroy.dt', () => container.removeEventListener('mouseover', title));
 
-    /** Column `index`, whose widest text is one of `texts()`: asked once. `cut`: a text of rows not read one by one, or longer
-     * than the ceiling, is cut at the width; a number column is never cut. */
-    return function setWidth(index, texts, cut) {
+    /**
+     * Column `index`, whose widest text is one of `texts()`: asked once.
+     * `kind` 'text': cut at the width. 'number': never cut. 'name': `texts()` is a sample of `{list, longest}`, the longest by
+     * length over the rows; the width is stretched to that length with a wide letter to spare (letters differ), and only a
+     * name past the ceiling is cut.
+     */
+    return function setWidth(index, texts, kind) {
         if (index < 0 || done.has(index)) return false;
         const th = dataTable.column(index).header();
-        const td = container.querySelector('.dataTables_scrollBody tbody td');
+        const td = container.querySelector(`.dataTables_scrollBody tbody td:nth-child(${index + 1})`);
         if (!th || !td) return false;
-        const list = texts();
+        const { list, longest } = kind === 'name' ? texts() : { list: texts() };
         if (!list.length) return false;
         done.add(index);
         // the cells are capped at exactly what the column takes anyway, so no row on a page can widen it: the values' width,
         // or the header's where that is more
         const range = document.createRange();
         range.selectNodeContents(th);
-        const width = Math.max(Math.min(CEILING, measure(list, fontOf(td))), Math.ceil(range.getBoundingClientRect().width));
+        // a name is a span with a weight and a padding of its own
+        const inner = td.querySelector('.entity-index-value');
+        const own = inner ? getComputedStyle(inner) : null;
+        const around = own ? parseFloat(own.paddingLeft) + parseFloat(own.paddingRight) : 0;
+        let wide = measure(list, fontOf(inner || td));
+        if (longest) {
+            const widest = list.reduce((a, b) => (pen.measureText(b).width > pen.measureText(a).width ? b : a));
+            wide = Math.ceil(wide * Math.max(1, longest / widest.length) + pen.measureText('W').width);
+        }
+        const width = Math.max(Math.min(CEILING, wide + Math.ceil(around)), Math.ceil(range.getBoundingClientRect().width));
         const strut = th.appendChild(document.createElement('i'));
         strut.className = 'az-strut';
         strut.style.width = `${width}px`;
-        if (cut) style.textContent += `#${CSS.escape(container.id)} .dataTables_scrollBody tbody td:nth-child(${index + 1}):not(.dataTables_empty) { max-width: ${width}px; }\n`;
+        if (kind !== 'number') style.textContent += `#${CSS.escape(container.id)} .dataTables_scrollBody tbody td:nth-child(${index + 1}):not(.dataTables_empty) { max-width: ${kind === 'name' ? Math.max(width, CEILING) : width}px; }\n`;
         return true;
     };
 }
 
-/** The first column's names: a sample of the rows' own when they are here, else those on the page. */
+/** The first column's names: a sample of the rows' own and their longest when they are here, else those on the page. */
 export function nameTexts(dataTable) {
     const rows = dataTable.settings()[0].aoData;
     const own = spread(rows.length).map((i) => rows[i]._aData._index).filter((name) => typeof name === 'string' && !RemoteNames.isToken(name));
-    if (own.length) return own;
-    return [...dataTable.table().body().querySelectorAll('.entity-index-value[data-entity]')].map((el) => el.dataset.entity).filter(Boolean);
+    const list = own.length ? own
+        : [...dataTable.table().body().querySelectorAll('.entity-index-value[data-entity]')].map((el) => el.dataset.entity).filter(Boolean);
+    let longest = 0;
+    if (own.length) {
+        for (const row of rows) if (row._aData._index.length > longest) longest = row._aData._index.length;
+    } else for (const name of list) if (name.length > longest) longest = name.length;
+    return { list, longest };
 }

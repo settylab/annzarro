@@ -97,3 +97,8 @@
 .table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria { display: flex; flex-flow: row wrap; align-items: center; gap: 4px; padding: 0.5rem; }
 .table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria > :is(select, div.dtsb-inputCont) { flex: 0 1 auto; width: auto; max-width: 100%; margin: 0; }
 .table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-buttonContainer { position: static; width: auto; display: flex; margin-left: auto; }
+
+/* The ID column's header: over its names (their span's padding) and on the line of the headers that have a menu button. */
+.table-container table.dataTable > thead > tr > th.entity-index { padding-left: 10px; padding-bottom: 6px; }
+/* A gene table's score tools keep the bar's gap among themselves. */
+.az-table-bar .az-score-options { display: flex; align-items: center; gap: 4px; }
