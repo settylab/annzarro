@@ -276,8 +276,8 @@ The genes clustered within their one section.
 ```
 
 2. Add three **Gene Tables** from cut-offs on the stored result, each with `kompot_de_Young_to_Old_is_de` **Equals**
-   `Yes`: `Up over all cells` (`kompot_de_Young_to_Old_mean_lfc` **Greater Than** `0.05`), `Down over all cells` (**Less
-   Than** `-0.05`) and `Near zero over all cells` (**Between** `-0.05` and `0.05`). They hold 62, 28 and 100 genes. Add
+   `Yes`: `Up over all cells` (`kompot_de_Young_to_Old_mean_lfc` **Greater than** `0.05`), `Down over all cells` (**Less
+   than** `-0.05`) and `Near zero over all cells` (**Between** `-0.05` and `0.05`). They hold 62, 28 and 100 genes. Add
    them as three sections of a third Cell-Gene Plot with the same groups, layer, colours and **Cluster genes**
    **Within sections**.
 

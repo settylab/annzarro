@@ -17,9 +17,9 @@ log fold change above 0.05.
 
    ```{figure} ../_static/screens/user-guide/tables-columns.png
    :class: screenshot
-   :alt: Table controls of a gene table: the tabs var, varm, varp, layers and Cell groupings (1); on the varp tab the add row with "H2-Q7 (focused)", "spearman_fold_change" and Add column (2); Selected columns (3) listing two var columns and the varp column; Apply changes (4); Export CSV (5); Undo (6); Show entries; and the Gene score row with Score methods and Distribution.
+   :alt: Table controls of a gene table with the Columns list open. The list holds a search field, the source chips All, var, varm, varp, layers, Cell groupings and Formula (1), the matrix select set to spearman_fold_change (2) above the genes with H2-Q7 ticked and marked focused, and one card for each of the three columns (3). Above the list the Columns 3 button (4); at the top right Export CSV (5); in the middle Undo (6), followed by Gene score, Score methods and Distribution.
 
-   Table controls of a gene table.
+   The Columns list of a gene table: the sources (1), the matrix (2), the columns of the table (3), the **Columns** button (4), **Export CSV** (5) and **Undo** (6).
    ```
 
 3. Click **Columns**. The button shows how many columns the table has, and it opens one list: on top what you can add,
@@ -56,7 +56,7 @@ groupings** in a gene table, `obs`, `obsm`, `obsp`, `layers`, **Gene score** and
   column added this way is shown with its symbol before its name. There is one exception: in a **Cell Table**, **Cell
   groupings** is one tick for each grouping, because the column holds each cell's group.
 
-  The symbols differ by what is aggregated. Scores (the **Gene score** tab), in the order of the list:
+  The symbols differ by what is aggregated. Scores (**Gene score** in **Columns**), in the order of the list:
 
   | Symbol | Aggregation |
   |---|---|
@@ -67,7 +67,7 @@ groupings** in a gene table, `obs`, `obsm`, `obsp`, `layers`, **Gene score** and
   | g⁺ | fraction of genes |
   | % | % of total |
 
-  Statistics of the cells of a group (the **Cell groupings** tab of a Gene Table, and a Gene Plot's colour or axis), in the
+  Statistics of the cells of a group (**Cell groupings** in a Gene Table's **Columns**, and a Gene Plot's colour or axis), in the
   order of the list:
 
   | Symbol | Statistic |
@@ -112,8 +112,8 @@ line made.
 ### Cell groupings in a gene table
 
 On a gene table, **Cell groupings** adds a column holding one number per gene: a statistic over the cells of one
-group of a Cell Grouping ({doc}`cell-grouping`). The line reads `[group ▾] [layer ▾] [aggregation] [Add]`. The
-group list shows the groups by the names you gave them. The statistics are those of a Gene Plot coloured by a cell group,
+group of a Cell Grouping ({doc}`cell-grouping`). Choose the grouping and the group, the layer and the aggregation, and press
+**Add**. The group list shows the groups by the names you gave them. The statistics are those of a Gene Plot coloured by a cell group,
 and each gene gets the same number. A column is named *group*: *statistic* · *layer*, for example
 `B cell: mean · logged`, and an export names the grouping too (`Cell types › B cell: mean · logged`).
 
@@ -161,12 +161,12 @@ fold is kept in links and panel sets.
 The **Advanced search** box above the table builds conditions on any column.
 
 1. Click **Add condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
-   **Greater Than** and type `5`. The table shows 369 of 16,285 genes.
-2. Click **Add condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater Than**, `0.05`.
+   **Greater than** and type `5`. The table shows 369 of 16,285 genes.
+2. Click **Add condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater than**, `0.05`.
    Both conditions are joined by **AND**: 109 genes.
 3. Click the **>** button of the second condition. It moves into a new sub-group, drawn indented
    with its own **Add condition** button.
-4. In the sub-group, click **Add condition**: `kompot_de_Young_to_Old_mean_lfc`, **Less Than**,
+4. In the sub-group, click **Add condition**: `kompot_de_Young_to_Old_mean_lfc`, **Less than**,
    `-0.05`.
 5. Click the sub-group's logic bar (it reads **AND**) to switch it to **OR**.
 
@@ -188,12 +188,12 @@ condition, and the AND/OR bar then decides whether the lines keep the area or cu
 Groups nest further: the **>** of a condition inside a group makes a group inside that group.
 **<** moves a condition one level out, **Delete** removes it, the **×** at the lower left of a group
 removes that group and **Clear all** removes every condition. Numeric columns offer Equals, Not,
-Less Than, Less Than Equal To, Greater Than Equal To, Greater Than, Between, Not Between, Empty and
-Not Empty; text columns offer the text conditions (Equals, Contains, Starts With, …).
+Less than, Less than or equal to, Greater than or equal to, Greater than, Between, Not between, Empty and
+Not empty; text columns offer the text conditions (Equals, Contains, Starts with, …).
 A number column is a column whose values are all numbers, also when stored as text, as the names of clusters often are.
-A cell without a value in a number or date column passes no comparison, Not and Not Between included, and only Empty finds it;
+A cell without a value in a number or date column passes no comparison, Not and Not between included, and only Empty finds it;
 in a text column it counts as empty text, so Not and the other negated conditions keep it.
-**no value** in the value list of Equals and Not stands for these cells: Equals no value is the same as Empty, Not no value the same as Not Empty.
+**no value** in the value list of Equals and Not stands for these cells: Equals no value is the same as Empty, Not no value the same as Not empty.
 
 Equals and Not on a text column list its distinct values to pick from. A column with more than
 10,000 distinct values among the table's rows, such as a barcode, takes a typed value instead:

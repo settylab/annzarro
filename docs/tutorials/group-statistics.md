@@ -94,7 +94,7 @@ Panel set file: {download}`tut-gstat-monocytes.json <../_static/panelsets/tutori
    columns `Monocyte` and `Neutrophil` on `kompot_de_Young_to_Old_fold_change` with **x̄** (section 3 shows it).
    Rename the table "Moves in monocytes".
 8. **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
-   **OR**: `Monocyte: mean · kompot_de_Young_to_Old_fold_change` **Greater Than** `0.25`, or the same **Less Than**
+   **OR**: `Monocyte: mean · kompot_de_Young_to_Old_fold_change` **Greater than** `0.25`, or the same **Less than**
    `-0.25`. The table keeps 9 genes.
 9. In the plot, set **Table** to "Moves in monocytes": the 9 genes keep their colour and the others turn grey.
 
@@ -149,19 +149,20 @@ Panel set file: {download}`tut-gstat-columns.json <../_static/panelsets/tutorial
 
 1. Add a **Gene Table**. In its **Columns**, choose **var** and tick `kompot_de_Young_to_Old_is_de` and
    `kompot_de_Young_to_Old_mean_lfc`. Rename the table "In monocytes, not in neutrophils".
-2. Choose **Cell groupings**. Its line reads `[group ▾] [layer ▾] [x̄]` and **Add**. Choose `Monocyte`, the layer
+2. In **Columns**, choose **Cell groupings**: a grouping, one of its groups, a layer, the aggregation button and **Add**.
+   With the grouping `Cell types`, choose the group `Monocyte`, the layer
    `kompot_de_Young_to_Old_fold_change`, keep **x̄**, and press **Add**. Do the same for `Mono P` (monocyte progenitors)
    and `Neutrophil`. Each new column is in the table at once and fills in once its statistic has come.
 
 ```{figure} ../_static/screens/tutorials/gstat-table-tab.png
 :class: screenshot
-:alt: The Cell groupings tab of a gene table's column chooser: under the heading Cell types, three ticked columns, each starting with x-bar, for Monocyte, Mono P and Neutrophil; below them the add row with a group select, a layer select, an x-bar button and Add column.
+:alt: The Columns list of a gene table with Cell groupings chosen: the grouping and group selects, the layer select, the x-bar button and Add; under the heading Cell types three ticked columns, each starting with x-bar, for Monocyte, Mono P and Neutrophil; at the foot the five columns of the table.
 
-**Cell groupings**: one column per group, layer and statistic, and the line for the next.
+**Cell groupings**: one column per group, layer and statistic, with the controls for the next above them.
 ```
 
 3. Open **Advanced search** and **Add condition**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**; `Monocyte: mean ·
-   kompot_de_Young_to_Old_fold_change` **Not Between** `-0.25` and `0.25` (9 genes); `Neutrophil: mean ·
+   kompot_de_Young_to_Old_fold_change` **Not between** `-0.25` and `0.25` (9 genes); `Neutrophil: mean ·
    kompot_de_Young_to_Old_fold_change` **Between** `-0.1` and `0.1`. The table keeps 6 genes.
 
 ```{figure} ../_static/screens/tutorials/gstat-columns-table.png
@@ -302,7 +303,7 @@ by gene (CSC), such as `X` in this store, it is offered. {doc}`../data/preparing
 | Statement | How to check it in AnnZarro | Result |
 |---|---|---|
 | H2-Q7 +0.30 in monocytes, +0.24 in neutrophils | hover H2-Q7 in the plot of section 1 | +0.30, +0.24 |
-| 23 called genes beyond 0.1 in both cell types | a gene table with the two group columns, two **Not Between** conditions | 23 entries |
+| 23 called genes beyond 0.1 in both cell types | a gene table with the two group columns, two **Not between** conditions | 23 entries |
 | 9 called genes move by more than 0.25 in monocytes | the table "Moves in monocytes" of section 1 | 9 entries |
 | one monocyte against all monocytes | section 2: the points lie along the diagonal; hover Chil3 | −0.37, −0.31 |
 | 6 of the 9 stay within 0.1 of zero in neutrophils | the filtered table of section 3 | 6 entries |
