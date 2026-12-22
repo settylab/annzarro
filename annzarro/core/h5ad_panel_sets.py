@@ -707,9 +707,9 @@ def repair(path: str, state_dir: Optional[str] = None, no_lock_check: bool = Fal
             try:
                 store_confine.verify_h5(f, path)
                 checked = True
-            except store_confine.StoreEscapeError:
-                raise
-            except Exception:
+            except store_confine.StoreEscapeError as exc:
+                if not getattr(exc, "unjudged", False):
+                    raise
                 checked = False                                    # damaged, so not checked to its end: see verify_h5_link
             chain = ("uns", ps.GROUP, ps.SUBTREE, ps.SETS)
             lost = {"uns": "uns", ps.GROUP: "annzarro", ps.SUBTREE: "sets", ps.SETS: "sets"}

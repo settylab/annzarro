@@ -877,6 +877,14 @@ def _stat(path):
     return os.stat(path)
 
 
+def _unjudged(path) -> StoreEscapeError:
+    """The refusal of a file that could not be judged to its end, no forbidden link met: the repair of a damaged file goes on after it, by
+    ``verify_h5_link``. (Made here: held by the function that raises it, it would keep that function's HDF5 objects open.)"""
+    refused = StoreEscapeError() if _active else _refuse_unjudgeable(os.fspath(path))
+    refused.unjudged = True
+    return refused
+
+
 def verify_h5(handle, path) -> None:
     """After an h5ad file is opened: the handle is the file that was judged (device and inode, where the HDF5 driver shows a
     descriptor) and no link of the file (external link, external-storage dataset, virtual-dataset source), nor any link of a file
@@ -905,7 +913,7 @@ def verify_h5(handle, path) -> None:
     try:
         linked, own = _h5_leads(handle, os.fspath(path), ident)
     except Exception:
-        raise (StoreEscapeError() if _active else _refuse_unjudgeable(os.fspath(path))) from None
+        raise _unjudged(path) from None
     if own:
         raise _refuse_own(os.fspath(path))
     if linked:
