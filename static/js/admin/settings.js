@@ -7,9 +7,21 @@
 import { h, setChildren } from './dom.js';
 import { renderPolicy, renderUserPolicy } from './policy-widgets.js';
 
+/** The press of the mouse or a finger that is going on, until the click it makes has been handled; null between presses. */
+let press = null;
+let release = null;
+const listen = (type, fn) => globalThis.document?.addEventListener?.(type, fn, true);
+const released = () => {
+    if (press) setTimeout(() => { press = null; release(); });      // the click comes in the same task as pointerup
+};
+listen('pointerdown', (e) => { if (e.button === 0 && !press) press = new Promise((done) => { release = done; }); });
+listen('pointerup', released);
+listen('pointercancel', released);
+
 /**
  * The reads and changes of a page of settings. Only the newest read is drawn, and none while a field of the page has the
- * focus, which would take its text away: the page is read again when the field is left.
+ * focus, which would take its text away: the page is read again when the field is left. Nor is it
+ * drawn during a press, which would take the pressed button away: it is read after the click.
  * @param {{target: function(): HTMLElement, read: function, send: function(Object), draw: function(Object), warn: function(string)}} page
  */
 function settingsPage({ target, read, send, draw, warn }) {
@@ -19,9 +31,14 @@ function settingsPage({ target, read, send, draw, warn }) {
     async function load() {
         const mine = {};
         newest = mine;
+        await press;
         await sending;
         const policy = await read();
         if (newest !== mine) return;
+        if (press) {
+            await load();
+            return;
+        }
         const at = globalThis.document.activeElement;
         if (at && target().contains(at) && at.matches('input:not([type=checkbox]), textarea')) {
             target().addEventListener('focusout', load, { once: true });

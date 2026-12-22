@@ -35,6 +35,16 @@ def _type(page, name, text):
     return box
 
 
+def press_slowly(page, button):
+    """The mouse goes down on `button`, stays down while a waiting drawing would come, and goes up."""
+    button.scroll_into_view_if_needed()
+    box, node = button.bounding_box(), button.element_handle()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    expect_stays(lambda: node.evaluate("e => e.isConnected"), "the pressed button must not be taken away", page=page)
+    page.mouse.up()
+
+
 def _changed(page, name):
     _row(page, name).locator(".badge", has_text="changed").wait_for()
 
@@ -99,3 +109,20 @@ def test_a_number_the_page_refuses_is_said_after_its_row_is_drawn_anew(advanced,
     _changed(page, A)
     assert _row(page, B).locator("input[type=number]").input_value() == "40000" and sent == [{A: 1000}] and owner.stored() == {A: 1000}
     page.locator("#admin-toasts").get_by_text("was not saved. At most").wait_for()
+
+
+def test_save_rules_pressed_right_after_typing_saves_the_rules(advanced, owner):  # noqa: F811
+    page, _ = advanced
+    rules, held = "ui.paste_focus.rules", []
+    _open(page, owner, "features", f'.policy-row[data-key="{rules}"]')
+    page.route(ROUTE, lambda r: held.append(r) if r.request.method == "GET" and not held else r.continue_())
+    with page.expect_request(lambda r: r.method == "GET" and r.url.endswith("/admin/policy")):
+        _row(page, "dataset.refresh").locator("input[role=switch]").uncheck()
+    pattern = _row(page, rules).locator(".paste-rule-pattern").first
+    pattern.fill("^(?<cell>typed)$")
+    held[0].continue_()
+    expect_stays(lambda: pattern.input_value() == "^(?<cell>typed)$", "the answer must not touch the field", page=page)
+    press_slowly(page, _row(page, rules).locator("button", has_text="Save rules"))
+    _changed(page, rules)
+    _changed(page, "dataset.refresh")
+    assert [r["pattern"] for r in owner.stored()[rules]] == ["^(?<cell>typed)$"]
