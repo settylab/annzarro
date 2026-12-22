@@ -2,7 +2,7 @@ name: Full suite (L3)
 
 # The whole suite, every cell of the matrix tests.yml had before the layered split:
 # 3.11 with zarr 2 on the whole tree, 3.13 on everything but the browser directory, and
-# four browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
+# eight browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
 # the zarr that ships).
 #
 # Runs on:
@@ -158,14 +158,22 @@ jobs:
           # annzarro/tests/browser, one shard per job; the shard count is SHARDS
           # in annzarro/tests/utils/test_browser_shards.py, which checks that
           # the shards together collect every browser test exactly once
-          - {name: browser tests 1/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 1/4}
-          - {name: browser tests 2/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 2/4}
-          - {name: browser tests 3/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 3/4}
-          - {name: browser tests 4/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 4/4}
+          - {name: browser tests 1/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 1/8}
+          - {name: browser tests 2/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 2/8}
+          - {name: browser tests 3/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 3/8}
+          - {name: browser tests 4/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 4/8}
+          - {name: browser tests 5/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 5/8}
+          - {name: browser tests 6/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 6/8}
+          - {name: browser tests 7/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 7/8}
+          - {name: browser tests 8/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 8/8}
     steps:
       - uses: actions/checkout@v7
         with:
