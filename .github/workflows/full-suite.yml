@@ -1,9 +1,10 @@
 name: Full suite (L3)
 
 # The whole suite, every cell of the matrix tests.yml had before the layered split:
-# 3.11 with zarr 2 on the whole tree, 3.13 on everything but the browser directory, and
-# four browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
-# the zarr that ships), plus the jobs for what needs another platform (macOS, two users, stock zlib; design/agents/CI.md).
+# 3.11 with zarr 2 on the whole tree, 3.13 on everything but the browser directory (four shards), and
+# eight browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
+# the zarr that ships; three shards), plus the jobs for what needs another platform (macOS, two users, stock zlib;
+# design/agents/CI.md) and, outside the verdict, the agents on Windows.
 #
 # Runs on:
 # - every push to main, once Tests (tests.yml, L1) has passed on it: a workflow_run of
@@ -146,26 +147,37 @@ jobs:
             extras: test,remote   # zarr 2: the remote store tests run here too
             lint: true
             pytest: -n auto annzarro/tests
-          - name: pytest + JS + ESLint (Python 3.13)
-            python: "3.13"
-            extras: test,remote
-            lint: true
-            # Playwright + Chromium: the browser tests outside annzarro/tests/browser
-            # (e2e, export, multi-worker) run here and fail instead of skipping
-            # (ANNZARRO_REQUIRE_BROWSER)
-            browser: true
-            pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser
+          # Everything but annzarro/tests/browser, in shards by recorded time (SERVER_SHARDS in test_browser_shards.py).
+          # Playwright + Chromium: the browser tests outside annzarro/tests/browser (e2e, export, multi-worker) run here and
+          # fail instead of skipping (ANNZARRO_REQUIRE_BROWSER). app_python: the desktop app's kind of Python, whose OpenSSL
+          # has the post-quantum key exchange; setup-python's has not, and serves the two Python 3.11 cells
+          - {name: pytest + JS + ESLint 1/4 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true, app_python: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 1/4}
+          - {name: pytest + JS + ESLint 2/4 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true, app_python: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 2/4}
+          - {name: pytest + JS + ESLint 3/4 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true, app_python: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 3/4}
+          - {name: pytest + JS + ESLint 4/4 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true, app_python: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 4/4}
           # annzarro/tests/browser, one shard per job; the shard count is SHARDS
           # in annzarro/tests/utils/test_browser_shards.py, which checks that
           # the shards together collect every browser test exactly once
-          - {name: browser tests 1/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 1/4}
-          - {name: browser tests 2/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 2/4}
-          - {name: browser tests 3/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 3/4}
-          - {name: browser tests 4/4 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 4/4}
+          - {name: browser tests 1/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 1/8}
+          - {name: browser tests 2/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 2/8}
+          - {name: browser tests 3/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 3/8}
+          - {name: browser tests 4/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 4/8}
+          - {name: browser tests 5/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 5/8}
+          - {name: browser tests 6/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 6/8}
+          - {name: browser tests 7/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 7/8}
+          - {name: browser tests 8/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 8/8}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -178,6 +190,7 @@ jobs:
           extras: ${{ matrix.extras }}
           lint: ${{ matrix.lint && 'true' || 'false' }}
           browser: ${{ matrix.browser && 'true' || 'false' }}
+          app-python: ${{ matrix.app_python && 'true' || 'false' }}
 
       - name: Pin zarr 2 (3.11 would resolve zarr 3)
         if: matrix.zarr2
@@ -203,11 +216,15 @@ jobs:
   # The whole Python suite (no browsers) on Python 3.11 with zarr pinned to the version of the release venvs and the
   # desktop build: the one place the zarr that ships is exercised (3.13 resolves the newest zarr).
   release-zarr:
-    name: pytest (Python 3.11, release zarr)
+    name: pytest ${{ matrix.shard }} (Python 3.11, release zarr)
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
     env:
       # The zarr of the release venvs (built by release.sh with python@3.11, which is not in this repository, so
       # the version is not read from it) and of the desktop build (build.yml, Python 3.11). zarr 3.2 and later need
@@ -235,7 +252,7 @@ jobs:
       - name: Python tests (no browsers)
         run: >
           python -m pytest -q -rsx -rf -n auto -p no:cacheprovider --durations=15
-          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
+          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e --shard ${{ matrix.shard }}
 
   # ---- what the nexus (one Linux host, one user, zlib-ng) cannot run (design/agents/LAPTOP-QUEUE.md) -----------------------
   # Part of L3: the verdict needs every one, so they gate the tag. Preconditions that are missing fail the job, and
@@ -388,6 +405,99 @@ jobs:
           echo "$failed of 5 runs failed"
           [ "$failed" -eq 0 ]
 
+  # The agents on macOS: the helper, the encrypted address, the start of the app's server and the files both keep; then the
+  # drawing for an agent and the agents' pages in Chromium and in WebKit, Safari's engine. test_agent_guards.py and
+  # test_agent_owner.py run in macos-listeners. Skips are allowed: some tests are Linux's.
+  macos-agents:
+    name: macOS agents (helper, server, drawing, pages)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote,server
+          lint: 'false'
+          browser: 'true'
+          app-python: 'true'
+
+      - name: Helper and server
+        run: >
+          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --durations=15
+          annzarro/tests/agent/bridge
+          annzarro/tests/server/test_agent*.py
+          annzarro/tests/server/test_desktop*.py
+          annzarro/tests/server/test_admin_atomic_store.py
+          annzarro/tests/server/test_own_files.py
+          annzarro/tests/server/test_secret_key.py
+          annzarro/tests/utils/test_loopback.py
+          annzarro/tests/utils/test_server_record.py
+          --ignore=annzarro/tests/server/test_agent_guards.py
+          --ignore=annzarro/tests/server/test_agent_owner.py
+
+      - name: Drawing and pages
+        if: ${{ !cancelled() }}
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+        run: >
+          python -m pytest -q -rsxfE -p no:cacheprovider --durations=15
+          annzarro/tests/headless
+          annzarro/tests/integration/test_check_render.py
+          annzarro/tests/browser/test_agent_lane.py
+          annzarro/tests/browser/test_agents_late_answers.py
+          annzarro/tests/browser/test_agents_prompt_helper.py
+          annzarro/tests/browser/test_agents_real_routes.py
+          annzarro/tests/browser/test_agents_request_code.py
+
+  # The agents on Windows: the same helper and server tests as on macOS. Not in the verdict, and a failure does not fail the
+  # run (continue-on-error): whether agents are offered on Windows is not decided.
+  windows-agents:
+    name: Windows agents (helper, server; may fail)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: 'false'
+          browser: 'false'
+          app-python: 'true'
+
+      - name: Helper
+        shell: bash
+        run: >
+          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short
+          annzarro/tests/agent/bridge
+
+      - name: Server
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: >
+          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short
+          annzarro/tests/server/test_agent*.py
+          annzarro/tests/server/test_desktop*.py
+          annzarro/tests/server/test_admin_atomic_store.py
+          annzarro/tests/server/test_own_files.py
+          annzarro/tests/server/test_secret_key.py
+          annzarro/tests/utils/test_loopback.py
+          annzarro/tests/utils/test_server_record.py
+
   # LQ1: the gzip budget of the Plotly bundle under stock zlib.
   stock-zlib:
     name: bundle gzip budget under stock zlib (LQ1)
@@ -421,7 +531,7 @@ jobs:
     # The single job the tag guard reads. It exists only when the whole matrix was
     # meant to run, and passes only if every cell did.
     name: L3 verdict
-    needs: [plan, test, release-zarr, macos-listeners, two-users, macos-queued, stock-zlib]
+    needs: [plan, test, release-zarr, macos-listeners, two-users, macos-queued, macos-agents, stock-zlib]
     if: always() && needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-latest
     steps:
