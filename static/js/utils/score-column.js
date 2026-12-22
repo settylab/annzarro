@@ -200,7 +200,7 @@ export function columnView(snap, title = '') {
         return view('none', '(deleted)', w.none, { exportNote: `${t} was deleted: remove the column to export` });
     }
     return view('none', `(${w.none})`, w.cell ?? w.none, { why: (snap && snap.message) || w.none,
-        exportNote: `${t} has ${w.none}: remove the column to export` });
+        exportNote: `${t} ${state === 'absent' ? 'is' : 'has'} ${w.none}: remove the column to export` });
 }
 
 /**

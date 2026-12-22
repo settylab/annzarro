@@ -1,1 +1,1 @@
-- A table column that failed, was deleted or changed no longer puts a box over the table's rows. Its header, its card, its menu and the bottom bar say so, and Retry, Remove column, Open and Keep are there.
+- A table column that failed, was stopped, deleted or changed no longer puts a box over the table's rows. Its header, its card, its menu and the bottom bar say so, and Retry, Remove column, Open and Keep are there.

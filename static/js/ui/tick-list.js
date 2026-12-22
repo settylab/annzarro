@@ -129,10 +129,10 @@ export function mountTickList(body, o) {
         ord = model.rows.map((r) => (r.type === 'option' ? ++n : 0));
         const none = !model.rows.length;
         view.list.hidden = none;
-        view.empty.hidden = !none;
+        view.empty.hidden = !none || !query.trim();       // "No match" answers a search; nothing searched, nothing to say
         view.spacer.style.height = `${model.rows.length * ROW_HEIGHT}px`;
         view.list.style.height = `${viewHeight()}px`;
-        view.count.textContent = query.trim() ? `${num(model.count)} of ${num(model.total)}` : num(model.total);
+        view.count.textContent = query.trim() ? `${num(model.count)} of ${num(model.total)}` : model.total ? num(model.total) : '';
         view.list.scrollTop = 0;
         const all = model.range ? model.rows.findIndex((r) => r.ids) : -1;
         const first = model.rows.findIndex((r) => r.type === 'option' && !r.ids);      // a name typed is taken by Enter, not the all row above it

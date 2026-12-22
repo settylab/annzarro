@@ -24,8 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import (T, add_panel, make_signature, agg_button, agg_menu, axis_sel, choose_agg, choose_column, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
-                    csv_of, open_tab, press_apply, hover_table, open_plain, pick_set, plot_colors, plot_data, rename, until)
+from tut_ui import (T, add_panel, pick_color_map, make_signature, agg_button, agg_menu, axis_sel, choose_agg, choose_column, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
+                    csv_of, add_provider_column, close_columns, hover_table, open_plain, pick_set, plot_colors, plot_data, rename, until)
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -131,38 +131,18 @@ def mono_table(page, grouping_title, title, op, value, log):
     the mean fold change and the fraction of cells with a count; filtered on is_de, the mean fold change and the fraction."""
     pid = add_panel(page, "gene-table")
     t = T(pid)
-    page.wait_for_selector(f"{t} .nav-link", timeout=30000)
+    page.locator(f"{t} [id^=columns-btn-]").wait_for(state="visible", timeout=30000)
     choose_column(page, t, "var", "kompot_de_Young_to_Old_is_de")
-    open_tab(page, t, "Cell groupings")
-    page.wait_for_timeout(400)
-    row = page.locator(f"{t} .az-score-group:has(.az-score-group-title[title='{grouping_title}'])").first
-    row.locator("select").nth(0).select_option("Monocyte")
-    page.wait_for_timeout(400)
-    row.locator("select").nth(1).select_option(FC)
-    page.wait_for_timeout(600)
-    log(f"{title}: aggregation button of the add row reads: {row.locator('button.az-score-add-agg').inner_text()!r}")
-    row.locator("button.az-score-add-btn").click()
-    page.wait_for_timeout(1000)
-    row = page.locator(f"{t} .az-score-group:has(.az-score-group-title[title='{grouping_title}'])").first
-    row.locator("select").nth(0).select_option("Monocyte")
-    page.wait_for_timeout(400)
-    row.locator("select").nth(1).select_option("logged_counts")
-    page.wait_for_timeout(600)
-    row.locator("button.az-score-add-agg").click()
-    page.locator("[data-popover='aggregation']").wait_for(state="visible")
-    log(f"{title}: statistics offered: " + json.dumps(page.evaluate("() => [...document.querySelectorAll(\"[data-popover='aggregation'] [data-agg]\")].map(r => [r.dataset.agg, r.querySelector('.axis-agg-name').textContent])")))
-    page.click("[data-popover='aggregation'] [data-agg='fraction_of_cells']")
-    page.wait_for_timeout(600)
-    row.locator("button.az-score-add-btn").click()
-    page.wait_for_timeout(1000)
-    press_apply(page, t)
-    page.wait_for_timeout(5000)
+    add_provider_column(page, t, "Cell groupings", grouping_title, FC, group="Monocyte")
+    add_provider_column(page, t, "Cell groupings", grouping_title, "logged_counts", method="fraction_of_cells", group="Monocyte")
+    close_columns(page, t)
+    page.wait_for_timeout(3000)
     heads = page.evaluate("(t) => [...document.querySelectorAll(t + ' .dataTables_scrollHead th')].map(e => e.textContent.trim())", t)
     log(f"{title}: headers {heads}")
     rename(page, pid, title)
     fc_col = [h for h in heads if h.startswith("Monocyte") and "fold_change" in h][0]
     fr_col = [h for h in heads if h.startswith("Monocyte") and "logged_counts" in h][0]
-    for i, (col, cond, val) in enumerate([("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), (fc_col, op, value), (fr_col, "Greater Than", "0.1")]):
+    for i, (col, cond, val) in enumerate([("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), (fc_col, op, value), (fr_col, "Greater than", "0.1")]):
         page.locator(f"{t} button", has_text="Add condition").first.click()
         page.wait_for_timeout(800)
         c = page.locator(f"{t} .dtsb-criteria").nth(i)
@@ -297,9 +277,9 @@ def shoot(sh, page, log):
     DOWN, UP, RESP = "Down with age in monocytes", "Up with age in monocytes", "Monocyte aging response"
     # ---- 1. a gene list from a cut-off: called genes, mean fold change in monocytes beyond 0.15, expressed in more than a tenth of them
     add_grouping(page, "Cell type", ["midres_celltype"])
-    t_dn, n_dn, names_dn = mono_table(page, "Cell type", "Down in monocytes table", "Less Than", "-0.15", log)
+    t_dn, n_dn, names_dn = mono_table(page, "Cell type", "Down in monocytes table", "Less than", "-0.15", log)
     shot_tile(page, t_dn, "sig-table-lo")
-    t_up, n_up, names_up = mono_table(page, "Cell type", "Up in monocytes table", "Greater Than", "0.15", log)
+    t_up, n_up, names_up = mono_table(page, "Cell type", "Up in monocytes table", "Greater than", "0.15", log)
     expect(log, "Up in monocytes table genes", n_up, 17)
     expect(log, "Down in monocytes table genes", n_dn, 9)
     sigU = signature_from(page, UP, ["Up in monocytes table"], log)
@@ -426,7 +406,7 @@ def shoot(sh, page, log):
     page.wait_for_timeout(3000)
     page.locator(f"{T(cgs)} button.cgene-color-btn").first.click()
     page.wait_for_timeout(500)
-    page.locator('[data-popover] select[data-option="colorScale"]').select_option("RdBu")
+    pick_color_map(page, "RdBu")
     page.locator('[data-popover] input[data-option="center"]').fill("0")
     page.locator('[data-popover] input[data-option="center"]').press("Enter")
     page.wait_for_timeout(1000)

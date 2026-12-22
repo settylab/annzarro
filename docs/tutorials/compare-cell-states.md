@@ -167,11 +167,11 @@ The dark genes are the ones above a cut-off on the colour. A Gene Table makes th
 
 1. Add a **Gene Table**. In its **Columns**, choose **varp**, the matrix
    `spearman_fold_change`, and tick `Cd74`.
-2. **Advanced search**, **Add condition**: `spearman_fold_change: Cd74` **Greater Than** `0.6`.
+2. **Advanced search**, **Add condition**: `spearman_fold_change: Cd74` **Greater than** `0.6`.
 
 ```{figure} ../_static/screens/tutorials/compare-table.png
 :class: screenshot
-:alt: A Gene Table with the columns kompot_de_Young_to_Old_is_de and spearman_fold_change: Cd74, the condition spearman_fold_change: Cd74 Greater Than 0.6, and the footer Showing 1 to 17 of 17 entries.
+:alt: A Gene Table with the columns kompot_de_Young_to_Old_is_de and spearman_fold_change: Cd74, the condition spearman_fold_change: Cd74 Greater than 0.6, and the footer Showing 1 to 17 of 17 entries.
 
 Cd74's partners above 0.6: 17 rows, Cd74 itself (1) and 16 others.
 ```

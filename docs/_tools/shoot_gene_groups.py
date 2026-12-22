@@ -31,7 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import add_entity_column, open_tab, press_apply  # noqa: E402
+from tut_ui import SURFACE, add_entity_column, close_columns, open_columns  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -241,15 +241,15 @@ def shoot(sh, store: str) -> None:
     toggle_controls(sh, page, TBL)
     t = T(TBL)
 
-    open_tab(page, t, "varp")
+    open_columns(page, t, "varp")
     add_entity_column(page, t, GENE, RHO)
     clean(page)
-    page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-varp.png"))
-    open_tab(page, t, "layers")
+    page.locator(SURFACE).screenshot(path=str(OUT / "gene-groups-chooser-varp.png"))
+    open_columns(page, t, "layers")
     add_entity_column(page, t, MONO, FC)
     clean(page)
-    page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-layer.png"))
-    press_apply(page, t)
+    page.locator(SURFACE).screenshot(path=str(OUT / "gene-groups-chooser-layer.png"))
+    close_columns(page, t)
     sh.ready(page)
     toggle_controls(sh, page, TBL)
     h = headers(page)
@@ -261,10 +261,10 @@ def shoot(sh, store: str) -> None:
     # 2. Conditions on those columns
     page.locator(f"{t} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
-    criterion(page, 0, RHO_LABEL, "Greater Than", 0.3)
+    criterion(page, 0, RHO_LABEL, "Greater than", 0.3)
     page.locator(f"{t} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
-    criterion(page, 1, FC_LABEL, "Greater Than", 0.1)
+    criterion(page, 1, FC_LABEL, "Greater than", 0.1)
     sh.ready(page)
     n_rows, n_plot = rows_passing(page), plot_in_table(page)
     log(f"filter rho > 0.3 AND fc(monocyte) > 0.1: {info(page)}; rows passing {n_rows}; volcano colours {n_plot}")
@@ -360,18 +360,20 @@ def shoot(sh, store: str) -> None:
     clean(page)
     clip(page, OUT / "gene-groups-refocused-header.png", ["#focused-cell", f"{T(TBL)} .dataTables_scrollHead",
                                                            f"{T(TBL)} .dataTables_info"])
-    # the chooser now offers the monocyte as well, beside the monocyte the table already holds
+    # the list now offers the LMPP (the focused cell), beside the monocyte column the table already holds
     toggle_controls(sh, page, TBL)
-    open_tab(page, t, "layers")
-    ticked = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-group label')]"
-                           f".map(l => l.textContent.trim())")
-    offered = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-item option')]"
-                            f".map(o => o.value)")
-    log(f"refocus: layer chooser ticks {ticked}, add row offers {offered}")
+    open_columns(page, t, "layers")
+    page.select_option(f"{SURFACE} .az-col-matrix", FC)
+    page.wait_for_timeout(500)
+    rows = page.evaluate(f"""[...document.querySelectorAll("{SURFACE} [role=option]")]
+        .map(r => [r.querySelector('.az-sf-text').textContent, r.getAttribute('aria-selected') === 'true'])""")
+    offered = [name for name, _ in rows]
+    ticked = [name for name, on in rows if on]
+    log(f"refocus: the layers list ticks {ticked}, offers {offered[:8]}")
     if LMPP not in offered or MONO not in ticked:
-        fail(f"after the refocus the add row should offer the LMPP {LMPP} and keep the monocyte column: {ticked} / {offered}")
+        fail(f"after the refocus the list should offer the LMPP {LMPP} and keep the monocyte column: {ticked} / {offered[:20]}")
     clean(page)
-    page.locator(f"{t} .table-controls").first.screenshot(path=str(OUT / "gene-groups-chooser-after.png"))
+    page.locator(SURFACE).screenshot(path=str(OUT / "gene-groups-chooser-after.png"))
     page.context.close()
 
 

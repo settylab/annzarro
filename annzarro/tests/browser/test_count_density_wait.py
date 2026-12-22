@@ -91,15 +91,22 @@ def test_the_first_draw_after_choosing_y_still_asks_first_when_the_estimate_says
     _open_without_y(page, served)
     estimates, sent, answered = [], [], []
 
+    # choosing the type applies its first key at once, a Y of its own; the Y chosen here is applied after the edit pause. The first
+    # one's request is never answered, so that the Y chosen is the first draw
+    chosen = lambda request: "cell_groups" in request.url and '"X_wide"' in (request.post_data or "")   # noqa: E731
+
     def handler(route):
-        body = json.loads(route.request.post_data or "{}")
+        if not chosen(route.request):
+            return None
+        body = json.loads(route.request.post_data)
         if body.get("estimate_only") and not answered:
             estimates.append(route)
             return None
         sent.append(body)
         return route.continue_()
     page.route("**/data/cell_groups*", handler)
-    _choose_y(page)
+    with page.expect_request(chosen):
+        _choose_y(page)
     page.wait_for_function("(s) => document.querySelector(s + ' .ccnt-panel').dataset.state === 'estimating'", arg=S)
     assert estimates and not sent, "the estimate is out and held, and nothing else has been asked"
     answered.append(True)

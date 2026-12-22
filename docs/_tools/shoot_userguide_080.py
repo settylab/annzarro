@@ -29,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, DSF, Session, tile  # noqa: E402
 from shoot_userguide import OUT, VIEWS, capture, capture_union, finish, annotate, ds, T  # noqa: E402
+from tut_ui import SURFACE, open_columns  # noqa: E402
 
 D = "bm_aging_annzarro.zarr"
 OBS = lambda k: {"type": "obs", "key": k}  # noqa: E731
@@ -105,13 +106,13 @@ def shoot_signature(sh, data_dir):
     time.sleep(2.0)
     capture(sh, page, "signature-paste", t)
     page.context.close()
-    # A Cell Table's Gene score tab: layer, aggregation button and Add column
+    # A Cell Table's Columns list on Gene score: signature, layer, aggregation button and Add
     page = sh.open(view([CT], name="signature-table"), dataset=ds(D, data_dir), viewport={"width": 1400, "height": 760})
     settle(page, sh, 2.0)
     ct = T(CT)
-    page.locator(f"{ct} .nav-link", has_text="Gene score").first.click()
+    open_columns(page, ct, "Gene score")
     time.sleep(1.0)
-    capture(sh, page, "signature-table-score", ct + " .table-controls")
+    capture(sh, page, "signature-table-score", SURFACE)
     page.context.close()
 
 

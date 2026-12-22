@@ -32,10 +32,10 @@ Hover labels and table filters check most statements; offline ones are marked. S
 |---|---|---|
 | H2-Q6 ρ = 0.82, Tapbpl 0.73, H2-D1 0.66, B2m 0.60 | gene table with `rho_fc_H2-Q7`; click its header twice to sort descending | top rows H2-Q7 (1), H2-Q6, Tapbpl, H2-D1, Fxyd5, Sec62, B2m |
 | only H2-Q6 of these is DE | add `kompot_de_Young_to_Old_is_de` as a column | Yes for H2-Q6 only |
-| 190 DE genes | `kompot_de_Young_to_Old_mahalanobis` **Greater Than** `5.82` | 190 entries |
+| 190 DE genes | `kompot_de_Young_to_Old_mahalanobis` **Greater than** `5.82` | 190 entries |
 | 52 of 86 module-mates with ρ < 0.2 | `gene_module_k3` = `module 1` AND `rho_fc_H2-Q7` < `0.2` | 52 entries |
-| 204 genes share the cell-state pattern | `rho_smoothed_H2-Q7` **Greater Than** `0.7` | 205 entries: 204 plus H2-Q7 itself |
-| 35 genes share the age response | `rho_fc_H2-Q7` **Greater Than** `0.5` | 36 entries: 35 plus H2-Q7 |
+| 204 genes share the cell-state pattern | `rho_smoothed_H2-Q7` **Greater than** `0.7` | 205 entries: 204 plus H2-Q7 itself |
+| 35 genes share the age response | `rho_fc_H2-Q7` **Greater than** `0.5` | 36 entries: 35 plus H2-Q7 |
 
 ## Differences from the paper figure
 

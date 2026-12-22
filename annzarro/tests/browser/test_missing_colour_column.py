@@ -34,6 +34,8 @@ import urllib.request
 
 import pytest
 from annzarro.tests.ui_helpers import open_dataset
+from annzarro.tests.browser.settle import wait_state
+from annzarro.tests.browser.test_render_drift import borrowed, browser, quiet  # noqa: F401 (the module's browser)
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -137,19 +139,10 @@ STATE = """() => {
 }"""
 
 
-def _settle(page, before=None, timeout=40):
-    """The state once it is no longer busy and (when `before` is given) differs from it."""
-    end = time.time() + timeout
-    s = None
-    while time.time() < end:
-        s = page.evaluate(STATE)
-        if not s["busy"] and (before is None or s != before):
-            page.wait_for_timeout(800)
-            s2 = page.evaluate(STATE)
-            if not s2["busy"] and s2 == s:
-                return s2
-        page.wait_for_timeout(100)
-    return s
+def _settle(page, before=None, timeout=40, also="true"):
+    """The state once it is no longer busy, differs from `before` (when given), `also` (JS) holds, and it has come to rest."""
+    differs = "true" if before is None else "JSON.stringify(s) !== JSON.stringify(%s)" % json.dumps(before)
+    return wait_state(page, STATE, "(s) => !s.busy && %s && (%s)" % (differs, also), timeout=timeout * 1000)
 
 
 def _open(browser, url):
@@ -171,7 +164,7 @@ def _grey_with_notice(s, label, large):
 def _set_subset(page, n):
     page.click("#subset-button")
     page.wait_for_selector("#subset-n", state="attached")
-    page.wait_for_timeout(500)
+    quiet(page)     # the dialog has filled itself in
     if not page.is_checked("#subset-enabled"):
         page.click("#subset-enabled")
     if page.is_checked("#subset-n-all"):
@@ -183,29 +176,29 @@ def _set_subset(page, n):
 
 
 @pytest.mark.parametrize("which", COLOURS)
-def test_dataset_switch(server, which):
+def test_dataset_switch(server, browser, which):
     root, has, lacks, large = server
     colour, label = COLOURS[which]
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+    with borrowed(browser) as pw:
+        own = pw.chromium.launch()
         try:
-            page, s = _open(browser, _link(root, has, colour, SUBSET))
+            page, s = _open(own, _link(root, has, colour, SUBSET))
             assert "not in this dataset" not in (s["notice"] or ""), s
             open_dataset(page, lacks)
             s = _settle(page, s)
             _grey_with_notice(s, label, large)
         finally:
-            browser.close()
+            own.close()
 
 
 @pytest.mark.parametrize("which", COLOURS)
-def test_subset_change_in_the_dialog(server, which):
+def test_subset_change_in_the_dialog(server, browser, which):
     root, has, lacks, large = server
     colour, label = COLOURS[which]
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+    with borrowed(browser) as pw:
+        own = pw.chromium.launch()
         try:
-            page, s = _open(browser, _link(root, has, colour, SUBSET))
+            page, s = _open(own, _link(root, has, colour, SUBSET))
             open_dataset(page, lacks)
             s = _settle(page, s)
             _grey_with_notice(s, label, large)
@@ -214,17 +207,17 @@ def test_subset_change_in_the_dialog(server, which):
             _grey_with_notice(s, label, large)
             assert "of 200 cells shown" in s["notice"], s["notice"]
         finally:
-            browser.close()
+            own.close()
 
 
 @pytest.mark.parametrize("which", COLOURS)
-def test_part_step(server, which):
+def test_part_step(server, browser, which):
     root, has, lacks, large = server
     colour, label = COLOURS[which]
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+    with borrowed(browser) as pw:
+        own = pw.chromium.launch()
         try:
-            page, s = _open(browser, _link(root, lacks, colour, SUBSET))
+            page, s = _open(own, _link(root, lacks, colour, SUBSET))
             _grey_with_notice(s, label, large)
             assert "not in part 1 of" in s["notice"], s["notice"]
             page.click("#subset-part-next")
@@ -232,41 +225,42 @@ def test_part_step(server, which):
             _grey_with_notice(s, label, large)
             assert "not in part 2 of" in s["notice"], s["notice"]
         finally:
-            browser.close()
+            own.close()
 
 
 @pytest.mark.parametrize("which", COLOURS)
-def test_header_refresh(server, which):
+def test_header_refresh(server, browser, which):
     """After a re-read of the dataset (the header's Refresh; the plot's own is gone, decision 39) the column is still
     missing and said so."""
     root, has, lacks, large = server
     colour, label = COLOURS[which]
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+    with borrowed(browser) as pw:
+        own = pw.chromium.launch()
         try:
-            page, s = _open(browser, _link(root, lacks, colour, SUBSET))
+            page, s = _open(own, _link(root, lacks, colour, SUBSET))
             _grey_with_notice(s, label, large)
+            # the same state is expected after it, so the wait names the redraw: the graph holds other traces than before
+            page.evaluate("() => { window.__azTraces = document.querySelector('.tile[data-tile-id] .js-plotly-plot').data; }")
             page.click("#refresh-dataset")
-            page.wait_for_timeout(1500)
-            s = _settle(page)
+            s = _settle(page, also="document.querySelector('.tile[data-tile-id] .js-plotly-plot')?.data !== window.__azTraces")
             _grey_with_notice(s, label, large)
         finally:
-            browser.close()
+            own.close()
 
 
 @pytest.mark.parametrize("which", COLOURS)
-def test_opening_a_saved_view(server, which):
+def test_opening_a_saved_view(server, browser, which):
     root, has, lacks, large = server
     colour, label = COLOURS[which]
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+    with borrowed(browser) as pw:
+        own = pw.chromium.launch()
         try:
-            _, s = _open(browser, _link(root, lacks, colour, SUBSET))
+            _, s = _open(own, _link(root, lacks, colour, SUBSET))
             _grey_with_notice(s, label, large)
-            _, s = _open(browser, _link(root, lacks, colour))
+            _, s = _open(own, _link(root, lacks, colour))
             _grey_with_notice(s, label, large)
         finally:
-            browser.close()
+            own.close()
 
 
 TOASTS = """() => {
@@ -282,7 +276,7 @@ TOASTS = """() => {
 
 
 @pytest.mark.parametrize("which", COLOURS)
-def test_a_known_gap_asks_for_nothing_and_raises_no_toast(server, which):
+def test_a_known_gap_asks_for_nothing_and_raises_no_toast(server, browser, which):
     """The structure says the column is missing: no request for it, no console error, no toast.
 
     The colour menu lists the key as "(not in this dataset)" and the plot says
@@ -291,10 +285,10 @@ def test_a_known_gap_asks_for_nothing_and_raises_no_toast(server, which):
     root, has, lacks, large = server
     colour, label = COLOURS[which]
     needle = colour["key"]
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+    with borrowed(browser) as pw:
+        own = pw.chromium.launch()
         try:
-            page = browser.new_page(viewport={"width": 1400, "height": 900})
+            page = own.new_page(viewport={"width": 1400, "height": 900})
             page.add_init_script(f"({TOASTS})()")
             asked, errors = [], []
             page.on("request", lambda r: asked.append(r.url) if needle in urllib.parse.unquote(r.url) else None)
@@ -317,4 +311,4 @@ def test_a_known_gap_asks_for_nothing_and_raises_no_toast(server, which):
             toasts = page.evaluate("window.__toasts")
             assert "Plot source not found" not in toasts, toasts
         finally:
-            browser.close()
+            own.close()

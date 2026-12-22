@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -57,7 +58,7 @@ def open_plain(sh, dataset, viewport=None):
     page.on("pageerror", lambda e: sh.log.append(f"pageerror: {e}"))
     page.goto(f"{sh.base}/?dataset_path={urllib.parse.quote(str(dataset))}")
     page.wait_for_selector(".tile-selector", timeout=60000)
-    page.wait_for_function("document.getElementById('cell-count').textContent.trim() !== '-'", timeout=60000)
+    page.wait_for_function("() => document.getElementById('cell-count').textContent.trim() !== '-'", timeout=60000)
     time.sleep(1.5)
     return page
 
@@ -119,73 +120,133 @@ def plot_data(page, pid: str):
             text: a(d.text), hover: a(d.hovertext)})); }""", T(pid))
 
 
-def open_tab(page, t: str, name: str) -> None:
-    """Show a tab of a table's column chooser (the one place the scripts name the chooser's tabs)."""
-    page.locator(f"{t} .nav-link", has_text=name).first.click()
-    page.wait_for_timeout(400)
+# ---- a table's columns: the Columns button and its one surface. Everything that names a part of it is here.
+SURFACE = "[data-popover='columns']"
+#: the words the pages use for a source -> the data-source of its chip
+SOURCES = {"layers": "layer", "Gene score": "gene-score", "Cell groupings": "group-stat"}
+
+
+def table_ready(page, t: str) -> None:
+    """The table is drawn and no column of it is still being read or computed."""
+    until(page, """(t) => { const box = document.querySelector(t + ' [id^=table-container-]');
+        return !!box && !!box.querySelector('.dataTables_scrollBody') && !box.hasAttribute('data-az-pending')
+            && [...box.querySelectorAll('.dataTables_scrollHead th[data-score-state]')].every(th => th.dataset.scoreState === 'ready'); }""",
+          "the table's columns", t)
+
+
+def open_columns(page, t: str, source: str | None = None) -> None:
+    """Press Columns (unless its list is open) and choose a source."""
+    button = page.locator(f"{t} [id^=columns-btn-]")
+    if button.get_attribute("aria-expanded") != "true":
+        button.click()
+    page.locator(f"{SURFACE} .az-col-chip").first.wait_for(state="visible")
+    if source:
+        page.click(f"{SURFACE} .az-col-chip[data-source='{SOURCES.get(source, source)}']")
+        page.wait_for_timeout(300)
+
+
+def close_columns(page, t: str) -> None:
+    """Close the Columns list; a tick is a column at once, so there is nothing to apply."""
+    if page.locator(f"{t} [id^=columns-btn-]").get_attribute("aria-expanded") == "true":
+        page.click(f"{SURFACE} .az-popover-close")
+    table_ready(page, t)
 
 
 def tick_label(page, t: str, label: str) -> None:
-    """Tick the column labelled `label` in the shown tab."""
-    loc = page.locator(f"{t} label:text-is('{label}')")
-    if loc.count() == 0:
-        fail(f"the column chooser offers no '{label}': " + controls_dump(page, t)[:800])
-    loc.first.click()
+    """Tick the column `label` in the shown source: type it, press its row."""
+    page.fill(f"{SURFACE} .az-sf-field", label)
+    row = page.locator(f"{SURFACE} [role=option]").filter(has=page.locator(".az-sf-text", has_text=re.compile(f"^{re.escape(label)}$")))
+    if row.count() == 0:
+        fail(f"the column list offers no '{label}': " + controls_dump(page, SURFACE)[:800])
+    if row.first.get_attribute("aria-selected") != "true":
+        row.first.click()
     page.wait_for_timeout(300)
 
 
-def choose_column(page, t: str, tab: str, label: str) -> None:
-    """A ticked column: its tab, then its label."""
-    open_tab(page, t, tab)
+def choose_column(page, t: str, source: str, label: str) -> None:
+    """A column of the dataset: its source, then its name."""
+    open_columns(page, t, source)
     tick_label(page, t, label)
 
 
 def add_entity_column(page, t: str, item: str, key: str) -> None:
-    """The add row of the shown tab (Layers, obsp, varp: an item, a layer or matrix, Add column)."""
-    row = page.locator(f"{t} .tab-pane.active .az-score-add")
-    if row.locator(f".az-entity-item option[value='{item}']").count() == 0:
-        offered = page.evaluate(f"[...document.querySelectorAll('{t} .tab-pane.active .az-entity-item option')].map(o => o.value)")
-        fail(f"the add row offers no '{item}'; it offers " + json.dumps(offered[:40]))
-    row.locator(".az-entity-item").select_option(value=item)
-    row.locator(".az-entity-key").select_option(value=key)
-    row.locator(".az-entity-add-btn").click()
+    """In the shown source (layers, obsp, varp): the layer or matrix `key`, then the cell or gene `item`."""
+    matrix = page.locator(f"{SURFACE} .az-col-matrix")
+    matrix.select_option(value=key)
     page.wait_for_timeout(300)
+    tick_label(page, t, item)
 
 
-def press_apply(page, t: str) -> None:
-    """Press Apply changes of a table."""
-    page.locator(f"{t} button", has_text="Apply changes").click()
+def option_value(select, label: str) -> str:
+    """The value of the option whose text is `label`, or starts with it."""
+    found = select.evaluate("""(s, l) => { const o = [...s.options].find(o => o.textContent === l) || [...s.options].find(o => o.textContent.startsWith(l));
+        return o ? o.value : null; }""", label)
+    if found is None:
+        fail(f"no option '{label}' among " + select.evaluate("s => [...s.options].map(o => o.textContent).join(', ')")[:600])
+    return found
+
+
+def add_provider_column(page, t: str, source: str, entity: str, layer: str, method: str | None = None, group: str | None = None) -> None:
+    """A computed column (Gene score, Cell groupings): the entity, its group, the layer, the aggregation, Add."""
+    open_columns(page, t, source)
+    line = f"{SURFACE} .az-col-line[data-provider='{SOURCES.get(source, source)}']"
+    pick = page.locator(f"{line} .az-col-entity")
+    pick.select_option(value=option_value(pick, entity))
+    page.wait_for_timeout(400)
+    if group:
+        sel = page.locator(f"{line} .az-score-add-group")
+        sel.select_option(value=option_value(sel, group))
+        page.wait_for_timeout(400)
+    page.locator(f"{line} .az-score-add-layer").select_option(value=layer)
+    page.wait_for_timeout(600)
+    if method:
+        page.click(f"{line} .az-score-add-agg")
+        page.click(f"[data-popover='aggregation'] [data-agg='{method}']")
+        page.wait_for_timeout(600)
+    page.click(f"{line} .az-score-add-btn")
+    page.wait_for_timeout(600)
 
 
 def make_gene_table(page, title: str, columns: list[tuple[str, str]], conditions: list[tuple[str, str, str]] | None = None, log=print) -> str:
-    """A Gene Table with ticked columns (tab, label) and filter conditions (column label, condition, value), built through
-    the column chooser and Advanced search; returns its id and logs how many genes pass."""
+    """A Gene Table with the columns (source, name) and filter conditions (column label, condition, value), built through
+    the Columns list and Advanced search; returns its id and logs how many genes pass."""
     pid = add_panel(page, "gene-table")
     t = T(pid)
-    page.wait_for_selector(f"{t} .nav-link", timeout=30000)
-    for tab, label in columns:
-        choose_column(page, t, tab, label)
-    press_apply(page, t)
-    page.wait_for_timeout(2500)
+    page.locator(f"{t} [id^=columns-btn-]").wait_for(state="visible", timeout=30000)
+    for source, label in columns:
+        choose_column(page, t, source, label)
+    close_columns(page, t)
+    page.wait_for_timeout(1500)
     rename(page, pid, title)
     for i, (col, cond, val) in enumerate(conditions or []):
-        page.locator(f"{t} button", has_text="Add condition").first.click()
-        page.wait_for_timeout(800)
-        c = page.locator(f"{t} .dtsb-criteria").nth(i)
-        c.locator(".dtsb-data").select_option(label=col)
-        page.wait_for_timeout(600)
-        c.locator(".dtsb-condition").select_option(label=cond)
-        page.wait_for_timeout(600)
-        sel = c.locator("select.dtsb-value")
-        if sel.count():
-            sel.first.select_option(label=str(val))
-        else:
-            c.locator("input.dtsb-value").first.fill(str(val))
-            c.locator("input.dtsb-value").first.press("Tab")
-        page.wait_for_timeout(1500)
+        add_condition(page, t, i, col, cond, val)
     n = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.length", pid)
     log(f"{title}: {n} genes pass")
     return pid
+
+
+def add_condition(page, t: str, n: int, col: str, cond: str, val) -> None:
+    """Press Add condition and fill the n-th one (operators in the words the builder shows)."""
+    page.locator(f"{t} button", has_text="Add condition").first.click()
+    page.wait_for_timeout(800)
+    c = page.locator(f"{t} .dtsb-criteria").nth(n)
+    c.locator(".dtsb-data").select_option(label=col)
+    page.wait_for_timeout(600)
+    c.locator(".dtsb-condition").select_option(label=cond)
+    page.wait_for_timeout(600)
+    sel = c.locator("select.dtsb-value")
+    if sel.count():
+        sel.first.select_option(label=str(val))
+    else:
+        c.locator("input.dtsb-value").first.fill(str(val))
+        c.locator("input.dtsb-value").first.press("Tab")
+    page.wait_for_timeout(1500)
+
+
+def pick_color_map(page, name: str) -> None:
+    """The color map in an open settings pop-over: its menu's button, then the map (the select behind it is hidden)."""
+    page.locator('[data-popover] .az-map-picker button[aria-haspopup="listbox"]').first.click()
+    page.locator(f'[role=listbox] [role=option][data-value="{name}"]:visible').first.click()
 
 
 MARK = "\x01"

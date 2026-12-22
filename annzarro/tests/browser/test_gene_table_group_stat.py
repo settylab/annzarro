@@ -150,6 +150,8 @@ def test_add_row_is_group_layer_aggregation_then_add(page, served):
     _open(page, served)
     _open_tab(page)
     g = _group_group()
+    assert not page.locator(f"{SURFACE} .az-sf-empty").is_visible(), '"No match" with nothing searched and no column yet'
+    assert page.inner_text(f"{SURFACE} .az-sf-count") == "", "no count of nothing"
     order = page.evaluate("(g) => [...document.querySelector(g).children].map(e => e.className.split(' ').filter(c => c.startsWith('az-score-add-'))[0]).filter(c => c && c !== 'az-score-add-note')", g)
     assert order == ["az-score-add-group", "az-score-add-layer", "az-score-add-agg", "az-score-add-btn"], order
     groups = page.eval_on_selector_all(f"{g} .az-score-add-group option", "os => os.map(o => [o.value, o.textContent, o.disabled])")

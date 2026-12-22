@@ -35,7 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import add_entity_column, choose_column, open_tab, press_apply  # noqa: E402
+from tut_ui import add_entity_column, choose_column, close_columns, open_columns  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -184,13 +184,13 @@ def shoot(sh, store: str) -> None:
     toggle_controls(sh, page, TBL)
 
     choose_column(page, t, "var", ISDE)
-    open_tab(page, t, "layers")
+    open_columns(page, t, "layers")
     add_entity_column(page, t, CELL, FC)
-    press_apply(page, t)
+    close_columns(page, t)
     sh.ready(page)
     toggle_controls(sh, page, TBL)
-    for i, (col, cond, val) in enumerate([(MAHAL, "Greater Than", 5), (LFC, "Greater Than", 0.05),
-                                          (ISDE, "Equals", "Yes"), (FC_LABEL, "Greater Than", 0)]):
+    for i, (col, cond, val) in enumerate([(MAHAL, "Greater than", 5), (LFC, "Greater than", 0.05),
+                                          (ISDE, "Equals", "Yes"), (FC_LABEL, "Greater than", 0)]):
         page.locator(f"{t} button", has_text="Add condition").first.click()
         page.wait_for_timeout(800)
         criterion(page, i, col, cond, val)

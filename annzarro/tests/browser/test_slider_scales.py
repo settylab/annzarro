@@ -34,6 +34,9 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import test_render_drift as drift  # noqa: E402
+from annzarro.tests.browser.test_render_drift import browser  # noqa: E402,F401 (the fixture)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
@@ -113,9 +116,10 @@ def _open(browser, url):
     page = browser.new_page(viewport={"width": 1400, "height": 1100})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    drift.count_due(page)
     page.goto(url)
     page.wait_for_selector(f'.tile[data-tile-id="{PID}"] .js-plotly-plot', timeout=30000)
-    page.wait_for_timeout(800)
+    drift.quiet(page)
     return page, errors
 
 
@@ -125,22 +129,22 @@ def _click_track(page, sel, fraction):
     thumb = 16  # Bootstrap's form-range thumb; the thumb centre travels width - thumb
     x = box["x"] + thumb / 2 + fraction * (box["width"] - thumb)
     page.mouse.click(x, box["y"] + box["height"] / 2)
-    page.wait_for_timeout(400)
+    drift.quiet(page)
 
 
 def _marker(page):
-    page.wait_for_timeout(300)
+    drift.quiet(page)
     return page.evaluate(MARKER)
 
 
 def _type(page, sel, value):
     page.fill(sel, str(value))
     page.locator(sel).dispatch_event("change")
-    page.wait_for_timeout(500)
+    drift.quiet(page)
 
 
-def test_sliders_low_end_and_number_boxes(server):
-    with playwright.sync_playwright() as p:
+def test_sliders_low_end_and_number_boxes(browser, server):
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server))
@@ -161,7 +165,7 @@ def test_sliders_low_end_and_number_boxes(server):
             # --- opacity 1.0 is reachable exactly (the right end of the track)
             _click_track(page, f"#point-opacity-{PID}", 1.0)
             page.locator(f"#point-opacity-{PID}").press("End")
-            page.wait_for_timeout(400)
+            drift.quiet(page)
             assert page.input_value(f"#point-opacity-input-{PID}") == "1"
             assert _marker(page)["opacity"] == 1
 
@@ -201,9 +205,9 @@ def test_sliders_low_end_and_number_boxes(server):
             browser.close()
 
 
-def test_old_linear_link_values_are_drawn_unchanged(server):
+def test_old_linear_link_values_are_drawn_unchanged(browser, server):
     """A link saved with the linear tracks opens with the same size, opacity and colour range."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             url = _link(server, pointSize=0.1, pointOpacity=0.37, colorMin=1000, colorMax=4321.5)
@@ -225,13 +229,13 @@ def test_old_linear_link_values_are_drawn_unchanged(server):
             browser.close()
 
 
-def test_large_plot_mode_sliders(large_server):
+def test_large_plot_mode_sliders(browser, large_server):
     """Large-plot mode keeps typed arrays; its colour sliders are quantile tracks as well."""
     import zarr
     store = zarr.open(os.path.join(DATA_DIR, "fixture_small.zarr"), mode="r")
     colors = sorted(float(v) for v in store["obs"]["total_counts"][:])
     n = len(colors)
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(large_server))
@@ -242,20 +246,20 @@ def test_large_plot_mode_sliders(large_server):
             _click_track(page, f"#point-size-{PID}", 0.10)
             size = float(page.input_value(f"#point-size-input-{PID}"))
             assert size == 0.392, size
-            page.wait_for_timeout(800)
+            drift.quiet(page)
             sizes = {t["marker"]["size"] for t in page.evaluate(traces) if t.get("x") and len(t["x"]) > 1}
             assert sizes == {size}, sizes
 
             _click_track(page, f"#color-max-slider-{PID}", 0.5)
             value = float(page.input_value(f"#color-max-{PID}"))
             assert colors[int(0.46 * (n - 1))] <= value <= colors[int(0.54 * (n - 1))], value
-            page.wait_for_timeout(800)
+            drift.quiet(page)
             bar = [t for t in page.evaluate(traces) if t["marker"].get("colorbar")]
             assert bar and bar[0]["marker"]["cmax"] == pytest.approx(value, rel=0.01), bar[:1]
 
             # every change redraws in this mode; the next one keeps the bound just set
             _click_track(page, f"#color-min-slider-{PID}", 0.10)
-            page.wait_for_timeout(800)
+            drift.quiet(page)
             assert float(page.input_value(f"#color-max-{PID}")) == value
             bar = [t for t in page.evaluate(traces) if t["marker"].get("colorbar")]
             assert bar[0]["marker"]["cmax"] == pytest.approx(value, rel=0.01)
@@ -266,9 +270,9 @@ def test_large_plot_mode_sliders(large_server):
             browser.close()
 
 
-def test_automatic_point_style(server):
+def test_automatic_point_style(browser, server):
     """Without a size or opacity in the link both are automatic: shown, marked, and ended by a user value."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server))
@@ -295,7 +299,7 @@ def test_automatic_point_style(server):
             # a Refresh redraws (and recomputes automatic values): the user's size stays (the header's; the plot's own
             # Refresh is gone, decision 39)
             page.click("#refresh-dataset")
-            page.wait_for_timeout(1500)
+            drift.quiet(page)
             assert _marker(page)["size"] == 2.35
 
             # the saved layout (what links and sessions store) says which values are automatic
@@ -305,7 +309,7 @@ def test_automatic_point_style(server):
 
             open_point_size(page, PID)
             page.click(f"#point-size-auto-{PID}")
-            page.wait_for_timeout(500)
+            drift.quiet(page)
             assert _marker(page)["size"] == 5.1
             assert "is-auto" in page.get_attribute(size_box, "class")
             assert not errors, errors
@@ -321,20 +325,20 @@ def _plot_pixels(page):
     from PIL import Image
     page.evaluate("""() => Plotly.relayout(document.querySelector('.tile[data-tile-id="%s"] .js-plotly-plot'),
                      {'xaxis.range': [-3, 3], 'yaxis.range': [-3, 3]})""" % PID)
-    page.wait_for_timeout(800)
+    drift.quiet(page)
     png = page.locator(f'.tile[data-tile-id="{PID}"] .js-plotly-plot').screenshot()
     return np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).astype(int)
 
 
 @pytest.mark.parametrize("mode", ["regular", "large"])
 @pytest.mark.parametrize("size,opacity", [(0.5, 0.3), (1, 0.6), (2, 1), (6, 0.2)])
-def test_marker_change_draws_like_a_fresh_load(request, mode, size, opacity):
+def test_marker_change_draws_like_a_fresh_load(browser, request, mode, size, opacity):
     """2D plots (both modes) set size/opacity in the regl scene, not by Plotly.restyle (a restyle reruns
     calc for every trace: V8 out of memory at 95.6M, heap nearly doubled at 5M). It must draw what a fresh
     load at those values draws (per-point colours here; the focused-cell highlight in the regular mode)."""
     server = request.getfixturevalue("server" if mode == "regular" else "large_server")
     colour = {"color": {"type": "obs", "key": "total_counts", "column": ""}}
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             ref_page, errors = _open(browser, _link(server, pointSize=size, pointOpacity=opacity, **colour))
@@ -369,10 +373,10 @@ def test_marker_change_draws_like_a_fresh_load(request, mode, size, opacity):
             browser.close()
 
 
-def test_hover_finds_the_point_after_a_size_change(server):
+def test_hover_finds_the_point_after_a_size_change(browser, server):
     """Hover reads calcdata positions, which the direct regl update leaves alone: after a size change
     the hover label is still the point under the cursor."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, highlightFocusedCell=False))
@@ -440,11 +444,11 @@ RULE = """async () => {
 }""" % PID
 
 
-def test_3d_automatic_opacity_follows_the_rule(faint_server):
+def test_3d_automatic_opacity_follows_the_rule(browser, faint_server):
     """Automatic opacity in 3D is what the automatic rule gives this plot's points, size and area (0.9.1: translucent scatter3d
     points blend by depth), and 1 where the browser cannot blend by depth; back in 2D it is the 2D automatic value again.
     The opacity tooltip says why."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(faint_server))
@@ -455,7 +459,7 @@ def test_3d_automatic_opacity_follows_the_rule(faint_server):
             page.click(f"#z-axis-toggle-{PID}")
             page.wait_for_function(POINTS.replace("return {", "return t.length && t[0].type === 'scatter3d' && {"),
                                    timeout=30000)
-            page.wait_for_timeout(500)
+            drift.quiet(page)
             rule = page.evaluate(RULE)
             assert page.evaluate(POINTS) == {"types": ["scatter3d"], "opacity": [rule["want"]]}, rule
             assert rule["want"] == 1 or not rule["fallback"], rule
@@ -469,7 +473,7 @@ def test_3d_automatic_opacity_follows_the_rule(faint_server):
             page.click(f"#z-axis-toggle-{PID}")
             page.wait_for_function(POINTS.replace("return {", "return t.length && t[0].type === 'scattergl' && {"),
                                    timeout=30000)
-            page.wait_for_timeout(500)
+            drift.quiet(page)
             assert page.evaluate(POINTS) == {"types": ["scattergl"], "opacity": [0.5]}
             assert page.input_value(box) == "0.5"
             assert "blend by depth" not in page.get_attribute(box, "title")
@@ -479,16 +483,16 @@ def test_3d_automatic_opacity_follows_the_rule(faint_server):
             browser.close()
 
 
-def test_3d_keeps_a_chosen_opacity(faint_server):
+def test_3d_keeps_a_chosen_opacity(browser, faint_server):
     """An opacity the user chose (here from the link) stays in 3D; only the tooltip says how overlaps blend."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(faint_server, pointOpacity=0.3))
             page.click(f"#z-axis-toggle-{PID}")
             page.wait_for_function(POINTS.replace("return {", "return t.length && t[0].type === 'scatter3d' && {"),
                                    timeout=30000)
-            page.wait_for_timeout(500)
+            drift.quiet(page)
             assert page.evaluate(POINTS)["opacity"] == [0.3]
             assert page.input_value(f"#point-opacity-input-{PID}") == "0.3"
             assert "blend by depth" in page.get_attribute(f"#point-opacity-input-{PID}", "title")
@@ -508,11 +512,11 @@ SORT_STATE = """() => { const gd = document.querySelector('.tile[data-tile-id="%
              disabled: b.disabled, active: b.classList.contains('active'), title: b.title }; }""" % (PID, PID)
 
 
-def test_strong_on_top_is_off_in_3d(server):
+def test_strong_on_top_is_off_in_3d(browser, server):
     """In 3D depth decides which points are in front: the toggle is disabled with that reason, the
     points keep data order whatever the setting, and the 2D setting applies again back in 2D."""
     colour = {"color": {"type": "obs", "key": "total_counts", "column": ""}}
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, **colour))
@@ -522,7 +526,7 @@ def test_strong_on_top_is_off_in_3d(server):
             page.click(f"#z-axis-toggle-{PID}")
             page.wait_for_function(SORT_STATE.replace("return {", "return pts.length && pts[0].type === 'scatter3d' && {"),
                                    timeout=30000)
-            page.wait_for_timeout(500)
+            drift.quiet(page)
             s = page.evaluate(SORT_STATE)
             assert s["disabled"] and s["title"] == "In 3D, depth decides which points are in front", s
             assert s["active"], "the 2D setting is shown, not changed"
@@ -532,20 +536,20 @@ def test_strong_on_top_is_off_in_3d(server):
             page.click(f"#z-axis-toggle-{PID}")
             page.wait_for_function(SORT_STATE.replace("return {", "return pts.length && pts[0].type === 'scattergl' && {"),
                                    timeout=30000)
-            page.wait_for_timeout(500)
+            drift.quiet(page)
             s = page.evaluate(SORT_STATE)
             assert (s["sorted"], s["ascending"], s["disabled"], s["active"]) == (True, True, False, True), s
             assert s["title"] == "Draw the largest |color| values on top"
 
             # off in 2D stays off through a 3D round trip
             page.click(f"#sort-by-color-{PID}")
-            page.wait_for_timeout(800)
+            drift.quiet(page)
             assert page.evaluate(SORT_STATE)["active"] is False
             for kind in ("scatter3d", "scattergl"):
                 page.click(f"#z-axis-toggle-{PID}")
                 page.wait_for_function(SORT_STATE.replace("return {", f"return pts.length && pts[0].type === '{kind}' && {{"),
                                        timeout=30000)
-                page.wait_for_timeout(500)
+                drift.quiet(page)
             s = page.evaluate(SORT_STATE)
             assert (s["active"], s["sorted"], s["disabled"]) == (False, False, False), s
             cfg = page.evaluate("() => window.PanelManager.saveLayout().panelConfigs['%s']" % PID)
@@ -622,7 +626,7 @@ def _wait_for(page, js, arg, what):
 
 
 @pytest.mark.parametrize("mode", ["regular", "large"])
-def test_colour_slider_ends_are_shallow(request, mode):
+def test_colour_slider_ends_are_shallow(browser, request, mode):
     """Ten steps off an end stay inside the end gap; the box is the drawn number; the 90% click is the 98th percentile.
 
     Each phase opens its own page: in large-plot mode every change redraws, and a redraw still running would meet the next phase's input."""
@@ -633,7 +637,7 @@ def test_colour_slider_ends_are_shallow(request, mode):
     n = len(colors)
     assert len(set(colors)) == n == 200
     lo_slider, hi_slider = f"#color-min-slider-{PID}", f"#color-max-slider-{PID}"
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             # Min: ten steps off the minimum move the bound up, not past the second-smallest value (the end is shallow). The
