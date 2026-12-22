@@ -28,7 +28,8 @@ def _back_is_held(page, server, at):  # noqa: F811
     assert page.evaluate(SAVE) == "success" and _saved_tiles(page) == MINE
     _hold_other(page, server)
     held = _Held(page)
-    held.hold(at, lambda url: {"store": "/fingerprint", "cells": "/data/cells"}[at] in url and "fixture_small" in url)
+    what = {"store": "/fingerprint", "cells": "/data/cells", "focus": "/data/names?"}[at]      # focus: read once the dataset is in
+    held.hold(at, lambda url: what in url and "fixture_small" in url)
     page.evaluate("() => history.back()")
     held.wait(at)
     return count, held
@@ -63,22 +64,26 @@ def test_two_datasets_chosen_one_after_the_other_while_back_is_on_its_way(page, 
     assert sorted(page.evaluate(OPEN_TILES)) == MINE
 
 
-def test_the_autosave_keeps_the_view_while_back_has_no_panel_on_the_page(page, server):  # noqa: F811
-    _, held = _back_is_held(page, server, "store")
-    assert page.evaluate(OPEN_TILES) == [], "the case: no panel stands"
+# the view left stands until the dataset of the view that comes is read; its panels are closed at its arrival
+@pytest.mark.parametrize("at, standing", [("store", MINE), ("focus", [])], ids=["before_arrival", "after_arrival"])
+def test_the_autosave_keeps_the_view_while_back_is_on_its_way(page, server, at, standing):  # noqa: F811
+    _, held = _back_is_held(page, server, at)
+    assert sorted(page.evaluate(OPEN_TILES)) == standing, "the case"
     page.evaluate(SAVE)
     assert _saved_tiles(page) == MINE
-    held.release("store")
+    held.release(at)
 
 
-def test_the_autosave_keeps_the_view_while_a_link_is_opened_over_it(page, server):  # noqa: F811
+@pytest.mark.parametrize("name, what, standing", [("structure", "/data/dataset_structure", MINE), ("focus", "/data/names?", [])],
+                         ids=["before_arrival", "after_arrival"])
+def test_the_autosave_keeps_the_view_while_a_link_is_opened_over_it(page, server, name, what, standing):  # noqa: F811
     _start(page, server)
     assert page.evaluate(SAVE) == "success" and _saved_tiles(page) == MINE
-    held = _hold_other(page, server)
-    assert page.evaluate(OPEN_TILES) == [], "the case: the link has closed the panels and none of its own stands"
+    held = _hold_other(page, server, name, what)
+    assert sorted(page.evaluate(OPEN_TILES)) == standing, "the case"
     page.evaluate(SAVE)
     assert _saved_tiles(page) == MINE
-    held.release("structure")
+    held.release(name)
 
 
 def _close_by_hand(page):  # noqa: F811

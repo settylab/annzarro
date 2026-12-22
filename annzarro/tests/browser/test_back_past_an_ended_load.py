@@ -23,13 +23,13 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
-def _hold_other(page, server):
-    """A link to the other dataset is opened, and its structure does not come."""
+def _hold_other(page, server, name="structure", what="/data/dataset_structure"):
+    """A link to the other dataset is opened, and its structure (or `what`) does not come."""
     held = _Held(page)
-    held.hold("structure", lambda url: "/data/dataset_structure" in url and "other_small" in url)
+    held.hold(name, lambda url: what in url and "other_small" in url)
     _paste_link(page, _link(server[0], server[1] / "other_small.zarr", FORTY))
     page.click("#open-link-open")
-    held.wait("structure")
+    held.wait(name)
     return held
 
 

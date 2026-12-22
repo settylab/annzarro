@@ -434,6 +434,10 @@ IDLE = """() => {
 }"""
 
 
+# a view being brought back stands only once its dataset is in: the view before it stays on screen until then
+ARRIVED = "() => !(window.sessionManager.restoreMarker()?.hold > 0)"
+
+
 def idle(page, timeout=60000):
     """Nothing outstanding, no loading indicator, the dataset open."""
     wait(page, "the page to be idle (dataset open, nothing outstanding, no loading indicator)", IDLE, timeout=timeout)
