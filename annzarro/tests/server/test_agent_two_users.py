@@ -78,7 +78,7 @@ class OtherHome(SecondAccount):
 
     def run(self, *argv):
         env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_") and not k.lower().endswith("_proxy")}
-        return subprocess.run(argv, cwd="/", env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=100)
+        return subprocess.run(argv, cwd="/", env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=100)
 
     def close(self):
         pass

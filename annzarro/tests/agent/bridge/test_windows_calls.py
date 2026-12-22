@@ -112,6 +112,7 @@ def test_a_file_that_stays_refused_is_waited_for_once_a_minute(monkeypatch, tmp_
     assert attempts() > 1 and atomic_store.read_json(path) == {"a": 1} and attempts() > 1, "it could be read in between"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="about systems other than Windows")
 def test_elsewhere_a_refusal_is_final(monkeypatch, tmp_path):
     calls = refuses(monkeypatch, os, "replace", 1)
     with pytest.raises(PermissionError):

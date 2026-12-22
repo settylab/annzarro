@@ -160,7 +160,7 @@ def test_a_pipe_named_by_a_link_is_not_opened(tmp_path):
             "store_confine.configure(True, lambda: [data], lambda: ([state], [], []), follow_h5ad_external_files=True)\n"
             "with h5py.File(top, 'r') as fh:\n    store_confine.verify_h5(fh, top)\nprint('opened')\n")
     try:
-        run = subprocess.run([sys.executable, "-c", code, str(data), str(state), str(top)], capture_output=True, text=True,
+        run = subprocess.run([sys.executable, "-c", code, str(data), str(state), str(top)], capture_output=True, text=True, encoding="utf-8",
                              timeout=60)
     except subprocess.TimeoutExpired:
         pytest.fail("the walk blocked on a pipe")

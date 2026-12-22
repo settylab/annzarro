@@ -586,7 +586,7 @@ runpy.run_module("annzarro.cli", run_name="__main__")"""
 
 def as_second(*argv):
     """``argv`` run as the second account (``sudo`` must not ask for a password), from a folder every account can stand in."""
-    return subprocess.run(["sudo", "-n", "-H", "-u", SECOND_USER, "--", *argv], cwd="/", capture_output=True, text=True, timeout=240)
+    return subprocess.run(["sudo", "-n", "-H", "-u", SECOND_USER, "--", *argv], cwd="/", capture_output=True, text=True, encoding="utf-8", timeout=240)
 
 
 def python_as_second(script, *args):
@@ -640,7 +640,7 @@ def test_the_second_users_page_shows_only_the_lock():
             key = "annzarro-agent-owner:" + json.load(reply)["instance"]
         url = server.url + "/"
         token = owner.issue_token({"state_dir": str(base / "state")})
-        mine = subprocess.run([sys.executable, "-c", PAGE, url, key, token], capture_output=True, text=True, timeout=240)
+        mine = subprocess.run([sys.executable, "-c", PAGE, url, key, token], capture_output=True, text=True, encoding="utf-8", timeout=240)
         assert mine.returncode == 0, ("the control", mine.stderr[-3000:])
         assert json.loads(mine.stdout)["panel"] is True, ("the control", mine.stdout)
 
@@ -675,7 +675,7 @@ def test_two_real_identities(tmp_path):
         run_file = next((state / "run").glob("agent-*.json"))
         port = json.loads(run_file.read_text())["port"]
         connect = [sys.executable, "-c", WATCHED_CLI, "agent", "connect", "--local", "--state-dir", str(state)]
-        connected = subprocess.run(connect, env=server.env, capture_output=True, text=True, timeout=90)
+        connected = subprocess.run(connect, env=server.env, capture_output=True, text=True, encoding="utf-8", timeout=90)
         assert connected.returncode == 0 and "TRIED" in connected.stderr, ("the control", connected.stderr[-2000:])
         grants_before = _page_state(server.url, owner_header)["grants"]
         assert len(grants_before) == 1, "the control: this account is let in"

@@ -67,7 +67,7 @@ class Server:
             pass
 
     def cli(self, *args):
-        return subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=self.env, capture_output=True, text=True, timeout=60)
+        return subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=self.env, capture_output=True, text=True, encoding="utf-8", timeout=60)
 
     def stop(self):
         if self.proc.poll() is None:

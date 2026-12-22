@@ -308,7 +308,7 @@ def _pytest(*args, env=None, prelude=""):
     keep = {k: v for k, v in os.environ.items() if not k.startswith(("ANNZARRO_REQUIRE_", "ANNZARRO_TEST_SECOND", "ANNZARRO_FAIL"))}
     code = f"import sys, pytest\n{prelude}\nsys.exit(pytest.main(sys.argv[1:]))"
     return subprocess.run([sys.executable, "-c", code, "-q", "-p", "no:cacheprovider", "-rsfE", *args], cwd=str(ROOT),
-                          env={**keep, **(env or {})}, capture_output=True, text=True, timeout=300)
+                          env={**keep, **(env or {})}, capture_output=True, text=True, encoding="utf-8", timeout=300)
 
 
 @pytest.mark.parametrize("test", [SECOND, SECOND_KEY])

@@ -99,7 +99,7 @@ def page_says(texts):
     if shutil.which("node") is None:
         pytest.skip("node is not installed: the page's subset.js cannot run")
     done = subprocess.run(["node", "--input-type=module", "-e", NODE % json.dumps(SUBSET_JS.as_uri())], input=json.dumps(texts), capture_output=True,
-                          text=True, timeout=60)
+                          text=True, encoding="utf-8", timeout=60)
     assert done.returncode == 0, done.stderr[-2000:]
     answers = json.loads(done.stdout)
     assert len(answers) == len(texts)

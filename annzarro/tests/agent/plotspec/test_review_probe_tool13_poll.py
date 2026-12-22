@@ -46,7 +46,7 @@ def test_probe13_a_poll_is_cheap_after_the_first(case, tmp_path_factory):
     folder = tmp_path_factory.mktemp("poll13")
     mem12._build_store12(folder, *CASES[case])
     code = ("import json,sys; from annzarro.tests.agent.plotspec import test_review_probe_tool13_poll as m; print('RESULT ' + json.dumps(m.timed(sys.argv[1])))")
-    p = subprocess.run([sys.executable, "-c", code, str(folder)], capture_output=True, text=True, timeout=1500, env=dict(os.environ))
+    p = subprocess.run([sys.executable, "-c", code, str(folder)], capture_output=True, text=True, encoding="utf-8", timeout=1500, env=dict(os.environ))
     line = next((x for x in p.stdout.splitlines() if x.startswith("RESULT ")), None)
     assert line, p.stderr[-3000:]
     got = json.loads(line[7:])

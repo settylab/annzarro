@@ -32,7 +32,7 @@ def main(argv):
     print("+", " ".join(cmd), flush=True)
     started = time.time()
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, errors="replace")
+                            text=True, encoding="utf-8", errors="replace")
     verdict = None
     try:
         for line in proc.stdout:

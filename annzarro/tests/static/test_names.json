@@ -20421,6 +20421,9 @@
   "test_no_file_outside_the_vocabulary_holds_a_palette_word_as_a_string",
   "test_the_old_palette_words_are_gone_from_the_page"
  ],
+ "annzarro/tests/static/test_pipes_name_their_encoding.py": [
+  "test_every_text_pipe_names_its_encoding"
+ ],
  "annzarro/tests/static/test_stored_texts_are_chosen.py": [
   "test_a_planted_tool_and_a_function_that_does_not_choose_are_found",
   "test_an_answer_that_can_hold_a_stored_text_goes_through_the_choice",

@@ -19,7 +19,7 @@ def _env(tmp_path):
 
 def _annzarro(tmp_path, *args):
     env = _env(tmp_path)
-    done = subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=env, capture_output=True, text=True, timeout=150)
+    done = subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=env, capture_output=True, text=True, encoding="utf-8", timeout=150)
     return done.returncode, done.stdout + done.stderr
 
 

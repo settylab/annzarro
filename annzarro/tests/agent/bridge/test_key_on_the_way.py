@@ -193,7 +193,7 @@ def test_behind_a_real_proxy_that_ends_tls_the_agent_works_and_what_is_changed_t
     env.update(PYTHONPATH=REPO, ANNZARRO_AGENT_HOME=site.home, HOME=str(site.folder))
 
     def helper(*args, stdin=""):
-        out = subprocess.run([sys.executable, "-m", "annzarro.cli", *args, "--name", "Agent A"], input=stdin, capture_output=True, text=True, timeout=60,
+        out = subprocess.run([sys.executable, "-m", "annzarro.cli", *args, "--name", "Agent A"], input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=60,
                              env=env, cwd=site.folder)
         return out.stdout or out.stderr
 

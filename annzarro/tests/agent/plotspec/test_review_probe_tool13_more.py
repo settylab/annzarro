@@ -52,7 +52,7 @@ def test_probe13_the_gene_names_of_the_numbers_are_bounded(small, tmp_path):
         f.move("obs", "tmp"), f.move("var", "obs"), f.move("tmp", "var")
     import os, subprocess, sys
     code = f"import json; from annzarro.tests.agent.plotspec import test_review_probe_tool13_more as m; print('RESULT ' + json.dumps(m.genes({path!r}, {small[1]!r})))"
-    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600, env=dict(os.environ))
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600, env=dict(os.environ))
     line = next((x for x in p.stdout.splitlines() if x.startswith("RESULT ")), None)
     assert line, p.stderr[-3000:]
     got = json.loads(line[7:])

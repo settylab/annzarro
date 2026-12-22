@@ -126,7 +126,7 @@ def run_app(app_args, name):
                ANNZARRO_DESKTOP_USER_DATA=profile)
     started = time.time()
     proc = subprocess.Popen(app_args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, errors="replace")
+                            text=True, encoding="utf-8", errors="replace")
     try:
         proc.stdout_text, _ = proc.communicate(timeout=TIMEOUT)
     except subprocess.TimeoutExpired:

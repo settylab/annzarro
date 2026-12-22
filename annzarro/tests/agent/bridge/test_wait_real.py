@@ -22,7 +22,7 @@ class Bridge:
 
     def __init__(self, started):
         self.proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "mcp", "--connect", started.address],
-                                     env=started.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                                     env=started.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
         self.n = 0
 
     def ask(self, name, **arguments):

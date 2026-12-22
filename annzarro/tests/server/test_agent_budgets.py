@@ -262,7 +262,7 @@ def test_the_table_of_budgets_is_right_in_a_fresh_process():
     import subprocess
     import sys
     code = ("import sys; sys.path.insert(0, 'docs/_tools'); import one_source; print(one_source.budgets_table_md())")
-    out = subprocess.run([sys.executable, "-c", code], cwd=str(REPO), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=100)
+    out = subprocess.run([sys.executable, "-c", code], cwd=str(REPO), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8", timeout=100)
     assert out.returncode == 0, out.stderr[-400:]
     for tool in ("propose_view", "get_proposal", "wait_for_decision", "withdraw_proposal", "render", "whoami", "describe_dataset with stats"):
         assert f"`{tool}`" in out.stdout, (tool, out.stdout)
