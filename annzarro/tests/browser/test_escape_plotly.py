@@ -196,7 +196,7 @@ def test_a_cell_plot_shows_names_as_they_are(server, browser):
         names = _plain(names)
         curve = names.index(TEMPLATE)
         box = _hover(page, "cell-plot-a", curve, 0)
-        assert TEMPLATE in box.replace("\u200b", "") and "x:" in box, box
+        assert TEMPLATE in box.replace("\u200b", "") and "<b>axis</b> %{x}:" in box.replace("\u200b", ""), box
         curve0 = next(i for i, n in enumerate(names) if n == BOLD.replace('<', '&lt;'))
         assert CELL0 in _hover(page, "cell-plot-a", curve0, 0).replace("\u200b", "")
         assert _no_markup(page, "cell-plot-a") == 0

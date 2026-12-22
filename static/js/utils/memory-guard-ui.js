@@ -264,7 +264,7 @@ export function probed(result, bytes, what) {
         why: `this browser cannot allocate the ~${formatGB(bytes)} the ${what} needs` };
 }
 
-/** "Browser memory: 2.1 of 4.0 GB JS memory free with 2 plots open (estimated)". */
+/** "Free browser memory with 2 plots open: ..., 4.0 GB altogether (estimated)". */
 export function headroomText() {
     return headroomLine(held(), limits(), { panels: ledger.plotCount(), measured: _observed() > 0 });
 }
