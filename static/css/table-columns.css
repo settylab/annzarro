@@ -67,3 +67,28 @@
 .az-filter-folded .dtsb-title[role="button"]::before { content: "\25b8\00a0"; }
 .az-filter-folded > .dtsb-group { display: none !important; }
 .az-filter-summary { flex: 1 1 auto; min-width: 0; margin: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bs-secondary-color); }
+
+/* The sort arrow stands right after a header's name and its menu, not at the far edge of a wide column */
+.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc) { padding-right: 0.75rem !important; }
+.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::before { content: none !important; }
+.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::after {
+    position: static; display: inline-block; margin-left: 4px; line-height: 1; vertical-align: middle; }
+.table-container table.dataTable > thead > tr > th.sorting::after { content: "\2195" !important; }
+.table-container table.dataTable > thead > tr > th.sorting_asc::after { content: "\25b2" !important; }
+.table-container table.dataTable > thead > tr > th.sorting_desc::after { content: "\25bc" !important; }
+
+/* A header's column menu is as wide as its words */
+[data-popover="column-menu"] { width: max-content !important; min-width: 9rem; max-width: min(22rem, calc(100vw - 16px)); }
+.az-card__why { display: block; max-width: 22rem; padding: 4px 8px; color: var(--az-muted); font-size: 0.8rem; white-space: normal; overflow-wrap: anywhere; }
+
+/* The condition builder's controls are the app's small outline ones; its row wraps in a narrow table */
+.table-container div.dtsb-searchBuilder button.dtsb-button,
+.table-container div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton {
+    background: transparent; border: 1px solid var(--az-border-strong); border-radius: 0.25rem; color: var(--az-text); font-size: 0.75rem; }
+.table-container div.dtsb-searchBuilder button.dtsb-button:hover,
+.table-container div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton:hover { background: var(--az-surface-3); }
+.table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-delete:hover,
+.table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-clear:hover { color: var(--az-danger-text); }
+.table-container div.dtsb-searchBuilder .dtsb-criteria :is(select.dtsb-data, select.dtsb-condition, select.dtsb-value, input.dtsb-input) { border-color: var(--az-border-strong); }
+.table-container div.dtsb-searchBuilder div.dtsb-criteria { flex-flow: row wrap; row-gap: 4px; padding-right: 0.5rem; }
+.table-container div.dtsb-searchBuilder div.dtsb-criteria div.dtsb-buttonContainer { position: static; width: auto; display: flex; margin-left: auto; }

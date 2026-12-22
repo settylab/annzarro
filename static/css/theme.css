@@ -404,17 +404,12 @@ input[type="checkbox"]:not(.form-check-input), input[type="radio"]:not(.form-che
 [data-theme="dark"] div.dtsb-searchBuilder { color: var(--az-text); }
 [data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria { background: var(--az-surface-2); border-color: var(--az-border); }
 [data-theme="dark"] div.dtsb-searchBuilder div.dtsb-titleRow div.dtsb-title { color: var(--az-text); }
-[data-theme="dark"] div.dtsb-searchBuilder button.dtsb-button:not(.dtsb-add):not(.dtsb-delete):not(.dtsb-clear),
 [data-theme="dark"] div.dtsb-searchBuilder select.dtsb-dropDown,
 [data-theme="dark"] div.dtsb-searchBuilder input.dtsb-input {
     background-color: var(--az-input-bg);
     color: var(--az-text);
     border-color: var(--az-border-strong);
 }
-[data-theme="dark"] div.dtsb-searchBuilder button.dtsb-button:not(.dtsb-add):not(.dtsb-delete):not(.dtsb-clear):hover { background-color: var(--az-surface-3); }
-[data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria button.dtsb-delete,
-[data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria button.dtsb-right,
-[data-theme="dark"] div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria button.dtsb-left { color: var(--az-text); }
 [data-theme="dark"] div.dt-button-collection { background: var(--az-surface); border-color: var(--az-border-strong); }
 [data-theme="dark"] div.dt-button-collection button.dt-button,
 [data-theme="dark"] div.dt-button-collection div.dt-button { color: var(--az-text); }

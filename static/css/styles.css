@@ -1068,26 +1068,6 @@ div.dtsb-logicContainer {
     transition: all 0.2s ease;
 }
 
-.dtsb-logicContainer .dtsb-logicButton.dtsb-logic-and {
-    color: var(--az-link);
-}
-
-.dtsb-logicContainer .dtsb-logicButton.dtsb-logic-or {
-    color: var(--az-danger-text);
-}
-
-.dtsb-logicContainer .dtsb-logicButton.dtsb-selected.dtsb-logic-and {
-    background-color: #0d6efd;
-    color: white;
-    border-color: #0b5ed7;
-}
-
-.dtsb-logicContainer .dtsb-logicButton.dtsb-selected.dtsb-logic-or {
-    background-color: #dc3545;
-    color: white;
-    border-color: #bb2d3b;
-}
-
 /* Criteria rows - make them align better */
 div.dtsb-criteria {
     margin-bottom: 0.5rem;
@@ -1132,39 +1112,6 @@ button.dtsb-button {
     border-radius: 0.25rem;
     border: 1px solid;
     font-size: 0.75rem;
-}
-
-button.dtsb-button.dtsb-add {
-    background-color: #198754;
-    border-color: #198754;
-    color: white;
-}
-
-button.dtsb-button.dtsb-add:hover {
-    background-color: #157347;
-    border-color: #146c43;
-}
-
-button.dtsb-button.dtsb-delete {
-    background-color: #dc3545;
-    border-color: #dc3545;
-    color: white;
-}
-
-button.dtsb-button.dtsb-delete:hover {
-    background-color: #bb2d3b;
-    border-color: #b02a37;
-}
-
-button.dtsb-button.dtsb-clear {
-    background-color: #6c757d;
-    border-color: #6c757d;
-    color: white;
-}
-
-button.dtsb-button.dtsb-clear:hover {
-    background-color: #5c636a;
-    border-color: #565e64;
 }
 
 .dtsb-title {
