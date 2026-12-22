@@ -10099,6 +10099,7 @@
   "an answer that comes after Lock shows nothing and ends no later unlock",
   "every press is sent once, with the version that was painted, and the level shown is sent too",
   "resume all carries the version of all agents; refused, it shows every agent as it is and says so once",
+  "the button stops saying that an agent is connected once it has been quiet for 5 minutes, though the answers do not change",
   "without an answer the page does not say that nothing was done"
  ],
  "annzarro/tests/js/agents-button-poll-owner.test.mjs": [

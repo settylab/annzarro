@@ -168,3 +168,17 @@ test('an answer that comes after Lock shows nothing and ends no later unlock', a
         w.c.poller.stop();
     }
 });
+
+test('the button stops saying that an agent is connected once it has been quiet for 5 minutes, though the answers do not change', async () => {
+    let at = Date.parse('2026-12-11T14:00:00Z');
+    let label = null;
+    const state = { login: true, version: 'u1', grants: [grant({ last_used: '2026-12-11T14:00:00Z' })], renders: [], drawn: [], proposals: [], activity_tail: [], policy: { reach: {} } };
+    const api = { state: async (etag) => (etag ? { status: 'unchanged' } : { status: 'changed', etag: '"1"', state }), me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) };
+    const button = { lock() {}, hide() {}, show(s) { label = s.label; }, isLocked: () => false, onOpen() {}, setExpanded() {} };
+    open = createController({ api, button, now: () => at, ownerStore: { get: () => null, clear() {}, watch() {} }, instance: '3f9c21ab6d0e4c57a1b2c3d4e5f60718', location: HERE, openDatasets: () => [], later: () => {} });
+    await open.start();
+    assert.match(label, /is connected/);
+    at += 6 * 60 * 1000;
+    await open.poller.kick();
+    assert.match(label, /1 allowed, none active/);
+});
