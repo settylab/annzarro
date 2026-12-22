@@ -6,12 +6,16 @@ differ in what they do with it; each difference found is marked `xfail(strict=Tr
 closes a row removes its mark, and from then on a difference in either panel fails. A test that fails for a reason that is not
 in the design's inventory is a finding, not a mark.
 
+The tests of where a rotated label is drawn (extends away, centred on its tick, stays out of the scene) share one drawn page per
+panel and view (`scene`): each first brings it back to level labels and the camera it was opened with. Every other test opens its own.
+
 Turning the scene is driven through the scene's own camera, with the events Plotly sends during a drag (`plotly_relayouting`,
 no final `plotly_relayout`) or after it; one real mouse drag per panel is in test_keep_3d_camera.py and the scroll tests.
 Labels are read from the scene's own annotations (plot_parity.LABELS), never from `_pdata` of the full layout.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import contextlib
 import os
 import struct
 
@@ -23,6 +27,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import test_render_drift as drift  # noqa: E402
+from annzarro.tests.browser.conftest import SCRIPT_REFUSAL  # noqa: E402
 from annzarro.tests.browser.plot_parity import (  # noqa: E402
     CASE_IDS, CASES_3D, PANELS, camera_at, label_away, label_diff, same_camera, same_labels)
 from annzarro.tests.browser.scroll_zoom import scroll_in  # noqa: E402
@@ -33,16 +38,107 @@ DEFAULT_EYE_X = 1.6
 TURNED = camera_at(45, 30)          # looking from (+x, +y): the labels of both axes change edge and anchor
 
 
-@pytest.fixture
-def page(browser, served):
+def _new_page(browser):
     ctx = browser.new_context(viewport={"width": 1500, "height": 1100}, color_scheme="light")
     ctx.set_default_timeout(60000)
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
+    return ctx, page
+
+
+@pytest.fixture
+def page(browser, served):
+    ctx, page = _new_page(browser)
     yield page
     ctx.close()
     assert not page.errors, page.errors
+
+
+class Scene:
+    """One drawn 3D page of a panel and view, used by several tests. A test that fails closes it, so the next one opens its own."""
+
+    def __init__(self, browser, served, panel, view):
+        self.browser, self.served, self.panel, self.view = browser, served, panel, view
+        self.ctx = self.page = None
+
+    def close(self):
+        if self.ctx:
+            self.ctx.close()
+        self.ctx = self.page = None
+
+    def _reset(self):
+        """The camera the page was opened with, then level labels: each waited for, so no check reads an earlier test's drawing."""
+        p, page = self.p, self.page
+        p.turn_released(page, self.home)
+        # the home camera is the default one, which is stored as none
+        until(page, "(id) => !('camera' in window.PanelManager.getPanel(id).getConfig())", p.pid)
+        if "labels3d" in p.config(page):
+            p.patch(page, labels3d=None)
+            p.wait_redrawn(page)
+            p.wait_scene(page)
+        assert p.rotation_applied(page, "horizontal"), "the shared page did not come back to level labels"
+        _rest(page, p)
+        assert same_camera(p.camera(page), self.home), p.camera(page)
+
+    @contextlib.contextmanager
+    def use(self):
+        """(page, panel adapter), as just opened; page errors and script refusals of this use fail this test."""
+        fresh = self.page is None
+        if fresh:
+            self.ctx, self.page = _new_page(self.browser)
+            self.page.refused = []
+            self.page.on("console", lambda m, page=self.page: page.refused.append(m.text) if "Content Security Policy" in m.text
+                         and any(k in m.text for k in SCRIPT_REFUSAL) else None)
+        try:
+            if fresh:
+                self.p = _open(self.page, self.served, self.panel, self.view)
+                self.home = self.p.camera(self.page)
+                assert "camera" not in self.p.config(self.page), "a page just opened stores no camera"
+            else:
+                self._reset()
+            yield self.page, self.p
+            assert not self.page.errors, self.page.errors
+            assert not self.page.refused, self.page.refused
+        except BaseException:
+            self.close()
+            raise
+
+
+@pytest.fixture(scope="module")
+def scenes(browser, served):
+    """(panel, view) -> its shared page, opened by the first test that asks."""
+    made = {}
+
+    def scene(panel, view):
+        return made.setdefault((panel, view), Scene(browser, served, panel, view))
+
+    yield scene
+    late = []
+    for s in made.values():
+        if s.page:
+            late += s.page.errors + s.page.refused      # said after the last test that used the page had ended
+        s.close()
+    assert not late, late
+
+
+# the labels and the camera have not changed over `frames` animation frames in a row. The product writes a turned scene's
+# labels in the relayout itself, or in an animation frame while a drag is held, so a count of frames (slower when the
+# machine is) is the wait, not a stretch of time
+AT_REST = """([s, frames]) => new Promise((done, fail) => { const end = performance.now() + 30000; let was = null, run = 0;
+  const tick = () => { const g = document.querySelector(s); const sc = g && g._fullLayout && g._fullLayout.scene && g._fullLayout.scene._scene;
+    if (sc && sc.fullSceneLayout) { sc.drawAnnotations(sc);
+      const now = JSON.stringify([Object.values(sc.getCamera().eye).map((v) => v.toFixed(3)),
+        sc.fullSceneLayout.annotations.map((a) => [a.name, a.x, a.y, a.xanchor, a.yanchor, a.xshift, a.yshift, a.textangle])]);
+      run = now === was ? run + 1 : 0; was = now; } else { run = 0; was = null; }
+    if (run >= frames) return done(true);
+    if (performance.now() > end) return fail(new Error('the labels did not come to rest'));
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); })"""
+
+
+def _rest(page, p, frames=5):
+    page.evaluate(AT_REST, [p.plot, frames])
 
 
 def _case(panel, view, *marks):
@@ -74,15 +170,15 @@ def _open(page, served, panel, view, **fields):
 @pytest.mark.parametrize("panel, view", _params({}))
 def test_labels_follow_a_held_drag(page, served, panel, view):
     p = _open(page, served, panel, view)
-    p.labels_rest(page)
+    _rest(page, p)
     before = p.labels(page)
     # the button is still down: the camera moves, Plotly says plotly_relayouting, there is no plotly_relayout yet
     p.turn_held(page, TURNED)
-    p.labels_rest(page)
+    _rest(page, p)
     held = p.labels(page)
     # the same camera, set for good (the label placement a release makes): the labels a held drag must already show
     p.turn_released(page, TURNED)
-    p.labels_rest(page)
+    _rest(page, p)
     final = p.labels(page)
     assert not same_labels(before, final), "the test turns the scene to where the labels change; they did not"
     assert same_labels(held, final), f"labels mid-drag are not sceneLabels of the camera on screen: {label_diff(held, final)}"
@@ -100,19 +196,19 @@ def _rotation_params():
 
 
 @pytest.mark.parametrize("panel, view, rotation", _rotation_params())
-def test_a_rotated_label_extends_away_from_the_scene(page, served, panel, view, rotation):
-    p = _open(page, served, panel, view)
-    if rotation != "horizontal":
-        p.patch(page, labels3d=ROTATIONS[rotation])
-    assert p.rotation_applied(page, rotation), f"{panel} draws no {rotation} labels: the rotation was not applied"
-    for camera in CAMERAS:
-        for phase, turn in (("while turning", p.turn_held), ("after", p.turn_released)):
-            turn(page, camera)
-            p.labels_rest(page)
-            spec = p.spec(page)
-            eye = p.camera(page)
-            for a in (a for a in p.labels(page) if a["name"] in ("x label", "y label")):
-                assert label_away(a, spec, eye) in (True, None), f"{phase}, eye {camera['eye']}: {a['name']} {a['text']!r} extends into the scene: {a}"
+def test_a_rotated_label_extends_away_from_the_scene(scenes, panel, view, rotation):
+    with scenes(panel, view).use() as (page, p):
+        if rotation != "horizontal":
+            p.patch(page, labels3d=ROTATIONS[rotation])
+        assert p.rotation_applied(page, rotation), f"{p.name} draws no {rotation} labels: the rotation was not applied"
+        for camera in CAMERAS:
+            for phase, turn in (("while turning", p.turn_held), ("after", p.turn_released)):
+                turn(page, camera)
+                _rest(page, p)
+                spec = p.spec(page)
+                eye = p.camera(page)
+                for a in (a for a in p.labels(page) if a["name"] in ("x label", "y label")):
+                    assert label_away(a, spec, eye) in (True, None), f"{phase}, eye {camera['eye']}: {a['name']} {a['text']!r} extends into the scene: {a}"
 
 
 # ------------------------------------------------------------------ S4 to S6: the camera is kept, stored and reset
@@ -165,14 +261,14 @@ def test_3d_resize_keeps_camera_and_labels(page, served, panel, view):
     p = _open(page, served, panel, view)
     p.turn_released(page, TURNED)
     p.stored_camera(page, TURNED)
-    p.labels_rest(page)
+    _rest(page, p)
     labels = p.labels(page)
     width = page.evaluate("(s) => document.querySelector(s)._fullLayout.width", p.plot)
     page.set_viewport_size({"width": 1100, "height": 900})
     until(page, "([s, w]) => Math.abs(document.querySelector(s)._fullLayout.width - w) > 60", [p.plot, width], timeout=30)
     p.wait_ready(page)
     p.wait_scene(page)
-    p.labels_rest(page)
+    _rest(page, p)
     assert same_camera(p.camera(page), TURNED), p.camera(page)
     assert same_camera(p.config(page)["camera"], TURNED), "the stored camera is the one turned to"
     now = p.labels(page)
@@ -286,14 +382,14 @@ AXES_3D = """(s) => { const l = document.querySelector(s)._fullLayout.scene; con
 
 
 def _axes_3d(page, p):
-    p.labels_rest(page)
+    _rest(page, p)
     return page.evaluate(AXES_3D, p.plot)
 
 
 @pytest.mark.parametrize("panel, view", _params({}))
 def test_axes_fields_act_in_3d(page, served, panel, view):
     p = _open(page, served, panel, view)
-    p.labels_rest(page)
+    _rest(page, p)
     shown = _axes_3d(page, p)
     assert shown["labels"] > 0 and shown["titles"] > 0 and all(shown["grid"]), shown
     p.set_field(page, "tickLabels", False)
@@ -323,33 +419,24 @@ CENTRED_CAMERAS = [camera_at(azimuth, 30) for azimuth in (45, 135, 225, 315)]   
 
 
 def _centred_params():
-    out = []
-    for panel, view in CASES_3D:
-        for rotation in CENTRED_ROTATIONS:
-            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}"))
-    return out
+    return [pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}") for panel, view in CASES_3D for rotation in CENTRED_ROTATIONS]
 
 
 @pytest.mark.parametrize("panel, view, rotation", _centred_params())
-def test_a_rotated_label_is_centred_on_its_tick(page, served, panel, view, rotation):
-    _assert_centred(page, served, panel, view, rotation)
+def test_a_rotated_label_is_centred_on_its_tick(scenes, panel, view, rotation):
+    with scenes(panel, view).use() as (page, p):
+        _assert_centred(page, p, rotation)
 
 
-def _assert_centred(page, served, panel, view, rotation, font=None, size=None):
+def _assert_centred(page, p, rotation):
     import math
-    p = _open(page, served, panel, view)
-    if font:
-        p.set_field(page, "fontFamily", font)
-        p.set_field(page, "fontSize", size)
-        p.wait_redrawn(page)
-        p.wait_scene(page)
     p.patch(page, labels3d=CENTRED_ROTATIONS[rotation])
     assert p.rotation_applied(page, "xvertical" if rotation == "xvertical" else "angle60" if rotation == "angle60" else "across"), \
-        f"{panel} draws no {rotation} labels: the rotation was not applied"
+        f"{p.name} draws no {rotation} labels: the rotation was not applied"
     gaps = []
     for camera in CENTRED_CAMERAS:
         p.turn_released(page, camera)
-        p.labels_rest(page)
+        _rest(page, p)
         until(page, "(s) => { const g = document.querySelector(s); return g._fullLayout.scene.annotations.every((a, i) => a._pdata"
                     " && g.querySelector(`g.annotation-scene[data-index=\"${i}\"] rect.bg`)); }", p.plot, timeout=15)
         for b in (b for b in page.evaluate(CENTRED, p.plot) if b and b["angle"]):
@@ -370,7 +457,12 @@ def _assert_centred(page, served, panel, view, rotation, font=None, size=None):
 def test_centring_holds_in_any_font(page, served, panel, font):
     """The box's height is measured for the font that is drawn: the 1 px holds in a font the placement was never fitted to (at 24 px
     the lines of Times, Courier and Georgia are 6 px shorter than Open Sans's, which the fitted line would put 3 px off the tick)."""
-    _assert_centred(page, served, panel, PANELS[panel].views[0], "angle60", font, 24)
+    p = _open(page, served, panel, PANELS[panel].views[0])
+    p.set_field(page, "fontFamily", font)
+    p.set_field(page, "fontSize", 24)
+    p.wait_redrawn(page)
+    p.wait_scene(page)
+    _assert_centred(page, p, "angle60")
 
 
 # ------------------------------------------------------------------ the rendered boxes of turned labels stay out of the scene
@@ -401,22 +493,22 @@ INTRUSION_ROTATIONS = {"angle60": {"rotation": "angle", "angle": 60}, "angle-60"
 
 
 def _intrusion_params():
-    out = []
-    for panel, view in CASES_3D:
-        for rotation in INTRUSION_ROTATIONS:
-            out.append(pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}"))
-    return out
+    return [pytest.param(panel, view, rotation, id=f"{panel}-{view}-{rotation}") for panel, view in CASES_3D for rotation in INTRUSION_ROTATIONS]
 
 
 @pytest.mark.parametrize("panel, view, rotation", _intrusion_params())
-def test_a_rotated_label_as_drawn_stays_out_of_the_scene(page, served, panel, view, rotation):
-    p = _open(page, served, panel, view)
+def test_a_rotated_label_as_drawn_stays_out_of_the_scene(scenes, panel, view, rotation):
+    with scenes(panel, view).use() as (page, p):
+        _assert_stays_out(page, p, rotation)
+
+
+def _assert_stays_out(page, p, rotation):
     p.patch(page, labels3d=INTRUSION_ROTATIONS[rotation])
-    assert p.rotation_applied(page, "angle60" if rotation == "angle60" else "across"), f"{panel} draws no {rotation} labels: the rotation was not applied"
+    assert p.rotation_applied(page, "angle60" if rotation == "angle60" else "across"), f"{p.name} draws no {rotation} labels: the rotation was not applied"
     worst = []
     for camera in INTRUSION_CAMERAS:
         p.turn_released(page, camera)
-        p.labels_rest(page)
+        _rest(page, p)
         until(page, "(s) => { const g = document.querySelector(s); return g._fullLayout.scene.annotations.every((a, i) => a._pdata"
                     " && g.querySelector(`g.annotation-scene[data-index=\"${i}\"] rect.bg`)); }", p.plot, timeout=15)
         for b in (b for b in page.evaluate(INTRUSION, [p.plot, camera]) if b and b["angle"]):
@@ -453,7 +545,7 @@ def test_the_label_controls_are_in_the_pop_over_in_3d_and_act(page, served, pane
         assert page.locator(_control(name)).is_visible(), f"{panel}: {name} is not in the pop-over in 3D"
     assert page.locator(_control("labels3dAngle")).count() == 0 or page.locator(_control("labels3dAngle")).is_hidden(), "Label angle shows with Rotation: Angle only"
     assert page.locator(_control("labels3dRotation")).evaluate("(e) => e.closest('.az-pop-field').querySelector('label').textContent.trim()") == "Label rotation"
-    p.labels_rest(page)
+    _rest(page, p)
     assert set(page.evaluate(X_ANGLES, p.plot)) == {0}
     steps = p.undo_steps(page)
     page.select_option(_control("labels3dRotation"), "xvertical")
@@ -489,7 +581,7 @@ HEIGHT_AND_BAR = """(s) => { const g = document.querySelector(s); const sc = g._
 def test_the_height_axis_and_the_color_bar_are_the_same(page, served, panel, view):
     """The height's labels and title are annotations (Plotly's own would collide with the floor's labels), the color bar is the Cell Plot's: 12 px, 0.7 long."""
     p = _open(page, served, panel, view)
-    p.labels_rest(page)
+    _rest(page, p)
     got = page.evaluate(HEIGHT_AND_BAR, p.plot)
     assert got["zLabels"] > 0 and got["zTitles"] == 1, got
     assert got["nativeLabels"] is False and got["nativeTitle"] == "", got
