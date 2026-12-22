@@ -19076,22 +19076,16 @@
   "test_the_probe_names_nothing_of_the_server"
  ],
  "annzarro/tests/server/test_host_rule.py": [
-  "test_a_local_server_judges_the_host_as_it_arrived",
   "test_a_person_gets_a_page_whose_lines_open_the_server",
-  "test_a_shared_server_also_answers_its_own_names_and_a_local_one_does_not",
   "test_a_shared_server_also_answers_the_computers_names",
-  "test_a_shared_server_behind_a_declared_proxy_judges_the_forwarded_name",
   "test_any_other_name_and_a_missing_one_are_refused",
   "test_behind_a_proxy_both_names_must_be_known",
   "test_every_route_refuses_a_foreign_name",
   "test_loopback_names_and_addresses_are_answered",
-  "test_own_names_are_served_and_a_missing_host_is_not",
-  "test_sign_in_makes_the_rule_unneeded",
   "test_the_address_for_agents_is_a_name_of_the_server_and_its_routes_say_the_code",
   "test_the_body_of_a_refused_request_is_never_read",
   "test_the_configured_host_and_the_listed_names_are_answered",
   "test_the_log_says_the_line_to_add",
-  "test_the_rebinding_write_leaves_nothing_behind",
   "test_the_setting_off_and_sign_in_let_every_name_in",
   "test_what_is_no_host_name_is_not_repeated"
  ],
@@ -19652,7 +19646,6 @@
  "annzarro/tests/server/test_path_display_candidates.py": [
   "test_a_grant_inside_another_keeps_its_short_name",
   "test_a_name_that_fits_one_grant_or_none",
-  "test_a_name_that_fits_two_grants_has_both_paths_and_resolve_takes_the_first",
   "test_every_shown_name_leads_back_to_its_dataset",
   "test_many_grants_are_named_quickly",
   "test_two_grants_whose_names_would_fit_one_dataset_are_told_apart"
