@@ -110,7 +110,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
 
     // one width per column, set once its values are in (table-widths.js): the first column's names, then each column's
     const setWidth = createWidths(dataTable, container);
-    const fitNames = () => { if (setWidth(0, () => nameTexts(dataTable), true)) adjust(); };
+    const fitNames = () => { if (setWidth(0, () => nameTexts(dataTable), 'name')) adjust(); };
     st._azFitNames = fitNames;          // names read for the page on screen arrive after the draw (table-data.js)
 
     /** The header cell: the name, then the state in brackets (none while the column is being read). */
@@ -146,7 +146,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             span.remove();
             adjust();
         }
-        if ((entry.reader.vec || entry.reader.codes) && setWidth(idx, () => widestTexts(entry.reader), !!entry.reader.codes)) adjust();
+        if ((entry.reader.vec || entry.reader.codes) && setWidth(idx, () => widestTexts(entry.reader), entry.reader.codes ? 'text' : 'number')) adjust();
         th.dataset.exportTitle = TableColumns.fullLabelOf(entry);
         th.classList.toggle('az-sort-off', !view.sortable);
         th.setAttribute('aria-disabled', view.sortable ? 'false' : 'true');

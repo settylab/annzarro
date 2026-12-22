@@ -17,7 +17,7 @@ TID = "cell-table-W"
 BOX = f"#table-container-{TID}"
 TILE = f'.tile[data-tile-id="{TID}"]'
 N = 600
-NAME = "c599-a-name-far-longer-than-any-the-sample-of-names-reads"      # the last cell: not one of the rows sampled
+NAME = "c599-a-name-past-the-ceiling-" + "that-goes-on-" * 6      # the last cell: not one of the rows sampled
 LONG = "a very long cell type name that no sampled row comes near to, and that goes on"
 
 # [left, width] of each header cell and of the first row's cells under it
@@ -67,9 +67,26 @@ def _store(path):
     zarr.consolidate_metadata(str(path))
 
 
+def _barcodes(path):
+    """Barcode-like names, all of one length: which is widest is down to their letters, and a sample does not hold it."""
+    _store(path)
+    rng = np.random.default_rng(1)
+    letters = ["".join(rng.choice(list("ACGT"), 16)) for _ in range(N)]
+    heavy = max(sum(c in "GC" for c in letters[i]) for i in range(0, N, N // 200))     # of the rows a sample of names reads
+    letters[598] = "G" * (heavy + 3) + "T" * (13 - heavy)                              # a few px wider, in a row it does not read
+    names = [f"Mature_Young_2#{x}-1" for x in letters]
+    a = zarr.open_group(str(path), mode="r+")["obs/_index"]
+    a[:] = np.array(names, dtype=object)
+    zarr.consolidate_metadata(str(path))
+
+
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
-    root, proc, data = start_server(tmp_path_factory, prepare=lambda d: _store(d / "widths.zarr"))
+    def both(d):
+        _store(d / "widths.zarr")
+        _barcodes(d / "barcodes.zarr")
+
+    root, proc, data = start_server(tmp_path_factory, prepare=both)
     yield root, str(data / "widths.zarr")
     proc.terminate()
     proc.wait(20)
@@ -147,3 +164,16 @@ def test_header_and_rows_stay_in_step_and_each_column_keeps_its_one_width(engine
     remove_column(page, TID, "label")
     _ready(page, 4)
     assert len(_in_step(page, "a column removed")) == 4
+
+
+@pytest.mark.parametrize("width", [500, 1400])
+def test_no_id_of_a_column_of_barcodes_is_cut_or_wraps(engine, server, width):
+    root, store = server
+    page = _open(engine, (root, store.replace("widths.zarr", "barcodes.zarr")), width)
+    first = _in_step(page, "open")
+    page.evaluate(f"() => jQuery(document.querySelector('{BOX} .dataTables_scrollBody table')).DataTable().page.len(-1).draw()")
+    rows, cut, heights = page.evaluate("""(box) => { const tr = [...document.querySelectorAll(box + ' .dataTables_scrollBody tbody tr')];
+        return [tr.length, tr.filter(r => r.cells[0].scrollWidth > r.cells[0].clientWidth).length, [...new Set(tr.map(r => Math.round(r.getBoundingClientRect().height)))]]; }""", BOX)
+    assert (rows, cut) == (N, 0)
+    assert len(heights) == 1 and heights[0] < 45, heights                                             # one line each
+    assert _in_step(page, "every row shown")[0] == first[0], "the first page had already given the column its width"
