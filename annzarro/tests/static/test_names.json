@@ -19763,7 +19763,9 @@
  ],
  "annzarro/tests/server/test_start_detach.py": [
   "test_a_port_that_another_server_holds_is_said_and_no_server_is_noted",
-  "test_a_started_server_listens_when_the_command_returns_and_stop_ends_it"
+  "test_a_started_server_listens_when_the_command_returns_and_stop_ends_it",
+  "test_an_interrupted_wait_leaves_no_server_behind",
+  "test_where_nobody_may_look_the_server_is_left_running"
  ],
  "annzarro/tests/server/test_stateless_api.py": [
   "TestStatelessAPI::test_get_X",
