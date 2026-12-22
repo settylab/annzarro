@@ -908,4 +908,4 @@ def test_cell_table_tab_order(page, served):
     _open(page, served, table=_table(columns=[OBS]))
     open_columns(page, TID)
     chips = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
-    assert chips == ["All", "obs", "obsm", "obsp", "layers", "Gene score", "Cell groupings"], chips
+    assert chips == ["All", "obs", "obsm", "obsp", "layers", "Gene score", "Cell groupings", "ƒ Formula"], chips

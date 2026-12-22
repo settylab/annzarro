@@ -349,6 +349,8 @@ function unresolvedPlaceholder(kind, n) {
 export function getColumnDisplayName(column) {
     if (column.name) {
         return column.name;              // the user's own (table-view.js rename)
+    } else if (column.formula) {
+        return column.formula.text;      // as it was written
     } else if (isDerived(column)) {
         return column.key;
     } else if (isScoreColumn(column)) {

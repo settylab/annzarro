@@ -138,7 +138,7 @@ def test_tab_lists_groupings_open_and_closed_by_title(page, served):
     _open(page, served, groupings={GA: _grouping(), GB: _grouping(GB, "Condition", [CONDITION])})
     open_columns(page, TID)
     labels = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
-    assert labels == ["All", "var", "varm", "varp", "layers", "Cell groupings"], labels
+    assert labels == ["All", "var", "varm", "varp", "layers", "Cell groupings", "ƒ Formula"], labels
     open_line(page, TID, "group-stat")
     titles = page.eval_on_selector_all(f"{LINE} .az-col-entity option", "os => os.map(o => o.textContent.replace(/ \\(closed\\)$/, ''))")
     assert titles == ["Cell types", "Condition"], "both groupings are closed (only the table is open), listed by title"
@@ -425,4 +425,4 @@ def test_gene_table_tab_order(page, served):
     _open(page, served)
     open_columns(page, TID)
     chips = page.eval_on_selector_all(f"{SURFACE} .az-col-chip", "cs => cs.map(c => c.textContent)")
-    assert chips == ["All", "var", "varm", "varp", "layers", "Cell groupings"], chips
+    assert chips == ["All", "var", "varm", "varp", "layers", "Cell groupings", "ƒ Formula"], chips

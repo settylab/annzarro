@@ -235,6 +235,14 @@ export function isDerived(column) {
     return !!column && column.type === 'derived' && !!column.expr;
 }
 
+/**
+ * Whether a table column is a formula the user wrote or edited: `formula: {f, of, text}` (utils/formula.js; an operand in `of` is a
+ * column of the dataset, or `{col: key}` for a column the table has).
+ */
+export function isFormula(column) {
+    return !!column && column.type === 'derived' && !!column.formula;
+}
+
 /** Whether two derived columns are the same expression. */
 export function sameExpr(a, b) {
     return isDerived(a) && isDerived(b) && a.expr.m === b.expr.m

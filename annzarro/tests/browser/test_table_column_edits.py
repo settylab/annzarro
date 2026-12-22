@@ -35,7 +35,7 @@ def _obs(name):
     return {"type": "obs", "key": name, "column": ""}
 
 
-def _open_view(page, served, columns, **extra):
+def _open_view(page, served, columns, ready=True, **extra):
     """A table from a link whose columns are given whole."""
     root, store = served
     config = {"id": TID, "title": "cells", "columns": columns, **extra}
@@ -44,7 +44,8 @@ def _open_view(page, served, columns, **extra):
                                "controlState": {TID: True}, "panelConfigs": {TID: config}}}
     encoded = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
     page.goto(f"{root}/?dataset_path={store}#view={encoded}")
-    wait_table_ready(page, TID)
+    if ready:
+        wait_table_ready(page, TID)
 
 
 def test_two_alt_right_on_a_header_move_two_places_and_keep_the_focus_and_the_sort(page, served):

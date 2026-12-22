@@ -25,6 +25,8 @@ import { Coverage } from '../../utils/coverage.js';
 import { abortError, wasCancelled } from '../../utils/load-scope.js';
 import { COLUMN_HALF } from './column-half.js';
 import { getColumnDisplayName } from './column-read.js';
+import { FORMULA_HALF } from './column-formula.js';
+import { isFormula } from '../../utils/line-select.js';
 
 /** tableId -> Map(columnKey -> entry) */
 const TABLES = new Map();
@@ -34,7 +36,7 @@ const ROWS = new Map();
 const SHOWN = new Map();
 
 /** The table half of a column: its provider's, or the one for a column of the dataset. */
-const halfOf = (column) => tableHalfOf(column) || COLUMN_HALF;
+const halfOf = (column) => tableHalfOf(column) || (isFormula(column) ? FORMULA_HALF : COLUMN_HALF);
 /** tableId -> fn(entry, changed): the open table's way to fill a column in place */
 const SINKS = new Map();
 /** fn(tableId, entry, changed): the resolver's way to hear of a score changing */
@@ -194,6 +196,18 @@ function makeReader() {
     return reader;
 }
 
+/** `used` with the columns of the table that its formulas read, at any depth. */
+function withOperands(columns, used) {
+    const out = [...used];
+    for (let i = 0; i < out.length; i++) {
+        for (const ref of (isFormula(out[i]) ? out[i].formula.of : [])) {
+            const operand = ref.col && columns.find((c) => getColumnKey(c) === ref.col);
+            if (operand && !out.includes(operand)) out.push(operand);
+        }
+    }
+    return out;
+}
+
 const fullNameOf = (entry) => entry.column.name || halfOf(entry.column).fullLabel(entry.column);
 
 function update(entry, snap, silent = false) {
@@ -250,7 +264,8 @@ function ensure(tableId, column, visible = null, { building = false } = {}) {
     const key = getColumnKey(column);
     const map = tableMap(tableId);
     let entry = map.get(key);
-    if (entry && isScoreColumn(column) && !sameScoreColumn(entry.column, column)) {
+    if (entry && ((isScoreColumn(column) && !sameScoreColumn(entry.column, column))
+        || JSON.stringify(entry.column.formula) !== JSON.stringify(column.formula))) {
         release(tableId, key);
         entry = null;
     }
@@ -258,7 +273,8 @@ function ensure(tableId, column, visible = null, { building = false } = {}) {
         entry = { tableId, key, column, sub: isScoreColumn(column) ? subOf(column) : '', handle: null, snap: null, title: '', sig: '',
             reader: makeReader(), filters: false, visible: null, deferred: false, waiting: null };
         entry.visible = visible || (() => isWanted(entry));
-        entry.handle = halfOf(column).watch(column, { host: tableId, rows: () => ROWS.get(tableId) || 'cells', visible: () => entry.visible(), onChange: (snap) => update(entry, snap) });
+        entry.handle = halfOf(column).watch(column, { host: tableId, rows: () => ROWS.get(tableId) || 'cells', visible: () => entry.visible(), onChange: (snap) => update(entry, snap),
+            peer: (other) => TABLES.get(tableId)?.get(other) || null, onPeers: (fn) => TableColumns.on((table, e) => { if (table === tableId) fn(e); }) });
         map.set(key, entry);
         if (!visible && isScoreColumn(column)) watchTile(tableId);
         update(entry, entry.handle.read(), true);
@@ -322,6 +338,7 @@ export const TableColumns = {
         const map = TABLES.get(tableId);
         if (!map) return;
         for (const key of [...map.keys()]) if (!keep.has(key)) release(tableId, key);
+        for (const entry of this.entries(tableId)) if (entry.handle.refresh) entry.handle.refresh();       // a formula whose operand went
     },
 
     /** The table is gone (or closed and frozen): none of its columns is wanted. */
@@ -460,6 +477,7 @@ export const TableColumns = {
         const columns = config.columns || [];
         let used = usedColumns(columns, config.searchBuilderConfig, getColumnKey, getColumnDisplayName);
         // a closed table: its build reads the columns of the dataset itself, only a provider's score is waited for
+        used = withOperands(columns, used);          // a formula the filter reads is as ready as what it reads
         if (visible) used = used.filter((column) => tableHalfOf(column));
         if (config.searchText && !visible) {
             // the search spans every shown column that has values: one still being read holds the rows (one at rest without values adds no text)

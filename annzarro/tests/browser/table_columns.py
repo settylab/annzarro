@@ -28,7 +28,7 @@ def open_columns(page, panel, source=None):
     """Open table `panel`'s Columns surface (a no-op when it is open) and choose a source's chip."""
     if page.get_attribute(f"#columns-btn-{panel}", "aria-expanded") != "true":
         page.click(f"#columns-btn-{panel}")
-    page.wait_for_selector(f"{SURFACE} .az-sf-field")
+    page.wait_for_selector(f"{SURFACE} .az-col-chip")          # the formula source has no name field
     if source:
         page.click(f"{SURFACE} .az-col-chip[data-source='{source}']")
 

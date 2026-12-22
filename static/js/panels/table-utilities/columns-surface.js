@@ -10,17 +10,19 @@ import { createEntityCard } from '../../ui/entity-card.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { tableHalfOf } from '../../utils/table-source.js';
-import { isDerived } from '../../utils/line-select.js';
+import { isDerived, isFormula } from '../../utils/line-select.js';
 import { getColumnDisplayName } from './column-read.js';
 import { TableColumns } from './table-columns.js';
 import { createTableView, stateOf, OP_LABELS } from './table-view.js';
 import { shortColumnName } from './table-ui-make.js';
 import { cellTableSources, geneTableSources, sameTableColumn, groupsOf, matricesOf, providerColumn } from './column-sources.js';
 import { providerLine, optionOf } from './provider-line.js';
+import { formulaEditor, formulaOf } from './table-formula-ui.js';
 
 /** panel id -> {source, matrix: {layer, obsp}, line: {provider: kept}}: what the surface showed last (this session only). */
 const MEMORY = new Map();
 const ALL = { id: 'all', label: 'All', title: 'Every source in one list' };
+const FORMULA = { id: 'formula', label: '\u0192 Formula', title: 'Computed from other columns' };
 /** The page's events after which what can be added has changed. */
 const OFFER_EVENTS = ['annzarro:panels-changed', 'fixedEntitiesChanged', 'focusedCellChanged', 'focusedGeneChanged'];
 
@@ -33,7 +35,7 @@ const OFFER_EVENTS = ['annzarro:panels-changed', 'fixedEntitiesChanged', 'focuse
  * @returns {{dispose: function(): void}}
  */
 function createColumnsSurface({ id, rows, view, button }) {
-    const memory = MEMORY.get(id) || { source: null, matrix: {}, line: {} };
+    const memory = MEMORY.get(id) || { source: null, matrix: {}, line: {}, formula: { key: null, name: '', text: '' } };
     MEMORY.set(id, memory);
     const sources = () => (rows === 'cells' ? cellTableSources() : geneTableSources());
     const count = button.querySelector('.az-columns-count');
@@ -63,7 +65,8 @@ function createColumnsSurface({ id, rows, view, button }) {
         body.classList.add('az-col-surface');
         body.append(listBox, cardList);
 
-        const all = () => [ALL, ...sources()];
+        const all = () => [ALL, ...sources(), FORMULA];
+        let editor = null;
         const current = () => all().find((s) => s.id === memory.source) || all()[1];
         const chips = document.createElement('div');
         chips.className = 'az-col-chips';
@@ -81,6 +84,7 @@ function createColumnsSurface({ id, rows, view, button }) {
         };
 
         function choose(source) {
+            if (source !== 'formula' && memory.formula.key) Object.assign(memory.formula, { key: null, name: '', text: '' });
             memory.source = source;
             draw();
         }
@@ -125,6 +129,7 @@ function createColumnsSurface({ id, rows, view, button }) {
 
         /** What the line shows: while it is the same, an open select and a half-made choice stay (the page says "panels changed" often). */
         function lineSignature(source) {
+            if (source.id === 'formula') return JSON.stringify([source.id, memory.formula.key]);
             if (!source.provider) return JSON.stringify([source.id, ['layer', 'obsp', 'varp'].map((name) => matricesOf(rows, name, structure, view.columns()))]);
             const chooser = source.provider.table.chooser;
             const group = chooser.add && chooser.add.group;
@@ -139,7 +144,21 @@ function createColumnsSurface({ id, rows, view, button }) {
             if (source.provider && source.provider.table.chooser.note) source.provider.table.chooser.note(structure);
             const signature = lineSignature(source);
             if (signature === painted) return;
+            editor?.destroy();
+            editor = null;
             lineBox.replaceChildren();
+            listBox.classList.toggle('az-col-formula', source.id === 'formula');
+            if (source.id === 'formula') {
+                editor = formulaEditor({ id, rows, view, structure, draft: memory.formula, onSaved: () => {
+                    painted = null;              // Add empties it for the next one
+                    paintLine();
+                    editor.focus();
+                    ctl.update();
+                } });
+                lineBox.appendChild(editor.element);
+                painted = lineSignature(source);
+                return;
+            }
             if (source.provider) {
                 const kept = memory.line[source.id] || (memory.line[source.id] = {});
                 const line = providerLine({ provider: source.provider, tableId: id, kept, onAdd: (column) => view.add([column]),
@@ -177,6 +196,7 @@ function createColumnsSurface({ id, rows, view, button }) {
         function groups() {
             refs = new Map();
             const source = current();
+            if (source.id === 'formula') return [];
             if (source.provider) return providerGroups(source);
             if (source.id !== 'all') return builtIn(source.id);
             const out = [];
@@ -224,7 +244,7 @@ function createColumnsSurface({ id, rows, view, button }) {
         }
 
         const typeWord = (column) => {
-            if (isDerived(column)) return 'formula';
+            if (isDerived(column) || isFormula(column)) return 'formula';
             const half = tableHalfOf(column);
             const source = sources().find((s) => s.id === column.type);
             return half && source ? source.label.toLowerCase() : column.type;
@@ -304,7 +324,7 @@ function createColumnsSurface({ id, rows, view, button }) {
             paintLine();
             paintCards();
             ctl.update();
-            list.field.focus({ preventScroll: true });
+            if (editor) editor.focus(); else list.field.focus({ preventScroll: true });
         });
 
         return () => {
@@ -314,6 +334,7 @@ function createColumnsSurface({ id, rows, view, button }) {
             offView();
             offStore();
             for (const card of cards) card.destroy();
+            editor?.destroy();
             if (list) list.destroy();
         };
     }
@@ -323,8 +344,18 @@ function createColumnsSurface({ id, rows, view, button }) {
     view.onRename((key) => {
         const column = view.columns().find((c) => getColumnKey(c) === key);
         naming = { key, text: getColumnDisplayName(column) };
-        if (pop.isOpen()) pop.close();          // from a header, or from here: the list opens with the field in place
+        reopen();
+    });
+    /** From a header, or from here: the list opens with the field in place. */
+    function reopen() {
+        if (pop.isOpen()) pop.close();
         pop.open();
+    }
+    view.onEdit((key) => {
+        const column = view.columns().find((c) => getColumnKey(c) === key);
+        Object.assign(memory.formula, { key, name: column.name || '', text: formulaOf(column, view.columns()).text });
+        memory.source = 'formula';
+        reopen();
     });
 
     return {

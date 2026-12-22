@@ -51,3 +51,12 @@
 .az-col-cards:empty { display: none; }
 .az-col-cards .az-col-op { flex: 0 0 auto; margin: 0 2px; padding: 0 8px; font-size: 0.75rem; }
 .az-col-progress { border-bottom: 2px solid transparent; border-image: linear-gradient(to right, var(--az-link) var(--az-col-done), var(--az-border) var(--az-col-done)) 1; }
+
+/* The formula editor, in place of the list while the source is Formula */
+.az-col-formula > :not(.az-col-chips):not(.az-col-source) { display: none !important; }
+.az-fx { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.az-fx-text { font-family: var(--bs-font-monospace); resize: vertical; }
+.az-fx-said { min-height: 1.4em; font-size: 0.8rem; color: var(--bs-secondary-color); }
+.az-fx-said.is-wrong { color: var(--bs-danger-text-emphasis); }
+.az-fx-foot { display: flex; gap: 8px; justify-content: space-between; }
+.az-fx-foot .form-select { max-width: 60%; }

@@ -7,7 +7,7 @@ import { notify } from '../../utils/notify.js';
 import { isAbort } from '../../utils/load-scope.js';
 import { createPopover } from '../../ui/popover.js';
 import { dropConditions, sameScoreColumn, isScoreColumn } from '../../utils/score-column.js';
-import { referencedKeys } from '../../utils/line-select.js';
+import { referencedKeys, isDerived, isFormula } from '../../utils/line-select.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { getColumnDisplayName } from './column-read.js';
 import { escapeAttr } from './table-definitions.js';
@@ -43,7 +43,7 @@ export function stateOf(entry) {
     return { text: notice ? notice.headline : view.suffix, op: has('score-retry') ? 'retry' : null };
 }
 
-const OPS = { stop: 'Stop', retry: 'Retry', compute: 'Compute', rename: 'Rename', up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', remove: 'Remove' };
+const OPS = { stop: 'Stop', retry: 'Retry', compute: 'Compute', rename: 'Rename', edit: 'Edit formula\u2026', up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', remove: 'Remove' };
 const STEP = { up: -1, down: 1, left: -1, right: 1 };
 export const OP_LABELS = Object.freeze(OPS);
 
@@ -61,6 +61,7 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     let disposed = false;
     let menu = null;
     let renamer = null;               // fn(key): opens the name field of a column's card (columns-surface.js)
+    let editor = null;                // fn(key): opens a column's formula in the Columns surface
     let focusKey = null;              // the header that keeps the focus over a rebuild
     const changes = new Set();        // fn(): the columns of the settings changed
 
@@ -146,6 +147,11 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
             () => { settings().columns = [...columns(), ...fresh]; });
     }
 
+    /** A column's definition changes under its key: the conditions on it stay, the table is built again. */
+    function replace(column, next) {
+        commit(`edit ${getColumnDisplayName(column)}`, () => { settings().columns = columns().map((c) => (c === column ? next : c)); }, { now: true });
+    }
+
     /** The column goes, and with it the conditions on it, in the same step. */
     function remove(wanted) {
         const gone = columns().filter((c) => wanted.some((w) => keyOf(w) === keyOf(c) || (isScoreColumn(w) && sameScoreColumn(c, w))));
@@ -225,18 +231,18 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         const { op } = stateOf(TableColumns.entry(id, column));
         const at = columns().findIndex((c) => keyOf(c) === keyOf(column));
         const item = (name, disabled = false) => ({ op: name, label: OPS[name], disabled });
-        return [...(op && op !== 'remove' ? [item(op)] : []), item('rename'),
+        return [...(op && op !== 'remove' ? [item(op)] : []), item('rename'), ...(isDerived(column) || isFormula(column) ? [item('edit')] : []),
             item(list ? 'up' : 'left', at <= 0), item(list ? 'down' : 'right', at >= columns().length - 1), item('remove')];
     }
 
     function run(op, column) {
         const entry = TableColumns.entry(id, column);
         if (op === 'remove') remove([column]);
-        else if (op === 'rename') {
+        else if (op === 'rename' || op === 'edit') {
             // the header's menu goes first and the click ends, or the list takes it for a click outside
             if (menu) menu.destroy();
             menu = null;
-            setTimeout(() => { if (!disposed) renamer(keyOf(column)); }, 0);
+            setTimeout(() => { if (!disposed) (op === 'edit' ? editor : renamer)(keyOf(column)); }, 0);
         }
         else if (op in STEP) move(keyOf(column), columns().findIndex((c) => keyOf(c) === keyOf(column)) + STEP[op]);
         else if (op === 'stop') TableColumns.stop(id, column);
@@ -303,7 +309,8 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     let listening = null;
 
     return {
-        commit, add, remove, move, rename, itemsOf, run,
+        commit, add, remove, replace, move, rename, itemsOf, run,
+        onEdit(fn) { editor = fn; },
         /** The list's name field is where Rename is written, wherever it was asked for. */
         onRename(fn) { renamer = fn; },
         columns,
