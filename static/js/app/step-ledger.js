@@ -56,3 +56,31 @@ export function createStepLedger() {
         }
     };
 }
+
+/**
+ * A step whose dataset does not open is taken back by as many entries as were stepped, so both ways stay: the screen
+ * still shows the entry it came from, and nothing is applied on the way back.
+ */
+export function createStepReturn({ at = () => (history.state && history.state.azIdx) || 0, go = (n) => history.go(n) } = {}) {
+    let shownIndex = 0;      // the entry whose view is on screen
+    let returning = null;    // that entry, while the browser is on its way back to it
+    return {
+        /** The screen shows the view of the entry the browser is on. */
+        shown() { shownIndex = at(); },
+        /** Go back to it; `gaveUp` runs if the browser never arrives. False when it is there already. */
+        back(gaveUp) {
+            const n = shownIndex - at();
+            if (!n) return false;
+            returning = shownIndex;
+            setTimeout(() => { if (returning !== null) { returning = null; gaveUp(); } }, 2000);
+            go(n);
+            return true;
+        },
+        /** Whether the step that landed on `index` is that way back. */
+        arrived(index) {
+            if (returning !== index) return false;
+            returning = null;
+            return true;
+        }
+    };
+}

@@ -9,13 +9,14 @@
 import { SessionManager } from '../session-manager.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { onSessionStyleChange } from '../utils/session-style.js';
-import { ownNavigation, isOwnNavigation } from '../utils/own-navigation.js';
+import { ownNavigation } from '../utils/own-navigation.js';
 import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson } from '../utils/url-history.js';
-import { encodeViewPayload, syncedLocation, parseDeepLinkLocation } from '../utils/deeplink.js';
+import { encodeViewPayload, syncedLocation } from '../utils/deeplink.js';
 import { describeFrom } from '../utils/step-label.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
 import { createHistoryApplier } from './history-apply.js';
-import { createStepLedger } from './step-ledger.js';
+import { createStepLedger, createStepReturn } from './step-ledger.js';
+import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
 
 /**
@@ -58,6 +59,7 @@ export function createViewHistory(host) {
     let _actionSeq = 0;
     let _landedAt = 0;              // when a history entry was last applied
     let _historyIndex = 0;          // the position of the entry on screen among the entries this page wrote
+    const stepReturn = createStepReturn();     // a step whose dataset does not open goes back to the entry on screen
     let _historyEpoch = 0;          // counts Back and Forward steps; a write started before one is dropped
     let _revertGate = null;         // open while a revert's forward step is on its way: a write in flight waits
     let _revertOpen = null;
@@ -103,6 +105,7 @@ export function createViewHistory(host) {
             ledger.replaced(old.azIdx || 0, did);
         }
         ledger.stamp(did);
+        stepReturn.shown();
         _emit();
     }
     /** Controls whose repeated input is one gesture: a slider, a number box, a field. */
@@ -199,6 +202,7 @@ export function createViewHistory(host) {
         if (_urlSyncOn) return;
         _urlSyncOn = true;
         // the page starts with the entry it was opened on: its own name goes into the Navigation API's state, which the writes of page start dropped
+        stepReturn.shown();
         ledger.reset((history.state && history.state.azIdx) || 0);
         ledger.stamp(history.state && history.state.azDid);
         window.addEventListener('pageshow', (event) => { if (event.persisted) ledger.reset((history.state && history.state.azIdx) || 0); });
@@ -211,6 +215,15 @@ export function createViewHistory(host) {
             const index = event.state.azIdx || 0;
             const from = _historyIndex;
             _historyIndex = index;
+            // back from a step whose dataset did not open: the screen already shows this entry's view
+            if (stepReturn.arrived(index)) {
+                _historyBusy = false;
+                ledger.wentBack(index, from);
+                ledger.landed(index);
+                _releaseStep();
+                _emit();
+                return;
+            }
             // the second step of a revert (below) is no new step of the user's: it lands on the entry just left
             const landing = _revertedBack;
             // Every write waiting or on its way belongs to the view before this step: none may land after it
@@ -283,42 +296,8 @@ export function createViewHistory(host) {
         // a new or reset session default is in the address at once: a reload before the delay must not read the old one
         onSessionStyleChange(() => _syncUrlNow());
         _syncUrlSoon();
-        _watchNavigation();
+        watchLinkNavigation({ behind: _addressBehindView, stop: () => { _urlSyncOn = false; _urlSyncTimer = clearTimeout(_urlSyncTimer); } });
         createUndoControls({ history: api }).start();
-    }
-    /** A link opened in this tab, a pasted or typed address: the page reloads to show it (Back and Forward are the popstate listener's). @private */
-    function _watchNavigation() {
-        // Opening another share link for the same dataset in this tab changes only the fragment (or
-        // nothing at all, when the address still holds that link while this page's own write of a
-        // newer view is pending). The browser treats it as in-page navigation: no reload, so the new
-        // view would silently not apply. Reload instead.
-        // Told apart by who wrote the address, not by what history.state holds: a navigation to the
-        // very address already shown fires no hashchange and may keep the old state.
-        // (A tick later: the address has taken the new link by then, and the reload loads it.)
-        const reloadForLink = (url) => {
-            const parts = parseDeepLinkLocation(url);
-            if (!(parts && parts.payload)) return;
-            _urlSyncOn = false; _urlSyncTimer = clearTimeout(_urlSyncTimer); setTimeout(() => window.location.reload(), 0);   // the address is the link's now: no write of the view on screen (pending, in flight, or flushed as the page goes) may cover it
-        };
-        if (window.navigation && typeof window.navigation.addEventListener === 'function') {
-            window.navigation.addEventListener('navigate', (event) => {
-                // Back and Forward between our own entries are applied in place; our own writes are no link
-                if (event.navigationType === 'traverse' || isOwnNavigation()) return;
-                if (!event.destination.sameDocument) return;
-                // The very address shown, while the screen holds the view that address names: nothing to apply.
-                // (With a change not yet written to the address, the link is a different view: apply it.)
-                if (event.destination.url === window.location.href && !_addressBehindView()) return;
-                reloadForLink(new URL(event.destination.url));
-            });
-        } else {
-            window.addEventListener('hashchange', () => {
-                // Without the Navigation API: Back and Forward land on entries that carry the state this page
-                // wrote; a typed or pasted fragment has none. (A time window after the step is not safe: a
-                // busy page can deliver this event much later.)
-                if (history.state && history.state.azPage) return;
-                reloadForLink(window.location);
-            });
-        }
     }
     function _syncUrlSoon() {
         if (!_urlSyncOn) return;
@@ -467,18 +446,25 @@ export function createViewHistory(host) {
             console.error('Applying the history entry failed:', error);
             host.notify('View not restored', error.message || 'Could not show that view.', 'error');
         } finally {
-            try {
-                // what is on screen is the entry's view now: later settling is no change to push
-                _urlSyncView = left ? `${left.datasetPath}\n${left.view ? viewJson(left.view) : ''}` : _liveViewKey();
-                _landedAt = Date.now();
-                _historyPolicy[left ? 'written' : 'landed']({ now: _landedAt, path: _urlSyncView.split('\n')[0] });
-            } catch { /* bookkeeping only: the next sync takes what is on screen */ }
-            _historyBusy = false;
-            if (left) _syncUrlSoon();      // what was opened instead is an entry of its own
-            const said = _said;
-            _said = null;
-            _emit({ said });
+            const failed = !!(left && left.failed);      // the dataset of the entry did not open: the screen is the view before the step
+            if (failed) { left = null; _said = null; _begun = false; }
+            if (!failed || !stepReturn.back(() => { _historyBusy = false; })) _endStep(left);
         }
+    }
+    /** The step's view stands: what is on screen is what the address holds, or one to record. @private */
+    function _endStep(left) {
+        stepReturn.shown();
+        try {
+            // what is on screen is the entry's view now: later settling is no change to push
+            _urlSyncView = left ? `${left.datasetPath}\n${left.view ? viewJson(left.view) : ''}` : _liveViewKey();
+            _landedAt = Date.now();
+            _historyPolicy[left ? 'written' : 'landed']({ now: _landedAt, path: _urlSyncView.split('\n')[0] });
+        } catch { /* bookkeeping only: the next sync takes what is on screen */ }
+        _historyBusy = false;
+        if (left) _syncUrlSoon();      // what was opened instead is an entry of its own
+        const said = _said;
+        _said = null;
+        _emit({ said });
     }
 
     /**
@@ -489,18 +475,30 @@ export function createViewHistory(host) {
      * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does
      * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null }) {
-        if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
+    async function begin(target) {
+        const push = await prepare(target);
+        return push && push();
+    }
+    /**
+     * begin() in two halves, for a view that replaces the screen only once its dataset is in: the pending change is written
+     * now, and the function returned pushes the entry then. Null when the user stepped meanwhile.
+     */
+    async function prepare({ path, view, label = null }) {
+        if (!_urlSyncOn || _historyBusy || host.noDataView()) return () => false;
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
         const payload = (await Promise.all([_syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
+        // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
+        if (epoch !== _historyEpoch || _historyBusy) return null;
+        return () => _pushBegun({ path, view, label, payload, hasPanels, epoch });
+    }
+    function _pushBegun({ path, view, label, payload, hasPanels, epoch }) {
+        if (epoch !== _historyEpoch || _historyBusy) return false;
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = `begin-${++_actionSeq}`;
         _actionAt = Date.now();
-        // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
-        if (epoch !== _historyEpoch || _historyBusy) return null;
         // the first view of a tab stays one entry (Back from it leaves the app)
         if (!path) return false;
         if (_historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
@@ -583,6 +581,7 @@ export function createViewHistory(host) {
             return _syncUrlNow(force ? { force } : {});
         },
         begin,
+        prepare,
         status,
         step,
         /** Call `fn({said})` when the steps, their names or the entry on screen change; returns what stops it. */
