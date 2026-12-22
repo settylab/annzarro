@@ -198,7 +198,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const lod = gd && gd.dataset ? gd.dataset.azLod : '';
             const thinned = lod === 'preview' || lod === 'stale';
             const pending = styling || thinned;
-            let terminal = null;
+            let terminal;
             const panel = PanelManager.getPanel(id);
             const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
             if (missing) terminal = { state: 'error', message: missing };
