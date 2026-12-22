@@ -10070,6 +10070,7 @@
   "a request waits for the page to be idle before the frame boots, and every plot waits again",
   "a set with no tree to read is drawn at 720 by 450 each, two to a row, and says so; a set with a tree is not",
   "a stack at the top is released into rows with its height shared, nested splits divide only their own row, and a chooser takes no rectangle",
+  "a stop from the server ends a plot that never answers; one answered after the drawing leaves the next frame alone",
   "a visible tab on the same dataset ranks first, any visible tab next, a hidden tab last",
   "layoutRects: inside a row, shares that do not sum to 100, a missing pane entry and nested splits still tile the row without overlap",
   "only a Cell Plot is large, as on the page; Cell-Gene and Cell Count are costed by their own kind and never as large",
