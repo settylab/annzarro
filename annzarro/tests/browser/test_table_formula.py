@@ -193,3 +193,20 @@ def test_a_formulas_title_follows_a_renamed_operand_and_a_name_of_its_own_stays(
     assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns[4].formula.text", TID) == "first + n01"
     page.click(UNDO)
     _heads(page, ["n00", "n01", "n00 * 2", "[n00 * 2] + 1", "sum"])
+
+
+def test_a_formula_over_a_column_that_came_back_short_fails_and_names_it(page, served):
+    def short(route):
+        route.fulfill(json={"data": {"n30": list(range(150))}})          # the reply holds fewer values than the table has rows
+
+    page.route("**/api/v1/data/obs?*", lambda route: short(route) if "columns=n30" in route.request.url else route.continue_())
+    _open(page, served)
+    _formula(page)
+    _write(page, "n30 + 1")
+    expect(page.locator(f"{FX} .az-fx-said")).to_contain_text("n30 is incomplete: only 150 of 200 values came back")
+    page.press(f"{FX} .az-fx-text", "Enter")
+    assert page.evaluate(SAVED, TID) == ["n00", "n01"], "nothing is added"
+    _open_view(page, served, [{"type": "derived", "key": "n30 + 1", "column": "", "formula": {"f": "$0 + 1", "of": [_obs("n30")], "text": "n30 + 1"}}],
+               ready=False)
+    until(page, "(box) => [...document.querySelectorAll(box + ' th[data-score-state]')].some(th => th.dataset.scoreState === 'failed')", BOX)
+    assert "n30 is incomplete" in _head(page, "n30 + 1").locator(".az-score-state").get_attribute("title")

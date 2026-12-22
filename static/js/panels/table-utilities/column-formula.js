@@ -40,11 +40,18 @@ export function numbersOf(values, name) {
     return out;
 }
 
+/** An operand that is missing data would leave empty cells that look like missing values: the formula fails instead, naming it. */
+export function whole(coverage, name) {
+    if (!coverage || coverage.isComplete) return;
+    throw new Error(`${name} is incomplete: ${coverage.gaps.map((g) => g.detail).filter(Boolean).join('; ') || 'values are missing'}.`);
+}
+
 /** The numbers a column the table has shows: a float32 (a score) at the precision it is shown with. */
 export function numbersOfEntry(entry, name) {
     const snap = entry.deferred ? entry.waiting : entry.snap;
     if (!snap) return null;
     const series = seriesOf(snap);
+    if (series) whole(snap.coverage, name);
     if (!series) {
         if (snap.state === 'reading' || snap.state === 'computing' || snap.state === 'queued' || snap.state === 'estimating') return null;
         throw new Error(`${name} has no values.`);
@@ -123,7 +130,7 @@ export const FORMULA_HALF = {
                     const loaded = await loadColumnData(ref, rows(), own.signal);
                     if (mine !== serial) return;
                     const name = getColumnDisplayName(ref);
-                    if (!loaded.coverage.isComplete && loaded.values.every((v) => v === null)) throw new Error(`${name} has no values.`);
+                    whole(loaded.coverage, name);
                     out.push(numbersOf(loaded.values, name));
                 }
                 read = out;

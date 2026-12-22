@@ -10,7 +10,7 @@ import { getColumnKey } from '../../utils/column-key.js';
 import { isAbort, newController } from '../../utils/load-scope.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import { loadColumnData, getColumnDisplayName } from './column-read.js';
-import { readsItself, numbersOf, numbersOfEntry } from './column-formula.js';
+import { readsItself, numbersOf, numbersOfEntry, whole } from './column-formula.js';
 import { TableColumns } from './table-columns.js';
 import { groupsOf } from './column-sources.js';
 
@@ -127,6 +127,7 @@ export function formulaEditor({ id, rows, view, structure, draft, onSaved }) {
         const key = JSON.stringify(ref);
         if (!loaded.has(key)) {
             const read = await loadColumnData(ref, rows, signal);
+            whole(read.coverage, bare(ref));
             loaded.set(key, numbersOf(read.values, bare(ref)));
         }
         return loaded.get(key);
