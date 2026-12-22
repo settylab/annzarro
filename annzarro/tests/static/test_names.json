@@ -15452,6 +15452,7 @@
   "the Count Plot\\'s height axis is the Cell-Gene Plot\\'s: a range from the bars, round ticks, labels and title as annotations, no native ones"
  ],
  "annzarro/tests/js/scene-host.test.mjs": [
+  "a camera set at once: the labels the scene draws from are moved, also where its layout is not the graph\\'s own",
   "a drawing laid out for the stored camera takes the labels of the camera on screen",
   "a scene with an axis that cannot be drawn is told to the user, one that can is not",
   "blankSceneAxes names the axes with no range the GL scene can draw",
