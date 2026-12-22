@@ -13,3 +13,6 @@ export const GAP_OF = {
 };
 
 export const STATUS_WORD = { idle: 'not run', loading: 'loading…', ok: 'ok', stale: 'stale', error: 'error' };
+
+/** Whether this run of a section sent a request: a blocked or declined one did not. */
+export const hasSent = (run) => ['loading', 'ok', 'stale'].includes(run.status) || (run.status === 'error' && !GAP_OF[run.error && run.error.kind]);

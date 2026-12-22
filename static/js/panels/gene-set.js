@@ -51,7 +51,7 @@ import {
 import {
     speciesOf, speciesLabel, searchSpecies, remoteSpeciesSearch, learnSpecies, speciesFromIds, speciesFromText, UNS_SPECIES_KEYS
 } from './gene-set-utilities/species.js';
-import { NO_GENES, GAP_OF, STATUS_WORD } from './gene-set-words.js';
+import { NO_GENES, GAP_OF, STATUS_WORD, hasSent } from './gene-set-words.js';
 registerAll();
 
 /** Selection changes closer together than this make one auto-update. */
@@ -1158,7 +1158,7 @@ const GeneSetPanel = (function() {
         function paintControls() {
             const n = _source.count;
             const blocked = gate();
-            _dom.run.textContent = _snapshot ? `⟳ Refresh · ${fmt(n)} genes` : `⟳ Run · ${fmt(n)} genes`;
+            _dom.run.textContent = anythingSent() ? `⟳ Refresh · ${fmt(n)} genes` : `⟳ Run · ${fmt(n)} genes`;
             _dom.run.disabled = !!blocked && blocked !== 'waiting';
             _dom.run.title = blocked === 'empty' ? NO_GENES : '';
             _dom.auto.setAttribute('aria-pressed', String(_settings.autoUpdate));
@@ -1240,8 +1240,10 @@ const GeneSetPanel = (function() {
                     if (_settings.autoUpdate) text += ' Updating…';
                     barActions.appendChild(barButton(`⟳ Refresh · ${fmt(n)} genes`, () => runNow(), 'btn-warning'));
                 } else {
-                    tone = 'ok';
-                    text = `✓ Results for ${fmt(_snapshot.count)} genes from "${_snapshot.sourceTitle}" · `
+                    // a green check only when nothing is still asked and nothing failed
+                    const failed = /\d+ (failed|not sent)/.test(summary);
+                    tone = /\d+ loading/.test(summary) ? '' : failed ? 'stale' : 'ok';
+                    text = `${tone === 'ok' ? '✓ ' : tone ? '⚠ ' : ''}Results for ${fmt(_snapshot.count)} genes from "${_snapshot.sourceTitle}" · `
                         + `${_snapshot.speciesName || `taxon ${_snapshot.taxonomyId}`} · ${clock(_snapshot.takenAt)}${summary ? ` · ${summary}` : ''}${tag}`;
                 }
                 if (_snapshot.missingIds) text += ` ${fmt(_snapshot.missingIds)} genes have no ${_snapshot.idColumn} and were not sent.`;
@@ -1263,6 +1265,9 @@ const GeneSetPanel = (function() {
             const btn = document.querySelector(`.panel-closed-btn[data-id="${CSS.escape(_settings.tableFilter)}"]`);
             if (btn) btn.click();
         }
+
+        /** Until a request has gone out for the genes of the snapshot the button says Run, not Refresh. */
+        const anythingSent = () => !!_runner && visibleAdapters().some((a) => hasSent(_runner.get(a.id)));
 
         /** Whether any visible section has run (or been refused) since the snapshot. */
         function anyResult() {
@@ -1471,7 +1476,7 @@ const GeneSetPanel = (function() {
                 for (const child of Array.from(host.childNodes)) if (!(child.classList && child.classList.contains('az-wait'))) child.remove();
                 host.dataset.drawn = '';
                 // Cancel: the section goes back to what it showed before (runner.abort)
-                wait(host, say, 'run');
+                wait(host, { ...say, line: true }, 'run');      // nothing is drawn yet: a line, which takes its own room
                 return;
             }
             if (!showResult) {
