@@ -156,6 +156,7 @@ def test_a_dataset_switch_is_an_entry_and_back_returns_to_it(page, server):
     assert page.evaluate(LENGTH) == base + 2
     page.go_back()
     page.wait_for_function("(q) => location.search === q", arg=first, timeout=60000)
+    page.wait_for_function("() => !(window.sessionManager.restoreMarker()?.hold > 0)", timeout=60000)      # the view left stands until the dataset is in
     page.wait_for_selector(f".tile[data-tile-id='{A}'] .js-plotly-plot", timeout=60000)
     _until_font(page, A, 14)
     assert page.evaluate("() => window.annzarro.getDataset().path").endswith("fixture_small.zarr")

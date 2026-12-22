@@ -35,6 +35,8 @@ import { RemoteNames } from '../../utils/remote-names.js';
 import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_ADVICE, DRAW_ANYWAY_RISK } from '../../utils/memory-guard.js';
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
+import { carried } from '../../utils/closed-restore.js';
+import { hw } from '../../utils/host-words.js';
 import { colourTitle } from '../../utils/plot-titles.js';
 import { formatHoverValue, hoverTemplateFor, hoverColourName, hoverSaysIt } from './hover-template.js';
 export { formatHoverValue, hoverTemplateFor };
@@ -2021,7 +2023,7 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
     const shown = data.tableFilterUnresolved;
     if (!plotContainer) return;
     // what the resolver says of the filter: waiting, building, Build filter, refused, failed, a cycle
-    const said = shown ? describeUnresolved(shown.status || { state: 'idle' }, shown.name, titleOf) : null;
+    const said = shown ? shown.status?.said || describeUnresolved(shown.status || { state: 'idle' }, shown.name, titleOf) : null;
     setStatusTag(plotContainer, 'table-unresolved', said
       ? { text: said.tag, severity: 'warning', title: said.text, pop: { text: said.text, actions: said.actions } } : null);
     setFilterNotice(plotContainer, said
@@ -2049,6 +2051,18 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
   
   // Try to get the table panel from PanelManager
   const tablePanel = window.PanelManager && window.PanelManager.getPanel(settings.tableFilter);
+  if (!tablePanel && carried.has(settings.tableFilter)) {
+    // the view's table cannot be built here: the plot keeps its filter, draws no cell and says why
+    stale(null);
+    noCellPasses(plotContainer, data, settings, null);
+    data.tableEntities = new Set();
+    data.tableFilterMask = (data[data.entities] || []).map(() => false);
+    const name = carried.get(settings.tableFilter).title || settings.tableFilter;
+    unresolved({ table: settings.tableFilter, name, status: { state: 'off', said: { tag: 'Filter not applied', headline: 'Filter not applied',
+      text: `'${name}' is a type of table that is switched off or not available${hw.offSuffix}. No cells are drawn.`,
+      actions: [['table-filter-off', 'Stop filtering']] } } });
+    return !wasUnresolved || !!(currentTableEntities && currentTableEntities.size);
+  }
   if (!tablePanel) {
     console.warn(`Table panel ${settings.tableFilter} not found`);
     unresolved(null);

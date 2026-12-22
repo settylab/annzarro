@@ -23,7 +23,7 @@ else:
 
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_restore_closed_panels import (  # noqa: E402,F401  (fixtures and helpers)
-    CLOSED, _link, _view, _wait_plot, page, server)
+    B, CLOSED, SHOWN, _link, _view, _wait_plot, page, server)
 from annzarro.tests.browser.test_panel_set_loads_closed import _on, server as two_stores  # noqa: E402,F401
 from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
 
@@ -257,3 +257,20 @@ def test_a_link_overtaken_while_its_dataset_loads_has_replaced_nothing(view_a):
     configs = page.evaluate("() => Object.keys(window.sessionManager.captureView().layout.panelConfigs)")
     assert "cell-table-950" not in configs, "the link built nothing"
     assert _unlisted(page) == [NEWER]
+
+
+def test_a_plot_filtered_by_a_table_switched_off_keeps_its_filter_and_says_why(page, server):
+    """It was drawn whole, its filter rewritten to None without a word, and saved like that."""
+    page.route("**/api/v1/policy/effective*", lambda route: route.fulfill(
+        status=200, body=json.dumps({"version": "v1", "values": {"panel.cell-table.enabled": False}}),
+        headers={"Content-Type": "application/json", "X-AnnZarro-Policy": "v1"}))
+    page.goto(_link(server))
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('switched off')")
+    shown = page.evaluate(SHOWN)
+    assert (shown["filter"], shown["xs"], shown["notice"]) == ("cell-table-A", 0, True), shown
+    saved = _save_and_read(page, server, f"off-{uuid.uuid4().hex[:8]}")["view"]["layout"]["panelConfigs"]
+    assert saved["cell-plot-B"]["tableFilter"] == "cell-table-A"
+    assert saved["cell-table-A"]["searchText"] == CLOSED["cell-table-A"]["searchText"]
+    page.select_option(f"{B} select.table-filter-select", "none")
+    until(page, f"() => ({SHOWN})().xs > 0")
+    assert page.evaluate("() => window.sessionManager.captureView().layout.panelConfigs['cell-plot-B'].tableFilter") == "none"
