@@ -234,7 +234,7 @@ def _locked(path: Path, timeout: float) -> int:
 
 def _remove(path: Path) -> None:
     try:
-        path.unlink()
+        file_lock.patiently(path.unlink)
     except FileNotFoundError:
         pass
 

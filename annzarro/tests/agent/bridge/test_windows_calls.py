@@ -75,6 +75,10 @@ def test_a_file_another_program_has_open_is_written_and_read_a_moment_later(monk
     with monkeypatch.context() as now:
         refuses(now, Path, "read_bytes", 2)
         assert files._read("json") == b"{}"
+    with monkeypatch.context() as now:
+        refuses(now, Path, "unlink", 2)
+        records._remove(files.path("json"))
+    assert files._read("json") is None
 
 
 def test_a_file_that_stayed_refused_is_asked_for_again_at_the_next_look(monkeypatch, tmp_path):
