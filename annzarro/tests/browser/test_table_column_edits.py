@@ -146,3 +146,23 @@ def test_a_renamed_line_column_is_not_removed_with_its_condition(page, served):
     _heads(page, ["n00", "kept"])
 
 
+
+
+def test_the_filter_folds_to_a_line_that_says_it_stays_folded_in_a_link_and_is_no_undo_step(page, served):
+    crit = {"data": "n01", "origData": "obs_n01_main", "condition": "<", "type": "num", "value": ["11"]}
+    _open(page, served, searchBuilderConfig={"logic": "AND", "criteria": [crit]})
+    title = page.locator(f"{BOX} .dtsb-title")
+    group = page.locator(f"{BOX} .dtsb-criteria")
+    title.click()
+    expect(group).to_be_hidden()
+    expect(page.locator(f"{BOX} .az-filter-summary")).to_have_text("n01 < 11")
+    expect(title).to_have_attribute("aria-expanded", "false")
+    expect(page.locator(UNDO)).to_be_disabled()
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().filterFolded", TID) is True
+    assert page.evaluate("(box) => jQuery(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count()", BOX) == 10
+    _open_view(page, served, [_obs("n00"), _obs("n01")], filterFolded=True, searchBuilderConfig={"logic": "AND", "criteria": [crit]})
+    expect(page.locator(f"{BOX} .az-filter-summary")).to_have_text("n01 < 11")
+    expect(group).to_be_hidden()
+    title.focus()
+    page.keyboard.press("Enter")
+    expect(group).to_be_visible()

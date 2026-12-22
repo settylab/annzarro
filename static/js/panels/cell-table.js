@@ -54,6 +54,7 @@ const CellTablePanel = (function() {
             responsive: false, // Disable responsive (use container size)
             fixedHeader: true, // Always use fixed header
             searchBuilderConfig: { criteria: [] },
+            filterFolded: false,
             searchText: '',
             // the search box's toggles (regex, smart, case): saved with the panel
             searchRegex: false,

@@ -60,3 +60,10 @@
 .az-fx-said.is-wrong { color: var(--bs-danger); }
 .az-fx-foot { display: flex; gap: 8px; justify-content: space-between; }
 .az-fx-foot .form-select { max-width: 60%; }
+
+/* The condition builder folded to its title line */
+.dtsb-searchBuilder .dtsb-title[role="button"] { cursor: pointer; flex: 0 0 auto; }
+.dtsb-searchBuilder .dtsb-title[role="button"]::before { content: "\25be\00a0"; }
+.az-filter-folded .dtsb-title[role="button"]::before { content: "\25b8\00a0"; }
+.az-filter-folded > .dtsb-group { display: none !important; }
+.az-filter-summary { flex: 1 1 auto; min-width: 0; margin: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bs-secondary-color); }

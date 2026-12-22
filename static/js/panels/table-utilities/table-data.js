@@ -1,6 +1,7 @@
 /**
  * Utilities for loading and processing table data
  */
+import { bindFilterFold } from './table-filter-fold.js';
 import { notify } from '../../utils/notify.js';
 import { refuseFile } from '../../utils/load-scope.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
@@ -839,6 +840,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
 
     // The columns say what state they are in, and fill in place from here on
     bindColumns(dataTable, settings, tableContainer, { rebuild, entityType });
+    dataTable.one('destroy.dt', bindFilterFold(dataTable.table().container(), dataTable, settings));
 
     // Add event listeners for data redraw (after search/filter changes). Registered after the columns' own draw listener, so a
     // panel told of the new rows finds them recorded as this filter's (table-columns.js setShown) and does not wait for more

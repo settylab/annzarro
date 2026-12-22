@@ -133,6 +133,7 @@ def test_a_column_of_a_source_that_is_missing_is_built_and_fills_in_place_when_i
     assert set(_column(page, 2)) == {"no score"}
     until(page, "(box) => { const el = document.querySelector(box + ' .score-notice'); return !!el && el.dataset.state === 'deleted'; }", BOX)
     assert "Remove column" in page.inner_text(f"{BOX} .score-notice")
+    until(page, "(box) => [...document.querySelectorAll(box + ' .dataTables_scrollBody tbody tr')].every(tr => !tr.children[1].textContent.includes('\u2026'))", BOX)    # the other column is there
     # a state the user set up: pages of 10, sorted by the other column, on page 2
     page.evaluate("""(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable(); dt.page.len(10).draw(); dt.order([1, 'desc']).draw(); dt.page(2).draw('page'); }""", BOX)
     rows = _column(page, 0)
