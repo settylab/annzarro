@@ -55,7 +55,7 @@ test('groups known: over 400,000 cells of the matrix nothing is asked, and the n
 
 test('Refused, too large: the sentence of UX 3.5, no button, the plot area covered', () => {
     const n = say({ state: 'ready', values: {} }, { ...PLOT, tooLarge: { groups: 28, rows: 15000, count: 420000, limit: 400000 } });
-    assert.equal(n.headline, '28 groups × 15,000 rows = 420,000 cells of the matrix; the limit is 400,000.');
+    assert.equal(n.headline, '28 groups × 15,000 genes = 420,000 cells of the matrix; the limit is 400,000.');
     assert.equal(n.text, 'Remove a section or use fewer groups.');
     assert.deepEqual(n.actions, [], 'no way out the page found would draw: no button');
     assert.equal(n.state, 'refused');
@@ -257,9 +257,12 @@ test('every other state is the generic notice: a cycle, a grouping with no facto
 // ------------------------------------------------------------------ a drawn plot
 
 test('the strip of a drawn plot: groups by rows, and the cells of the matrix with no value', () => {
-    assert.deepEqual(matrixTag(28, 63, 0), { text: '28 groups × 63 rows', title: '28 groups × 63 rows' });
-    assert.deepEqual(matrixTag(1, 1, 1), { text: '1 group × 1 row', title: '1 group × 1 row · 1 cell of the matrix has no value' });
-    assert.equal(matrixTag(28, 63, 12).title, '28 groups × 63 rows · 12 cells of the matrix have no value');
+    assert.deepEqual(matrixTag(28, 63, 0), { text: '28 groups × 63 genes', title: '28 groups × 63 genes' });
+    assert.deepEqual(matrixTag(1, 1, 1), { text: '1 group × 1 gene', title: '1 group × 1 gene · 1 cell of the matrix has no value' });
+    assert.equal(matrixTag(28, 63, 12).title, '28 groups × 63 genes · 12 cells of the matrix have no value');
+    // a one-row section draws its score, which is not counted as a gene
+    assert.equal(matrixTag(19, 4, 0, 1).text, '19 groups × 3 genes, 1 score');
+    assert.equal(matrixTag(19, 2, 0, 2).text, '19 groups × 2 scores');
 });
 
 test('One cell per group: suggested only for dots sized by Fraction of cells, over groups of one cell each', () => {

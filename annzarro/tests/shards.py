@@ -6,19 +6,27 @@ first, each to the shard with the least time so far, by the seconds recorded in
 ``browser/durations.json``; a file not recorded counts as the median. Every shard job
 collects the same files and computes the same split, so each file runs in exactly one.
 
-After adding or growing browser tests, refresh the durations (any machine: only the
-proportions matter)::
+After adding or growing browser tests, refresh the durations from any full run's per-test
+times (any machine: only the proportions matter). ``gate L3`` records them::
 
-    pytest -n 6 --dist loadfile --durations=0 annzarro/tests/browser > durations.log
-    python -m annzarro.tests.shards durations.log
+    python -m annzarro.tests.shards .gate/runs/<run>-L3/durations.jsonl
+
+A ``pytest --durations=0`` log of annzarro/tests/browser is read too. A recording that leaves
+out more than ``MAX_UNRECORDED`` of the files (an L1 or L2 run) is refused, and the shard
+tests (utils/test_browser_shards.py) fail once that many files have no entry.
 """
+import glob
 import json
 import os
 import re
 import sys
 from statistics import median
 
-DURATIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser", "durations.json")
+TESTS = os.path.dirname(os.path.abspath(__file__))
+DURATIONS = os.path.join(TESTS, "browser", "durations.json")
+PREFIX = "annzarro/tests/browser/"
+# the share of browser files that may lack a recorded time before the durations count as stale
+MAX_UNRECORDED = 0.2
 
 
 def parse_shard(text):
@@ -50,21 +58,52 @@ def split(files, n, durations):
     return shards
 
 
-def _write_durations(log):
-    """Sum pytest's ``--durations=0`` lines per browser file into ``DURATIONS``."""
+def unrecorded(files, durations):
+    """The files with no recorded time: ``split`` can only guess their weight."""
+    return [f for f in files if f not in durations]
+
+
+def read_recording(path):
+    """Seconds per browser file, from the gate's ``durations.jsonl`` or a ``--durations=0`` log."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        lines = [ln for ln in fh if ln.strip()]
     total = {}
-    with open(log) as fh:
-        for line in fh:
-            m = re.match(r"([\d.]+)s (?:call|setup|teardown)\s+(annzarro/tests/browser/[^:\s]+\.py)", line)
+    if lines and lines[0].lstrip().startswith("{"):
+        per_test = {}
+        for line in lines:
+            row = json.loads(line)
+            per_test.setdefault(row["nodeid"], []).append(row["total"])
+        for nodeid, seconds in per_test.items():
+            f = nodeid.split("::")[0]
+            if f.startswith(PREFIX):
+                total[f] = total.get(f, 0.0) + median(seconds)
+    else:
+        for line in lines:
+            m = re.match(r"([\d.]+)s (?:call|setup|teardown)\s+(%s[^:\s]+\.py)" % PREFIX, line)
             if m:
                 total[m.group(2)] = total.get(m.group(2), 0.0) + float(m.group(1))
-    if not total:
-        sys.exit(f"no --durations=0 lines for annzarro/tests/browser in {log}")
-    with open(DURATIONS, "w") as fh:
+    return total
+
+
+def browser_files():
+    return [PREFIX + os.path.basename(p) for p in glob.glob(os.path.join(TESTS, "browser", "test_*.py"))]
+
+
+def write_durations(recording, path=DURATIONS, files=None):
+    """Record the times of ``recording`` for the browser files of this tree."""
+    files = browser_files() if files is None else files
+    seen = read_recording(recording)
+    total = {f: seen[f] for f in files if f in seen}
+    missing = unrecorded(files, total)
+    if not total or len(missing) > MAX_UNRECORDED * len(files):
+        sys.exit(f"{recording}: no time for {len(missing)} of {len(files)} browser files; "
+                 "take a recording of the whole browser directory (nothing written)")
+    with open(path, "w") as fh:
         json.dump({f: round(s, 1) for f, s in sorted(total.items())}, fh, indent=1)
         fh.write("\n")
-    print(f"{len(total)} files, {sum(total.values()):.0f} s, written to {DURATIONS}")
+    print(f"{len(total)} files, {sum(total.values()):.0f} s, written to {path}; "
+          f"{len(missing)} files not in the recording count as the median")
 
 
 if __name__ == "__main__":
-    _write_durations(sys.argv[1])
+    write_durations(sys.argv[1])

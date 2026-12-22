@@ -400,7 +400,7 @@ function mount(host, ctx) {
                 cats.ids.forEach((lid, i) => {
                     const input = el('input', { type: 'checkbox', class: 'form-check-input', value: lid, checked: chosen.includes(lid),
                         on: { change: () => {
-                            const next = input.checked ? [...chosen, lid] : chosen.filter((x) => x !== lid);
+                            const next = (input.checked ? [...chosen, lid] : chosen.filter((x) => x !== lid)).filter((x) => /^[cg]:/.test(x));     // what was never an id goes
                             // the last level stays: the box is ticked again by the redraw, with the sentence
                             if (!next.length) { holder.problem = SET_EDIT.needsLevel; paint(true); return; }
                             apply(at, { source: { type: 'obs', key: column }, member: { levels: next } });

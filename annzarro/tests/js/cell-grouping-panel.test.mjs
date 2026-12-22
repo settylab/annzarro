@@ -381,3 +381,11 @@ test('Settings: its summary, and the entries it refuses (SHR-12, UX 2.5)', () =>
     assert.equal(separatorProblem(' | '), null);
     assert.equal(separatorProblem(''), 'A separator needs at least one character.');
 });
+
+test('under a cell subset the totals name the dataset\'s cells and where the rest are', () => {
+    const recipe = { partitionings: [{ type: 'obs', key: 'cell_type' }] };
+    const snap = { state: 'ready', values: { reply: { n_shown: 50, n_grouped: 50, groups: [{ key: [], n: 50 }] } } };
+    const subset = { n: 50, n_total: 200 };
+    assert.equal(describeStatus({ recipe, snap, subset, nameOf: () => '' }).text,
+        '1 group · 50 of 200 cells in a group · 150 not in the cell subset');
+});

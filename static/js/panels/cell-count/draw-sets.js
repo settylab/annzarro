@@ -376,10 +376,17 @@ function setHover(set, universe) {
     return lines.join('<br>');
 }
 
-/** The range of the set-size axis, with room at the end of the longest bar for its number (beside the matrix the axis runs leftwards). */
-function sizeRange(plot, log, narrow) {
+/**
+ * The range of the set-size axis, with room at the end of the longest bar for its number (beside the matrix the axis runs
+ * leftwards, towards the set names): the number's own width on the axis the plot's width leaves, and never under 30%.
+ */
+function sizeRange(plot, log, narrow, width) {
     const top = plot.sets.reduce((a, s) => Math.max(a, s.size), 1);
-    const end = log ? Math.log10(top) + 0.35 : top * 1.3;
+    const names = plot.sets.reduce((a, s) => Math.max(a, setName(s).length), 0) * GLYPH_PX;
+    const axisPx = Math.max((width - 64 - names) * (narrow ? 1 : 0.3), 1);
+    const labelPx = plain(top).length * GLYPH_PX + 10;
+    const share = Math.min(labelPx / axisPx, 0.6);      // of the axis, kept free past the longest bar
+    const end = log ? Math.log10(top) + Math.max(0.35, (Math.log10(top) * share) / (1 - share)) : top * Math.max(1.3, 1 / (1 - share));
     return { autorange: false, range: narrow ? [0, end] : [end, 0] };
 }
 
@@ -458,7 +465,7 @@ function upsetFigure(plot, theme, opts) {
         yaxis: { ...countAxis(text.cells, regions.map(r => r.count)), domain: barsDomain, anchor: 'x' },
         yaxis2: { ...rowsAxisBase(matrixDomain), anchor: narrow ? 'x' : 'x2' },
         xaxis2: {
-            ...countAxis(text.setSize, [1, 2.2 * plot.sets.reduce((a, s) => Math.max(a, s.size), 1)]), domain: narrow ? [0, 1] : [0, 0.3], anchor: rowsAxis, ...sizeRange(plot, opts.logCounts, narrow)
+            ...countAxis(text.setSize, [1, 2.2 * plot.sets.reduce((a, s) => Math.max(a, s.size), 1)]), domain: narrow ? [0, 1] : [0, 0.3], anchor: rowsAxis, ...sizeRange(plot, opts.logCounts, narrow, width)
         },
         annotations: []
     };

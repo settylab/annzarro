@@ -51,23 +51,13 @@ import {
 import {
     speciesOf, speciesLabel, searchSpecies, remoteSpeciesSearch, learnSpecies, speciesFromIds, speciesFromText, UNS_SPECIES_KEYS
 } from './gene-set-utilities/species.js';
+import { NO_GENES, GAP_OF, STATUS_WORD, hasSent } from './gene-set-words.js';
 registerAll();
 
 /** Selection changes closer together than this make one auto-update. */
 const AUTO_DEBOUNCE_MS = 750;
 /** Rows of the Links list per page (the DOM stays small at 30k genes). */
 const LIST_PAGE = 50;
-
-/** What a blocked run is, as a coverage gap: [reason, kind] (coverage.js KIND_LABEL). */
-const GAP_OF = {
-    empty: [GAP.EMPTY, ''], capped: [GAP.CAPPED, 'over-limit'], species: [GAP.UNAVAILABLE, 'unsupported'],
-    idtype: [GAP.UNAVAILABLE, 'unsupported'], unfocused: [GAP.UNFOCUSED, ''], declined: [GAP.UNAVAILABLE, 'declined'],
-    // asked, and the service knew none of the genes (an answer, not a failure)
-    unmapped: [GAP.UNAVAILABLE, 'unmapped']
-};
-
-const STATUS_WORD = { idle: 'not run', loading: 'loading…', ok: 'ok', stale: 'stale', error: 'error' };
-
 const GeneSetPanel = (function() {
     /**
      * Gene Set Panel constructor. Touches no DOM and adds no listener: a
@@ -241,7 +231,7 @@ const GeneSetPanel = (function() {
 
         /** What the ids are, in words, as the bar and the snapshot name them. */
         function idLabel() {
-            const words = { symbol: 'gene names', ensembl: 'Ensembl ids', entrez: 'Entrez ids', unknown: 'ids' };
+            const words = { symbol: 'gene names', ensembl: 'Ensembl IDs', entrez: 'Entrez IDs', unknown: 'ids' };
             return `${idCol() === '_index' ? 'var index' : idCol()} as ${words[_idType]}`;
         }
 
@@ -274,7 +264,7 @@ const GeneSetPanel = (function() {
             }
             _detectedType = detectIdType(_genes.slice(0, 200).map(rawIdOf).filter(Boolean));
             _idType = _settings.idType === 'auto' ? _detectedType : _settings.idType;
-            const words = { symbol: 'gene names (symbols)', ensembl: 'Ensembl ids', entrez: 'Entrez ids', unknown: 'mixed ids' };
+            const words = { symbol: 'gene names (symbols)', ensembl: 'Ensembl IDs', entrez: 'Entrez IDs', unknown: 'mixed ids' };
             _dom.idTypeAuto.textContent = `Auto: ${words[_detectedType]}`;
             _dom.idType.value = _settings.idType;
         }
@@ -663,6 +653,7 @@ const GeneSetPanel = (function() {
             if (_source.said) return _source.said.state === 'building' || _source.said.state === 'waiting' ? 'waiting' : 'resolver';
             if (_source.status === 'closed-unknown') return 'closed-unknown';
             if (idCol() !== '_index' && _ids && _ids.error) return 'ids';
+            if (_source.count === 0) return 'empty';
             return null;
         }
 
@@ -851,10 +842,10 @@ const GeneSetPanel = (function() {
                 on: { change: (e) => setIdColumn(e.target.value) } }, el('option', { value: 'auto', text: 'Auto' }));
             const idTypeAuto = el('option', { value: 'auto', text: 'Auto' });
             const idType = el('select', { class: 'form-select form-select-sm gs-idtype', id: sid('idtype'),
-                aria: { label: 'Read the ids as' }, title: 'How the values are read: gene names (symbols), Ensembl or Entrez ids',
+                aria: { label: 'Read the ids as' }, title: 'How the values are read: gene names (symbols), Ensembl or Entrez IDs',
                 on: { change: (e) => setIdType(e.target.value) } },
             idTypeAuto, el('option', { value: 'symbol', text: 'Gene names (symbols)' }),
-            el('option', { value: 'ensembl', text: 'Ensembl ids' }), el('option', { value: 'entrez', text: 'Entrez ids' }));
+            el('option', { value: 'ensembl', text: 'Ensembl IDs' }), el('option', { value: 'entrez', text: 'Entrez IDs' }));
             idType.value = _settings.idType;
             const species = el('input', { type: 'text', class: 'form-control form-control-sm', id: sid('species'),
                 placeholder: 'name, common name or taxonomy id', value: speciesText(),
@@ -1167,8 +1158,9 @@ const GeneSetPanel = (function() {
         function paintControls() {
             const n = _source.count;
             const blocked = gate();
-            _dom.run.textContent = _snapshot ? `⟳ Refresh · ${fmt(n)} genes` : `⟳ Run · ${fmt(n)} genes`;
+            _dom.run.textContent = anythingSent() ? `⟳ Refresh · ${fmt(n)} genes` : `⟳ Run · ${fmt(n)} genes`;
             _dom.run.disabled = !!blocked && blocked !== 'waiting';
+            _dom.run.title = blocked === 'empty' ? NO_GENES : '';
             _dom.auto.setAttribute('aria-pressed', String(_settings.autoUpdate));
             _dom.auto.classList.toggle('active', _settings.autoUpdate);
             paintSectionsButton();
@@ -1203,7 +1195,7 @@ const GeneSetPanel = (function() {
             else if (g === 'no-source') {
                 // no table to choose: the step still to do, with the button that does it (as every empty panel)
                 text = sourcePanels().length ? 'Choose a gene table as the source.' : 'No gene table yet. This panel analyzes the genes passing a gene table\'s filter.';
-                if (!sourcePanels().length) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id)));
+                if (!sourcePanels().length) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id), 'btn-outline-primary az-empty-action'));
             }
             else if (g === 'waiting' && _source.said) {
                 text = `${_source.said.text.replace(/ No cells are drawn[^.]*\./, '')}`;
@@ -1224,7 +1216,8 @@ const GeneSetPanel = (function() {
             else if (g === 'closed-unknown') {
                 tone = 'stale';
                 text = `Source table "${_source.title}" is closed and its selection is not known; reopen it.`;
-            } else if (g === 'ids') {
+            } else if (g === 'empty') text = NO_GENES;
+            else if (g === 'ids') {
                 tone = 'stale';
                 text = `Cannot read the ID column ${idCol()}: ${_ids.error}`;
             } else if (_pending) {
@@ -1247,8 +1240,10 @@ const GeneSetPanel = (function() {
                     if (_settings.autoUpdate) text += ' Updating…';
                     barActions.appendChild(barButton(`⟳ Refresh · ${fmt(n)} genes`, () => runNow(), 'btn-warning'));
                 } else {
-                    tone = 'ok';
-                    text = `✓ Results for ${fmt(_snapshot.count)} genes from "${_snapshot.sourceTitle}" · `
+                    // a green check only when nothing is still asked and nothing failed
+                    const failed = /\d+ (failed|not sent)/.test(summary);
+                    tone = /\d+ loading/.test(summary) ? '' : failed ? 'stale' : 'ok';
+                    text = `${tone === 'ok' ? '✓ ' : tone ? '⚠ ' : ''}Results for ${fmt(_snapshot.count)} genes from "${_snapshot.sourceTitle}" · `
                         + `${_snapshot.speciesName || `taxon ${_snapshot.taxonomyId}`} · ${clock(_snapshot.takenAt)}${summary ? ` · ${summary}` : ''}${tag}`;
                 }
                 if (_snapshot.missingIds) text += ` ${fmt(_snapshot.missingIds)} genes have no ${_snapshot.idColumn} and were not sent.`;
@@ -1257,7 +1252,7 @@ const GeneSetPanel = (function() {
                 if (policy() === 'off') text = `External services are turned off${hw.offSuffix}; the Links work. ${text}`;
                 else if (offline()) text = `This browser is offline: the Links work; results fetch when it is back online. ${text}`;
             }
-            if (_source.status === 'closed' && g === null) {
+            if (_source.status === 'closed' && (g === null || g === 'empty')) {
                 barActions.appendChild(barButton('Reopen table', reopenSource, 'btn-outline-secondary'));
             }
             bar.className = `gs-bar gs-bar--${tone}`;
@@ -1270,6 +1265,9 @@ const GeneSetPanel = (function() {
             const btn = document.querySelector(`.panel-closed-btn[data-id="${CSS.escape(_settings.tableFilter)}"]`);
             if (btn) btn.click();
         }
+
+        /** Until a request has gone out for the genes of the snapshot the button says Run, not Refresh. */
+        const anythingSent = () => !!_runner && visibleAdapters().some((a) => hasSent(_runner.get(a.id)));
 
         /** Whether any visible section has run (or been refused) since the snapshot. */
         function anyResult() {
@@ -1344,7 +1342,7 @@ const GeneSetPanel = (function() {
             parts.body.setAttribute('aria-busy', String(run.status === 'loading'));
             // the badge: a word with the colour, never colour alone
             let word = visible ? STATUS_WORD[run.status] : (run.status === 'idle' ? 'hidden, not fetched' : 'hidden');
-            if (visible && stale && run.status !== 'loading') word = 'stale';
+            if (visible && stale && run.status !== 'loading') word = 'out of date';
             if (visible && run.status === 'loading' && run.retryAt) word = `retrying in ${Math.max(1, Math.ceil((run.retryAt - Date.now()) / 1000))} s…`;
             if (visible && !stale && run.status === 'ok' && run.finishedAt && run.startedAt) {
                 word = run.cached ? 'ok · cached' : `ok · ${((run.finishedAt - run.startedAt) / 1000).toFixed(1)} s`;
@@ -1478,7 +1476,7 @@ const GeneSetPanel = (function() {
                 for (const child of Array.from(host.childNodes)) if (!(child.classList && child.classList.contains('az-wait'))) child.remove();
                 host.dataset.drawn = '';
                 // Cancel: the section goes back to what it showed before (runner.abort)
-                wait(host, say, 'run');
+                wait(host, { ...say, line: true }, 'run');      // nothing is drawn yet: a line, which takes its own room
                 return;
             }
             if (!showResult) {
@@ -1599,7 +1597,7 @@ const GeneSetPanel = (function() {
             _listPage = Math.min(_listPage, pages - 1);
             const page = rows.slice(_listPage * LIST_PAGE, (_listPage + 1) * LIST_PAGE);
             const box = el('div', { class: 'gs-links__table', id: `gs-list-${_id}` });
-            const find = el('input', { type: 'search', class: 'form-control form-control-sm gs-find', placeholder: 'Find',
+            const find = el('input', { type: 'search', class: 'form-control form-control-sm gs-find', placeholder: 'Search',
                 value: _listFilter, aria: { label: 'Find a gene in the list' },
                 on: { input: (e) => { _listFilter = e.target.value; _listPage = 0; repaintListKeepingFocus(); } } });
             const colMenu = el('details', { class: 'gs-columns' }, el('summary', { text: 'Columns' }),

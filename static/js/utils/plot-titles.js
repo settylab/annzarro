@@ -62,6 +62,17 @@ export function colourTitleText(color) {
     return type === 'obsp' || type === 'varp' ? `${key} · row ${column}` : `${key} · ${column}`;
 }
 
+/** The same name as plain text, for the page itself (a tooltip); the axis letter when nothing is on it. */
+export function axisName(settings, axis) {
+    const custom = settings[`${axis}axisTitle`];
+    if (custom) return custom;
+    const a = settings[axis];
+    if (!a || !a.key) return axis;
+    // a provider's source (a gene score) is named by its entity's title, not by the panel id it is stored under
+    if (isProviderType(a.type)) return settingTitle(a, ' · ');
+    return `${a.type}.${a.key}` + (a.column ? `.${a.column}` : '');
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function _fit(textEl, available) {

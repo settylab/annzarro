@@ -161,10 +161,10 @@ test('a pending score is "not ready yet", a stopped one "not available", one the
     assert.equal(kindOf({ state: 'noscore', reason: 'no_gene_present' }), '', 'no gene of it in the dataset');
     assert.equal(kindOf({ state: 'noscore', reason: 'other' }), 'stopped');
     const line = (kind) => Coverage.missing(GAP.UNAVAILABLE, 'why', { source: 'gene score T cell score', unit: 'cells', total: 60, kind }).lines()[0];
-    assert.equal(line('pending'), 'gene score T cell score: not ready yet (60 cells) -- why');
-    assert.equal(line('stopped'), 'gene score T cell score: not available (60 cells) -- why');
-    assert.equal(line(''), 'gene score T cell score: not in this dataset (60 cells) -- why');
-    assert.equal(line(undefined), 'gene score T cell score: not in this dataset (60 cells) -- why', 'no kind: as before');
+    assert.equal(line('pending'), 'gene score T cell score: not ready yet (60 cells): why');
+    assert.equal(line('stopped'), 'gene score T cell score: not available (60 cells): why');
+    assert.equal(line(''), 'gene score T cell score: not in this dataset (60 cells): why');
+    assert.equal(line(undefined), 'gene score T cell score: not in this dataset (60 cells): why', 'no kind: as before');
     const note = breakdown(Coverage.missing(GAP.UNAVAILABLE, 'why', { source: 'gene score S', unit: 'cells', total: null, kind: 'pending' })).notes[0];
-    assert.equal(note.label.split(' -- ')[0], 'gene score S: not ready yet', "the strip's short line");
+    assert.equal(note.short, 'gene score S: not ready yet', "the strip's short line");
 });

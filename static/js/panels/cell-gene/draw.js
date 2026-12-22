@@ -52,6 +52,7 @@ import { CHAR_EM, esc, fmt, labelOptions3d, sceneFigure } from '../../utils/scen
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';
 import { boxFigure } from './draw-box.js';
 import { fitStripLegend } from './legend-fit.js';
+import { TITLE_LINES, legendChars, fitTitle, sizeTitle, growForTitles } from './legend-title.js';
 
 const W = VOCABULARY.cellGene;
 
@@ -96,7 +97,6 @@ const LEGEND_SLOT_FLOOR = 0.18;
 const DEFAULT_HEIGHT = 600;
 const MAIN = 'main';
 /** A character's width in em, on average (as draw-annotations.js measures labels), and the most lines a title wraps to. */
-const TITLE_LINES = 3;
 /** A color bar: the px a line of its title takes, the least length left to the bar itself, and its padding (Plotly's ypad). */
 const TITLE_LINE_PX = 17;
 const BAR_MIN_PX = 20;
@@ -441,70 +441,11 @@ function legendX(model, keepMin = true) {
     return Math.min(LEGEND_X, 1 - LEGEND_MIN_PX / Math.max(model.pixels.width - 20, 1));
 }
 
-/** How many characters a line of the legend column holds at the figure's width; with no width known, any. */
-function legendChars(model, th, x) {
-    if (!model.pixels || !(model.pixels.width > 0)) return Infinity;
-    const px = Math.max(model.pixels.width - 20, 1) * (1 - x);
-    return Math.max(4, Math.floor(px / (CHAR_EM * (th.fontSize || 12))));
-}
-
-/**
- * A legend title fitted to the legend column: each of its lines wrapped at spaces to `chars` characters, at most
- * TITLE_LINES lines, a word or a last line too long cut with an ellipsis. Returns the markup and, when anything was cut,
- * the whole title for the hover (`full`, else null).
- * @param {string[]} lines
- * @param {number} chars
- * @param {number} [most] - the most lines it takes (TITLE_LINES, or fewer in a short slot; 0: no title, all in the hover)
- * @returns {{text: string, full: (string|null)}}
- */
-function fitTitle(lines, chars, most = TITLE_LINES) {
-    if (most < 1) return { text: '', full: lines.join(' · ') };
-    const out = [];
-    let cut = false;
-    const push = (line) => {
-        if (out.length < most) { out.push(line); return; }
-        cut = true;
-        const last = out[most - 1];
-        out[most - 1] = `${last.slice(0, Math.max(chars - 1, 1))}…`;
-    };
-    for (const line of lines) {
-        let now = '';
-        for (const word of words(line)) {
-            const w = word.length > chars ? `${word.slice(0, chars - 1)}…` : word;
-            if (w !== word) cut = true;
-            if (!now) now = w;
-            else if (now.length + 1 + w.length <= chars) now = `${now} ${w}`;
-            else { push(now); now = w; }
-        }
-        push(now);
-    }
-    if (cut && out.length === most && !out[most - 1].endsWith('…')) out[most - 1] = `${out[most - 1].slice(0, Math.max(chars - 1, 1))}…`;
-    return { text: out.map(esc).join('<br>'), full: cut ? lines.join(' · ') : null };
-}
-
 /** The paper height a fitted title takes at the top of its slot: its lines, at most 45% of the slot. */
 function titleRoomOf(model, entry, fitted) {
     const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
     const lines = fitted.text.split('<br>').length;
     return Math.min(entry.height * 0.45, (lines * LEGEND_LINE_PX + 4) / plotPx);
-}
-
-/** A line's words for wrapping: a bracketed part such as "(> 0)" is one word, so it never breaks inside. */
-function words(line) {
-    const out = [];
-    let open = null;
-    for (const w of String(line).split(' ')) {
-        if (open !== null) {
-            open = `${open} ${w}`;
-            if (w.includes(')')) { out.push(open); open = null; }
-        } else if (w.startsWith('(') && !w.includes(')')) {
-            open = w;
-        } else {
-            out.push(w);
-        }
-    }
-    if (open !== null) out.push(open);
-    return out;
 }
 
 /** A transparent copy of a cut title over it, whose hover gives the whole title (Plotly titles have no hover). */
@@ -553,11 +494,20 @@ function fitMatrix(model, P, dots, th) {
     return { model: m, hidden, keepMin };
 }
 
+/** The room of one strip legend: its title fitted to the column, and how many of its levels the lines under it hold. */
+function stripRoom(model, strip, entry) {
+    const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
+    const fitted = fitTitle([strip.title], entry.titleChars);
+    const titleRoom = titleRoomOf(model, entry, fitted);
+    const fit = Math.max(1, Math.floor(((entry.height - titleRoom) * plotPx) / LEGEND_LINE_PX));
+    return { plotPx, fitted, titleRoom, fit, ...fitStripLegend(strip.legend, model.legendLayout || {}, { fit, chars: entry.chars }) };
+}
+
 /**
  * The legend column, top to bottom: one entry per color bar, then one per size legend (or the sentence that replaces it
  * under No size). `top` and `height` are paper fractions.
  */
-function legendStack(model, P, dots, th, keepMin = true) {
+function legendStack(model, P, dots, th, keepMin = true, without = []) {
     const x = legendX(model, keepMin);
     const chars = legendChars(model, th, x);
     const items = [];
@@ -568,7 +518,7 @@ function legendStack(model, P, dots, th, keepMin = true) {
         else for (const k of P.size) items.push({ kind: 'size', key: k.key });
     }
     const strips = (model.annotations && model.annotations.strips) || [];
-    if (wanted('strips')) strips.forEach((strip, i) => { if (strip.legend && strip.legend.length) items.push({ kind: 'strip', index: i }); });
+    if (wanted('strips')) strips.forEach((strip, i) => { if (strip.legend && strip.legend.length && !without.includes(i)) items.push({ kind: 'strip', index: i }); });
     const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
     const reserve = MODEBAR_PX / plotPx;
     const total = 0.96 - reserve;
@@ -590,7 +540,9 @@ function legendStack(model, P, dots, th, keepMin = true) {
         // a colour bar is not crushed to make room for a long legend: it keeps a readable height (BAR_READABLE_PX and its title), and the
         // legend that wants more takes what is left (and wraps into columns or says "+ N more")
         const barMin = Math.min(BAR_SLOT_MAX, (BAR_READABLE_PX + TITLE_LINE_PX + 2 * BAR_PAD_PX) / plotPx / LEGEND_SLOT_FILL);
-        const squeezed = (it) => (it.kind === 'bar' ? Math.max(floor, barMin) : floor);
+        // nor a size legend below its title's line and two dots
+        const sizeMin = Math.min(BAR_SLOT_MAX, (TITLE_LINE_PX + 2 * REFERENCE_LINE_PX + 5) / plotPx / LEGEND_SLOT_FILL);
+        const squeezed = (it) => Math.max(floor, it.kind === 'bar' ? barMin : it.kind === 'size' ? sizeMin : 0);
         const others = items.filter((_, i) => !needy[i]).length;
         const fits = others * base + wants.reduce((a, w, i) => a + (needy[i] ? w : 0), 0) <= total;
         const otherSlot = (it) => (fits ? base : squeezed(it));
@@ -599,16 +551,31 @@ function legendStack(model, P, dots, th, keepMin = true) {
         const sumWant = wants.reduce((a, w, i) => a + (needy[i] ? w : 0), 0);
         items.forEach((it, i) => { slots[i] = needy[i] ? Math.max(fits ? base : floor, fits ? wants[i] : (left * wants[i]) / sumWant) : otherSlot(it); });
     }
+    // room no legend took goes to a color bar or size legend whose title it would otherwise cut
+    growForTitles(slots, total, TITLE_LINE_PX / plotPx / LEGEND_SLOT_FILL, items.map((it, i) => titleShort(it, slots[i], P, chars, plotPx)));
     let top = 1 - reserve;
     items.forEach((it, i) => {
         it.top = top;
         top -= slots[i];
         it.height = slots[i] * LEGEND_SLOT_FILL;
-        it.chars = chars;
+        it.chars = chars;           // the characters of a line of the list
+        it.titleChars = chars;      // of the title, which takes all the room to the right of a column moved left
         it.x = x;
         it.px = it.height * plotPx;
     });
+    // "+ 19 more" with not one level listed says nothing: without it the other legends get its room
+    const empty = items.filter((it) => it.kind === 'strip' && !stripRoom(model, strips[it.index], it).shown.length).map((it) => it.index);
+    if (empty.length) return legendStack(model, P, dots, th, keepMin, [...without, ...empty]);
     return items;
+}
+
+/** The title lines a color bar or a size legend cannot hold in its slot now; 0 for the rest. */
+function titleShort(it, slot, P, chars, plotPx) {
+    const k = (it.kind === 'bar' ? P.colour : it.kind === 'size' ? P.size : []).find((key) => key.key === it.key);
+    if (!k) return 0;
+    const rest = it.kind === 'bar' ? 2 * BAR_PAD_PX + BAR_MIN_PX : 4 + 2 * REFERENCE_LINE_PX;
+    const held = Math.floor((slot * LEGEND_SLOT_FILL * plotPx - rest) / TITLE_LINE_PX);
+    return Math.max(0, fitTitle(k.lines, chars).text.split('<br>').length - held);
 }
 
 /** The share of the column a size legend with a set count asks for (0: none, the equal share): its dots and title. */
@@ -631,7 +598,7 @@ const barOf = (stack, key) => stack.find((it) => it.kind === 'bar' && it.key ===
  */
 function barTitle(entry, lines) {
     const fits = Math.floor((entry.px - 2 * BAR_PAD_PX - BAR_MIN_PX) / TITLE_LINE_PX);
-    return fitTitle(lines, entry.chars, Math.max(0, Math.min(TITLE_LINES, fits)));
+    return fitTitle(lines, entry.titleChars, Math.max(0, Math.min(TITLE_LINES, fits)));
 }
 
 /** A Plotly color bar for one key, placed in its slot of the legend column. */
@@ -671,8 +638,7 @@ function sizeLegendParts(model, k, entry, n, th) {
     const set = model.size.legendCount >= 2 ? model.size.legendCount : 0;
     const fitLargest = Math.max(set ? Math.max(roomOf(most) / set, REFERENCE_LINE_PX) : roomOf(most) / 2, 1);
     const scale = sized && largest > fitLargest ? Math.ceil(largest / fitLargest) : 1;
-    const noted = scale > 1 && most > 0;
-    const fitted = fitTitle(k.lines, entry.chars, noted ? most - 1 : most);
+    const { fitted, noted } = sizeTitle(k, entry, most, sized ? scale : 1);
     const titleLines = fitted.text ? fitted.text.split('<br>').length : 0;
     const lines = titleLines + (noted ? 1 : 0);
     const titleRoom = sized ? (slotPx - roomOf(lines)) / plotPx : titleRoomOf(model, entry, fitted);
@@ -713,12 +679,12 @@ function sizeLegendParts(model, k, entry, n, th) {
         marker: { size: refs.map((v) => diameterOf(v, k.lo, k.hi, drawn.smallest, drawn.largest)), color: th.axisColor, opacity: LEGEND_DOT_OPACITY * dotOpacityOf(model), line: model.outline ? { color: model.outline.color, width: model.outline.width } : { width: 0 } }
     };
     const axes = {
-        // one column: the legend's own units (the first dot at 0, room for its label); several: pixels, one column's width apart
-        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: used > 1 ? [-(drawn.largest / 2 + 2), columnPx - (drawn.largest / 2 + 2)] : [-0.6, 3], visible: false, fixedrange: true },
+        // pixels, so the first dot stands under the title however wide the column is, and columns are one width apart (with no width known, units)
+        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: Number.isFinite(columnPx) ? [-(drawn.largest / 2 + 2), columnPx - (drawn.largest / 2 + 2)] : [-0.6, 3], visible: false, fixedrange: true },
         [`yaxis${axisId}`]: { domain: [entry.top - entry.height, entry.top - titleRoom], range: [(used > 1 ? perColumn : count) - 0.5, -0.5], visible: false, fixedrange: true }
     };
     const title = {
-        xref: 'paper', yref: 'paper', x: entry.x, y: entry.top, xanchor: 'left', yanchor: 'top', showarrow: false,
+        ...(fitted.name ? { name: fitted.name } : {}), xref: 'paper', yref: 'paper', x: entry.x, y: entry.top, xanchor: 'left', yanchor: 'top', showarrow: false,
         align: 'left', text: fitted.text, font: { color: th.textColor }, ...(fitted.full ? { hovertext: esc(fitted.full), captureevents: true } : {})
     };
     // the scale the dots are drawn at, on the title's last line
@@ -775,8 +741,7 @@ function sizeLegendRow(model, k, entry, n, th) {
         perRow = Math.max(1, Math.ceil(refs.length / rows));       // the rows level: 4 and 4, not 6 and 2
     }
     const drawn = { smallest: smallest / scale, largest: largest / scale };
-    const noted = scale > 1 && most > 0;
-    const fitted = fitTitle(k.lines, entry.chars, noted ? most - 1 : most);
+    const { fitted, noted } = sizeTitle(k, entry, most, sized ? scale : 1);
     const titleLines = fitted.text ? fitted.text.split('<br>').length : 0;
     const lines = titleLines + (noted ? 1 : 0);
     const titleRoom = sized ? (lines ? lines * TITLE_LINE_PX + 4 : 0) / plotPx : titleRoomOf(model, entry, fitted);
@@ -822,7 +787,7 @@ function sizeLegendRow(model, k, entry, n, th) {
         [`yaxis${axisId}`]: { domain: [entry.top - entry.height, entry.top - titleRoom], range: [drawn.largest / 2 - roomPx, drawn.largest / 2], visible: false, fixedrange: true }
     };
     const title = {
-        xref: 'paper', yref: 'paper', x: entry.x, y: entry.top, xanchor: 'left', yanchor: 'top', showarrow: false,
+        ...(fitted.name ? { name: fitted.name } : {}), xref: 'paper', yref: 'paper', x: entry.x, y: entry.top, xanchor: 'left', yanchor: 'top', showarrow: false,
         align: 'left', text: fitted.text, font: { color: th.textColor }, ...(fitted.full ? { hovertext: esc(fitted.full), captureevents: true } : {})
     };
     const note = noted ? {
@@ -837,20 +802,20 @@ function sizeLegendRow(model, k, entry, n, th) {
  * holds, the last line "+ N more" when they do not all fit.
  */
 function stripLegendParts(model, strip, entry, n, th) {
-    const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
-    const fitted = fitTitle([strip.title], entry.chars);
-    const titleRoom = titleRoomOf(model, entry, fitted);
-    const fit = Math.max(1, Math.floor(((entry.height - titleRoom) * plotPx) / LEGEND_LINE_PX));
     // Plot options' columns and cap (WP-5a, model.legendLayout): the levels fill the columns top to bottom, at most
     // `max` of them, and the last line says how many more there are
     const all = strip.legend;
-    const { columns, shown, more, keep } = fitStripLegend(all, model.legendLayout || {}, { fit, chars: entry.chars });
+    const { fitted, titleRoom, fit, columns, shown, more, keep } = stripRoom(model, strip, entry);
     const lines = shown.length + (more ? 1 : 0);
     const perColumn = Math.max(1, Math.ceil(lines / columns));
     const step = 6.6 / columns;
     const chars = Number.isFinite(entry.chars) && columns > 1 ? Math.max(3, Math.floor(entry.chars / columns) - 3) : Infinity;
     const cut = (label) => (label.length > chars ? `${label.slice(0, chars - 1)}…` : label);
     const cutAny = shown.some((e) => String(e.label).length > chars);
+    // with the width known the x axis is in px: the swatches start under the title, and a column is as wide as its longest label
+    const width = model.pixels && model.pixels.width > 0 ? Math.max(model.pixels.width - 20, 1) * (1 - entry.x - 0.01) : null;
+    const widest = shown.reduce((a, e) => Math.max(a, cut(String(e.label)).length), more ? moreLine(more).length : 0);
+    const pitch = width === null ? step : Math.min(width / columns, widest * CHAR_EM * (th.fontSize || 12) + 30);
     // the "+ N more" line says which levels it hides; when the room, not the number, cut the list, it says so
     const moreText = more ? moreHover(all.slice(shown.length).map((e) => String(e.label)), { join: '<br>', escape: esc, noRoom: shown.length < keep }) : '';
     const axisId = n + 2;
@@ -858,14 +823,14 @@ function stripLegendParts(model, strip, entry, n, th) {
         type: 'scatter', mode: 'markers+text', name: 'strip legend', hoverinfo: cutAny || more ? 'text' : 'skip',
         ...(cutAny || more ? { hovertext: [...shown.map((e) => (cutAny ? esc(String(e.label)) : '')), ...(more ? [moreText] : [])] } : {}), showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
-        x: Array.from({ length: lines }, (_, j) => Math.floor(j / perColumn) * step), y: Array.from({ length: lines }, (_, j) => j % perColumn),
+        x: Array.from({ length: lines }, (_, j) => Math.floor(j / perColumn) * pitch), y: Array.from({ length: lines }, (_, j) => j % perColumn),
         text: [...shown.map((e) => esc(cut(String(e.label)))), ...(more ? [esc(moreLine(more))] : [])], textposition: 'middle right', cliponaxis: false,
         marker: { symbol: 'square', size: 10, color: [...shown.map((e) => e.colour), ...(more ? ['rgba(0,0,0,0)'] : [])], line: { width: 0 } },
         textfont: { color: th.textColor }
     };
     const top = entry.top - titleRoom;
     const axes = {
-        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: [-0.6, 6], visible: false, fixedrange: true },
+        [`xaxis${axisId}`]: { domain: [entry.x + 0.01, 1], range: width === null ? [-0.6, 6] : [-5, width - 5], visible: false, fixedrange: true },
         [`yaxis${axisId}`]: { domain: [entry.top - entry.height, top], range: [Math.max(perColumn, fit) - 0.5, -0.5], visible: false, fixedrange: true }
     };
     const title = {
@@ -886,7 +851,8 @@ export function boxLegendParts(model, legend, th) {
     const x = legendX(model);
     const plotPx = Math.max(((model.pixels && model.pixels.height) || DEFAULT_HEIGHT) - 20, 1);
     const top = 1 - MODEBAR_PX / plotPx;
-    const entry = { top, height: Math.max(top - 0.04, 0.1), x, chars: legendChars(model, th, x) };
+    const chars = legendChars(model, th, x);
+    const entry = { top, height: Math.max(top - 0.04, 0.1), x, chars, titleChars: chars };
     return stripLegendParts(model, { title: legend.title, legend: legend.entries }, entry, 0, th);
 }
 
@@ -1218,7 +1184,9 @@ export function buildFigure(given, theme) {
     const full = stack.length ? stack[0].x - (LEGEND_X - PLOT_RIGHT) : 1;
     const right = cappedRight(fitted.model, P, th, full);
     // the legend column follows a plot that was narrowed (unless Plot options set the space for it)
-    if (right < full && !(fitted.model.legendLayout && fitted.model.legendLayout.space > 0)) for (const entry of stack) entry.x -= full - right;
+    if (right < full && !(fitted.model.legendLayout && fitted.model.legendLayout.space > 0)) {
+        for (const entry of stack) { entry.x -= full - right; entry.titleChars = legendChars(fitted.model, th, entry.x); }
+    }
     const model = dots && !fitted.model.size.none
         ? { ...fitted.model, size: { ...fitted.model.size, ...dotRange(fitted.model, P, th, right) } } : fitted.model;
 
@@ -1251,7 +1219,7 @@ export function buildFigure(given, theme) {
         } else if (entry.kind === 'none') {
             layout.annotations.push({
                 xref: 'paper', yref: 'paper', x: entry.x, y: entry.top, xanchor: 'left', yanchor: 'top', showarrow: false,
-                align: 'left', width: Number.isFinite(entry.chars) ? Math.max(60, Math.round(entry.chars * CHAR_EM * (th.fontSize || 12))) : 170, text: model.size.none, font: { color: th.textColor }
+                align: 'left', width: Number.isFinite(entry.titleChars) ? Math.max(60, Math.round(entry.titleChars * CHAR_EM * (th.fontSize || 12))) : 170, text: model.size.none, font: { color: th.textColor }
             });
         }
     }

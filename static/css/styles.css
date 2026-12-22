@@ -1379,6 +1379,7 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-species--unconfirmed { border-color: var(--az-warn-border); background: var(--az-warn-bg); }
 .gs-species { position: relative; flex-wrap: wrap; }
 .gs-species input { flex: 1 1 12rem; min-width: 0; }
+.gs-species .gs-hint:empty { position: absolute; }      /* nothing to say takes no gap: the box ends where the selects do */
 .gs-menu__warn { color: var(--az-warn-text); font-size: 0.75rem; }
 
 /* Gene Signature panel (panels/gene-signature.js): the status zone, the add
@@ -1543,7 +1544,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-param__multi { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .gs-param__check { font-weight: 400; margin: 0; }
 .gs-section__body { padding: 4px 8px 6px; font-size: 0.8125rem; }
-.gs-section--stale .gs-section__result { opacity: 0.55; }
 
 .gs-badge { flex: none; font-size: 0.75rem; padding: 0 6px; border-radius: 8px; white-space: nowrap; color: var(--az-text-2); background: var(--az-surface-3); }
 .gs-badge--ok { color: var(--az-ok-text); background: var(--az-ok-bg); }
@@ -1747,6 +1747,8 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-card {
+    display: flex;
+    flex-direction: column;      /* the buttons of a row of cards line up at the bottom */
     border: 1px solid var(--az-border);
     border-radius: 8px;
     background-color: var(--az-surface);
@@ -1867,7 +1869,8 @@ button.dtsb-button.dtsb-clear:hover {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 4px;
-    margin-top: 8px;
+    margin-top: auto;
+    padding-top: 8px;
 }
 
 /* The Load buttons (panelset-load-ui.js): one highlighted Load, and small
@@ -2522,10 +2525,11 @@ button.dtsb-button.dtsb-clear:hover {
     opacity: 0.7;
 }
 
-/* Beside the focused cell in the header when the subset does not show it */
+/* Beside the focused cell's label in the header when the subset does not show it: on the label's line, where
+   it takes no width from the box and moves nothing as the focus goes from cell to cell */
 .focus-outside-badge {
-    align-self: center;
     margin-left: 4px;
+    vertical-align: top;      /* the label's line stays as tall as the gene's */
     white-space: nowrap;
     color: var(--az-text-2);
     background-color: var(--az-surface-3);
@@ -2545,20 +2549,21 @@ button.dtsb-button.dtsb-clear:hover {
     .global-controls > .row > .header-actions {
         margin-left: auto;
     }
-    /* Tight: the columns give up just the width the row is short of, down to their minimum;
-       the inputs keep the width of their value and are only narrowed by their column */
-    .app-header.focus-tight .global-controls > .row > .focus-col {
+    /* Tight: a column gives up just the width the row is short of, down to its minimum (the cell's
+       first, the gene's once the buttons are icons); the inputs keep the width of their value and are
+       only narrowed by their column */
+    .app-header.cell-tight .global-controls > .row > .focus-col:has(#focused-cell),
+    .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
         flex: 0 1 auto;
-        min-width: 0;
     }
-    .app-header.focus-tight .global-controls #focused-gene,
-    .app-header.focus-tight .global-controls #focused-cell {
+    .app-header.cell-tight .global-controls #focused-cell,
+    .app-header.focus-tight .global-controls #focused-gene {
         max-width: min(100%, 420px);
     }
     .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
         min-width: calc(var(--focus-gene-min, 172px) + 58px);   /* the input, the history buttons, the gutters */
     }
-    .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-cell) {
+    .app-header.cell-tight .global-controls > .row > .focus-col:has(#focused-cell) {
         min-width: calc(var(--focus-cell-min, 208px) + 58px);   /* the input, the history buttons, the gutters */
     }
     /* The inputs grow to the value they hold, up to 420px (utils/header-fit.js does
@@ -3041,6 +3046,8 @@ button.dtsb-button.dtsb-clear:hover {
    With a constant colour the Colour group is hidden and .ctl-no-colour
    (updateColorControlsVisibility) drops its area, so it leaves no hole. */
 /* An empty panel's steps (ui/steps.js), in the middle of its drawing area: each with its button, ticked when done. */
+/* the button of an empty panel's next step: one look and one size everywhere, that of a panel's own controls */
+.btn.btn-sm.az-empty-action { min-height: 1.75rem; padding: 0 8px; font-size: 0.8125rem; line-height: calc(1.75rem - 2px); }
 .az-steps { font-size: 0.875rem; color: var(--az-page-text); }
 .az-steps__list { margin: 0; padding-left: 1.4rem; }
 .az-steps__list > li { padding: 2px 0; }
@@ -3577,6 +3584,10 @@ button.dtsb-button.dtsb-clear:hover {
     line-height: calc(4.5 * var(--ps-u) - 2px);
     cursor: pointer;
 }
+.plot-status span.ps-tag { cursor: default; }
+/* a button that is off and says why in its tooltip has to take the pointer to show it (Bootstrap takes it away) */
+.btn:disabled[title]:not([title=""]) { pointer-events: auto; }
+.plot-status span.ps-tag:not(.ps-tag--warning, .ps-tag--error) { border-color: transparent; background: none; color: inherit; }
 .plot-status .ps-tag--warning { background: var(--az-warn-bg); border-color: var(--az-warn-border); color: var(--az-warn-text); }
 .plot-status .ps-tag--error { background: var(--az-danger-bg); border-color: var(--az-danger-border); color: var(--az-danger-text); }
 /* A nudge (a click the mode does not take): an outline, nothing moves */
@@ -3704,10 +3715,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-purple-text); font-weight: 600;
 }
 
-.coverage-placeholder__hints {
-    margin: 0 12px 12px 12px;
-    font-size: 12px;
-}
 
 /* Who is signed in / "No login" badge under the app title (main.js _loadAuthIndicator) */
 .auth-indicator {
@@ -4006,7 +4013,7 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-search {
     display: flex;
     flex: 1 1 280px;
-    min-width: 0;
+    min-width: min(26rem, 100%);      /* the filters wrap before the field is cut to a few words */
 }
 .dsb-search .form-control { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dsb-regex { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
@@ -4681,6 +4688,8 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .gsig-panel.gsig-flowing > .gsig-note-line,
 .gsig-panel.gsig-flowing > .gsig-empty,
 .gsig-panel.gsig-flowing > .gsig-grid { display: none; }
+/* the flow takes the list's room, so the strip stays at the bottom */
+.gsig-panel.gsig-flowing > .gsig-controls { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .gsig-flow { padding: 4px 0; }
 .gsig-flow[hidden] { display: none; }
 
@@ -4719,6 +4728,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
     border: 0; background: none; color: var(--az-text); text-align: left; }
 .az-popover-menu .axis-agg-item[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 6px; top: 4px; }
 .az-popover-menu .axis-agg-item:disabled { color: var(--az-muted); cursor: not-allowed; }
+.az-popover-menu .axis-agg-heading { padding: 6px 8px 2px; cursor: default; }
 .axis-agg-why { flex: 0 0 100%; padding-left: calc(2rem + 4px); font-size: 0.6875rem; }
 .az-popover-menu .axis-agg-note { padding: 6px 8px 6px 10px; max-width: 22rem; border-bottom: 1px solid var(--az-border); color: var(--az-muted); }
 .az-popover-menu .axis-agg-line { padding: 6px 8px 4px 22px; border-top: 1px solid var(--az-border); color: var(--az-muted); }
@@ -4950,6 +4960,11 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 .save-dest .save-dest-sentence {
     font-size: 0.82rem;
     color: var(--az-muted);
+}
+
+/* the reason a place is greyed out is still read: only its name fades */
+.save-dest .form-check-input:disabled ~ .form-check-label {
+    opacity: 1;
 }
 
 .save-dest .save-dest-sentence.text-warning-emphasis {

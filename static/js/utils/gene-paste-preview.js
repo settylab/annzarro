@@ -261,7 +261,7 @@ export function mountGenePaste(container, o) {
             if (!setCounts.has(i)) setCounts.set(i, matchGenes(sets[i].genes, { ...matchOpts, currentGenes: [] }).matched);
             return setCounts.get(i);
         };
-        const filter = el('input', { type: 'search', class: 'form-control form-control-sm', placeholder: 'Find a set', 'aria-label': 'Find a set', value: st.setFilter, 'data-key': 'setfilter', 'data-testid': 'gp-setfilter' });
+        const filter = el('input', { type: 'search', class: 'form-control form-control-sm', placeholder: 'Search sets', 'aria-label': 'Find a set', value: st.setFilter, 'data-key': 'setfilter', 'data-testid': 'gp-setfilter' });
         const list = el('div', { class: 'gp-sets', role: 'radiogroup', 'aria-label': 'Gene sets' });
         const note = el('div', { class: 'gp-hint' });
         const fill = () => {

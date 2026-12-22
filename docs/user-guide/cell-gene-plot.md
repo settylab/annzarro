@@ -488,7 +488,7 @@ panel** and the buttons that fix a refusal are explained in {doc}`long-computati
 
 ```{figure} ../_static/screens/user-guide/cellgene-refused.png
 :class: screenshot
-:alt: The notice of a Cell-Gene Plot whose matrix is over its limit: "19 groups × 22,000 rows = 418,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." with the buttons Show First 2,000 genes as one row and Remove First 2,000 genes.
+:alt: The notice of a Cell-Gene Plot whose matrix is over its limit: "19 groups × 22,000 genes = 418,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." with the buttons Show First 2,000 genes as one row and Remove First 2,000 genes.
 
 A matrix over its limit: the notice names the cells of the matrix and the limit, and offers the ways out that would draw the plot.
 ```
@@ -497,7 +497,7 @@ A matrix over its limit: the notice names the cells of the matrix and the limit,
 |---|---|
 | Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." |
 | Refused, layout | "logged_counts is stored by cell (CSR), so 200 genes mean reading the whole matrix: …" A copy of the layer stored by gene (CSC) makes this fast: see {doc}`../data/preparing-a-store` |
-| Too large | "28 groups × 15,000 rows = 420,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." The ways out: **Show <section> as one row**, **Remove <section>**, **Open grouping** |
+| Too large | "28 groups × 15,000 genes = 420,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." The ways out: **Show <section> as one row**, **Remove <section>**, **Open grouping** |
 | Too many values | "12 groups × 40,000 values per group = 480,000 values; the limit is 400,000. Color and Size read different layers, so each gene is read twice." |
 | One cell per group | "One cell per group: fraction of cells is 0 or 1.", with **Show as Heatmap** |
 

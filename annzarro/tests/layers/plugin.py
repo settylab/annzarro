@@ -30,6 +30,12 @@ class _Recorder:
     def pytest_runtest_logreport(self, report):
         record.logreport(self.config, report)
 
+    def pytest_runtest_logstart(self, nodeid):
+        record.logstart(self.config, nodeid)
+
+    def pytest_collection_finish(self, session):
+        record.collected(self.config, session.items)
+
     def pytest_report_collectionfinish(self, config):
         return getattr(config, "_annzarro_select", None)
 

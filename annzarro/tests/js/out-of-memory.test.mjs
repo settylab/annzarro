@@ -51,7 +51,7 @@ test('the advice is the memory guard\'s, with a try again', () => {
 test('a failed read out of memory says so in plain words, wherever it was built', () => {
     const missing = Coverage.missing(GAP.FAILED, 'Array buffer allocation failed', { source: 'plot data', unit: 'cells' });
     assert.equal(missing.gaps[0].kind, 'memory');
-    assert.deepEqual(missing.lines(), [`plot data: the browser ran out of memory -- ${OUT_OF_MEMORY_ADVICE}`]);
+    assert.deepEqual(missing.lines(), [`plot data: the browser ran out of memory: ${OUT_OF_MEMORY_ADVICE}`]);
     assert.equal(missing.headline(), 'The browser ran out of memory');
     assert.equal(missing.severity, 'error');
     assert.ok(!missing.lines()[0].includes('allocation'), 'the engine\'s words are gone');
@@ -63,7 +63,7 @@ test('a failed read out of memory says so in plain words, wherever it was built'
     const b = breakdown(colour);
     assert.equal(b.notes.length, 1);
     assert.equal(b.notes[0].kind, 'memory');
-    assert.match(b.notes[0].label, /^obs\.leiden: the browser ran out of memory -- Close a plot/);
+    assert.match(b.notes[0].label, /^obs\.leiden: the browser ran out of memory: Close a plot/);
     // with counts: the shown/total headline stays, the reason line is the memory one
     const counted = Coverage.missing(GAP.FAILED, 'Array buffer allocation failed', { source: 'plot data', unit: 'cells', total: 30000 });
     assert.equal(counted.headline(), 'No cells shown (of 30,000)');
@@ -73,7 +73,7 @@ test('a failed read out of memory says so in plain words, wherever it was built'
 test('other failures and other reasons are left as they were', () => {
     const other = Coverage.missing(GAP.FAILED, 'HTTP 500', { source: 'plot data', unit: 'cells' });
     assert.equal(other.gaps[0].kind, '');
-    assert.deepEqual(other.lines(), ['plot data: failed to read -- HTTP 500']);
+    assert.deepEqual(other.lines(), ['plot data: failed to read: HTTP 500']);
     assert.equal(other.headline(), 'Some data could not be read');
     const unavailable = Coverage.missing(GAP.UNAVAILABLE, 'out of memory', { source: 'x' });
     assert.equal(unavailable.gaps[0].kind, '', 'only a failed read is reworded');

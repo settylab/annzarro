@@ -246,7 +246,8 @@ def test_a_style_alone_cannot_be_saved_in_a_dataset(server, page):
     _open(page, root, data, panel=False)
     _dialog(page)
     page.wait_for_function("() => document.getElementById('save-dest-dataset').disabled")
-    assert page.locator("#save-destinations [data-dest='dataset'] .save-dest-sentence").inner_text() == "A style alone is not tied to a dataset."
+    assert page.locator("#save-destinations [data-dest='dataset'] .save-dest-sentence").inner_text() == "No panels are open, so there is nothing to store in the dataset."
+    assert "text-warning-emphasis" not in page.get_attribute("#save-destinations [data-dest='dataset'] .save-dest-sentence", "class")
     page.fill("#session-name", "Style")
     assert page.inner_text("#btn-confirm-session") == "Save on this server"       # Save keeps the style, on the server
     assert "Style" not in [s["key"] for s in _sets(root, data, "atlas.zarr")["sets"]]

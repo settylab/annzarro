@@ -31,6 +31,8 @@ import { plotlyText } from './escape-html.js';
 import { setGlVisible } from './gl-scene.js';
 import { withLegendLength, relistPlan, isMoreLine, showFullNames } from './legend-shorten.js';
 import { legendMaxOf } from './legend-length.js';
+import { shiftLegendTitles } from './legend-title-shift.js';
+export { shiftLegendTitles };
 
 /** Legend symbols: Plotly draws them at the marker size up to 16 px; 12 px is what the constant legend draws. */
 export const DOT_SIZE_MIN = 2;
@@ -827,18 +829,6 @@ export async function syncLegendColumns(gd, pass = 0) {
         _setting.delete(gd);
     }
     await syncLegendColumns(gd, pass + 1);
-}
-
-/** Move the drawn legend title right by `meta.azTitleShift` px (a transform on its text, so its stored text stays the name). */
-export function shiftLegendTitles(gd) {
-    if (!gd || !gd.layout || typeof gd.querySelectorAll !== 'function') return;
-    const meta = gd.layout.meta || {};
-    const dx = Number(meta.azTitleShift) || 0;
-    const note = meta.azTitleAlign === 'centre' || meta.azTitleAlign === 'right';
-    const el = gd.querySelector('g.legend text[class$="titletext"]');
-    if (!el) return;
-    if (dx > 0 && !note) el.setAttribute('transform', `translate(${Math.round(dx * 100) / 100},0)`);
-    else el.removeAttribute('transform');
 }
 
 const _listeners = new WeakMap();

@@ -205,7 +205,8 @@ def _near(a, b):
 
 def _parse_tip(text):
     lines = [t.strip() for t in text.split("\n") if t.strip()]
-    values = {l[0]: float(l[3:]) for l in lines if len(l) > 3 and l[1:3] == ": " and l[0] in "xyz"}
+    # the three lines under the name are the coordinates, each under its axis's name
+    values = {a: float(l.rsplit(": ", 1)[1]) for a, l in zip("xyz", lines[1:4])}
     return lines, values
 
 

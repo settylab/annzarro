@@ -29,7 +29,7 @@
 import { isProviderType } from '../../utils/source-registry.js';
 import { DataManager } from '../../data-manager.js';
 import { nearestPoint, pointOfRow } from '../../utils/point-index.js';
-import { colourTitleText } from '../../utils/plot-titles.js';
+import { axisName, colourTitleText } from '../../utils/plot-titles.js';
 import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus,
   trackGesture, LEGEND_POINTS, noteFree, quickPress } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';
@@ -203,7 +203,7 @@ function coordsOf(st, p) {
 
 function showTip(gd, st, hit, clientX, clientY) {
   const tip = tooltip();
-  const lines = coordsOf(st, hit.p).map((v, i) => `${'xyz'[i]}: ${_fmt(v)}`);
+  const lines = coordsOf(st, hit.p).map((v, i) => `${axisName(st.settings, 'xyz'[i])}: ${_fmt(v)}`);
   const colour = st.settings.color;
   // a colour the plot holds is read now; another one arrives with the row's name
   const held = st.colourAt ? st.colourAt(hit.row) : null;

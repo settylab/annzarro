@@ -58,6 +58,17 @@ def test_dialog_semantics_focus_is_kept_inside_and_returns_to_the_button(server)
         s.close()
 
 
+def test_the_search_field_keeps_its_room_in_a_narrow_window(server):
+    base, data = server
+    s = Session(base, width=1000, height=700)
+    try:
+        open_browser(s.page)
+        assert s.page.eval_on_selector("#dsb-search", "i => i.clientWidth") >= 250
+        assert not s.errors, s.errors
+    finally:
+        s.close()
+
+
 def test_every_control_in_the_dialog_has_a_name_and_ids_are_unique(server):
     base, data = server
     s = Session(base)

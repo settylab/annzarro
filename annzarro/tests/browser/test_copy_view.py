@@ -266,7 +266,7 @@ def test_paste_over_b_gives_a_b_the_same_view(server, page):
     page.focus("#focused-cell")
     page.keyboard.press(PASTE)
     text = page.input_value("#focused-cell")
-    assert text.startswith("cell_") and "x: " in text and "annzarro-view" not in text and "{" not in text and "schema" not in text, text
+    assert text.startswith("cell_") and "obsm.X_umap.0: " in text and "annzarro-view" not in text and "{" not in text and "schema" not in text, text
 
 
 def test_swapped_axes_map_by_coordinate(server, page):
