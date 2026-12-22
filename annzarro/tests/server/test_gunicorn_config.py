@@ -63,7 +63,7 @@ def test_gunicorn_check_config_accepts_it(site_yaml, tmp_path):
     result = subprocess.run(
         [gunicorn, "--check-config", "-c", "python:annzarro.server.gunicorn_config",
          "annzarro.server.wsgi:create_wsgi_app()"],
-        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+        cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert result.returncode == 0, result.stderr[-2000:]
 
 

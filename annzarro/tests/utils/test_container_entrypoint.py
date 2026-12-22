@@ -19,7 +19,7 @@ def fake_annzarro(tmp_path, data_dir):
 
 def decide(state, **env):
     full = {"PATH": os.environ["PATH"], "ANNZARRO_HOME": str(state), **env}
-    out = subprocess.run(["sh", ENTRYPOINT, "--layout"], env=full, capture_output=True, text=True, check=True)
+    out = subprocess.run(["sh", ENTRYPOINT, "--layout"], env=full, capture_output=True, text=True, encoding="utf-8", check=True)
     return dict(line.split("=", 1) for line in out.stdout.splitlines())
 
 
@@ -64,6 +64,6 @@ def test_old_layout_run_exports_and_hints(tmp_path):
     out = subprocess.run(["sh", ENTRYPOINT, "sh", "-c", "echo $ANNZARRO_SERVER_DATA_DIR"],
                          env={"PATH": os.environ["PATH"], "ANNZARRO_HOME": str(tmp_path),
                               "ANNZARRO_BIN": fake_annzarro(tmp_path, "/data")},
-                         capture_output=True, text=True, check=True)
+                         capture_output=True, text=True, encoding="utf-8", check=True)
     assert out.stdout.strip() == f"{tmp_path}/data"
     assert "panel-sets migrate" in out.stderr and "legacy" in out.stderr

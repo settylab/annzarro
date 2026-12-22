@@ -441,6 +441,27 @@ def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
     ctx.close()
 
 
+def test_a_card_holds_one_question_however_often_a_button_is_pressed(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1"), grant("g3", name="Second")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    row, foot, ask = ".agents-row[data-grant=g1]", ".agents-foot", ".session-card-ask"
+    for card, word in ((row, "Revoke"), (foot, "Revoke all")):
+        for _ in range(2):
+            page.locator(f"{card} button", has_text=word).first.click()
+        assert page.locator(f"{card} {ask}").count() == 1, f"{word} was pressed twice"
+        assert page.evaluate("() => document.activeElement.textContent") == "Cancel"
+    # the row and the foot each keep their own; one answer ends the question and is sent once
+    page.click(f"{foot} {ask} button:has-text('Cancel')")
+    assert page.locator(ask).count() == 1
+    page.click(f"{row} {ask} button:has-text('Revoke')")
+    page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1]') === null")
+    assert len(mock.count("POST", "grants/g1/revoke")) == 1 and mock.count("POST", "revoke-all") == []
+    ctx.close()
+
+
 def test_images_scope_is_not_offered_where_the_administrator_switched_images_off_and_values_only_where_on(on_server, browser):
     root, _ = on_server
     mock = AgentMock(policy={"images": "off", "values": False})

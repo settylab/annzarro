@@ -230,6 +230,54 @@ def test_delete_asks_in_the_card_and_changes_the_dataset(server, page):
     assert "Temp" not in [s["key"] for s in _api("")["sets"]]
 
 
+def _copied(server, page, name):
+    """A set in the dataset and the user's own copy of it, made with the dialog open: the cards of both."""
+    _api("", "/save", {"name": name, "set": sample_set(name), "default": False})
+    _open(page, server)
+    card = _ready(_card(_dialog(page), name))
+    card.locator(".session-load-copy").click()
+    mine = page.locator(f"#session-grid .session-card[data-session-name='{name}']")
+    mine.wait_for(timeout=30000)
+    return card, mine
+
+
+def _left(page, name):
+    """Whether the set is still in the dataset, and still among the user's own."""
+    own = page.evaluate("() => fetch('/api/v1/sessions/list').then(r => r.text())")
+    return {"dataset": name in [s["key"] for s in _api("")["sets"]], "own": f'"{name}"' in own}
+
+
+@pytest.mark.parametrize("pressed", ["dataset", "own"])
+def test_after_a_copy_delete_asks_about_the_card_it_is_on_and_deletes_only_that_one(server, page, pressed):
+    name = f"Twice-{pressed}"
+    card, mine = _copied(server, page, name)
+    assert _left(page, name) == {"dataset": True, "own": True}
+    target, other = (card, mine) if pressed == "dataset" else (mine, card)
+    question = f'Delete "{name}" from the dataset?' if pressed == "dataset" else f'Delete panel set "{name}"?'
+    target.locator(".session-delete").click()
+    ask = target.locator(".session-card-ask")
+    said = [one.inner_text() for one in ask.all()]
+    ask.locator("button", has_text="Delete").first.click()
+    target.wait_for(state="detached")
+    left = _left(page, name)
+    assert (len(said), said[0].startswith(question), left) == (1, True, {"dataset": pressed != "dataset", "own": pressed != "own"}), said
+    assert other.count() == 1
+    if pressed == "own":
+        _api("", "/delete", {"key": name})
+
+
+def test_delete_takes_the_place_of_an_open_overwrite_question(server, page):
+    card, _ = _copied(server, page, "Asked")
+    card.locator(".session-load-copy:not([disabled])").click()
+    ask = card.locator(".session-card-ask")
+    ask.get_by_text("already exists").wait_for()
+    card.locator(".session-delete").click()
+    assert [one.inner_text().split("?")[0] for one in ask.all()] == ['Delete "Asked" from the dataset']
+    ask.locator("button", has_text="Cancel").click()
+    assert _left(page, "Asked") == {"dataset": True, "own": True}
+    _api("", "/delete", {"key": "Asked"})
+
+
 def test_where_saving_is_off_there_is_no_delete_but_the_sets_still_load(read_only_server, page):
     _open(page, read_only_server)
     section = _dialog(page)

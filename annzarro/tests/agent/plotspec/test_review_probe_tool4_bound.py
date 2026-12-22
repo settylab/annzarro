@@ -108,7 +108,7 @@ def test_P3_the_checks_error_survives_when_cutting_the_subset_conditions_alone_f
     """answer.py:213-224: the while loop pops every finding (errors too, down to the cut note) before ``view.subset.where`` becomes its count;
     here cutting ``where`` alone gives an answer of under 1 KB, and the error that says the set is broken is lost. The docstring says the
     *lesser* findings go."""
-    where = [{"key": "population", "op": "in", "values": ["v" * 390 + str(i)]} for i in range(1000)]
+    where = [{"col": "population", "op": "in", "values": ["v" * 390 + str(i)]} for i in range(1000)]
     answer = answer_of(store, one_plot({"where": where}, description=5), numbers=False)
     assert answer_module._size(answer) <= MAX_ANSWER_BYTES and "view.subset.where" in answer["left_out"]
     assert any(f.get("level") == "error" for f in answer["findings"]), (answer_module._size(answer), answer["findings"])

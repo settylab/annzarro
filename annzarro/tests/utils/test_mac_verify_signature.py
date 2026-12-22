@@ -47,7 +47,7 @@ exit 1""")
         d.write_bytes(b"dmg")
         args.append(str(d))
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "ANNZARRO_STAPLE_PAUSE_S": "0"}
-    done = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True)
+    done = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, encoding="utf-8")
     return done, int(count.read_text())
 
 

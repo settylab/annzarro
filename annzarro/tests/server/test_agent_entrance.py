@@ -1,6 +1,7 @@
 """The entrance for agents (annzarro/server/agent/entrance.py; contract 0.10.0: 4.1 to 4.3, 4.6, 8.1; T3 for the entrance, T4, T13).
 
 The server is real: sockets, TLS and threads, in this process. Clients are plain ``ssl``, not AnnZarro's own helper."""
+import collections
 import contextlib
 import datetime
 import http.client
@@ -8,6 +9,7 @@ import io
 import json
 import logging
 import os
+import random
 import shutil
 import socket
 import ssl
@@ -33,14 +35,34 @@ LISTED = {("GET", HELLO), ("POST", "/api/v1/agent/collect"), ("GET", "/api/v1/ag
 LISTED_NO_SIGN_IN = {("POST", "/api/v1/agent/local/hello"), ("POST", "/api/v1/agent/local/unlock"), ("POST", "/api/v1/agent/local/connect")}
 
 
-def free_port(span=1):
-    """A port that is free with the ``span - 1`` after it."""
+def _system_ports_from():
+    """The first port of the range from which the system gives one to a socket that asks for none (a client's, or port 0)."""
+    try:
+        return int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()[0])
+    except OSError:
+        return 49152
+
+
+#: the last blocks of ports chosen here; more would only be open files
+_blocks = collections.deque(maxlen=20)
+
+
+def free_port():
+    """A port that is free with the 3 after it, and stays so until the test uses it: it is below the ports the system gives away, and a UDP
+    socket on its number (which keeps no TCP listener off) tells the other test processes that it is taken."""
+    top = _system_ports_from()
     for _ in range(200):
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        if port + span < 65536 and not any(listeners.held_by_another(port + n) for n in range(span)):
+        port = random.randrange(20000, top if top > 21000 else 65000, 4)
+        block = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            block.bind(("127.0.0.1", port))
+        except OSError:
+            block.close()
+            continue
+        if not any(listeners.held_by_another(port + n) for n in range(4)):
+            _blocks.append(block)           # the oldest one goes, and is closed with its last reference
             return port
+        block.close()
     raise AssertionError("no free ports")
 
 
@@ -49,7 +71,7 @@ class Served:
 
     def __init__(self, tmp_path, **config):
         agent = {"connections": True, **config.pop("agent", {})}
-        config.setdefault("port", free_port(4))
+        config.setdefault("port", free_port())
         self.app = make_agent_app(tmp_path, agent=agent, **{listeners.SERVES_ENTRANCE: True}, **config)
         self.entrance = self.app.extensions.get(entrance.EXTENSION)
         self.problem = self.app.extensions.get(PROBLEM)
@@ -637,8 +659,18 @@ def test_a_place_is_given_back_when_no_thread_can_be_had(serve, monkeypatch):
 
 # ---- the port ----------------------------------------------------------------------------------------------------------------------
 
+def test_a_port_chosen_for_a_test_is_given_to_nobody_else(monkeypatch):
+    """Not by the system, which gives a socket without a port any of its own range, and not by :func:`free_port` in another test process."""
+    port, draw = free_port(), random.randrange
+    if _system_ports_from() > 21000:
+        assert port + 3 < _system_ports_from()
+    drawn = [port]
+    monkeypatch.setattr(random, "randrange", lambda *a: drawn.pop() if drawn else draw(*a))
+    assert free_port() != port and not drawn, "it was drawn again, and another one chosen"
+
+
 def test_it_holds_the_addresses_of_the_page_on_one_port(serve):
-    port = free_port(2)
+    port = free_port()
     sockets, declared = listeners.hold("127.0.0.1", port)
     try:
         served = serve(port=port, **{listeners.KEY: declared})
@@ -667,7 +699,7 @@ def test_where_a_wildcard_does_not_keep_others_off_loopback_both_are_opened(monk
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="other systems have 127.0.0.1 alone of 127/8")
 def test_a_page_that_is_not_on_loopback_has_an_entrance_there(serve):
     """As with ``--host`` and the machine's own address: 127.0.0.2 stands for it. Programs on this computer find the door."""
-    port = free_port(2)
+    port = free_port()
     served = serve(port=port, auth=True, **{listeners.KEY: {"addresses": ["127.0.0.2"], "port": port, "taken": []}})
     assert served.entrance.addresses[:2] == ["127.0.0.2", "127.0.0.1"] and served.entrance.local_url() == f"https://127.0.0.1:{served.port}"
     for address in ("127.0.0.2", "127.0.0.1"):
@@ -676,7 +708,7 @@ def test_a_page_that_is_not_on_loopback_has_an_entrance_there(serve):
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="other systems have 127.0.0.1 alone of 127/8")
 def test_the_port_must_be_free_on_loopback_too(serve):
-    port = free_port(2)
+    port = free_port()
     page = {listeners.KEY: {"addresses": ["127.0.0.2"], "port": port, "taken": []}}
     with _taken(port + 1):
         refused = serve(port=port, auth=True, agent={"connections": True, "port": port + 1}, **page)
@@ -693,23 +725,23 @@ def _taken(port):
 
 
 def test_the_port_after_the_pages_is_tried_first_and_then_the_next(serve):
-    port = free_port(4)
+    port = free_port()
     with _taken(port + 1):
         assert serve(port=port).port == port + 2
 
 
 def test_the_port_used_last_comes_first_and_is_not_taken_from_the_page(serve):
-    page = free_port(4)
+    page = free_port()
     first = serve(port=page)
     first.entrance.close()
-    assert serve(port=free_port(4)).port == first.port, "the page moved and the agents' address did not"
+    assert serve(port=free_port()).port == first.port, "the page moved and the agents' address did not"
     again = serve("b", port=page)
     again.entrance.close()
     assert serve("b", port=again.port).port == again.port + 1, "the page has the port that was the agents' before"
 
 
 def test_a_port_that_is_set_is_the_only_one(serve):
-    page, port = free_port(4), free_port()
+    page, port = free_port(), free_port()
     with _taken(port):
         refused = serve("a", port=page, agent={"port": port})
         assert refused.entrance is None and refused.problem == f"the agent port {port} is in use (`agent.port`)."
@@ -737,10 +769,15 @@ def test_the_app_takes_a_port_from_the_system(serve, monkeypatch, tmp_path):
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     asked, real = [], listeners.hold_all
     monkeypatch.setattr(listeners, "hold_all", lambda addresses, port: asked.append(port) or real(addresses, port))
-    first = serve()
-    first.entrance.close()
-    second = serve()
-    assert asked == [0, first.port] and second.port == first.port
+    for name in "abcde":                    # the system may give the port to somebody else between the two starts: then once more
+        first = serve(name)
+        first.entrance.close()
+        second = serve(name)
+        assert asked[:2] == [0, first.port]
+        asked.clear()
+        if second.port == first.port:
+            return
+    raise AssertionError("the port of the last start was never taken again")
 
 
 def test_the_port_is_given_back_at_the_stop_and_when_agents_stay_off(serve, monkeypatch):
@@ -768,6 +805,38 @@ def test_the_port_is_free_when_the_stop_returns_however_late_the_loops_thread_is
         assert not listeners.held_by_another(served.port)
     finally:
         stopped.set()
+
+
+class _ClosesInTwoSteps(socket.socket):
+    """``socket.close()`` as Python does it: marked closed first, then the system is asked. The loop's thread is held between the two."""
+
+    def __init__(self, sock):
+        super().__init__(sock.family, sock.type, fileno=sock.detach())
+        self.setblocking(False)
+        self.marked = threading.Event()
+
+    def close(self):
+        number = self.detach()
+        self.marked.set()
+        if number >= 0:
+            if threading.current_thread().name == "agent-entrance":
+                time.sleep(0.5)
+            socket.close(number)
+
+
+def test_the_port_is_free_when_the_loops_thread_is_in_the_middle_of_closing_it(serve, monkeypatch):
+    """Two threads close each socket: the loop's own at its end, and the stop. The second finds it marked closed while the port is still open."""
+    served, shutdown = serve(), entrance._Server.shutdown
+    servers = list(served.entrance._servers)
+    for server in servers:
+        server.socket = _ClosesInTwoSteps(server.socket)
+
+    def loops_thread_first(server):
+        shutdown(server)
+        assert server.socket.marked.wait(20)
+    monkeypatch.setattr(entrance._Server, "shutdown", loops_thread_first)
+    served.entrance.close()
+    assert servers and not any(listeners.held_by_another(served.port, address) for address in served.entrance.addresses)
 
 
 # ---- settings ----------------------------------------------------------------------------------------------------------------------
@@ -816,11 +885,11 @@ print("FOUND " + json.dumps(found))
 def _start(tmp_path, agent):
     state, data = state_dir_of(tmp_path), tmp_path / "data"
     data.mkdir()
-    config = {"host": "127.0.0.1", "port": free_port(4), "data_dir": str(data), "state_dir": str(state), "user_file": str(state / "users.json"),
+    config = {"host": "127.0.0.1", "port": free_port(), "data_dir": str(data), "state_dir": str(state), "user_file": str(state / "users.json"),
               "auth_enabled": False, "agent": agent}
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
     env.update(HOME=str(tmp_path), PYTHONPATH=REPO)
-    out = subprocess.run([sys.executable, "-c", _START, json.dumps(config)], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=120)
+    out = subprocess.run([sys.executable, "-c", _START, json.dumps(config)], capture_output=True, text=True, encoding="utf-8", env=env, cwd=tmp_path, timeout=120)
     line = [text for text in out.stdout.splitlines() if text.startswith("FOUND ")]
     assert line, out.stderr[-3000:]
     return json.loads(line[0][6:]), out.stdout + out.stderr, sorted(p.name for p in state.rglob("*"))
@@ -846,7 +915,7 @@ def test_a_start_whose_terminal_is_gone_serves(tmp_path):
     data.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
     env.update(HOME=str(tmp_path), PYTHONPATH=REPO, ANNZARRO_EXIT_WITH_PARENT=str(os.getpid()))
-    page, (reading, writing) = free_port(4), os.pipe()
+    page, (reading, writing) = free_port(), os.pipe()
     os.close(reading)
     command = [sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(page), "--data-dir", str(data),
                "--state-dir", str(state), "--auth-disabled", "--no-browser", "--agents"]

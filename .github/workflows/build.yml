@@ -301,6 +301,18 @@ jobs:
           run=(node annzarro/desktop/electron/test/about-window.js "$app")
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
 
+      - name: Gene set consent test (nothing leaves without consent, a failure is said as one)
+        if: runner.os != 'Windows'
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 10
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   app=$(ls -d annzarro/desktop/electron/dist/mac*/AnnZarro.app)/Contents/MacOS/AnnZarro ;;
+            Linux)   app=$(find annzarro/desktop/electron/dist/linux-unpacked -maxdepth 1 -type f -name 'annzarro*' -perm -u+x | head -1) ;;
+          esac
+          run=(node annzarro/desktop/electron/test/gene-set-consent.js "$app" annzarro/tests/data/fixture_small.zarr)
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+
       - name: Port clash and restart tests
         # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
         timeout-minutes: 10

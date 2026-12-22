@@ -21,7 +21,7 @@ def why_not():
     if sys.platform != "linux":
         return "a network of its own for one process needs Linux"
     try:
-        done = subprocess.run([*UNSHARE, "true"], capture_output=True, text=True, timeout=20)
+        done = subprocess.run([*UNSHARE, "true"], capture_output=True, text=True, encoding="utf-8", timeout=20)
     except OSError as error:
         return f"no unshare: {error}"
     return f"unshare -rn is refused here: {done.stderr.strip()}" if done.returncode else None
@@ -96,7 +96,7 @@ def run(folder, ports, argv, env, stdin="", cwd=None):
     """One command in a network of its own, where ``ports`` are held as the module says."""
     folder.mkdir()
     spec = {"ports": {str(port): how for port, how in ports.items()}, "log": str(folder), "argv": argv, "stdin": stdin}
-    done = subprocess.run([*UNSHARE, sys.executable, "-m", __name__, json.dumps(spec)], env=env, cwd=cwd, capture_output=True, text=True, timeout=150)
+    done = subprocess.run([*UNSHARE, sys.executable, "-m", __name__, json.dumps(spec)], env=env, cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=150)
     assert done.returncode == 0, done.stderr[-3000:]
     return Seen(folder, json.loads(done.stdout))
 
@@ -171,7 +171,7 @@ def _loopback_up():
 def _inside(spec):
     _loopback_up()
     holders = [Holder(int(port), how, spec["log"]) for port, how in spec["ports"].items()]
-    done = subprocess.run(spec["argv"], input=spec["stdin"], capture_output=True, text=True, timeout=120, env=os.environ)
+    done = subprocess.run(spec["argv"], input=spec["stdin"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=os.environ)
     for holder in holders:
         holder.close()
     print(json.dumps({"code": done.returncode, "out": done.stdout, "err": done.stderr}))

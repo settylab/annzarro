@@ -130,7 +130,7 @@ print(json.dumps([sorted(loaded() - baseline), "cryptography" in sys.modules, cl
 """
     (tmp_path / "state").mkdir(mode=0o700)
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
-                         text=True, timeout=300)
+                         text=True, encoding="utf-8", timeout=300)
     assert out.returncode == 0, out.stderr[-3000:]
     assert json.loads(out.stdout.strip().splitlines()[-1]) == [[], agents, 200 if agents else 404], out.stdout
 

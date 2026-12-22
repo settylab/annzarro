@@ -104,7 +104,7 @@ def test_the_visible_field_is_read_as_the_page_normalises_it():
     script = (f"import {{ normalizeVisible }} from {json.dumps(module)};\n"
               f"const cases = {json.dumps(VISIBLE_FIELDS)};\n"
               "console.log(JSON.stringify(cases.map((c) => { const v = normalizeVisible(c, () => {}); return v && {mode: v.mode, keys: v.keys}; })));\n")
-    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr[-2000:]
     norm = [normalize.normalize_visible(c) for c in VISIBLE_FIELDS]
     assert json.loads(out.stdout) == [v and {"mode": v["mode"], "keys": v["keys"]} for v in norm]

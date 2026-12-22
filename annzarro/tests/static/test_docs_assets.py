@@ -32,7 +32,7 @@ def test_the_lock_pins_a_full_commit_of_the_assets_repository():
 
 def test_no_screenshot_or_figure_is_tracked_in_this_repository():
     tracked = subprocess.run(["git", "ls-files", "docs/_static/screens", "docs/_static/figures"], cwd=ROOT,
-                             capture_output=True, text=True, check=True).stdout.split()
+                             capture_output=True, text=True, encoding="utf-8", check=True).stdout.split()
     assert tracked == [], "they live in settylab/annzarro-docs-assets: commit them there and bump docs/assets.lock"
 
 
@@ -52,7 +52,7 @@ def tree(tmp_path, monkeypatch):
     _git(assets, "init", "-q")
     _git(assets, "add", "-A")
     _git(assets, "commit", "-q", "-m", "assets")
-    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=assets, capture_output=True, text=True, check=True).stdout.strip()
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=assets, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
     work = tmp_path / "work"
     (work / "docs" / "_static").mkdir(parents=True)
     module = _load()

@@ -266,7 +266,7 @@ def test_user_add_on_a_fresh_install_makes_closed_folders(tmp_path, home, umask)
     env = {name: value for name, value in os.environ.items() if not name.startswith("ANNZARRO_")}
     env.update(HOME=str(home), XDG_CONFIG_HOME=str(tmp_path / "xdg"), PYTHONPATH=REPO + os.pathsep + env.get("PYTHONPATH", ""))
     done = subprocess.run([sys.executable, "-m", "annzarro.cli", "user", "add", "--username", "alice", "--password",
-                           "correct horse battery staple"], env=env, cwd=str(tmp_path), capture_output=True, text=True, timeout=90)
+                           "correct horse battery staple"], env=env, cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8", timeout=90)
     state = home / ".annzarro"
     assert done.returncode == 0 and (state / "auth" / "users.json").is_file(), done.stderr[-2000:]
     assert _open_to_others(state) == []

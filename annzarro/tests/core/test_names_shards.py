@@ -40,6 +40,7 @@ def _index(kind, n):
     return pd.Index(np.arange(n) * 3 - 5), ["_index"]
 
 
+@pytest.mark.skipif(not zarr_compat.anndata_shards(), reason="the installed anndata writes no shards by default")
 @pytest.mark.parametrize("n", [1, 3000, 320_000])
 @pytest.mark.parametrize("kind", ["string", "text", "categorical", "nullable", "integer"])
 def test_the_names_of_a_store_as_anndata_writes_it(kind, n, tmp_path):
@@ -350,6 +351,8 @@ def test_a_store_that_goes_away_between_two_of_its_arrays_gives_no_names(tmp_pat
         adata.obs.index = pd.CategoricalIndex(barcodes)
     with anndata.settings.override(zarr_write_format=3, auto_shard_zarr_v3=sharded):
         adata.write_zarr(path)
+    if kind == "default" and not os.path.exists(os.path.join(path, "obs", "_index", "mask")):
+        pytest.skip("the installed anndata keeps a string index in one array")
 
     def fetch(self, *args):
         got = real(self, *args)
@@ -486,7 +489,7 @@ def test_what_a_shard_that_lies_makes_the_process_hold(case, tmp_path):
     """The memory of the whole process, decoders included: inside the room of a read, whatever the shard says."""
     path = hostile(case, str(tmp_path / "s.zarr"))
     code = f"import json; from annzarro.tests.core import test_names_shards as t; print('RESULT ' + json.dumps(t.measured({case!r}, {path!r})))"
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300, env=dict(os.environ))
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=300, env=dict(os.environ))
     line = next((x for x in done.stdout.splitlines() if x.startswith("RESULT ")), None)
     assert line, done.stderr[-3000:]
     why, held, seconds = json.loads(line[7:])

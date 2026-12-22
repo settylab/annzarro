@@ -39,10 +39,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-try:
-    import fcntl
-except ImportError:  # Windows: the desktop app is single-process
-    fcntl = None
+from annzarro.utils import file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -95,24 +92,23 @@ def locked(path, timeout=None):
         raise LockTimeout(f"{path} is locked by another thread (waited {timeout:g} s)")
     fd = None
     try:
-        if fcntl is not None:
-            # O_NOFOLLOW: the lock file is ours; a planted link is an error, not a redirect
-            fd = os.open(key + ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-            while True:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    if time.monotonic() >= deadline:
-                        raise LockTimeout(f"{path} is locked by another process (waited {timeout:g} s)")
-                    time.sleep(0.01)
+        # O_NOFOLLOW: the lock file is ours; a planted link is an error, not a redirect
+        fd = os.open(key + ".lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        while True:
+            try:
+                file_lock.take(fd)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise LockTimeout(f"{path} is locked by another process (waited {timeout:g} s)")
+                time.sleep(0.01)
         held.add(key)
         yield
     finally:
         held.discard(key)
         try:
             if fd is not None:
-                os.close(fd)        # closing releases the flock
+                file_lock.close(fd)
         finally:
             thread_lock.release()
 
@@ -126,13 +122,31 @@ def stamp(path):
     return (st.st_ino, st.st_mtime_ns, st.st_size)
 
 
+REFUSED_S = 60                      # chosen: how long a file that stayed refused on Windows is not waited for again
+_refused = {}                       # path: until when
+
+
+def _open(path):
+    """``path`` for reading, waited for where another program has it (Windows), but not by every call where waiting did not help."""
+    if time.monotonic() < _refused.get(path, 0):
+        handle = open(path, "r", encoding="utf-8")
+    else:
+        try:
+            handle = file_lock.patiently(open, path, "r", encoding="utf-8")
+        except PermissionError:
+            _refused[path] = time.monotonic() + REFUSED_S
+            raise
+    _refused.pop(path, None)
+    return handle
+
+
 def read_json(path, default=None):
     """The parsed file, or a copy of ``default`` when it does not exist.
 
     Raises ValueError (json.JSONDecodeError) when the file exists and is not
     valid JSON, including when it is empty."""
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with _open(path) as f:
             return json.load(f)
     except FileNotFoundError:
         return copy.deepcopy(default)
@@ -173,7 +187,7 @@ def write_bytes(path, data, mode=0o600, durable=True):
             if durable:
                 os.fsync(f.fileno())
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        file_lock.patiently(os.replace, tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -237,6 +251,7 @@ class Watched:
         current = stamp(self.path)
         with self._lock:
             if not self._loaded or current != self._stamp:
+                loaded = True
                 try:
                     value = read_json(self.path, self.default)
                     self.error = None
@@ -244,7 +259,8 @@ class Watched:
                     value = copy.deepcopy(self.default)
                     self.error = f"{type(exc).__name__}: {exc}"
                     logger.error("%s is unreadable and is treated as empty: %s", self.path, self.error)
-                self._value, self._stamp, self._loaded = value, current, True
+                    loaded = not file_lock.may_pass(exc)        # not kept: the file itself has not changed
+                self._value, self._stamp, self._loaded = value, current, loaded
             value = self._value
         if memo is not None:
             memo[id(self)] = value

@@ -54,7 +54,7 @@ def make_set(table_open=True, plots=("cell-plot-1", "cell-plot-2"), extra=None):
 def cli(args, cwd):
     env = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     return subprocess.run([sys.executable, "-m", "annzarro.cli", "export", *args], cwd=cwd, env=env, capture_output=True,
-                          text=True, timeout=600)
+                          text=True, encoding="utf-8", timeout=600)
 
 
 @pytest.fixture(scope="module")

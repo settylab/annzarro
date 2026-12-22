@@ -14,6 +14,10 @@ Uses only the standard library, so it runs on a bare CI runner. Checks:
   encrypted address for them answers a program without a certificate with
   ``hello`` and nothing else, its OpenSSL has the post-quantum key exchange, and
   the bundle's own ``agent unlock`` gets a key there after checking AnnZarro's.
+  Then an agent connects with ``agent connect --app``, is allowed as the page
+  does it, and calls a tool through ``mcp``. On Windows the access lists of the
+  folders with keys are printed, and a folder opened to others is refused until
+  the command in the refusal has closed it.
 
     python annzarro/desktop/scripts/smoke_server.py PATH/TO/annzarro-server \
         [--dataset bm_aging.zarr] [--port 8865] [--agents]
@@ -75,10 +79,13 @@ def ask_entrance(port, path):
         return int(head.split()[1]), body, protocol
 
 
-def check_agents(server, log_path, env, cwd):
-    def helper(*words):
-        done = subprocess.run([server, "agent", *words], env=env, cwd=cwd, capture_output=True, text=True, timeout=120)
+def check_agents(server, log_path, env, cwd, base):
+    def run(*words, stdin=""):
+        done = subprocess.run([server, *words], env=env, cwd=cwd, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=120)
         return done.returncode, done.stdout.strip(), done.stderr.strip()
+
+    def helper(*words):
+        return run("agent", *words)
 
     with open(log_path, errors="replace") as f:
         said = re.search(r"Agents connect to https://127\.0\.0\.1:(\d+)  key (AZS1-\S+)", f.read())
@@ -95,6 +102,55 @@ def check_agents(server, log_path, env, cwd):
         check(status in (403, 404), f"{path} is not there without an agent's certificate ({status})")
     code, out, err = helper("unlock")
     check(code == 0 and out.startswith("Unlock key"), f"`agent unlock` gets a key over it {err}")
+    connect_an_agent(server, env, cwd, run, base, re.search(r"Unlock key[^:]*: (\S+)", out).group(1))
+
+
+def connect_an_agent(server, env, cwd, run, base, unlock_key):
+    page, headers = "a" * 16, {"X-AnnZarro-Token": TOKEN, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}
+
+    def ask(path, body=None):
+        request = urllib.request.Request(f"{base}/api/v1/agent/{path}", headers=headers, data=None if body is None else json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(request, timeout=30) as reply:
+                return json.loads(reply.read())
+        except urllib.error.HTTPError as error:
+            check(False, f"{path} answered {error.code} {error.read()[:500]!r}")
+
+    def whoami():
+        call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}}
+        return run("mcp", "--connect", "--app", "--name", "Smoke", stdin=json.dumps(call) + "\n")
+
+    headers["X-AnnZarro-Owner"] = ask("owner", {"key": unlock_key})["token"]
+    waits = subprocess.Popen([server, "agent", "connect", "--app", "--name", "Smoke"], env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    try:
+        asked, end = [], time.time() + 60
+        while not asked and waits.poll() is None and time.time() < end:
+            asked = [g for g in ask(f"state?page={page}&load={page}")["grants"] if g["name"] == "Smoke" and g["status"] == "pending"]
+            time.sleep(0.3)
+        if asked:
+            # the empty folder of the data directory: whoami opens no dataset
+            ask(f"grants/{asked[0]['id']}/allow", {"datasets": ["datasets"], "see_view": False, "page": page, "version": asked[0]["version"], "replaces": None})
+        else:
+            waits.kill()
+        said = waits.communicate(timeout=60)[0]
+    finally:
+        waits.kill()
+    check(waits.returncode == 0, f"`agent connect --app` connects once it is allowed: {said.strip()[-600:]}")
+    code, out, err = whoami()
+    check(code == 0 and "result" in json.loads(out), f"`mcp --connect --app` answers whoami: {out[:300]} {err}")
+    if os.name != "nt":
+        return
+    state, agents = env["ANNZARRO_HOME"], os.path.join(env["USERPROFILE"], ".annzarro-agent", "agents")
+    run_dir, key_dir = os.path.join(state, "run"), os.path.join(state, "agent-identity")
+    for path in (state, run_dir, run_dir + "\\*", key_dir, key_dir + "\\*", os.path.join(env["USERPROFILE"], ".annzarro"), agents, agents + "\\*"):
+        subprocess.run(["icacls", path], check=True)
+    subprocess.run(["icacls", agents, "/grant", "*S-1-5-32-545:(OI)(CI)R"], check=True)          # every local account
+    code, out, err = whoami()
+    closes = re.search(r"open to other accounts of this computer .*Run `(icacls [^`]+)`", out + err)
+    check(closes is not None and '"result"' not in out, f"a folder with keys that others can read is refused: {out} {err}")
+    subprocess.run(closes.group(1), check=True)
+    code, out, err = whoami()
+    check(code == 0 and "result" in json.loads(out), f"the command in the refusal closes it: {err}")
 
 
 def main(argv=None):
@@ -102,7 +158,7 @@ def main(argv=None):
     p.add_argument("server", help="path to the frozen annzarro-server executable")
     p.add_argument("--dataset", help="an AnnData .zarr store to open and read a gene from")
     p.add_argument("--port", type=int, default=8865, help="first port to try (default 8865)")
-    p.add_argument("--agents", action="store_true", help="switch agents on and check the encrypted address for them")
+    p.add_argument("--agents", action="store_true", help="switch agents on, check the encrypted address for them and connect one")
     p.add_argument("--timeout", type=float, default=180, help="seconds to wait for startup")
     args = p.parse_args(argv)
 
@@ -116,7 +172,10 @@ def main(argv=None):
         app_env = json.load(f)
     global TOKEN
     TOKEN = secrets.token_urlsafe(32)
-    env = dict(os.environ, ANNZARRO_HOME=os.path.join(tmp, "state"), ANNZARRO_REQUIRE_TOKEN=TOKEN, **app_env)
+    home = os.path.join(tmp, "home")         # the app's endpoint file and the agent's key go there, not to the user's
+    os.mkdir(home, 0o700)
+    env = dict(os.environ, HOME=home, USERPROFILE=home, ANNZARRO_HOME=os.path.join(tmp, "state"), ANNZARRO_REQUIRE_TOKEN=TOKEN, **app_env)
+    env.pop("ANNZARRO_AGENT_HOME", None)
     # Same arguments as annzarro/desktop/electron/main.js.
     cmd = [os.path.abspath(args.server), "start", "--host", "127.0.0.1", "--port", str(port),
            "--data-dir", data_dir, "--auth-disabled", "--no-browser", *(["--agents"] if args.agents else [])]
@@ -180,7 +239,7 @@ def main(argv=None):
                   f"regular-expression name search answered: {body[:120]!r}")
 
         if args.agents:
-            check_agents(os.path.abspath(args.server), log_path, env, tmp)
+            check_agents(os.path.abspath(args.server), log_path, env, tmp, base)
         ok = True
     finally:
         proc.terminate()

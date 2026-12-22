@@ -53,7 +53,7 @@ def test_a_cell_gene_and_a_cell_count_plot_export_as_png(work, panel):
     env = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     proc = subprocess.run([sys.executable, "-m", "annzarro.cli", "export", str(work / "view.json"), "--store", str(work / "fixture_small.zarr"),
                            "--out", str(out), "--panel", panel, "--allow-other-store", "--timeout", "120"],
-                          cwd=work, env=env, capture_output=True, text=True, timeout=600)
+                          cwd=work, env=env, capture_output=True, text=True, encoding="utf-8", timeout=600)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     data = out.read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n"

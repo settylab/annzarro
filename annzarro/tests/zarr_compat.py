@@ -172,3 +172,9 @@ def has_consolidated(path):
         return os.path.exists(os.path.join(path, ".zmetadata"))
     with open(os.path.join(path, "zarr.json")) as fh:
         return bool(json.load(fh).get("consolidated_metadata"))
+
+
+def anndata_shards():
+    """Whether ``adata.write_zarr(path)`` shards by default (from anndata 0.13; the 0.12 that Python 3.11 gets writes format 2)."""
+    import anndata
+    return getattr(anndata.settings, "auto_shard_zarr_v3", None) is True

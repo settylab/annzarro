@@ -213,7 +213,7 @@ def _size(p):
 
 def _child(call, timeout=1500):
     code = f"import json; from annzarro.tests.agent.plotspec import test_review_probe_tool13_mem as m; print('RESULT ' + json.dumps({call}))"
-    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=timeout, env=dict(os.environ))
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=dict(os.environ))
     line = next((x for x in p.stdout.splitlines() if x.startswith("RESULT ")), None)
     assert line, f"child rc={p.returncode}\n{p.stdout[-1500:]}\n{p.stderr[-4000:]}"
     return json.loads(line[7:])

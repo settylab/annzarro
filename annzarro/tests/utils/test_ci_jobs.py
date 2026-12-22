@@ -96,6 +96,82 @@ def test_the_two_user_job_runs_the_test_after_the_second_user_action():
         assert part in action
 
 
+def _tests_of(job):
+    """The files a job's pytest commands run, with globs and folders resolved. ``--ignore`` leaves out no file that is named, by a glob too."""
+    named = re.findall(r"(--deselect (?=\S+\.py(?:\s|$)))?(annzarro/tests/[\w/*]+(?:\.py)?)", runs(job))
+    files = {out: {f.relative_to(ROOT).as_posix() for ignore, name in named if bool(ignore) is out for p in ROOT.glob(name)
+                   for f in ([p] if p.is_file() else p.rglob("test_*.py"))} for out in (True, False)}
+    assert all(list(ROOT.glob(name)) for _, name in named), named
+    return files[False] - files[True]
+
+
+def test_the_nightly_runs_no_branch_unless_the_repository_names_one():
+    plan = load(WORKFLOWS / "full-suite.yml")["jobs"]["plan"]
+    assert plan["env"]["NIGHTLY_EXTRA"] == "${{ vars.L3_NIGHTLY_REFS || 'main' }}"
+    assert '[ "$ref" = main ] && continue' in runs(plan)
+
+
+def test_the_agents_run_on_macos_and_the_verdict_waits_for_them():
+    jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
+    job = jobs["macos-agents"]
+    assert job["runs-on"] == "macos-latest" and "macos-agents" in jobs["verdict"]["needs"] and "continue-on-error" not in job
+    every = {p.relative_to(ROOT).as_posix() for folder in ("agent/bridge", "server") for p in (ROOT / "annzarro" / "tests" / folder).glob("test_*.py")
+             if folder == "agent/bridge" or p.name.startswith("test_agent")}
+    assert every <= _tests_of(job) | _tests_of(jobs["macos-listeners"]), "every test of the helper and of the agents' server"
+    assert not _tests_of(job) & _tests_of(jobs["macos-listeners"]), "nothing twice"
+
+
+def test_every_test_of_the_desktop_app_runs_from_the_checkout_and_on_the_packaged_app():
+    tests = sorted(p.name for p in (ROOT / "annzarro" / "desktop" / "electron" / "test").glob("*.js"))
+    assert "settings-window.js" in tests
+    jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
+    source = jobs["desktop-app"]
+    assert "for test in annzarro/desktop/electron/test/*.js; do" in runs(source) and "port_clash_test.py" in runs(source)
+    assert "desktop-app" in jobs["verdict"]["needs"]
+    packaged = runs(load(WORKFLOWS / "build.yml")["jobs"]["build"])
+    assert [t for t in tests if f"electron/test/{t}" not in packaged] == []
+
+
+def test_the_agents_on_windows_block_nothing():
+    jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
+    job = jobs["windows-agents"]
+    assert job["runs-on"] == "windows-latest" and job["continue-on-error"] is True and "timeout-minutes" in job
+    assert not [name for name, other in jobs.items() if "windows-agents" in other.get("needs", [])]
+    assert {"annzarro/tests/agent/bridge/test_key_connect.py", "annzarro/tests/server/test_agent_entrance.py"} <= _tests_of(job)
+    assert all(step["shell"] == "bash" for step in job["steps"] if "run" in step), "the globs are the shell's"
+    for step in job["steps"][2:]:
+        assert "--continue-on-collection-errors" in step["run"], "one file that Windows cannot import does not keep the others from running"
+        assert step["timeout-minutes"] < job["timeout-minutes"], "a test that hangs fails its step, and the job does not run out of time"
+
+
+def test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_and_with_one_that_has_not():
+    jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
+    asked = {name: next(s["with"].get("app-python") for s in jobs[name]["steps"] if s.get("uses") == "./.github/actions/setup-annzarro")
+             for name in ("macos-agents", "windows-agents", "release-zarr", "test")}
+    assert asked == {"macos-agents": "true", "windows-agents": "true", "release-zarr": None, "test": "${{ matrix.app_python && 'true' || 'false' }}"}
+    cells = jobs["test"]["strategy"]["matrix"]["include"]
+    assert {c["name"] for c in cells if c.get("app_python")} == {c["name"] for c in cells if "ESLint" in c["name"] and c["python"] == "3.13"}
+    [step] = [s for s in load(GITHUB / "actions" / "setup-annzarro" / "action.yml")["runs"]["steps"] if s.get("if") == "inputs.app-python == 'true'"]
+    freeze = next(s for s in load(WORKFLOWS / "build.yml")["jobs"]["build"]["steps"] if s.get("name") == "Freeze the server")
+    assert step["env"] == freeze["env"], "the Python the desktop app is built with"
+
+
+def test_every_job_that_sets_up_annzarro_has_the_same_node():
+    """A runner's own Node is another version: V8's last digits differ, and the reference vectors are exact."""
+    steps = load(GITHUB / "actions" / "setup-annzarro" / "action.yml")["runs"]["steps"]
+    [node] = [s for s in steps if str(s.get("uses", "")).startswith("actions/setup-node@")]
+    assert "if" not in node and node["with"]["node-version"] == "25"
+
+
+def test_read_the_docs_may_build_with_every_extension_of_ours():
+    """It builds with ``-j auto``, where Sphinx warns of an extension that is not safe for it, and a warning fails the build."""
+    conf = (ROOT / "docs" / "conf.py").read_text(encoding="utf-8")
+    listed = re.findall(r'"([\w.]+)"', re.search(r"^extensions = \[(.*?)\]", conf, re.M | re.S).group(1))
+    ours = [p for p in (ROOT / "docs" / "_tools" / f"{name}.py" for name in listed) if p.exists()]
+    assert len(ours) >= 5
+    assert [p.name for p in ours if '{"parallel_read_safe": True, "parallel_write_safe": True,' not in p.read_text(encoding="utf-8")] == []
+
+
 def test_the_queued_jobs_name_their_tests():
     jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
     queued = runs(jobs["macos-queued"])
@@ -232,7 +308,7 @@ def _pytest(*args, env=None, prelude=""):
     keep = {k: v for k, v in os.environ.items() if not k.startswith(("ANNZARRO_REQUIRE_", "ANNZARRO_TEST_SECOND", "ANNZARRO_FAIL"))}
     code = f"import sys, pytest\n{prelude}\nsys.exit(pytest.main(sys.argv[1:]))"
     return subprocess.run([sys.executable, "-c", code, "-q", "-p", "no:cacheprovider", "-rsfE", *args], cwd=str(ROOT),
-                          env={**keep, **(env or {})}, capture_output=True, text=True, timeout=300)
+                          env={**keep, **(env or {})}, capture_output=True, text=True, encoding="utf-8", timeout=300)
 
 
 @pytest.mark.parametrize("test", [SECOND, SECOND_KEY])

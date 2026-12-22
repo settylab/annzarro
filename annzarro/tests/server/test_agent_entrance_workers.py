@@ -30,7 +30,7 @@ class Site(Served):
     """``annzarro serve`` with three workers, and Served's client for its entrance."""
 
     def __init__(self, tmp_path, sign_in=False, **env):
-        self.page, self.state, self.log = free_port(4), tmp_path / "state", tmp_path / "serve.log"
+        self.page, self.state, self.log = free_port(), tmp_path / "state", tmp_path / "serve.log"
         self.state.mkdir(mode=0o700)
         (tmp_path / "data").mkdir()
         clean = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
@@ -55,7 +55,9 @@ class Site(Served):
         return self.log.read_text().count("Registered all routes")
 
     def workers(self):
-        """The pids of the workers that live."""
+        """The pids of the workers that live. A test that asks is skipped where there is no /proc (macOS)."""
+        if not os.path.isdir("/proc"):
+            pytest.skip("the workers that live, and that they stand still, are read from /proc")
         pids = re.findall(r"Booting worker with pid: (\d+)", self.log.read_text())
         return [int(pid) for pid in pids if os.path.exists(f"/proc/{pid}") and "Z" not in open(f"/proc/{pid}/stat").read().split(")")[1][:3]]
 

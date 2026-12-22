@@ -25,7 +25,7 @@ def page():
     if not shutil.which("node"):
         pytest.skip("node is not installed")
     out = subprocess.run(["node", "--input-type=module", "-e", ASK, CONNECT], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         universal_newlines=True, timeout=60)
+                         universal_newlines=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr[-800:]
     return json.loads(out.stdout)
 

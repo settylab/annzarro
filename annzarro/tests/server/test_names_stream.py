@@ -597,7 +597,7 @@ def test_a_stream_holds_a_chunk_not_the_names(tmp_path):
     path = make_store(data_dir / "a.zarr", [f"AAACCCAAGTT-{i:09d}-1" for i in range(n)], chunk=100_000)
     grown = {}
     for mode in ("stream", "list"):
-        out = subprocess.run([sys.executable, "-c", PROBE, path, mode], capture_output=True, text=True,
+        out = subprocess.run([sys.executable, "-c", PROBE, path, mode], capture_output=True, text=True, encoding="utf-8",
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}, timeout=600)
         assert out.returncode == 0, out.stderr[-2000:]
         mb, size = out.stdout.split()[-2:]

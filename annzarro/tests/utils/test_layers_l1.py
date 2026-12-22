@@ -54,7 +54,7 @@ def tree(tmp_path):
         cov_format.write_record(str(rec), nodeid, kind, js=js, py=py, wall_s=2.0,
                                 outcome="skipped" if nodeid.endswith("t_skipped") else "passed")
     out = str(tmp_path / "map.sqlite")
-    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
     testmap.build(str(rec), out, str(repo), commit=sha)
     return repo, out, rec
 

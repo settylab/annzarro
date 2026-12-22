@@ -26,7 +26,7 @@ def _node():
 
 def test_wire_unit_tests():
     result = subprocess.run([_node(), "--test", os.path.join(JS_TEST_DIR, "wire.test.mjs")],
-                            capture_output=True, text=True, timeout=120)
+                            capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
 
 
@@ -59,7 +59,7 @@ def test_server_bytes_decode_in_the_browser_decoder(ds, tmp_path):  # noqa: F811
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(cases))
     result = subprocess.run([node, os.path.join(JS_TEST_DIR, "wire-roundtrip.mjs"), str(manifest)],
-                            capture_output=True, text=True, timeout=60)
+                            capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.count("ok ") == len(requests)
 
@@ -82,6 +82,6 @@ def test_categorical_codes_decode_in_the_browser_decoder(tmp_path):
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(cases))
     result = subprocess.run([node, os.path.join(JS_TEST_DIR, "wire-roundtrip.mjs"), str(manifest)],
-                            capture_output=True, text=True, timeout=60)
+                            capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.count("ok ") == len(cases)

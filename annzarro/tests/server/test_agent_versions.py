@@ -352,7 +352,7 @@ newer = pytest.mark.skipif(not version1.has_hybrid(), reason="this side's OpenSS
 
 @newer
 def test_an_older_openssl_connects_to_the_entrance(serve, older_python):  # noqa: F811
-    done = subprocess.run([older_python, "-I", "-c", OLDER, "client", version1.__file__, str(serve().port)], capture_output=True, text=True, timeout=60)
+    done = subprocess.run([older_python, "-I", "-c", OLDER, "client", version1.__file__, str(serve().port)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert done.stdout.split() == ["TLSv1.3", "True"], done.stderr
 
 
@@ -360,7 +360,7 @@ def test_an_older_openssl_connects_to_the_entrance(serve, older_python):  # noqa
 def test_a_newer_openssl_connects_to_an_older_one_by_p_384_alone(serve, older_python, tmp_path):  # noqa: F811
     served = serve()
     cert, _ = allowed_agent(served, tmp_path)
-    server = subprocess.Popen([older_python, "-I", "-c", OLDER, "server", version1.__file__, cert], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    server = subprocess.Popen([older_python, "-I", "-c", OLDER, "server", version1.__file__, cert], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     try:
         port = int(server.stdout.readline())
         server.stdin.write("2\n")

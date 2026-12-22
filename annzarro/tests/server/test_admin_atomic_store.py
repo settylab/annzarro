@@ -240,7 +240,7 @@ time.sleep(float(sys.argv[2]))
 
 
 def _hold(path, seconds):
-    proc = subprocess.Popen([sys.executable, "-c", HOLDER, path, str(seconds)], stdout=subprocess.PIPE, text=True)
+    proc = subprocess.Popen([sys.executable, "-c", HOLDER, path, str(seconds)], stdout=subprocess.PIPE, text=True, encoding="utf-8")
     assert proc.stdout.readline().strip() == "held"
     return proc
 

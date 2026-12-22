@@ -14,7 +14,7 @@ from waitress.server import create_server
 
 import annzarro
 from annzarro.agent import messages, wire
-from annzarro.server import listeners, request_token
+from annzarro.server import listeners, request_token, static_versions
 from annzarro.server.agent import entrance, owner, store
 from annzarro.server.agent_text import ON
 from annzarro.server.agent_text import ROUTE as TEXT
@@ -65,7 +65,7 @@ def page_side(serve):      # noqa: F811
     opened = []
 
     def start(auth):
-        port = free_port(4)
+        port = free_port()
         served = serve(auth=auth, **held(port))
         server = create_server(served.app, listen=" ".join(f"[{a}]:{port}" if ":" in a else f"{a}:{port}" for a in addresses()), threads=4)
         threading.Thread(target=server.run, daemon=True).start()
@@ -176,7 +176,7 @@ def test_the_apps_own_server_tells_a_stranger_the_text_for_agents_and_nothing_el
 @pytest.mark.parametrize("auth", [True, False])
 def test_at_every_address_of_the_entrance_a_stranger_gets_the_listed_answers_and_nothing_is_written(serve, auth, tmp_path):      # noqa: F811
     """The whole URL map at each address. The callers take turns over the routes that are not listed; each listed route meets them all."""
-    served = serve(auth=auth, **held(free_port(4)))
+    served = serve(auth=auth, **held(free_port()))
     assert set(served.entrance.addresses) == set(addresses())
     known = issued(served, tmp_path, "nobody")                  # AnnZarro's own issue for a key no user allowed
     folder, listed = state_dir_of(tmp_path / "a"), LISTED | (set() if auth else LISTED_NO_SIGN_IN)
@@ -211,7 +211,7 @@ def test_at_every_address_of_the_entrance_a_stranger_gets_the_listed_answers_and
 
 def test_a_certificate_of_a_stranger_is_refused_at_every_address(serve, tmp_path):      # noqa: F811
     """Its own, and one another AnnZarro issued."""
-    served, other = serve("one", **held(free_port(4))), serve("two")
+    served, other = serve("one", **held(free_port())), serve("two")
     before = written(state_dir_of(tmp_path / "one"))
     for cert in (certificate(tmp_path, None, None, "self-made"), issued(other, tmp_path, "another")):
         for address in addresses():
@@ -244,6 +244,7 @@ def work_of(act):
 def test_without_a_signature_no_answer_and_no_work_says_whether_a_key_is_known(tmp_path, monkeypatch, way):
     """The same answer after the same work, for a key that is awaited, allowed, unknown or removed. What AnnZarro does is compared call by call
     and not by a clock: where nothing is looked up before the signature holds, the time has nothing to tell either."""
+    monkeypatch.setattr(static_versions, "CHECKOUT_REUSE_S", 3600)       # a checkout looks at its static files each second, in whatever request comes then
     app, _ = world(tmp_path, monkeypatch)
     tab, invite = Tab(app, "a"), None
     allowed, _, _ = connected(app, tab, "Allowed")

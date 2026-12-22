@@ -108,7 +108,7 @@ def _run(code, args, env_extra=None, timeout=2400):
     env["PYTHONPATH"] = _root() + os.pathsep + env.get("PYTHONPATH", "")
     env.pop("ANNZARRO_STORE_CACHE", None)
     env.update(env_extra or {})
-    p = subprocess.run([sys.executable, "-c", code, json.dumps(args)], capture_output=True, text=True, timeout=timeout, env=env)
+    p = subprocess.run([sys.executable, "-c", code, json.dumps(args)], capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=env)
     line = next((l for l in p.stdout.splitlines() if l.startswith("RESULT ")), None)
     assert line is not None, f"subprocess rc={p.returncode}\n{p.stdout[-3000:]}\n{p.stderr[-6000:]}"
     return json.loads(line[len("RESULT "):])

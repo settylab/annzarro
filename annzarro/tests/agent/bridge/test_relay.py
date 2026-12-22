@@ -101,7 +101,7 @@ class App(Started):
     def connected(self, name, text=None):
         """An agent that is allowed, over the direct way. Returns the prompt's string."""
         if text is None:
-            asking = subprocess.Popen(self.argv("connect", name), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            asking = subprocess.Popen(self.argv("connect", name), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
             self.allow(name)
             out, err = asking.communicate(timeout=60)
             assert f"Connected as '{name}'" in out, out + err
@@ -295,7 +295,7 @@ def test_whoever_takes_the_ports_of_a_killed_annzarro_gets_nothing(tmp_path):
         for what, name, string in (("unlock", "", None), ("connect", "Local", None), ("mcp", "Local", None), ("connect", "Prompted", text),
                                    ("mcp", "Prompted", text), ("connect", "Asked", waits)):
             stdin = "".join(json.dumps(m) + "\n" for m in (INITIALIZE, WHOAMI)) if what == "mcp" else ""
-            done = subprocess.run(app.argv(what, name, string), env=app.env, input=stdin, capture_output=True, text=True, timeout=100)
+            done = subprocess.run(app.argv(what, name, string), env=app.env, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=100)
             said[what, name] = done.stdout + done.stderr
             assert "datasets" not in done.stdout and "onnected as" not in done.stdout, said
     finally:

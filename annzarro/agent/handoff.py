@@ -345,8 +345,13 @@ def _start(dataset: str, port: int) -> Dict[str, Any]:
         os.symlink(real, link)
     command = [sys.executable, "-m", "annzarro.cli", "start", "--detach", "--no-browser", "--host", "127.0.0.1",
                "--port", str(port), "--data-dir", data, "--state-dir", folder, "--idle-stop", str(IDLE_STOP_MIN)]
-    result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                            env=_child_environment(real), cwd=folder, timeout=START_TIMEOUT_S, check=False)
+    from annzarro.server.server import DETACH_WAIT_S
+    limit = DETACH_WAIT_S + START_TIMEOUT_S             # the command waits so long for its server, and starts itself before that
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                env=_child_environment(real), cwd=folder, timeout=limit, check=False)
+    except subprocess.TimeoutExpired:
+        raise HandoffError(f"AnnZarro did not start within {limit:.0f} seconds.") from None
     if result.returncode != 0:
         raise HandoffError("AnnZarro could not be started: " + result.stderr.decode("utf-8", "replace").strip()[-300:])
     deadline = time.monotonic() + START_TIMEOUT_S

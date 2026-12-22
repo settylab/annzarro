@@ -265,7 +265,7 @@ def test_of_several_workers_one_spends_a_nonce(made):
     app, clock, _ = made
     nonce = nonces.make(app.config)
     config = json.dumps({"state_dir": str(app.config["state_dir"])})
-    workers = [subprocess.Popen([sys.executable, "-c", SPEND, config, str(clock()), nonce], stdout=subprocess.PIPE, text=True) for _ in range(3)]
+    workers = [subprocess.Popen([sys.executable, "-c", SPEND, config, str(clock()), nonce], stdout=subprocess.PIPE, text=True, encoding="utf-8") for _ in range(3)]
     said = [w.communicate(timeout=100)[0].strip() for w in workers]
     assert sorted(said) == ["False", "False", "True"] and not nonces.spend(app.config, "g", nonce)
 

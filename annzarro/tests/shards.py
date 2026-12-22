@@ -1,16 +1,17 @@
 """Split test files into balanced shards: ``pytest --shard I/N`` runs shard I of N.
 
-CI runs the browser tests (annzarro/tests/browser) in parallel jobs, one shard each. A file
-is never split: its server and fixtures stay in one process. Files are dealt out longest
-first, each to the shard with the least time so far, by the seconds recorded in
-``browser/durations.json``; a file not recorded counts as the median. Every shard job
-collects the same files and computes the same split, so each file runs in exactly one.
+CI runs the browser tests (annzarro/tests/browser) and the server's (everything else) in parallel
+jobs, one shard each. A file is never split: its server and fixtures stay in one process. Files are
+dealt out longest first, each to the shard with the least time so far, by the seconds recorded in
+``browser/durations.json`` and ``durations.json``; a file not recorded counts as the median. Every
+shard job collects the same files and computes the same split, so each file runs in exactly one.
 
-After adding or growing browser tests, refresh the durations (any machine: only the
-proportions matter)::
+After adding or growing tests, refresh the durations (any machine: only the proportions matter)::
 
-    pytest -n 6 --dist loadfile --durations=0 annzarro/tests/browser > durations.log
-    python -m annzarro.tests.shards durations.log
+    pytest -n 6 --dist loadfile --durations-jsonl durations.jsonl annzarro/tests/browser
+    python -m annzarro.tests.shards durations.jsonl
+
+A recording replaces the times of the browser tests, of the others, or of both: whichever it holds.
 """
 import json
 import os
@@ -18,7 +19,8 @@ import re
 import sys
 from statistics import median
 
-DURATIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser", "durations.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+DURATIONS = {True: os.path.join(HERE, "browser", "durations.json"), False: os.path.join(HERE, "durations.json")}      # browser tests?
 
 
 def parse_shard(text):
@@ -29,12 +31,12 @@ def parse_shard(text):
     return int(match.group(1)), int(match.group(2))
 
 
-def load_durations(path=DURATIONS):
-    try:
+def load_durations():
+    out = {}
+    for path in DURATIONS.values():
         with open(path) as fh:
-            return json.load(fh)
-    except FileNotFoundError:
-        return {}
+            out.update(json.load(fh))
+    return out
 
 
 def split(files, n, durations):
@@ -50,21 +52,23 @@ def split(files, n, durations):
     return shards
 
 
-def _write_durations(log):
-    """Sum pytest's ``--durations=0`` lines per browser file into ``DURATIONS``."""
-    total = {}
-    with open(log) as fh:
-        for line in fh:
-            m = re.match(r"([\d.]+)s (?:call|setup|teardown)\s+(annzarro/tests/browser/[^:\s]+\.py)", line)
-            if m:
-                total[m.group(2)] = total.get(m.group(2), 0.0) + float(m.group(1))
-    if not total:
-        sys.exit(f"no --durations=0 lines for annzarro/tests/browser in {log}")
-    with open(DURATIONS, "w") as fh:
-        json.dump({f: round(s, 1) for f, s in sorted(total.items())}, fh, indent=1)
-        fh.write("\n")
-    print(f"{len(total)} files, {sum(total.values()):.0f} s, written to {DURATIONS}")
+def _write_durations(*recordings):
+    """Sum the seconds of ``--durations-jsonl`` recordings per file into ``DURATIONS``."""
+    total = {True: {}, False: {}}
+    for recording in recordings:
+        with open(recording) as fh:
+            for line in fh:
+                row = json.loads(line)
+                file = row["nodeid"].split("::")[0]
+                times = total[file.startswith("annzarro/tests/browser/")]
+                times[file] = times.get(file, 0.0) + row["total"]
+    for browser, times in total.items():
+        if times:
+            with open(DURATIONS[browser], "w") as fh:
+                json.dump({f: round(s, 1) for f, s in sorted(times.items())}, fh, indent=1)
+                fh.write("\n")
+            print(f"{len(times)} files, {sum(times.values()):.0f} s, written to {DURATIONS[browser]}")
 
 
 if __name__ == "__main__":
-    _write_durations(sys.argv[1])
+    _write_durations(*sys.argv[1:])

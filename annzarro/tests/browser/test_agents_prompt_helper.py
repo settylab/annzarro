@@ -35,7 +35,7 @@ class Helper:
 
     def start(self, words):
         assert words[0] == "annzarro"
-        return subprocess.Popen([sys.executable, "-m", "annzarro.cli", *words[1:]], env=self.env, cwd=self.home, text=True,
+        return subprocess.Popen([sys.executable, "-m", "annzarro.cli", *words[1:]], env=self.env, cwd=self.home, text=True, encoding="utf-8",
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def run(self, words, stdin=""):

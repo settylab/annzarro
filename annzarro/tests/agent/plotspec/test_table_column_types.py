@@ -311,7 +311,7 @@ def test_the_js_emulation_agrees_with_node_on_a_generated_corpus_of_strings():
         pytest.skip("node is not installed")
     corpus = generated_strings()
     assert len(corpus) >= 2000 and len(set(corpus)) >= 2000
-    done = subprocess.run(["node", "-e", NODE_DETECTORS], input=json.dumps(corpus), capture_output=True, text=True, timeout=120, check=True)
+    done = subprocess.run(["node", "-e", NODE_DETECTORS], input=json.dumps(corpus), capture_output=True, text=True, encoding="utf-8", timeout=120, check=True)
     answers = json.loads(done.stdout)
     assert len(answers) == len(corpus)
     wrong = []

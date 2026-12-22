@@ -50,15 +50,12 @@ function isPrivateHost(hostname) {
 
 /**
  * The program's path as one word of a shell command: as it stands when it needs no quoting, else quoted for the platform's shell
- * (single quotes; double quotes on Windows). A path that cannot be quoted safely, or none, is the plain command name.
+ * (single quotes). On Windows always in double quotes, the one form cmd and Git Bash both take; PowerShell needs `& ` before it. A path that cannot be quoted safely, or none, is the plain command name.
  */
 export function shellWord(path, platform) {
     const plain = 'annzarro';
     if (typeof path !== 'string' || !path || path.length > 1000 || /[\p{C}\u2028\u2029`]/u.test(path)) return plain;
-    if (platform === 'win32') {
-        if (/^[A-Za-z0-9_\\/.:-]+$/.test(path)) return path;
-        return /["%$!^&|<>]/.test(path) ? plain : `"${path}"`;
-    }
+    if (platform === 'win32') return /["%$!^&|<>]/.test(path) ? plain : `"${path}"`;
     return /^[A-Za-z0-9_/.-]+$/.test(path) ? path : `'${path.replace(/'/g, "'\\''")}'`;
 }
 

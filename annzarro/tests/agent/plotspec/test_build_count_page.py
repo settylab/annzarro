@@ -37,7 +37,7 @@ def page(raws):
     if shutil.which("node") is None:
         pytest.skip("node is not installed: the page's count-plot-model.js cannot run")
     done = subprocess.run(["node", "--input-type=module", "-e", NODE_SCRIPT % json.dumps(MODEL_JS.as_uri())], input=json.dumps(raws),
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout.strip().splitlines()[-1])
 

@@ -157,7 +157,7 @@ def _run_child(args, timeout=1500):
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
     env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
     code = "import sys; from annzarro.tests.agent.plotspec.test_review_probe_tool8_cost import _child; _child(sys.argv[1])"
-    p = subprocess.run([sys.executable, "-c", code, json.dumps(args)], capture_output=True, text=True, timeout=timeout, env=env)
+    p = subprocess.run([sys.executable, "-c", code, json.dumps(args)], capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=env)
     line = next((l for l in p.stdout.splitlines() if l.startswith("RESULT ")), None)
     assert line is not None, f"child rc={p.returncode}\n{p.stdout[-3000:]}\n{p.stderr[-6000:]}"
     return json.loads(line[len("RESULT "):])

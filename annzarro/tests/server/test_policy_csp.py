@@ -227,7 +227,7 @@ def test_the_page_policy_and_config_agree_on_an_invalid_environment_value(tmp_pa
 def js_table():
     if not NODE:
         pytest.skip("node is not installed")
-    out = subprocess.run([NODE, os.path.join(JS_DIR, "outbound-hosts-table.mjs")], capture_output=True, text=True, check=True)
+    out = subprocess.run([NODE, os.path.join(JS_DIR, "outbound-hosts-table.mjs")], capture_output=True, text=True, encoding="utf-8", check=True)
     return json.loads(out.stdout)
 
 

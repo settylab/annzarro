@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
-from annzarro.utils import private_files
+from annzarro.utils import file_lock, private_files
 
 FILE = "server.json"
 SERVE_FILE = "serve.json"  # `annzarro serve` with sign-in and agents: a file of its own, so `panel-sets open` never takes it
@@ -32,14 +32,13 @@ def write(state_dir, host: str, port: int, data_dir: str, sign_in: bool = False,
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "sign_in": bool(sign_in)}
     try:
         private_files.makedirs(path.parent)
-        # a random name made with O_EXCL | O_NOFOLLOW: a name another account planted (a link to one of your files, in a
+        # a random name made 0600 with O_EXCL | O_NOFOLLOW: a name another account planted (a link to one of your files, in a
         # group-writable state directory) is never opened, let alone truncated (review M2-bridgefix M1)
         fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + name + ".", suffix=".tmp")
         try:
             with os.fdopen(fd, "w") as handle:  # the descriptor is the handle's from here: nothing below leaks it
-                os.fchmod(handle.fileno(), 0o600)
                 json.dump(body, handle)
-            os.replace(tmp, path)
+            file_lock.patiently(os.replace, tmp, path)
         except BaseException:
             try:
                 os.unlink(tmp)

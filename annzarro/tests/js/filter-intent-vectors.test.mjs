@@ -80,12 +80,19 @@ const MATCH = [
     ['every cell shown', { n: 50 }, null],
     ['a spec the page would refuse', { n: 5, seed: -1 }, canon({ n: 5 })],
     ['a set that asks for nothing', undefined, null],
-    ['null (every cell)', null, null]
+    ['null (every cell)', null, null],
+    ['a balance in a list', { n: 50, balance: ['cell_type'] }, canon({ n: 50, balance: 'cell_type' })],
+    ['a balance of empty text', { n: 50, balance: '' }, canon({ n: 50 })],
+    ['a where that is no list', { n: 50, where: {} }, canon({ n: 50 })],
+    ['a key the page does not know', { n: 50, bogus: 1 }, canon({ n: 50 })],
+    ['a number written as text', { n: 50, where: [{ col: 'a', op: '>', value: '3' }] }, canon({ n: 50, where: [{ col: 'a', op: '>', value: 3 }] })],
+    ['a balance in a list, another column shown', { n: 50, balance: ['cell_type'] }, canon({ n: 50, balance: 'leiden' })],
+    ['a condition the page refuses', { n: 50, where: [5] }, canon({ n: 50 })]
 ];
 
 test('the subset match vectors are what the page computes', () => {
     const now = MATCH.map(([name, requested, applied]) => ({ name, ...(requested === undefined ? {} : { requested }), applied, same: sameSubset(requested, applied) }));
-    assert.deepEqual(now.map((v) => v.same), [true, true, true, true, true, true, false, false, false, false, false, true, true]);
+    assert.deepEqual(now.map((v) => v.same), [true, true, true, true, true, true, false, false, false, false, false, true, true, true, true, true, true, true, false, false]);
     if (process.env.UPDATE_VECTORS) fs.writeFileSync(MATCH_FILE, JSON.stringify(now, null, 1) + '\n');
     assert.deepEqual(JSON.parse(fs.readFileSync(MATCH_FILE, 'utf8')), JSON.parse(JSON.stringify(now)));
 });

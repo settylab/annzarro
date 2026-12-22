@@ -241,11 +241,18 @@ class _Server(BaseWSGIServer):
 
     def __init__(self, listening, app, door, places, agent_of):
         host, port = listening.getsockname()[:2]
+        self._closing = threading.RLock()
         super().__init__(host, port, app, handler=_Handler, fd=listening.fileno())        # takes a copy of the socket
         listening.close()
         self.socket.setblocking(False)      # workers share it: where another one was faster, accept() must not wait for the next connection
         self.door = door                    # its context is not given to the base class, which would shake hands in the accept loop
         self.places, self.agent_of = places, agent_of
+
+    def server_close(self):
+        """The loop's thread and the stop both call this. Python marks a socket closed before the system closes it, so without the lock the
+        second would return while the port is still open."""
+        with self._closing:
+            super().server_close()
 
     def service_actions(self):
         self.places.end_late()              # at every turn of the accept loop, twice a second at least
