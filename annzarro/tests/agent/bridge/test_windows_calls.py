@@ -91,6 +91,27 @@ def test_a_file_that_stayed_refused_is_asked_for_again_at_the_next_look(monkeypa
     assert [watched.get(), watched.get()] == [{}, {"a": 1}] and watched.error is None
 
 
+def test_a_file_that_stays_refused_is_waited_for_once_a_minute(monkeypatch, tmp_path):
+    path = str(tmp_path / "x.json")
+    atomic_store.write_json(path, {"a": 1})
+    monkeypatch.setattr(file_lock, "fcntl", None)
+    monkeypatch.setattr(file_lock, "BUSY_S", 0.1)
+
+    def attempts():
+        with monkeypatch.context() as now:
+            calls = refuses(now, builtins, "open", 1000)
+            with pytest.raises(PermissionError):
+                atomic_store.read_json(path)
+            return len(calls)
+
+    assert attempts() > 1 and [attempts(), attempts()] == [1, 1]
+    monkeypatch.setattr(atomic_store, "REFUSED_S", 0, raising=False)
+    atomic_store._refused[path] = 0
+    assert attempts() > 1, "a minute later"
+    monkeypatch.setattr(atomic_store, "REFUSED_S", 60)
+    assert attempts() > 1 and atomic_store.read_json(path) == {"a": 1} and attempts() > 1, "it could be read in between"
+
+
 def test_elsewhere_a_refusal_is_final(monkeypatch, tmp_path):
     calls = refuses(monkeypatch, os, "replace", 1)
     with pytest.raises(PermissionError):

@@ -122,13 +122,31 @@ def stamp(path):
     return (st.st_ino, st.st_mtime_ns, st.st_size)
 
 
+REFUSED_S = 60                      # chosen: how long a file that stayed refused on Windows is not waited for again
+_refused = {}                       # path: until when
+
+
+def _open(path):
+    """``path`` for reading, waited for where another program has it (Windows), but not by every call where waiting did not help."""
+    if time.monotonic() < _refused.get(path, 0):
+        handle = open(path, "r", encoding="utf-8")
+    else:
+        try:
+            handle = file_lock.patiently(open, path, "r", encoding="utf-8")
+        except PermissionError:
+            _refused[path] = time.monotonic() + REFUSED_S
+            raise
+    _refused.pop(path, None)
+    return handle
+
+
 def read_json(path, default=None):
     """The parsed file, or a copy of ``default`` when it does not exist.
 
     Raises ValueError (json.JSONDecodeError) when the file exists and is not
     valid JSON, including when it is empty."""
     try:
-        with file_lock.patiently(open, path, "r", encoding="utf-8") as f:
+        with _open(path) as f:
             return json.load(f)
     except FileNotFoundError:
         return copy.deepcopy(default)
