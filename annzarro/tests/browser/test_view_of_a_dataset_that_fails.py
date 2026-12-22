@@ -40,7 +40,7 @@ SEEN = """() => ({
     entries: history.length, at: history.state?.azIdx ?? 0,
     held: Object.keys(window.sessionManager.captureView().layout.panelConfigs).sort(),
     notices: [...document.querySelectorAll('.notification .notification-title')].map(e => e.textContent.trim()),
-    inert: document.getElementById('tile-container').inert,
+    inert: [...document.querySelectorAll('#tile-container, .focus-col, #btn-save-session, #btn-share-link')].some(e => e.inert),
 })"""
 
 
@@ -67,9 +67,12 @@ class Stores:
         else:
             route.continue_()
 
-    def release(self):
+    def release(self, fail=False):
         for route in self.waiting:
-            route.continue_()
+            if fail:
+                route.fulfill(status=500, content_type="application/json", body=json.dumps({"error": "unreadable"}))
+            else:
+                route.continue_()
         self.waiting.clear()
 
     def forget(self):
@@ -162,6 +165,7 @@ def test_a_link_at_the_start_says_so_and_keeps_the_address(page, server):
     assert seen["tiles"] == [] and seen["held"] == [] and seen["dataset"] is None, seen
     assert seen["notices"] == ["Dataset not opened"], seen
     assert seen["address"] == B and "#view=" in page.evaluate("() => location.href"), "a reload tries again"
+    assert seen["entries"] == 2 and seen["at"] == 0, "nothing moved"
     assert page.text_content("#cell-count").strip() == "No dataset loaded"
     page.stores.how.clear()
     page.reload()
@@ -252,3 +256,153 @@ def test_a_view_without_its_dataset_still_opens_and_takes_the_dataset_chosen(pag
     page.evaluate("(p) => window.annzarro.openDataset(p)", path.replace("fixture_small", "other_small"))
     _arrived(page, TB)
     assert _seen(page)["dataset"] == B
+
+
+def _cells_link(server, subset, table):
+    head, enc = _link(server, A, table).split("#view=")
+    view = json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4)))
+    return head + "#view=" + base64.urlsafe_b64encode(json.dumps({**view, "subset": subset}).encode()).decode().rstrip("=")
+
+
+COUNT = "() => document.getElementById('cell-count').textContent.trim()"
+FORTY, FIFTY = {"n": 40, "seed": 0}, {"n": 50, "seed": 1}
+
+
+def _cell_requests(page):
+    """The specs of the subset requests, and of the cell reads, the page sends from now on."""
+    sent = []
+
+    def note(request):
+        url = urllib.parse.urlsplit(request.url)
+        if url.path.endswith(("/data/subset", "/data/cells")):
+            sent.append((url.path.rsplit("/", 1)[1], urllib.parse.parse_qs(url.query).get("subset", [None])[0]))
+
+    page.on("request", note)
+    return sent
+
+
+@pytest.mark.parametrize("subset", [None, FORTY], ids=["from_all_cells", "from_a_subset"])
+def test_a_view_with_other_cells_that_fail_to_load(page, server, subset):
+    _open_a(page, server)
+    if subset:
+        _open_link(page, _cells_link(server, subset, "cell-table-920"))
+        _arrived(page, "cell-table-920")
+    page.locator(".notification").evaluate_all("els => els.forEach(e => e.remove())")
+    until(page, "() => location.hash.startsWith('#view=z1.')")
+    before, count, shown = _seen(page), page.evaluate(COUNT), page.evaluate("() => window.annzarro.getDataset().subset")
+    page.route("**/api/v1/data/cells?*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "unreadable"}'))
+    page.stores.forget()
+    _open_link(page, _cells_link(server, FIFTY, TB))
+    page.wait_for_selector(FAILED, timeout=30000)
+    until(page, SETTLED)
+    after = _seen(page)
+    assert {**after, "notices": [], "entries": 0} == {**before, "notices": [], "entries": 0}
+    assert page.evaluate(COUNT) == count and page.evaluate("() => window.annzarro.getDataset().subset") == shown
+    assert page.evaluate("() => [...document.querySelectorAll('#btn-save-session, #btn-share-link')].some(b => b.inert)") is False
+
+    page.unroute("**/api/v1/data/cells?*")
+    page.stores.forget()
+    sent = _cell_requests(page)
+    # what a Refresh and a switch ask for is what they would have asked for without the view
+    with page.expect_response(lambda r: "/data/subset?" in r.url):
+        page.evaluate("() => document.getElementById('refresh-dataset').click()")
+    until(page, "() => !['-', ''].includes(document.getElementById('cell-count').textContent.trim())")
+    until(page, SETTLED)
+    assert sent == [("subset", json.dumps(subset, separators=(",", ":")) if subset else "auto"),
+                    ("cells", json.dumps(subset, separators=(",", ":")) if subset else None)]
+    assert page.evaluate(COUNT) == count and page.evaluate("() => window.annzarro.getDataset().subset") == shown
+    sent.clear()
+    path = urllib.parse.parse_qs(urllib.parse.urlsplit(server).query)["dataset_path"][0]
+    with page.expect_response(lambda r: "/data/subset?" in r.url):
+        page.evaluate("(p) => window.annzarro.openDataset(p)", path.replace("fixture_small", "other_small"))
+    until(page, "() => !['-', ''].includes(document.getElementById('cell-count').textContent.trim())")
+    until(page, SETTLED)
+    assert sent == [("subset", "auto"), ("cells", None)]
+
+
+def test_back_to_other_cells_that_fail_to_load(page, server):
+    _open_a(page, server)
+    _open_link(page, _cells_link(server, FORTY, "cell-table-920"))
+    _arrived(page, "cell-table-920")
+    page.locator(".notification").evaluate_all("els => els.forEach(e => e.remove())")
+    until(page, "() => !document.querySelector('[data-axis-controls=loading]')")
+    before, count = _seen(page), page.evaluate(COUNT)
+    page.stores.forget()
+    page.route("**/api/v1/data/cells?*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "unreadable"}'))
+    page.click("#view-undo")
+    page.wait_for_selector(FAILED, timeout=30000)
+    until(page, "(at) => (history.state?.azIdx ?? 0) === at", before["at"])
+    until(page, SETTLED)
+    after = _seen(page)
+    assert {**after, "notices": []} == {**before, "notices": []} and page.evaluate(COUNT) == count
+
+
+def test_a_second_opening_that_fails_leaves_the_page_usable(page, server):
+    _open_a(page, server)
+    before = _seen(page)
+    page.stores.how[B] = "hold"
+    with page.expect_request(lambda r: B in r.url and "structure" in r.url):
+        _open_link(page, _link(server, B, TB))
+    page.route("**/api/v1/data/cells?*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "unreadable"}'))
+    page.stores.forget()
+    _open_link(page, _cells_link(server, FIFTY, TB))
+    page.wait_for_selector(FAILED, timeout=30000)
+    page.stores.release(fail=True)
+    until(page, SETTLED)
+    seen = _seen(page)
+    assert not seen["inert"] and seen["tiles"] == [TA] and seen["dataset"] == A and seen["held"] == before["held"], seen
+    assert page.evaluate("async () => (await window.sessionManager.saveToLocalStorage()).status") == "success"
+
+
+def test_back_during_the_load_is_the_only_step(page, server):
+    _open_a(page, server)
+    _open_link(page, _link(server, A, "cell-table-960"))
+    _arrived(page, "cell-table-960")
+    page.locator(".notification").evaluate_all("els => els.forEach(e => e.remove())")
+    at = _seen(page)["at"]
+    page.stores.how[B] = "hold"
+    with page.expect_request(lambda r: B in r.url and "structure" in r.url):
+        _open_link(page, _link(server, B, TB))
+    page.evaluate("() => history.back()")
+    until(page, "(at) => history.state.azIdx === at", at)
+    page.stores.release(fail=True)
+    until(page, SETTLED)
+    page.wait_for_load_state("networkidle")
+    seen = _seen(page)
+    assert seen["at"] == at and seen["tiles"] == ["cell-table-960"] and seen["dataset"] == A and not seen["inert"], seen
+
+
+def test_a_link_from_the_welcome_screen_that_fails_moves_nothing(page, server):
+    page.goto(server.split("?")[0])
+    until(page, "() => !!window.annzarroHeadless")
+    before = _seen(page)
+    page.stores.how[B] = "fail"
+    _open_link(page, _link(server, B, TB))
+    page.wait_for_selector(FAILED, timeout=30000)
+    until(page, SETTLED)
+    after = _seen(page)
+    assert {**after, "notices": []} == {**before, "notices": []}, after
+
+
+def test_a_reload_during_the_load_opens_the_link(page, server):
+    _open_a(page, server)
+    page.stores.how[B] = "hold"
+    with page.expect_request(lambda r: B in r.url and "structure" in r.url):
+        _open_link(page, _link(server, B, TB))
+    assert B in page.url, "the address is the new view's from the click"
+    page.stores.how.clear()
+    page.stores.waiting.clear()
+    page.reload()
+    _arrived(page, TB)
+    assert _seen(page)["dataset"] == B
+
+
+def test_a_view_without_data_that_overtakes_a_load_takes_input(page, server):
+    _open_a(page, server)
+    page.stores.how[B] = "hold"
+    with page.expect_request(lambda r: B in r.url and "structure" in r.url):
+        _open_link(page, _link(server, B, TB))
+    _open_link(page, _link(server, "gone_small.zarr", TB))
+    page.wait_for_selector(".notification:has-text('Dataset not found')", timeout=30000)
+    until(page, "(i) => !!document.querySelector(`.tile[data-tile-id='${i}']`)", TB)
+    assert not _seen(page)["inert"], "the view on screen is not the one being read"

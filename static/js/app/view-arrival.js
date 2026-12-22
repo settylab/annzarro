@@ -1,7 +1,7 @@
 /**
  * Where a view arrives. What replaces the screen (closing the panels, the view's style, leaving the without-data
  * state) runs only once the view's dataset is in: an open that fails, is canceled or is overtaken leaves
- * the page as it was. The dataset load calls `dataIn` when everything that can fail has been read, before any panel is told.
+ * the page as it was. The dataset load calls `dataIn` once structure, cells and genes are read, before any panel is told.
  */
 import { beginWork } from '../utils/settle-bus.js';
 import { replaceSessionStyles, saveSessionStylesTo, viewStyleChange } from '../utils/session-style.js';
@@ -51,6 +51,11 @@ export function createArrival({ currentDataset, loading = () => null, hold = hol
                 if (pending === mine) { pending = null; hold(false); }
             }
             return mine.done;
+        },
+        /** A view arrives on its own (one without data): one still waited for is overtaken and holds nothing. */
+        release() {
+            pending = null;
+            hold(false);
         },
         /** The data of `path` is in. */
         dataIn(path) {
