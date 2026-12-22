@@ -266,8 +266,8 @@ test('the size bars of an UpSet in a narrow column leave room for their number b
     plot.sets[0].name = 'Age is Old'; plot.sets[0].size = 3116;
     for (const width of [640, 1400]) {
         const range = D.buildFigure(plot, LIGHT, { width }).layout.xaxis2.range;
-        const axisPx = (width - 64 - Math.max(...plot.sets.map((s) => s.name.length + 8)) * 7) * 0.3;
-        const freePx = axisPx * (1 - Math.max(...plot.sets.map((s) => s.size)) / range[0]);
+        const axisPx = (width - 64 - plot.sets.reduce((m, s) => Math.max(m, s.name.length + 8), 0) * 7) * 0.3;
+        const freePx = axisPx * (1 - plot.sets.reduce((m, s) => Math.max(m, s.size), 0) / range[0]);
         assert.ok(freePx >= 30, `${width}: ${freePx}`);
     }
 });
