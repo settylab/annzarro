@@ -369,6 +369,10 @@ def another_start(config):
     return None
 
 
+OTHER_COMPUTER = ("This state folder was last used by an AnnZarro started on %s. If that one still runs, its local agents can no longer find it: "
+                  "use one state folder for one running AnnZarro.")
+
+
 def start_run(config, instance, entrance=None):
     """Write the run file (once per start: the starting process writes it, its workers read it) and empty the handshake files, so no
     key, nonce or token of an earlier run is alive. With an ``entrance`` the file names its address and AnnZarro's key, which the
@@ -385,6 +389,9 @@ def start_run(config, instance, entrance=None):
         if (under_gunicorn() and isinstance(current, dict) and current.get("pid") == owner_pid()
                 and process.alive(owner_pid(), current.get("started")) and _HEX64.match(str(current.get("secret", "")))):
             return None      # another worker of the same start; anywhere else, every call is a start of its own
+        host = isinstance(current, dict) and current.get("host")
+        if host and host != socket.gethostname():
+            logger.warning("Agents: " + OTHER_COMPUTER, host)
         url = local_url(config)
         record = {"instance": instance, "url": url, "port": urlsplit(url).port, "pid": owner_pid(),
                   "started": datetime.now(timezone.utc).isoformat(), "secret": secrets.token_hex(32),

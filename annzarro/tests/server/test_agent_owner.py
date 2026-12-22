@@ -233,6 +233,17 @@ def test_a_run_file_of_an_earlier_start_with_the_same_pid_is_not_kept(tmp_path, 
     assert owner.start_run(app.config, instance) is None and run_of(app)["secret"] != first["secret"]
 
 
+def test_a_start_in_a_state_folder_another_computer_used_last_says_so(tmp_path, monkeypatch):
+    app = make_agent_app(tmp_path, auth=False)
+    said, path = [], owner.run_file(app.config, app.extensions["annzarro_agent"].instance)
+    monkeypatch.setattr(owner.logger, "warning", lambda text, *args: said.append(text % args))
+    make_agent_app(tmp_path, auth=False)
+    assert said == [], "this computer's own"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "host": "node7"}))
+    make_agent_app(tmp_path, auth=False)
+    assert len(said) == 1 and "was last used by an AnnZarro started on node7. If that one still runs" in said[0]
+
+
 # ---- the handshake ---------------------------------------------------------------------------------------------------------
 
 def test_the_server_proves_it_holds_the_secret_with_the_documented_hmac(tmp_path):
