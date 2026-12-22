@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 
 from annzarro.agent.bridge import app, key_mcp, local, records
-from annzarro.server import atomic_store
 from annzarro.server.agent import identity, owner
 from annzarro.tests.agent.bridge import prompt_world as world
 from annzarro.tests.agent.bridge import winlike
+from annzarro.server import atomic_store
 from annzarro.utils import file_lock, private_files, server_record, windows_access
 
 OPEN = winlike.descriptor(winlike.ME, (0, winlike.FULL, winlike.ME), (0, winlike.READ, winlike.USERS))
@@ -127,6 +127,33 @@ def test_the_server_makes_no_key_where_others_can_open_the_folder(lists, tmp_pat
         problem = error.value.problem
         assert identity.NEW_KEY in problem
     assert problem.startswith(f"{tmp_path / name} is open to other accounts of this computer ({winlike.USERS})") and problem.fix.startswith("icacls ")
+    assert problem.advice.startswith("The command `icacls` is for PowerShell or cmd")
+
+
+OWN_STATE = "tart AnnZarro with a state directory of your own (ANNZARRO_SERVER_STATE_DIR)"
+AS_BEFORE = "Start AnnZarro the way you did before (as administrator, or not). If that does not help, "
+
+
+@pytest.mark.parametrize("name, advice", [("run", "ove it away: AnnZarro makes a new one at its next start"), ("agent-identity", f"estore it, or {identity.NEW_KEY}"),
+                                          (None, OWN_STATE)], ids=["run", "key", "state"])
+def test_what_no_command_repairs_has_the_advice_for_its_folder(lists, tmp_path, name, advice):
+    config, name = {"state_dir": str(tmp_path)}, name or tmp_path.name
+    assert owner.prepare_run_dir(config) is None
+    identity.prepare(config, "a" * 32)
+
+    def advised(data):
+        lists[name] = data
+        problem = owner.permission_problem(config)
+        if name == "agent-identity":
+            with pytest.raises(identity.IdentityError) as error:
+                identity.prepare(config, "a" * 32)
+            problem = error.value.problem
+        assert problem.fix is None
+        return problem.advice
+
+    first = {"run": "M", "agent-identity": "R"}.get(name, "S")
+    assert advised(winlike.descriptor("S-1-5-21-1-2-3-1002")) == first + advice
+    assert advised(b"") == AS_BEFORE + first.lower() + advice
 
 
 def test_the_state_folder_may_be_read_and_not_changed_by_others(lists, tmp_path):
@@ -147,12 +174,16 @@ def test_the_helper_uses_no_key_and_no_run_file_that_others_can_open(lists, tmp_
     for name in ("agents", files.path("json").name):
         lists.clear()
         lists[name] = OPEN
-        with pytest.raises(records.RecordError, match="is open to other accounts of this computer .* Run `icacls "):
+        with pytest.raises(records.RecordError, match="is open to other accounts of this computer .* Run `icacls .*` in PowerShell or cmd, then try again"):
             files.connection()
     lists.clear()
     lists["agents"] = OPEN
     with pytest.raises(records.RecordError, match="Run `icacls "), files.hold():
         pass
+    for data, said in ((b"", "Try again the way you did before .as administrator, or not"), (winlike.descriptor(winlike.EVERYONE), "Make it yours alone, then try again")):
+        lists["agents"] = data
+        with pytest.raises(records.RecordError, match=said):
+            files.connection()
     lists["run"] = OPEN
     (tmp_path / "run").mkdir()
     with pytest.raises(local.NotClosed, match="Run `icacls "):

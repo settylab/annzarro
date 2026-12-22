@@ -462,7 +462,7 @@ def _there(path, kind=stat.S_ISREG) -> bool:
                              fix=f"chmod -R go-rwx {shlex.quote(str(path if stat.S_ISDIR(st.st_mode) else path.parent))}",
                              advice=COPIED)
     else:
-        problem = owner.problem_on_windows(path, advice=COPIED)
+        problem = owner.problem_on_windows(path, f"restore it, or {NEW_KEY}", copied=COPIED)
         if problem:
             raise IdentityError(problem)
     return True

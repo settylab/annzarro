@@ -4,6 +4,9 @@
 import ctypes
 import os
 import struct
+from typing import NamedTuple, Optional
+
+from annzarro.utils import file_lock
 
 SYSTEM, ADMINISTRATORS, EVERYONE = "S-1-5-18", "S-1-5-32-544", "S-1-1-0"
 OWNER_RIGHTS, CREATOR_OWNER = "S-1-3-4", "S-1-3-0"          # the owner, who is looked at; and in a folder's list whoever makes a file there
@@ -11,6 +14,14 @@ ALLOW, DENY = 0, 1                                          # the kinds of entry
 #: the rights to change a file or folder, what is in it, or its list
 WRITES = 0x500D0156
 _OWNER_AND_LIST = 0x1 | 0x4
+#: what PowerShell or cmd would read as something else inside double quotes (PowerShell takes the curly ones for a quote too)
+_NOT_IN_QUOTES = set('"$`%\u201c\u201d\u201e')
+
+
+class Found(NamedTuple):
+    what: str
+    command: Optional[str] = None       # closes it, in PowerShell or cmd
+    readable: bool = True               # False: nothing is known about who can open it
 
 
 def _sid(data, at) -> str:
@@ -62,20 +73,23 @@ def _me() -> str:
 
 
 def problem(path, writing=False):
-    """None where only this account, Windows itself and administrators can open ``path`` (``writing``: can change it), else ``(what is wrong,
-    the command that closes it or None)``. A deny entry is not counted: it can only take away."""
+    """None where only this account, Windows itself and administrators can open ``path`` (``writing``: can change it), else what is
+    wrong (:class:`Found`). A deny entry is not counted: it can only take away."""
     path = os.path.realpath(path)
     try:
         me = _me()
-        owner, entries = _parsed(_descriptor(path))
+        owner, entries = _parsed(file_lock.patiently(_descriptor, path))
     except (OSError, ValueError, IndexError, struct.error):
-        return f"the access list of {path} cannot be read", None
+        return Found(f"the access list of {path} cannot be read", readable=False)
     if owner not in (me, SYSTEM, ADMINISTRATORS):
-        return f"{path} belongs to another account ({owner})", None
+        return Found(f"{path} belongs to another account ({owner})")
     others = sorted({who for kind, rights, who in entries if kind == ALLOW and rights & (WRITES if writing else 0xFFFFFFFF)}
                     - {me, SYSTEM, ADMINISTRATORS, OWNER_RIGHTS, CREATOR_OWNER})
     if not others:
         return None
+    what = f"{path} is open to other accounts of this computer ({', '.join(others)})"
+    if _NOT_IN_QUOTES & set(path) or path.endswith("\\"):       # a backslash at the end would take the quote with it
+        return Found(f"{what}: take that away in its Properties, under Security")
     full = "(OI)(CI)F" if os.path.isdir(path) else "F"
-    return (f"{path} is open to other accounts of this computer ({', '.join(others)})",
-            f'icacls "{path}" /inheritance:r /grant:r "*{me}:{full}" /remove:g ' + " ".join(f'"*{who}"' for who in others))
+    grants = " ".join(f'"*{who}:{full}"' for who in dict.fromkeys((me, SYSTEM, ADMINISTRATORS)))
+    return Found(what, f'icacls "{path}" /inheritance:r /grant:r {grants} /remove:g ' + " ".join(f'"*{who}"' for who in others))

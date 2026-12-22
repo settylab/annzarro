@@ -41,10 +41,22 @@ NULL_LIST = descriptor(ME)[:16] + bytes(4) + descriptor(ME)[20:]
     (descriptor(ME, (9, FULL, ME)), "cannot be read"), (CLOSED[:-6], "cannot be read"), (b"", "cannot be read"),
 ], ids=["others", "no-list", "null-list", "owner", "unknown-kind", "cut", "nothing"])
 def test_what_others_can_open_or_nobody_can_read_is_said(monkeypatch, tmp_path, data, said):
-    assert said in judge(monkeypatch, tmp_path, data)[0]
+    assert said in judge(monkeypatch, tmp_path, data).what
 
 
-@pytest.mark.parametrize("right", [0x2, 0x4, 0x40, 0x10000, 0x40000, 0x80000, 0x10000000, 0x40000000])
+def test_the_command_leaves_the_folder_to_this_account_and_administrators(monkeypatch, tmp_path):
+    full = " ".join(f'"*{who}:(OI)(CI)F"' for who in (ME, SYSTEM, ADMINISTRATORS))
+    assert judge(monkeypatch, tmp_path, descriptor(ME, (0, READ, USERS))).command == f'icacls "{tmp_path}" /inheritance:r /grant:r {full} /remove:g "*{USERS}"'
+
+
+@pytest.mark.parametrize("path", ["C:\\a$b", "C:\\a`b", "C:\\%TEMP%", "C:\\a\u201cb", "D:\\"])
+def test_a_path_a_shell_would_read_otherwise_gets_no_command(monkeypatch, path):
+    monkeypatch.setattr(os.path, "realpath", str)
+    found = judge(monkeypatch, path, descriptor(ME, (0, READ, USERS)))
+    assert f"({USERS})" in found.what and "Properties" in found.what and found.command is None
+
+
+@pytest.mark.parametrize("right", [0x2, 0x4, 0x10, 0x40, 0x100, 0x10000, 0x40000, 0x80000, 0x10000000, 0x40000000])
 def test_reading_is_no_writing_and_each_right_to_change_is(monkeypatch, tmp_path, right):
     assert judge(monkeypatch, tmp_path, descriptor(ME, (0, READ, USERS)), writing=True) is None
     assert judge(monkeypatch, tmp_path, descriptor(ME, (0, READ | right, USERS)), writing=True)
@@ -58,7 +70,7 @@ def test_windows_itself_a_new_folder_is_closed_an_opened_one_is_not_and_the_comm
     assert windows_access.problem(folder) is None and windows_access.problem(folder / "key") is None
     subprocess.run(["icacls", str(folder), "/grant", f"*{USERS}:(OI)(CI)R"], check=True)
     for path in (folder / "key", folder):
-        what, command = windows_access.problem(path)
-        assert f"({USERS})" in what
-    subprocess.run(command, check=True)
+        found = windows_access.problem(path)
+        assert f"({USERS})" in found.what
+    subprocess.run(found.command, check=True)
     assert windows_access.problem(folder) is None and windows_access.problem(folder / "key") is None

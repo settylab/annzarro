@@ -75,6 +75,9 @@ class Problem(str):
         return self
 
 
+OWN_STATE = "start AnnZarro with a state directory of your own (ANNZARRO_SERVER_STATE_DIR)"
+
+
 def _is_mine(st) -> bool:
     return st.st_uid == os.getuid()
 
@@ -97,8 +100,7 @@ def _foreign_state(state, st) -> Problem:
     reason = f"{state} belongs to another user"
     if _is_root(st) and not st.st_mode & 0o022:
         return Problem(reason, f"sudo chown -R {shlex.quote(_user_name(os.getuid()))} {shlex.quote(str(state))}")
-    return Problem(reason, advice=f"It belongs to {_user_name(st.st_uid)}. Start AnnZarro with a state directory of your own "
-                                  "(ANNZARRO_SERVER_STATE_DIR)")
+    return Problem(reason, advice=f"It belongs to {_user_name(st.st_uid)}. S{OWN_STATE[1:]}")
 
 
 def _remove_run(run, reason) -> Problem:
@@ -111,10 +113,17 @@ def _remove_link(run, reason) -> Problem:
     return Problem(reason, f"rm {shlex.quote(str(run))}", "AnnZarro makes a directory of its own at its next start")
 
 
-def problem_on_windows(path, writing=False, advice=None):
-    """The same from the access list, which is all Windows has. Nothing is changed there: the user runs the command."""
+def problem_on_windows(path, otherwise, writing=False, copied=None):
+    """The same from the access list, which is all Windows has. Nothing is changed there: the user runs the command. ``otherwise``: what to do
+    where there is none; ``copied``: what others may have done meanwhile."""
     found = windows_access.problem(path, writing)
-    return found and Problem(*found, advice if found[1] else "Move it away: AnnZarro makes a new one at its next start")
+    if not found:
+        return None
+    if found.command:
+        return Problem(found.what, found.command, "The command `icacls` is for PowerShell or cmd" + (f". {copied}" if copied else ""))
+    if not found.readable:
+        return Problem(found.what, advice=f"Start AnnZarro the way you did before (as administrator, or not). If that does not help, {otherwise}")
+    return Problem(found.what, advice=otherwise[0].upper() + otherwise[1:])
 
 
 def permission_problem(config):
@@ -135,7 +144,8 @@ def permission_problem(config):
             logger.warning("Agents: %s cannot be looked at: %s", path, error)
             return Problem(f"AnnZarro cannot look at {path}", advice="AnnZarro's log says why")
         if not hasattr(os, "getuid"):
-            found = problem_on_windows(path, writing=path == state)
+            found = problem_on_windows(path, OWN_STATE if path == state else "move it away: AnnZarro makes a new one at its next start",
+                                       writing=path == state)
             if found:
                 return found
             continue

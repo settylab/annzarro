@@ -92,7 +92,9 @@ def proof(key: bytes, *fields: str) -> str:
 def _closed_on_windows(path: Path, writing: bool = False) -> None:
     found = windows_access.problem(path, writing)
     if found:
-        raise NotClosed(f"{found[0]}. " + (f"Run `{found[1]}`, then try again." if found[1] else "Move it away, then try again."))
+        raise NotClosed(f"{found.what}. " + (f"Run `{found.command}` in PowerShell or cmd, then try again." if found.command else
+                                             "Make it yours alone, then try again." if found.readable else
+                                             "Try again the way you did before (as administrator, or not)."))
 
 
 def _private(path: Path, directory: bool) -> None:
