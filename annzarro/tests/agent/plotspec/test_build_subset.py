@@ -79,8 +79,8 @@ def page_says(texts):
 
 
 def meant(request):
-    """The cells a request means, as the server reads it: ``None`` where it refuses (a balance column the dataset lacks too), else the parsed subset with every ``n`` from the cell count on as
-    every cell."""
+    """The cells a request means, as the server reads it: ``None`` where it refuses (a balance column the dataset lacks too), else the parsed subset with
+    every ``n`` from the cell count on as every cell."""
     try:
         spec = parse_spec(request)
     except SubsetError:
@@ -107,33 +107,48 @@ def evaluated(given):
 
 # ------------------------------------------------------------------------------------------------ the page, the server and the evaluator
 
-def known_to_differ(given):
-    """The stored forms of ``DIFFER`` below: the page drops the subset (or balances) and the evaluator does not."""
-    part = given.get("part")
-    return given.get("seed", 0) is None or part is False or part == "" or given.get("n") == 2 ** 62 or given.get("balance") == ["population"]
-
-
-DIFFER = {
-    "a null seed": '{"n": 100, "seed": null}',                          # the page drops it; the step says seed 0
-    "a part that is false": '{"n": 100, "seed": 0, "part": false}',     # the page drops it; the request leaves a falsy part out
-    "a part that is empty text": '{"n": 100, "seed": 0, "part": ""}',
-    "an n of 2**62": '{"n": 4611686018427387904, "seed": 0}',           # the page sends the rounded double, which the server refuses
-    "a balance that is a list of one name": '{"n": 100, "seed": 0, "balance": ["population"]}',      # the page balances by the name; the step holds none
+#: forms the page never writes itself, but a document written by hand may hold: what they mean on the page
+BY_HAND = {
+    "a null seed": ('{"n": 100, "seed": null}', "dropped"),
+    "a part that is false": ('{"n": 100, "seed": 0, "part": false}', "dropped"),
+    "a part that is empty text": ('{"n": 100, "seed": 0, "part": ""}', "dropped"),
+    "an n of 2**62": ('{"n": 4611686018427387904, "seed": 0}', "refused"),      # sent as the rounded 4611686018427388000, which the server refuses
+    "a balance that is a list of one name": ('{"n": 100, "seed": 0, "balance": ["population"]}', (100, 0, 0, "population", "[]")),
+    "a condition that is no object": ('{"n": 100, "seed": 0, "where": [5]}', "dropped"),
 }
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="the evaluator does not read this stored form as the page does; no form the page writes itself")
-@pytest.mark.parametrize("name", list(DIFFER))
+@pytest.mark.parametrize("name", list(BY_HAND))
 def test_a_stored_form_the_page_never_writes_means_the_same_cells(name):
-    page, = page_says([DIFFER[name]])
-    given = json.loads(DIFFER[name])
-    if not known_to_differ(given):
-        pytest.fail("the main comparison must leave this form out")
-    assert evaluated(given) == (None if "dropped" in page else meant(page["param"]))
+    text, means = BY_HAND[name]
+    page, = page_says([text])
+    assert ("dropped" in page) == (means == "dropped")
+    if means != "dropped":
+        assert meant(page["param"]) == (None if means == "refused" else means)
+    assert evaluated(json.loads(text)) == (None if isinstance(means, str) else means)
+
+
+@pytest.mark.parametrize("name", list(BY_HAND)[:5])
+def test_the_check_says_in_words_what_the_page_or_the_server_refuses_of_a_subset(name):
+    text, means = BY_HAND[name]
+    document = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap()}})
+    document["view"]["subset"] = json.loads(text)
+    said = [f["message"] for f in check_document(document).findings if f["code"] == "bad_subset"]
+    word = {"a null seed": "seed must be an integer", "an n of 2**62": "n must be between 1 and 4611686018427387904"}.get(name, "part must be an integer")
+    assert len(said) == isinstance(means, str) and all(word in m for m in said), said
+
+
+@pytest.mark.parametrize("read_as, kept", [("number", True), ("text", False), (None, False), (5, False)])
+def test_a_number_condition_keeps_as_number_and_nothing_else_there(read_as, kept):
+    """The page writes ``as`` on a number condition only as ``"number"`` and leaves any other value out; the server refuses any other."""
+    leaf = {"col": "population", "op": ">", "value": 3}
+    step = step_of({"n": 100, "seed": 0, "where": [{"any": [{**leaf, "as": read_as}]}, {**leaf, "as": read_as}]})
+    want = {**leaf, "as": "number"} if kept else leaf
+    assert step["where"] == [{"any": [want]}, want]
 
 
 def test_the_evaluator_asks_for_the_cells_the_page_asks_for():
-    texts = [t for t in subset_texts() if not known_to_differ(json.loads(t))]
+    texts = subset_texts()
     answers = page_says(texts)
     wrong, same, refused = [], 0, 0
     for text, answer in zip(texts, answers):
@@ -185,6 +200,13 @@ def test_a_balance_the_page_ignores_is_no_balance_in_the_step(balance):
     text = '{"n": 100, "seed": 0, "balance": %s}' % balance
     assert page_says([text]) == [{"param": '{"n":100,"seed":0}'}]
     assert step_of(json.loads(text))["balance"] is None
+
+
+@pytest.mark.parametrize("balance", ["5", "true", "{}", "[1.5, null, [true, [], [[2]]]]", "4611686018427387904", "1e21", "1e-7", '["a", "b"]', "[" * 500 + "3" + "]" * 500],
+                         ids=lambda b: b[:12])
+def test_a_balance_that_is_no_text_is_the_text_the_page_makes_of_it(balance):
+    text = '{"n": 100, "seed": 0, "balance": %s}' % balance
+    assert step_of(json.loads(text))["balance"] == json.loads(page_says([text])[0]["param"])["balance"]
 
 
 @pytest.mark.parametrize("balance", ['"population"', "[]", "{}", "true"])

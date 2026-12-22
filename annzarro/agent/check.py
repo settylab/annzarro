@@ -157,7 +157,7 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
     "bad_color": ("warning", "a color is not written #rgb, #rrggbb or #rrggbbaa"),
     "too_long": ("warning", "a text is longer than the key reads"),
     "too_many_items": ("warning", "a list holds more entries than the panel reads"),
-    "bad_subset": ("warning", "a subset is not an object, null or \"all\""),
+    "bad_subset": ("warning", "a subset is not an object, null or \"all\", or the page or the server refuses its `n`, `seed`, `balance` or `part`"),
     "focus_not_checked": ("note", "a focused cell was not looked up: the connection does not read data values"),
     "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
     "source_note": ("note", "the set was found with a note"),
@@ -1081,7 +1081,7 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
     if not isinstance(subset, dict):
         return False
     where = subset.get("where") if isinstance(subset.get("where"), list) else []
-    balance = subset.get("balance") if isinstance(subset.get("balance"), str) else None
+    balance = filter_intent.stored_subset(subset)["balance"]
     if where or balance:
         add(finding("note", "subset_sets_filter", "This set carries a filter: opening it changes which cells every panel shows, and the filter "
                     "the user carries to other datasets.", path=pointer("view", "subset"),
@@ -1150,7 +1150,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
                 add(finding("warning", "focus_not_found", f"The {'gene' if entity == 'genes' else 'cell'} named in `constants.{key}` is not in this dataset.",
                             path=pointer("view", "constants", key), value=name, hint="The panels will say it is missing; pick one the dataset has."))
     subset = doc_view.get("subset")
-    page_would_not_apply = _subset_findings(facts, subset, add)
+    page_would_not_apply = _subset_findings(facts, subset, add) or (isinstance(subset, dict) and filter_intent.subset_refused(subset) is not None)
     # the cells that open, against the lines the page asks at (the defaults of the base configuration)
     defaults = {**site_defaults(), **(site or {})}        # the site's lines when the caller has them, else the built-in ones
     effective = facts.n_obs
@@ -1503,6 +1503,9 @@ def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, A
     if subset is not None and subset != "all" and "subset" in view and not isinstance(subset, dict):
         result.add(finding("warning", "bad_subset", "A subset is an object, or null or \"all\" for every cell; the page drops anything else.", path=pointer("view", "subset"), value=subset))
     elif isinstance(subset, dict):
+        refused = filter_intent.subset_refused(subset)
+        if refused:
+            result.add(finding("warning", "bad_subset", f"The page does not apply this subset and shows the default: {refused}.", path=pointer("view", "subset")))
         sub = schema["document"]["view"]["keys"]["subset"]["keys"]
         for key in subset:
             if key not in sub:

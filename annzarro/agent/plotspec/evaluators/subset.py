@@ -13,12 +13,12 @@ import numpy as np
 
 def _body(step):
     """The subset parameter the page would send for this step: ``n``, ``seed``, ``where``, ``balance`` and, when a part is stepped to, ``part``."""
-    body = {"n": step.get("n"), "seed": step.get("seed") or 0}
+    body = {"n": step.get("n"), "seed": step.get("seed", 0)}
     if step.get("balance") is not None:
         body["balance"] = step["balance"]
     if step.get("where"):
         body["where"] = step["where"]
-    if step.get("part"):
+    if step.get("part") is not None:
         body["part"] = step["part"]
     return body
 
