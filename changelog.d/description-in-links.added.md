@@ -1,1 +1,0 @@
-**A panel set's `description` survives `panel-sets link` and `open`.** A description written at the top of the set file now travels in the link's view, so the link card and the notice after opening show it.

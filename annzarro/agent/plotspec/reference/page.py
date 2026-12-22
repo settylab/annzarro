@@ -2,7 +2,7 @@
 definition in Python of the page's own computation, equal to it. The rules are ``color.log10``, ``color.domain``, ``points.drop``,
 ``draw.order``, ``cellgene.range`` and (``categorical_colours``) ``colour.categorical``.
 
-They work on plain numpy arrays and lists, which is what the export holds. The page's missing value is NaN (a float array), and where a
+They work on plain numpy arrays and lists, which is what the evaluator hands them. The page's missing value is NaN (a float array), and where a
 function takes a list it also reads ``None`` as missing. Held to the page by ``tests/js/reference-page-vectors.test.mjs`` and
 ``tests/agent/plotspec/test_reference_page.py`` (design 11.5): a number the page holds as float32 is identical after rounding to float32,
 a float64 within 1e-9 relative (chosen), a count, a mask, an order and a list of levels identical. Where the page's number is a float32

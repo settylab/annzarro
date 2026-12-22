@@ -1,1 +1,0 @@
-**`annzarro export --json` says what each figure shows.** Each written file's `coverage` was always `null`; it now holds the plot's own count (`shown` of `total`, the unit, and every reason cells are not shown), as the line under the plot states it.

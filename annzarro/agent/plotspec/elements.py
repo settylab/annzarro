@@ -97,8 +97,8 @@ def is_group(node):
 def decide(config, columns, titles):
     """Which columns each criterion of the saved filter ``config`` means, by the page's rule, in the order of the document: the TYPE column (its
     conditions, the tag strip, the list of Equals) is the first whose title is the criterion's ``data`` or whose key is its ``origData``; the CELLS
-    tested are those of the last column with that title, of the type column when none has it. The one place this is decided: the numbers and the
-    exported script read the record.
+    tested are those of the last column with that title, of the type column when none has it. The one place this is decided: the numbers
+    read the record.
 
     ``columns``: the table's columns, ``[{"node", "ref", "key"}]`` in their order. Returns one record for each criterion, ``path`` its place in the
     nested ``criteria`` lists and ``is`` one of:

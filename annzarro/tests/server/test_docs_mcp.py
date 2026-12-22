@@ -145,9 +145,10 @@ def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_pat
 
 def test_the_http_api_page_names_every_agent_route(tmp_path):
     text = (DOCS / "reference" / "http-api.md").read_text(encoding="utf-8")
-    missing = []
+    from annzarro.server.agent import cannot_start
+    missing = [] if f"| `GET {cannot_start.ROUTE}` |" in text else [f"GET {cannot_start.ROUTE}"]
     for auth in (False, True):
-        app = make_world(tmp_path / str(auth), auth=auth)
+        app = make_world(tmp_path / str(auth), auth=auth, agent={"connections": True, "visitors": not auth})
         for rule in app.url_map.iter_rules():
             if not rule.endpoint.startswith(("agent.", "admin_agents.")):
                 continue

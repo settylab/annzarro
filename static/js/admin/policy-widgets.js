@@ -261,13 +261,13 @@ function listEditor(values, commit, { disabled, placeholder }) {
             onclick: () => commit(current.filter((_, j) => j !== i)),
         }, h('i', { class: 'fas fa-times', 'aria-hidden': 'true' })))));
     if (disabled) return h('div', null, current.length ? list : h('span', { class: 'text-muted', text: 'none' }));
-    const input = h('input', { type: 'text', class: 'form-control form-control-sm', placeholder, 'aria-label': 'Add an entry' });
+    const input = h('input', { type: 'text', class: 'form-control form-control-sm', placeholder, 'aria-label': 'Add an entry', oninput: () => input.toggleAttribute('data-unsaved', input.value.trim() !== '') });
     const add = () => {
         const v = input.value.trim();
         if (v && !current.includes(v)) commit([...current, v]);
     };
     input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); add(); }
+        if (e.key === 'Enter') { e.preventDefault(); input.blur(); add(); }
     });
     return h('div', null, list, h('div', { class: 'input-group input-group-sm' }, input,
         h('button', { type: 'button', class: 'btn btn-outline-secondary', text: 'Add', onclick: add })));
@@ -331,11 +331,16 @@ export function renderControl(key, disabled, commit, fail) {
                 value: key.value === null || key.value === undefined ? '' : String(key.value),
                 min: spec.min, max: spec.max, step: spec.kind === 'int' ? '1' : 'any',
             });
-            input.addEventListener('change', () => {
+            // sent when the field is left, which Enter does: an arrow key held down is one change. A window that loses the focus leaves no field.
+            let sent = input.value;
+            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+            input.addEventListener('blur', () => {
+                if (input.value === sent || globalThis.document.activeElement === input) return;
                 const n = input.value === '' ? NaN : Number(input.value);
                 const problem = validateValue(key.type, n);
-                if (problem) fail(problem);
-                else commit(n, () => { input.value = key.value === null || key.value === undefined ? '' : String(key.value); });
+                if (problem) { fail(problem); return; }
+                sent = input.value;
+                commit(n, () => { input.value = sent = key.value === null || key.value === undefined ? '' : String(key.value); });
             });
             return input;
         }
@@ -377,13 +382,13 @@ export function renderControl(key, disabled, commit, fail) {
  * @param {Object} handlers
  * @param {function(string, *): Promise<*>} handlers.onChange - called with
  *        (name, value), or (name, null) to reset to the inherited value; a
- *        rejection with `fieldErrors` or a message is shown on the row
+ *        rejection with `fieldErrors` or a message is shown on the row; `handlers.onRefused(name, sentence)` is told what the row's own check refuses
  * @param {string} [handlers.layer] - "admin" (default) or "user": which stored
  *        layer the row edits
  * @param {string} [handlers.frozen] - a reason this whole block cannot be edited
  * @returns {HTMLElement}
  */
-export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', sourceLabels = {}, hostsLabel = 'Browsers may contact', showKeyNames = true, notes = {} } = {}) {
+export function renderPolicyRow(key, { onChange, onRefused = () => {}, layer = 'admin', frozen = '', sourceLabels = {}, hostsLabel = 'Browsers may contact', showKeyNames = true, notes = {} } = {}) {
     const state = keyState(key, { frozen });
     const note = notes[state.note] || state.note;
     const own = layerState(key, layer);
@@ -392,6 +397,7 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', s
         message.textContent = text;
         message.hidden = !text;
     };
+    const refuse = (text) => { fail(text); if (text) onRefused(key.name, text); };
     const run = async (value, revert) => {
         fail('');
         try {
@@ -405,7 +411,7 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', s
         }
     };
     const control = state.editable
-        ? renderControl(key, false, run, fail)
+        ? renderControl(key, false, run, refuse)
         : (typeSpec(key.type).kind === 'bool' || ['hosts', 'paths', 'subset', 'paste_rules'].includes(typeSpec(key.type).kind)
             ? renderControl(key, true, () => {}, () => {})
             : h('code', { class: 'policy-readonly-value', text: formatValue(key.type, key.value) }));
@@ -477,7 +483,7 @@ function renderIssues(policy, onRemove, titles) {
  * @param {Object<string, string>} [view.notes] - replaces the sentence a row gives for why it cannot be edited, by that sentence
  * @param {string} [view.fixedNote] - replaces "read-only, from the config file" beside a fixed limits area
  */
-export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll } = {}, view = {}) {
+export function renderPolicy(el, policy, { onChange, onRefused, onRemoveUnknown, onResetAll } = {}, view = {}) {
     const { areas = null, titles = {}, sourceLabels = {}, intro = null, hostsLabel, showKeyNames = true, masterText = null, masterTitle = null, notes = {},
         fixedNote = 'read-only, from the config file' } = view;
     const keys = (policy.keys || []).filter((k) => !k.section && (!areas || areas.includes(k.area)));     // a key with a `section` has its control on that page
@@ -506,8 +512,8 @@ export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll
         const rows = group.keys.some((k) => k.subgroup)
             ? subgroupsOf(group.keys).map((sub) => h('div', { class: 'policy-subgroup', data: { subgroup: sub.title } },
                 sub.title ? h('h3', { class: 'h6 mt-3', text: sub.title }) : null,
-                sub.keys.map((k) => renderPolicyRow(k, { onChange, ...rowView }))))
-            : group.keys.map((k) => renderPolicyRow(k, { onChange, ...rowView }));
+                sub.keys.map((k) => renderPolicyRow(k, { onChange, onRefused, ...rowView }))))
+            : group.keys.map((k) => renderPolicyRow(k, { onChange, onRefused, ...rowView }));
         blocks.push(h('section', { class: 'policy-group', data: { area: group.area } },
             h('h2', { class: 'h5' }, titles[group.area] || group.title,
                 readOnlyArea && limits ? h('small', { class: 'text-muted ms-2', text: fixedNote }) : null,
@@ -536,7 +542,7 @@ function renderStoreProblems(policy) {
  * @param {Object} policy - GET /admin/users/<u>/policy
  * @param {{onChange: function, onRemoveUnknown: function}} handlers
  */
-export function renderUserPolicy(el, policy, { onChange, onRemoveUnknown } = {}) {
+export function renderUserPolicy(el, policy, { onChange, onRefused, onRemoveUnknown } = {}) {
     const frozen = policy.is_admin ? 'Administrators get no per-user overrides.' : '';
     const groups = groupByArea(policy.keys || []);
     const blocks = [];
@@ -548,7 +554,7 @@ export function renderUserPolicy(el, policy, { onChange, onRemoveUnknown } = {})
     for (const group of groups) {
         blocks.push(h('section', { class: 'policy-group', data: { area: group.area } },
             h('h3', { class: 'h6', text: group.title }),
-            group.keys.map((k) => renderPolicyRow(k, { onChange, layer: 'user', frozen }))));
+            group.keys.map((k) => renderPolicyRow(k, { onChange, onRefused, layer: 'user', frozen }))));
     }
     if (!groups.length) blocks.push(h('p', { class: 'text-muted', text: 'No setting can be overridden per user.' }));
     const issues = renderIssues(policy, onRemoveUnknown, ['Unknown keys in stored overrides', 'Stored overrides that are ignored']);

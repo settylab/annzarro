@@ -1,8 +1,7 @@
 """The plot specification held to the page: what the page draws, and what it asks the server for (design-0100-plot-spec.md 11.5, tests 1 and 8).
 
 Each document is opened once in a page of its own. Two things are read: the arrays of the drawn figures, compared with the numbers of the
-exported script (which runs without the package) and, for what the script leaves to pseudocode (the draw order, the bars, the Cell-Gene
-matrix), with the evaluator's; and the bodies of the page's requests, compared key by key with the bodies the evaluator builds.
+evaluator; and the bodies of the page's requests, compared key by key with the bodies the evaluator builds.
 
 Equal means: rows, counts, levels and their order identical; a float the page holds as float32 identical after rounding to float32; any other
 float within 1e-9 relative. The comparisons are plain functions that return the differences, so the last tests can change one side and see
@@ -16,7 +15,6 @@ import dataclasses
 import json
 import os
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -26,14 +24,14 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
-from annzarro.agent.plotspec import adapters, requests as builder  # noqa: E402
+from annzarro.agent.plotspec import requests as builder  # noqa: E402
 from annzarro.agent.plotspec import evaluate as ev  # noqa: E402
 from annzarro.agent.plotspec.build import build  # noqa: E402
+from annzarro.agent.plotspec.evaluators import cellplot  # noqa: E402
 from annzarro.agent.plotspec.reference import page as page_rules, stats  # noqa: E402
 from annzarro.core import cell_grid, cell_groups, gene_score, get_reader, group_features  # noqa: E402
 from annzarro.tests.agent.plotspec import cases as cs, store as st  # noqa: E402
 from annzarro.tests.agent.plotspec.numbers_helpers import DATASET  # noqa: E402
-from annzarro.tests.agent.plotspec.test_export import run as run_script  # noqa: E402
 from annzarro.tests.browser.figure_reads import DATA_OF, TICKS_OF  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 
@@ -180,7 +178,8 @@ def _capture(browser, root, store, document, final=None):
 
 
 def evaluated(store, document):
-    """The evaluator's answer and raw numbers, the cells shown, and the bodies and features it handed to the product's own parsers."""
+    """The evaluator's answer and raw numbers, the cells shown, what it holds of each Cell Plot (the axes, the colour as drawn, the mask: no output
+    of a rule), and the bodies and features it handed to the product's own parsers."""
     bodies, features, contexts = [], [], []
 
     class Kept(ev.Context):
@@ -203,15 +202,9 @@ def evaluated(store, document):
         answer = ev.evaluate(build(document, dataset=DATASET), document, lambda: (get_reader(store), store),
                              values_setting=True, grant_tick=True, strict=True)
     rows = contexts[0].rows
-    return {"answer": answer, "raw": contexts[0].raw, "rows": np.arange(st.N_OBS) if rows is None else np.asarray(rows),
+    plots = {key[1]: made for key, made in contexts[0].columns.items() if key[0] == cellplot._MEMO and isinstance(made, cellplot._Plot)}
+    return {"answer": answer, "raw": contexts[0].raw, "plots": plots, "rows": np.arange(st.N_OBS) if rows is None else np.asarray(rows),
             "bodies": bodies, "features": features}
-
-
-def _numbers_of(text, folder, store):
-    """The numbers of an exported script, run on the store in a process of its own."""
-    done, numbers, _ = run_script(text, folder, "--numbers", "x", store=store)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return numbers
 
 
 @pytest.fixture(scope="module")
@@ -249,16 +242,6 @@ def plan(store):
             made[name] = evaluated(store, DOCUMENTS[name]())
         return made[name]
     return get
-
-
-@pytest.fixture(scope="module")
-def script(store, tmp_path_factory):
-    """``script(name)``: the numbers of a document's exported script. The scripts run two at a time while the pages are open."""
-    names = sorted({"embedding_gene", "clamped", "infinite", "no_category", "scored", "embedding_masked", "linked_panels", *(name for name, _, _ in COUNTS)})
-    texts = {n: adapters.full_script(build(DOCUMENTS[n](), dataset=DATASET), limit=10 ** 8) for n in names}
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        made = {n: pool.submit(_numbers_of, texts[n], tmp_path_factory.mktemp("script"), store) for n in names}
-        yield lambda name: made[name].result()
 
 
 # ------------------------------------------------------------------------------------------------ the requests
@@ -363,26 +346,20 @@ def _points(figure):
     return [t for t in figure["traces"] if t.get("customdata") and t.get("meta") in (None, "az-points")]
 
 
-def _colours(numbers, panel):
-    """The script's colours; it writes a value that is not finite as a word."""
-    return np.array([float(v["nonfinite"]) if isinstance(v, dict) else v for v in numbers[f"{panel}#color"]], dtype=float)
-
-
-def numeric_plot_differences(figure, panel, planned, numbers):
-    """One trace: its cells in the evaluator's draw order, and x, y, the colour and its range as the exported script computes them."""
+def numeric_plot_differences(figure, panel, planned):
+    """One trace: its cells in the evaluator's draw order, and their x, y, colour and its range."""
     trace, = _points(figure)
-    drawn = np.flatnonzero(numbers[f"{panel}#mask"]["mask"])
-    order = drawn[np.asarray(planned["raw"][f"{panel}#draw"]["draw.order"]["order"])]
+    plot = planned["plots"][panel]
+    order = np.flatnonzero(plot.mask)[np.asarray(planned["raw"][f"{panel}#draw"]["draw.order"]["order"])]
     out = _unlike("cells in draw order", _rows_of(trace).tolist(), planned["rows"][order].tolist(), "exact")
-    for axis in ("x", "y"):
-        out += _unlike(axis, trace[axis], np.asarray(numbers[f"{panel}#{axis}"], dtype=float)[order], "float32")
-    out += _unlike("colour", np.array(trace["marker"]["color"], dtype=float), _colours(numbers, panel)[order], "float32")
+    for axis, values in zip(("x", "y"), plot.axes):
+        out += _unlike(axis, trace[axis], values[order], "float32")
+    out += _unlike("colour", np.array(trace["marker"]["color"], dtype=float), plot.colour[order], "float32")
     domain = planned["raw"][f"{panel}#colorScale"]["color.domain"]
-    out += _unlike("the evaluator's colour range", [domain["lo"], domain["hi"]], numbers[f"{panel}#colorScale"], "float32")
-    return out + _unlike("colour range", [trace["marker"]["cmin"], trace["marker"]["cmax"]], numbers[f"{panel}#colorScale"], "float32")
+    return out + _unlike("colour range", [trace["marker"]["cmin"], trace["marker"]["cmax"]], [domain["lo"], domain["hi"]], "float32")
 
 
-def categorical_plot_differences(figure, panel, planned, numbers, groups, rows):
+def categorical_plot_differences(figure, panel, planned, groups, rows):
     """One trace per group: the cells drawn, each in the trace of its group, at its x and y. With more than 64 groups the first 63 have a
     trace of their own, when they have a cell to draw, and the others share one.
 
@@ -418,8 +395,7 @@ def categorical_plot_differences(figure, panel, planned, numbers, groups, rows):
     out += _unlike("groups with a trace of their own", sorted(named), sorted(set(codes[np.intersect1d(rows, passing)].tolist()) & set(own)), "exact")
     if rest & set(named):
         out.append(f"groups {sorted(rest & set(named))} are named and in the rest")
-    for axis in ("x", "y"):
-        want = np.asarray(numbers[f"{panel}#{axis}"], dtype=float)
+    for axis, want in zip(("x", "y"), planned["plots"][panel].axes):
         for trace, cells in zip(traces, at):
             out += _unlike(f"{axis} of {trace['name']}", trace[axis], want[cells], "float32")
     return out
@@ -444,7 +420,7 @@ def _level_words(levels):
     return [_words(" | ".join(json.loads(x[2:])) if x.startswith("g:") else x) for x in levels]
 
 
-def count_differences(figure, panel, planned, numbers, split=None):
+def count_differences(figure, panel, planned, split=None):
     """A Count Plot: the bars' heights or the rectangles' values, where they stand, and the level each belongs to."""
     raw, traces = planned["raw"], figure["traces"]
     out = []
@@ -483,12 +459,6 @@ def count_differences(figure, panel, planned, numbers, split=None):
             out += _unlike("x centres", trace["x"][zero:], _middle(edges["x"]))
             if trace["type"] == "bar":                # a heatmap has no widths, its centres say where it stands
                 out += _unlike("widths", (trace.get("width") or [])[zero:], np.diff(edges["x"]))
-    counts = numbers[f"{panel}#counts"]
-    if counts is None:
-        if "cell-table-a#filter" not in raw:          # only the counts of a grouping made from a table are left to pseudocode
-            out.append(f"{panel}: the script gives no counts")
-    else:                                             # the script counted the same cells
-        out += _unlike("the script's counts", counts["counts"], np.ravel(raw[f"{panel}#counts"]["grid.counts"]["counts"]).tolist(), "exact")
     return out
 
 
@@ -517,30 +487,31 @@ def dots_differences(figure, panel, planned, scaling):
 # ------------------------------------------------------------------------------------------------ the tests
 
 @pytest.mark.parametrize("name, panel", [("embedding_gene", "cell-plot-a"), ("clamped", "cell-plot-a")] + [("scored", f"cell-plot-{x}") for x in "abcd"])
-def test_a_plot_with_a_numerical_colour_draws_the_computed_points_in_the_computed_order(captured, plan, script, name, panel):
-    assert numeric_plot_differences(captured(name)["figures"][panel], panel, plan(name), script(name)) == []
+def test_a_plot_with_a_numerical_colour_draws_the_computed_points_in_the_computed_order(captured, plan, name, panel):
+    assert numeric_plot_differences(captured(name)["figures"][panel], panel, plan(name)) == []
 
 
-def test_hide_nan_leaves_out_the_same_cells_of_a_colour_with_infinities(captured, plan, script):
-    assert numeric_plot_differences(captured("infinite")["figures"]["cell-plot-a"], "cell-plot-a", plan("infinite"), script("infinite")) == []
+def test_hide_nan_leaves_out_the_same_cells_of_a_colour_with_infinities(captured, plan):
+    assert numeric_plot_differences(captured("infinite")["figures"]["cell-plot-a"], "cell-plot-a", plan("infinite")) == []
 
 
-def test_hide_nan_leaves_out_the_cells_without_a_category(captured, plan, script):
+def test_hide_nan_leaves_out_the_cells_without_a_category(captured, plan):
     column = st.make_data().obs["with_na"].cat
-    rows = np.flatnonzero(script("no_category")["cell-plot-a#mask"]["mask"])
-    assert plan("no_category")["raw"]["cell-plot-a#mask"]["points.drop"]["drawn"] == len(rows) == 8100
-    planned = {"rows": np.arange(st.N_OBS), "raw": {
+    made = plan("no_category")
+    rows = np.flatnonzero(made["plots"]["cell-plot-a"].mask)
+    assert made["raw"]["cell-plot-a#mask"]["points.drop"]["drawn"] == len(rows) == 8100
+    planned = {"rows": np.arange(st.N_OBS), "plots": made["plots"], "raw": {
         "column": {"groups.build": {"codes": column.codes.to_numpy(), "groups": list(column.categories)}},
         "cell-table-a#filter": {"table.filter": {"rows": np.arange(st.N_OBS)}}}}
-    assert categorical_plot_differences(captured("no_category")["figures"]["cell-plot-a"], "cell-plot-a", planned, script("no_category"), "column", rows) == []
+    assert categorical_plot_differences(captured("no_category")["figures"]["cell-plot-a"], "cell-plot-a", planned, "column", rows) == []
 
 
 @pytest.mark.parametrize("name, filtered", [("embedding_masked", True), ("linked_panels", False)])
-def test_a_plot_coloured_by_a_grouping_draws_each_cell_in_its_group(captured, plan, script, name, filtered):
+def test_a_plot_coloured_by_a_grouping_draws_each_cell_in_its_group(captured, plan, name, filtered):
     planned = plan(name)
     rows = np.asarray(planned["raw"]["cell-table-a#filter"]["table.filter"]["rows"]) if filtered else np.arange(len(planned["rows"]))
     assert planned["raw"]["cell-plot-c#mask"]["points.drop"]["drawn"] == len(rows) and len(rows) > 0
-    assert categorical_plot_differences(captured(name)["figures"]["cell-plot-c"], "cell-plot-c", planned, script(name), "cell-grouping-b#groups", rows) == []
+    assert categorical_plot_differences(captured(name)["figures"]["cell-plot-c"], "cell-plot-c", planned, "cell-grouping-b#groups", rows) == []
 
 
 COUNTS = ([("histogram_numeric", f"cell-count-{x}", False) for x in "abcd"] + [("equal_count_and_log", f"cell-count-{x}", False) for x in "ab"]
@@ -550,8 +521,8 @@ POPULATION = ["group_a", "group_b", "group_c"]
 
 
 @pytest.mark.parametrize("name, panel, split", COUNTS)
-def test_a_count_plot_draws_the_computed_heights_at_the_computed_places(captured, plan, script, name, panel, split):
-    assert count_differences(captured(name)["figures"][panel], panel, plan(name), script(name), POPULATION if split else None) == []
+def test_a_count_plot_draws_the_computed_heights_at_the_computed_places(captured, plan, name, panel, split):
+    assert count_differences(captured(name)["figures"][panel], panel, plan(name), POPULATION if split else None) == []
 
 
 def test_the_most_frequent_levels_compared_are_not_all_the_same(plan):
@@ -570,7 +541,7 @@ def test_a_dot_plot_draws_the_computed_matrix(captured, plan, panel, scaling):
 
 
 @pytest.mark.parametrize("name", list(DOCUMENTS))
-def test_the_page_sends_the_bodies_the_evaluator_builds(script, captured, plan, name):
+def test_the_page_sends_the_bodies_the_evaluator_builds(captured, plan, name):
     sent, planned = captured(name), plan(name)
     document = DOCUMENTS[name]()
     if name != "scored":
@@ -671,34 +642,34 @@ def test_another_threshold_of_a_gene_is_reported(captured, plan):
     assert feature_differences(captured("dots_signature"), planned) != []
 
 
-def test_an_unsorted_draw_order_and_a_moved_point_are_reported(captured, store, script, plan, monkeypatch):
+def test_an_unsorted_draw_order_and_a_moved_point_are_reported(captured, store, plan, monkeypatch):
     figure = captured("embedding_gene")["figures"]["cell-plot-a"]
     with monkeypatch.context() as patch:
         patch.setattr(page_rules, "draw_order", lambda colors, **kw: np.arange(len(colors)))
         unsorted = evaluated(store, DOCUMENTS["embedding_gene"]())
-    found = numeric_plot_differences(figure, "cell-plot-a", unsorted, script("embedding_gene"))
+    found = numeric_plot_differences(figure, "cell-plot-a", unsorted)
     assert found and found[0].startswith("cells in draw order"), found
     moved = copy.deepcopy(figure)
     trace, = _points(moved)
     trace["x"][5] = float(np.nextafter(np.float32(trace["x"][5]), np.float32(9)))
-    found = numeric_plot_differences(moved, "cell-plot-a", plan("embedding_gene"), script("embedding_gene"))
+    found = numeric_plot_differences(moved, "cell-plot-a", plan("embedding_gene"))
     assert len(found) == 1 and found[0].startswith("x: 1 of 3000 differ"), found
 
 
-def test_a_cell_in_the_trace_of_another_group_is_reported(captured, plan, script):
+def test_a_cell_in_the_trace_of_another_group_is_reported(captured, plan):
     moved = copy.deepcopy(captured("linked_panels")["figures"]["cell-plot-c"])
     first, second = _points(moved)[:2]
     for key in ("customdata", "x", "y"):
         second[key].append(first[key].pop())
     planned = plan("linked_panels")
-    found = categorical_plot_differences(moved, "cell-plot-c", planned, script("linked_panels"), "cell-grouping-b#groups", np.arange(len(planned["rows"])))
+    found = categorical_plot_differences(moved, "cell-plot-c", planned, "cell-grouping-b#groups", np.arange(len(planned["rows"])))
     assert any("cells of 2 groups in one trace" in f for f in found), found
 
 
-def test_a_height_off_by_one_cell_and_a_dot_off_by_a_millionth_are_reported(captured, plan, script):
+def test_a_height_off_by_one_cell_and_a_dot_off_by_a_millionth_are_reported(captured, plan):
     bars = copy.deepcopy(captured("histogram_numeric")["figures"]["cell-count-a"])
     next(t for t in bars["traces"] if t["type"] == "bar")["y"][2] += 1
-    found = count_differences(bars, "cell-count-a", plan("histogram_numeric"), script("histogram_numeric"))
+    found = count_differences(bars, "cell-count-a", plan("histogram_numeric"))
     assert len(found) == 1 and found[0].startswith("heights of the bars: 1 of 4"), found
     dots = copy.deepcopy(captured("dots_signature")["figures"]["cell-gene-a"])
     dots["traces"][0]["marker"]["color"][3] *= 1 + 1e-6
@@ -706,13 +677,13 @@ def test_a_height_off_by_one_cell_and_a_dot_off_by_a_millionth_are_reported(capt
     assert len(found) == 1 and found[0].startswith("colours: 1 of 27"), found
 
 
-def test_a_name_at_the_wrong_place_is_reported(captured, plan, script):
+def test_a_name_at_the_wrong_place_is_reported(captured, plan):
     heat = copy.deepcopy(captured("top_levels")["figures"]["cell-count-a"])
     heat["yticks"].reverse()
     legend = [t for t in heat["traces"] if t["type"] == "scatter"]
     for trace, name in zip(legend, [t["name"] for t in legend[1:] + legend[:1]]):
         trace["name"] = name
-    found = count_differences(heat, "cell-count-a", plan("top_levels"), script("top_levels"))
+    found = count_differences(heat, "cell-count-a", plan("top_levels"))
     assert [f.split(":")[0] for f in found] == ["levels in the legend", "levels along y"], found
     dots = copy.deepcopy(captured("dots_signature")["figures"]["cell-gene-a"])
     dots["ticks"][:2] = dots["ticks"][1::-1]
@@ -721,15 +692,15 @@ def test_a_name_at_the_wrong_place_is_reported(captured, plan, script):
     assert [f.split(":")[0] for f in found] == ["rows along x", "groups along y"], found
 
 
-def test_bars_without_widths_and_a_script_without_counts_are_reported(captured, plan, script):
+def test_bars_without_widths_are_reported(captured, plan):
     bars = copy.deepcopy(captured("histogram_numeric")["figures"]["cell-count-a"])
     for trace in bars["traces"]:
         trace.pop("width", None)
-    found = count_differences(bars, "cell-count-a", plan("histogram_numeric"), {"cell-count-a#counts": None})
-    assert [f.split(":")[0] for f in found] == ["widths", "cell-count-a"] and found[1].endswith("the script gives no counts"), found
+    found = count_differences(bars, "cell-count-a", plan("histogram_numeric"))
+    assert [f.split(":")[0] for f in found] == ["widths"], found
 
 
-def test_groups_folded_before_the_palette_ends_are_reported(captured, plan, script):
+def test_groups_folded_before_the_palette_ends_are_reported(captured, plan):
     """Five groups keep their trace, the cells of all others are in the one past the palette."""
     figure = copy.deepcopy(captured("embedding_masked")["figures"]["cell-plot-c"])
     points = _points(figure)
@@ -742,17 +713,17 @@ def test_groups_folded_before_the_palette_ends_are_reported(captured, plan, scri
     figure["traces"] = named[:5] + [other]
     planned = plan("embedding_masked")
     rows = np.asarray(planned["raw"]["cell-table-a#filter"]["table.filter"]["rows"])
-    found = categorical_plot_differences(figure, "cell-plot-c", planned, script("embedding_masked"), "cell-grouping-b#groups", rows)
+    found = categorical_plot_differences(figure, "cell-plot-c", planned, "cell-grouping-b#groups", rows)
     assert len(found) == 1 and found[0].startswith("groups with a trace of their own: 5 drawn, 63 wanted"), found
 
 
-def test_another_colour_range_and_an_order_past_the_locked_ends_are_reported(captured, store, plan, script, monkeypatch):
+def test_another_colour_range_and_an_order_past_the_locked_ends_are_reported(captured, store, plan, monkeypatch):
     figure = captured("clamped")["figures"]["cell-plot-a"]
     planned = copy.deepcopy(plan("clamped"))
     planned["raw"]["cell-plot-a#colorScale"]["color.domain"]["hi"] *= 2
-    found = numeric_plot_differences(figure, "cell-plot-a", planned, script("clamped"))
-    assert len(found) == 1 and found[0].startswith("the evaluator's colour range"), found
+    found = numeric_plot_differences(figure, "cell-plot-a", planned)
+    assert len(found) == 1 and found[0].startswith("colour range"), found
     # the order by the value itself: the cells past an end no longer tie
     monkeypatch.setattr(page_rules, "draw_order", lambda colors, **kw: np.argsort(np.asarray(colors, dtype=float), kind="stable"))
-    found = numeric_plot_differences(figure, "cell-plot-a", evaluated(store, DOCUMENTS["clamped"]()), script("clamped"))
+    found = numeric_plot_differences(figure, "cell-plot-a", evaluated(store, DOCUMENTS["clamped"]()))
     assert found and found[0].startswith("cells in draw order"), found

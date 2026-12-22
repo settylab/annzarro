@@ -6,6 +6,9 @@ under a reordering of JSON keys; and test 6's assertion of M3b: the builder emit
 """
 import copy
 import json
+import os
+import subprocess
+import sys
 import time
 
 import pytest
@@ -216,3 +219,22 @@ def test_twenty_four_panels_build_in_well_under_the_time_of_a_tool_call():
 def test_the_answer_is_json():
     for case in CASES.values():
         json.dumps(spec_of(case["name"]), allow_nan=False)
+
+
+SAME_BYTES = """
+import hashlib, json
+from annzarro.agent.plotspec.build import build
+from annzarro.tests.agent.plotspec import cases, numbers_helpers
+print(json.dumps({c["name"]: hashlib.sha256(json.dumps(build(c["document"], dataset=numbers_helpers.DATASET)).encode()).hexdigest() for c in cases.CASES}))
+"""
+
+
+def test_a_specification_has_the_same_bytes_in_a_process_with_another_salt_of_hash():
+    """A set walked while the answer is written would give another order of nodes, edges or rules in the next process."""
+    seen = []
+    for seed in ("0", "1", "12345"):
+        done = subprocess.run([sys.executable, "-c", SAME_BYTES], env=dict(os.environ, PYTHONHASHSEED=seed), capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0, done.stderr[-2000:]
+        seen.append(json.loads(done.stdout))
+    assert set(seen[0]) == set(CASES)
+    assert all(s == seen[0] for s in seen), [sorted(k for k in s if s[k] != seen[0][k]) for s in seen]

@@ -1,7 +1,7 @@
 """Reference functions of the plot specification: for each rule, the function that is its definition in Python.
 
-A module of this package imports numpy and the standard library only, and no other module of the package: the
-exported script carries a module whole. A function is marked with the rule it defines, ``@rule("bin.equal_width", 1)``;
+A module of this package imports numpy and the standard library only, and no other module of the package, so that
+each definition can be read and run on its own. A function is marked with the rule it defines, ``@rule("bin.equal_width", 1)``;
 one function may carry several markers. The rules themselves live in static/js/panels/schema/rules.js.
 """
 REFERENCES = {}

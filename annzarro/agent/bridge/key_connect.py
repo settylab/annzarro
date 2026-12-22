@@ -152,7 +152,7 @@ def go_on(asked, reached, files, new_request=None) -> Said:
             return said
         told = collect(reached, saved[1], asked.name, "", asked.place.port)
         if told.get("status") == "ended":
-            lines = [sentences.ended(told.get("why")).text]
+            lines = [sentences.ended_before(told.get("why"))]
     return (new_request or (lambda files, lines: _print_code(asked, reached, files, lines)))(files, lines)
 
 

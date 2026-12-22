@@ -282,7 +282,7 @@ async function windowAndBridge(run, dirs) {
     await row.waitFor();
     const box = row.locator('input[type=number]');
     await box.fill('7');
-    await box.dispatchEvent('change');
+    await box.blur();
     await until('the change stored', async () => (await row.locator('.badge').innerText()) === 'changed');
     const seen = await until('the app window reading it', async () => {
         const values = await pageA.evaluate(async () => (await (await fetch('/api/v1/policy/effective')).json()).values);

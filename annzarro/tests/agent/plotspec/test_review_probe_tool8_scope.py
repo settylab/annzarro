@@ -124,8 +124,8 @@ def test_a_search_text_like_the_program_version_does_not_rewrite_the_answers_ann
 
 
 def test_a_search_text_inside_the_documents_hash_does_not_corrupt_document_sha256(store):
-    """A 4-character searchText that occurs in the document's own SHA-256 is substring-redacted out of it; ``export`` then writes the hash as
-    ``unknown`` (export.py ``_HASH``). The candidate is found offline from the same digest the builder uses."""
+    """A 4-character searchText that occurs in the document's own SHA-256 is substring-redacted out of it. The candidate is found
+    offline from the same digest the builder uses."""
     from annzarro.agent.plotspec.build import _sha
     from annzarro.headless.sources import resolve_panel_set
     ref = store_module.store_set(store, _with_search("zzzz"))

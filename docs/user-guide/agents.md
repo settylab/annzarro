@@ -1,55 +1,66 @@
 # Agents
 
 An AI agent, such as Claude Code or Codex, can connect to a running AnnZarro and help you with
-the dataset you have open: read what it contains, check panel sets, propose a view and draw plots.
-It does nothing until you allow it, and it never clicks in your window.
+the dataset you have open. It can read what the dataset contains, check panel sets, draw plots and
+propose a view. It does nothing until you allow it, and it never clicks in your window.
 
 This page is for the person at the screen. The instructions an agent reads are in {doc}`../agents`.
 
 ## Switch it on
 
-On a server, agent connections are off unless AnnZarro was started with them:
+- **Desktop app**: agents are on unless the configuration switches them off. **File > Agents…** opens the panel.
+- **`annzarro start` on your own computer**: agents are off unless you ask for them:
 
-```bash
-annzarro start --agents
-```
+  ```bash
+  annzarro start --agents
+  ```
 
-A shared server's administrator can set `agent.connections` in its configuration instead
-({doc}`../reference/configuration`). In the desktop app they are on unless the configuration switches
-them off. When agents are on, the header has an **Agents** button with a robot icon.
+  The browser tab this opens can use agents at once.
+- **A shared server**: an administrator sets `agent.connections` in the configuration
+  ({ref}`admin-agent-connections`).
+
+When agents are on, the header has an **Agents** button with a robot icon. The agent's computer needs
+the `annzarro` program, version 0.10 or later ({doc}`../getting-started/installation`). The desktop app
+brings its own.
 
 ## Open the panel
 
-Click **Agents**. Where AnnZarro has no sign-in, a browser page starts locked (a small lock sits on
-the icon). On the computer where AnnZarro runs, as the same user, run
+Click **Agents**. With sign-in, and in the desktop app, the panel opens.
+
+Without sign-in, a small lock on the button says that this page is locked. AnnZarro has to know that you are
+the person who started it. On the computer where AnnZarro runs, as the same user, run
 
 ```bash
 annzarro agent unlock
 ```
 
-and paste the key into the page. **Lock** in the panel ends that again. **Escape** closes the panel.
+and paste the key it prints into the page. The page stays unlocked for {limit}`setting:agent.owner_max_age_h|/24` days at most, and
+{limit}`setting:agent.owner_idle_h` hours unused. **Lock** in the panel ends that at once, for every page. **Escape** closes the panel.
 
 ## Connect an agent
 
 Open the dataset the agent may read, then the panel. Under **Connect an agent**:
 
-1. **Give your agent a prompt.** Press **Copy** and paste the text into your agent's chat. If your page
-   is at an address that works only on one computer (localhost), the panel first asks where the agent
-   runs, because that decides the address in the prompt.
-2. **Allow an agent.** The agent prints a request code that starts with `AZA1-`. Paste it into the
-   field, press **Continue…**, select the datasets the agent may read and press **Allow**.
+1. **Copy the prompt.** Press **Copy** and paste the text into your agent's chat. If your page is at an
+   address that works only on one computer (such as localhost), the panel first asks where the agent runs.
+2. **Paste the agent's code.** The agent prints a request code that starts with `AZA1-`. Paste it under
+   **Allow an agent** and press **Continue…**.
+3. **Allow.** Select the datasets the agent may read and press **Allow**. Then tell your agent to go on.
 
 Paste only a code that your own agent printed: whoever holds the key behind it becomes the agent. The
-page then waits up to {limit}`key_grants.REQUEST_S|/60|words` minutes for the agent. When it comes, the panel says its name, where it
+page then waits up to {limit}`key_grants.REQUEST_S|/60|words` minutes. When the agent comes, the panel says its name, where it
 connected from and whether the connection is encrypted, and asks whether your agent says so too.
 **Remove** ends it if not.
 
-An agent under your own account on AnnZarro's computer needs no code: its request appears under
-**Waiting for you**.
+**An agent under your own account on AnnZarro's computer** needs no code. Choose that answer in the panel
+and give the agent the shorter prompt. Its request appears under **Waiting for you**. The desktop app works
+the same way.
 
-On a hosted site with HTTPS the panel also has **Other ways to connect**, for a program that speaks MCP
-itself, where the `annzarro` program is not installed. A pairing code made there works once, for
-{limit}`pairing.TTL_S|/60|words` minutes, and you still have to allow the agent.
+**A program that speaks MCP itself**, without the `annzarro` program, can connect only to a site with HTTPS. There
+the panel has **Other ways to connect**. It makes a pairing code that works once, for
+{limit}`pairing.TTL_S|/60|words` minutes. You still have to allow the agent.
+
+If your agent cannot connect, look up the sentence it prints in {doc}`../reference/troubleshooting`.
 
 ### The page an agent belongs to
 
@@ -63,7 +74,8 @@ says so and has **Use here**. A code whose tab is closed before the agent came h
 A request without a code appears under **Waiting for you**. Press **Review…**, check the name, where it came from
 and when, and allow it only after your agent says it is waiting for you. Select the datasets it may
 read. **Let this agent see my current view** is off unless you select it. **Deny** ends the request.
-If the same agent asks again from the same place, the newer request replaces the older one.
+
+An agent stays connected for {limit}`grants.TOKEN_DAYS` days, or {limit}`grants.IDLE_DAYS` days without a call. After that it needs a new prompt.
 
 ## What an agent can and cannot see
 
@@ -72,35 +84,30 @@ An allowed agent can:
 - read what the datasets you selected contain: the names of columns, genes and embeddings, how
   many groups each column has and its range, never the values of single cells;
 - read the panel sets you can see, and check them;
-- read how the plots of a set are made, as rules (what each plot shows and how it is computed). The numbers that the data decides, such as a colour range, only with the values permission below;
+- read how the plots of a set are made: what each plot shows and by which rules;
 - see your current view, only with the box above selected;
-- ask to draw plots.
+- ask to draw plots, and propose a view.
 
 It cannot change your view, accept a proposal for you or give itself more access. Without the view
-box, AnnZarro never receives your view for it. A site may let you give an agent more (values) or
-less (no plots); the panel offers only what is allowed.
+box, AnnZarro never receives your view for it.
 
-Names, labels and pictures from a dataset can carry identifying information. What an agent reads or
-receives goes wherever that agent runs, which for a hosted model is the model provider.
+The agent's row can give it more or less, dataset by dataset. **Images** decides whether it may have plots drawn.
+**Values (exact coordinates and the numbers of plots)** also gives it the numbers behind the plots, such as cell counts and
+colour ranges. It is off until you tick it, and a site can leave it out.
 
-## When an agent cannot connect
+**Your data leaves AnnZarro.** What an agent reads or receives goes wherever that agent runs. For a hosted model, that is the
+company that runs the model. Names, labels and pictures can identify a person, so ask yourself whether they may go there.
 
-The panel says so instead of giving you a text to copy. Without sign-in, the usual reason is plain
-HTTP across a network: an agent's token would travel unprotected. Run the agent on the computer
-AnnZarro runs on (open your page through an SSH tunnel to unlock it and allow the agent), or ask
-whoever runs it to serve it over HTTPS. With sign-in, agents can connect over
-plain HTTP; a page that you reach through a tunnel offers no code, so open AnnZarro at its network
-address or over HTTPS to make one.
+## Views it proposes
 
-## Over plain HTTP
+A proposal appears as a card under **Waiting for you**. It shows who proposed it, why, and what will change.
 
-Where AnnZarro has sign-in and is reached over plain HTTP, an agent can connect, but its token does
-not last as long: by default a day, and two hours without a request, instead of thirty days and seven.
-The Allow dialog and the agent's row say **over plain HTTP**. Someone who can read your network's
-traffic could read that token, as they could already read your password and your sign-in cookie. For
-the longer lifetimes, ask whoever runs AnnZarro to serve it over HTTPS (their own certificate is
-enough). An SSH tunnel keeps them too, for an agent that connects with an MCP client rather than with
-`annzarro agent connect`.
+- **Preview** opens the view with a bar at hand: **Keep** it or **Discard** it. A reload discards it too.
+- **Accept** opens it at once. **Undo** brings your view back.
+- **Decline** removes the card.
+
+An agent asks every time. In its row you can choose **Add panels without asking** or **Change this view without asking**, if your
+site offers them. That holds only in this tab, while you see it and are not at work in it. Each change can be undone, and closing the tab ends it.
 
 ## Plots it draws
 
@@ -111,12 +118,25 @@ draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. Th
 ## Pause and Revoke
 
 **Pause** holds one agent, **Pause all agents** every one. **Revoke** disconnects it at once; to use
-it again it has to connect and you have to allow it again.
+it again you connect and allow it again.
 
 ## Activity
 
 **Activity** lists what you and your agents did, newest first. **Show all** shows older entries and
 which page took each of your decisions.
+
+## Encrypted or not
+
+The agent's row says how it is connected.
+
+| The row says | What it means |
+|---|---|
+| encrypted | Nobody on the network can read what the agent sends and receives. |
+| not encrypted (http) | Others on the network can read it. They cannot change it or act as your agent. |
+| through this site’s https | The site's web server can read it, others on the network cannot. |
+
+AnnZarro takes the encrypted way whenever the agent can reach it. If the row says "not encrypted", ask whoever runs
+AnnZarro to open the port for agents ({ref}`admin-agent-connections`), or use an SSH tunnel ({doc}`../deployment/personal-server`).
 
 ## Without sign-in
 
@@ -131,8 +151,7 @@ An administrator can allow everybody who opens such an AnnZarro to connect agent
 nobody unlocked. Press it and choose **Go on as a visitor**; from there you connect an agent as
 described above.
 
-- Your agents belong to this browser. Another visitor, or the person who started AnnZarro, does not
-  see them in their own Agents panel, and you do not see theirs.
+- Your agents belong to this browser. Another visitor does not see them, and you do not see theirs.
 - They end {limit}`visitors.STAY_S|/3600` hours after you close AnnZarro. Open it again before that and they go on.
 - If the page says that too many visitors have agents, try again later.
 - Over plain HTTP, somebody who can read your network's traffic could act as you here: see your

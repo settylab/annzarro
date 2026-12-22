@@ -141,7 +141,7 @@ def test_defect_a_falsy_part_the_server_refuses_is_dropped_silently(data_dir, va
         parse_spec(subset)                                                             # control: the server refuses this subset
     answer = plot_spec(real, case_module.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap()}}, subset=subset), numbers=False)
     written = answer["view"]["subset"]
-    marked = [f for f in answer["findings"] if f.get("code") == "subset_value_dropped" or "part" in str(f.get("message", ""))]
+    marked = [f for f in answer["findings"] if "part" in str(f.get("message", ""))]
     assert "part" in written or marked, f"part={value!r}: the answer's subset is {written} with no finding"
 
 

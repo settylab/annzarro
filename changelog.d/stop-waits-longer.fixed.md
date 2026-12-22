@@ -1,1 +1,2 @@
-**`annzarro stop` gives the server 15 seconds (was 5) to finish before it kills it**, so that a request in progress does not stop the server from cleaning up its files.
+**`annzarro stop` gives the server 15 seconds to finish, not 5.** A request that is still running no longer keeps the server from cleaning up its
+files.

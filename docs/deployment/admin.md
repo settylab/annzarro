@@ -618,6 +618,25 @@ the prompt, so nobody types it. Four things to do:
 - **Keep the state directory on a local disk** if many agents use the page's port. Each signed call writes a line there. On a network disk (NFS) that made a
   call about 21 ms longer in our test, which limits all such agents together to about 70 calls a second (calculated). The encrypted port does not pay this.
 
+(agents-new-key)=
+#### AnnZarro's key
+
+Agents know AnnZarro by its key, which lies in the state directory's `agent-identity/` folder. `annzarro agent fingerprint` prints
+how agents recognise it, as the start does. Two commands change it, both on the machine where AnnZarro runs and without a restart:
+
+- `annzarro agent new-key` announces a new key that takes over in {limit}`identity.ANNOUNCED_S|/86400` days. An agent that connects in that time learns it by itself, and
+  no agent has to be connected again.
+- `annzarro agent new-key --now` is for when somebody may have copied AnnZarro's files. The new key holds at once, every agent has to
+  be connected again, a pairing code made before it no longer works, and open pages lock. Where it stops in the middle, run it again: it
+  is completed then.
+
+Make a new backup of the folder after either. An older one that is put back while AnnZarro runs is refused, and agents stay off until you
+restore the newer folder or run `annzarro agent new-key --now`; a restart takes the key that is there, so an older one brings the old key
+back then. Where the folder is lost, AnnZarro makes no new key by itself while agents were allowed with the old one: restore the folder, or
+run `annzarro agent new-key --now`.
+
+#### Codes, shared machines and settings
+
 **One-time codes.** A program without the `annzarro` program connects with a one-time code and then has a session or a token
 ({ref}`how <agents-one-time-code>`). AnnZarro gives and takes these on a hosted site over HTTPS only, and refuses them everywhere else.
 

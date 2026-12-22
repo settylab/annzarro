@@ -1,1 +1,0 @@
-**Removing an account or changing its password ends its agents.** Their tokens and any pairing code stop working at once, on the command line and on the admin page alike, and a new account with a removed user's name starts with no agents and no activity.
