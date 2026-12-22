@@ -281,3 +281,14 @@ def test_the_shortcuts_dialog_scrolls_its_list_and_keeps_its_title(page, server)
     body = page.locator("#keyboard-shortcuts-modal .modal-body")
     body.wait_for()
     assert body.evaluate("b => b.scrollHeight > b.clientHeight && getComputedStyle(b).overflowY === 'auto'")
+
+
+def test_links_and_muted_text_on_tinted_bands_and_the_hover_box_read_in_the_light_theme(page, server):
+    _open(page, server, ("cell-plot-A",))
+    page.locator('.tile[data-tile-id="cell-plot-A"] .js-plotly-plot .main-svg').first.wait_for()
+    colours = page.evaluate("""() => { const at = (html) => { const e = document.createElement('div'); e.innerHTML = html;
+            document.body.appendChild(e); const c = getComputedStyle(e.firstChild).color; e.remove(); return c; };
+        return [at('<a href="#x">x</a>'), at('<button class="btn btn-link">x</button>'), at('<span class="text-muted">x</span>')]; }""")
+    assert colours == ["rgb(11, 94, 215)", "rgb(11, 94, 215)", "rgb(92, 99, 106)"], colours
+    box = page.eval_on_selector('.tile[data-tile-id="cell-plot-A"] .js-plotly-plot', "g => g._fullLayout.hoverlabel")
+    assert box["bgcolor"] == "#ffffff" and box["font"]["color"] == "#000000", box

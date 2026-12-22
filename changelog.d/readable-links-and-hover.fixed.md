@@ -1,0 +1,1 @@
+**Readable links and hover boxes.** Links, tabs and muted text on light grey bands use a darker blue and grey; every plot's hover box is the theme's text on the theme's background; and **Choose levels** looks the same in the Cell-Gene Plot and the Count Plot.

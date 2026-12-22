@@ -10,7 +10,7 @@ import { restyleMarkers, restyleFocus } from './plot-update.js';
 import { exportFigure, exportRanges } from './export-layout.js';
 import { FOCUS_DEFAULTS } from '../../utils/focus-style.js';
 import {
-  plotColour, isFollowing, modebarColours, THEMED_COLOURS
+  plotColour, isFollowing, modebarColours, THEMED_COLOURS, hoverLabel
 } from '../../utils/plot-theme.js';
 import { THEME_EVENT } from '../../utils/theme.js';
 import {
@@ -860,7 +860,8 @@ export function applyThemeColors(plotContainer, settings) {
         'xaxis.tickcolor': plotColour(settings, 'axisColor'),
         'yaxis.tickcolor': plotColour(settings, 'axisColor'),
         'modebar.color': modebarColours(settings).color,
-        'modebar.activecolor': modebarColours(settings).activecolor
+        'modebar.activecolor': modebarColours(settings).activecolor,
+        'hoverlabel': hoverLabel()
     };
     
     // For 3D plots

@@ -144,6 +144,7 @@
 .cgene-sections .az-card__more { min-width: 24px; min-height: 24px; }
 .cgene-section__split { min-height: 24px; padding-top: 0; padding-bottom: 0; font-size: 0.8125rem; }
 @container azcards (max-width: 340px) { .cgene-section .az-card__summary { display: none; } }
+.cgene-choose { text-decoration: none; }     /* as the Count Plot's Choose levels */
 .cgene-section .az-card__summary { flex-shrink: 0; }      /* the count is read whole; the first genes give way */
 
 /* the entry list shrinks with its panel until its contents cannot: flex children default to min-width: auto (their content's width), which
