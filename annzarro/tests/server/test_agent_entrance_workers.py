@@ -59,7 +59,16 @@ class Site(Served):
         if not os.path.isdir("/proc"):
             pytest.skip("the workers that live, and that they stand still, are read from /proc")
         pids = re.findall(r"Booting worker with pid: (\d+)", self.log.read_text())
-        return [int(pid) for pid in pids if os.path.exists(f"/proc/{pid}") and "Z" not in open(f"/proc/{pid}/stat").read().split(")")[1][:3]]
+        return [int(pid) for pid in pids if self._lives(pid)]
+
+    @staticmethod
+    def _lives(pid):
+        """Whether the process is there and no zombie; it may end at any moment, also between the opening and the reading of its file."""
+        try:
+            with open(f"/proc/{pid}/stat") as stat:
+                return "Z" not in stat.read().split(")")[1][:3]
+        except (FileNotFoundError, ProcessLookupError):
+            return False
 
     def page_answers(self):
         try:
