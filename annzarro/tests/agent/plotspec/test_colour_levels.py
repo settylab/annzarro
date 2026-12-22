@@ -28,7 +28,7 @@ POPULATION = {"type": "obs", "key": "population"}
 def data():
     i = np.arange(st.N_OBS)
     base = st.make_data(st.SEED)
-    return st.PlotData(base.obs.assign(twelve=(i % 12).astype(str).astype(object), gaps=np.where(i % 9 == 0, "", "4").astype(object), digit_levels=pd.Categorical((i % 10).astype(str)), flag=i % 3 == 0,
+    return st.PlotData(base.obs.assign(twelve=(i % 12).astype(str).astype(object), digit_levels=pd.Categorical((i % 10).astype(str)), flag=i % 3 == 0,
                                          levels64=pd.Categorical([None if k % 10 == 0 else f"n{k % 64:02d}" for k in i]), marked=pd.Categorical(np.where(i % 3 == 0, "a<b", "NA"))),
                        base.x, base.counts, base.obsm)
 
@@ -146,19 +146,36 @@ def test_64_levels_and_cells_with_no_value_have_an_entry_each(path, data):
 
 # ------------------------------------------------------------------------------------------------ a text column of numbers
 
-def test_a_text_column_the_page_reads_as_numbers_has_a_range_and_outliers(path):
-    """0 to 11 as text: a number everywhere but under Log, where the page finds none, and in the draw order, which stays the points' own."""
-    twelve = {"type": "obs", "key": "twelve"}
-    answer = nh.run(plot(twelve), path)
-    assert [nh.number(answer, "cell-plot-a#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [None, None]
-    assert nh.number(answer, "cell-plot-a#draw", "draw.order", "order") == nh.held("cells:int64", np.arange(st.N_OBS))
-    cut = counts(plot(twelve, ["3"], hideOutliers=True, colorMin=0, colorMax=4), path)
-    assert (cut["drawn"], cut["outliers"]) == (nh.held("int", 3750), nh.held("int", 5250))
-    assert drawn(plot({**twelve, "log": True}, hideNaN=True), path) == nh.held("int", 0)
+#: every ninth text is another spelling, or no number; the rest are 0 to 11
+MIXED = [("1e3", 1000), (" 7 ", 7), ("3 cells", 3), ("n/a", np.nan), ("", np.nan)]
 
 
-def test_a_text_column_of_numbers_with_empty_texts_is_refused(path):
-    assert drawn(plot({"type": "obs", "key": "gaps"}), path) == {"value": None, "why": "refused", "reason": "text_colour_blank"}
+@pytest.fixture(scope="module")
+def text_and_number(tmp_path_factory, data):
+    """Text columns, each beside the same numbers stored as numbers."""
+    i = np.arange(st.N_OBS)
+    odd = [MIXED[k // 9 % 5] if k % 9 == 0 else (str(k % 12), k % 12) for k in i]
+    obs = data.obs.assign(twelve_n=(i % 12).astype(np.float32), mixed=np.array([t for t, _ in odd], dtype=object), mixed_n=np.array([v for _, v in odd], dtype=np.float32))
+    return st._write_store(str(tmp_path_factory.mktemp("text_numbers") / "plot.zarr"), "csc", st.PlotData(obs, data.x, data.counts, data.obsm))
+
+
+@pytest.mark.parametrize("settings", [{}, {"hideOutliers": True}, {"hideOutliers": True, "colorMin": 0, "colorMax": 4}, {"hideNaN": True}], ids=["plain", "outliers", "range", "nan"])
+@pytest.mark.parametrize("log", [False, True], ids=["linear", "log"])
+@pytest.mark.parametrize("key", ["twelve", "mixed"])
+def test_a_text_column_the_page_reads_as_numbers_is_told_as_the_numbers_are(text_and_number, key, log, settings):
+    def told(column):
+        answer = nh.run(plot({"type": "obs", "key": column, "log": log}, **settings), text_and_number)
+        return [nh.number(answer, f"cell-plot-a#{a}", r, k) for a, r, k in (
+            ("colorScale", "color.domain", "lo"), ("colorScale", "color.domain", "hi"), ("draw", "draw.order", "order"),
+            *(("mask", "points.drop", k) for k in ("drawn", "no_color", "outliers", "color_nan")))]
+    text, number = told(key), told(f"{key}_n")
+    assert text == number and all("why" not in n for n in number)
+
+
+def test_a_text_column_of_numbers_has_a_range_and_a_text_that_is_no_number_no_value(text_and_number):
+    answer = nh.run(plot({"type": "obs", "key": "mixed"}, hideNaN=True), text_and_number)
+    assert [nh.number(answer, "cell-plot-a#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [0, 1000]
+    assert nh.number(answer, "cell-plot-a#mask", "points.drop", "drawn") == nh.held("int", st.N_OBS - 400)
 
 
 def test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts(tmp_path, data):

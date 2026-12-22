@@ -82,15 +82,15 @@ def test_a_grey_cell_of_a_hidden_level_stays(page, served):
 
 
 def test_a_text_column_of_numbers_is_a_scale(page, served):
-    """0 to 11 as text: the points 0 to 4, no range of its own, the order of the points (the texts are not sorted), and no colour at all under Log."""
+    """0 to 11 as text is drawn as the numbers are: the points 0 to 4, a range of its own, the smallest first, and a colour under Log."""
     color = obs("twelve")
     got, told, _ = drawn(page, served, {P: _plot(color=color, hideOutliers=True, colorMin=0, colorMax=4)}, 1)
     assert [t["n"] for t in got] == [3750] and got[0]["meta"] is None and told == nh.held("int", 3750)
     got, _, answer = drawn(page, served, {P: _plot(color=color)}, 1)
-    assert not np.isfinite([got[0]["cmin"], got[0]["cmax"]]).any(), "no range that is not typed"
-    assert [nh.number(answer, f"{P}#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [None, None]
-    waits.expect_stays(lambda: page.evaluate(TRACES, C)[0]["first"] == [str(i) for i in range(5)], "the texts stay in the order of the cells", page=page, seconds=1.0)
-    assert nh.number(answer, f"{P}#draw", "draw.order", "order") == nh.held("cells:int64", np.arange(st.N_OBS))
+    assert [got[0]["cmin"], got[0]["cmax"]] == [0, 11]
+    assert [nh.number(answer, f"{P}#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [0, 11]
+    until(page, f"(t) => ({TRACES})(t)[0].first.every((v) => v === 0)", C)
+    assert nh.number(answer, f"{P}#draw", "draw.order", "order") == nh.held("cells:int64", np.argsort(np.arange(st.N_OBS) % 12, kind="stable"))
     _, told, _ = drawn(page, served, {P: _plot(color={**color, "log": True}, hideOutliers=False)}, 1)
     assert told == nh.held("int", st.N_OBS)
-    assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data[0].marker.color.every((v) => v === null || Number.isNaN(v))", C)
+    assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').data[0].marker.color.filter((v) => Number.isFinite(v)).length", C) == st.N_OBS - st.N_OBS // 12

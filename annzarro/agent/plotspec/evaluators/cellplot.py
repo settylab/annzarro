@@ -271,13 +271,12 @@ def _entry_hidden(ctx, values, codes, group_panel, levels, hidden):
 
 def _colour(ctx, panel, n, entries_off=()):
     """``(values over the shown cells, kind 'numerical'|'categorical'|None, log floor or None, the colour node's step, the cells of the
-    groups turned off or None, the number of levels of a stored category, the cells of the legend entries ``entries_off`` or None, whether
-    the numbers are texts on the page)``.
+    groups turned off or None, the number of levels of a stored category, the cells of the legend entries ``entries_off`` or None)``.
     A category is held as the page holds it: level text."""
     node_id, node = _aspect(ctx, panel, "color")
     if node is None:
-        return None, None, None, None, None, None, None, False
-    hidden, levels, codes, group_panel, text = None, None, None, None, False
+        return None, None, None, None, None, None, None
+    hidden, levels, codes, group_panel = None, None, None, None
     source = node.get("source")
     step = _step(node, "color.log10")
     values, kind = None, None
@@ -294,16 +293,13 @@ def _colour(ctx, panel, n, entries_off=()):
             values, kind = np.asarray([None if v is None else ref_rows._js_string(v) for v in column.values.tolist()], dtype=object), "categorical"
         else:
             raise Refused("source_kind", f"A colour of kind {column.kind!r} is not read by the evaluator.")
-        # a stored text column has levels here too, but the server sends the page none, so the page looks at the texts. It keeps them as texts: a limit
-        # reads them as numbers, the log scale and the draw order find no number in them (array-stats.js logColorValues, color-scales.js)
+        # a stored text column has levels here too, but the server sends the page none, so the page looks at the texts, and draws texts that are
+        # mostly numbers as the numbers ``parseFloat`` reads (plot-make.js processNumericValues)
         if source.get("slot") == "obs" and column.kind in ("category", "text") \
                 and ctx.reader.get_obs_var_codes("cells", ctx.path, column_name=source["key"], indices=[0]) is None \
                 and page.text_reads_as_numbers(values.tolist()):
-            if "" in values:
-                raise Refused("text_colour_blank", "The page reads an empty text as 0 for the outliers and as missing for the range: not computed.")
-            read = {v: math.nan if v is None else ref_rows.js_to_number(v) for v in set(values.tolist())}
-            text, kind, levels = True, "numerical", None
-            values = np.asarray([math.nan if step is not None and step.get("on") else read[v] for v in values.tolist()], dtype=np.float64)
+            read = {v: math.nan if v is None else _table_columns.js_parse_float(v) for v in set(values.tolist())}
+            values, kind, levels = np.asarray([read[v] for v in values.tolist()], dtype=np.float64), "numerical", None
     else:
         for i in node.get("inputs") or []:
             groups, score = ctx.result(i, "groups.build"), None
@@ -332,7 +328,7 @@ def _colour(ctx, panel, n, entries_off=()):
         values, floor = page.log_color_values(values, step.get("floor"))
         floor = None if floor is None else float(floor)
     off = _entry_hidden(ctx, values, codes, group_panel, levels, set(entries_off)) if entries_off and kind == "categorical" else None
-    return values, kind, floor, step, hidden, levels, off, text
+    return values, kind, floor, step, hidden, levels, off
 
 
 def _make_plot(ctx, panel):
@@ -351,7 +347,7 @@ def _make_plot(ctx, panel):
     for a in m.axes + ([m.z] if m.z is not None else []):
         if len(a) != m.n:
             raise Refused("input_not_ok", "An axis does not cover the shown cells.")
-    m.colour, m.kind, m.floor, m.log_step, m.hidden, m.levels, m.entry_off, m.text = _colour(
+    m.colour, m.kind, m.floor, m.log_step, m.hidden, m.levels, m.entry_off = _colour(
         ctx, panel, m.n, ((ids["mask"][1] or {}).get("settings") or {}).get("hiddenLevels") or ())
     mask_step = _step(ids["mask"][1], "points.drop") or {}
     if m.kind == "categorical" and m.levels and m.levels > GROUP_COLOURS and mask_step.get("hide_nan"):
@@ -423,7 +419,7 @@ def _mask(ctx, m, step):
         m.keep[o_idx] = grey["mask"] & ~off[o_idx]
     m.range = None
     if m.kind == "numerical":
-        m.range = low, high = page.color_domain(m.colour, m.drawn_min, m.drawn_max, bool(m.scale_step.get("center")), keep=m.keep & (not m.text))
+        m.range = low, high = page.color_domain(m.colour, m.drawn_min, m.drawn_max, bool(m.scale_step.get("center")), keep=m.keep)
         if hide_out:
             if m.has_table:                                         # nothing finite is drawn: of the table's points none is outside a bound that is not there
                 low, high = -math.inf if math.isnan(low) else low, math.inf if math.isnan(high) else high
@@ -470,7 +466,7 @@ def draw_order(ctx, node_id, node, step):
     scale = ctx.config(node["panel"]).get("colorScale")
     order = page.draw_order(
         m.colour[drawn], scale=scale, centred=bool(m.scale_step.get("center")), color_min=m.drawn_min, color_max=m.drawn_max,
-        by_color=bool(step.get("by_color", True)) and not m.text, three_d=m.three_d)
+        by_color=bool(step.get("by_color", True)), three_d=m.three_d)
     return {"order": order}
 
 
