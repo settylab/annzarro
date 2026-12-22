@@ -298,8 +298,8 @@ test('every state of UX 2.6, worded as the design says', () => {
     assert.equal(empty.state, 'empty');
     assert.equal(empty.text, 'Add a factor to divide the cells into groups.');
 
-    const below = describeStatus({ ...base, recipe: recipe3, snap: { state: 'estimating', notStarted: true } });
-    assert.deepEqual([below.state, below.text, below.actions], ['estimating', 'The groups are computed when this panel is on screen.', []],
+    const below = describeStatus({ ...base, recipe: recipe3, unseen: true, snap: { state: 'queued' } });
+    assert.deepEqual([below.state, below.text, below.actions], ['queued', 'The groups are computed when this panel is on screen.', []],
         'nothing runs yet: nothing to cancel');
     const computing = describeStatus({ ...base, recipe: recipe3, snap: { state: 'computing', progress: { done: 1, total: 3 } } });
     assert.equal(computing.text, 'Grouping 8,090 cells…');

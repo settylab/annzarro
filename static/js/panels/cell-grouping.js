@@ -62,7 +62,7 @@ import {
 } from './cell-grouping/factors.js';
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
-import { describeStatus, smallLine, noGroupReasons, shownGrouping, createEmptySteps } from './cell-grouping/status.js';
+import { describeStatus, NOT_BEGUN, smallLine, noGroupReasons, shownGrouping, createEmptySteps } from './cell-grouping/status.js';
 import { progressBar } from '../utils/source-notices.js';
 import { wait } from '../utils/wait.js';
 import { everythingSeen } from '../utils/host-binding.js';
@@ -904,6 +904,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         let _handle = null;
         let _snap = null;
         let _visible = true;
+        const unseen = () => !_visible && !everythingSeen();
         let _observer = null;
         let _missing = [];
         let _message = { text: '', undo: false };
@@ -944,6 +945,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                     if (now === _visible) return;
                     _visible = now;
                     groupSources().sources.visibilityChanged();
+                    paint();
                 });
                 _observer.observe(_dom.root);
             }
@@ -999,7 +1001,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _asked = _factors ? _factors.wanted() : [];
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
-                visible: () => (_visible || everythingSeen()) && !!_dom && _dom.root.isConnected,
+                visible: () => !unseen() && !!_dom && _dom.root.isConnected,
                 onChange: (snap) => { _snap = snap; noteKey(snap); settleOrder(); paint(); syncHistograms(); },
                 onError: (error) => _fail.fail(error)
             });
@@ -1329,7 +1331,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 cycleIds: snap && snap.state === 'cycle' ? cycleIds(_id) || [] : [], self: _id,
                 loopUndo: !!(step && step.closesLoop), under: _lim.underAgain(_recipe, !!snap && snap.state === 'ready'),
                 obsmWidth: (key) => obsmWidth(structureRead(), key),
-                tableTitle: titleOfPanel, gateTable: snap && snap.table ? snap.table : null
+                tableTitle: titleOfPanel, gateTable: snap && snap.table ? snap.table : null, unseen: unseen()
             });
         }
 
@@ -1348,7 +1350,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function paint() { _fail.guard(paintNow); }      // a paint that throws ends "computing": the status says so, the console has the details
         function paintNow() {
             if (!_dom) return;
-            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate && !_snap.notStarted;
+            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate && !(unseen() && NOT_BEGUN.includes(_snap.state));
             const desc = _fail.say() || currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;

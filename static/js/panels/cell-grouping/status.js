@@ -61,6 +61,9 @@ export function smallLine(reply) {
 
 const action = (id, label) => ({ id, label });
 
+/** The states of groups nobody computes yet: they stay so for as long as the panel is out of the window. */
+export const NOT_BEGUN = Object.freeze(['estimating', 'queued']);
+
 /**
  * The status of a grouping: one line and its buttons, for every state of UX 2.6.
  * @param {Object} input
@@ -77,6 +80,7 @@ const action = (id, label) => ({ id, label });
  * @param {(id: string) => string} [input.tableTitle] - a table's title, for a table whose filter is not known yet
  * @param {{index: number, fixed: boolean}[]} [input.under] - factors back under the level limit (said once)
  * @param {string} [input.gateTable] - the table a gate waits on
+ * @param {boolean} [input.unseen] - the panel is not in the window: its groups are asked for once it is
  * @returns {{state: string, text: string, actions: {id: string, label: string}[], noGroup?: number,
  *   card?: {index: number, text: string}}}
  */
@@ -90,7 +94,7 @@ export function describeStatus(input) {
     if (!snap) return out('estimating', `Grouping ${compactCount(cells)} cells…`);
     if (snap.state === 'off') return out('off', `Cell Grouping is turned off${hw.offSuffix}.`);
     if (snap.state === 'cycle') return cycleStatus(input);
-    if (snap.notStarted && !snap.gate) return out(snap.state, 'The groups are computed when this panel is on screen.');      // nothing runs: nothing to cancel
+    if (input.unseen && NOT_BEGUN.includes(snap.state) && !snap.gate) return out(snap.state, 'The groups are computed when this panel is on screen.');      // nothing runs: nothing to cancel
 
     switch (snap.state) {
         case 'ready': {
