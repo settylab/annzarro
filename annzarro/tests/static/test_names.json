@@ -1200,11 +1200,10 @@
   "test_the_vectors_hold_each_kind_of_request"
  ],
  "annzarro/tests/agent/plotspec/test_review2_cellgene.py": [
+  "test_an_old_statistic_id_is_an_unknown_one_and_its_stored_max_is_kept",
   "test_page_boxes_of_single_signature_single_single",
   "test_page_centres_a_range_on_the_bluered_map",
-  "test_page_centres_an_old_statistic_id_under_a_z_scale_on_zero",
   "test_page_range_of_a_plot_whose_only_rows_have_their_own_bar",
-  "test_page_reads_an_old_statistic_id_as_its_new_one",
   "test_page_reads_levels_when_the_ticked_list_is_empty"
  ],
  "annzarro/tests/agent/plotspec/test_review2_cellplot.py": [
@@ -1250,8 +1249,6 @@
   "test_a_named_off_entry_is_refused_or_drawn_without_the_group",
   "test_an_off_entry_with_no_usable_name_draws_every_group",
   "test_b3_control_the_current_id_keeps_limits_and_centre",
-  "test_b3_old_id_drops_both_limits_and_a_centre_on_a_diverging_map",
-  "test_b3_old_id_on_bluered_with_a_centre_has_no_centre",
   "test_b3_old_id_on_size_only_keeps_the_colour_limits",
   "test_b4_a_rows_mean_set_row_shares_the_genes_bar",
   "test_b4_an_empty_section_first_makes_a_genes_bar",
@@ -3469,6 +3466,7 @@
   "test_a_closed_grouping_used_by_an_open_one_is_computed_for_it",
   "test_a_fast_recompute_does_not_flash_the_loading_line",
   "test_a_gene_and_a_score_in_bins",
+  "test_a_grouping_below_the_window_says_that_it_has_not_started_and_nothing_waits_for_it",
   "test_a_loop_from_a_link_names_the_panels_and_one_made_by_the_last_edit_offers_undo",
   "test_a_menu_option_that_would_close_a_loop_is_unavailable_with_its_reason",
   "test_a_new_grouping_is_titled_grouping_1_and_other_types_keep_their_label",

@@ -25,21 +25,10 @@ def _given(lo, hi):
     return lo["value"], hi["value"]
 
 
-# ------------------------------------------------------------------------------------------------ B3: an old id drops limits and center
-
-def test_b3_old_id_drops_both_limits_and_a_centre_on_a_diverging_map(path, reader):
-    """normalizeCellGene: ``pct_expressing`` -> fraction_of_cells; ``oldOf(color)`` deletes ``limits`` and ``center``. barSettings then has no
-    min, max or center (fraction is not signed, so styleOf gives no centre). The bar is the plain min..max."""
-    genes = GENES[20:23]
-    plots = {"cell-gene-p": plot("cell-gene-p", [{"gene": g} for g in genes], color={"stat": "pct_expressing", "layer": "counts"},
-                                 limits=[0.6, 0.65], colorScale="RdBu", center=0.5, dotMin=0.2, dotMax=0.9, heightLimits=[0, 1])}
-    answer = run(document("r3_alias_all", plots, grouping()), path, strict=False)
-    raw = _fractions(reader, path, genes)
-    assert _given(*pair(answer, "cell-gene-p#range")) == (f32(raw.min()), f32(raw.max())), raw
-
+# ------------------------------------------------------------------------------------------------ B3: limits and center, and an old id on the size
 
 def test_b3_control_the_current_id_keeps_limits_and_centre(path, reader):
-    """The same configuration under the current id: limits [0.6, 0.65] and Center 0.5 on RdBu apply: half = max(0.15, 0.1)."""
+    """Limits [0.6, 0.65] and Center 0.5 on RdBu apply: half = max(0.15, 0.1)."""
     genes = GENES[20:23]
     plots = {"cell-gene-p": plot("cell-gene-p", [{"gene": g} for g in genes], color={"stat": "fraction_of_cells", "layer": "counts"},
                                  limits=[0.6, 0.65], colorScale="RdBu", center=0.5)}
@@ -48,22 +37,13 @@ def test_b3_control_the_current_id_keeps_limits_and_centre(path, reader):
 
 
 def test_b3_old_id_on_size_only_keeps_the_colour_limits(path, reader):
-    """``oldOf(size)`` drops dotMin/dotMax only: the colour's Max 0.65 stays."""
+    """An old id on the size changes nothing of the colour: its Max 0.65 stays."""
     genes = GENES[20:23]
     plots = {"cell-gene-p": plot("cell-gene-p", [{"gene": g} for g in genes], color={"stat": "fraction_of_cells", "layer": "counts"},
                                  size={"stat": "pct_expressing", "layer": "counts"}, limits=[None, 0.65], dotMin=0.1)}
     answer = run(document("r3_alias_size", plots, grouping()), path, strict=False)
     raw = _fractions(reader, path, genes)
     assert _given(*pair(answer, "cell-gene-p#range")) == (f32(raw.min()), f32(0.65))
-
-
-def test_b3_old_id_on_bluered_with_a_centre_has_no_centre(path, reader):
-    genes = GENES[20:23]
-    plots = {"cell-gene-p": plot("cell-gene-p", [{"gene": g} for g in genes], color={"stat": "pct_expressing", "layer": "counts"},
-                                 colorScale="Bluered", center=0.9)}
-    answer = run(document("r3_alias_bluered", plots, grouping()), path, strict=False)
-    raw = _fractions(reader, path, genes)
-    assert _given(*pair(answer, "cell-gene-p#range")) == (f32(raw.min()), f32(raw.max()))
 
 
 # ------------------------------------------------------------------------------------------------ B4: no genes' bar

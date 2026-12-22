@@ -76,37 +76,18 @@ def pair(answer, element):
 
 # ------------------------------------------------------------------------------------------------ an old link's statistic id
 
-def test_page_reads_an_old_statistic_id_as_its_new_one(path, reader):
-    """sections.js normalizeCellGene -> cleanStatistic: ``pct_expressing`` (an old link's id, STATISTIC_ALIASES in cell-grouping.js) is read
-    as ``fraction_of_cells``, and its stored ``limits`` and ``center`` are dropped (13.3, ``oldOf``). Node: normalizeCellGene({color:
-    {stat: 'pct_expressing', layer: 'counts'}, limits: [null, 3]}) gives color.stat fraction_of_cells and barSettings {} (no max).
-    So the page's genes' bar is min..max of fraction_of_cells over the three genes on counts."""
+def test_an_old_statistic_id_is_an_unknown_one_and_its_stored_max_is_kept(path, reader):
+    """normalizeCellGene reads ``pct_expressing`` as it reads any unknown id: the default statistic, the mean, with the style as stored. So the
+    range ends at the stored Max 3, and never starts at the smallest fraction of cells, which the old id once meant."""
     genes = GENES[20:23]
     plots = {"cell-gene-p": plot("cell-gene-p", [{"gene": g} for g in genes], color={"stat": "pct_expressing", "layer": "counts"},
                                  limits=[None, 3])}
     answer = run(document("review2_alias", plots, grouping()), path, strict=False)
     sizes, m = moments(reader, path, grouping(), [gene(g, "counts") for g in genes])
-    G = len(sizes)
-    raw = np.ravel([core.statistic_column("fraction_of_cells", m[i], G, sizes) for i in range(len(genes))])
+    means = np.ravel([core.statistic_column("mean", m[i], len(sizes), sizes) for i in range(len(genes))])
     lo, hi = pair(answer, "cell-gene-p#range")
-    assert given_or_why(lo) or (lo["value"], hi["value"]) == (f32(raw.min()), f32(raw.max())), (lo, hi, raw.min(), raw.max())
-
-
-def test_page_centres_an_old_statistic_id_under_a_z_scale_on_zero(path, reader):
-    """The same old id under z_pooled with a stored Center 1.5 and Max 3: the page drops Center and Max (oldOf), and the z Scale with no map
-    picked centres on 0 (styleOf). The range is symmetric about 0 over the z_pooled fraction_of_cells."""
-    genes = GENES[20:23]
-    plots = {"cell-gene-p": plot("cell-gene-p", [{"gene": g} for g in genes], color={"stat": "pct_expressing", "layer": "counts"},
-                                 scale="z_pooled", center=1.5, limits=[None, 3])}
-    answer = run(document("review2_alias_z", plots, grouping()), path, strict=False)
-    sizes, m = moments(reader, path, grouping(), [gene(g, "counts") for g in genes])
-    G, R = len(sizes), len(genes)
-    raw = np.ravel([core.statistic_column("fraction_of_cells", m[i], G, sizes) for i in range(R)])
-    scaled = core.scale(raw, R, G, "z_pooled", [core.pooled_reference(m[i]) for i in range(R)])
-    finite = scaled[np.isfinite(scaled)]
-    half = max(abs(finite.max()), abs(finite.min()))
-    lo, hi = pair(answer, "cell-gene-p#range")
-    assert given_or_why(lo) or (lo["value"], hi["value"]) == (f32(-half), f32(half)), (lo, hi, -half, half)
+    assert given_or_why(lo) or lo["value"] == f32(means.min()), (lo, means.min())
+    assert given_or_why(hi) or hi["value"] == 3, hi
 
 
 # ------------------------------------------------------------------------------------------------ the Bluered map is diverging
