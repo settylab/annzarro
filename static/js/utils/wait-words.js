@@ -6,6 +6,8 @@ import { hw } from './host-words.js';
 export const WAIT = Object.freeze({
     axis: (amount, unit) => `Reading ${amount} ${unit}…`,
     names: 'Reading cell names…',
+    /** A plot that shows its old values while an edit is on its way to it. */
+    updating: 'Updating…',
     dontAsk: 'Don\'t ask again for this panel',
     draw: (amount, unit) => `Drawing ${amount} ${unit}…`,
     recolor: (amount, unit) => `Recoloring ${amount} ${unit}…`,

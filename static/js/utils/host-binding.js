@@ -26,8 +26,11 @@ import { worstNotice, paintNotice, progressBar, withTry, paintUnasked, isWork, i
 import { askPolicy } from './ask-policy.js';
 import { VOCABULARY } from './vocabulary.js';
 import { actions } from './source-actions.js';
-import { beginWork, reportWork } from './settle-bus.js';
+import { beginWork, reportWork, isDrawing, onSettleChange } from './settle-bus.js';
 import { wait } from './wait.js';
+import { WAIT } from './wait-words.js';
+import { onSourceEdit, inPause, waitsForValue } from './derived-sources.js';
+import { dependsOn } from './panel-references.js';
 
 /** The axes a source can be an x, y or z of; their notice may block the plot (a placeholder instead of a drawing). */
 const AXIS_ROLES = Object.freeze(['x', 'y', 'z']);
@@ -252,6 +255,48 @@ export function sweepStaleRecords(host) {
 
 // a plot on screen drawn from values its source no longer has is drawn again: work under way until it is
 reportWork(() => ([...BINDINGS].some((b) => b.hosts().some((host) => isVisible(host) && b.drawnFromEarlier(host))) ? ['a plot to draw from new values'] : []));
+
+/** From an edit to the badge of a plot it changes: the pause after an edit (350 ms) and the badge's own wait (250 ms). */
+const EDIT_BADGE_MS = 600;
+/** The plots an edit is changing -> {due}: whether their badge is due. An edit that goes through several panels has one clock, from its start. */
+const EDITED = new Map();
+let _looking = false;
+
+/** The panel and every panel it is computed from. */
+function chainOf(panelId) {
+    const chain = new Set([panelId]);
+    for (const id of chain) for (const up of dependsOn(id)) chain.add(up);
+    return chain;
+}
+
+/** Whether an edit is still on its way to the plot. What was refused, failed, was stopped, asks first or is off screen is not. */
+const stillChanging = (host) => hasDrawing(host) && isVisible(host)
+    && (isDrawing(host) || waitsForValue(panelIdOf(host)) || [...chainOf(panelIdOf(host))].some(inPause));
+
+function lookAtEdited() {
+    _looking = false;
+    for (const [host, { due }] of [...EDITED]) {
+        const on = stillChanging(host);
+        if (!on) EDITED.delete(host);
+        if (due) wait(host, on ? { text: WAIT.updating, under: true } : null, 'edit');
+    }
+}
+
+function lookSoon() {
+    if (_looking || !EDITED.size) return;
+    _looking = true;
+    setTimeout(lookAtEdited, 0);      // after the turn: one step of a chain has then told the next
+}
+
+onSettleChange(lookSoon);
+onSourceEdit((id) => {
+    for (const host of new Set([...BINDINGS].flatMap((b) => b.hosts()))) {
+        if (EDITED.has(host) || !hasDrawing(host) || !chainOf(panelIdOf(host)).has(id)) continue;
+        const edit = { due: false };
+        EDITED.set(host, edit);
+        setTimeout(() => { if (EDITED.get(host) === edit) { edit.due = true; lookAtEdited(); } }, EDIT_BADGE_MS);
+    }
+});
 
 /**
  * One provider's records on the page's hosts, registered with the painter.
