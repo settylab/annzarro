@@ -63,7 +63,7 @@ def test_the_matrix_gate_refuses_at_the_served_number_before_any_gene_is_asked(p
     page.calls.clear()
     _open(page, served, _configs(6), open_ids=(P, S1))             # 36 cells: over 30
     _wait_state(page, "toolarge")
-    _says(page, "6 groups × 6 rows = 36 cells of the matrix; the limit is 30.")
+    _says(page, "6 groups × 6 genes = 36 cells of the matrix; the limit is 30.")
     _settle(page, "above the served limit no gene is asked for; a request that never goes out cannot be waited on")
     assert _features(page.calls) == [], "no gene was asked for above the limit"
 
