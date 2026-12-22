@@ -32,6 +32,9 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import test_render_drift as drift  # noqa: E402
+from annzarro.tests.browser.test_render_drift import browser  # noqa: E402,F401 (the fixture)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "..", "data")
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -129,18 +132,9 @@ def _state_js(tile):
 }""" % tile
 
 
-def _settle(page, tile, timeout=60):
-    end = time.time() + timeout
-    s = None
-    while time.time() < end:
-        s = page.evaluate(_state_js(tile))
-        if not s["busy"] and s.get("ax"):
-            page.wait_for_timeout(1500)       # a switch redraws after its data arrives
-            s = page.evaluate(_state_js(tile))
-            if not s["busy"]:
-                return s
-        page.wait_for_timeout(200)
-    pytest.fail(f"plot never settled; last state {s}")
+def _settle(page, tile):
+    """The plot drawn and at rest (drift.wait_state)."""
+    return drift.wait_state(page, _state_js(tile), "(s) => !s.busy && !!s.ax")
 
 
 def _open(pw, root, store, tile, wait_plot=True, **fields):
@@ -166,7 +160,6 @@ def _pick(page, tile, axis, field):
         page.wait_for_function("([sel, v]) => [...document.querySelector(sel).options].some(o => o.value === v)",
                                arg=[col, field["column"]], timeout=15000)
         page.select_option(col, field["column"])
-    page.wait_for_timeout(300)
 
 
 TEXT_KINDS = ("category", "string")
@@ -194,11 +187,11 @@ def _expect(s, axis, key, where):
 
 @pytest.mark.parametrize("axis", ["x", "y"])
 @pytest.mark.parametrize("before,after", SWITCHES)
-def test_cell_plot_2d_axis_follows_the_field(server, axis, before, after):
+def test_cell_plot_2d_axis_follows_the_field(browser, server, axis, before, after):
     root, store = server
     fields = {"x": UMAP("0"), "y": UMAP("1")}
     fields[axis] = OBS(before)
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, **fields)
         try:
             s = _settle(page, CELL)
@@ -215,11 +208,11 @@ def test_cell_plot_2d_axis_follows_the_field(server, axis, before, after):
 
 @pytest.mark.parametrize("axis", ["x", "y", "z"])
 @pytest.mark.parametrize("before,after", SWITCHES)
-def test_cell_plot_3d_axis_follows_the_field(server, axis, before, after):
+def test_cell_plot_3d_axis_follows_the_field(browser, server, axis, before, after):
     root, store = server
     fields = {"x": UMAP("0"), "y": UMAP("1"), "z": OBS("score")}
     fields[axis] = OBS(before)
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, **fields)
         try:
             s = _settle(page, CELL)
@@ -233,9 +226,9 @@ def test_cell_plot_3d_axis_follows_the_field(server, axis, before, after):
             browser.close()
 
 
-def test_a_text_axis_can_go_back_and_forth(server):
+def test_a_text_axis_can_go_back_and_forth(browser, server):
     root, store = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, x=OBS(CATEGORICAL), y=UMAP("1"))
         try:
             for key in (NUMERIC, STRING, NUMERIC, CATEGORICAL, "score"):
@@ -248,9 +241,9 @@ def test_a_text_axis_can_go_back_and_forth(server):
 
 @pytest.mark.parametrize("before,after", [("cell_type", "total_counts"), ("total_counts", "cell_type")],
                          ids=["categorical-to-numeric", "numeric-to-categorical"])
-def test_cell_plot_colour_follows_the_field(server, before, after):
+def test_cell_plot_colour_follows_the_field(browser, server, before, after):
     root, store = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, x=UMAP("0"), y=UMAP("1"), color=OBS(before))
         try:
             s = _settle(page, CELL)
@@ -271,11 +264,11 @@ GENE_SWITCHES = [pytest.param("ensembl_id", "mean", id="string-to-numeric"),
 
 @pytest.mark.parametrize("axis", ["x", "y"])
 @pytest.mark.parametrize("before,after", GENE_SWITCHES)
-def test_gene_plot_axis_follows_the_field(server, axis, before, after):
+def test_gene_plot_axis_follows_the_field(browser, server, axis, before, after):
     root, store = server
     fields = {"x": VAR("mean"), "y": VAR("mean")}
     fields[axis] = VAR(before)
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, GENE, **fields)
         try:
             kind = lambda key: CATEGORICAL if key == "ensembl_id" else NUMERIC   # noqa: E731
@@ -289,17 +282,17 @@ def test_gene_plot_axis_follows_the_field(server, axis, before, after):
             browser.close()
 
 
-def test_a_zoom_is_not_kept_on_another_field(server):
+def test_a_zoom_is_not_kept_on_another_field(browser, server):
     """Zoomed on one numeric field, switching to another shows the other's values,
     not the old range; the same field redrawn keeps the zoom."""
     root, store = server
     gd = f'document.querySelector(\'.tile[data-tile-id="{CELL}"] .js-plotly-plot\')'
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, x=OBS(NUMERIC), y=UMAP("1"))
         try:
             _settle(page, CELL)
             page.evaluate(f"Plotly.relayout({gd}, {{'xaxis.range': [1, 2]}})")
-            page.wait_for_timeout(800)
+            _settle(page, CELL)
             _pick(page, CELL, "x", OBS("score"))       # -3 .. 3
             _settle(page, CELL)
             lo, hi = page.evaluate(f"{gd}._fullLayout.xaxis.range")
@@ -351,9 +344,9 @@ LARGE_RANGE = """() => {
 
 
 @pytest.mark.parametrize("zoom", [False, True], ids=["fitted", "zoomed"])
-def test_large_plot_axis_shows_the_new_field_in_full(large_server, zoom):
+def test_large_plot_axis_shows_the_new_field_in_full(browser, large_server, zoom):
     root, store = large_server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, x=OBS(NUMERIC), y=UMAP("1"))
         try:
             _settle(page, CELL)
@@ -361,7 +354,7 @@ def test_large_plot_axis_shows_the_new_field_in_full(large_server, zoom):
             if zoom:
                 page.evaluate("Plotly.relayout(document.querySelector('.tile[data-tile-id=\"%s\"] .js-plotly-plot'), "
                               "{'xaxis.range': [0.4, 0.6]})" % CELL)
-                page.wait_for_timeout(800)
+                _settle(page, CELL)
             _pick(page, CELL, "x", OBS("score"))
             _settle(page, CELL)
             s = page.evaluate(LARGE_RANGE)
@@ -382,10 +375,10 @@ def _option_states(page, axis):
     return {v: (d, title) for v, d, title in page.evaluate(OPTIONS, [tile, axis])}
 
 
-def test_large_plot_greys_out_the_label_columns_of_the_axis_pickers(large_server):
+def test_large_plot_greys_out_the_label_columns_of_the_axis_pickers(browser, large_server):
     root, store = large_server
     tip = "Categorical: use a subset or a numeric column"
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, x=OBS(NUMERIC), y=OBS("score"))
         try:
             _settle(page, CELL)
@@ -409,9 +402,9 @@ def test_large_plot_greys_out_the_label_columns_of_the_axis_pickers(large_server
             browser.close()
 
 
-def test_the_regular_plot_keeps_every_column_enabled(server):
+def test_the_regular_plot_keeps_every_column_enabled(browser, server):
     root, store = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, x=OBS(NUMERIC), y=UMAP("1"))
         try:
             _settle(page, CELL)
@@ -421,12 +414,12 @@ def test_the_regular_plot_keeps_every_column_enabled(server):
             browser.close()
 
 
-def test_large_plot_says_why_a_saved_categorical_axis_cannot_be_drawn_and_recovers(large_server):
+def test_large_plot_says_why_a_saved_categorical_axis_cannot_be_drawn_and_recovers(browser, large_server):
     """A deep link or saved panel set can still name a label column. The panel used to fail with
     'Cannot read properties of undefined'; it says why, and the next choice recovers."""
     root, store = large_server
     tile = f'.tile[data-tile-id="{CELL}"]'
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, CELL, wait_plot=False, x=OBS(CATEGORICAL), y=UMAP("1"))
         try:
             page.wait_for_function("(t) => document.querySelector(t).innerText.includes('categorical column')",

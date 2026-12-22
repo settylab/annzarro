@@ -28,6 +28,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
+from annzarro.tests.ui_helpers import wait_for_open, wait_header_still  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -101,6 +102,9 @@ def run(browser, root, direction, reduced):
     try:
         # the live panels' own easing (layout-motion.js) is what this file measures; view transitions are tested in test_close_animation
         page.goto(f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}&layout_motion=basic")
+        # a row takes its height once, when its panel is made: the dataset bar, 2 px taller while it says a link is opening, is final first
+        wait_for_open(page)
+        wait_header_still(page)
         page.locator(".tile-selector .panel-type-option[data-type='cell-plot']").first.click(timeout=30000)
         page.wait_for_selector(".tile[data-tile-id] .js-plotly-plot", timeout=30000)
         page.wait_for_timeout(1500)

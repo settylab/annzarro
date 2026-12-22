@@ -27,11 +27,13 @@ drifts is marked xfail with its cause (design-next/render-drift-080.md) until it
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
+import contextlib
 import json
 import os
 import random
 import re
 import urllib.parse
+from types import SimpleNamespace
 
 import pytest
 
@@ -42,6 +44,7 @@ else:
 
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
+from annzarro.tests.browser.settle import DUE, INFLIGHT, MOVING, PLACES, QUIET_MS, check_late, count_due, retire, wait_state, watch  # noqa: E402,F401
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
@@ -95,22 +98,15 @@ def browser():
         b = p.chromium.launch()
         try:
             yield b
+            check_late(b)
         finally:
             b.close()
 
 
 # ------------------------------------------------------------------ in the page
 
-# every request in flight (fetch and XHR): a plot is not settled while it still loads
-INSTRUMENT = """(() => {
-  window.__azInflight = 0;
-  const f = window.fetch;
-  window.fetch = function (...a) { window.__azInflight++;
-    return f.apply(this, a).finally(() => { window.__azInflight--; }); };
-  const send = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.send = function (...a) { window.__azInflight++;
-    this.addEventListener('loadend', () => { window.__azInflight--; }, { once: true });
-    return send.apply(this, a); };
+INSTRUMENT = INFLIGHT + """
+(() => {
   // one size for every plot, in both pages: a figure is laid out in pixels, and the lines above a plot (an Undo
   // label, a message) are not the same after edits as on a fresh page; what is compared is the drawing, not the chrome
   const pin = () => { const st = document.createElement('style');
@@ -253,6 +249,28 @@ def _snap(page, pid):
     return page.evaluate(SNAP, TILE.format(pid))
 
 
+# as STABLE, but nothing due, and the record unchanged for QUIET_MS over at least three looks
+AT_REST = """([sel, ready]) => {
+  const tile = document.querySelector(sel);
+  if (!tile) return false;
+  const ok = (%%s)(tile);
+  const fp = JSON.stringify((%%s)(sel)) + '|' + ok + %s;
+  const now = performance.now();
+  const S = (window.__azStable = window.__azStable || {});
+  const was = S[sel];
+  if (!was || was.fp !== fp || window.__azInflight > 0 || window.__azDue() > 0 || %s) { S[sel] = { fp, since: now, looks: 0 }; return false; }
+  was.looks++;
+  return ok && was.looks >= 2 && now - was.since >= %d;
+}""" % (PLACES, MOVING, QUIET_MS)
+
+
+def _at_rest(page, pid, kind, timeout=60000):
+    """`_settle` for a page that has DUE (the harness's own pages)."""
+    sel = TILE.format(pid)
+    page.evaluate("(s) => { if (window.__azStable) delete window.__azStable[s]; }", sel)
+    page.wait_for_function(AT_REST % (READY[kind], SNAP), arg=[sel, kind], timeout=timeout, polling=50)
+
+
 # ------------------------------------------------------------------ links
 
 def _link(served, view_payload):
@@ -285,10 +303,60 @@ SHARE = """async () => {
 }"""
 
 
+# everything on the page a check can read: each plot as SNAP records it, the words shown and what the controls hold
+PAGE = """() => {
+  const snap = (%s);
+  return [[...document.querySelectorAll('.tile[data-tile-id]')].map((t) => snap(`.tile[data-tile-id="${t.dataset.tileId}"]`)),
+    document.body.innerText, [...document.querySelectorAll('input, select')].map((e) => [e.value, e.checked, e.disabled])];
+}""" % SNAP
+
+
+def quiet(page):
+    """Nothing loading or due, and nothing a check reads (PAGE) still changing."""
+    wait_state(page, PAGE)
+
+
+@contextlib.contextmanager
+def borrowed(browser):
+    """What a test that started a browser of its own uses, on the module's browser: `chromium.launch()` gives an object
+    whose `new_page` opens a context of its own (with INFLIGHT + DUE) and whose `close` closes those contexts."""
+    made = []
+
+    class Own:
+        def new_context(self, **kwargs):
+            ctx = browser.new_context(**kwargs)
+            ctx.add_init_script(INFLIGHT + DUE)
+            made.append(watch(ctx))
+            return ctx
+
+        def new_page(self, **kwargs):
+            ctx = self.new_context(**kwargs)
+            page = ctx.new_page()
+            page.close = lambda **kw: retire(ctx)
+            return page
+
+        def close(self):
+            while made:
+                retire(made.pop())
+
+    own = Own()
+    try:
+        yield SimpleNamespace(chromium=SimpleNamespace(launch=lambda **kwargs: own))
+    finally:
+        own.close()
+
+
+def _harness_page(browser):
+    ctx, page = _new_page(browser)
+    ctx.add_init_script(DUE)          # before the first goto: the page's own init scripts run in the order added
+    return ctx, page
+
+
 def _new_page(browser):
     ctx = browser.new_context(viewport={"width": 1500, "height": 1000}, color_scheme="light")
     ctx.set_default_timeout(60000)
     ctx.add_init_script(INSTRUMENT)
+    watch(ctx)
     page = ctx.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -377,12 +445,12 @@ class Harness:
     def __init__(self, browser, served, pid, kind, configs, open_ids, constants=None):
         self.browser, self.served, self.pid, self.kind = browser, served, pid, kind
         self.steps = []
-        self.ctx, self.page = _new_page(browser)
+        self.ctx, self.page = _harness_page(browser)
         self.page.goto(_link(served, _encode(_view(configs, open_ids, constants))))
         self.settle()
 
     def settle(self):
-        _settle(self.page, self.pid, self.kind)
+        _at_rest(self.page, self.pid, self.kind)
 
     def step(self, name, act):
         """Apply one edit (`act(page)` returns False when it does not apply now) and wait for the plot to settle."""
@@ -394,14 +462,14 @@ class Harness:
 
     def fresh(self):
         payload = self.page.evaluate(SHARE)
-        ctx, page = _new_page(self.browser)
+        ctx, page = _harness_page(self.browser)
         try:
             page.goto(_link(self.served, payload))
-            _settle(page, self.pid, self.kind)
+            _at_rest(page, self.pid, self.kind)
             edited, opened = _snap(self.page, self.pid), _snap(page, self.pid)
             errors = list(page.errors)
         finally:
-            ctx.close()
+            retire(ctx)
         return _diff_records(edited, opened), errors, opened
 
     def check(self, label):
@@ -416,7 +484,7 @@ class Harness:
         return unknown, known, errors, msg
 
     def close(self):
-        self.ctx.close()
+        retire(self.ctx)
 
 
 def _verdict(h, label, final):

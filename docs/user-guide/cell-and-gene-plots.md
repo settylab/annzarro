@@ -247,7 +247,7 @@ carries the same statement above the plot.
 - A new **cell plot** uses `obsm/X_umap` (else a key starting with `X_umap`, else `X_pca`, else the
   first obsm matrix) columns 0 and 1. If that matrix has a third column the cell plot opens in 3D. The
   colour is `obs/leiden`, `obs/louvain` or the first obs column with "cluster" in its name, if one
-  exists.
+  exists. A plot you set to **None (constant)** stays without a colour when it is opened again.
 - A new **gene plot** uses the first varm matrix in the same way, columns 0 and 1, and opens in 2D
   whatever the matrix holds: **3D** adds the third column (on `bm_aging_annzarro.zarr`, `varm/PCs` column 2). It
   colours by `var/highly_variable` if present.

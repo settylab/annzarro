@@ -9,9 +9,12 @@ large_plot_points).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
-import pytest
-from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+import json
 
+import pytest
+from annzarro.tests.browser.settle import wait_state  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_render_drift import borrowed, browser  # noqa: E402,F401 (the module's browser)
 from annzarro.tests.browser.test_memory_guard import _serve
 from annzarro.tests.browser.test_plot_options import A, B, DRAWN, GD, _cfgs, _link, _menu, playwright  # noqa: F401
 
@@ -52,40 +55,63 @@ def large(tmp_path_factory):
 
 
 @pytest.fixture
-def page(server):
-    with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1500, "height": 1000})
-            errors = []
-            page.on("pageerror", lambda e: errors.append(str(e)))
-            yield page
-            assert not errors, errors
-        finally:
-            browser.close()
+def page(browser):
+    with borrowed(browser) as pw:
+        own = pw.chromium.launch()
+        page = own.new_page(viewport={"width": 1500, "height": 1000})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        yield page
+        assert not errors, errors
+        own.close()
 
 
 SCENE = """(id) => { const gd = (%s)(id); return !!(gd && gd._fullLayout && gd._fullLayout.scene && gd.data && gd.data.length); }""" % GD
+
+
+# every plot's toolbar, legend, colour bar, axes and size: what these tests measure, and what still moves after a change
+PLOTS = """() => [...document.querySelectorAll('.js-plotly-plot')].map((g) => {
+    const L = g._fullLayout, r = (s) => { const e = g.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; };
+    return L && [L.width, L.height, L._size, r('.modebar'), r('.legend'), r('.colorbar'), r('.xtick'), r('.g-xtitle')]; })"""
+
+
+def _rest(page, ready="(s) => true"):
+    """The plots at rest: nothing due, and nothing measured here still moving."""
+    wait_state(page, PLOTS, ready)
 
 
 def _open(page, root, cfgs):
     page.goto(_link(root, cfgs))
     for pid, cfg in cfgs.items():
         page.wait_for_function(SCENE if cfg.get("z") else DRAWN, arg=pid, timeout=60000)
-    page.wait_for_timeout(1200)
+    _rest(page)
     page.wait_for_selector(f".tile[data-tile-id='{A}'] .modebar", state="attached")
 
 
 def _boxes(page, pid, what):
-    """The boxes once they stop moving (a placement change redraws a moment later, longer under load)."""
-    prev = None
-    for _ in range(40):
-        got = page.evaluate(BOXES, [pid, what])
-        if got == prev:
-            return got
-        prev = got
-        page.wait_for_timeout(250)
-    return got
+    """The boxes once the plots have come to rest (a placement change redraws a moment later)."""
+    _rest(page)
+    return page.evaluate(BOXES, [pid, what])
+
+
+def _choose(page, pid, control, side):
+    """Choose a legend or colour bar position, and wait until the drawn plot has it (the default is chosen already)."""
+    page.select_option(f"#{control}-{pid}", side)
+    key = "legend" if control == "legend-position" else "colorbar"
+    until(page, """([id, key, side]) => { const g = (%s)(id);
+        const o = key === 'legend' ? g._fullLayout.legend : (g._fullData.map((t) => t.marker && t.marker.colorbar).find(Boolean));
+        if (!o) return false;
+        const flat = key === 'legend' ? o.orientation === 'h' : o.orientation === 'h';
+        return side === 'top' ? flat && o.y >= 1 : side === 'bottom' ? flat && o.y <= 0 : side === 'left' ? !flat && o.x <= 0 : !flat && o.x >= 1; }""" % GD,
+          [pid, key, side])
+    _rest(page)
+
+
+def _resize(page, w, h):
+    """Another window size, and every plot fitted to it."""
+    before = page.evaluate(PLOTS)
+    page.set_viewport_size({"width": w, "height": h})
+    wait_state(page, PLOTS, "(s) => s.every((g, i) => g && (g[0] !== %s[i][0] || g[1] !== %s[i][1]))" % ((json.dumps(before),) * 2))
 
 
 def _in_corner(got):
@@ -116,8 +142,7 @@ def test_toolbar_is_in_the_plot_areas_top_right_for_a_right_legend_and_colour_ba
 def test_legend_anywhere_leaves_the_toolbar_in_the_corner(page, server, side):
     _open(page, server, _cfgs(THIN, THIN))
     _open_legend_section(page, A)
-    page.select_option(f"#legend-position-{A}", side)
-    page.wait_for_timeout(800)
+    _choose(page, A, "legend-position", side)
     got = _boxes(page, A, ".legend")
     assert got["other"] and _in_corner(got) and not got["hit"], (side, got)
 
@@ -143,8 +168,7 @@ def test_colour_bar_anywhere(page, server, side):
     # the thin margin (8 px) is what Plotly's auto margin has to make room from
     _open(page, server, _cfgs(THIN, THIN))
     _open_legend_section(page, B)
-    page.select_option(f"#colorbar-position-{B}", side)
-    page.wait_for_timeout(1000)
+    _choose(page, B, "colorbar-position", side)
     got = _boxes(page, B, ".colorbar")
     assert got["other"] and _in_corner(got) and not got["hit"], (side, got)
     bar = page.evaluate(BAR, [B, ".colorbar"])
@@ -164,14 +188,8 @@ LEGEND = """([id]) => {
 
 
 def _settled(page, pid, expr, arg):
-    prev = None
-    for _ in range(40):
-        got = page.evaluate(expr, arg)
-        if got == prev:
-            return got
-        prev = got
-        page.wait_for_timeout(250)
-    return got
+    _rest(page)
+    return page.evaluate(expr, arg)
 
 
 @pytest.mark.parametrize("height", [1000, 640])
@@ -191,8 +209,7 @@ def test_a_top_or_bottom_legend_clears_the_axes_and_their_text(page, server, sid
 def test_a_bottom_legend_stays_clear_after_a_resize(page, server):
     _open(page, server, _cfgs({"legendPosition": "bottom"}, {}))
     for w, h in ((1100, 800), (1500, 640), (900, 1000)):
-        page.set_viewport_size({"width": w, "height": h})
-        page.wait_for_timeout(800)
+        _resize(page, w, h)
         got = _settled(page, A, LEGEND, [A])
         assert not got["onAxes"] and not got["onXAxisText"] and got["inFigure"], (w, h, got)
 
@@ -217,8 +234,7 @@ def test_a_top_or_bottom_colour_bar_is_whole_in_an_export(page, server, side):
 def test_toolbar_stays_in_the_corner_after_a_resize(page, server):
     _open(page, server, _cfgs(THIN, THIN))
     for w, h in ((1100, 800), (1500, 1000), (900, 700)):
-        page.set_viewport_size({"width": w, "height": h})
-        page.wait_for_timeout(1000)
+        _resize(page, w, h)
         for pid, what in ((A, ".legend"), (B, ".colorbar")):
             got = _boxes(page, pid, what)
             assert _in_corner(got) and not got["hit"], (w, h, pid, got)
@@ -229,8 +245,7 @@ def test_3d_plot_toolbar_is_in_the_scene_corner(page, server):
     _open(page, server, _cfgs({**THIN, **z}, THIN))
     _open_legend_section(page, A)
     for side in ("right", "left", "top"):
-        page.select_option(f"#legend-position-{A}", side)
-        page.wait_for_timeout(800)
+        _choose(page, A, "legend-position", side)
         got = _boxes(page, A, ".legend")
         assert _in_corner(got) and not got["hit"], (side, got)
 
@@ -239,7 +254,6 @@ def test_large_plot_toolbar_is_in_the_corner(page, large):
     page.goto(_link(large, {A: _cfgs(THIN, THIN)[A]}))
     page.wait_for_function("() => { const g = document.querySelector('.js-plotly-plot'); return !!(g && g.__isLarge && g._fullLayout); }",
                            timeout=60000)
-    page.wait_for_timeout(1200)
     got = _boxes(page, A, ".legend")
     assert _in_corner(got) and not got["hit"], got
 
@@ -250,7 +264,6 @@ def test_large_plot_colour_bar_clears_the_axes_and_the_toolbar(page, large, side
     page.goto(_link(large, {B: cfg}))
     page.wait_for_function("() => { const g = document.querySelector('.js-plotly-plot'); return !!(g && g.__isLarge && g._fullLayout); }",
                            timeout=60000)
-    page.wait_for_timeout(1500)
     got = _boxes(page, B, ".colorbar")
     assert _in_corner(got) and not got["hit"], (side, got)
     bar = page.evaluate(BAR, [B, ".colorbar"])
@@ -262,7 +275,6 @@ def test_large_plot_legend_clears_the_axes_and_their_text(page, large, side):
     page.goto(_link(large, {A: _cfgs({**THIN, "marginsUnlinked": False, "legendPosition": side}, {})[A]}))
     page.wait_for_function("() => { const g = document.querySelector('.js-plotly-plot'); return !!(g && g.__isLarge && g._fullLayout); }",
                            timeout=60000)
-    page.wait_for_timeout(1500)
     got = _settled(page, A, LEGEND, [A])
     assert got["nXText"] and not got["onAxes"] and not got["onXAxisText"] and got["inFigure"], (side, got)
 
