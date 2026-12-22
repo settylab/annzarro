@@ -761,6 +761,7 @@ function watchOIT(gd) {
  *
  * @returns {Promise<*>} Whatever `Plotly.react` resolves to.
  */
+export const drawReady = async () => { if (typeof Plotly !== 'undefined' && typeof Plotly.newPlot === 'function') await installGlColors(scatterglModule); };   // once per page
 export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawNow(...args), args[0]);
 async function drawNow(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
     const cov = coerce(coverage, unit);
@@ -770,8 +771,7 @@ async function drawNow(plotContainer, traces, layout, config, coverage, unit, { 
     renderCoverageNotice(plotContainer, cov, unit, { persistent: true });
     // a fresh draw clears a lost-context tag; before the draw, for the same reason
     setStatusTag(plotContainer, 'webgl', null);
-    // per-point colours without Plotly's colour strings (once per page)
-    if (typeof Plotly !== 'undefined' && typeof Plotly.newPlot === 'function') await installGlColors(scatterglModule);
+    await drawReady();
     // a large plot a subset made regular is freed here, after the last await before the draw:
     // released earlier, the panel showed no plot for as long as the new one took to load
     if (plotContainer.__releaseBeforeDraw) {
