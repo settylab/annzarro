@@ -356,6 +356,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         exportState();
         sayColumns();
         paint();
+        dataTable.columns.adjust();      // the header menus just added take room: the widths are set for them at once, not a moment later
     };
     st._azScoreSync = syncAll;
     syncAll();

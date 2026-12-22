@@ -1,0 +1,1 @@
+- A table's header widths are right from the first frame; they no longer shift a moment after the table appears.
