@@ -97,12 +97,9 @@ function asksFor(tile) {
  * work that will draw it is queued or under way ("Counting 200 cells…").
  */
 function placeholderOf(tile) {
-    // the loading display (utils/wait.js): work on its way, or a question the page asks (--yes does not start a computation)
+    // the loading display (utils/wait.js): work on its way, or a plot that waits for its place on the screen (a question: askedBy)
     const display = tile && tile.querySelector('.az-wait');
-    if (display) {
-        const message = text(display.querySelector('.az-wait__text'));
-        return display.dataset.state === 'ask' ? { state: noticeEnd('awaiting'), message, noYes: true } : { pending: message };
-    }
+    if (display) return { pending: text(display.querySelector('.az-wait__text')) };
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return asksFor(tile);
     const card = el.closest('.filter-notice');
@@ -112,6 +109,20 @@ function placeholderOf(tile) {
     if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };
     const state = noticeEnd(kind);
     return state === null ? { pending: message } : { state, message, ...(kind === 'awaiting' ? { noYes: true } : {}) };     // --yes does not start a computation
+}
+
+/**
+ * What panel `id` asks the user before it computes, as a `question` (--yes does not start a computation), else null. The one place that
+ * decides it. Either the loading display over the panel asks: it has buttons then, and a plot that only waits for its place on the screen
+ * has none. Or a source of the panel asks (utils/settle-bus.js openQuestions): a drawn plot keeps its drawing meanwhile, without what the
+ * source would give (no colour, say), so it is never final; a plot not drawn yet may still be served by work under way (`busy`).
+ */
+function askedBy(id, tile, { drawn, busy }) {
+    const display = tile && tile.querySelector('.az-wait[data-state="ask"]');
+    if (display && display.querySelector('.az-wait__do button')) return { state: 'question', noYes: true, message: text(display.querySelector('.az-wait__text')) };
+    const q = drawn || !busy ? openQuestions().find((one) => one.panelId === id) : null;
+    if (!q) return null;
+    return { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
@@ -174,10 +185,6 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const asking = questions();
         const loads = loadsInFlight();
         const work = workUnderWay();
-        // a computation upstream that asks first (a score a table's filter reads): with nothing else under way, nothing will draw
-        // a drawn plot keeps its drawing while it asks, without what it asks for (no colour, say): it is not final, whatever else is under way
-        const open = openQuestions();
-        const cost = (id, drawn) => (drawn || (!loads && !work.length) ? open.find((q) => q.panelId === id) : undefined);
         const panels = {};
         for (const id of ids) {
             const tile = tileOf(id);
@@ -196,11 +203,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
             if (missing) terminal = { state: 'error', message: missing };
             else if (!drawn && placeholder && !computing) terminal = placeholder;
-            else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
-            else if (cost(id, drawn)) {          // a question in this panel's own chain
-                const q = cost(id, drawn);
-                terminal = { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
-            }
+            else terminal = askedBy(id, tile, { drawn, busy: loads > 0 || work.length > 0 })
+                || (!drawn && asking.length ? { state: 'question', message: asking.map(sentence).join(' ') } : null);
             panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
         }
         return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads, work, asking: asking.length, fonts, panels };
