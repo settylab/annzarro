@@ -902,3 +902,21 @@ def test_the_add_factor_menu_is_in_front_and_whole_in_a_short_window(page, serve
         const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return r.top >= 0 && r.bottom <= innerHeight && !!at && (at === b || b.contains(at)); })""")
     assert len(got) == 5 and all(got), got
+
+
+def test_a_grouping_below_the_window_says_that_it_has_not_started_and_nothing_waits_for_it(page, served):
+    """Nothing runs for a panel nobody sees, so it shows no wait and no Cancel, and the page counts it as it stands."""
+    ids = [TA, "cell-table-U", "cell-table-V", GA]
+    configs = {i: {**_table(i), "id": i} for i in ids[:3]} | {GA: _grouping(partitionings=[CELL_TYPE])}
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": i, "controlsVisible": True} for i in ids],
+                               "controlState": {i: True for i in ids}, "panelConfigs": configs}}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    root, store = served
+    _goto_fresh(page, f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
+    until(page, "(s) => { const e = document.querySelector(s + ' .cgrp-status__text'); return e && e.textContent.includes('on screen'); }", A)
+    assert page.evaluate("(s) => document.querySelector(s).getBoundingClientRect().top >= innerHeight", A), "precondition: below the window"
+    assert page.locator(f"{A} .az-wait").count() == 0 and _status(page)["actions"] == [] and not _requests(page)
+    done = page.evaluate("([i]) => window.annzarroHeadless.settled(i, {timeoutMs: 10000})", [[GA]])
+    assert done["ok"] is True, done
+    page.locator(A).scroll_into_view_if_needed()
+    _ready(page, text=f"6 groups · {N:,} of {N:,} cells in a group")
