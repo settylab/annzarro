@@ -65,9 +65,9 @@ const tileOf = (id) => document.querySelector(`.tile[data-tile-id="${CSS.escape(
 const plotOf = (id) => { const tile = tileOf(id); return tile ? tile.querySelector('.js-plotly-plot') : null; };
 const text = (el) => (el && el.textContent ? el.textContent.trim() : '');
 
-/** The questions the page is asking now (utils: main.js _askNotification): their words and their buttons. */
+/** The questions the page is asking now (utils: main.js _askNotification): their words and their buttons. An agent's proposal is none. */
 function questions() {
-    return [...document.querySelectorAll('.notification-ask')].map((el) => ({
+    return [...document.querySelectorAll('.notification-ask')].filter((el) => !el.closest('#agents-notices')).map((el) => ({
         title: text(el.querySelector('.notification-title')),
         message: text(el.querySelector('.notification-message')),
         actions: [...el.querySelectorAll('.notification-actions button')].map((b) => ({ key: b.dataset.action, label: text(b) }))
@@ -102,6 +102,13 @@ function placeholderOf(tile) {
     if (display) {
         const message = text(display.querySelector('.az-wait__text'));
         return display.dataset.state === 'ask' ? { state: noticeEnd('awaiting'), message, noYes: true } : { pending: message };
+    }
+    // a table whose rows are held: its filter reads a column that is not there (table-score-ui.js)
+    const held = tile && tile.querySelector('.az-score-held-note');
+    if (held) {
+        const { state, scoreState } = held.dataset, message = text(held);
+        if (scoreState === 'awaiting') return { state: noticeEnd(scoreState), message, noYes: true };
+        return state === 'waiting' ? { pending: message } : { state: noticeEnd(state), message };
     }
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return asksFor(tile);

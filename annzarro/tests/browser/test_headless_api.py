@@ -184,6 +184,37 @@ def test_a_notice_that_stays_is_final_at_once_by_its_kind(page, kind, wrapped, s
     assert done["ok"] is True and done["panels"][pid] == {"state": state, "message": "Words of the panel"}, done
 
 
+HELD = """([id, state, score]) => {
+    document.querySelector(`.tile[data-tile-id="${id}"]`)?.remove();
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.dataset.tileId = id;
+    el.innerHTML = '<div class="az-score-held"><div class="az-score-held-note"><strong>Filter not applied.</strong> Words of the table</div><table></table></div>';
+    Object.assign(el.querySelector('.az-score-held-note').dataset, { state, scoreState: score });
+    document.body.appendChild(el);
+}"""
+
+
+@pytest.mark.parametrize("held,score,state", [("failed", "failed", "error"), ("refused", "refused", "refused"), ("waiting", "awaiting", "question")])
+def test_a_table_whose_rows_are_held_is_not_ready(page, held, score, state):
+    pid, words = "cell-table-fake", "Filter not applied. Words of the table"
+    page.evaluate(HELD, [pid, held, score])
+    done = page.evaluate(SETTLED, [[pid], {"timeoutMs": 30000}])["panels"][pid]
+    assert (done["state"], done["message"]) == (state, words), done
+    page.evaluate(HELD, [pid, "waiting", "reading"])
+    late = page.evaluate(SETTLED, [[pid], {"timeoutMs": 500}])
+    assert late["ok"] is False and any(w["panel"] == pid and words in w["why"] for w in late["waiting"]), late
+
+
+def test_the_notice_of_a_proposal_is_no_question_of_the_page(page):
+    page.evaluate("(ask) => (0, eval)(ask)()", ASK)
+    asked = "() => window.annzarroHeadless.status([]).questions.length"
+    assert page.evaluate(asked) == 1
+    page.evaluate("""() => { const el = document.querySelector('.notification-ask'), stack = document.createElement('div');
+        stack.id = 'agents-notices'; document.body.appendChild(stack).appendChild(el); }""")
+    assert page.evaluate(asked) == 0
+
+
 def _gene_and_count_doc():
     from annzarro.tests.integration.test_export_gene_count import CELL_COUNT, CELL_GENE, PANEL_SET, SIGNATURE
     doc = json.loads(json.dumps(PANEL_SET))

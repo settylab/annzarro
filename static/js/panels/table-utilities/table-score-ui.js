@@ -221,7 +221,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 if (after) after.after(note); else wrapper.appendChild(note);
             }
             if (note) {
-                note.dataset.state = g.state;
+                Object.assign(note.dataset, { state: g.state, scoreState: g.scoreState || '' });
                 note.innerHTML = '';
                 const strong = document.createElement('strong');
                 strong.textContent = words.headline;
