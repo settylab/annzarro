@@ -1,1 +1,0 @@
-**AnnZarro makes no second key for agents by itself.** Where the folder of its key is gone and agents were allowed with that key, agents stay off and AnnZarro says what to do. A key that is replaced by hand while AnnZarro runs is not used until a restart.

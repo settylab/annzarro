@@ -1,1 +1,0 @@
-**`annzarro agent unlock` uses the encrypted address for agents.** It checks AnnZarro's key before it sends anything, and stops where another program answers. With `agent.entrance: false` there is no such address, and the command says so.

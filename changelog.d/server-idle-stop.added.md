@@ -1,1 +1,0 @@
-**`annzarro start --idle-stop MINUTES` (`server.idle_stop_min`).** The server stops after that many minutes without a request; the default 0 never stops it. A request to `/api/v1/health` does not count. `annzarro panel-sets open --start` uses it with 120.

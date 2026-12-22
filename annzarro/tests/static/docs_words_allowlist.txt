@@ -47,3 +47,6 @@ busy | a status of the numbers of plot_spec (annzarro/agent/plotspec/answer.py, 
 unavailable | a status of the numbers of plot_spec (annzarro/agent/plotspec/answer.py, NUMBERS_STATUSES)
 left_out | a field of the plot_spec answer (annzarro/agent/plotspec/answer.py, _fit)
 why | a field of numbers in the plot_spec answer (annzarro/agent/plotspec/answer.py, _fit)
+needs_page | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)
+not_computed | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)
+refused | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)

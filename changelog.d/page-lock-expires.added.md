@@ -1,1 +1,0 @@
-**An unlocked page locks again.** Without sign-in, a page stays unlocked for 7 days at most and 24 hours unused; the Agents panel says until when. Before, it stayed unlocked until the server restarted. `agent.owner_max_age_h` and `agent.owner_idle_h` change the two times. A mistyped `agent.*` setting now warns at start-up instead of being ignored in silence.
