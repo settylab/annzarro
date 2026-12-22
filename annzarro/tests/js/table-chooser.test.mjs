@@ -106,3 +106,8 @@ test('a saved obs column that leaves out `column`, or has it as null, is the one
         assert.deepEqual(group.items.map(i => [i.text, sameTableColumn(saved, i.ref)]), [['batch', false], ['score', true]], JSON.stringify(column));
     }
 });
+
+test('the table\'s own index is not listed: the ID column shows it', () => {
+    const got = listed('obs', [], { obs: { columns: ['_index', 'donor'] } })[0].items;
+    assert.deepEqual(got.map(i => i.text), ['donor']);
+});

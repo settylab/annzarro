@@ -59,7 +59,7 @@ export function matricesOf(rows, source, structure, columns) {
  */
 export function groupsOf(source, { rows, structure, columns, matrix = null }) {
     if (source === 'obs' || source === 'var') {
-        const names = structure?.[source]?.columns || [];
+        const names = (structure?.[source]?.columns || []).filter((name) => name !== '_index');       // the ID column shows it
         return [{ heading: source, items: [...names].sort(byName).map((key) => ({ ref: { type: source, key, column: '' }, text: key })) }];
     }
     if (source === 'obsm' || source === 'varm') {
