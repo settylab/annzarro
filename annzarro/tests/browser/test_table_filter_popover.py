@@ -228,3 +228,27 @@ def test_every_group_has_its_own_and_or_beside_its_rows_and_it_switches_that_gro
             labels([swap[outer], swap[inner]])
         finally:
             browser.close()
+
+
+#: a toggle's help bubble (its ::after) against the pop-over and the window, and whether the pop-over's body scrolls
+BUBBLE = """(sel) => { const b = document.querySelector(sel), pop = b.closest('.az-popover'), cs = getComputedStyle(b, '::after');
+    const r = b.getBoundingClientRect(), m = new DOMMatrix(cs.transform === 'none' ? undefined : cs.transform), out = pop.getBoundingClientRect();
+    const left = r.left + parseFloat(cs.left) + m.e, top = r.top + parseFloat(cs.top) + m.f;
+    const width = parseFloat(cs.width), height = parseFloat(cs.height);               // border-box: the padding is in
+    const body = pop.querySelector('.az-popover-body');
+    return { shown: cs.visibility === 'visible' && Number(cs.opacity) === 1, text: cs.content,
+             inside: left >= out.left && left + width <= out.right && left + width <= innerWidth && top >= r.bottom && top + height <= out.bottom,
+             scrolls: [body.scrollWidth - body.clientWidth, body.scrollHeight - body.clientHeight] }; }"""
+
+
+@pytest.mark.parametrize("width", [1400, 500])
+def test_a_toggles_help_is_whole_in_the_shortest_pop_over_also_for_the_keyboard(page, server, width):
+    _open(page, server, [])
+    page.set_viewport_size({"width": width, "height": 1000})
+    pop = open_filter(page, TABLE)
+    for name in ("btnRegex", "btnSmart", "btnCase"):
+        sel = f"{pop} [id^={name}_]"
+        page.keyboard.press("Tab")                        # from the field, one toggle after the other
+        page.wait_for_function(f"(s) => document.activeElement === document.querySelector(s) && ({BUBBLE})(s).shown", arg=sel)
+        got = page.evaluate(BUBBLE, sel)
+        assert got["inside"] and got["scrolls"] == [0, 0] and len(got["text"]) > 4, (name, got)

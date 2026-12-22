@@ -110,7 +110,7 @@
     background-color: #343a40; color: white; font-size: 11px; padding: 4px 8px; border-radius: 4px; white-space: nowrap;
     z-index: 1000; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.2s ease, visibility 0.2s ease; }
 .az-filter-search .dt-search-option:nth-last-of-type(-n+2)::after { left: auto; right: 0; transform: none; }
-.az-filter-search .dt-search-option:hover::after { opacity: 1; visibility: visible; }
+.az-filter-search .dt-search-option:is(:hover, :focus-visible)::after { opacity: 1; visibility: visible; }
 .az-filter-foot { margin-top: 8px; color: var(--az-muted); font-size: 0.8rem; }
 .az-filter-foot:empty { display: none; }
 /* the builder has no frame of its own in the pop-over */
