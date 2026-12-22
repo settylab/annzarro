@@ -19761,6 +19761,10 @@
   "test_stale_consolidated_metadata_is_reported",
   "test_stale_metadata_is_reported_for_binary_replies_too"
  ],
+ "annzarro/tests/server/test_start_detach.py": [
+  "test_a_port_that_another_server_holds_is_said_and_no_server_is_noted",
+  "test_a_started_server_listens_when_the_command_returns_and_stop_ends_it"
+ ],
  "annzarro/tests/server/test_stateless_api.py": [
   "TestStatelessAPI::test_get_X",
   "TestStatelessAPI::test_get_anndata_structure",
