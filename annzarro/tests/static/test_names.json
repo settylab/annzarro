@@ -964,9 +964,16 @@
   "test_a_cell_name_cut_at_the_value_limit_of_a_wrong_typed_value_in_a_stored_set_leaves_no_prefix",
   "test_a_cell_name_cut_at_thirty_in_a_stored_subset_value_leaves_no_prefix",
   "test_a_document_the_caller_passes_is_not_redacted_and_no_name_is_read",
+  "test_a_filter_still_names_its_columns_and_conditions",
   "test_a_fragment_of_a_cell_name_typed_to_find_cells_in_a_stored_set_is_withheld",
+  "test_a_setting_of_a_table_that_is_not_known_counts_as_typed",
   "test_a_value_is_redacted_whole_before_it_is_joined_or_cut",
+  "test_an_agent_without_values_is_not_told_a_text_in_another_setting_of_a_table",
+  "test_an_agent_without_values_is_not_told_what_was_typed_into_a_filter",
+  "test_an_older_set_and_a_style_hold_nothing_typed_unless_something_is",
   "test_cell_names_joined_and_cut_at_the_value_limit_of_a_stored_set_leave_no_prefix",
+  "test_every_setting_of_a_table_is_known_to_hold_typed_text_or_none",
+  "test_the_answer_says_that_a_table_has_a_filter_it_withholds",
   "test_the_default_set_and_a_named_set_are_stored_sets",
   "test_the_table_is_the_names_the_stored_document_holds_and_the_typed_text_not_all_the_names",
   "test_the_text_typed_to_find_cells_is_the_search_the_criteria_and_the_conditions_on_the_index_at_any_depth"
@@ -5158,6 +5165,7 @@
   "test_a_panel_that_waits_for_a_question_is_final_with_the_question_as_its_state",
   "test_a_question_comes_back_with_the_apps_words_and_is_never_answered_for_the_user",
   "test_a_set_that_is_not_a_panel_set_is_an_answer_not_a_hang",
+  "test_a_table_that_the_page_holds_for_a_score_is_a_question",
   "test_a_table_whose_rows_are_held_is_not_ready",
   "test_answer_yes_presses_load_all_and_nothing_else",
   "test_cell_gene_and_cell_count_plots_are_waited_for_until_drawn_and_export",
@@ -6927,6 +6935,10 @@
   "test_gene_set_analysis_says_build_filter_and_builds_on_the_click",
   "test_gene_set_analysis_shows_a_refused_table",
   "test_the_last_step_cannot_be_cancelled_and_says_so"
+ ],
+ "annzarro/tests/browser/test_table_rows_shown.py": [
+  "test_a_filter_on_formatted_numbers_has_no_count_and_a_reason",
+  "test_the_rows_the_page_shows_are_the_rows_the_specification_computes"
  ],
  "annzarro/tests/browser/test_table_search_kept.py": [
   "test_panel_set_and_link_carry_the_search",

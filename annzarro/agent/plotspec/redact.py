@@ -7,9 +7,9 @@ redacted by name: echoing it tells the caller nothing, and redacting it would an
 
 * a dataset whose cell names the check reads: :func:`stored_table`. The table is built from the STORED document's own strings, keys and values at
   any depth: a string that is a name, or (for a name of :data:`SUBSTRING_MIN` characters or more) holds one, puts that name, its pointer and
-  underscore forms and the panel type a tile id encodes into the table. The text typed to FIND cells (a ``searchText``, the values of a table's
-  ``criteria``, and the values of a ``where`` condition on the cell names, at any any/all depth: :func:`typed_to_find`, a short list fixed by the
-  ruling) is written as a label wherever a string is exactly that text (``exact``). The table holds the names the document uses, a small set: no
+  underscore forms and the panel type a tile id encodes into the table. The text typed to FIND cells (a ``searchText``, what a table's filter holds
+  besides its words and columns, and the values of a ``where`` condition on the cell names, at any any/all depth: :func:`typed_to_find`, a short list
+  fixed by the ruling) is written as a label wherever a string is exactly that text (``exact``). The table holds the names the document uses, a small set: no
   table of all the names is built, the names only answer "is this string one?".
 * **The input side comes first.** The check and the plot specification redact each string of the stored document (the function ``redactor`` returns)
   BEFORE they clean it, cut it, join it with others or JSON-encode it, so a name is never cut in the middle, escaped into another text or left
@@ -200,7 +200,8 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
     (``obj -> redacted obj``) only walks the tree it is given. One per call of a tool; it may be applied to any number of trees. The function
     also remembers what it wrote for each string (the table is fixed, so a string is always written the same).
 
-    ``exact``: strings that are written as ``label`` only when a string is, as a whole, one of them (never found inside another string).
+    ``exact``: strings that are written as ``label`` only when a string, or a part of a JSON pointer, is, as a whole, one of them (never found inside
+    another string).
     The function applies to any JSON-able value, so it is also the input side's: the check and the plot specification write each string of the
     stored document through it (a string, or a container of strings, keys included) BEFORE they clean, cut or join it. The server paths go from a
     string before its names are looked for (``describe.without_paths``): a name replaced inside a folder's name would hide the path."""
@@ -243,6 +244,8 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
             out = table[s]
         elif s in whole:
             out = whole[s]
+        elif s.startswith("/") and any(part in whole for part in s.split("/")):                # a finding's pointer: a key on the way is one of them
+            out = _text("/".join(whole.get(part, part) for part in s.split("/")))
         elif _LABEL_RE.fullmatch(s) or not index.lengths or len(s) < SUBSTRING_MIN:
             out = s
         else:
@@ -518,17 +521,60 @@ def find_names(strings: Iterable[str], names: Any) -> Set[str]:
     return hits
 
 
-_CRITERION_KEYS = ("condition", "data", "origData", "type", "logic")      # what a table criterion says besides the text it tests (kept: it names columns)
+#: The settings of a table panel that hold no text typed to find rows (one whose schema kind is a number or a yes/no holds typed text when it holds a
+#: text). A setting that is not here counts as typed, its name too: a new one is withheld until it is listed (``test_redact_stored.py`` holds this
+#: list to the schema). ``methods`` is left out: its words are the schema's, and any other is not known.
+_TABLE_KEYS = frozenset((
+    "id", "title", "controlsVisible", "isSelectionTile", "closedSelection", "columns", "currentEntries", "filteredCells", "filteredGenes", "filterFolded", "fixedHeader",
+    "pageLength", "responsive", "scoreOptions", "searchBuilderEnabled", "searchCaseInsensitive", "searchRegex", "searchSmart"))
+#: The words a table's filter is written with, each at its own field; ``data`` and ``origData`` hold the name of a column.
+_FILTER_FIELDS = ("condition", "data", "origData", "type", "logic", "criteria", "value")
+_COLUMN_TYPES = ("string", "html", "date", "num", "num-fmt", "html-num", "html-num-fmt", "az-num", "az-text")
 
 
-def typed_to_find(document: Any, index_names: Iterable[str] = ("_index",)) -> Set[str]:
-    """The text a user typed to FIND cells (a short list, fixed by the ruling): every string at a ``searchText``; every string of a table criterion
-    but its own fields (the values of ``criteria``, nested any depth); every string of a ``where`` condition (``value``, ``values``, ``searchText``...,
-    any key but ``col`` and ``op``) whose ``col`` is one of ``index_names`` (``_index``, or the index's own name), at any any/all depth."""
+def _tables() -> Dict[str, Dict[str, Any]]:
+    """The panel types that have a filter, with their settings, from the panel schema."""
+    from annzarro.agent.schema import panel_schema
+    return {t: p["keys"] for t, p in panel_schema()["panelTypes"].items() if "searchBuilderConfig" in p.get("keys", {})}
+
+
+def _columns_named(document: Any, structure: Iterable[str]) -> Set[str]:
+    """What a condition may call a column: the keys and titles of the columns the document lists, the titles of its panels, and the dataset's own names."""
+    from annzarro.agent.plotspec.elements import INDEX_KEY, INDEX_TITLES, column_key, column_title
+    known = {INDEX_KEY, *INDEX_TITLES}
+    for name in structure:
+        known.update((name, column_key({"type": "obs", "key": name}), column_key({"type": "var", "key": name})))
+    stack = [(document, 0)]
+    while stack:
+        item, d = stack.pop()
+        if d > MAX_DEPTH:
+            continue
+        if isinstance(item, dict):
+            if isinstance(item.get("id"), str) and isinstance(item.get("title"), str):
+                known.add(item["title"])
+            for ref in item["columns"] if isinstance(item.get("columns"), list) else ():
+                if isinstance(ref, dict):
+                    known.update(t for t in (column_key(ref), column_title(ref), ref.get("label")) if isinstance(t, str))
+            stack.extend((v, d + 1) for v in item.values())
+        elif isinstance(item, (list, tuple)):
+            stack.extend((v, d + 1) for v in item)
+    return known
+
+
+def typed_to_find(document: Any, index_names: Iterable[str] = ("_index",), structure: Iterable[str] = ()) -> Set[str]:
+    """The text a user typed to FIND cells (a short list, fixed by the ruling), keys and values: everything at a ``searchText``; everything in a
+    table's filter, whatever its shape, but the words it is written with and the columns it names (``structure``: the dataset's own names);
+    everything at a setting of a table panel that :data:`_TABLE_KEYS` does not know, and a text where a listed setting is a number or a yes/no; every
+    string of a ``where`` condition (any key but ``col`` and ``op``) whose ``col`` is one of ``index_names`` (``_index``, or the index's own name), at
+    any any/all depth."""
+    from annzarro.agent.plotspec.reference.rows import CONDITIONS
     index = set(index_names)
     found: Set[str] = set()
+    tables = _tables()
+    columns = _columns_named(document, structure)
+    words = {"condition": {c for family in CONDITIONS.values() for c in family}, "type": set(_COLUMN_TYPES), "logic": {"AND", "OR"}, "data": columns, "origData": columns}
 
-    def strings(value: Any, skip: Iterable[str] = ()) -> None:
+    def strings(value: Any, skip: Iterable[str] = (), keys: bool = True, fields: Mapping[str, Set[str]] = {}) -> None:
         stack = [(value, 0)]
         while stack:
             item, d = stack.pop()
@@ -537,7 +583,9 @@ def typed_to_find(document: Any, index_names: Iterable[str] = ("_index",)) -> Se
             if isinstance(item, str):
                 found.add(item)
             elif isinstance(item, dict):
-                stack.extend((v, d + 1) for k, v in item.items() if k not in skip)
+                if keys:
+                    found.update(k for k in item if isinstance(k, str) and not (fields and k in _FILTER_FIELDS))
+                stack.extend((v, d + 1) for k, v in item.items() if k not in skip and not (isinstance(v, str) and v in fields.get(k, ())))
             elif isinstance(item, (list, tuple)):
                 stack.extend((v, d + 1) for v in item)
 
@@ -554,29 +602,46 @@ def typed_to_find(document: Any, index_names: Iterable[str] = ("_index",)) -> Se
                 if grouped:
                     stack.extend((g, d + 1) for g in grouped)
                 elif isinstance(c.get("col"), str) and c["col"] in index:
-                    strings(c, skip=("col", "op"))
+                    strings(c, skip=("col", "op"), keys=False)
 
-    stack = [(document, 0)]
+    def table_of(name: Any) -> Optional[Dict[str, Any]]:
+        return next((keys for t, keys in tables.items() if isinstance(name, str) and name.casefold().startswith(t)), None)
+
+    def settings(config: Dict[str, Any], schema: Dict[str, Any]) -> None:
+        for k, v in config.items():
+            if k in ("searchText", "searchBuilderConfig"):
+                continue                                                     # met wherever they stand, below
+            if k not in _TABLE_KEYS:
+                strings({k: v})
+            elif schema.get(k, {}).get("kind") in ("boolean", "number"):
+                strings(v)
+
+    stack = [(document, None, 0)]                                            # a value, the key it stands at, its depth
     while stack:
-        item, d = stack.pop()
+        item, at, d = stack.pop()
         if d > MAX_DEPTH:
             continue
         if isinstance(item, dict):
+            wraps = isinstance(item.get("config"), dict)                     # before 0.4, and in a list of panels: {type, config}
+            schema = table_of(at) or table_of(item.get("id")) or (table_of(item.get("type")) if wraps else None)
+            if schema is not None and wraps:
+                settings({k: v for k, v in item.items() if k not in ("type", "config")}, schema)
+                settings(item["config"], schema)
+            elif schema is not None:
+                settings(item, schema)
             for k, v in item.items():
                 if k == "searchText":
                     strings(v)
-                elif k == "criteria" and isinstance(v, list):
-                    for c in v:
-                        if isinstance(c, dict):
-                            strings(c, skip=_CRITERION_KEYS + ("criteria",))
-                            stack.append((c, d + 1))                     # its own ``criteria``, nested
-                elif k == "where":
-                    where(v, d + 1)
-                    stack.append((v, d + 1))
+                elif k == "searchBuilderConfig":
+                    strings(v, fields=words)
+                elif k == "criteria":
+                    strings({k: v}, fields=words)
                 else:
-                    stack.append((v, d + 1))
+                    if k == "where":
+                        where(v, d + 1)
+                    stack.append((v, k if at != "sessionStyles" else None, d + 1))        # a style stands at the name of its panel type
         elif isinstance(item, (list, tuple)):
-            stack.extend((v, d + 1) for v in item)
+            stack.extend((v, None, d + 1) for v in item)
     return found
 
 

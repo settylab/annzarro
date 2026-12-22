@@ -125,6 +125,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
     Row(("free_text_withheld",), ("note",), "without Values, the check could not read the cell names (`message` gives the reason), so no text the set holds "
         "is repeated: it is written as `<free text N>`", "ask again when `message` says so; else say so when you report; with Values the text is shown"),
+    Row(("typed_text_withheld",), ("note",), "without Values, the text typed into the filter or search of a table is not repeated", "the table may show fewer rows than the dataset has: "
+        "do not read it as unfiltered, and say so when you report"),
     Row(("names_not_checked",), ("note",), f"the cell or gene names of the dataset were not read (`message` gives the reason; the check reads no more than "
         f"({million_text(NAMES_CAP)}) of them), so names in the set are not looked up", "ask again when `message` says so; else say so when you report"),
 )
@@ -1283,6 +1285,11 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
     ``skipped_names`` as they found it: the note below says what ``names_not_checked`` would."""
     from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table, structure_names, typed_to_find
     result.structure = structure_names(facts) if facts is not None else set()
+    configs, at, _ = _panel_configs(document) if isinstance(document, dict) else ({}, (), False)
+    for panel in configs:
+        if any(t and not is_protected(t) for t in typed_to_find({"panelConfigs": {panel: configs[panel]}}, structure=result.structure)):
+            result.add(finding("note", "typed_text_withheld", "This table has a filter or a search, or a setting this version does not know, and the text typed there is "
+                               "withheld (Values are off): it may show fewer rows than the dataset has.", panel=str(panel), path=pointer(*at, panel)))
     document = describe.cut_paths(document)              # the names are looked for in what is left once the paths are gone, as the redaction does
     skipped = set(facts.skipped_names) if facts is not None else set()
     names = facts.names("cells") if facts is not None else None
@@ -1294,7 +1301,7 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
         obs = (facts.structure.get("obs") or {}) if isinstance(facts.structure, dict) else {}
         index = obs.get("index") if isinstance(obs, dict) else None
         own = (index, describe.label(index), describe.label(index, 10 ** 6)) if isinstance(index, str) and index else ()       # the index's own name as stored and as shown
-        typed = {t for t in typed_to_find(document, ("_index",) + own) if t and not is_protected(t)}
+        typed = {t for t in typed_to_find(document, ("_index",) + own, result.structure) if t and not is_protected(t)}
         made = redactor(stored_table(document, names, structure=result.structure), protect=is_protected, exact=typed)
         result.redaction, result.shown = _keeping_set(made), made                   # built once: every as_dict and the plot specification reuse it
         return

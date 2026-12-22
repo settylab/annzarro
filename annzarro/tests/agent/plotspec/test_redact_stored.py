@@ -2,6 +2,7 @@
 Replaces the cut-prefix and fragment probes of ``test_review_probe_tool67_names.py``, which wrote their documents as the caller's. Synthetic data only."""
 import json
 import logging
+import pathlib
 
 import pytest
 
@@ -11,6 +12,8 @@ from annzarro.agent.plotspec.answer import plot_spec
 from annzarro.agent.plotspec.redact import redactor, stored_table, typed_to_find
 from annzarro.tests.agent.plotspec import cases as cm
 from annzarro.tests.agent.plotspec import store as store_module
+
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 
 LONG = "SAMPLE03_PATIENT12_AAACCTGAGAAACCAT-1"      # a merged-dataset style name, longer than 30 characters
 CONCAT = [f"AAACCTGAGAAAC{t}-1-0" for t in ("CAT", "CGC", "CTA", "GAG", "GCC", "GTG")]   # the scanpy concat form, 20 characters
@@ -41,6 +44,11 @@ def more_names(monkeypatch):
 
 def _doc(**more):
     return cm.panel_set("p", {"cell-plot-1": {"id": "cell-plot-1", **cm.umap(), **more}})
+
+
+def _unprotected(found):
+    """What the check withholds of it: a word of the answer stays."""
+    return {t for t in found if t and not redact_module.is_protected(t)}
 
 
 def _texts(store, document):
@@ -87,6 +95,90 @@ def test_a_fragment_of_a_cell_name_typed_to_find_cells_in_a_stored_set_is_withhe
     assert fragment not in answer and fragment not in checked
 
 
+#: a filter in forms this version does not write: another list, a criterion's field that is no plain text, a map in place of the list
+OTHER_SHAPES = {"rows": {"logic": "AND", "rows": [{"column": "_index", "text": "%"}]},
+                "field": {"logic": "AND", "criteria": [{"condition": {"is": "contains", "text": "%"}, "data": "Cell ID", "origData": "_index", "type": "string", "value": []}]},
+                "map": {"criteria": {"0": {"condition": "contains", "data": "Cell ID", "origData": "_index", "type": "string", "value": ["%"]}}},
+                "key": {"criteria": [{"condition": "contains", "data": "Cell ID", "origData": "_index", "type": "string", "value": {"%": 1}}]},
+                "unknown-key": {"criteria": [], "%": 1},
+                **{field: {"logic": "AND", "criteria": [{"condition": "contains", "data": "Cell ID", "origData": "_index", "type": "string", "value": [], field: "%"}]}
+                   for field in ("condition", "data", "origData", "type", "logic")}}
+#: a setting of a table that is no filter, holding what is not its kind, and one this version does not know, named by the text
+OTHER_SETTINGS = {"yes-no": {"searchRegex": "%"}, "number": {"pageLength": "%"}, "name": {"%": 1}, "methods": {"methods": {"%": 1}}, "search-key": {"searchText": {"%": 1}}}
+
+
+@pytest.mark.parametrize("shape", OTHER_SHAPES)
+def test_an_agent_without_values_is_not_told_what_was_typed_into_a_filter(store, more_names, shape):
+    fragment = "SAMPLE03_PATIENT12"
+    doc = cm.panel_set("p", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population"}],
+                                              "searchBuilderConfig": json.loads(json.dumps(OTHER_SHAPES[shape]).replace("%", fragment))}})
+    answer, checked = _texts(store, doc)
+    assert fragment not in answer and fragment not in checked
+
+
+def test_an_older_set_and_a_style_hold_nothing_typed_unless_something_is():
+    table = {"id": "cell-table-a", "title": "Cells", "columns": [{"type": "obs", "key": "population"}]}
+    old = lambda **more: {"panelConfigs": {"cell-table-a": {"type": "cell-table", "config": {**table, **more}}}}
+    assert _unprotected(typed_to_find(old())) == set()
+    assert _unprotected(typed_to_find(old(filterBar="TYPED"))) == {"filterBar", "TYPED"}
+    assert _unprotected(typed_to_find(old(searchRegex="TYPED"))) == {"TYPED"}
+    listed = lambda **more: {"view": {"panels": [{"type": "cell-table", "title": "Cells", "config": {**table, **more}}]}}
+    assert _unprotected(typed_to_find(listed())) == set()
+    assert _unprotected(typed_to_find(listed(filterBar="TYPED"))) == {"filterBar", "TYPED"}
+    assert _unprotected(typed_to_find({"view": {"sessionStyles": {"cell-table": {"font": {"family": "Arial"}}}}})) == set()
+
+
+@pytest.mark.parametrize("setting", OTHER_SETTINGS)
+def test_an_agent_without_values_is_not_told_a_text_in_another_setting_of_a_table(store, more_names, setting):
+    fragment = "SAMPLE03/PATIENT12"                                                                  # a finding's path writes the slash in its own way
+    doc = cm.panel_set("p", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population"}],
+                                              **json.loads(json.dumps(OTHER_SETTINGS[setting]).replace("%", fragment))}})
+    for text in _texts(store, doc):
+        assert "PATIENT12" not in text
+
+
+def test_a_filter_still_names_its_columns_and_conditions(store, more_names):
+    crit = {"condition": "contains", "data": "population", "origData": "obs_population_main", "type": "string", "value": ["TYPED"]}
+    doc = cm.panel_set("p", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population"}], "searchBuilderConfig": {"logic": "AND", "criteria": [crit]}}})
+    answer, _ = _texts(store, doc)
+    assert json.dumps({**crit, "value": ["<cell name>"]})[1:-1] in answer
+
+
+@pytest.mark.parametrize("filter_, said", [({"searchText": "TYPED"}, True), ({"searchBuilderConfig": {"rows": [{"text": "TYPED"}]}}, True), ({"filterBar": {"text": "TYPED"}}, True),
+                                           ({"searchText": "", "searchBuilderConfig": {"criteria": []}}, False), ({}, False)],
+                         ids=["search", "other-shape", "unknown-setting", "empty", "none"])
+def test_the_answer_says_that_a_table_has_a_filter_it_withholds(store, more_names, filter_, said):
+    doc = cm.panel_set("p", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population"}], **filter_}})
+    ref = store_module.store_set(store, doc)
+    for answer in (plot_spec(store, ref, values=False), check_panel_set(store, ref, values=False).as_dict()):
+        notes = [f for f in answer["findings"] if f["code"] == "typed_text_withheld"]
+        assert [f["panel"] for f in notes] == (["cell-table-a"] if said else []) and "TYPED" not in json.dumps(answer)
+    assert "typed_text_withheld" not in json.dumps(check_panel_set(store, ref, values=True).as_dict()), "with Values nothing is withheld"
+
+
+@pytest.mark.parametrize("table", ["cell-table", "gene-table"])
+def test_a_setting_of_a_table_that_is_not_known_counts_as_typed(table):
+    panel = {"id": f"{table}-a", "title": "Shown", "columns": [{"type": "obs", "key": "population"}], "pageLength": 10, "filterBar": {"parts": [{"on": "_index", "text": "TYPED"}]}}
+    assert {"filterBar", "TYPED"} <= _unprotected(typed_to_find(cm.panel_set("p", {f"{table}-a": panel}))) <= {"filterBar", "parts", "on", "_index", "text", "TYPED"}
+    assert typed_to_find(cm.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", "filterBar": "TYPED"}})) == set(), "of a table only"
+
+
+def test_every_setting_of_a_table_is_known_to_hold_typed_text_or_none():
+    """A new setting is red here: list it in ``redact._TABLE_KEYS`` only if no text typed to find rows can stand in it, at any depth."""
+    schema = json.loads((ROOT / "static/js/panels/panel-schema.json").read_text(encoding="utf-8"))
+    keys = {k for table in redact_module._tables() for k in schema["panelTypes"][table]["keys"]} | set(schema["commonKeys"])
+    assert keys - redact_module._TABLE_KEYS == {"searchText", "searchBuilderConfig", "methods"}
+    words = json.loads((ROOT / "static/js/panels/panel-schema.words.json").read_text(encoding="utf-8"))
+    paths = {p.partition(".")[2] for p in _keys(words) if p.startswith(("cell-table.columns[].", "gene-table.columns[]."))}
+    assert paths == {"columns[]." + p for p in ("expr", "expr.m", "expr.x", "expr.y", "formula", "formula.f", "formula.of", "formula.of[]", "formula.of[].col", "formula.text", "name")}
+
+
+def _keys(value):
+    for k, v in value.items() if isinstance(value, dict) else ():
+        yield k
+        yield from _keys(v)
+
+
 def test_a_document_the_caller_passes_is_not_redacted_and_no_name_is_read(store, monkeypatch):
     """The caller wrote it: echoing it tells nothing, and redacting it would answer whether a guess is a cell name. No name is read either."""
     reads = []
@@ -124,7 +216,7 @@ def test_the_text_typed_to_find_cells_is_the_search_the_criteria_and_the_conditi
         {"condition": "=", "data": "population", "origData": "obs_population_main", "type": "string", "value": ["CRIT"]},
         {"logic": "OR", "criteria": [{"condition": "=", "data": "Cell ID", "type": "string", "values": ["NESTED"]}]}]}},
         "view": {"subset": {"where": where}}, "ix": {"where": [{"col": "barcode", "op": "contains", "value": "OWN"}]}}
-    found = typed_to_find(doc, ("_index", "barcode"))
+    found = _unprotected(typed_to_find(doc, ("_index", "barcode"), {"population"}))
     assert found == {"SEARCH", "CRIT", "NESTED", "AAA", "OWN"}
     assert "keep1" not in found and "population" not in found and "obs_population_main" not in found
 
