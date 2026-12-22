@@ -31,9 +31,8 @@ import numpy as np
 from annzarro.agent.plotspec import requests
 from annzarro.agent.check import panel_type_of
 from annzarro.agent.plotspec.elements import COLUMNS_KEY, column_key
-from annzarro.agent.plotspec.evaluators import groups, scores
+from annzarro.agent.plotspec.evaluators import _table_columns, groups, scores
 from annzarro.agent.plotspec.reference import groups as ref_groups, page, rows as ref_rows
-from annzarro.agent.plotspec.adapters import rows as ref_adapter_rows
 from annzarro.agent.schema import panel_schema
 
 _MEMO = "cellplot"
@@ -117,7 +116,7 @@ def _provided(ctx, node):
         return groups.named_cells(ctx.config(ref["key"]), _grouping(ctx, ref["key"])), "string"
     if ref.get("type") == groups._SCORE:
         values = scores.column_score(ctx, ref["key"], ref.get("column"), ref.get("layer"))
-        return [_seven_digits(v) for v in np.asarray(values, dtype=np.float64).tolist()], ref_adapter_rows._typed(f"{ref['type']}_", [], "num")
+        return [_seven_digits(v) for v in np.asarray(values, dtype=np.float64).tolist()], _table_columns.column_type(ref["type"], [], "num")
     raise Refused("table_column", f"A table column of the type {ref.get('type')!r} is not read by the evaluator.")
 
 
@@ -130,12 +129,12 @@ def _seven_digits(v):
 
 
 def _table_column(ctx, node_id):
-    """``(cells, type)`` of a table's column: the type the page's DataTables gives it, from the one emulation (``adapters.rows``)."""
+    """``(cells, type)`` of a table's column: the type the page's DataTables gives it, from the one emulation (``_table_columns``)."""
     node = _nodes(ctx).get(node_id) or {}
     if not node.get("source"):
         return _provided(ctx, node)
     cells, kind = _cells_of(_read(ctx, node))
-    kind = ref_adapter_rows._typed(node["source"]["slot"] + "_", cells, kind)
+    kind = _table_columns.column_type(node["source"]["slot"], cells, kind)
     if kind is None:
         raise Refused("table_column_type", f"The type the page gives the table column {node_id!r} is not known (formatted numbers, hex, odd spaces, impossible days or cells of mixed kinds).")
     return cells, kind
@@ -155,8 +154,8 @@ def table_filter(ctx, node_id, node, step):
     if panel_schema()["panelTypes"][panel_type_of(node["panel"])].get("entity") == "genes":
         raise Refused("gene_axis", "The rows of a gene table are not read by the evaluator.")
     try:
-        columns, config = ref_adapter_rows.bound(step, lambda name: _table_column(ctx, name))      # the columns the builder decided
-    except ref_adapter_rows.CriterionStop as stop:
+        columns, config = _table_columns.bound_columns(step, lambda name: _table_column(ctx, name))      # the columns the builder decided
+    except _table_columns.CriterionStop as stop:
         raise Refused("table_criterion", str(stop)) from stop
     n = len(columns[0]["values"]) if columns else _n_shown(ctx)
     rows = ref_rows.table_rows(n, columns, config) if config else np.arange(n, dtype=np.int64)

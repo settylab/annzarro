@@ -1,8 +1,7 @@
 """Test 9 of the design (design-0100-plot-spec.md section 7): no number without the scope.
 
 A store whose numbers are unmistakable (a bin of exactly 7,919 cells, a maximum of exactly 1234.5; nothing else of the store is either) is specified in
-every combination of ``agent.values`` and the grant's Values tick. Unless both are on, neither number is anywhere in the answer's bytes, in the JSON or
-in the script, every ``value`` is null, and no column is read (the reader is a spy).
+every combination of ``agent.values`` and the grant's Values tick. Unless both are on, neither number is anywhere in the answer's bytes, every ``value`` is null, and no column is read (the reader is a spy).
 """
 import itertools
 import json
@@ -10,7 +9,7 @@ import re
 
 import pytest
 
-from annzarro.agent.plotspec import evaluate, export
+from annzarro.agent.plotspec import evaluate
 from annzarro.agent.plotspec.build import build
 from annzarro.core import get_reader
 from annzarro.tests import store_cache  # noqa: F401  (the store is cached across the session)
@@ -70,19 +69,12 @@ def values_of(answer):
     return found
 
 
-def for_export(answer):
-    """The export reads the elements of the panels: it is given ``order`` without the names that are no element (``view#subset``) nor as an input (lane 12 joins the two)."""
-    nodes = {n: {**v, "inputs": [i for i in v.get("inputs", []) if i in answer["nodes"]]} for n, v in answer["nodes"].items()}
-    return {**answer, "nodes": nodes, "order": [n for n in answer["order"] if n in answer["nodes"]]}
-
-
 def withheld(answer, spy):
     """What must hold unless both are on: no read, no number in the bytes, every value null."""
     text = json.dumps(answer, ensure_ascii=False)
     assert spy.opened == 0, "a reader was opened before the scope was checked"
     assert not FOUND.search(text), "a number of the data is in the answer"
     assert all(v is None for v in values_of(answer)), "a value is not null"
-    assert not FOUND.search(export.script(for_export(answer), {})), "a number of the data is in the script"
 
 
 @pytest.mark.parametrize("values,tick", [(False, False), (True, False), (False, True)])

@@ -15,7 +15,3 @@ playwright==1.64.0
 # Python 3.11 and on zarr 2 (it keeps pandas below 3, so the Python 3.11 jobs resolve pandas 2.3 instead of 3).
 anndata==0.13.5; python_version >= "3.12"
 anndata==0.12.19; python_version < "3.12"
-# matplotlib: a test dependency only (the `test` extra in pyproject.toml carries it), never imported by the package at import time. One test
-# (test_a_figure_is_drawn_when_no_numbers_are_asked_for) runs the exported script and draws its figure. 3.11.2 needs Python 3.11 or later,
-# which is the package's own floor, so one pin serves every job.
-matplotlib==3.11.2

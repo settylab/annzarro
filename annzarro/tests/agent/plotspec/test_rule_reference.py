@@ -139,7 +139,7 @@ def test_the_check_reports_the_registry_as_it_is_when_nothing_is_broken():
 
 
 def test_every_module_of_the_package_imports_numpy_and_the_standard_library_only():
-    """Package-wide purity (the exported script carries a module whole): a new module is guarded here without its own test."""
+    """Package-wide purity (a definition is read and run on its own): a new module is guarded here without its own test."""
     allowed = {"numpy", "math", "typing", "__future__", "decimal", "collections", "itertools", "functools", "hashlib", "struct", "re", "zlib", "unicodedata", "fractions", "bisect", "operator", "numbers"}
     modules = [m.name for m in pkgutil.iter_modules(package.__path__)]
     assert modules

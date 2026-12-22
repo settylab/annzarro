@@ -1,19 +1,18 @@
-"""Which column a table criterion means: decided once, in the builder, and read by the numbers (table, mask, count grid, grouping) and by the
-exported script. Both are held to the reference at column types written by hand (``TYPES``), in the document's column order. A criterion is bound to
-columns, skipped as the page skips it, or undecided: then neither side gives a number."""
+"""Which column a table criterion means: decided once, in the builder, and read by the numbers (table, mask, count grid, grouping).
+They are held to the reference at column types written by hand (``TYPES``), in the document's column order. A criterion is bound to
+columns, skipped as the page skips it, or undecided: then there is no number."""
 import re
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from annzarro.agent.plotspec import adapters, elements as el
+from annzarro.agent.plotspec import elements as el, evaluate as ev
 from annzarro.agent.plotspec.build import build
 from annzarro.agent.plotspec.reference import rows as ref_rows, scores as ref_scores
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import numbers_helpers as nh
 from annzarro.tests.agent.plotspec import store as st
-from annzarro.tests.agent.plotspec.test_export import needs_run, run as run_script
 
 N = st.N_OBS
 I = np.arange(N)
@@ -120,25 +119,28 @@ def passing(answer):
     return nh.number(answer, "cell-table-a#filter", "table.filter", "passing")
 
 
-def script_rows(document, tmp_path, store):
-    """``(returncode, rows or None)`` of the exported script's table filter; None is a stop or pseudocode."""
-    spec = build(document, dataset=nh.DATASET)
-    done, numbers, _ = run_script(adapters.full_script(spec, limit=10 ** 7), tmp_path, "--numbers", "x", store=store)
-    return done, (numbers or {}).get("cell-table-a#filter")
+def run_with_rows(document, store):
+    """The answer, and the rows of the table's filter as the evaluator holds them (None where it gives none)."""
+    contexts = []
+
+    class Kept(ev.Context):
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            contexts.append(self)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ev, "Context", Kept)
+        answer = nh.run(document, store, strict=False)
+    rows = (contexts[0].result("cell-table-a#filter", "table.filter") or {}).get("rows")
+    return answer, None if rows is None else np.asarray(rows).tolist()
 
 
-def check(criteria, columns, data, store, tmp_path, logic="AND", script=True, everywhere=True, trivial=False):
+def check(criteria, columns, data, store, logic="AND", everywhere=True, trivial=False):
     want = page_rows(criteria, columns, data, logic)
     assert trivial or 0 < want.size < N, want.size
-    document = doc(criteria, columns, logic, others=everywhere)
-    answer = nh.run(document, store, strict=False)
-    got = {"numbers": passing(answer).get("value", passing(answer).get("why"))}
-    if script:
-        done, rows = script_rows(doc(criteria, columns, logic, others=False), tmp_path, store)
-        got["script"] = "stop" if rows is None else len(rows)
-        got["script_same_rows"] = rows is None or rows == want.tolist()
-    expected = {"numbers": int(want.size), **({"script": int(want.size), "script_same_rows": True} if script else {})}
-    assert got == expected
+    answer, rows = run_with_rows(doc(criteria, columns, logic, others=everywhere), store)
+    assert passing(answer) == nh.held("int", int(want.size))
+    assert rows == want.tolist()
     if everywhere:
         assert nh.number(answer, "cell-plot-b#mask", "points.drop", "drawn") == nh.held("int", int(want.size))
         inside = np.zeros(N, bool); inside[want] = True
@@ -159,10 +161,9 @@ DATES = [(c, v) for c, (v, _) in DATE_TESTS.items()] + [("null", []), ("!null", 
 KINDS = [(k, c, v) for k, cases in (("labe", NUMS), ("tag", HTML), ("htmlnone", BLANK), ("dmix", DATES)) for c, v in cases]
 
 
-@needs_run
 @pytest.mark.parametrize("column,condition,value", KINDS, ids=[f"{k}-{c}-{n}" for n, (k, c, v) in enumerate(KINDS)])
-def test_every_condition_by_title(column, condition, value, data, store_path, tmp_path):
-    check([t(column, condition, value)], obs("population", column), data, store_path, tmp_path)
+def test_every_condition_by_title(column, condition, value, data, store_path):
+    check([t(column, condition, value)], obs("population", column), data, store_path)
 
 
 def test_dates_by_title_against_days(data, store_path):
@@ -171,23 +172,19 @@ def test_dates_by_title_against_days(data, store_path):
         assert passing(nh.run(doc([t("dmix", condition, value)], obs("dmix"), others=False), store_path, strict=False)) == nh.held("int", want)
 
 
-@needs_run
-def test_nested_groups_by_title(data, store_path, tmp_path):
+def test_nested_groups_by_title(data, store_path):
     inner = {"logic": "OR", "criteria": [t("dmix", "<", ["2024-01-20"]), {"logic": "AND", "criteria": [t("labe", ">", ["9"]), t("tag", "=", ["x"])]}]}
-    check([t("population", "!=", ["group_c"]), inner], obs("dmix", "population", "tag", "labe"), data, store_path, tmp_path)
+    check([t("population", "!=", ["group_c"]), inner], obs("dmix", "population", "tag", "labe"), data, store_path)
 
 
-@needs_run
 @pytest.mark.parametrize("column,condition,value", [("dimp", "<", ["2024-02-10"]), ("dhour", "<", ["2024-02-10"]), ("dslash", "<", ["2024-02-10"]),
                                                     ("nbsp", "=", ["12"]), ("pct", "<", ["10"]), ("bin", "=", ["3"]), ("dash", "<", ["10"])])
-def test_unknown_types_stop_by_title(column, condition, value, store_path, tmp_path):
+def test_unknown_types_stop_by_title(column, condition, value, store_path):
     document = doc([t(column, condition, value)], obs(column, "population"))
     answer = nh.run(document, store_path, strict=False)
     for element, rule, output in (("cell-table-a#filter", "table.filter", "passing"), ("cell-plot-b#mask", "points.drop", "drawn"),
                                   ("cell-count-d#counts", "grid.counts", "counts"), ("cell-grouping-g#groups", "groups.build", "sizes")):
         assert nh.number(answer, element, rule, output).get("value") is None, element
-    done, rows = script_rows(document, tmp_path, store_path)
-    assert rows is None
 
 
 # ---------------------------------------------------------------------------------------- which column: titles and keys that meet
@@ -224,19 +221,17 @@ MEET = {
 }
 
 
-@needs_run
 @pytest.mark.parametrize("name", list(MEET))
-def test_which_column(name, data, store_path, tmp_path):
+def test_which_column(name, data, store_path):
     criteria, columns = MEET[name]
-    check(criteria, columns, data, store_path, tmp_path, everywhere=False, trivial=True)
+    check(criteria, columns, data, store_path, everywhere=False, trivial=True)
 
 
 # ---------------------------------------------------------------------------------------- columns whose title neither side knows: a number is wrong
 
-def outcome(document, store, tmp_path):
-    answer = nh.run(document, store, strict=False)
-    done, rows = script_rows(document, tmp_path, store)
-    return {"numbers": passing(answer).get("value"), "script": None if rows is None else len(rows)}
+def outcome(document, store):
+    """The number of rows that pass, None where the evaluator gives none."""
+    return passing(nh.run(document, store, strict=False)).get("value")
 
 
 GROUPING = {"cell-grouping-b": {"id": "cell-grouping-b", "version": 1, "title": "My groups", "partitionings": [{"source": cs.obs("population")}]}}
@@ -263,24 +258,14 @@ UNDECIDED = {
 }
 
 
-@needs_run
 @pytest.mark.parametrize("name", list(UNDECIDED))
-def test_a_criterion_whose_column_is_not_known_is_a_stop_not_every_row(name, store_path, tmp_path):
+def test_a_criterion_whose_column_is_not_known_is_a_stop_not_every_row(name, store_path):
     criteria, columns, more = UNDECIDED[name]
-    assert outcome(doc(criteria, columns, others=False, more=more), store_path, tmp_path) == {"numbers": None, "script": None}
-
-
-@needs_run
-@pytest.mark.parametrize("name", ["cell-id-title", "group-title", "derived-key"])
-def test_the_script_names_the_stop(name, store_path, tmp_path):
-    criteria, columns, more = UNDECIDED[name]
-    done, rows = script_rows(doc(criteria, columns, others=False, more=more), tmp_path, store_path)
-    assert rows is None and done.returncode == 0
-    assert re.search(r'^not computed: "cell-table-a#filter" \(a condition is not computed because [a-z ]+\)$', done.stderr, re.M), done.stderr[-800:]
+    assert outcome(doc(criteria, columns, others=False, more=more), store_path) is None
 
 
 def test_every_reason_is_words_alone():
-    """A reason of the script's is letters, spaces and hyphens, so that no text of a document can be taken for one."""
+    """A reason is letters, spaces and hyphens, so that no text of a document can be taken for one."""
     import ast
     import inspect
     calls = [n for n in ast.walk(ast.parse(inspect.getsource(el))) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "undecided"]
@@ -297,11 +282,10 @@ def test_everything_that_reads_the_table_is_refused_with_it(name, store_path):
         assert nh.number(answer, element, rule, output).get("value") is None, element
 
 
-@needs_run
 @pytest.mark.parametrize("criteria,want", [([t("nothing", "=", ["x"])], N), ([t("nothing", "=", ["x"]), t("population", "=", ["group_a"])], None)], ids=["alone", "beside-another"])
-def test_a_title_no_column_has_is_skipped_where_every_title_is_known(criteria, want, data, store_path, tmp_path):
+def test_a_title_no_column_has_is_skipped_where_every_title_is_known(criteria, want, data, store_path):
     want = int((data.obs["population"].astype(str) == "group_a").sum()) if want is None else want
-    assert outcome(doc(criteria, obs("labe", "population"), others=False), store_path, tmp_path) == {"numbers": want, "script": want}
+    assert outcome(doc(criteria, obs("labe", "population"), others=False), store_path) == want
 
 
 @pytest.mark.parametrize("criteria", [[], [t("nothing", "=", ["x"])]], ids=["no-condition", "a-title-no-column-has"])
@@ -386,29 +370,17 @@ def test_a_condition_on_the_default_score_column_agrees_with_the_signatures_own_
     everywhere([t("My score", ">", ["0.25"], origData=SCORE_KEY)], [SCOL] + obs("population"), SIG, inside, data, store_path)
 
 
-@needs_run
-@pytest.mark.parametrize("name", ["group", "score"])
-def test_the_script_stops_on_a_grouping_or_score_column(name, store_path, tmp_path):
-    """A named stop: the script holds the groups' ids and the signature's own method, not the names and the method of the column."""
-    criteria, columns, more = {"group": ([t("My groups", "=", ["group_a"], origData=GROUP_KEY)], [GCOL] + obs("population"), GROUPING),
-                               "score": ([t("My score", ">", ["0"], origData=SCORE_KEY)], [SCOL] + obs("population"), SIG)}[name]
-    done, rows = script_rows(doc(criteria, columns, others=False, more=more), tmp_path, store_path)
-    assert rows is None and 'not computed: "cell-table-a#filter" (' in done.stderr, done.stderr[-800:]
-
-
-@needs_run
-def test_a_column_named_in_full_is_filtered_beside_a_grouping_column(data, store_path, tmp_path):
+def test_a_column_named_in_full_is_filtered_beside_a_grouping_column(data, store_path):
     """A grouping column's title is the page's, but it is one of few: a condition on another column of the table is not held up by it."""
     criteria, columns = [t("population", "=", ["group_a"], origData="obs_population_main")], [GCOL] + obs("population")
     want = int((data.obs["population"].astype(str) == "group_a").sum())
-    assert outcome(doc(criteria, columns, others=False, more=GROUPING), store_path, tmp_path) == {"numbers": want, "script": want}
+    assert outcome(doc(criteria, columns, others=False, more=GROUPING), store_path) == want
 
 
 # ---------------------------------------------------------------------------------------- a key and no title, and a group with no logic
 
-@needs_run
 @pytest.mark.parametrize("name", ["key-only", "key-only-beside", "null-title", "group-without-logic"])
-def test_a_criterion_with_no_title_is_read_as_the_page_reads_it(name, data, store_path, tmp_path):
+def test_a_criterion_with_no_title_is_read_as_the_page_reads_it(name, data, store_path):
     """The page's answers are the vectors ``a key and no title ...``: no ``data`` selects no column, a ``data`` of null leaves the key to select."""
     a = (data.obs["population"].astype(str) == "group_a").to_numpy()
     key_only = {"condition": "=", "origData": "obs_population_main", "type": "string", "value": ["group_a"]}
@@ -416,15 +388,14 @@ def test_a_criterion_with_no_title_is_read_as_the_page_reads_it(name, data, stor
     criteria, want = {"key-only": ([key_only], N), "key-only-beside": ([key_only, other], int((data.obs["population"].astype(str) == "group_b").sum())),
                       "null-title": ([{**key_only, "data": None}], int(a.sum())),
                       "group-without-logic": ([{"criteria": [{**key_only, "data": "population"}]}], int(a.sum()))}[name]
-    assert outcome(doc(criteria, obs("population"), others=False), store_path, tmp_path) == {"numbers": want, "script": want}
+    assert outcome(doc(criteria, obs("population"), others=False), store_path) == want
 
 
 OBSP = {"type": "obsp", "key": "conn", "column": "cell_0005"}
 
 
-@needs_run
 @pytest.mark.parametrize("name,title", [("plain", "{n}"), ("suffix", "{n} (not shown)"), ("suffix-keyed", "{n} (not shown)")])
-def test_obsp_titles(name, title, data, tmp_path, tmp_path_factory):
+def test_obsp_titles(name, title, data, tmp_path):
     """A cell-by-cell matrix column, the document's subset leaving its cell out for ``suffix`` (the page then adds the words)."""
     import scipy.sparse as sp
     from annzarro.tests import zarr_compat
@@ -444,15 +415,14 @@ def test_obsp_titles(name, title, data, tmp_path, tmp_path_factory):
         document["view"]["subset"] = {"n": 2500, "seed": 11}
         rows, _ = product_subset.select_indices(N, product_subset.parse_spec({"n": 2500, "seed": 11}), lambda _: [])
         assert 5 not in set(rows.tolist()), "the cell must be outside the subset"
-    got = outcome(document, path, tmp_path)
+    got = outcome(document, path)
     inside = np.asarray(m[5].todense()).ravel() > 0.5
     want = int(inside[rows].sum() if name.startswith("suffix") else inside.sum())
     if name in ("plain", "suffix-keyed"):
-        assert got["numbers"] in (None, want) and got["script"] in (None, want), (got, want)
+        assert got == want
     else:
-        assert got == {"numbers": None, "script": None}, (got, want)
-    if name == "suffix-keyed":                                         # the key finds the column whatever the title says; the script reads no obsp
-        assert got["numbers"] == want, got
+        assert got is None, (got, want)
+    if name == "suffix-keyed":                                         # the key finds the column whatever the title says
         (decision,) = build(document, dataset=nh.DATASET)["nodes"]["cell-table-a#filter"]["steps"][0]["criteria"]
         assert decision["is"] == "bound" and decision["type"] == decision["cells"], decision
 
@@ -484,13 +454,12 @@ def test_an_undecided_criterion_still_reads_the_column_its_key_names():
     assert got.get("key") in spec["nodes"] and node["inputs"] == [got["key"]]
 
 
-@needs_run
-def test_a_skipped_criterion_still_reads_the_column_its_key_names_and_stops_nothing(store_path, tmp_path):
+def test_a_skipped_criterion_still_reads_the_column_its_key_names_and_stops_nothing(store_path):
     """A key and no title: the page leaves the condition out, yet finds a loop of panels by the key. The column is an input; its own stop is none."""
     criteria = [{"condition": "=", "origData": GROUP_KEY, "type": "string", "value": ["group_a"]}]
     spec, (got,) = record(criteria, [GCOL] + obs("population"), GROUPING)
     assert got["is"] == "skipped" and got.get("key") in spec["nodes"]["cell-table-a#filter"]["inputs"]
-    assert outcome(doc(criteria, [GCOL] + obs("population"), others=False, more=GROUPING), store_path, tmp_path) == {"numbers": N, "script": N}
+    assert outcome(doc(criteria, [GCOL] + obs("population"), others=False, more=GROUPING), store_path) == N
 
 
 def test_a_filter_with_no_criterion_has_no_record():
@@ -509,11 +478,9 @@ def test_the_graph_of_a_title_only_criterion():
     assert not spec["cycles"] and len({tuple(e[:2]) for e in spec["graph"]}) == len(spec["graph"])
 
 
-@needs_run
 def test_a_boolean_column_named_by_key_is_translated_and_by_title_is_not(data, tmp_path):
     """The page turns a saved ``true`` into ``Yes`` by the criterion's key alone (``searchBuilderPreDefined``)."""
     flag = I % 3 == 0
     path = st._write_store(str(tmp_path / "flag.zarr"), "csc", st.PlotData(data.obs.assign(flag=flag), data.x, data.counts, data.obsm))
-    for n, (criterion, want) in enumerate([(t("flag", "=", ["true"], origData="obs_flag_main"), int(flag.sum())), (t("flag", "=", ["true"]), 0), (t("flag", "=", ["Yes"]), int(flag.sum()))]):
-        (tmp_path / str(n)).mkdir()
-        assert outcome(doc([criterion], obs("flag", "population"), others=False), path, tmp_path / str(n)) == {"numbers": want, "script": want}, criterion
+    for criterion, want in [(t("flag", "=", ["true"], origData="obs_flag_main"), int(flag.sum())), (t("flag", "=", ["true"]), 0), (t("flag", "=", ["Yes"]), int(flag.sum()))]:
+        assert outcome(doc([criterion], obs("flag", "population"), others=False), path) == want, criterion
