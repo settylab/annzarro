@@ -22,6 +22,7 @@ import { referencedKeys } from '../../utils/line-select.js';
 import { tableHalfOf } from '../../utils/table-source.js';
 import { getColumnDisplayName } from './column-read.js';
 import { TableColumns } from './table-columns.js';
+import { filterBarOf } from './table-filter-bar.js';
 
 /** The class of a header whose column a new condition cannot name in this table (a loop: operator decision 15). */
 const FILTER_OFF = 'az-filter-off';
@@ -31,6 +32,12 @@ export const FILTER_COLUMNS = `:not(.${FILTER_OFF})`;
 
 /** Milliseconds a burst of progress frames waits before the notice is drawn again. */
 const NOTICE_MS = 120;
+
+/** Milliseconds without an edit after which the table is built again although the focus is still in a field of its filter. */
+const PAUSE_MS = 5000;
+/** Milliseconds after an edit in which the filter library may not have passed the typed text on (it waits 100). */
+const PASSED_MS = 250;
+const EDITING = 'Rows appear when you stop editing the filter.';
 
 /** The tables' provider: its notices on the page's painter and its actions in the registry. */
 const TABLE_PROVIDER = 'table-score';
@@ -87,6 +94,8 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     let lastHold = '';
     let adjustTimer = null;
     let rebuildTimer = null;
+    let owed = false;              // the values the filter waited for are there: the table is to be built again
+    let edited = false;            // something was typed or chosen in the filter
     const listening = [];          // how to take off the handlers on the table's own elements: they close over its settings
     const listen = (el, type, fn) => { el.addEventListener(type, fn, true); listening.push(() => el.removeEventListener(type, fn, true)); };
 
@@ -224,7 +233,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 note = document.createElement('div');
                 note.className = 'az-score-held-note alert alert-secondary';
                 note.setAttribute('role', 'status');
-                const after = wrapper.querySelector('.az-search-row');
+                const after = wrapper.querySelector('.az-sb-row');      // above the table
                 if (after) after.after(note); else wrapper.appendChild(note);
             }
             if (note) {
@@ -232,7 +241,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 note.innerHTML = '';
                 const strong = document.createElement('strong');
                 strong.textContent = words.headline;
-                note.append(strong, ' ', words.text);
+                note.append(strong, ' ', owed && edited && filterBarOf(id)?.editing() ? EDITING : words.text);
             }
         } else if (note) {
             note.remove();
@@ -308,11 +317,23 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         }, NOTICE_MS);
     };
 
-    /** The table is built again from its settings, once, when every column the filter waited for has arrived. */
+    /**
+     * The table is built again from its settings, once, when every column the filter waited for has arrived. A field being
+     * edited is not taken from under the user: the build waits until the focus leaves the fields, or for a pause.
+     */
     const askRebuild = () => {
-        if (rebuildTimer || !rebuild) return;
-        rebuildTimer = setTimeout(() => { rebuildTimer = null; rebuild(); }, 0);
+        if (!owed || !rebuild) return;
+        clearTimeout(rebuildTimer);
+        const editing = edited && !!filterBarOf(id)?.editing();
+        rebuildTimer = setTimeout(() => { owed = false; filterBarOf(id)?.keepFocus(); rebuild(); }, editing ? PAUSE_MS : edited ? PASSED_MS : 0);
+        filterBarOf(id)?.note(editing ? EDITING : '');
+        hold();
     };
+    // the filter's fields are in its pop-over, which is outside the tile
+    const inFilter = (e) => !!e.target.closest?.(`[data-popover="table-filter"][data-table="${CSS.escape(id)}"]`);
+    listen(document, 'input', (e) => { if (inFilter(e)) { edited = true; askRebuild(); } });
+    listen(document, 'focusin', askRebuild);
+    listen(document, 'focusout', () => queueMicrotask(askRebuild));          // once the focus has arrived where it goes
 
     /** Whether the order or the set of the rows can depend on this column: it is sorted on, searched or in a condition. And the
      * first arrivals after a draw that left the conditions unrun (`_azHeld`: set by a draw, for the next one) draw to clear that. */
@@ -326,9 +347,10 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             if (waitedFor.has(entry.key) && entry.reader.view.hasValues) {
                 // never filled in place: the filter was built over an empty column, and is built again with the values
                 const pending = [...waitedFor].some((key) => { const e = TableColumns.entries(id).find((x) => x.key === key); return !e || e.reader.view.kind === 'pending'; });
+                owed = !pending;
                 hold();
                 sayColumns();
-                if (!pending) askRebuild();
+                askRebuild();
                 return;
             }
             invalidate(entry);           // its cells on the page are written, and what a sort or a search reads of it

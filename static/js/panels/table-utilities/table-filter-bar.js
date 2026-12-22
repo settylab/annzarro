@@ -65,7 +65,10 @@ export function createFilterBar(id, rows, { after, line }) {
     let table = null;           // { dataTable, settings, smartFor }, while a table stands
     let builder = null;         // SearchBuilder's box and the place it is kept while the pop-over is closed
     let home = null;
-    let focusAt = -1;
+    let focusAt = -1;           // across a rebuild with the pop-over open: the control with the focus, and its caret
+    let caret = null;
+    let missed = false;         // typed into the search while no table stood
+    let waiting = '';           // what the foot says instead of a count while a rebuild waits for the user
 
     const controls = () => [...search.parentElement.querySelectorAll('input, select, button')];
     const takeBuilder = () => { if (builder) builderSlot.append(builder); };
@@ -100,7 +103,7 @@ export function createFilterBar(id, rows, { after, line }) {
         smart.title = smartTitle();
     };
     const applySearch = () => {
-        if (!table) return;
+        if (!table) { missed = true; return; }
         const s = table.settings;
         table.dataTable.search(input.value, s.searchRegex, table.smartFor(s.searchRegex, s.searchSmart), s.searchCaseInsensitive).draw();
     };
@@ -147,7 +150,7 @@ export function createFilterBar(id, rows, { after, line }) {
         lineText.title = text;
         lineText.setAttribute('aria-label', count ? `Filtered by ${text}: ${counted}. Edit the filter` : '');
         lineCount.textContent = counted;
-        foot.textContent = counted;
+        foot.textContent = waiting || counted;
     }
 
     button.addEventListener('click', () => (pop.isOpen() ? pop.close('anchor') : open()));
@@ -169,8 +172,39 @@ export function createFilterBar(id, rows, { after, line }) {
         all?.click();
     });
 
+    /** The focus goes back into the same control of the table built again. A list keeps its keys, as the text field it replaced
+     * did: the page has shortcuts on letters. */
+    function giveFocusBack() {
+        const field = controls()[focusAt];
+        focusAt = -1;
+        if (!field) return;
+        field.focus({ preventScroll: true });
+        if (field.tagName === 'INPUT') { if (caret) field.setSelectionRange(...caret); return; }
+        if (field.tagName !== 'SELECT') return;
+        const keep = (e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); };
+        field.addEventListener('keydown', keep);
+        field.addEventListener('blur', () => field.removeEventListener('keydown', keep), { once: true });
+    }
+
     const bar = {
         open,
+        /** Whether the user is in a field of the pop-over: the search, or a condition's list or value. */
+        editing: () => pop.isOpen() && !!pop.surface.contains(document.activeElement)
+            && document.activeElement.matches('.az-filter-search input, .dtsb-searchBuilder input, .dtsb-searchBuilder select'),
+        /** Before the table is built again: remember where the user is. The builder is taken down with the old table before
+         * anyone is told, so until the new one stands the keys go to the search field, not to the page. */
+        keepFocus() {
+            if (!pop.isOpen()) return;
+            const field = document.activeElement;
+            focusAt = controls().indexOf(field);
+            caret = field.tagName === 'INPUT' && field.selectionStart !== null ? [field.selectionStart, field.selectionEnd] : null;
+            if (builder?.contains(field)) input.focus({ preventScroll: true });
+        },
+        /** Say `text` in the pop-over's foot in place of the count; '' gives the count back. */
+        note(text) {
+            waiting = text;
+            if (text) foot.textContent = text;
+        },
         /**
          * A table was built.
          * @param {Object} dataTable
@@ -185,21 +219,23 @@ export function createFilterBar(id, rows, { after, line }) {
             builder = box ? (box.jquery ? box[0] : box) : null;
             home = builder?.parentElement || null;
             paintToggles();
-            input.value = settings.searchText || '';
+            waiting = '';
+            if (!missed) input.value = settings.searchText || '';
             if (pop.isOpen()) {
                 takeBuilder();
                 placeLogic();
                 titleSelects();
-                if (focusAt >= 0) controls()[focusAt]?.focus({ preventScroll: true });
+                giveFocusBack();
             }
             focusAt = -1;
             dataTable.on('draw.dt.azFilterBar', paint);
             dataTable.one('destroy.dt', () => {
-                if (pop.isOpen()) focusAt = controls().indexOf(document.activeElement);
+                if (focusAt < 0) bar.keepFocus();
                 dataTable.off('.azFilterBar');
                 builder?.remove();
                 table = builder = home = null;
             });
+            if (missed) { missed = false; applySearch(); }
             paint();
         },
         destroy() {
