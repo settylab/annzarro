@@ -65,7 +65,7 @@ class Scene:
 
     def close(self):
         if self.ctx:
-            self.ctx.close()
+            drift.retire(self.ctx)
         self.ctx = self.page = None
 
     def _reset(self):
