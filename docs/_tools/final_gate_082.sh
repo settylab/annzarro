@@ -5,6 +5,8 @@
 #          runs only step 4 on shard I of N (each shard is one run-test call, to fit the time limit)
 set -u
 PY=${PY:-python}
+# step 4 requires every link: the Tahoe-100M views are checked against this store unless another is named
+export ANNZARRO_SCALE_STORE="${ANNZARRO_SCALE_STORE:-$HOME/annzarro-test-data/demo-clones/tahoe_95.6M.zarr}"
 fail=0
 if [ "${ONLY:-}" != 4 ]; then
 echo "== 1. log2 grep (only the two math.log2 code lines each in chunking.md, preparing-a-store.md allowed)"
