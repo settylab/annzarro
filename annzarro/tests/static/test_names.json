@@ -187,6 +187,7 @@
   "test_a_certificate_of_another_annzarro_is_not_known",
   "test_a_certificate_that_ended_is_told_from_a_lost_answer",
   "test_a_connection_that_breaks_after_the_request_may_have_done_it",
+  "test_a_connection_that_succeeds_by_the_other_way_warns_of_nothing",
   "test_a_hello_signed_by_another_key_is_the_last_thing_that_is_sent",
   "test_a_name_annzarro_does_not_take_agents_under_is_said",
   "test_a_proxy_of_the_environment_is_never_used_for_the_door",
