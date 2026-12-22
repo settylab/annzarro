@@ -1,9 +1,9 @@
 {
-  "meta": {"budgets_worker_seconds": {"browser": 759.1, "python": 1549.0}, "churn_since": "v0.8.2", "durations": "durations.json", "load_factor": 1.35, "map_commit": "2f400438c596dbe87da14f57c705184da02d8c9d", "node_factor": 0.25},
+  "meta": {"budgets_worker_seconds": {"browser": 803.7, "python": 1549.0}, "churn_since": "v0.8.2", "durations": "durations.json", "load_factor": 1.35, "map_commit": "2f400438c596dbe87da14f57c705184da02d8c9d", "node_factor": 0.25},
   "lanes": {
     "browser": {
-      "budget": 760.0,
-      "seconds": 759.137,
+      "budget": 804.0,
+      "seconds": 803.739,
       "coverage": 0.919408,
       "coverage_by_language": {"js": 0.906169, "py": 0.952119},
       "tests": [
@@ -177,7 +177,7 @@
     },
     "python": {
       "budget": 1553.0,
-      "seconds": 1551.233,
+      "seconds": 1526.371,
       "coverage": 1.0,
       "coverage_by_language": {"py": 1.0},
       "tests": [
