@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -91,7 +92,7 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
 
 def test_login_on_has_a_run_directory_for_kept_views_but_no_run_file_no_handshake_and_no_owner_routes(tmp_path):
     app = make_agent_app(tmp_path, auth=True)
-    assert sorted(p.name for p in (tmp_path / "state" / "run").iterdir()) == ["collect.key", "known-keys.json", "views.pid"]
+    assert sorted(p.name for p in (tmp_path / "state" / "run").iterdir()) == ["collect.key", "known-keys.json", "views.pid", "views.pid.lock"]
     assert stat.S_IMODE(os.stat(tmp_path / "state" / "run").st_mode) == 0o700
     from annzarro.tests.server.test_route_reach import DOCUMENTED
     assert {r.rule for r in agent_rules(app)} == DOCUMENTED
@@ -172,6 +173,7 @@ def test_a_second_start_invalidates_the_first_secret_and_every_token_and_key(tmp
 def test_workers_of_one_gunicorn_start_share_the_secret_and_a_recycled_worker_does_not_replace_it(tmp_path, monkeypatch):
     monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
     monkeypatch.setattr(owner, "owner_pid", lambda: 4242)
+    monkeypatch.setattr(owner.process, "alive", lambda pid, since: pid == owner.owner_pid())
     first = make_agent_app(tmp_path, auth=False)
     secret = run_of(first)["secret"]
     token = owner.issue_token(first.config)
@@ -180,6 +182,34 @@ def test_workers_of_one_gunicorn_start_share_the_secret_and_a_recycled_worker_do
     monkeypatch.setattr(owner, "owner_pid", lambda: 4343)         # a new master: a new start
     third = make_agent_app(tmp_path, auth=False)
     assert run_of(third)["secret"] != secret and not owner.token_valid(third.config, token)
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_a_start_beside_a_running_one_leaves_its_files_alone_at_the_start_and_at_the_stop(tmp_path, monkeypatch, auth):
+    from annzarro.server.agent import nonces
+    first = make_agent_app(tmp_path, auth=auth)
+    nonce, view = nonces.make(first.config), keep_view(first.config, "owner")
+    kept = {p.name: p.read_bytes() for p in owner.run_dir(first.config).iterdir()}
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getppid())          # another process of this computer, which starts and stops
+    second = make_agent_app(tmp_path, auth=auth)
+    assert "annzarro_agent" not in second.extensions and "is running with this state directory" in str(second.extensions["annzarro_agent_problem"])
+    owner.stop_views(second.config)
+    owner.stop_run(second.config, first.extensions["annzarro_agent"].instance, pid=os.getppid())
+    assert {p.name: p.read_bytes() for p in owner.run_dir(first.config).iterdir()} == kept and nonces.fresh(first.config, nonce) and view
+
+
+def test_the_workers_of_one_start_empty_the_run_directory_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from annzarro.server.agent import nonces, views
+    config = {"state_dir": str(state_dir_of(tmp_path))}
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getpid())
+    made, real = [], nonces.start
+    monkeypatch.setattr(views, "drop_all", lambda config: time.sleep(0.2))         # the other one arrives meanwhile
+    monkeypatch.setattr(nonces, "start", lambda config: made.append(real(config)))
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(owner.start_views, [config, config])) == [None, None]
+    assert len(made) == 1
 
 
 # ---- the handshake ---------------------------------------------------------------------------------------------------------
@@ -940,7 +970,7 @@ def test_on_exit_with_login_off_removes_the_run_file_the_tokens_and_the_per_star
     monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
     monkeypatch.setattr(owner.os, "getppid", lambda: master)          # a worker: its parent is the master
     owner.stop_run(config, instance)
-    assert owner.start_run(config, instance) is None and owner.issue_token(config)
+    assert owner.start_views(config) is None and owner.start_run(config, instance) is None and owner.issue_token(config)
     limits.take(config, "g", "read")
     keep_view(config, "owner")
     run = owner.run_dir(config)

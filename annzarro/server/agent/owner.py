@@ -345,21 +345,24 @@ def run_host(config):
     return host if is_loopback(host, mapped=True) else None
 
 
-
-def another_start(config, instance):
-    """Why this start leaves agent features off because another live one holds the run file, or None (M2-CONTRACT 3h, L3): writing
-    over it would lock that server's page out."""
-    path = run_file(config, instance)
+def _holder(config):
+    """``(pid, whether it still runs)`` of the start whose files the run directory holds; ``(None, False)`` where none says so."""
     try:
-        current = json.loads(path.read_text(encoding="utf-8"))
-        pid, started = current.get("pid"), current.get("started")
-    except (OSError, ValueError, AttributeError):
-        return None
-    if pid != owner_pid() and process.alive(pid, started):
+        mark = json.loads((run_dir(config) / VIEWS_MARK).read_text(encoding="utf-8"))
+        return mark["pid"], process.alive(mark["pid"], mark["started"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, False
+
+
+def another_start(config):
+    """Why this start leaves agent features off because another live one holds the run directory, or None (M2-CONTRACT 3h, L3): emptying
+    it would end that server's agents and, without sign-in, lock its page out."""
+    pid, runs = _holder(config)
+    if runs and pid != owner_pid():
         # no command to copy: the usual cause is a live AnnZarro, whose file this is
         return Problem(f"another AnnZarro (process {pid}) is running with this state directory",
                        advice=f"Stop the other AnnZarro (process {pid}), or start this one with another state directory. Only if that "
-                              f"process is not AnnZarro, remove the file it left: rm {shlex.quote(str(path))}")
+                              f"process is not AnnZarro, remove the file it left: rm {shlex.quote(str(run_dir(config) / VIEWS_MARK))}")
     return None
 
 
@@ -413,12 +416,10 @@ def start_views(config):
     if problem:
         return problem
     from . import grants, key_grants, levels, limits, nonces, pages, store, views
-    mark = run_dir(config) / VIEWS_MARK
-    try:
-        same = under_gunicorn() and mark.read_text().strip() == str(owner_pid())
-    except OSError:
-        same = False
-    if not same:
+    mark = str(run_dir(config) / VIEWS_MARK)
+    with atomic_store.locked(mark):             # the workers of one start come together
+        if under_gunicorn() and _holder(config) == (owner_pid(), True):
+            return None
         views.drop_all(config)
         limits.clear(config)        # the counts and the decoy secret belong to one start
         levels.drop_all(config)     # no level outlives the server that gave it
@@ -427,16 +428,17 @@ def start_views(config):
         nonces.start(config)
         if any(g["status"] == "pending" and g.get("key") for g in store.read(config)["grants"].values()):
             store.update(config, lambda data: key_grants.restarted(data, grants.clock()))
-        mark.write_text(str(owner_pid()))
-        os.chmod(mark, 0o600)
-        if owner_pid() == os.getpid():
-            atexit.register(stop_views, config)
+        atomic_store.write_json(mark, {"pid": owner_pid(), "started": datetime.now(timezone.utc).isoformat()}, mode=0o600)
+    if owner_pid() == os.getpid():
+        atexit.register(stop_views, config)
     return None
 
 
-def stop_views(config) -> None:
-    """A clean stop: no view stays on disk."""
+def stop_views(config, pid=None) -> None:
+    """A clean stop: no view stays on disk. The files of another start are left alone; ``pid`` as in :func:`stop_run`."""
     from . import identity, levels, limits, nonces, views
+    if _holder(config)[0] != (owner_pid() if pid is None else pid):
+        return
     views.drop_all(config)
     limits.clear(config)
     levels.drop_all(config)
@@ -453,7 +455,7 @@ def stop_run(config, instance, pid=None) -> None:
     """A clean stop: the run file and every token go. A crash leaves the file, whose secret belongs to no running server.
     ``pid`` is the owner the run file names, for the caller that knows it: a gunicorn master is the owner, but ``owner_pid()`` there
     is its parent's pid (it answers for workers)."""
-    stop_views(config)
+    stop_views(config, pid)
     path = run_file(config, instance)
     try:
         current = json.loads(path.read_text(encoding="utf-8"))

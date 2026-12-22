@@ -92,7 +92,7 @@ def test_finding_hide_outliers_under_log_with_bounds_in_data_units_compares_data
                                                           colorRangeUnits="data")})
     _, numbers, _ = numbers_of(document, tmp_path, store_path)
     v = data.obs["measure"].to_numpy()
-    logs = np.where(np.isnan(v), np.nan, np.log10(np.where(v > 20.0, v, 20.0)))
+    logs = np.where(~np.isfinite(v), np.nan, np.log10(np.where(v > 20.0, v, 20.0)))      # the page gets no infinite value
     page_outliers = int(np.count_nonzero(logs > 1.5))
     mask = numbers["cell-plot-a#mask"]
     assert mask is None or mask["outliers"] == page_outliers, (mask["outliers"], page_outliers)

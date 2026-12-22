@@ -32,8 +32,10 @@ def _run_file(tmp_path, started):
 
 
 @pytest.mark.parametrize("started,held", [(LATER, True), (LONG_AGO, False)])
-def test_a_run_file_holds_only_while_the_process_that_wrote_it_runs(tmp_path, started, held):
-    assert bool(owner.another_start(_run_file(tmp_path, started), INSTANCE)) is held
+def test_a_start_holds_the_run_directory_only_while_its_process_runs(tmp_path, started, held):
+    (tmp_path / "run").mkdir(mode=0o700)
+    (tmp_path / "run" / owner.VIEWS_MARK).write_text(json.dumps({"pid": os.getppid(), "started": started}))
+    assert bool(owner.another_start({"state_dir": str(tmp_path)})) is held
 
 
 @pytest.mark.parametrize("started,held", [(LATER, True), (LONG_AGO, False)])

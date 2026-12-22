@@ -97,7 +97,7 @@ States: `queued` → `waiting_for_browser` | `waiting_for_user` (consent) | `wai
 sees the state and, where the page said one, the reason in the app's words.
 
 **No page open.** The request waits up to 10 minutes as `waiting_for_browser`, then expires with "No AnnZarro page
-of this user was open." The agent can tell the user to open one. An agent with the files can use `check --render`
+that could draw it was open." The agent can tell the user to open one. An agent with the files can use `check --render`
 instead.
 
 **Several tabs.** Any page of the user can draw any dataset the user may open, because the frame opens it itself.

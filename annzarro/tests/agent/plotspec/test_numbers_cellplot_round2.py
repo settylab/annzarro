@@ -220,20 +220,21 @@ def test_mutation_the_large_plot_line_not_checked_fails(monkeypatch, path):
 def table_outlier_case(remove):
     case = lane.measure_table()
     config = case["document"]["view"]["layout"]["panelConfigs"]["cell-plot-b"]
-    config.update({"hideOutliers": True, "removeNonTableEntries": remove})
+    config.update({"hideOutliers": True, "removeNonTableEntries": remove, "centeringActive": True, "lockColorRange": True, "colorLockedLimits": [10, 95]})
     return case["document"]
 
 
 @pytest.mark.parametrize("remove", [True, False])
-def test_the_draw_order_leaves_out_an_infinite_colour_the_table_trace_filters(path, data, remove):
+def test_the_draw_order_leaves_out_a_colour_the_table_trace_filters(path, data, remove):
     answer = nh.run(table_outlier_case(remove), path)
-    c = data.obs["measure"].to_numpy(dtype=np.float32).astype(np.float64)[st.fixture_subset()]
+    """The mask's bounds are those of the whole column; the slider's range, centred on kept limits (-95 to 95), is narrower."""
+    c = nh.as_page(data.obs["measure"])[st.fixture_subset()]
     table = c > 90
-    assert np.isposinf(c[table]).any(), "the case has an infinite colour in the table"
-    trace = table & np.isfinite(c)                                              # not NaN (hide NaN) and inside the slider's finite range
+    trace = table & (c <= 95)
+    assert 0 < np.count_nonzero(trace) < np.count_nonzero(table)
     order = np.argsort(c[trace], kind="stable").astype(np.int64)
     assert nh.number(answer, "cell-plot-b#draw", "draw.order", "order") == nh.held("cells:int64", order)
-    drawn_ = int(np.count_nonzero(table & ~np.isnan(c)))                         # the page's count keeps it (createFilterMask's bounds hold the infinity)
+    drawn_ = int(np.count_nonzero(table))                                       # the page's count keeps them (createFilterMask)
     assert nh.number(answer, "cell-plot-b#mask", "points.drop", "outliers") == nh.held("int", 0)
     assert nh.number(answer, "cell-plot-b#mask", "points.drop", "drawn")["value"] >= drawn_
 
@@ -241,7 +242,7 @@ def test_the_draw_order_leaves_out_an_infinite_colour_the_table_trace_filters(pa
 def test_mutation_the_table_traces_range_filter_not_modelled_fails(monkeypatch, path, data):
     mutant(monkeypatch, ('    if m.has_table and m.mask_step.get("hide_outliers"):\n', "    if False:\n"))
     with pytest.raises(FAILS):
-        test_the_draw_order_leaves_out_an_infinite_colour_the_table_trace_filters(path, data, True)
+        test_the_draw_order_leaves_out_a_colour_the_table_trace_filters(path, data, True)
 
 
 # ------------------------------------------------------------------------------------------------ finding 20: the mutations the lane's tests did not catch

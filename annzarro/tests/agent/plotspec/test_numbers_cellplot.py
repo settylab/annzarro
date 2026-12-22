@@ -97,7 +97,7 @@ def table_points(data, rows):
     """The shown cells' columns the plots read: x, y, the measure, the population, the groups codes (None: every cell)."""
     pick = (lambda a: a) if rows is None else (lambda a: a[rows])
     umap = data.obsm["X_umap"]
-    return {"x": pick(umap[:, 0]), "y": pick(umap[:, 1]), "measure": pick(data.obs["measure"].to_numpy(dtype=np.float32)),
+    return {"x": pick(umap[:, 0]), "y": pick(umap[:, 1]), "measure": pick(nh.as_page(data.obs["measure"])),
             "population": pick(data.obs["population"].astype(str).to_numpy()), "codes": pick(joint_codes(data)),
             "gene": pick(data.x[:, 0])}
 
@@ -221,7 +221,7 @@ def test_the_table_removes_the_other_points_and_the_missing_group_is_hidden(path
 
 def test_the_colour_range_is_that_of_the_points_the_table_keeps(path, data):
     answer = evaluated("measure_table", path, data)
-    kept = data.obs["measure"].to_numpy(dtype=np.float32)[st.fixture_subset()]
+    kept = nh.as_page(data.obs["measure"])[st.fixture_subset()]
     kept = kept[kept > 90]
     finite = kept[np.isfinite(kept)]
     assert nh.number(answer, "cell-plot-b#colorScale", "color.domain", "lo")["value"] == float(finite.min())
@@ -235,7 +235,7 @@ def test_without_remove_the_other_points_are_drawn_grey_and_are_in_the_colour_ra
     removed = evaluated("measure_table", path, data)
     assert nh.number(grey, "cell-plot-b#mask", "points.drop", "drawn")["value"] == st.SUBSET_N
     assert nh.number(grey, "cell-plot-b#mask", "points.drop", "no_color")["value"] == 0
-    c = data.obs["measure"].to_numpy(dtype=np.float32)[st.fixture_subset()].astype(np.float64)
+    c = nh.as_page(data.obs["measure"])[st.fixture_subset()]
     table = c > 90
     finite = c[np.isfinite(c) & ~(table & np.isnan(c))]                        # every drawn point, the grey ones too
     assert nh.number(grey, "cell-plot-b#colorScale", "color.domain", "lo")["value"] == float(finite.min())

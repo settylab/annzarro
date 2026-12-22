@@ -4,6 +4,7 @@ store and compares its numbers with numpy and the reference.
 import numpy as np
 import pandas as pd
 import pytest
+import zarr
 
 from annzarro.agent.plotspec import adapters
 from annzarro.agent.plotspec.build import build
@@ -11,6 +12,7 @@ from annzarro.agent.plotspec.reference import page as P
 from annzarro.agent.plotspec.reference import rows as R
 from annzarro.core import subset as product_subset
 from annzarro.tests.agent.plotspec import cases as cm
+from annzarro.tests.agent.plotspec import numbers_helpers as nh
 from annzarro.tests.agent.plotspec import store as st
 from annzarro.tests.agent.plotspec.test_export import needs_run, run
 
@@ -128,11 +130,11 @@ def test_check_a_title_only_criterion_on_an_obsm_column_is_found_by_the_title_th
 
 @needs_run
 def test_check_a_log_colour_with_hide_nan_and_hide_outliers_counts_as_numpy_does(tmp_path, store_path, data):
-    """log10 of ``measure`` (least positive 20 is the floor), Max 1.5 in drawn units: NaN hidden, above 1.5 (and the infinities) hidden."""
+    """log10 of ``measure`` (least positive 20 is the floor), Max 1.5 in drawn units: NaN and the infinities hidden, above 1.5 hidden."""
     document = cm.panel_set("logmask", {"cell-plot-a": plot({"type": "obs", "key": "measure", "log": True}, hideNaN=True, hideOutliers=True,
                                                             colorMax=1.5)})
     spec, numbers, _ = numbers_of(document, tmp_path, store_path)
-    v = data.obs["measure"].to_numpy()
+    v = data.obs["measure"].replace(np.inf, np.nan).to_numpy()          # the page holds an infinity as missing
     logs = np.where(np.isnan(v), np.nan, np.log10(np.where(v > 20.0, v, 20.0)))
     nonfinite = {"nan": np.nan, "inf": np.inf, "-inf": -np.inf}
     got = np.array([nonfinite[c["nonfinite"]] if isinstance(c, dict) else c for c in numbers["cell-plot-a#color"]], dtype=float)
@@ -224,3 +226,26 @@ def test_a_centred_range_that_hides_outliers_beside_a_table_that_keeps_the_other
     (tmp_path / "removed").mkdir()
     _, numbers, _ = numbers_of(document(removeNonTableEntries=True), tmp_path / "removed", store_path)
     assert numbers["cell-plot-a#mask"] is not None and numbers["cell-plot-a#colorScale"] is not None
+
+
+@needs_run
+def test_an_infinite_coordinate_places_no_point_and_passes_no_table_filter(tmp_path):
+    """The page holds a number that is not finite as missing, in an axis and in a table's column; so do the answer and the script."""
+    path = st.make_store(tmp_path / "infinite.zarr")
+    axis = zarr.open(path, mode="r+")["obsm/X_umap"]
+    values = axis[:]
+    values[:30, 0] = np.inf
+    axis[:] = values
+    above = {"logic": "AND", "criteria": [{"condition": ">", "data": "X_umap:0", "type": "num", "value": ["0"]}]}
+    document = cm.panel_set("infinite", {
+        "cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obsm", "key": "X_umap", "column": "0"}], "searchBuilderEnabled": True,
+                         "searchBuilderConfig": above},
+        "cell-plot-a": plot({"type": "obs", "key": "signed"})})
+    _, numbers, _ = numbers_of(document, tmp_path, path)
+    answer = nh.run(document, path)
+    passing = np.flatnonzero((values[:, 0] > 0) & np.isfinite(values[:, 0]))
+    assert numbers["cell-table-a#filter"] == passing.tolist()
+    assert nh.number(answer, "cell-table-a#filter", "table.filter", "passing") == nh.held("int", passing.size)
+    for name, want in (("drawn", st.N_OBS - 30), ("no_xyz", 30)):
+        assert numbers["cell-plot-a#mask"][name] == want
+        assert nh.number(answer, "cell-plot-a#mask", "points.drop", name) == nh.held("int", want)

@@ -90,7 +90,7 @@ def ready(config, login_off):
         return None, problem
     instance = instance_id(config)
     # asked before anything is emptied or written: the other start's views, tokens and counts are left alone
-    problem = owner.another_start(config, instance) if login_off else None
+    problem = owner.another_start(config)
     return (None, problem) if problem else (instance, None)
 
 

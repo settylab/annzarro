@@ -78,11 +78,14 @@ def _n_shown(ctx):
 
 
 def _read(ctx, node):
-    """The column a node's source names, over the shown cells."""
+    """The column a node's source names, over the shown cells, as the page holds it: a number that is not finite is missing (wire.js ``toPlainArray``)."""
     source = node.get("source") or {}
     if source.get("axis") == "genes":
         raise Refused("gene_axis", "A source over genes is not read by the evaluator.")
-    return ctx.read_source(source)
+    column = ctx.read_source(source)
+    if column.values.dtype.kind == "f":
+        return column._replace(values=np.where(np.isfinite(column.values), column.values, np.nan))
+    return column
 
 
 # ------------------------------------------------------------------------------------------------ table.filter
@@ -478,7 +481,7 @@ def draw_order(ctx, node_id, node, step):
     drawn = np.flatnonzero(m.mask)
     if m.has_table and m.mask_step.get("hide_outliers"):
         # the table branch filters its trace once more against the slider's range (plot-make.js, tableFilteredIndices): a colour that is not
-        # NaN and lies outside it is not in the trace. The mask above keeps an infinite colour (its bounds are those of the whole column)
+        # NaN and lies outside it is not in the trace (the mask's bounds are those of the whole column)
         lo, hi = _domain(m, m.scale_step)
         if lo is None or hi is None or not (math.isfinite(lo) and math.isfinite(hi)):
             raise Refused("decided_at_open", "The colour range of the table's trace is not finite.")

@@ -521,24 +521,8 @@ def test_a_plot_with_a_numerical_colour_draws_the_computed_points_in_the_compute
     assert numeric_plot_differences(captured(name)["figures"][panel], panel, plan(name), script(name)) == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "A Cell Plot coloured by a column that holds Infinity, with Hide NaN: the page reads every value that is not finite as missing "
-    "(toPlainArray in static/js/utils/wire.js) and leaves those cells out, the evaluator and the script count and draw them. Which side changes is open."))
 def test_hide_nan_leaves_out_the_same_cells_of_a_colour_with_infinities(captured, plan, script):
     assert numeric_plot_differences(captured("infinite")["figures"]["cell-plot-a"], "cell-plot-a", plan("infinite"), script("infinite")) == []
-
-
-def test_infinities_are_all_that_differs_in_a_colour_that_holds_them(captured, plan, script):
-    """What the xfail above covers, and no more: without the three cells the two sides agree. It goes when that difference is settled."""
-    planned, numbers = copy.deepcopy(plan("infinite")), copy.deepcopy(script("infinite"))
-    drawn = np.flatnonzero(numbers["cell-plot-a#mask"]["mask"])
-    finite = np.isfinite(_colours(numbers, "cell-plot-a")[drawn])
-    step = planned["raw"]["cell-plot-a#draw"]["draw.order"]
-    order = np.asarray(step["order"])
-    step["order"] = (np.cumsum(finite) - 1)[order[finite[order]]]
-    numbers["cell-plot-a#mask"]["mask"] = np.isin(np.arange(st.N_OBS), drawn[finite])
-    assert (len(drawn), int(finite.sum())) == (8960, 8957)
-    assert numeric_plot_differences(captured("infinite")["figures"]["cell-plot-a"], "cell-plot-a", planned, numbers) == []
 
 
 def test_hide_nan_leaves_out_the_cells_without_a_category(captured, plan, script):

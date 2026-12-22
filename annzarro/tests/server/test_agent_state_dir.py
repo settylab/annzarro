@@ -238,11 +238,11 @@ def test_a_link_to_another_users_directory_is_removed_not_taken_over(tmp_path, m
 def test_another_running_annzarro_is_not_answered_with_a_command_that_removes_its_file(tmp_path, monkeypatch):
     state = _state(tmp_path, 0o755)
     config = {"state_dir": str(state)}
-    path = owner.run_file(config, "0" * 32)
+    path = owner.run_dir(config) / owner.VIEWS_MARK
     path.parent.mkdir(mode=0o700, exist_ok=True)
     path.write_text(json.dumps({"pid": os.getppid(), "started": None}))
     monkeypatch.setattr(owner.process, "alive", lambda pid, started: True)
-    problem = owner.another_start(config, "0" * 32)
+    problem = owner.another_start(config)
     assert problem.fix is None and f"Stop the other AnnZarro (process {os.getppid()})" in problem.advice
     assert f"rm {path}" in problem.advice and "another state directory" in problem.advice
 

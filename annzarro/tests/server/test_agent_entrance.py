@@ -909,7 +909,7 @@ def test_without_an_entrance_a_key_that_cannot_be_had_keeps_agents_off_and_the_p
 
 def test_a_second_start_leaves_agents_off_and_the_page_up(serve, monkeypatch):
     """Another AnnZarro of this state folder runs: nothing of the entrance was opened yet when the start learns it."""
-    monkeypatch.setattr(owner, "another_start", lambda config, instance: owner.Problem("another AnnZarro is running"))
+    monkeypatch.setattr(owner, "another_start", lambda config: owner.Problem("another AnnZarro is running"))
     refused = serve()
     assert refused.entrance is None and refused.problem == "another AnnZarro is running."
     assert refused.app.test_client().get("/api/v1/config").status_code == 200

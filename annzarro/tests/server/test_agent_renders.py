@@ -10,10 +10,11 @@ import struct
 
 import pytest
 
-from annzarro.server.agent import grants, renders, store
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.server.agent import grants, pages, renders, store
+from annzarro.tests.server.agent_helpers import PAGE_ID, Page, make_world
 
 CLAIM = "X-AnnZarro-Claim"
+SEEN = f"state?page={PAGE_ID}&load={PAGE_ID}"          # the state as a page asks for it, saying which it is
 
 
 def png(w=64, h=48, pad=100):
@@ -217,6 +218,7 @@ def test_one_drawing_at_a_time_and_in_the_order_asked(env):
     a = consented(env, first)
     env.now += 1
     b = consented(env, second)
+    env.page.get(SEEN)
     reply, _ = env.claim(b)
     assert reply.status_code == 409 and reply.get_json()["error"] == "not_your_turn"
     assert env.claim(a)[0].status_code == 200
@@ -349,16 +351,17 @@ def test_waiting_for_a_browser_or_for_the_user_ends_after_ten_minutes(env):
     assert shown["status"] == "expired" and "did not answer" in shown["status_why"]
     rid2 = consented(env, env.agent())
     env.now += 601
-    assert "No AnnZarro page of this user was open." == env.page.get(f"renders/{rid2}").get_json()["status_why"]
+    assert "No AnnZarro page that could draw it was open." == env.page.get(f"renders/{rid2}").get_json()["status_why"]
     assert env.page.get(f"renders/{rid2}").get_json()["status"] == "expired"
 
 
 def test_without_a_page_that_asked_for_the_state_the_request_waits_for_a_browser(env):
     rid = consented(env, env.agent())
-    assert renders.shown(env.app.config, env.record(rid), env.now)["status"] == "waiting_for_browser"
-    env.page.get("state")
-    assert renders.shown(env.app.config, env.record(rid), env.now)["status"] == "queued"
-    assert renders.shown(env.app.config, env.record(rid), env.now + renders.PAGE_SEEN_S + 1)["status"] == "waiting_for_browser"
+    assert renders.shown(env.app.config, env.record(rid))["status"] == "waiting_for_browser"
+    env.page.get(SEEN)
+    assert renders.shown(env.app.config, env.record(rid))["status"] == "queued"
+    env.now += pages.OPEN_S + 1
+    assert renders.shown(env.app.config, env.record(rid))["status"] == "waiting_for_browser"
 
 
 # ---- uploads ----------------------------------------------------------------------------------------------------------------------
