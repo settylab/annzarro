@@ -2052,14 +2052,16 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
   // Try to get the table panel from PanelManager
   const tablePanel = window.PanelManager && window.PanelManager.getPanel(settings.tableFilter);
   if (!tablePanel && carried.has(settings.tableFilter)) {
-    // the view's table cannot be built here: the plot keeps its filter, draws no cell and says why
+    // the view's table cannot be built here, or the view came without it: the plot keeps its filter, draws no cell and says why
     stale(null);
     noCellPasses(plotContainer, data, settings, null);
     data.tableEntities = new Set();
     data.tableFilterMask = (data[data.entities] || []).map(() => false);
-    const name = carried.get(settings.tableFilter).title || settings.tableFilter;
+    const off = carried.get(settings.tableFilter);
+    const name = off ? off.title || settings.tableFilter : `Not in this view (${settings.tableFilter})`;
     unresolved({ table: settings.tableFilter, name, status: { state: 'off', said: { tag: 'Filter not applied', headline: 'Filter not applied',
-      text: `'${name}' is a type of table that is switched off or not available${hw.offSuffix}. No cells are drawn.`,
+      text: off ? `'${name}' is a type of table that is switched off or not available${hw.offSuffix}. No cells are drawn.`
+        : `The table that filters this plot is not in this view. No ${data.entities} are drawn.`,
       actions: [['table-filter-off', 'Stop filtering']] } } });
     return !wasUnresolved || !!(currentTableEntities && currentTableEntities.size);
   }

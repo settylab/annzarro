@@ -292,13 +292,28 @@ def test_case_and_smart_toggles_are_saved(page, server):
 
 # --------------------------------------------------------- old links and sets
 
-def test_an_old_link_with_a_filter_on_a_missing_table_still_opens(page, server):
-    # as a v0.4 link: the plot names a table that no panelConfig carries
+def test_a_link_with_a_filter_on_a_table_it_does_not_hold_keeps_the_filter_and_draws_no_cell(page, server):
+    """It was drawn whole under the sender's title, the filter rewritten to None without a word."""
     page.goto(_url(server, _view(["cell-plot-B"], {"cell-plot-B": _plot_cfg()})))
-    page.wait_for_selector(f"{B} .js-plotly-plot", timeout=30000)
-    until(page, f"() => document.querySelector('{B} .js-plotly-plot')?.data?.length > 0")
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('not in this view')")
     s = _state(page)
-    assert s["notice"] is False and s["unresolved"] is None
+    assert (s["filter"], s["xs"], s["notice"]) == ("cell-table-A", 0, True), s
+    captured = "() => window.sessionManager.captureView().layout.panelConfigs"
+    configs = page.evaluate(captured)
+    assert configs["cell-plot-B"]["tableFilter"] == "cell-table-A" and "cell-table-A" not in configs, "saved as it came"
+    page.select_option(f"{B} select.table-filter-select", "none")
+    until(page, f"() => ({SHOWN})().xs > 0")
+    assert page.evaluate(captured)["cell-plot-B"]["tableFilter"] == "none"
+
+
+def test_removing_the_filtering_table_while_the_plot_is_open_ends_the_filter(page, server):
+    page.goto(_url(server, _view(["cell-plot-B", "cell-table-A"], {
+        "cell-plot-B": _plot_cfg(), "cell-table-A": {"id": "cell-table-A", "title": "Table 1", "columns": [CT]}})))
+    page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
+    until(page, f"() => ({SHOWN})()?.filter === 'cell-table-A' && ({SHOWN})().xs > 0")
+    page.evaluate("() => window.PanelManager.deletePanel('cell-table-A')")
+    until(page, f"() => ({SHOWN})().filter === 'none' && ({SHOWN})().xs > 0")
+    assert _state(page)["notice"] is False
 
 
 def test_an_old_link_without_closed_panels_has_no_closed_panels(page, server):

@@ -23,7 +23,7 @@ else:
 
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_restore_closed_panels import (  # noqa: E402,F401  (fixtures and helpers)
-    B, CLOSED, SHOWN, _link, _url, _view, _wait_plot, page, server)
+    B, CLOSED, SHOWN, _link, _plot_cfg as _link_plot, _url, _view, _wait_plot, page, server)
 from annzarro.tests.browser.test_panel_set_loads_closed import _on, server as two_stores  # noqa: E402,F401
 from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
 
@@ -316,3 +316,20 @@ def test_an_analysis_keeps_a_source_the_view_came_without(page, server):
     page.evaluate("(id) => window.PanelManager.deletePanel(id) && null", other)      # as Close and delete does
     until(page, f"() => (document.querySelector('{tile}')?.innerText || '').includes('following the next one')")
     assert page.evaluate(saved) not in (other, gone)
+
+
+def test_back_to_a_view_without_its_filtering_table_draws_no_cell_again(page, server):
+    """The same view by a link opened in the page and by a step of the history."""
+    page.goto(_link(server))
+    _wait_plot(page)
+    alone = _view(["cell-plot-B"], {"cell-plot-B": {**_link_plot(), "tableFilter": "cell-table-77"}})
+    _paste_link(page, _url(server.split("?")[0].rstrip("/"), alone))
+    page.click("#open-link-open")
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('not in this view')")
+    assert (page.evaluate(SHOWN)["filter"], page.evaluate(SHOWN)["xs"]) == ("cell-table-77", 0)
+    page.click("#view-undo")
+    # its table is in that view (closed, so the plot may still wait for it to be built)
+    until(page, f"() => {{ const s = ({SHOWN})(); return s?.filter === 'cell-table-A' && !(s.unresolved || '').includes('not in this view'); }}")
+    page.click("#view-redo")
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('not in this view')")
+    assert (page.evaluate(SHOWN)["filter"], page.evaluate(SHOWN)["xs"]) == ("cell-table-77", 0)

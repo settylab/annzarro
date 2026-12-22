@@ -1262,7 +1262,7 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
       $tableFilterSelect.append($option);
     });
     
-    if (carried.has(currentValue)) $tableFilterSelect.append(new Option(carried.get(currentValue).title || currentValue, currentValue));      // a table that cannot be built here stays chosen
+    if (carried.has(currentValue) && !$tableFilterSelect.find(`option[value="${currentValue}"]`).length) $tableFilterSelect.append(new Option(carried.get(currentValue)?.title || `Not in this view (${currentValue})`, currentValue));      // a table that cannot be built here, or that the view came without, stays chosen
     
     // Check if the current table filter is still available
     const isCurrentTableAvailable = currentValue && 

@@ -36,21 +36,26 @@ function cleanConfig(id, config) {
  * kept so that saving the view again writes them back as they came. They are no panels: nothing lists or draws them.
  * They are those of the view shown: an arriving view and a step of the history start anew, another dataset empties them,
  * Add to current panels adds, Clear closed panels drops.
+ *
+ * Beside them, the ids its panels filter by that the view holds no panel for (`miss`): `has` knows them, there is no
+ * configuration to get and none to write back, the panel naming one carries it.
  */
 export function createCarried() {
     const kept = new Map();
+    const missing = new Set();
     let dataset = null;      // the open one, as DatasetState last said
     return {
         /** Empty, for the panels of the view that arrives. */
         anew() {
             kept.clear();
+            missing.clear();
             return this;
         },
         /** The dataset state changed: another dataset, or none for the view, is not theirs. The same one again is. */
         follow({ status, path }) {
-            if (status === 'nodata') { kept.clear(); dataset = null; }
+            if (status === 'nodata') { kept.clear(); missing.clear(); dataset = null; }
             if (status !== 'open') return;
-            if (dataset !== null && dataset !== path) kept.clear();
+            if (dataset !== null && dataset !== path) { kept.clear(); missing.clear(); }
             dataset = path;
         },
         /** @param {Array<{id: string, config: Object}>} entries */
@@ -58,7 +63,8 @@ export function createCarried() {
             for (const { id, config } of entries) if (id && config) kept.set(id, JSON.parse(JSON.stringify(config)));
         },
         ids: () => [...kept.keys()],
-        has: (id) => kept.has(id),
+        has: (id) => kept.has(id) || missing.has(id),
+        miss: (id) => missing.add(id),
         get: (id) => kept.get(id),
         /** Clear closed panels: drop all but `spare`. @returns {() => void} its Undo */
         drop(spare) {
@@ -124,6 +130,10 @@ export function closedPanelsOfView(view, canRestore = () => true, carry = null) 
             continue;
         }
         closed.push({ id, type, config: cleanConfig(id, config) });
+    }
+    for (const config of Object.values(all)) {
+        const source = config && config.tableFilter;
+        if (source && source !== 'none' && !Object.hasOwn(all, source)) carry?.miss?.(source);
     }
     return { closed, skipped };
 }
