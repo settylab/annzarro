@@ -19,6 +19,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import DATA, GENES, _url, page, served  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.table_columns import NEXT_TASK, SURFACE, add_column, apply_columns, listed, open_columns, open_line, pick_method  # noqa: E402
@@ -319,14 +320,8 @@ def test_zscore_mean_offered_on_csr(page, served_csr):
 
 # ------------------------------------------------------------------ states of a column
 
-NOTICE = """(box) => { const el = document.querySelector(box + ' .score-notice');
-    return el ? { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
-        actions: [...el.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) } : null; }"""
-
-
 def _wait_notice(page, state):
-    until(page, """([box, state]) => { const el = document.querySelector(box + ' .score-notice'); return !!el && el.dataset.state === state; }""", [BOX, state], timeout=60)
-    return page.evaluate(NOTICE, BOX)
+    return lh.wait_table_notice(page, BOX, state, timeout=60)
 
 
 def test_gone_group_sends_nothing(page, served):
@@ -343,7 +338,7 @@ def test_deleted_grouping_column_says_so_and_can_be_removed(page, served):
     notice = _wait_notice(page, "deleted")
     assert "score-remove|Remove column" in notice["actions"], notice
     assert not _genes(page)
-    page.click(f"{BOX} [data-ps-action='score-remove']")
+    lh.table_action(page, BOX, "score-remove")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().columns.length === 0", TID)
 
 
@@ -353,9 +348,9 @@ def test_changed_group_offers_keep_or_remove(page, served):
     _open(page, served, columns=[changed])
     notice = _wait_notice(page, "changed")
     assert "group-keep|Keep" in notice["actions"], notice
-    page.click(f"{BOX} [data-ps-action='group-keep']")
+    lh.table_action(page, BOX, "group-keep")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().columns[0].groupWas[0] === 'B cell'", TID)
-    until(page, "(box) => !document.querySelector(box + ' .score-notice')", BOX)
+    lh.wait_no_table_notice(page, BOX)
 
 
 def test_tab_has_no_search_field(page, served):

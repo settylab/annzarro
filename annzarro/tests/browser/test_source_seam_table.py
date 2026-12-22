@@ -18,6 +18,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.table_columns import SURFACE, listed, open_columns  # noqa: E402
 from annzarro.tests.browser.test_gene_score_plots import N_OBS, _url, served  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -101,10 +102,7 @@ def _column(page, index):
 
 
 def _notice(page):
-    return page.evaluate("""(box) => {
-        const el = document.querySelector(box + ' .score-notice');
-        return el ? { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim() } : null;
-    }""", BOX)
+    return lh.table_notice(page, BOX)
 
 
 def _api(page, expr):
@@ -131,8 +129,9 @@ def test_a_column_of_a_source_that_is_missing_is_built_and_fills_in_place_when_i
     # the table is there at once, the column says the source is not there
     assert _headers(page)[:3] == ["Cell ID", "score", "Grouping A (deleted)"], _headers(page)
     assert set(_column(page, 2)) == {"no score"}
-    until(page, "(box) => { const el = document.querySelector(box + ' .score-notice'); return !!el && el.dataset.state === 'deleted'; }", BOX)
-    assert "Remove column" in page.inner_text(f"{BOX} .score-notice")
+    note = lh.wait_table_notice(page, BOX, "deleted")
+    assert "score-remove|Remove column" in note["actions"], note
+    assert page.locator(f"{BOX} .score-notice").count() == 0, "no box over the rows of a drawn table"
     until(page, "(box) => [...document.querySelectorAll(box + ' .dataTables_scrollBody tbody tr')].every(tr => !tr.children[1].textContent.includes('\u2026'))", BOX)    # the other column is there
     # a state the user set up: pages of 10, sorted by the other column, on page 2
     page.evaluate("""(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable(); dt.page.len(10).draw(); dt.order([1, 'desc']).draw(); dt.page(2).draw('page'); }""", BOX)
@@ -142,7 +141,7 @@ def test_a_column_of_a_source_that_is_missing_is_built_and_fills_in_place_when_i
     assert set(_column(page, 2)) <= set(CATEGORIES) | {"no value"}
     assert _api(page, "dt.page()") == 2, "the table was not rebuilt"
     assert _column(page, 0) == rows
-    until(page, "(box) => !document.querySelector(box + ' .score-notice')", BOX)
+    lh.wait_no_table_notice(page, BOX)
 
 
 def test_the_column_sorts_filters_and_exports_by_its_labels(page, served):

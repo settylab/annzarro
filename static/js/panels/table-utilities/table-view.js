@@ -8,6 +8,7 @@ import { isAbort } from '../../utils/load-scope.js';
 import { createPopover } from '../../ui/popover.js';
 import { dropConditions, sameScoreColumn, isScoreColumn } from '../../utils/score-column.js';
 import { referencedKeys, isDerived, isFormula } from '../../utils/line-select.js';
+import { columnWays } from './table-score-ui.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { getColumnDisplayName } from './column-read.js';
 import { escapeAttr } from './table-definitions.js';
@@ -32,7 +33,7 @@ export function stateOf(entry) {
     if (view.state === 'absent') return { text: 'not in this dataset', op: 'remove' };
     if (view.state === 'deleted') return { text: notice && notice.headline ? `deleted: ${notice.headline}` : 'deleted', op: 'remove' };
     if (view.state === 'stopped' || view.state === 'cancelled') return { text: 'stopped', op: 'retry' };
-    if (view.state === 'failed' || view.state === 'refused') return { text: `failed: ${snap.message || (notice && notice.headline) || 'no values'}`, op: 'retry', failed: true };
+    if (view.state === 'failed' || view.state === 'refused') return { text: 'failed', why: snap.message || (notice && notice.headline) || 'no values', op: 'retry', failed: true };
     if (has('score-compute')) return { text: `not computed${notice.text ? ` · ${notice.text}` : ''}`, op: 'compute' };
     if (view.kind === 'updating') return { text: 'updating…', op: has('score-cancel') ? 'stop' : null };
     if (view.kind === 'pending') {
@@ -228,16 +229,21 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
      * header), Remove.
      */
     function itemsOf(column, { list = false } = {}) {
-        const { op } = stateOf(TableColumns.entry(id, column));
+        const { op, why } = stateOf(TableColumns.entry(id, column));
+        const ways = waysOf(column).map(({ op: name, label }) => ({ op: name, label, disabled: false }));
         const at = columns().findIndex((c) => keyOf(c) === keyOf(column));
         const item = (name, disabled = false) => ({ op: name, label: OPS[name], disabled });
-        return [...(op && op !== 'remove' ? [item(op)] : []), item('rename'), ...(isDerived(column) || isFormula(column) ? [item('edit')] : []),
+        return [...(why ? [{ op: 'why', label: why, note: true }] : []), ...(op && op !== 'remove' ? [item(op)] : []), ...ways, item('rename'), ...(isDerived(column) || isFormula(column) ? [item('edit')] : []),
             item(list ? 'up' : 'left', at <= 0), item(list ? 'down' : 'right', at >= columns().length - 1), item('remove')];
     }
+
+    /** The ways out that only the column's notice knows (open its source, keep a changed group, take its conditions off). */
+    const waysOf = (column) => columnWays(container(), keyOf(column));
 
     function run(op, column) {
         const entry = TableColumns.entry(id, column);
         if (op === 'remove') remove([column]);
+        else if (op.includes('-')) waysOf(column).find((way) => way.op === op)?.run();
         else if (op === 'rename' || op === 'edit') {
             // the header's menu goes first and the click ends, or the list takes it for a click outside
             if (menu) menu.destroy();
@@ -259,7 +265,8 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         menu = createPopover({
             anchor: button, name: 'column-menu', title: `${getColumnDisplayName(column)}: column menu`, menu: true, trigger: 'manual',
             render: (body) => {
-                for (const { op, label, disabled } of itemsOf(column)) {
+                for (const { op, label, disabled, note } of itemsOf(column)) {
+                    if (note) { body.appendChild(Object.assign(document.createElement('div'), { className: 'az-card__why', textContent: label })); continue; }
                     const item = body.appendChild(document.createElement('button'));
                     Object.assign(item, { type: 'button', className: 'az-card__op', textContent: label, disabled });
                     item.setAttribute('role', 'menuitem');

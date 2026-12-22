@@ -121,20 +121,24 @@ def _notice(page):
         if (!el) return null;
         return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
                  actions: [...el.querySelectorAll('[data-ps-action], [data-wait-action]')].map(b => (b.dataset.psAction || b.dataset.waitAction) + '|' + b.textContent.trim()) };
-    }""", BOX) or lh.badge_notice(page, BOX)
+    }""", BOX) or lh.badge_notice(page, BOX) or lh.table_notice(page, BOX)
 
 
 def _wait_notice(page, state):
     until(page, """([box, state]) => { const el = document.querySelector(box + ' .score-notice, ' + box + ' .az-wait');
         if (el) return el.dataset.state === state;
         const tag = document.querySelector(box + ' .ps-tag[data-tag="wait"]');
-        return !!tag && (tag.classList.contains('ps-tag--warning') ? 'ask' : 'working') === state; }""",
+        if (tag) return (tag.classList.contains('ps-tag--warning') ? 'ask' : 'working') === state;
+        const root = document.querySelector(box);
+        const strip = root && root.parentNode.querySelector('[data-coverage-for$="-for-' + root.id + '"]');
+        return !!strip && !!strip.querySelector('.ps-tag[data-tag="score"]') && root.dataset.sourceState === state; }""",
           [BOX, LINE.get(state, state)])
     return _notice(page)
 
 
 def _wait_no_notice(page):
     until(page, "(box) => !document.querySelector(box + ' .score-notice, ' + box + ' .az-wait, ' + box + ' .ps-tag[data-tag=\"wait\"]')", BOX)
+    lh.wait_no_table_notice(page, BOX)
 
 
 def _calls(page, kind=None):
@@ -272,7 +276,7 @@ def test_a_cancelled_score_says_no_score_and_offers_compute_and_remove(page, ser
     assert st["header"] == "T cell score (no score)" and st["cells"] == ["no score"] and st["sortOff"] and st["exportOff"]
     assert "has no score" in st["exportNote"]
     # Compute asks again, and the same table fills in
-    _action(page, "score-compute", BOX)
+    lh.table_action(page, BOX, "score-compute")
     until(page, "() => window.__ctls.length === 2")
     _finish(page, 1)
     _wait_ready(page)
@@ -288,11 +292,11 @@ def test_a_failed_score_offers_retry_and_remove_and_remove_takes_the_column_out(
     note = _wait_notice(page, "failed")
     assert "'T cell score' could not be computed: Failed to read the dataset: the server stopped responding." in note["text"]
     assert [a.split("|")[0] for a in note["actions"]] == ["score-retry", "score-open", "score-remove"], note["actions"]
-    page.click(f"{BOX} .score-notice [data-ps-action='score-retry']")
+    lh.table_action(page, BOX, "score-retry")
     until(page, "() => window.__ctls.length === 2")
     page.evaluate("() => window.__error(1, 'read_failed', 'again')")
     _wait_notice(page, "failed")
-    page.click(f"{BOX} .score-notice [data-ps-action='score-remove']")
+    lh.table_action(page, BOX, "score-remove")
     until(page, "(box) => ![...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.includes('T cell score'))", BOX)
     assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns.map(c => c.type)", TID) == ["obs"]
     assert page.locator(f"{BOX} .score-notice, {BOX} .az-wait").count() == 0
@@ -331,7 +335,7 @@ def test_a_deleted_signature_says_deleted_and_keeps_its_column_until_removed(pag
     assert st["header"] == "T cell score (deleted)" and st["cells"] == ["no score"] and st["exportOff"]
     # the table keeps the column (and the chooser lists it) until the user removes it
     assert [c["type"] for c in page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", TID)] == ["obs", "gene-score"]
-    page.click(f"{BOX} .score-notice [data-ps-action='score-remove']")
+    lh.table_action(page, BOX, "score-remove")
     until(page, "(box) => document.querySelectorAll(box + ' .dataTables_scrollHead th').length === 2", BOX)
 
 
@@ -725,7 +729,7 @@ def test_a_score_for_other_cells_is_asked_for_again_and_then_fails_with_retry_in
     assert [a.split("|")[0] for a in note["actions"]][0] == "score-retry"
     st = _state(page)
     assert st["header"] == "T cell score (no score)" and st["cells"] == ["no score"] and st["exportOff"]
-    page.click(f"{BOX} .score-notice [data-ps-action='score-retry']")
+    lh.table_action(page, BOX, "score-retry")
     until(page, "() => window.__ctls.length === 3")
     _finish(page, 2)
     _wait_ready(page)

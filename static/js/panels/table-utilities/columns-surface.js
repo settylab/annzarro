@@ -266,7 +266,7 @@ function createColumnsSurface({ id, rows, view, button }) {
                     controls.push(el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-col-op', data: { op: state.op },
                         aria: { label: `${OP_LABELS[state.op]} ${name}` }, on: { click: () => view.run(state.op, column) } }, OP_LABELS[state.op]));
                 }
-                const card = createEntityCard({ el, index, title: shortColumnName(name), headTitle: name, onMove: (from, to) => view.move(getColumnKey(view.columns()[from]), to),
+                const card = createEntityCard({ el, index, title: shortColumnName(name), headTitle: state.why ? `${name}: ${state.why}` : name, onMove: (from, to) => view.move(getColumnKey(view.columns()[from]), to),
                     rename: { label: name, active: naming && naming.key === key ? naming.text : null, onSave: (text) => view.rename(key, text),
                         onDraft: (text) => { naming = text === null ? null : { key, text }; } }, missing: !!state.failed || state.op === 'remove',
                     summary: [typeWord(column), state.text].filter(Boolean).join(' \u00b7 '), dragType: `az-column-${id}`, controls,

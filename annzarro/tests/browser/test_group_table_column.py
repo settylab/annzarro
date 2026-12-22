@@ -34,6 +34,7 @@ else:
 
 from annzarro.tests.browser.table_columns import SURFACE, listed, open_columns  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import served, _url, N, DATA  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
@@ -141,10 +142,7 @@ def _api(page, expr):
 
 
 def _notice(page):
-    return page.evaluate("""(box) => { const el = document.querySelector(box + ' .score-notice');
-        if (!el) return null;
-        return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
-                 actions: [...el.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) }; }""", BOX)
+    return lh.table_notice(page, BOX)
 
 
 def _held(page):
@@ -365,7 +363,7 @@ def test_a_table_filtering_on_a_grouping_built_from_it_shows_the_cycle_state_fro
     ring = {TA: _table([OBS_TYPE, by(GA)], searchBuilderConfig=equals(GA, "Grouping 1", "in Table 1 | B cell")),
             GA: _grouping(partitionings=[{"source": {"type": "table", "key": TA}}, CELL_TYPE])}
     _open(page, served, ring, open_ids=(TA, GA))
-    until(page, "(box) => { const el = document.querySelector(box + ' .score-notice'); return !!el && el.dataset.state === 'cycle'; }", BOX)
+    lh.wait_table_notice(page, BOX, "cycle")
     note = _notice(page)
     assert note["text"].startswith("'Grouping 1' and 'Table 1' depend on each other."), note
     assert note["actions"] == ["score-open|Open grouping", "score-unfilter|Remove this filter"], note
@@ -382,8 +380,9 @@ def test_a_table_filtering_on_a_grouping_built_from_it_shows_the_cycle_state_fro
     _shot(page, "g10-cycle-dark")
     _theme(page, "light")
     # Remove this filter ends the loop: the conditions on the column go, the column stays, and the grouping computes
-    page.click(f"{BOX} .score-notice [data-ps-action='score-unfilter']")
-    until(page, "(box) => !document.querySelector(box + ' .score-notice') && !document.querySelector(box + ' .az-score-held-note')", BOX)
+    lh.table_action(page, BOX, "score-unfilter")
+    lh.wait_no_table_notice(page, BOX)
+    until(page, "(box) => !document.querySelector(box + ' .az-score-held-note')", BOX)
     cfg = page.evaluate("(id) => JSON.stringify(window.PanelManager.getPanel(id).getConfig().searchBuilderConfig || {})", TA)
     assert key_of(GA) not in cfg, cfg
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'ready'", A)

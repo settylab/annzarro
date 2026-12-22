@@ -46,10 +46,11 @@ painter.register({
     entries(container) {
         const id = BOUND.get(container);
         if (!id) return [];
-        return TableColumns.entries(id).map(entry => ({
-            role: 'column', snap: entry.snap, rec: entry,
-            notice: TableColumns.noticeOf(entry)
-        }));
+        return TableColumns.entries(id).map(entry => {
+            const notice = TableColumns.noticeOf(entry);
+            // the table is drawn: no box over its rows. The header, the column's card and menu and the bottom bar say it
+            return { role: 'column', snap: entry.snap, rec: entry, notice: notice && { ...notice, noCard: true } };
+        });
     }
 });
 
@@ -118,6 +119,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 th.insertBefore(span, more);
             }
             const text = ` ${view.suffix}`;
+            span.title = view.state === 'failed' || view.state === 'refused' ? entry.snap?.message || '' : '';
             if (span.textContent !== text) {
                 span.textContent = text;
                 adjust();
@@ -395,7 +397,7 @@ export function createTableActions({ tableIdOf: idOf, hasColumns, worstOf, compu
     };
 }
 
-actions.register(createTableActions({
+const ACTION_DEPS = {
     tableIdOf,
     hasColumns: (id) => TableColumns.entries(id).length > 0,
     worstOf: (host) => { const shown = painter.shownOf(host); return shown && shown.provider === TABLE_PROVIDER ? shown.rec : null; },
@@ -406,4 +408,24 @@ actions.register(createTableActions({
     openSource: (key, hostId, column) => TableColumns.open(column, hostId),
     filtersOn: (host, entry) => { const dt = TABLES.get(host); return !!dt && referencedKeys(dt.searchBuilder.getDetails()).has(entry.key); },
     unfilter: (host, entry) => { const dt = TABLES.get(host); if (dt) dt.searchBuilder.rebuild(dropConditions(dt.searchBuilder.getDetails(), entry.key)); }
-}));
+};
+actions.register(createTableActions(ACTION_DEPS));
+
+/**
+ * What one column's header menu and card offer of its notice's actions, beside their own Retry, Compute, Stop and Remove:
+ * no box lies over a drawn table, so these are reached from the column.
+ * @param {?HTMLElement} host - the table container
+ * @param {string} key - the column's
+ * @returns {Array<{op: string, label: string, run: () => void}>}
+ */
+export function columnWays(host, key) {
+    const id = host && tableIdOf(host);
+    const entry = id ? TableColumns.entries(id).find((e) => e.key === key) : null;
+    const notice = entry && TableColumns.noticeOf(entry);
+    if (!notice) return [];
+    const { actions: made } = createTableActions({ ...ACTION_DEPS, worstOf: () => entry });
+    return notice.actions.filter(([name]) => ['score-open', 'score-unfilter', 'group-keep'].includes(name)).flatMap(([name, label]) => {
+        const target = made[name].target(host);
+        return target ? [{ op: name, label, run: () => made[name].run(target, host) }] : [];
+    });
+}
