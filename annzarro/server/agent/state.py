@@ -57,7 +57,7 @@ def _of_page(data, rows, page) -> list:
     return rows if page is None else [row for row in rows if not elsewhere(row)]
 
 
-def build(config, user, instance, token=None, page=None) -> dict:
+def build(config, user, token=None, page=None) -> dict:
     now = grants.clock()
     data = store.read(config)
     paused = bool(data["paused"].get(user, False))

@@ -4,7 +4,7 @@ With login off there is one agent user, the owner, and a page is the owner's onl
 requester is the operating-system user who started this server is a per-run secret in a file only that user can read
 (``<state_dir>/run/agent-<instance>.json``, 0600 in a 0700 directory). The secret never travels: both sides prove they know it with
 HMAC-SHA256 (wire encoding: M2-CONTRACT section 4a). What the proof buys is two things and nothing more: an unlock key for a page, and
-(grants step) a pending grant without a code. It cannot allow an agent.
+a request of an agent on this computer, which waits for the user's Allow. It cannot allow an agent.
 
 Everything several workers must agree on (used nonces, unlock keys, owner tokens) is in small JSON files of the run directory, changed
 under ``atomic_store`` locks; the run directory is emptied at start and at a clean stop.

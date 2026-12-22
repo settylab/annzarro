@@ -125,7 +125,7 @@ def get_state():
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
-        body = state_module.build(_config(), _user(), _instance(), token, page)
+        body = state_module.build(_config(), _user(), token, page)
         body["dataset_names"] = {}
         for key in ("grants", "requests", "renders", "drawn", "proposals", "activity_tail"):
             body[key], names = (_records if key == "activity_tail" else _named)(body[key])

@@ -313,7 +313,7 @@ def _due(config, data, grant, now):
     return None
 
 
-def _forgotten(data, grant, now) -> bool:
+def _forgotten(grant, now) -> bool:
     """Whether an ended row has told its reason long enough: an agent's 7 days; a request's as long as its code could still be used, and at
     least as long as a request waits. A code whose invitations are all over is collected by nobody, so its count may go with it."""
     if grant["status"] not in ("denied", "revoked"):
@@ -332,7 +332,7 @@ def settle(config, data, now, rows=None) -> dict:
         if due:
             event, when, why = due
             grants.move(data, grant, event, when, why=why)
-        if _forgotten(data, grant, now):
+        if _forgotten(grant, now):
             del data["grants"][gid]
     if rows is None:
         visitors.leave(data, now)
@@ -343,7 +343,7 @@ def settled(config, data, now) -> dict:
     """:func:`settle` for a reader (:func:`.store.read`): ``data`` itself where nothing is due. ``data`` is shared by all readers and what
     is due stays so until somebody writes, so the rows that are due are copied, and nothing else. They are picked once: a page that goes
     a moment later is the next read's."""
-    due = [gid for gid, g in data["grants"].items() if (g.get("key") or grants.is_request(g)) and (_due(config, data, g, now) or _forgotten(data, g, now))]
+    due = [gid for gid, g in data["grants"].items() if (g.get("key") or grants.is_request(g)) and (_due(config, data, g, now) or _forgotten(g, now))]
     if not due:
         return data
     rows = {**data["grants"], **{gid: dict(data["grants"][gid]) for gid in due}}
