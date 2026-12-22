@@ -173,4 +173,5 @@ def test_our_own_sentence_survives_read_info(tmp_path, monkeypatch, which, where
         monkeypatch.setattr(dataset_info, "_structure_from", refuse)
     with pytest.raises(dataset_info.InfoError) as refused:
         dataset_info.read_info(str(path), ["structure"])
-    assert str(refused.value) == f"Cannot read d.h5ad as AnnData: {error}"
+    said = "it is busy; try again in a moment" if which == "busy" else error        # the seconds waited are for the log
+    assert str(refused.value) == f"Cannot read d.h5ad as AnnData: {said}"
