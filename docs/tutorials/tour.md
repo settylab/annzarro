@@ -335,9 +335,8 @@ distance), a volcano, a fold-change map and a cell table. From the grid of secti
     range**, as in step 12. Close the bottom-right volcano with × in its header; the top-right
     one now holds the same view.
 20. Click **Split top and bottom** on the top-right volcano and choose **Cell Table**. In its
-    controls, under "Available columns" on the `obs` tab, tick `Age`, `highres_celltype` and
-    `kompot_da_Young_to_Old_lfc_zscore` (type in "Search obs..." to find them) and click
-    **Apply changes**. In "Advanced search" click **Add condition** and set
+    **Columns**, choose **obs** and tick `Age`, `highres_celltype` and
+    `kompot_da_Young_to_Old_lfc_zscore` (type part of a name to find them). In "Advanced search" click **Add condition** and set
     `highres_celltype` · `Equals` · `HSC`.
 21. Close all controls.
 
@@ -371,7 +370,7 @@ nested if needed. A plot can take the rows that pass as a mask ("Table filter").
 needs no new data from the server, because the plot already holds every cell.
 
 22. Start a new layout (or split any tile) with a **Cell Table**: tick `Age`,
-    `highres_celltype` and `kompot_da_Young_to_Old_lfc_zscore`, **Apply changes**.
+    `highres_celltype` and `kompot_da_Young_to_Old_lfc_zscore` (**Columns**).
 23. **Add condition**: `highres_celltype` · `Equals` · `HSC`.
 24. **Add condition** again: `kompot_da_Young_to_Old_lfc_zscore` · `Greater Than` · type `2`.
     The vertical **AND** button left of the conditions combines them; click it to switch to OR.
@@ -382,7 +381,7 @@ needs no new data from the server, because the plot already holds every cell.
     :alt: Cell table with its controls open. Available columns tabs obs, obsm, obsp, layers, Gene score, Cell groupings; Selected columns Age, highres_celltype, kompot_da_Young_to_Old_lfc_zscore; Advanced search (2) with highres_celltype Equals HSC AND kompot_da_Young_to_Old_lfc_zscore Greater Than 2; 290 of 8,090 entries.
     :width: 80%
 
-    The table with its controls open (column chooser at the top) and the two conditions.
+    The table with its controls open and the two conditions.
     ```
 
 25. Click **Split side by side** on the table and add a **Cell Plot**: UMAP axes, **Color**

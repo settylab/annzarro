@@ -44,9 +44,8 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 1. Open `bm_aging_annzarro.zarr` with the dataset button (left of the bar under the header).
 2. Set **Focused gene** to `H2-Q7`. Set **Focused cell** to `Mature_Young_2#TCAATTCAGTGAGGCT-1`
    (type `TCAATTCAGTGAGGCT` and pick it).
-3. Add a **Gene Table**. Open its controls (the chevron in the tile header) and, on the `var`
-   tab, tick `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`. Press
-   **Apply changes**.
+3. Add a **Gene Table**. Open its controls (the chevron in the tile header), then **Columns**,
+   **var**, and tick `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`.
 4. Add a **Gene Plot**: **X** `var`, `kompot_de_Young_to_Old_mean_lfc`; **Y** `var`,
    `kompot_de_Young_to_Old_mahalanobis`. In **Table**, choose the gene table and leave the remove
    toggle (the eye) off, so the genes outside the table stay as grey points
@@ -57,12 +56,8 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 (tut-gg-columns)=
 ## 2. Add a column from the focused gene and one from the focused cell
 
-1. In the gene table's controls, open the `varp` tab. It lists the columns the table has, and under
-   them one **add row**: a select for the gene (the focused gene, marked `(focused)`, and every gene a
-   plot is locked to), a select for the matrix and the button **Add column**. Choose `H2-Q7 (focused)`
-   and `spearman_fold_change`, then press **Add column**. The tab says "Added
-   spearman_fold_change: H2-Q7. Apply changes to show it in the table.", and the column is listed in
-   **Selected columns**.
+1. In the gene table's **Columns**, choose **varp** and the matrix `spearman_fold_change`, then tick `H2-Q7`, listed as
+   `(focused)`. The list starts with the focused gene and every gene a plot is locked to. The column is in the table at once.
 
    ```{figure} ../_static/screens/tutorials/gene-groups-chooser-varp.png
    :class: screenshot
@@ -71,18 +66,17 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
    The focused gene's row of a `varp` matrix, added as a column.
    ```
 
-2. Open the `layers` tab. Its add row offers the focused cell, marked `(focused)`, and the layer.
-   Choose `Mature_Young_2#TCAATTCAGTGAGGCT-1 (focused)` and
-   `kompot_de_Young_to_Old_fold_change`, then press **Add column**.
+2. Choose **layers** and the layer `kompot_de_Young_to_Old_fold_change`, then tick
+   `Mature_Young_2#TCAATTCAGTGAGGCT-1`, listed as `(focused)`.
 
    ```{figure} ../_static/screens/tutorials/gene-groups-chooser-layer.png
    :class: screenshot
    :alt: The layers tab with the fold change of the focused monocyte added: the cell under its layer, the add row beneath it, and four columns in Selected columns.
 
-   The focused cell's row of a layer. **Selected columns** now lists four columns.
+   The focused cell's row of a layer. The table now has four columns.
    ```
 
-3. Press **Apply changes**. The table gains two columns, headed
+3. The table now has two more columns, headed
    `spearman_fold_change: H2-Q7` and
    `kompot_de_Young_to_Old_fold_change: Mature_Young_2#TCAATTCAGTGAGGCT-1`.
 
@@ -205,9 +199,8 @@ The focused cell is the LMPP; the column header still names the monocyte.
 
 A table column depends on its cell or gene, never on the fact that it was focused when you
 picked it. The group you built stays the group you built; the focus is free for exploring. To
-compare with the LMPP, open the `layers` tab: the add row now offers the LMPP, marked
-`(focused)`, next to the monocyte, which the tab lists as ticked under the layer. Choose it and press **Add column** to
-add a second column.
+compare with the LMPP, open **Columns** and **layers**: the list now offers the LMPP, marked
+`(focused)`, next to the monocyte, which it lists as ticked under the layer. Tick the LMPP to add a second column.
 
 ```{figure} ../_static/screens/tutorials/gene-groups-chooser-after.png
 :class: screenshot

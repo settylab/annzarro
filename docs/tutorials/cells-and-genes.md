@@ -57,7 +57,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 4. Set **Color** to `layer`, `kompot_de_Young_to_Old_fold_change`, "Focused gene …".
 5. Choose **Map** `RdBu` and press **Center at 0**, so blue is a loss and red a gain.
 6. Make sure **Highlight focused cell** is on. The focused monocyte gets a dark marker.
-7. Add a cell table with the columns `midres_celltype` and `kompot_da_Young_to_Old_lfc_direction` (tab `obs`).
+7. Add a cell table with the columns `midres_celltype` and `kompot_da_Young_to_Old_lfc_direction` (from **obs**).
    **Add condition**: the direction column **Equals** `neutral`. The table keeps 7,018 of 8,090 cells. Rename the table
    `Both ages sampled`, and in the cell plot set **Table** to it. Cells outside the table turn grey.
 
@@ -75,8 +75,8 @@ cell is the focused monocyte (−0.37).
 The mean log fold change of Chil3 is −0.061, but per cell it runs from −0.66 to +0.26 in these cells. A cell table shows
 where the loss is:
 
-8. In the table, add the focused gene's column of the fold-change layer (the `layers` tab's add row: choose `Chil3 (focused)`
-   and the layer, then **Add column**). **Add condition**: that column **Less Than** `-0.25`. The table keeps 531 cells.
+8. In the table, add the focused gene's column of the fold-change layer (**Columns**, **layers**: choose the layer and tick `Chil3`,
+   listed as `(focused)`). **Add condition**: that column **Less Than** `-0.25`. The table keeps 531 cells.
 
 ```{figure} ../_static/screens/tutorials/cg-column-cells.png
 :class: screenshot
@@ -186,8 +186,8 @@ correlation, the same plot becomes a search for genes that respond together: {do
 
 A gene table counts the directions from the two rows themselves, for any pair of cells:
 
-1. Add a gene table with the column `kompot_de_Young_to_Old_is_de` (tab `var`) and, from the
-   `layers` tab's add row, the fold-change columns for the locked monocyte and for the focused cell (**Add column** once for each).
+1. Add a gene table with the column `kompot_de_Young_to_Old_is_de` (**var**) and, from
+   **layers** in **Columns**, the fold-change columns for the locked monocyte and for the focused cell (one tick each).
 2. Build this filter in **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
    holds two AND groups: (monocyte column **Greater Than** `0` AND focused-cell column **Less Than** `0`) and
    (monocyte column **Less Than** `0` AND focused-cell column **Greater Than** `0`). To nest a group, use
