@@ -100,11 +100,10 @@ function placeholderOf(tile) {
     // the loading display (utils/wait.js): work on its way, or a plot that waits for its place on the screen (a question: askedBy)
     const display = tile && tile.querySelector('.az-wait');
     if (display) return { pending: text(display.querySelector('.az-wait__text')) };
-    // a table whose rows are held: its filter reads a column that is not there (table-score-ui.js)
+    // a table whose rows are held: its filter reads a column that is not there (table-score-ui.js); a column that asks first: askedBy
     const held = tile && tile.querySelector('.az-score-held-note');
     if (held) {
         const { state, scoreState } = held.dataset, message = text(held);
-        if (scoreState === 'awaiting') return { state: noticeEnd(scoreState), message, noYes: true };
         return state === 'waiting' ? { pending: message } : { state: noticeEnd(scoreState || state), message };
     }
     const el = tile && tile.querySelector('.coverage-placeholder');
@@ -121,12 +120,14 @@ function placeholderOf(tile) {
 /**
  * What panel `id` asks the user before it computes, as a `question` (--yes does not start a computation), else null. The one place that
  * decides it. Either the loading display over the panel asks: it has buttons then, and a plot that only waits for its place on the screen
- * has none. Or a source of the panel asks (utils/settle-bus.js openQuestions): a drawn plot keeps its drawing meanwhile, without what the
+ * has none. Or a table holds its rows for a column that asks. Or a source of the panel asks (utils/settle-bus.js openQuestions): a drawn plot keeps its drawing meanwhile, without what the
  * source would give (no colour, say), so it is never final; a plot not drawn yet may still be served by work under way (`busy`).
  */
 function askedBy(id, tile, { drawn, busy }) {
     const display = tile && tile.querySelector('.az-wait[data-state="ask"]');
     if (display && display.querySelector('.az-wait__do button')) return { state: 'question', noYes: true, message: text(display.querySelector('.az-wait__text')) };
+    const held = tile && tile.querySelector('.az-score-held-note[data-score-state="awaiting"]');
+    if (held) return { state: 'question', noYes: true, message: text(held) };
     const q = drawn || !busy ? openQuestions().find((one) => one.panelId === id) : null;
     if (!q) return null;
     return { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
