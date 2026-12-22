@@ -642,6 +642,9 @@ def _fill(sel, value):
 def _subset(n):
     """The subset dialog: show `n` cells, or every cell (None)."""
     def act(page):
+        if page.query_selector(".az-popover"):
+            page.keyboard.press("Escape")                # a user closes Plot options, which may cover the button
+            page.wait_for_selector(".az-popover", state="detached")
         page.click("#subset-button")
         page.wait_for_selector("#subset-modal", state="visible")
         if n is None:
