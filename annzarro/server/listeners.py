@@ -63,17 +63,28 @@ def _resolve(host, port):
     return found
 
 
+def bind_on_windows(sock, address):
+    """Bind ``sock`` so that the port is this server's alone. For a port that is taken Windows has two answers."""
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    try:
+        sock.bind(address)
+    except OSError as error:
+        if error.errno not in (errno.EADDRINUSE, errno.EACCES):
+            raise
+        raise OSError(errno.EADDRINUSE, "Address already in use, or reserved by Windows") from error
+
+
 def _listen(family, sockaddr):
     """A listening socket (listening at once: a bound socket that does not listen yet can still be joined)."""
     sock = socket.socket(family, socket.SOCK_STREAM)
     try:
-        if os.name == "nt":
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        else:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if family == socket.AF_INET6:
             sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        sock.bind(sockaddr)
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            bind_on_windows(sock, sockaddr)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(sockaddr)
         sock.listen(128)
     except BaseException:
         sock.close()

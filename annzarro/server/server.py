@@ -11,6 +11,7 @@ import contextlib
 import json
 import logging
 import os
+import socket
 import sys
 import threading
 import time
@@ -411,6 +412,9 @@ def run_server(
                     logger.warning("The reloader and debugger are off: agent connections are on with no sign-in.")
                 _serve_with_werkzeug(app, sockets, ssl_context)
             else:
+                if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    from werkzeug.serving import BaseWSGIServer
+                    BaseWSGIServer.server_bind = _bind_werkzeug_on_windows
                 app.run(
                     host=use_host,
                     port=use_port,
@@ -484,6 +488,14 @@ class _Sliced:
             close()
 
 
+def _bind_werkzeug_on_windows(server):
+    """In place of ``BaseWSGIServer.server_bind``. The process the reloader starts inherits the socket and binds none."""
+    from annzarro.server import listeners
+    listeners.bind_on_windows(server.socket, server.server_address)
+    server.server_address = server.socket.getsockname()
+    server.server_name, server.server_port = server.server_address[:2]
+
+
 def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True, sockets=None):
     """Serve with waitress, which keeps a browser's connections open (HTTP/1.1 keep-alive).
 
@@ -508,6 +520,9 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     # waitress reads a whole request body before the app sees it; the app refuses
     # a body over its limit with a JSON 413, so waitress' own limit sits above it.
     body_limit = max(int(max_body_bytes or 0) * 2, 1 << 30)
+    if sockets is None and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        from annzarro.server import listeners
+        sockets = [listeners._listen(*found) for found in listeners._resolve(host, port)]
     where = {"host": host, "port": port} if sockets is None else {"sockets": sockets}
     serve(_SliceLargeBodies(app), **where, threads=int(threads or WAITRESS_THREADS),
           channel_timeout=WAITRESS_CHANNEL_TIMEOUT, max_request_body_size=body_limit,
