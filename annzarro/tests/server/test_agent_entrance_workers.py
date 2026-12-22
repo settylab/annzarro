@@ -55,7 +55,9 @@ class Site(Served):
         return self.log.read_text().count("Registered all routes")
 
     def workers(self):
-        """The pids of the workers that live."""
+        """The pids of the workers that live. A test that asks is skipped where there is no /proc (macOS)."""
+        if not os.path.isdir("/proc"):
+            pytest.skip("the workers that live, and that they stand still, are read from /proc")
         pids = re.findall(r"Booting worker with pid: (\d+)", self.log.read_text())
         return [int(pid) for pid in pids if os.path.exists(f"/proc/{pid}") and "Z" not in open(f"/proc/{pid}/stat").read().split(")")[1][:3]]
 

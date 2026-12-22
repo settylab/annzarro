@@ -449,7 +449,8 @@ jobs:
 
   # The agents on macOS: the helper, the encrypted address, the start of the app's server and the files both keep; then the
   # drawing for an agent and the agents' pages in Chromium and in WebKit, Safari's engine. test_agent_guards.py and
-  # test_agent_owner.py run in macos-listeners. Skips are allowed: some tests are Linux's.
+  # test_agent_owner.py run in macos-listeners (--deselect: pytest does not ignore a file the shell's * names). Skips are
+  # allowed: some tests are Linux's.
   macos-agents:
     name: macOS agents (helper, server, drawing, pages)
     needs: plan
@@ -481,8 +482,8 @@ jobs:
           annzarro/tests/server/test_secret_key.py
           annzarro/tests/utils/test_loopback.py
           annzarro/tests/utils/test_server_record.py
-          --ignore=annzarro/tests/server/test_agent_guards.py
-          --ignore=annzarro/tests/server/test_agent_owner.py
+          --deselect annzarro/tests/server/test_agent_guards.py
+          --deselect annzarro/tests/server/test_agent_owner.py
 
       - name: Drawing and pages
         if: ${{ !cancelled() }}
@@ -522,16 +523,18 @@ jobs:
           app-python: 'true'
 
       - name: Helper
+        timeout-minutes: 20            # a step that hangs fails the job, which may fail; a job that runs out of time is cancelled
         shell: bash
         run: >
-          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short
+          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short --continue-on-collection-errors
           annzarro/tests/agent/bridge
 
       - name: Server
         if: ${{ !cancelled() }}
+        timeout-minutes: 30
         shell: bash
         run: >
-          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short
+          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short --continue-on-collection-errors
           annzarro/tests/server/test_agent*.py
           annzarro/tests/server/test_desktop*.py
           annzarro/tests/server/test_admin_atomic_store.py

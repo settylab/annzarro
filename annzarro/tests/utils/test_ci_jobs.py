@@ -97,8 +97,8 @@ def test_the_two_user_job_runs_the_test_after_the_second_user_action():
 
 
 def _tests_of(job):
-    """The files a job's pytest commands run, with globs and folders resolved."""
-    named = re.findall(r"(--ignore=)?(annzarro/tests/[\w/*]+(?:\.py)?)", runs(job))
+    """The files a job's pytest commands run, with globs and folders resolved. ``--ignore`` leaves out no file that is named, by a glob too."""
+    named = re.findall(r"(--deselect (?=\S+\.py(?:\s|$)))?(annzarro/tests/[\w/*]+(?:\.py)?)", runs(job))
     files = {out: {f.relative_to(ROOT).as_posix() for ignore, name in named if bool(ignore) is out for p in ROOT.glob(name)
                    for f in ([p] if p.is_file() else p.rglob("test_*.py"))} for out in (True, False)}
     assert all(list(ROOT.glob(name)) for _, name in named), named
@@ -139,6 +139,9 @@ def test_the_agents_on_windows_block_nothing():
     assert not [name for name, other in jobs.items() if "windows-agents" in other.get("needs", [])]
     assert {"annzarro/tests/agent/bridge/test_key_connect.py", "annzarro/tests/server/test_agent_entrance.py"} <= _tests_of(job)
     assert all(step["shell"] == "bash" for step in job["steps"] if "run" in step), "the globs are the shell's"
+    for step in job["steps"][2:]:
+        assert "--continue-on-collection-errors" in step["run"], "one file that Windows cannot import does not keep the others from running"
+        assert step["timeout-minutes"] < job["timeout-minutes"], "a test that hangs fails its step, and the job does not run out of time"
 
 
 def test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_and_with_one_that_has_not():
