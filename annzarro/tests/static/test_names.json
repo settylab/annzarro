@@ -2457,6 +2457,7 @@
  ],
  "annzarro/tests/browser/test_agents_page.py": [
   "test_a_bad_owner_value_before_a_good_one_still_leaves_the_address_clean",
+  "test_a_card_holds_one_question_however_often_a_button_is_pressed",
   "test_a_change_of_state_is_announced_politely",
   "test_a_dead_token_is_cleared_and_the_page_is_locked",
   "test_a_drawing_that_needs_consent_is_a_card_with_the_consent_words",
@@ -4062,8 +4063,10 @@
  "annzarro/tests/browser/test_dataset_sets_load.py": [
   "test_a_dataset_whose_offer_was_declined_shows_the_checkbox_that_undoes_it",
   "test_a_set_that_cannot_be_used_is_listed_with_the_reason_and_names_are_text",
+  "test_after_a_copy_delete_asks_about_the_card_it_is_on_and_deletes_only_that_one",
   "test_copy_to_my_panel_sets_and_a_second_copy_asks_before_it_replaces",
   "test_delete_asks_in_the_card_and_changes_the_dataset",
+  "test_delete_takes_the_place_of_an_open_overwrite_question",
   "test_load_opens_the_sets_panels_on_this_dataset_and_ignores_what_it_names",
   "test_the_search_filters_both_sections",
   "test_the_section_lists_the_sets_default_first_with_the_card_buttons",
@@ -9782,6 +9785,11 @@
  ],
  "annzarro/tests/js/card-extras.test.mjs": [
   "aboutIt ends a notice with the description, and with the lead alone when there is none"
+ ],
+ "annzarro/tests/js/card-question.test.mjs": [
+  "another question takes the place of the open one",
+  "the same question asked twice stands once, and only its answer counts",
+  "two cards ask side by side, and a card can ask again after an answer"
  ],
  "annzarro/tests/js/categorical-colours.test.mjs": [
   "'default' is a palette of its own, and a named palette is used",
