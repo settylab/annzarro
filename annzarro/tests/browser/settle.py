@@ -123,8 +123,8 @@ def count_due(page):
     page.add_init_script(INFLIGHT + DUE)
 
 
-LATE_S = 0.8        # how long the 800 ms quiet spell these waits replace kept a page under watch
-HELD_LIMIT = 4
+LATE_S = 1.5        # the longest pause these tests made between their last action and reading the page errors
+HELD_LIMIT = 8
 _held, _late = [], []
 
 

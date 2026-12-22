@@ -30,6 +30,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.settle import DUE, INFLIGHT, check_late, retire, wait_state, watch  # noqa: E402
 from annzarro.tests.ui_helpers import BROWSER, SHOWN_DATASET, browser_row, open_dataset, wait_for_open
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -148,7 +149,7 @@ def _build(page):
     title.press("Enter")
     page.locator(f".tile[data-tile-id='{plot}'] .tile-split-h").first.click()
     table = _choose(page, ".split-pane > .tile-selector:not([data-is-bottom-selector='true'])", "cell-table")
-    page.wait_for_timeout(500)
+    _rest(page)
     return [plot, table]
 
 
@@ -162,7 +163,7 @@ def _save_set(page, name):
 
 def _share_link(page):
     page.click("#btn-share-link")
-    page.wait_for_timeout(500)
+    _rest(page)
     try:
         return page.evaluate("() => navigator.clipboard.readText()")
     except playwright.Error:
@@ -173,7 +174,7 @@ def _wait_open(page, ids):
     for i in ids:
         drawn = ".js-plotly-plot" if "plot" in i else "table"
         page.wait_for_selector(f".tile[data-tile-id='{i}'] {drawn}", timeout=30000)
-    page.wait_for_timeout(800)
+    _rest(page)
 
 
 def _on(server, store):
@@ -235,11 +236,33 @@ def _wait_dialog_closed(page):
     page.wait_for_function("() => document.getElementById('session-modal').offsetParent === null", timeout=60000)
 
 
+def _watched(browser):
+    """Every context of this browser counts what is due (wait_state) and records what its pages throw (retire)."""
+    new_context = browser.new_context
+
+    def new(**kwargs):
+        context = watch(new_context(**kwargs))
+        context.add_init_script(INFLIGHT + DUE)
+        return context
+    browser.new_context = new
+
+
+# what a change on these pages shows: the words, the tiles (and, by wait_state itself, where each one is)
+SHOWING = "() => [document.body.innerText, [...document.querySelectorAll('.tile[data-tile-id]')].map((t) => t.dataset.tileId)]"
+
+
+def _rest(page):
+    """Nothing loading or due, and the page no longer changing."""
+    wait_state(page, SHOWING)
+
+
 @pytest.fixture(scope="module")
 def browser():
     with playwright.sync_playwright() as p:
         b = p.chromium.launch()
+        _watched(b)
         yield b
+        check_late(b)
         b.close()
 
 
@@ -254,7 +277,7 @@ def test_share_link_still_opens_its_panels(server, browser):
         ids = _build(page)
         saved = page.evaluate(CONFIGS, ids)
         page.click("#btn-share-link")
-        page.wait_for_timeout(500)
+        _rest(page)
         try:
             link = page.evaluate("() => navigator.clipboard.readText()")
         except playwright.Error:
@@ -271,8 +294,8 @@ def test_share_link_still_opens_its_panels(server, browser):
         assert opened.evaluate(CONFIGS, ids) == saved
         assert not errors, errors
     finally:
-        ctx.close()
-        fresh.close()
+        retire(ctx)
+        retire(fresh)
 
 
 def _build_and_share(page, server, name):
@@ -285,7 +308,7 @@ def _build_and_share(page, server, name):
     page.mouse.down()
     page.mouse.move(handle["x"] + 140, handle["y"] + handle["height"] / 2, steps=5)
     page.mouse.up()
-    page.wait_for_timeout(300)
+    _rest(page)
     _save_set(page, name)
     return ids, _share_link(page)
 
@@ -323,9 +346,9 @@ def test_load_opens_the_layout_exactly_as_the_share_link_does(server, browser):
         assert other.locator(".notification[data-offer='saved-layout']").count() == 0
         _no_prompts(other, seen)
     finally:
-        ctx.close()
-        by_link.close()
-        fresh.close()
+        retire(ctx)
+        retire(by_link)
+        retire(fresh)
 
 
 ALL_IDS = "() => PanelManager.getAllPanels().map(p => p.getId())"
@@ -351,7 +374,7 @@ def _filtered_set(page, server, name):
     page.wait_for_selector(".panel-type-option[data-type='cell-plot']", timeout=30000)
     plot, table = _build(page)
     page.select_option(f".tile[data-tile-id='{plot}'] select.table-filter-select", table)
-    page.wait_for_timeout(800)
+    _rest(page)
     assert page.evaluate(RAW_CONFIG, plot)["tableFilter"] == table
     _save_set(page, name)
     return plot, table
@@ -409,7 +432,7 @@ def test_add_to_closed_from_the_dialog_keeps_the_open_view(server, browser):
         assert page.locator(".open-saved-layout-btn, .notification[data-offer]").count() == 0
         assert not errors, errors
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_loading_over_open_panels_asks_nothing(server, browser):
@@ -429,7 +452,7 @@ def test_loading_over_open_panels_asks_nothing(server, browser):
         _wait_open(page, [plot, table])
         assert [page.evaluate(RAW_CONFIG, plot), page.evaluate(RAW_CONFIG, table)] == saved
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_add_to_closed_from_the_welcome_list_and_another_dataset(server, browser):
@@ -456,8 +479,8 @@ def test_add_to_closed_from_the_welcome_list_and_another_dataset(server, browser
         assert other.evaluate(RAW_CONFIG, plot)["tableFilter"] == table
         assert not errors, errors
     finally:
-        ctx.close()
-        fresh.close()
+        retire(ctx)
+        retire(fresh)
 
 
 # Sets saved with all, some or none of their panels open, and a legacy one:
@@ -516,7 +539,7 @@ def _shape(node):
 def _wait_tiles(page, n):
     page.wait_for_function("n => document.querySelectorAll('.tile-container .tile[data-tile-id]').length === n",
                            arg=n, timeout=30000)
-    page.wait_for_timeout(1000)
+    _rest(page)
 
 
 def _wait_dataset(page, store):
@@ -552,7 +575,7 @@ def test_a_card_has_one_blue_load_and_four_icons_with_tooltips(server, browser, 
             # no confirm button: each card loads by itself
             assert page.locator("#btn-confirm-session").is_hidden()
         else:
-            ctx.close()
+            retire(ctx)
             ctx = browser.new_context(viewport={"width": 1400, "height": 1000})
             page = ctx.new_page()
             seen = _guard(page)
@@ -579,7 +602,7 @@ def test_a_card_has_one_blue_load_and_four_icons_with_tooltips(server, browser, 
         assert "keep the open dataset" in page.locator(".tooltip").inner_text().lower()
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_load_switches_dataset_and_opens_the_saved_layout(server, browser):
@@ -607,7 +630,7 @@ def test_load_switches_dataset_and_opens_the_saved_layout(server, browser):
                                " && /^#view=/.test(location.hash)", timeout=15000)
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_load_on_the_current_dataset_keeps_the_dataset_and_opens_the_panels(server, browser):
@@ -625,7 +648,7 @@ def test_load_on_the_current_dataset_keeps_the_dataset_and_opens_the_panels(serv
         assert old in page.evaluate(CLOSED_ALL)
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_add_panels_closed_keeps_dataset_and_open_panels(server, browser):
@@ -645,7 +668,7 @@ def test_add_panels_closed_keeps_dataset_and_open_panels(server, browser):
         assert "other dataset" in page.locator(f".source-panel-option[data-id='{closed[0]}'] .panel-entry__meta").first.inner_text()
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def _no_dataset_page(browser):
@@ -681,7 +704,7 @@ def test_no_dataset_open_disables_load_on_current_and_says_why(server, browser):
         _wait_tiles(page, 1)
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 # ---- a set whose dataset is not on this server -----------------------------
@@ -711,7 +734,7 @@ def test_missing_dataset_badge_and_load_on_the_current_dataset(server, browser):
         assert page.locator(".notification", has_text="Dataset not found").count() == 0
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_missing_dataset_with_none_open_chooses_one_then_loads_onto_it(server, browser):
@@ -733,7 +756,7 @@ def test_missing_dataset_with_none_open_chooses_one_then_loads_onto_it(server, b
         assert sorted(_tile_ids(page)) == ["cell-plot-P1", "cell-table-T1"]
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_choose_dataset_icon_loads_onto_any_store_and_cancel_changes_nothing(server, browser):
@@ -760,7 +783,7 @@ def test_choose_dataset_icon_loads_onto_any_store_and_cancel_changes_nothing(ser
         assert _tile_ids(page) == ["cell-plot-P1"]
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_missing_dataset_in_the_welcome_list_loads_on_the_current_dataset(server, browser):
@@ -782,7 +805,7 @@ def test_missing_dataset_in_the_welcome_list_loads_on_the_current_dataset(server
         assert page.evaluate(SHOWN).endswith("other_small.zarr")
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 # ---- sets saved with all, some or none of their panels open, and a legacy one
@@ -829,7 +852,7 @@ def test_load_opens_only_the_panels_open_at_save(server, browser, case, open_ids
         assert sorted(page.evaluate(CLOSED_ALL)) == sorted(set(FIVE) - set(open_ids))
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 
@@ -866,7 +889,7 @@ def test_an_uploaded_file_gets_the_same_buttons(server, browser, tmp_path):
         _wait_dialog_closed(page)
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_an_uploaded_file_load_switches_dataset_and_a_missing_one_falls_back(server, browser, tmp_path):
@@ -891,7 +914,7 @@ def test_an_uploaded_file_load_switches_dataset_and_a_missing_one_falls_back(ser
         assert sorted(_tile_ids(page)) == ["cell-plot-P1", "cell-table-T1"]
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 # ---- Load opens an uploaded or pasted set without storing it (0.9.1) -----------------------------------------
@@ -947,7 +970,7 @@ def test_load_on_an_uploaded_or_pasted_set_opens_it_and_stores_nothing(server, b
         assert _stored_names(page) == before                 # and its panel-set list is as it was
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 @pytest.mark.parametrize("source", ["file", "paste"])
@@ -972,7 +995,7 @@ def test_save_on_this_server_stores_an_uploaded_or_pasted_set(server, browser, t
         assert len(posts) == 1, posts
         assert len(_stored_names(page)) == len(before) + 1
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_a_file_that_is_not_a_panel_set_says_so(server, browser, tmp_path):
@@ -987,7 +1010,7 @@ def test_a_file_that_is_not_a_panel_set_says_so(server, browser, tmp_path):
         assert "not a panel set" in card.inner_text()
         assert card.locator(".session-load").count() == 0
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 # ---- help ----------------------------------------------------------------------
@@ -1025,7 +1048,7 @@ def test_help_popover_shows_the_two_by_two(server, browser):
         page.click("#btn-save-session")
         assert page.locator("#session-help-btn").is_hidden()
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 # ---- the autosave never switches datasets -------------------------------------
@@ -1058,7 +1081,7 @@ def test_the_autosave_restores_its_own_dataset_at_start(server, browser):
         assert page.evaluate(SHOWN).endswith("other_small.zarr")
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
 
 
 def test_the_autosave_never_switches_an_open_dataset(server, browser):
@@ -1073,4 +1096,4 @@ def test_the_autosave_never_switches_an_open_dataset(server, browser):
         assert sorted(_tile_ids(page)) == ["cell-plot-P1", "cell-table-T1"]
         _no_prompts(page, seen)
     finally:
-        ctx.close()
+        retire(ctx)
