@@ -4,6 +4,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import pytest
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.subset_menu_helpers import make_stores, open_view
 from annzarro.tests.e2e.dsb_servers import Session, start
 
@@ -27,6 +28,7 @@ def page(server):
         open_view(s.page, server[0], server[1], "600")
         s.page.wait_for_function("() => !document.querySelector('.modal.show, .modal-backdrop')")
         yield s.page
+        wait_for_late_errors(s.page)
         assert not s.errors, s.errors
     finally:
         s.close()

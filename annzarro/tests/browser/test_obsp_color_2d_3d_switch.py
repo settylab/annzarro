@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests import zarr_compat
 from annzarro.tests.browser.test_axis_title_restore import _start
 from annzarro.tests.browser.test_memory_guard import until
@@ -75,6 +76,7 @@ def page(server):
             page.errors = []
             page.on("pageerror", lambda e: page.errors.append(str(e)))
             yield page
+            wait_for_late_errors(page)
             assert not page.errors, page.errors
         finally:
             browser.close()

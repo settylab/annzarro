@@ -25,6 +25,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "..", "data")
@@ -124,6 +125,7 @@ def page(pw, server):
         page.wait_for_function("(s) => { const e = document.querySelector(s); return e && !e.disabled && e.options.length > 10 && e.value === 'cell_type'; }",
                                arg=COLOR_KEY, timeout=30_000)
         yield page
+        wait_for_late_errors(page)
         assert not errors, errors
     finally:
         browser.close()
@@ -140,6 +142,7 @@ def bare(pw, server):
         page.goto(server[0] + "/")
         page.wait_for_function("() => !!(window.annzarro && window.annzarro.getDataset)", timeout=30_000)
         yield page
+        wait_for_late_errors(page)
         assert not errors, errors
     finally:
         browser.close()

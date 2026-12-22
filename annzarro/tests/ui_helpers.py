@@ -257,4 +257,7 @@ def wait_for_late_errors(page):
     if left > 0:
         expect_stays(lambda: True, "a timer of the loaded page may still throw: no event says none is coming",
                      page=page, seconds=left)
-    page.evaluate("() => 0")     # errors are delivered only while a call runs: one more call brings in those already thrown
+    try:
+        page.evaluate("() => 0")     # errors are delivered only while a call runs: one more call brings in those already thrown
+    except Exception:                # a page that crashed or is navigating: the call has run all the same, and the list is still read
+        pass

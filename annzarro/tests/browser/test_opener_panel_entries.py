@@ -23,6 +23,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -110,6 +111,7 @@ def _open_page(browser, url, width=1400, height=900, **ctx):
 def page(browser, server):
     page, context = _open_page(browser, _standard(server))
     yield page
+    wait_for_late_errors(page)
     assert not page.errors, page.errors
     context.close()
 

@@ -20,6 +20,7 @@ import urllib.parse
 
 import pytest
 
+from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.map_picker import button, listbox, pick_map
 from annzarro.tests.browser.test_colour_controls import DATA_DIR, playwright, server  # noqa: F401
 
@@ -52,6 +53,7 @@ def opened(server, request):  # noqa: F811
             page.wait_for_selector(f'.tile[data-tile-id="{pid}"] .js-plotly-plot', timeout=30000)
             page.wait_for_selector(button(pid), state="visible", timeout=30000)
             yield page, pid
+            wait_for_late_errors(page)
             assert not page.errors, page.errors
         finally:
             browser.close()
