@@ -86,7 +86,7 @@ import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
 import { mountDatasetInfo } from './utils/dataset-info-dialog.js';
 import { defaultHierarchy } from './utils/deeplink.js';
 import * as LoadProgress from './utils/load-progress.js';
-import { closedPanelsOfView, mergeClosedPlans, reconcileClosed } from './utils/closed-restore.js';
+import { carried, closedPanelsOfView, mergeClosedPlans, reconcileClosed } from './utils/closed-restore.js';
 import { TableResolver } from './panels/table-utilities/table-background.js';
 import { createViewHistory } from './app/view-history.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
@@ -1095,7 +1095,7 @@ const App = (function() {
      */
     function _reconcileClosedPanels(view) {
         const can = (type) => PanelManager.canRestoreClosed(type);
-        const { add, replace } = reconcileClosed(closedPanelsOfView(view, can).closed, PanelManager.panelStates());
+        const { add, replace } = reconcileClosed(closedPanelsOfView(view, can, carried).closed, PanelManager.panelStates());
         return PanelManager.restoreClosedPanels([...add, ...replace]);
     }
 
@@ -1108,7 +1108,7 @@ const App = (function() {
         // a link or a panel set is loaded: whatever was being built is for another view
         TableResolver.reset();
         const can = (type) => PanelManager.canRestoreClosed(type);
-        const planned = mergeClosedPlans(closedPanelsOfView(view, can).closed, extra, can);
+        const planned = mergeClosedPlans(closedPanelsOfView(view, can, carried).closed, extra, can, carried);
         return PanelManager.restoreClosedPanels(planned);
     }
 
@@ -1678,7 +1678,7 @@ const App = (function() {
         let n = 0;
         added.forEach(p => {
             const panel = PanelManager.registerClosedPanel(p.type, p.config, { keepTitle: true });
-            if (!panel) return;
+            if (!panel) return carried.keep([p]);
             panel._addedFrom = { set: name, otherDataset: other };
             n++;
         });

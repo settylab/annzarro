@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { closedPanelsOfView, mergeClosedPlans, reconcileClosed } =
+const { closedPanelsOfView, createCarried, mergeClosedPlans, reconcileClosed } =
     await import('../../../static/js/utils/closed-restore.js');
 const { normalizeView, panelSetToView } = await import('../../../static/js/utils/deeplink.js');
 
@@ -167,4 +167,14 @@ test('a closed gene signature comes back with its recipe and nothing derived', (
     });
     // a server that switched the type off skips it without an error
     assert.deepEqual(closedPanelsOfView(view([], configs), t => t !== 'gene-signature').closed.map(c => c.type), ['gene-plot']);
+});
+
+test('closed panels that cannot be restored are written back until a panel holds their id', () => {
+    const carry = createCarried();
+    const view = { layout: { hierarchy: [], panelConfigs: { 'widget-thing-9': { id: 'widget-thing-9', a: [1] } } } };
+    closedPanelsOfView(view, () => false, carry);
+    mergeClosedPlans([], [{ id: 'gene-set-F', type: 'gene-set', config: { id: 'gene-set-F' } }], () => false, carry);
+    assert.deepEqual(carry.into({}), { 'widget-thing-9': { id: 'widget-thing-9', a: [1] }, 'gene-set-F': { id: 'gene-set-F' } });
+    assert.deepEqual(carry.into({ 'gene-set-F': { own: true } })['gene-set-F'], { own: true });
+    assert.deepEqual(Object.keys(carry.into({})), ['widget-thing-9']);
 });
