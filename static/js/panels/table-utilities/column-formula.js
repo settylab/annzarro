@@ -83,7 +83,10 @@ export const FORMULA_HALF = {
         let seen = '';                // what the last values were computed from
         let stopped = false;
         const say = (next) => { snap = next; onChange(next); };
-        const fail = (message) => say({ state: 'failed', words: { ...WORDS, none: 'failed' }, message });
+        // said once: formulas that read each other hear of one another's failure, and saying it again would go round for ever
+        const fail = (message) => {
+            if (snap.state !== 'failed' || snap.message !== message) say({ state: 'failed', words: { ...WORDS, none: 'failed' }, message });
+        };
         const wait = () => { if (snap.state !== 'reading') say({ state: 'reading', words: WORDS }); };
         const columnOf = (key) => { const e = peer(key); return e ? e.column : null; };
 
