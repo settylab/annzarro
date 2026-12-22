@@ -25,7 +25,7 @@ for pat in "5 groups · 1,792 of 8,090" "Monocyte \| Young" "tut-cg-column" "Bot
 done
 fi
 echo "== 4. start_links check ${STEP4_SHARD:-all}"
-$PY docs/_tools/start_links.py check ${STEP4_SHARD:+--shard $STEP4_SHARD} || fail=1
+$PY docs/_tools/start_links.py check --require-all ${STEP4_SHARD:+--shard $STEP4_SHARD} || fail=1
 if [ "${ONLY:-}" != 4 ]; then
 echo "== 5. sphinx -W"
 $PY -m sphinx -W -b html docs ${OUT:-/tmp/docs-gate-html} || fail=1
