@@ -61,8 +61,8 @@ export function createHistoryApplier(host) {
             : { kind: 'reload' };
 
         if (diff.kind === 'reload') {
-            SessionManager.makeRoom();
-            const applied = await host.applyLink(link);
+            const applied = await host.applyLink(link, () => SessionManager.makeRoom());
+            if (applied && applied.failed) return applied;      // the screen is still the view before the step
             PanelManager.updateSourcePanelSelection();
             PanelManager.ensureWelcomeFallback();
             return applied && applied.status === 'cancelled' ? link : null;
@@ -157,7 +157,8 @@ export function createHistoryApplier(host) {
     }
 
     /** The restore marker is the step's from the moment the address is the entry's: a reload at any point of it opens that entry.
-     *  Resolves to the entry's link when the user opened something else before its view stood, else to null. */
+     *  Resolves to the entry's link when the user opened something else before its view stood, to `{failed: true}` when
+     *  its dataset did not open, else to null. */
     async function apply() {
         SessionManager.beginRestore('history', { known: true });
         try { return await _applyHistoryEntry(); } finally { SessionManager.endRestore(); }

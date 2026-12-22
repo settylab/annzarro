@@ -1,0 +1,1 @@
+**A view whose dataset does not load is no longer drawn on another dataset.** A link, a panel set, Back or Forward whose dataset failed to load was still applied to the dataset that stayed open, so plots and tables showed that dataset under the view's titles. The page now stays as it was and says **Dataset not opened**.

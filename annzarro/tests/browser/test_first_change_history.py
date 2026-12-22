@@ -90,6 +90,7 @@ def step(page, forward=False):
     before = page.evaluate(index)
     page.go_forward() if forward else page.go_back()
     page.wait_for_function("(b) => ((history.state && history.state.azIdx) || 0) !== b", arg=before, timeout=15000)
+    page.wait_for_function(R.ARRIVED, timeout=60000)
     page.wait_for_function(R.DRAWN, arg=A, timeout=60000)
     R.idle(page)
 

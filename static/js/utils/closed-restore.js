@@ -58,6 +58,7 @@ export function createCarried() {
         },
         ids: () => [...kept.keys()],
         has: (id) => kept.has(id),
+        get: (id) => kept.get(id),
         /** Clear closed panels: drop all but `spare`. @returns {() => void} its Undo */
         drop(spare) {
             const gone = [...kept].filter(([id]) => !spare.has(id));

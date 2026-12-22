@@ -137,6 +137,7 @@ class Run:
 
     def landed(self):
         """A history step is applied: every plot is drawn again and nothing is loading."""
+        R.wait(self.page, "the view of the entry to be in", R.ARRIVED, timeout=60000)
         for pid in self.ids:
             R.wait(self.page, f"{pid} to be drawn after a history step", R.DRAWN, arg=pid, timeout=60000)
         R.idle(self.page)
