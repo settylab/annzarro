@@ -3792,7 +3792,6 @@ const App = (function() {
                         const sessionName = card.dataset.sessionName;
                         const isAutosave = card.dataset.isAutosave === 'true';
                         
-                        if (card.querySelector('.session-card-ask')) return;
                         const question = isAutosave
                             ? 'Delete the autosave? It is removed from this browser.'
                             : `Delete panel set "${sessionName}"?`;
