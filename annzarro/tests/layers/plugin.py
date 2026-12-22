@@ -4,9 +4,10 @@ The suite's conftest calls these; a temporary project (the tooling's own tests) 
 ``-p annzarro.tests.layers.plugin`` (or standalone, see the import below). Selection runs before the shard split, so ``--select-from`` and
 ``--shard`` compose (the shard then splits the selected files).
 """
-try:
+if __package__:
     from annzarro.tests.layers import record, selection
-except ImportError:         # the tooling's own tests load this file standalone (-p plugin, its folder on PYTHONPATH):
+else:                       # the tooling's own tests load this file standalone (-p plugin, its folder on PYTHONPATH), and an
+                            # installed annzarro may be another version than the files beside this one:
     import record           # importing the annzarro package costs a second of numpy and zarr in every pytest they start
     import selection
 
