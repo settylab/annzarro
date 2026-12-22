@@ -137,7 +137,7 @@ def _row(page, name):
 def _set(page, name, value):
     box = _row(page, name).locator("input[type=number]")
     box.fill(str(value))
-    box.dispatch_event("change")
+    box.blur()
 
 
 def _effective(context, owner):

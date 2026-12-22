@@ -7051,6 +7051,12 @@
   "test_nine_panels_are_listed_from_the_plus_two",
   "test_titles_that_are_markup_are_text_in_the_list"
  ],
+ "annzarro/tests/browser/test_settings_typing_kept.py": [
+  "test_a_half_typed_number_is_not_sent_when_its_pane_is_taken_away",
+  "test_a_number_typed_while_another_is_answered_is_saved_whole",
+  "test_a_refusal_is_said_after_its_pane_is_left",
+  "test_the_steps_of_an_arrow_key_are_one_change"
+ ],
  "annzarro/tests/browser/test_short_uns_palette.py": [
   "test_a_palette_with_a_colour_per_category_is_used",
   "test_a_short_palette_is_not_repeated"
