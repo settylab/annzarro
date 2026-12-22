@@ -30,19 +30,23 @@ function settingsPage({ target, read, send, draw, warn }) {
         shown = policy;
         draw(policy);
     }
+    /** Said in a message too: the row may be gone. */
+    function refused(name, text) {
+        const key = (shown.keys || []).find((k) => k.name === name) || {};
+        warn(`${key.label || name} was not saved. ${text}`);
+    }
     async function change(name, value) {
         const answer = send({ [name]: value });
         sending = answer.catch(() => {});
         try {
             await answer;
         } catch (e) {
-            const key = (shown.keys || []).find((k) => k.name === name) || {};
-            warn(`${key.label || name} was not saved. ${e.message}`);       // its row may be gone
+            refused(name, e.message);
             throw e;
         }
         await load();
     }
-    return { load, change };
+    return { load, change, refused };
 }
 
 /**
@@ -60,11 +64,12 @@ export function policySection({ id = 'settings', title = 'Settings', view = {} }
     let ctxRef = {};
 
     const warn = (text) => { if (ctxRef.toast) ctxRef.toast(text, 'danger'); };
-    const { load, change } = settingsPage({ target: () => el, read: () => apiRef.policy.get(), send: (values) => apiRef.policy.set(values), draw, warn });
+    const { load, change, refused } = settingsPage({ target: () => el, read: () => apiRef.policy.get(), send: (values) => apiRef.policy.set(values), draw, warn });
 
     function draw(policy) {
         renderPolicy(el, policy, {
             onChange: change,
+            onRefused: refused,
             onRemoveUnknown: async (name) => {
                 try {
                     await apiRef.policy.set({ [name]: null });
@@ -108,13 +113,14 @@ export function policySection({ id = 'settings', title = 'Settings', view = {} }
  * @returns {Promise<{refresh: function}>}
  */
 export async function mountUserPolicy(target, api, username, ctx = {}) {
-    const { load: refresh, change } = settingsPage({
+    const { load: refresh, change, refused } = settingsPage({
         target: () => target, read: () => api.policy.getUser(username), send: (values) => api.policy.setUser(username, values), draw,
         warn: (text) => { if (ctx.toast) ctx.toast(text, 'danger'); },
     });
     function draw(policy) {
         renderUserPolicy(target, policy, {
             onChange: change,
+            onRefused: refused,
             onRemoveUnknown: async (name) => {
                 try {
                     await api.policy.setUser(username, { [name]: null });

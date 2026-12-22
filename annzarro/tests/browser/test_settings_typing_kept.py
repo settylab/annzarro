@@ -84,3 +84,18 @@ def test_a_refusal_is_said_after_its_pane_is_left(advanced, owner):  # noqa: F81
     page.locator('a[href="#plots"]').first.click()
     page.locator("#admin-toasts").get_by_text("Refuse above (s) was not saved. ").first.wait_for()
     assert owner.stored() == {}
+
+def test_a_number_the_page_refuses_is_said_after_its_row_is_drawn_anew(advanced, owner):  # noqa: F811
+    page, sent = advanced
+    held = []
+    page.route(ROUTE, lambda r: held.append(r) if r.request.method == "GET" and not held else r.continue_())
+    _type(page, A, "1000")
+    with page.expect_request(lambda r: r.method == "GET" and r.url.endswith("/admin/policy")):
+        page.keyboard.press("Tab")
+    _type(page, B, "50000000000000")
+    with page.expect_response(lambda r: r.request.method == "GET" and r.url.endswith("/admin/policy")):
+        held[0].continue_()
+    page.locator("h2").first.click()
+    _changed(page, A)
+    assert _row(page, B).locator("input[type=number]").input_value() == "40000" and sent == [{A: 1000}] and owner.stored() == {A: 1000}
+    page.locator("#admin-toasts").get_by_text("was not saved. At most").wait_for()
