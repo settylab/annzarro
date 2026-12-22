@@ -1344,7 +1344,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const token = ++_drawToken;
             const rec = record();
             const snap = rec ? rec.handle.read() : null;
-            const none = noGenes(_config.sections, resolveSource);
+            const none = noGenes(_config.sections, resolveSource, hasGene);
             if (none) { clearPlot(); drawNoGenes(_dom.plot, none); paint(); return; }
             if (snap && snap.state === 'ready' && snap.values && !_planOf.has(snap.values)) _planOf.set(snap.values, rec.plan || currentPlan());
             if (overCells()) { await redrawCells(token, rec, snap); return; }

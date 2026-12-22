@@ -410,6 +410,15 @@ def test_a_section_card_keeps_one_line_and_the_toolbar_whole_in_a_short_narrow_p
     assert bar[0] >= box[0] and bar[1] <= box[1] + 0.5, (bar, box)
 
 
+def test_a_single_gene_the_dataset_lacks_gives_the_same_card(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"gene": "NOPE1"}])})
+    card = page.locator(f"{TP} .coverage-placeholder")
+    card.wait_for(timeout=20000)
+    assert card.locator(".coverage-placeholder__headline").inner_text() == "No genes to show"
+    assert "NOPE1 is not in this dataset." in card.inner_text()
+    assert page.locator(f"{TP} .main-svg").count() == 0
+
+
 # ------------------------------------------------------------------ the strip follows the drawing
 
 def test_the_strip_does_not_keep_the_count_of_a_drawing_that_is_gone(page, served):
