@@ -39,10 +39,23 @@ def _expected(align, position):
     return align or ("centre" if position in ("top", "bottom") else "markers")
 
 
-@pytest.mark.parametrize("align", [None, "markers", "labels", "centre"])
-@pytest.mark.parametrize("font_size", [12, 24])
-@pytest.mark.parametrize("columns", [None, 2])
-@pytest.mark.parametrize("position", ["right", "left", "top", "bottom"])
+# Unset alignment draws as the alignment it resolves to (tests/js/legend-options.test.mjs has the rule for each
+# position), so it is drawn once per position and column count; every set alignment is drawn at both font sizes.
+CASES = [(position, columns, font_size, align)
+         for position in ("right", "left", "top", "bottom")
+         for columns in (None, 2)
+         for font_size in (12, 24)
+         for align in (None, "markers", "labels", "centre")
+         if align or font_size == 24]
+
+# The geometry has not moved for 20 frames: the legend sync and the title's shift or annotation follow the draw.
+SETTLED = """([id, noted]) => { const t = (%s)(id), seen = JSON.stringify(t);
+    const s = window.__titleSeen && window.__titleSeen.value === seen ? window.__titleSeen : { value: seen, frames: 0 };
+    s.frames += 1; window.__titleSeen = s;
+    return s.frames > 20 && t.annotated === noted; }""" % TITLE
+
+
+@pytest.mark.parametrize("position,columns,font_size,align", CASES)
 def test_the_title_is_above_the_entries_and_aligned_as_set(page, server, position, columns, font_size, align):
     extra = {"legendPosition": position, "fontSize": font_size}
     if columns:
@@ -53,14 +66,14 @@ def test_the_title_is_above_the_entries_and_aligned_as_set(page, server, positio
     for pid in (A, B):
         page.wait_for_function(DRAWN, arg=pid, timeout=60000)
     page.wait_for_function("(id) => (%s)(id).querySelectorAll('g.legend g.traces, g.legend2 g.traces').length === 3" % GD, arg=A, timeout=30000)
-    page.wait_for_timeout(1800)
+    want = _expected(align, position)
+    page.wait_for_function(SETTLED, arg=[A, bool(columns) and want == "centre"], polling="raf", timeout=30000)
     t = page.evaluate(TITLE, A)
     assert "cell_type" in t["text"], t
     # clear of the first entry: a gap that grows with the font
     assert t["entryTop"] - t["lineBottom"] >= 0.5 * t["size"], t
     # what is stored is the name and its line below, whatever the alignment (the shift is applied to what is drawn)
     assert t["stored"] == "cell_type<br>\u00a0", t
-    want = _expected(align, position)
     if want == "labels":
         assert abs(t["letterX"] - t["labelX"]) <= max(4, 0.3 * t["size"]), t
     elif want == "markers":
