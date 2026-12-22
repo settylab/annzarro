@@ -6,10 +6,14 @@ It serves both the web UI static content and the API endpoints for data access
 through a single unified server on one port.
 """
 
-import os
-import sys
+import collections
+import contextlib
 import json
 import logging
+import os
+import sys
+import threading
+import time
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
@@ -64,6 +68,32 @@ def open_in_browser(app, config, protocol, port, wait=1.5):
         logger.warning("Error opening browser: %s", type(e).__name__)
         if page is not None:
             owner.discard_open_file(app.config, page)
+
+
+DETACH_WAIT_S = 120      # chosen: a first start can be slow (compiling, a virus scanner)
+
+
+def _wait_until_it_listens(proc, port, limit=None):
+    """None once the started process, or a child of it, listens on ``port`` itself; else why not, in words. That something answers
+    there says nothing: it can be another server."""
+    import psutil
+    last = collections.deque(maxlen=15)
+    reader = threading.Thread(target=lambda: last.extend(line.decode("utf-8", "replace").rstrip() for line in proc.stdout), daemon=True)
+    reader.start()                                          # a full pipe would stop the server
+    end = time.monotonic() + (DETACH_WAIT_S if limit is None else limit)
+    while proc.poll() is None and time.monotonic() < end:
+        with contextlib.suppress(psutil.Error):
+            own = psutil.Process(proc.pid)
+            for one in [own, *own.children(recursive=True)]:                    # Windows: a venv's python starts another
+                sockets = getattr(one, "net_connections", None) or one.connections           # its name before psutil 6
+                if any(c.status == psutil.CONN_LISTEN and int(port) in (0, c.laddr.port) for c in sockets(kind="tcp")):
+                    return None
+        time.sleep(0.2)
+    if proc.poll() is None:
+        proc.terminate()
+        return f"nothing of it listened on port {port} in time, so it was ended."
+    reader.join(2)
+    return f"it ended with exit code {proc.returncode}.\n" + "\n".join(last)
 
 
 def run_server(
@@ -176,7 +206,6 @@ def run_server(
     # Handle detached mode if requested
     if detach:
         import subprocess
-        import time
         from pathlib import Path
         
         # Create a new process for running the server
@@ -215,18 +244,14 @@ def run_server(
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             start_new_session=True
         )
-        
-        # Wait briefly to check if process started successfully
-        time.sleep(1)
-        if proc.poll() is not None:
-            # Process exited immediately - there was an error
-            stdout, stderr = proc.communicate()
-            logger.error(f"Failed to start server in detached mode: {stderr.decode('utf-8')}")
-            return
-            
+        problem = _wait_until_it_listens(proc, port)
+        if problem:
+            logger.error(f"The server did not start: {problem}")
+            return False
+
         # Server started successfully in background
         logger.info(f"Server started in detached mode (PID: {proc.pid})")
         
