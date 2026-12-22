@@ -43,9 +43,6 @@ from annzarro.tests.integration.figure_numbers import Figure  # noqa: E402
 AT_ONCE = 5                                        # chosen: pages side by side (a gate job has 6 CPUs)
 SILENT_S = 2.5                                     # chosen: how long a plot may show old numbers before its panel says so (the page waits 0.35 s before it acts on an edit)
 REST_S = 1.5                                       # chosen: nothing on its way for so long is "at rest"
-#: what a panel says of numbers that are not the present ones
-SAYS = re.compile(r"not applied|previous (numbers|'|groups|scores|values)|out of date|updating|counting [\d,]+ cells|computing|grouping [\d,]+ cells|could not be|has no color|loading cell locations|reading the rows of", re.I)
-
 FAST = []
 LATE = [{"path": "/data/(obs|var|by_path|paginated)", "delay": 1}, {**ps.DECIDES, "delay": 3}]
 CHECK_LATE = [{**ps.ESTIMATES, "delay": 4}]
@@ -70,11 +67,32 @@ PLOT_SVG = """async (id) => {
     const uri = await window.Plotly.toImage({ data: gd.data, layout: gd.layout }, { format: 'svg', width: 900, height: 600 });
     return decodeURIComponent(uri.slice(uri.indexOf(',') + 1));
 }"""
-#: what the panel says and the figure it shows, read in one step: the picture takes a while, and words read after it belong to another moment
-LOOK = """async (id) => {
-    const t = document.querySelector(`.tile[data-tile-id="${id}"]`);
-    const said = !t ? '' : [...t.querySelectorAll('*')].filter((n) => n.children.length === 0 && n.offsetParent && !n.closest('select, .js-plotly-plot')).map((n) => n.textContent.trim()).filter(Boolean).join('\\n') + '\\n' + t.innerText;
-    return [said, await (%s)(id)]; }""" % PLOT_SVG
+#: what a panel says of a plot that is not there or not of the present state, found by the places where it says such things and never by its words, as a
+#: headless export finds them (static/js/app/headless.js): the loading display and its badge, a notice or placeholder over the plot, the tags of the strip
+#: that say a source or a filter is not the present one (a source that is ready may have a remark in the same tag, which does not count), and the state line of a Count Plot and of a Cell Grouping
+SAID = """(id) => {
+    const tile = document.querySelector(`.tile[data-tile-id="${id}"]`), all = (where) => (tile ? [...tile.querySelectorAll(where)] : []);
+    const states = all('[data-source-state]').map((n) => n.dataset.sourceState), remark = states.length > 0 && states.every((s) => ['few', 'restcounts', 'refreshed'].includes(s));
+    const places = [...all('.az-wait'), ...all('.coverage-placeholder'), ...all('.ccnt-state'), ...all('.cgene-area--empty .az-steps, .cgene-inactive'),
+        ...['wait', ...(remark ? [] : ['score']), 'table-stale', 'cancelled', 'refused', 'cgene-notdrawn'].flatMap((tag) => all(`.ps-tag[data-tag="${tag}"]`)),
+        ...all('.cgrp-status').filter((n) => !['ready', 'empty'].includes(n.dataset.state)).map((n) => n.querySelector('.cgrp-status__row'))];
+    return [...new Set(places.filter((n) => n && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden').map((n) => n.innerText.trim()).filter(Boolean))]; }"""
+#: what the panel says and the figure it shows, read in one step: the picture takes a while, and words read after it belong to another moment.
+#: The page asks nothing for a plot that is not on screen
+LOOK = """async (id) => { const at = performance.now() / 1000, said = (%s)(id), unseen = /Not on screen/.test((document.querySelector(`.tile[data-tile-id="${id}"]`) || {}).innerText || '');
+    return [at, said, unseen, await (%s)(id)]; }""" % (SAID, PLOT_SVG)
+#: the page keeps its own record, for between two looks nobody looks: [when, "says", whether the panel says something] at each change, [when, "drawn", true]
+RECORD = """(id) => {
+    const words = %s, log = window.__record = [], at = () => performance.now() / 1000;
+    let said = null;
+    const drawn = () => log.push([at(), 'drawn', true]);
+    const tick = () => {
+        const now = words(id).length > 0;
+        if (now !== said) { said = now; log.push([at(), 'says', now]); }
+        const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+        if (gd && gd._ev && !gd._ev.listeners('plotly_afterplot').includes(drawn)) { gd.on('plotly_afterplot', drawn); drawn(); }
+    };
+    tick(); setInterval(tick, 50); }""" % SAID
 #: the picture in the clipboard, and the plot on screen drawn in the same size: 900 x 600 for a panel that has this export size, else the size it has on screen
 COPIED = """async (id) => {
     const item = (await navigator.clipboard.read()).find((i) => i.types.includes('image/png'));
@@ -199,6 +217,7 @@ class Visit:
                     page.wait_for_selector(f".tile[data-tile-id='{self.panel}']")
             except playwright.TimeoutError:
                 raise RuntimeError(f"the link was not opened; the page shows: {page.evaluate('() => document.body.innerText')[:1500]}") from None
+            page.evaluate(RECORD, self.panel)
             self.last = time.monotonic()
             if edit:
                 self._rest(rest_most)
@@ -211,6 +230,10 @@ class Visit:
                 assert page.evaluate(EDIT, change), f"the filter of {change[0]} could not be set to {change[1]}"
                 self.last = time.monotonic()
             self.watched = self._watch(rest_most, hangs)
+            self.record = page.evaluate("() => window.__record")
+            if edit:
+                self.filter = page.evaluate("(id) => window.PanelManager.getAllPanels().find((p) => p.getId() === id).getConfig().searchBuilderConfig.criteria[0].value", change[0])
+                self.edited = [change[1]]
             self.rest = self.watched[-1]
             if save:
                 self.saved = {"export": self._export(), "copy": self._copy()}
@@ -263,11 +286,11 @@ class Visit:
             self.page.wait_for_timeout(100)
 
     def _look(self):
-        """(when, what is wrong with the drawn numbers or '' or None for no plot, what the plot's own panel says of it)."""
-        text, svg = self.page.evaluate(LOOK, self.panel)
-        self.unseen = "Not on screen" in text      # also for a moment while a link opens, until the browser has told the page where the plot is
-        said = sorted({line.strip() for line in text.split("\n") if SAYS.search(line)})
-        return time.monotonic(), None if svg is None else self._wrong(svg), said
+        """(when by the page's clock, what is wrong with the drawn numbers or '' or None for no plot, what the plot's own panel says of it)."""
+        when, said, unseen, svg = self.page.evaluate(LOOK, self.panel)
+        self.looked = time.monotonic()             # nothing is heard of the page while its picture is read below, however long that takes
+        self.unseen = unseen                       # also for a moment while a link opens, until the browser has told the page where the plot is
+        return when, None if svg is None else self._wrong(svg), said
 
     def _wrong(self, svg):
         try:
@@ -277,15 +300,15 @@ class Visit:
         return ""
 
     def _watch(self, most, hangs):
-        """Looks until the page is at rest: nothing was on its way for REST_S, or for four times as long where an answer hangs, the plot is wrong or its
+        """Looks until the page is at rest: nothing was on its way for REST_S, or for four times as long where an answer hangs, the plot is wrong or not there or its
         panel still says something (an update may go on for seconds between two requests)."""
         seen, end = [], time.monotonic() + most
         while True:
             older = self._older_to_come()                  # asked before the look, so the plot is looked at once more after that answer
             seen.append(self._look())
-            still = time.monotonic() - self.last
+            still = self.looked - self.last
             _, wrong, said = seen[-1]
-            if time.monotonic() > end or not older and (still > 4 * REST_S if hangs else not self.out and still > (4 * REST_S if wrong or said or self.unseen else REST_S)):
+            if time.monotonic() > end or not older and (still > 4 * REST_S if hangs else not self.out and still > (4 * REST_S if wrong != "" or said or self.unseen else REST_S)):
                 if self.unseen:
                     raise RuntimeError("at rest the plot is not on screen, so the page does not compute it: the window of this test is too small")
                 return seen
@@ -430,22 +453,91 @@ def plans(*those):
     return pytest.mark.parametrize("plan", [pytest.param(p, id=p[0], marks=[] if SHORT.search(p[0]) else [pytest.mark.slow]) for p in those])
 
 
-def silent_for(watched):
-    """The longest time, in seconds, that the plot showed wrong numbers while its panel said nothing, and what was wrong."""
+def silent_for(watched, record):
+    """The longest time, in seconds, that the plot showed wrong numbers, or that there was no plot, while its panel said nothing, and what was wrong. Numbers that were right at a look are
+    right since the plot was last drawn before it; what the panel said between two looks is in the page's record."""
+    drawn = [at for at, what, _ in record if what == "drawn"]
+    says = [(at, says) for at, what, says in record if what == "says"]
     longest, why, since = 0.0, "", None
-    for when, wrong, said in watched:
-        if wrong and not said:
-            since = when if since is None else since
-            if when - since >= longest:
-                longest, why = when - since, wrong
-        else:
+    for (when, wrong, said), (after, still, _) in zip(watched, watched[1:]):
+        if wrong == "":
             since = None
+            continue
+        until = after if still else max([at for at in drawn if when < at <= after], default=after)
+        since = None if said else when if since is None else since
+        for at, now in [*((at, now) for at, now in says if when < at <= until), (until, None)]:
+            if since is not None and at - since >= longest:
+                longest, why = at - since, "there was no plot" if wrong is None else wrong
+            if now is not None:
+                since = None if now else at
     return longest, why
 
 
-def not_silent(watched, what):
-    seconds, why = silent_for(watched)
-    assert seconds < SILENT_S, f"{what}: for {seconds:.1f} s the plot showed numbers that are not the present ones, and its panel said nothing: {why}"
+def not_silent(watched, record, what):
+    seconds, why = silent_for(watched, record)
+    assert seconds < SILENT_S, f"{what}: for {seconds:.1f} s the panel said nothing and showed no plot, or numbers that are not the present ones: {why}"
+
+
+@pytest.mark.parametrize("watched, record, silent", [
+    ([(0, "old", []), (4, "old", []), (5, "", [])], [], 5),
+    ([(0, "old", []), (4, "", [])], [(1, "drawn", True)], 1),
+    ([(0, "old", []), (4, "old", []), (4.5, "", [])], [(1, "says", True), (4.2, "drawn", True)], 1),
+    ([(0, "old", []), (5, "old", []), (6, "", [])], [(1, "says", True), (2, "says", False), (6, "drawn", True)], 4),
+    ([(0, "old", ["updating"]), (4, "old", ["updating"]), (5, "", [])], [], 0),
+    ([(0, "old", []), (4, "old", [])], [], 4),
+    ([(0, None, []), (4, None, []), (5, "", [])], [(4.5, "drawn", True)], 4.5),
+    ([(0, None, ["drawing"]), (5, "", [])], [(1, "says", False), (4, "drawn", True)], 3),
+], ids=["nothing-said", "drawn-before-a-late-look", "said-between-two-looks", "said-and-silent-again", "said-all-along", "never-right", "no-plot-and-no-word", "a-word-that-goes-before-the-plot-comes"])
+def test_silence_is_counted_by_the_page_and_not_by_the_looks(watched, record, silent):
+    assert silent_for(watched, record)[0] == pytest.approx(silent)
+
+
+def test_the_record_has_a_plot_drawn_again_after_a_purge():
+    """Plotly.purge takes every listener off the element, and the plots of counts and of cells by genes are drawn again in the same one."""
+    draw = "() => window.Plotly.newPlot(document.querySelector('.js-plotly-plot'), [{ y: [1, 2] }]).then(() => performance.now() / 1000)"
+    with playwright.sync_playwright() as p:
+        try:
+            chromium = p.chromium.launch()
+        except playwright.Error as error:
+            if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+                raise
+            pytest.skip(f"Chromium cannot start: {str(error)[:500]}")
+        page = chromium.new_page()
+        page.set_content("<div class='tile' data-tile-id='a'><div class='js-plotly-plot'></div></div>")
+        page.add_script_tag(path=os.path.join(ps.REPO, "scripts", "plotly", "plotly-2.35.3-annzarro.min.js"))
+        page.evaluate(draw)
+        page.evaluate(RECORD, "a")
+        purged = page.evaluate("() => { window.Plotly.purge(document.querySelector('.js-plotly-plot')); return performance.now() / 1000; }")
+        page.evaluate(draw)
+        page.wait_for_function("(purged) => window.__record.some(([at, what]) => what === 'drawn' && at > purged)", arg=purged, timeout=10000)
+        chromium.close()
+
+
+@pytest.mark.parametrize("panel, says", [
+    ("<div class='az-wait'><span class='az-wait__text'>Any words at all</span></div>", True),
+    ("<div class='plot-status'><span class='ps-tag' data-tag='wait'>Any words</span></div>", True),
+    ("<div class='filter-notice'><div class='coverage-placeholder'>Any words</div></div>", True),
+    ("<div class='cgrp-status' data-state='computing'><div class='cgrp-status__row'>Any words</div></div>", True),
+    ("<div class='cgrp-status' data-state='ready'><div class='cgrp-status__row'>3 groups</div></div>", False),
+    ("<div class='az-wait' style='display:none'>Updating</div>", False),
+    ("<div class='az-wait'></div>", False),
+    ("<label>Computing</label><button>Plot options</button><div class='plot-status'><span class='ps-tag' data-tag='large'>Updating</span></div>", False),
+    ("<div data-source-state='updating'><span class='ps-tag' data-tag='score'>Any words</span></div>", True),
+    ("<div data-source-state='restcounts'><span class='ps-tag' data-tag='score'>Any words</span></div>", False),
+    ("<div class='plot-status'><span class='ps-tag' data-tag='memory'>Any words</span></div>", False),
+], ids=["wait-line", "badge", "notice", "grouping-under-way", "grouping-ready", "hidden-line", "empty-line", "nothing-but-controls", "source-under-way", "remark-on-a-ready-source", "memory"])
+def test_a_panel_says_something_by_its_places_and_not_by_its_words(panel, says):
+    with playwright.sync_playwright() as p:
+        try:
+            chromium = p.chromium.launch()
+        except playwright.Error as error:
+            if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+                raise
+            pytest.skip(f"Chromium cannot start: {str(error)[:500]}")
+        page = chromium.new_page()
+        page.set_content(f"<div class='tile' data-tile-id='a'>{panel}</div>")
+        assert bool(page.evaluate(SAID, "a")) is says
+        chromium.close()
 
 
 EDITS = {"fast": FAST, "late": EDIT_LATE, "check-late": CHECK_LATE, "older-last": OLDER_LAST}
@@ -473,7 +565,7 @@ def test_a_link_opens_with_the_numbers_of_the_store(visit, plan):
     page = visit(*plan[:3], **plan[3]).result()
     assert page.rest[1] == "", f"at rest the plot is wrong, and its panel says {page.rest[2]}: {page.rest[1]}"
     assert not page.rest[2], f"the plot is right and its panel still says {page.rest[2]}"
-    not_silent(page.watched, "after the link was opened")
+    not_silent(page.watched, page.record, "after the link was opened")
     ps.was_held(page.requests, plan[2])
 
 
@@ -481,9 +573,10 @@ def test_a_link_opens_with_the_numbers_of_the_store(visit, plan):
          for case in (EDITABLE if order == "fast" else KINDS) if order == "fast" or case not in ps.NO_QUESTION])
 def test_a_plot_follows_an_edit_of_the_table(visit, plan):
     page = visit(*plan[:3], **plan[3]).result()
+    assert page.filter == page.edited, f"the edit was lost: the filter of the table is {page.filter}, not {page.edited}"
     assert page.rest[1] == "", f"at rest after the edit the plot is wrong, and its panel says {page.rest[2]}: {page.rest[1]}"
     assert not page.rest[2], f"the plot is right and its panel still says {page.rest[2]}"
-    not_silent(page.watched, "after the edit")
+    not_silent(page.watched, page.record, "after the edit")
     ps.was_held(page.requests, plan[2])
     if plan[3]["twice"]:
         assert ps.overtaken(page.requests), "no answer came after a later one, so the test shows nothing"
@@ -500,7 +593,7 @@ ASKED = [case for case in KINDS if case != "cell-mask"]
 def test_an_answer_that_never_comes_is_said_and_nothing_old_is_saved(visit, plan):
     page = visit(*plan[:3], **plan[3]).result()
     ps.was_held(page.requests, plan[2])
-    not_silent(page.watched, "while an answer is missing")
+    not_silent(page.watched, page.record, "while an answer is missing")
     nothing_old_was_saved(page)
     _, wrong, said = page.released
     assert wrong == "", f"the answer came in the end, and the plot is not right by itself: {wrong}; its panel says {said}"
@@ -512,7 +605,7 @@ def test_a_change_estimated_to_take_long_is_computed_all_the_same(visit, plan):
     page = visit(*plan[:3], **plan[3]).result()
     assert page.rest[1] == "", f"at rest the plot is wrong, and its panel says {page.rest[2]}: {page.rest[1]}"
     assert not page.rest[2], f"the plot is right and its panel still says {page.rest[2]}"
-    not_silent(page.watched, "while the change was computed")
+    not_silent(page.watched, page.record, "while the change was computed")
     nothing_old_was_saved(page)
 
 
