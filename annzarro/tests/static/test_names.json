@@ -4063,8 +4063,10 @@
  "annzarro/tests/browser/test_dataset_sets_load.py": [
   "test_a_dataset_whose_offer_was_declined_shows_the_checkbox_that_undoes_it",
   "test_a_set_that_cannot_be_used_is_listed_with_the_reason_and_names_are_text",
+  "test_after_a_copy_delete_asks_about_the_card_it_is_on_and_deletes_only_that_one",
   "test_copy_to_my_panel_sets_and_a_second_copy_asks_before_it_replaces",
   "test_delete_asks_in_the_card_and_changes_the_dataset",
+  "test_delete_takes_the_place_of_an_open_overwrite_question",
   "test_load_opens_the_sets_panels_on_this_dataset_and_ignores_what_it_names",
   "test_the_search_filters_both_sections",
   "test_the_section_lists_the_sets_default_first_with_the_card_buttons",
