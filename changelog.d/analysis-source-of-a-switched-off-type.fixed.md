@@ -1,0 +1,1 @@
+**Gene Set Analysis no longer takes another source table by itself.** When its source was a type of table this server has switched off, the panel moved to another table, analyzed that table's genes and saved it so. It now keeps the source, runs nothing and says why; choosing another table ends that.
