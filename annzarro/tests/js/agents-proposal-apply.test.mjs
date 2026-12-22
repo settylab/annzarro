@@ -82,3 +82,20 @@ test('Accept without an answer does not say that it was not accepted', async (t)
     assert.match(seen.said.join('|'), /did not answer/);
     assert.doesNotMatch(seen.said.join('|'), /Not accepted/);
 });
+
+test('a refusal is said in the words the server gives for what to do next, of Accept and of Decline', async (t) => {
+    const refused = fails(refusal(409, 'other', { next: 'Do this next.' }));
+    const { proposals, seen } = decisions(t, { api: { acceptProposal: refused, declineProposal: refused } });
+    await proposals.accept(PROPOSAL);
+    await proposals.decline(PROPOSAL);
+    assert.deepEqual(seen.said, ['Do this next.', 'Do this next.']);
+});
+
+test('a Decline that fails is said', async (t) => {
+    const { proposals, seen, server } = decisions(t, { api: { declineProposal: fails(refusal(409, 'not_pending', { status: 'accepted' })) } });
+    await proposals.decline(PROPOSAL);
+    server.declineProposal = fails(LOST);
+    await proposals.decline(PROPOSAL);
+    assert.match(seen.said[0], /Not declined: the proposal was accepted\./);
+    assert.match(seen.said[1], /did not answer/);
+});

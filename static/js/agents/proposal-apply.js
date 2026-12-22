@@ -52,12 +52,13 @@ async function pageRecords() {
 /** Whether the server's answer never came: what was asked may or may not have been done. */
 const unanswered = (error) => !error || error.status === undefined;
 
-/** What the card says when an Accept is not taken. */
-function refusedWords(error) {
+/** What the user is told of an Accept or a Decline that is not taken; `not` is "Not accepted" or "Not declined". */
+function refusedWords(error, not) {
     if (unanswered(error)) return 'AnnZarro did not answer, so this decision may or may not have arrived. The proposal stays listed if it did not.';
-    if (error.code === 'not_pending') return `Not accepted: the proposal was ${(error.data && error.data.status) || 'closed'}.`;
-    if (error.code === 'hash_mismatch') return 'Not accepted: the proposal no longer matches what was shown.';
-    return 'Not accepted: that did not work. The view is unchanged.';
+    if (error.data && error.data.next) return error.data.next;
+    if (error.code === 'not_pending') return `${not}: the proposal was ${(error.data && error.data.status) || 'closed'}.`;
+    if (error.code === 'hash_mismatch') return `${not}: the proposal no longer matches what was shown.`;
+    return `${not}: that did not work. Try again.`;
 }
 
 let active = null;
@@ -311,7 +312,7 @@ export function createProposals(env) {
             try {
                 await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, ...(auto ? { auto: true } : {}) });
             } catch (error) {
-                if (!auto) say(refusedWords(error), 'warning');
+                if (!auto) say(refusedWords(error, 'Not accepted'), 'warning');
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };
             }
             if (!onItsDataset(proposal)) {          // switched while the server answered: accepted, and nothing to open it on
@@ -347,7 +348,7 @@ export function createProposals(env) {
 
     async function decline(proposal) {
         if (preview && preview.proposal.id === proposal.id) await discard({ tell: false });
-        try { await api.declineProposal(proposal.id); } catch (error) { console.warn('The proposal was not declined:', error); }
+        try { await api.declineProposal(proposal.id); } catch (error) { say(refusedWords(error, 'Not declined'), 'warning'); }
         env.changed();
     }
 
