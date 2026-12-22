@@ -6,10 +6,14 @@ It serves both the web UI static content and the API endpoints for data access
 through a single unified server on one port.
 """
 
-import os
-import sys
+import collections
+import contextlib
 import json
 import logging
+import os
+import sys
+import threading
+import time
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
@@ -30,6 +34,45 @@ logger = logging.getLogger(__name__)
 
 # Global app instance to maintain context
 _app_instance = None
+
+DETACH_WAIT_S = 120      # chosen: a first start can be slow (compiling, a virus scanner)
+
+
+def _end(proc):
+    proc.terminate()
+    try:
+        proc.wait(5)
+    except Exception:
+        proc.kill()
+
+
+def _wait_until_it_listens(proc, port, limit=None):
+    """None once the started process, or a child of it, listens on ``port`` itself; else why not, in words. That something answers
+    there says nothing: it can be another server."""
+    import psutil
+    last = collections.deque(maxlen=15)
+    reader = threading.Thread(target=lambda: last.extend(line.decode("utf-8", "replace").rstrip() for line in proc.stdout), daemon=True)
+    reader.start()                                          # a full pipe would stop the server
+    end = time.monotonic() + (DETACH_WAIT_S if limit is None else limit)
+    looked = False
+    while proc.poll() is None and time.monotonic() < end:
+        with contextlib.suppress(psutil.Error):
+            own = psutil.Process(proc.pid)
+            for one in [own, *own.children(recursive=True)]:                    # Windows: a venv's python starts another
+                sockets = getattr(one, "net_connections", None) or one.connections           # its name before psutil 6
+                if any(c.status == psutil.CONN_LISTEN and int(port) in (0, c.laddr.port) for c in sockets(kind="tcp")):
+                    return None
+            looked = True
+        time.sleep(0.2)
+    if proc.poll() is None:
+        if not looked:
+            logger.warning("Whether it listens on port %s cannot be seen here.", port)
+            return None
+        _end(proc)
+        return f"nothing of it listened on port {port} in time, so it was ended.\n" + "\n".join(last)
+    reader.join(2)
+    return f"it ended with exit code {proc.returncode}.\n" + "\n".join(last)
+
 
 def run_server(
     config_file: Optional[str] = None,
@@ -120,7 +163,6 @@ def run_server(
     # Handle detached mode if requested
     if detach:
         import subprocess
-        import time
         from pathlib import Path
         
         # Create a new process for running the server
@@ -156,18 +198,18 @@ def run_server(
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             start_new_session=True
         )
-        
-        # Wait briefly to check if process started successfully
-        time.sleep(1)
-        if proc.poll() is not None:
-            # Process exited immediately - there was an error
-            stdout, stderr = proc.communicate()
-            logger.error(f"Failed to start server in detached mode: {stderr.decode('utf-8')}")
-            return
-            
+        try:
+            problem = _wait_until_it_listens(proc, port)
+        except BaseException:                       # Ctrl+C: no server that `annzarro stop` does not know
+            _end(proc)
+            raise
+        if problem:
+            logger.error(f"The server did not start: {problem}")
+            return False
+
         # Server started successfully in background
         logger.info(f"Server started in detached mode (PID: {proc.pid})")
         

@@ -29,6 +29,8 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.test_settings_typing_kept import press_slowly  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 from annzarro.tests.server.admin_helpers import ADMIN, PASSWORD, USER  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -65,9 +67,9 @@ def server(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def browser():
+def browser(request):
     with playwright.sync_playwright() as p:
-        b = p.chromium.launch()
+        b = getattr(p, getattr(request, "param", "chromium")).launch()
         yield b
         b.close()
 
@@ -130,6 +132,52 @@ def test_change_a_value_then_reset_it(admin_page, server):
     row = _row(admin_page, "t.limit")
     assert row.locator(".badge").inner_text() == "default"
     assert row.locator("input[type=number]").input_value() == "5"
+    assert "policy" not in _stored(admin_dir)
+
+
+def test_add_pressed_right_after_typing_adds_the_entry(admin_page, server):
+    page, admin_dir, held = admin_page, server[1], []
+    page.route("**/api/v1/admin/policy", lambda r: held.append(r) if r.request.method == "GET" and not held else r.continue_())
+    with page.expect_request(lambda r: r.method == "GET" and r.url.endswith("/admin/policy")):
+        _row(page, "t.limit").locator("input").fill("3")
+        _row(page, "t.limit").locator("input").blur()
+    entry = _row(page, "t.hosts").locator("input[type=text]")
+    entry.fill("b.example.org")
+    held[0].continue_()
+    expect_stays(lambda: entry.input_value() == "b.example.org", "the answer must not touch the field", page=page)
+    press_slowly(page, _row(page, "t.hosts").locator("button", has_text="Add"))
+    _row(page, "t.hosts").locator("code", has_text="b.example.org").wait_for()
+    _row(page, "t.limit").locator(".policy-inherited").wait_for()
+    assert _stored(admin_dir)["policy"] == {"t.limit": 3, "t.hosts": ["a.example.org", "b.example.org"]}
+    for name in ("t.limit", "t.hosts"):
+        _row(page, name).locator("button", has_text="reset").click()
+        _row(page, name).locator(".policy-inherited").wait_for(state="detached")
+    assert "policy" not in _stored(admin_dir)
+
+
+@pytest.mark.parametrize("browser", ["chromium", "webkit"], indirect=True)
+def test_an_entry_left_with_tab_stays_until_it_is_added(admin_page, server):
+    page, admin_dir, held = admin_page, server[1], []
+    page.route("**/api/v1/admin/policy", lambda r: held.append(r) if r.request.method == "GET" and not held else r.continue_())
+    with page.expect_request(lambda r: r.method == "GET" and r.url.endswith("/admin/policy")):
+        _row(page, "t.limit").locator("input").fill("3")
+        _row(page, "t.limit").locator("input").blur()
+    entry = _row(page, "t.hosts").locator("input[type=text]")
+    try:
+        entry.fill("b.example.org")
+        held[0].continue_()
+        expect_stays(lambda: entry.input_value() == "b.example.org", "the answer must not touch the field", page=page)
+        page.keyboard.press("Tab")
+        _row(page, "t.limit").locator(".policy-inherited").wait_for()
+        assert entry.input_value() == "b.example.org"
+        _row(page, "t.hosts").locator("button", has_text="Add").click()
+        _row(page, "t.hosts").locator("code", has_text="b.example.org").wait_for()
+        assert entry.input_value() == ""
+        assert _stored(admin_dir)["policy"] == {"t.limit": 3, "t.hosts": ["a.example.org", "b.example.org"]}
+    finally:
+        page.context.request.put(server[0] + "/api/v1/admin/policy", data=json.dumps({"t.limit": None, "t.hosts": None}), headers={
+            "Content-Type": "application/json", "Origin": server[0],
+            "X-AnnZarro-CSRF": page.locator('meta[name="annzarro-csrf"]').get_attribute("content")})
     assert "policy" not in _stored(admin_dir)
 
 

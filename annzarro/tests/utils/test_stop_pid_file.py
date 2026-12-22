@@ -20,7 +20,7 @@ from annzarro import cli
 def _spawn(*extra):
     """A sleeping child with ``extra`` on its command line, returned once the system shows that command line: right after ``Popen`` a
     process can still show its parent's (seen for up to some 30 ms under load), and ``stop`` would take it for a stranger.
-    ``start --detach`` waits a second before it writes the PID file, so a user's ``stop`` never looks that early."""
+    ``start --detach`` writes the PID file only when the server listens, so a user's ``stop`` never looks that early."""
     command = [sys.executable, "-c", "import time; time.sleep(60)", *extra]
     proc = subprocess.Popen(command)
     seen, deadline = psutil.Process(proc.pid), time.monotonic() + 10

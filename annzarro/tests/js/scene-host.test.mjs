@@ -70,6 +70,44 @@ test('the labels follow the camera while it is dragged: the host is always live'
     assert.equal(gd.listeners.size, 0);
 });
 
+test('a drawing laid out for the stored camera takes the labels of the camera on screen', () => {
+    const across = { ...spec(), options: { rotation: 'across' } };
+    const turned = cameraAt(45, 25);
+    const gd = fakeGd(turned);
+    // the scene was turned a moment ago and its camera is not stored yet: the figure has the default camera's labels
+    gd.layout.scene.annotations = S3.sceneLabels(across, S3.DEFAULT_CAMERA);
+    gd._fullLayout.scene.annotations = S3.sceneLabels(across, S3.DEFAULT_CAMERA);
+    host({ gd }).h.afterDraw({ labels3d: across });
+    const angles = (list) => list.filter((a) => a.name === 'x label').map((a) => a.textangle);
+    const want = angles(S3.sceneLabels(across, turned));
+    assert.notDeepEqual(want, angles(S3.sceneLabels(across, S3.DEFAULT_CAMERA)), 'the two cameras ask for other angles');
+    assert.deepEqual(angles(gd._fullLayout.scene.annotations), want);
+    assert.deepEqual(angles(gd.layout.scene.annotations), want);
+});
+
+test('a camera set at once: the labels the scene draws from are moved, also where its layout is not the graph\'s own', () => {
+    globalThis.window = { Plotly: { relayout() { assert.fail('only offsets change: no relayout'); } } };
+    try {
+        const upright = { ...spec(), options: { rotation: 'xvertical' } };
+        const from = cameraAt(-45, 25);
+        const to = cameraAt(-20, 25);
+        const gd = fakeGd(from);
+        const scene = gd._fullLayout.scene._scene;
+        const labels = () => S3.sceneLabels(upright, from);
+        gd.layout.scene.annotations = labels();
+        gd._fullLayout.scene.annotations = labels();
+        // Plotly lays the graph out anew for a camera alone and leaves the scene on the layout it last drew
+        scene.fullSceneLayout = { annotations: labels() };
+        let drawn = null;
+        scene.drawAnnotations = (sc) => { drawn = sc.fullSceneLayout.annotations.map((a) => [a.xshift, a.yshift]); };
+        host({ gd }).h.afterDraw({ labels3d: upright });
+        gd.emit('plotly_relayout', { 'scene.camera': to });
+        const want = S3.sceneLabels(upright, to).map((a) => [a.xshift, a.yshift]);
+        assert.notDeepEqual(want, labels().map((a) => [a.xshift, a.yshift]), 'the two cameras ask for other offsets');
+        assert.deepEqual(drawn, want);
+    } finally { delete globalThis.window; }
+});
+
 test('exportOff: a scene exports as an image only, in 3D; nothing is off in 2D', () => {
     assert.equal(host({ three: true }).h.exportOff('svg'), words.svgOff);
     assert.equal(host({ three: true }).h.exportOff('png'), '');
@@ -125,13 +163,13 @@ test('a scene with an axis that cannot be drawn is told to the user, one that ca
     try {
         const gd = fakeGd();
         gd._fullLayout.scene.xaxis = { range: [1, 1], title: { text: 'DM 0' } };
-        host({ gd }).h.afterDraw({ labels3d: { any: 1 } });
+        host({ gd }).h.afterDraw({ labels3d: spec() });
         assert.equal(seen.length, 1);
         assert.equal(seen[0].type, 'error');
         assert.match(seen[0].message, /DM 0 has no range/);
         const ok = fakeGd();
         ok._fullLayout.scene.xaxis = { range: [0, 1], title: { text: 'X' } };
-        host({ gd: ok }).h.afterDraw({ labels3d: { any: 1 } });
+        host({ gd: ok }).h.afterDraw({ labels3d: spec() });
         assert.equal(seen.length, 1);
     } finally { delete globalThis.document; }
 });
