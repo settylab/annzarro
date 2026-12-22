@@ -67,10 +67,6 @@ def gene(data, name):
 
 # ------------------------------------------------------------------------------------------------------------------------ binning against the grid's reply
 
-def data_measure(rows):
-    return st.make_data(st.SEED).obs["measure"].to_numpy(dtype=np.float64)[rows]
-
-
 def test_the_binning_of_a_count_axis_is_the_grids_own_axis_over_the_cells_shown(path, shown):
     """A histogram over a subset with a stored range: every output of bin.equal_width equals the axis of the product's reply to the page's body."""
     x = {"source": cs.obs("measure"), "binning": {"method": "equal_width", "bins": 4, "range": [30, 70], "outside": "exclude"}}
@@ -84,10 +80,6 @@ def test_the_binning_of_a_count_axis_is_the_grids_own_axis_over_the_cells_shown(
     assert number(answered, node, rule, "range") == held("float64[]", axis["range"])
     for name, value in (("bins_made", axis["bins_made"]), ("edges_n", axis["edges_n"]), ("n_zero", axis["n_zero"]), ("n_no_value", axis["n_no_value"]),
                         ("n_below", axis["n_outside"][0]), ("n_above", axis["n_outside"][1])):
-        if name == "n_no_value":
-            # the product's reply counts a +inf both in n_no_value and above the range; the answer's no value is the grid's @na level (round 3):
-            # the NaN cells, so the +inf cells of the cells shown leave it, and they stay in n_above
-            value -= int(np.isposinf(np.asarray(data_measure(shown))).sum())
         assert number(answered, node, rule, name) == held("int", value), name
 
 

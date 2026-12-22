@@ -8,10 +8,12 @@ the saved configuration the way ``utils/search-builder.js`` and the vendored fil
 passes: AND needs every filled criterion and every group to pass; OR needs one filled criterion or filled group to pass, and passes
 when nothing is filled; any other logic passes. The parts, each read from the code and held to the page by vectors:
 
-* a criterion finds its columns as the file's ``rebuild`` and ``_populateValue`` do, which the page's own run shows to be two lookups: the
-  TYPE column is the FIRST column whose title is the criterion's ``data`` or whose key is its ``origData``; the DATA column (the cells
-  tested) is the LAST column whose title is ``data``, and the type column itself when no title matches; a criterion that has no
+* a criterion's column is the one whose key is its ``origData`` (the page's ``installRebuildByKey``). Where no column has that key (or its ``data``
+  is no text) the file's ``rebuild`` and ``_populateValue`` look by the title, which the page's own run shows to be two lookups: the TYPE
+  column is the FIRST column whose title is the criterion's ``data``; the DATA column (the cells tested) is the LAST one; a criterion that has no
   ``data`` at all (its ``origData`` is then not looked at), that finds no column, or whose condition the type column's type lacks, is not filled and is skipped;
+* Equals and Not with the empty entry of a value list (the saved value ``['']``) ask Empty and Not Empty (``emptyEntryCondition``), unless the
+  criterion's saved ``type`` is a typed box's or a date's; one that stays and is asked of a number column passes the cells that are empty (Not: the others);
 * the type column's type, not the criterion's saved ``type``, picks the conditions (and the tag strip and the list of Equals): ``num``, ``html-num`` and ``az-num`` the number ones,
   ``num-fmt`` and ``html-num-fmt`` the formatted-number ones, ``date`` the date ones, every other type (``string``, ``html``, ``az-text``
   and any unknown one) the string ones; a cell has its tags stripped when ``html`` is in the type column's type (SearchBuilder) or in the data column's (DataTables' own filter text);
@@ -29,7 +31,8 @@ when nothing is filled; any other logic passes. The parts, each read from the co
   saved value it needs is a typed day. Equals is the same day, Before an earlier one, Between includes both days (bounds in either order);
 * a cell reaches the condition as text: ``null`` is ``''``, a number as JavaScript writes it, a boolean column's cell ``Yes`` or ``No``
   (a boolean column is one of booleans and nulls: the page makes it a ``string`` column and translates saved conditions to ``Yes``/``No``),
-  a line break a space. A number condition reads text with JavaScript's unary plus, so ``''`` (a null cell) is 0.
+  a line break a space. A number condition reads text with JavaScript's unary plus, and a cell with no number in it (no digit and no
+  ``Infinity``: a null cell, a text) passes no comparison, Not included.
 * a criterion on a column the table has, of a condition its type has, whose saved ``value`` is there and is not a list (null, a text) cannot be built: the build
   throws, the page clears the whole filter (``rebuildWithoutFilter``, named in a notice) and EVERY row passes, whatever else it asks.
 Returns the passing row indices, ascending, as int64.
@@ -318,8 +321,28 @@ def _translate(node, boolean_keys):
     return {**node, "type": "string", "value": value}
 
 
+def _empty_entry(node, column_type):
+    """``emptyEntryCondition``: Empty or Not Empty for Equals or Not with the empty entry of a value list alone, else None (a typed box or a date)."""
+    if node.get("value") != [""] or re.match("az-|date", _js_string(column_type) if column_type else ""):
+        return None
+    return {"=": "null", "!=": "!null"}.get(_js_string(node.get("condition")))
+
+
+def _empty_by_name(node):
+    """``searchBuilderPreDefined``'s second step: the empty entry by its name, by the type the criterion was SAVED with."""
+    if not isinstance(node, dict):
+        return node
+    if isinstance(node.get("criteria"), list):
+        return {**node, "criteria": [_empty_by_name(c) for c in node["criteria"]]}
+    condition = _empty_entry(node, node.get("type"))
+    return {**node, "condition": condition, "value": []} if condition else node
+
+
 #: The column types whose "Equals" and "Not" are a typed box (``utils/search-builder.js`` ``TEXT_ONLY_TYPE``, ``TEXT_ONLY_NUM_TYPE``).
 _TYPED = ("az-text", "az-num")
+#: The conditions that compare a number, and a cell that holds one (``NUMBER_COMPARISONS``, ``holdsNoNumber``).
+_COMPARISONS = ("=", "!=", "<", "<=", ">=", ">", "between", "!between")
+_HOLDS_NUMBER = re.compile("[0-9]|Infinity")
 
 
 def _has_empty_cell(values):
@@ -331,18 +354,16 @@ class _Criterion:
     """One restored criterion: the column, the condition, its values, and whether it is filled."""
 
     def __init__(self, node, columns):
-        self.column, self.filled, self.test, self.values, self.strip, self.fails = None, False, None, node.get("value"), False, False
+        self.column, self.filled, self.test, self.values, self.strip, self.fails, self.number = None, False, None, node.get("value"), False, False, False
         if "data" not in node:
             return                                    # ``rebuild`` looks for a column only where ``data`` is there, whatever ``origData`` says
-        # the column as the vendored ``rebuild`` and ``_populateValue`` find it, two lookups (the page's own run shows them apart): the TYPE
-        # (the condition family, the tag strip, the list of Equals) is the FIRST column whose title is the criterion's ``data`` or whose key is
-        # its ``origData``; the DATA (the cells tested) is the LAST column whose title is ``data``, and with no title match that same first column
-        first = next((at for at, column in enumerate(columns)
-                      if column["title"] == node.get("data") or (node.get("origData") and column["key"] == node["origData"])), None)
-        if first is None:
+        # the column with the criterion's key; with none, by the title in two lookups (the page's own run shows them apart): the TYPE (the condition
+        # family, the tag strip, the list of Equals) is the FIRST column of that title and the DATA (the cells tested) the LAST
+        keyed = [at for at, column in enumerate(columns) if column["key"] == node.get("origData")]
+        found = keyed[:1] or [at for at, column in enumerate(columns) if column["title"] == node["data"]]
+        if not found:
             return
-        titled = [at for at, column in enumerate(columns) if column["title"] == node.get("data")]
-        self.column = titled[-1] if titled else first
+        first, self.column = found[0], found[-1]
         column_type = columns[first]["type"]
         family = condition_family(column_type)
         table = CONDITIONS[family]
@@ -352,7 +373,10 @@ class _Criterion:
         # a saved value that is there and is not a list throws in the build (the page then clears the whole filter)
         self.fails = "value" in node and not isinstance(node["value"], list)
         # the tags go where SearchBuilder strips them (the type column is of markup) and where DataTables prepares the cell (the data column is)
-        self.test, self.strip = table[condition], "html" in column_type or "html" in columns[self.column]["type"]
+        compares = "num" in column_type and condition in _COMPARISONS
+        entry = _empty_entry(node, column_type) if compares else None
+        self.test, self.number = table[entry or condition], compares and entry is None
+        self.strip = "html" in column_type or "html" in columns[self.column]["type"]
         needed = 2 if condition in ("between", "!between") else 0 if condition in ("null", "!null") else 1
         given = self.values if isinstance(self.values, list) else []
         if family == "date" and condition in _DATE_INPUT:
@@ -375,6 +399,8 @@ class _Criterion:
         text = _NEWLINES.sub(" ", texts[self.column][row])
         if self.strip:
             text = _TAGS.sub("", text)
+        if self.number and not _HOLDS_NUMBER.search(text):
+            return False
         return bool(self.test(text, self.values))
 
 
@@ -421,7 +447,7 @@ class _Group:
         return True
 
 
-@rule("table.filter", 2)
+@rule("table.filter", 3)
 def table_rows(n_rows, columns, config):
     """The indices of the rows that meet the filter builder's conditions, ascending, as int64.
 
@@ -429,13 +455,14 @@ def table_rows(n_rows, columns, config):
     data key (a criterion's ``origData``), ``title`` its name, ``type`` the type DataTables gives it (``string``, ``num``,
     ``num-fmt``, ``date``, ``html``, ...: an input here, the page decides it), ``values`` its ``n_rows`` cells (None, bool, number or
     text; a list-valued Equals reads them for an empty one). ``config``: the saved builder, ``{"logic": "AND" | "OR", "criteria": [...]}``, a criterion ``{"condition", "data",
-    "origData", "value": [text, ...]}`` (its ``type`` is not read) and a nested group ``{"logic", "criteria"}``. Nothing is changed.
+    "origData", "value": [text, ...]}`` (its ``type`` is read for the empty entry alone) and a nested group ``{"logic", "criteria"}``. Nothing is changed.
     """
     boolean_keys = {c["key"] for c in columns if is_boolean_column(c["values"])}
     columns = [{**c, "type": "string" if c["key"] in boolean_keys else c["type"]} for c in columns]
     criteria = config.get("criteria") if isinstance(config, dict) and isinstance(config.get("criteria"), list) else []
     if boolean_keys:
         criteria = [_translate(c, boolean_keys) for c in criteria]
+    criteria = [_empty_by_name(c) for c in criteria]
     top = _Group({"logic": "OR" if isinstance(config, dict) and config.get("logic") == "OR" else "AND", "criteria": criteria}, columns)
     if top.fails:
         # initializeDataTable catches the throw and builds the table again with the filter cleared: every row stays

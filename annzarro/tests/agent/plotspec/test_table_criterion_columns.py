@@ -437,11 +437,11 @@ def test_the_step_carries_one_decision_for_each_criterion():
     _, got = record([t("labe", "<", ["5"], origData="obs_dmix_main"), {"logic": "OR", "criteria": [t("nothing", "=", ["1"]), t("Cell ID", "=", ["1"])]}], obs("dmix", "labe"))
     assert got is not None, "the step carries no record"
     assert [(d["path"], d["is"]) for d in got] == [([0], "bound"), ([1, 0], "skipped"), ([1, 1], "undecided")]
-    assert (got[0]["type"], got[0]["cells"]) == ("cell-table-a#column:dmix", "cell-table-a#column:labe")
+    assert (got[0]["type"], got[0]["cells"]) == ("cell-table-a#column:dmix", "cell-table-a#column:dmix")
 
 
-def test_an_undecided_criterion_still_reads_the_column_its_key_names():
-    """Two statistics of one grouping have titles the page makes, so the criterion is a stop; the graph still says what the filter depends on."""
+def test_a_criterion_of_a_statistic_is_bound_by_the_key_it_names():
+    """Two statistics of one grouping have titles the page makes; the key says which is meant, and the graph what the filter depends on."""
     stats = [{"type": "group-stat", "key": "cell-grouping-b", "column": c} for c in ("mean", "fraction")]
     key = el.column_key(stats[0])
     configs = {"gene-table-a": {"id": "gene-table-a", "columns": stats, "searchBuilderEnabled": True, "searchBuilderConfig": {
@@ -449,7 +449,7 @@ def test_an_undecided_criterion_still_reads_the_column_its_key_names():
     spec = build(cs.panel_set("stats", configs), dataset=nh.DATASET)
     node = spec["nodes"]["gene-table-a#filter"]
     (got,) = node["steps"][0]["criteria"]
-    assert got["is"] == "undecided" and "type" not in got
+    assert got["is"] == "bound"
     assert got.get("key") in spec["nodes"] and node["inputs"] == [got["key"]]
 
 
@@ -467,7 +467,7 @@ def test_a_filter_with_no_criterion_has_no_record():
 
 def test_the_columns_of_a_filter_are_its_inputs_in_the_tables_order():
     spec, _ = record([t("population", "=", ["group_a"]), t("labe", "<", ["10"], origData="obs_dmix_main")], obs("dmix", "labe", "population"))
-    assert [n for n in spec["nodes"]["cell-table-a#filter"]["inputs"] if "#column:" in n] == [f"cell-table-a#column:{k}" for k in ("dmix", "labe", "population")]
+    assert [n for n in spec["nodes"]["cell-table-a#filter"]["inputs"] if "#column:" in n] == [f"cell-table-a#column:{k}" for k in ("dmix", "population")]      # the key names dmix, whatever has the title
 
 
 def test_the_graph_of_a_title_only_criterion():

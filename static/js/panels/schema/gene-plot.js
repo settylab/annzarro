@@ -72,13 +72,13 @@ export const descriptor = {
         colorRangeUnits: enumOf('Marks colorMin and colorMax as in data units (log colors: the values themselves, not their log10). '
             + 'Write "data" whenever you set a range on a log color; without it a range is read as drawn units, the old format.', [COLOR_RANGE_UNITS], { spellings: true, plots: 'data', rule: 'color.domain', param: 'units', label: 'Range units' }),
         colorReversed: boolean('Reverses the color scale.', { default: false, plots: 'look', label: 'Reverse colors' }),
-        lockColorRange: boolean('Keeps the color range fixed when the focus or data change, instead of refitting.', { default: false, plots: 'data', rule: 'color.domain', param: 'locked', label: 'Lock color range' }),
-        colorLockedLimits: list('The range kept while lockColorRange is on, [min, max] in data units. The panel sets it; never write it.',
+        lockColorRange: boolean('Keeps the color range when the focus or the data change: the panel then sets colorMin and colorMax. The range drawn does not read it.', { default: false, plots: 'none', why: 'the range drawn is that of colorMin and colorMax; the lock only decides what a later change of the color does to them', label: 'Lock color range' }),
+        colorLockedLimits: list('A range an older version kept while lockColorRange was on. Not read; never write it.',
             number('A bound.'), { maxItems: 2, transient: true }),
-        centeringActive: boolean('Centers the color range on zero (symmetric limits), for diverging data.', { default: false, plots: 'data', rule: 'color.domain', param: 'center', label: 'Center on zero' }),
+        centeringActive: boolean('Centers the color range on zero, for diverging data: it is drawn from minus to plus the larger of its two limits.', { default: false, plots: 'data', rule: ['color.domain', 'points.drop'], param: 'center', label: 'Center on zero' }),
         signedColourDefault: boolean('Set by the panel when it chose a diverging scale and centering for a signed color on its own. Never write it.', { transient: true }),
         hideNaN: boolean('Drops points whose color value is missing (NaN) from the plot.', { default: false, plots: 'data', rule: 'points.drop', param: 'hide_nan', label: 'Hide NaN' }),
-        hideOutliers: boolean('Ignores the extreme tails of the color values when fitting the color range.', { default: false, plots: 'data', rule: ['color.domain', 'points.drop'], param: 'hide_outliers', label: 'Hide outliers' }),
+        hideOutliers: boolean('Leaves out the points whose color lies outside the color range drawn (colorMin and colorMax, Center on zero).', { default: false, plots: 'data', rule: 'points.drop', param: 'hide_outliers', label: 'Hide outliers' }),
         sortByColor: boolean('Draws points in order of their color, strongest on top (2D only). false keeps the data order.', { default: true, plots: 'data', rule: 'draw.order', param: 'by_color', label: 'Sort by color' }),
         hoverInfo: list('Columns shown when hovering a point. Entries are gene annotation columns {type:"var", key:<column>}; '
             + 'the first entry {type:"var", key:"_index"} is the gene name.',

@@ -95,10 +95,9 @@ def is_group(node):
 
 
 def decide(config, columns, titles):
-    """Which columns each criterion of the saved filter ``config`` means, by the page's rule, in the order of the document: the TYPE column (its
-    conditions, the tag strip, the list of Equals) is the first whose title is the criterion's ``data`` or whose key is its ``origData``; the CELLS
-    tested are those of the last column with that title, of the type column when none has it. The one place this is decided: the numbers
-    read the record.
+    """Which columns each criterion of the saved filter ``config`` means, by the page's rule, in the order of the document: the column whose key is
+    its ``origData``; with none, by the title that is its ``data``: the TYPE column (its conditions, the tag strip, the list of Equals) is the first
+    with it and the CELLS tested are those of the last. The one place this is decided: the numbers read the record.
 
     ``columns``: the table's columns, ``[{"node", "ref", "key"}]`` in their order. Returns one record for each criterion, ``path`` its place in the
     nested ``criteria`` lists and ``is`` one of:
@@ -131,7 +130,8 @@ def decide(config, columns, titles):
         if "data" not in criterion:
             return {"is": "skipped", **named}
         text = criterion["data"]
-        titled = [title_is(c, text) for c in every]
+        # the key decides, so no title is asked; the page looks by it for a text alone
+        titled = [False] * len(every) if True in keyed and isinstance(text, str) else [title_is(c, text) for c in every]
         sure = next((i for i, c in enumerate(every) if keyed[i] or titled[i]), None)
         may_be = [i for i, t in enumerate(titled) if t is None]
         if sure is None:

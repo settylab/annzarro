@@ -107,8 +107,7 @@ def expect_gene(data):
     logv, floor = REF_LOG(p["gene"].astype(np.float64), 0.5)
     dropped = REF_DROP(p["x"], p["y"], None, logv, "numerical", False, False, 0.5, None)
     apart = REF_DROP(p["x"], p["y"], None, logv, "numerical", False, False, 0.5, None)
-    lo, hi = REF_DOMAIN(logv, color_min=0.5, color_max=None, locked=True, center=False, hide_outliers=False, log=True, units="data",
-                        first_load=True, locked_limits=None, keep=apart["mask"])
+    lo, hi = REF_DOMAIN(logv, color_min=0.5, color_max=None, center=False, log=True, units="data", keep=apart["mask"])
     order = REF_ORDER(logv[dropped["mask"]], scale=None, centred=False, color_min=math.log10(0.5), color_max=None, by_color=True, three_d=False)
     n = len(p["x"])
     return {("cell-plot-a#rows", "table.filter", "passing"): nh.held("int", n),
@@ -145,8 +144,7 @@ def expect_measure(data):
     full = np.zeros(len(c), dtype=bool)
     on = REF_DROP(p["x"][t], p["y"][t], None, c[t], "numerical", True, False, None, None)
     full[t] = on["mask"]
-    lo, hi = REF_DOMAIN(c, color_min=None, color_max=None, locked=False, center=False, hide_outliers=False, log=False, units="drawn",
-                        first_load=True, locked_limits=None, keep=full)
+    lo, hi = REF_DOMAIN(c, color_min=None, color_max=None, center=False, log=False, units="drawn", keep=full)
     order = REF_ORDER(c[full], scale=None, centred=False, color_min=None, color_max=None, by_color=True, three_d=False)
     out = {("cell-table-a#filter", "table.filter", "rows"): nh.held("cells:int64", t),
            ("cell-table-a#filter", "table.filter", "passing"): nh.held("int", t.size),
@@ -290,8 +288,7 @@ def test_a_colour_that_is_the_score_of_another_node_is_read_from_its_raw_output(
     c = score.astype(np.float32).astype(np.float64)
     umap = data.obsm["X_umap"][rows]
     keep = REF_DROP(umap[:, 0], umap[:, 1], None, c, "numerical", True, False, None, None)["mask"]
-    expected = REF_DOMAIN(c, color_min=None, color_max=None, locked=False, center=True, hide_outliers=False, log=False, units="drawn", first_load=True,
-                          locked_limits=None, keep=keep)
+    expected = REF_DOMAIN(c, color_min=None, color_max=None, center=True, log=False, units="drawn", keep=keep)
     assert (got["lo"], got["hi"]) == expected and got["lo"] == -got["hi"] and np.isfinite(got["hi"])
 
 
@@ -301,7 +298,7 @@ def test_a_live_search_text_is_refused_not_ignored(path, data):
     spec["order"] = [i for i in spec["order"] if i in spec["nodes"] or i == ev.SUBSET]
     answer = ev.evaluate(spec, case["document"], lambda: (get_reader(str(path)), str(path)), values_setting=True, grant_tick=True)
     made = [n["numbers"] for k, n in answer["nodes"].items() if k.endswith("#filter")]
-    assert made and made[0]["table.filter@2"]["rows"] == {"value": None, "why": "refused", "reason": "search_text"}
+    assert made and made[0]["table.filter@3"]["rows"] == {"value": None, "why": "refused", "reason": "search_text"}
 
 
 # ------------------------------------------------------------------------------------------------ (c) one mutation of each function

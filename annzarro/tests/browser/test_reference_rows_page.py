@@ -11,22 +11,21 @@ page's and the vendor's own files:
   ``fastSelectInit``: the value list of "Equals", and which option a saved value selects), ``textOnly*Conditions``,
   ``installCriteriaSearch`` / ``criteriaSearch``, ``depthLimit``, the DataTables options, and SearchBuilder's own restore
   (``Criteria.rebuild``, ``Group.rebuild``, ``isInputValid*``, the column lookup, the type fallback, the group logic);
-* ``isBooleanColumn`` and ``renderBoolean`` (``utils/search-builder.js``), ``manyValuesType`` and ``VALUE_LIST_MAX``;
+* ``columnDefinition`` (``table-definitions.js``: the column DataTables gets, its Yes/No and its SearchBuilder type) and ``seriesOfValues``
+  (``column-read.js``: numbers, Yes/No or texts, from the values as they came);
 * DataTables' own type detection (a column with no ``force_type`` in the case gets the type the page would give it, read back from
   ``settings.aoColumns[i].sType``), its own cell text for a filter (null, number, entities, a boolean's ``Yes``/``No``), and
   ``rows({search: 'applied'}).indexes()``, the call ``table-background.js`` makes.
 
 WRITER GLUE, the steps this file still makes itself (each named, nothing else is re-implemented):
 
-* the two column definitions ``loadTableData`` builds (table-data.js, "Add column definition": a boolean column
-  ``{type: 'string', render: renderBoolean}`` and the generic one whose render returns the value for every type but ``display``).
-  ``loadTableData`` itself needs ``DataManager`` and a server, so it is not called; a guard in
-  ``annzarro/tests/js/reference-rows-vectors.test.mjs`` fails if table-data.js stops saying what is copied here. A header is written
-  as the name (the page escapes it; the names of the cases hold no markup characters);
+* what a column's reader (``table-columns.js`` ``makeReader``) gives for a cell that is not shown: the text, the number, or ``''`` where there is
+  no value. The reader itself needs ``DataManager`` and a server; a guard in ``annzarro/tests/js/reference-rows-vectors.test.mjs`` fails if it
+  stops saying what is copied here;
 * a case's ``force_type`` is an INPUT where it is given (passed to DataTables as the column's ``type``): a type DataTables would not
   detect for the data. A case column with none takes the detected one; the type the page gave each column is written back as its
-  ``type``, for the reference to read. ``list_max`` is an input too: ``manyValuesType(values, list_max)`` is the page's call, with the limit of 10000
-  (``VALUE_LIST_MAX``) lowered so that ten rows reach it;
+  ``type``, for the reference to read. ``list_max`` is an input too: the line of ``searchTypeOf`` with the limit of 10000
+  (``VALUE_LIST_MAX``) lowered so that ten rows reach it, guarded in the same way;
 * the vendored SearchBuilder is the version pinned; ``dataTables.bootstrap5`` and ``searchBuilder.bootstrap5`` (styling only) are
   not loaded.
 
@@ -68,30 +67,33 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8"></head><body>
 <script src="/vendor/dataTables.searchBuilder.min.js"></script>
 <script type="module">
 import { initializeDataTable, releaseTable } from '/static/js/panels/table-utilities/table-data.js';
-import { isBooleanColumn, renderBoolean, manyValuesType } from '/static/js/utils/search-builder.js';
-import { VALUE_LIST_MAX } from '/static/js/utils/categories.js';
+import { columnDefinition } from '/static/js/panels/table-utilities/table-definitions.js';
+import { seriesOfValues } from '/static/js/panels/table-utilities/column-read.js';
+import { TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, moreDistinctThan } from '/static/js/utils/search-builder.js';
 
-/* WRITER GLUE: the two column definitions of loadTableData, and its manyValuesType pass (see the header of the test file) */
+/* WRITER GLUE: the reader of a column whose values are there, and a lowered VALUE_LIST_MAX (see the header of the test file) */
+function readerOf(series) {
+    const reader = { vec: series.values || null, codes: series.codes || null, categories: series.categories || null };
+    reader.render = (type, i) => {
+        if (reader.codes) return reader.codes[i] === series.MISSING ? '' : type === 'sort' && series.rank ? String(series.rank[reader.codes[i]]).padStart(8, '0') : reader.categories[reader.codes[i]];
+        const v = reader.vec[i];
+        return v !== v ? '' : v;
+    };
+    return reader;
+}
+
 function tableDataOf(table) {
-    const data = Array.from({ length: table.n_rows }, (_, r) => Object.fromEntries(table.columns.map((c) => [c.key, c.values[r]])));
-    const booleanColumns = [];
-    const columns = table.columns.map((c) => {
-        let def;
-        if (isBooleanColumn(c.values)) {
-            booleanColumns.push(c.key);
-            def = { title: c.title, searchBuilderTitle: c.title, data: c.key, className: 'dt-center', type: 'string', render: renderBoolean };
-        } else {
-            def = { title: c.title, searchBuilderTitle: c.title, data: c.key, className: 'dt-center',
-                    render: (value, type) => (type === 'display' ? String(value) : value) };
-        }
-        if (c.force_type && !isBooleanColumn(c.values)) def.type = c.force_type;
+    const data = Array.from({ length: table.n_rows }, () => ({}));
+    const out = { booleans: [], held: new Map(), keys: new Set(table.columns.map((c) => c.key)) };
+    const columns = table.columns.map(({ key, title, values, force_type: type, list_max: max }) => {
+        const series = seriesOfValues(values);
+        const reader = readerOf(series);
+        const def = columnDefinition({ type: 'obs', key: title, column: '', name: title }, key, { reader, snap: series }, table.config, out);
+        if (type && !series.boolean) def.type = type;
+        if (max && (reader.vec ? moreDistinctThan(reader.vec, max) : reader.categories.length > max)) def.searchBuilderType = reader.vec ? TEXT_ONLY_NUM_TYPE : TEXT_ONLY_TYPE;
         return def;
     });
-    columns.forEach((def, i) => {
-        const many = manyValuesType(table.columns[i].values, table.columns[i].list_max || VALUE_LIST_MAX);
-        if (many) def.searchBuilderType = many;
-    });
-    return { data, columns, booleanColumns };
+    return { data, columns, booleanColumns: out.booleans };
 }
 
 window.runTable = (table) => {

@@ -99,7 +99,7 @@ def test_b1_a_legacy_off_entry_in_an_inner_grouping_is_not_a_number(path):
     assert made.get("by") != "server", made
 
 
-# ------------------------------------------------------------------------------------------------ B2: the colour range, unlocked
+# ------------------------------------------------------------------------------------------------ B2: the colour range
 
 def _range_doc(colour, table=True, remove=False, **plot):
     configs = {"cell-plot-g": {"id": "cell-plot-g", **cs.umap(color={"type": "obs", "key": colour}), **plot}}
@@ -114,142 +114,105 @@ def _range(answer):
     return (nh.number(answer, "cell-plot-g#colorScale", "color.domain", "lo"), nh.number(answer, "cell-plot-g#colorScale", "color.domain", "hi"))
 
 
-def _page_mask(c, table, hide_outliers, cmin, cmax, hide_nan=False):
-    """createFilterMask over every point: the table's points lose NaN (hideNaN) and outliers; the grey ones only what has no x/y (none here)."""
-    numeric = c[~np.isnan(c)]
-    lo = cmin if cmin is not None else (numeric.min() if numeric.size else math.inf)
-    hi = cmax if cmax is not None else (numeric.max() if numeric.size else -math.inf)
-    keep = np.ones(c.size, dtype=bool)
-    if hide_nan:
-        keep &= ~(table & np.isnan(c))
-    if hide_outliers:
-        keep &= ~(table & ~np.isnan(c) & ((c < lo) | (c > hi)))
-    return keep
+def _page_range(c, keep=None, low=None, high=None, centred=False):
+    """color-bound.js colourRange over the colours of the points drawn (Hide Outliers aside): a typed limit, else the finite least or greatest."""
+    f = c[np.isfinite(c) if keep is None else keep & np.isfinite(c)]
+    low, high = float(f.min()) if low is None else low, float(f.max()) if high is None else high
+    top = max(abs(low), abs(high))
+    return (-top, top) if centred else (low, high)
 
 
-def _centred(c, keep):
-    f = c[keep]
-    f = f[np.isfinite(f)]
-    top = float(np.abs(f).max())
-    return -top, top
+def _held(low, high):
+    return (nh.held("float32", low), nh.held("float32", high))
 
 
-def test_b2_centred_measure_typed_bounds_table_grey_inf_nan(path, data):
-    """measure (zeros, NaN, +inf read as missing), table group_a without remove, hide outliers [30, 60], centred: the grey points reach 100."""
-    c, table = _col(data, "measure"), _pop(data) == "group_a"
-    keep = _page_mask(c, table, True, 30.0, 60.0)
-    lo, hi = _centred(c, keep)
-    assert hi == 100.0
+def test_b2_centred_measure_typed_bounds_table_grey_inf_nan(path):
+    """measure (zeros, NaN, +inf read as missing), table group_a without remove, hide outliers [30, 60], centred: the typed limits decide, not the grey points at 100."""
     answer = nh.run(_range_doc("measure", hideOutliers=True, centeringActive=True, colorMin=30.0, colorMax=60.0), path)
-    assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
+    assert _range(answer) == _held(-60.0, 60.0)
 
 
 def test_b2_centred_measure_no_typed_bounds(path, data):
-    """No typed bound: the outlier bounds are the least and greatest value there is, nothing is an outlier."""
-    c, table = _col(data, "measure"), _pop(data) == "group_a"
-    lo, hi = _centred(c, _page_mask(c, table, True, None, None))
+    """No typed bound: the range is that of the points drawn, grey ones too, and nothing is outside it."""
     answer = nh.run(_range_doc("measure", hideOutliers=True, centeringActive=True), path)
-    assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
+    assert _range(answer) == _held(*_page_range(_col(data, "measure"), centred=True))
+    assert nh.number(answer, "cell-plot-g#mask", "points.drop", "color_outliers") == nh.held("int", 0)
 
 
-def test_b2_centred_hide_outliers_without_a_table(path, data):
-    c = _col(data, "signed")
-    lo, hi = _centred(c, _page_mask(c, np.ones(c.size, dtype=bool), True, -1.0, 1.0))
-    assert hi <= 1.0
+def test_b2_centred_hide_outliers_without_a_table(path):
     answer = nh.run(_range_doc("signed", table=False, hideOutliers=True, centeringActive=True, colorMin=-1.0, colorMax=1.0), path)
-    assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
+    assert _range(answer) == _held(-1.0, 1.0)
 
 
-def test_b2_centred_without_hide_outliers_with_a_table(path, data):
-    c = _col(data, "signed")
-    lo, hi = _centred(c, np.ones(c.size, dtype=bool))
+def test_b2_centred_without_hide_outliers_with_a_table(path):
     answer = nh.run(_range_doc("signed", centeringActive=True, colorMin=-1.0, colorMax=1.0), path)
-    assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
+    assert _range(answer) == _held(-1.0, 1.0)
 
 
-def test_b2_centred_hide_outliers_with_remove(path, data):
+@pytest.mark.parametrize("remove", [False, True])
+def test_b2_hidden_outliers_are_the_tables_points_outside_the_range_drawn(path, data, remove):
+    """Center makes the range of [-1, 1.5] plus and minus 1.5: the table's points outside that are hidden, grey ones are not."""
     c, table = _col(data, "signed"), _pop(data) == "group_a"
-    keep = table & _page_mask(c, table, True, -1.0, 1.0)
-    lo, hi = _centred(c, keep)
-    answer = nh.run(_range_doc("signed", remove=True, hideOutliers=True, centeringActive=True, colorMin=-1.0, colorMax=1.0), path)
-    assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
+    answer = nh.run(_range_doc("signed", remove=remove, hideOutliers=True, centeringActive=True, colorMin=-1.0, colorMax=1.5), path)
+    outside = table & (np.abs(c) > 1.5)
+    assert 0 < outside.sum() < (table & (c < -1.0) | table & (c > 1.5)).sum()          # the typed limits alone would hide more
+    assert _range(answer) == _held(-1.5, 1.5)
+    assert nh.number(answer, "cell-plot-g#mask", "points.drop", "outliers") == nh.held("int", int(outside.sum()))
 
 
-def test_b2_centred_hide_outliers_and_nan_with_grey_nan_and_inf(path, data):
-    c, table = _col(data, "measure"), _pop(data) == "group_a"
-    keep = _page_mask(c, table, True, -5.0, 50.0, hide_nan=True)
-    lo, hi = _centred(c, keep)
+def test_b2_with_no_colour_drawn_no_point_of_the_table_is_an_outlier(tmp_path, data):
+    """createFilterMask: the one coloured cell of the table has no place, so the range is NaN, and nothing is below or above it."""
+    first = int(np.flatnonzero(_pop(data) == "group_a")[0])
+    only, gap = np.full(st.N_OBS, np.nan), np.arange(st.N_OBS, dtype=np.float64)
+    only[first], gap[first] = 5.0, np.nan
+    store = st._write_store(str(tmp_path / "lone.zarr"), "csc", st.PlotData(data.obs.assign(only=only, gap=gap), data.x, data.counts, data.obsm))
+    answer = nh.run(_range_doc("only", hideOutliers=True, x={"type": "obs", "key": "gap"}), store)
+    got = {k: nh.number(answer, "cell-plot-g#mask", "points.drop", k) for k in ("drawn", "no_xyz", "outliers", "color_outliers")}
+    assert got == {"drawn": nh.held("int", st.N_OBS - 1), "no_xyz": nh.held("int", 1), "outliers": nh.held("int", 0), "color_outliers": nh.held("int", 0)}
+
+
+def test_b2_centred_hide_outliers_and_nan_with_grey_nan_and_inf(path):
     answer = nh.run(_range_doc("measure", hideOutliers=True, hideNaN=True, centeringActive=True, colorMin=-5.0, colorMax=50.0), path)
-    assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
+    assert _range(answer) == _held(-50.0, 50.0)
 
 
 def test_b2_uncentred_first_load_fills_the_untyped_max_from_grey_points(path, data):
-    """Not centred, first load: Min 30 typed stays; Max untyped is filled from filteredData (grey points included): the max finite value."""
-    c, table = _col(data, "measure"), _pop(data) == "group_a"
-    keep = _page_mask(c, table, True, 30.0, None)
-    f = c[keep]
-    hi = float(f[np.isfinite(f)].max())
+    """Min 30 typed stays; Max untyped is the greatest finite value of the points drawn, grey points included."""
     answer = nh.run(_range_doc("measure", hideOutliers=True, colorMin=30.0), path)
-    assert _range(answer) == (nh.held("float32", 30.0), nh.held("float32", hi))
+    assert _range(answer) == _held(*_page_range(_col(data, "measure"), low=30.0))
 
 
-def test_b2_log_data_units_centred_hide_outliers_with_remove(path, data):
-    """Log, bounds 25 and 60 in data units (restoreColorRange: log10 25, log10 60), remove, centred: the logged colours
-    (v > f ? log10 v : log10 f, f = 20 the least positive) of the table's points inside the bounds give the range."""
-    c, table = _col(data, "measure"), _pop(data) == "group_a"
-    f = float(c[(c > 0) & np.isfinite(c)].min())
-    with np.errstate(divide="ignore", invalid="ignore"):
-        logged = np.where(np.isnan(c), np.nan, np.where(c > f, np.log10(np.where(c > f, c, 1.0)), math.log10(f)))
-    keep = table & _page_mask(logged, table, True, math.log10(25.0), math.log10(60.0))
-    lo, hi = _centred(logged, keep)
-    assert 1.3 < hi <= math.log10(60.0)
+def test_b2_log_data_units_centred_hide_outliers_with_remove(path):
+    """Log, bounds 25 and 60 in data units (restoreColorRange: log10 25, log10 60), centred: the larger |log10|."""
     answer = nh.run(_range_doc("measure", remove=True, hideOutliers=True, centeringActive=True, colorMin=25.0, colorMax=60.0,
                                colorRangeUnits="data", color={"type": "obs", "key": "measure", "log": True}), path)
-    assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
+    assert _range(answer) == _held(-math.log10(60.0), math.log10(60.0))
 
 
 def test_b2_log_a_min_at_or_below_zero_counts_as_not_typed(path, data):
     """restoreColorRange gives a Min of 0 under Log no value, so the range starts at the least colour drawn, not at a floor below all of them."""
-    weights = _col(data, "weights")
-    low, high = float(np.nanmin(weights)), float(np.nanmax(weights))
+    low, high = _page_range(_col(data, "weights"))
     assert low == 10.0
-    for typed in (0.0, -3.0):
-        answer = nh.run(_range_doc("weights", table=False, colorMin=typed, colorRangeUnits="data",
-                                   color={"type": "obs", "key": "weights", "log": True, "logFloor": 1.0}), path)
-        assert _range(answer) == (nh.held("float32", 1.0), nh.held("float32", math.log10(high))), typed
+    answer = nh.run(_range_doc("weights", table=False, colorMin=0.0, colorRangeUnits="data",
+                               color={"type": "obs", "key": "weights", "log": True, "logFloor": 1.0}), path)
+    assert _range(answer) == _held(1.0, math.log10(high))
 
 
 # ------------------------------------------------------------------------------------------------ B2: locked ranges
 
-def _locked_page(limits, data_min, data_max, centred):
-    """array-stats.js lockedColorRange (no log), run by the page's own JS."""
-    script = (f"import {{ lockedColorRange }} from {json.dumps(_static('utils/array-stats.js'))};\n"
-              f"const r = lockedColorRange({json.dumps(limits)}, {{ log: false, centred: {json.dumps(centred)}, floor: {data_min!r}, top: {data_max!r} }});\n"
-              "console.log(JSON.stringify([r.min, r.max]));\n")
-    return _node(script)
+def test_b2_a_locked_range_under_hide_outliers_and_grey_points_is_the_unlocked_one(path, data):
+    """The lock decides what a later change of the colour does to the limits; the range drawn does not read it, with one typed limit too."""
+    for typed in ({"colorMin": -1.0, "colorMax": 1.0}, {"colorMin": -1.0}):
+        ranges = [_range(nh.run(_range_doc("signed", hideOutliers=True, lockColorRange=locked, **typed), path)) for locked in (True, False)]
+        assert ranges[0] == ranges[1] == _held(*_page_range(_col(data, "signed"), low=-1.0, high=typed.get("colorMax")))
 
 
-def test_b2_a_locked_typed_range_under_hide_outliers_and_grey_points_is_derivable(path, data):
-    """Locked + centred, typed [-1, 1], hide outliers, table without remove. drawLockedRange: no colorLockedLimits stored, centred ->
-    limits [colorMin, colorMax] -> lockedColorRange -> -1, 1 whatever the data. Round 3 refused it (a NOTE: a number was derivable); round 4 computes it."""
-    c = _col(data, "signed")
-    assert _locked_page([-1.0, 1.0], float(np.nanmin(c)), float(np.nanmax(c)), True) == [-1, 1]
-    answer = nh.run(_range_doc("signed", hideOutliers=True, centeringActive=True, lockColorRange=True, colorMin=-1.0, colorMax=1.0), path,
-                    strict=False)
-    lo, hi = _range(answer)
-    assert (lo, hi) == (nh.held("float32", -1.0), nh.held("float32", 1.0)), (lo, hi)          # round 4: two typed bounds do not read the data, so it is computed
-
-
-def test_finding_stored_locked_limits_are_read(path, data):
-    """A stored colorLockedLimits (cell-plot schema: data units, kept while lockColorRange is on) is what drawLockedRange reads; the
-    evaluator reads colorMin/colorMax instead. Centred, limits [-2, 0.5], colorMin/Max -1/1: the page draws -2, 2."""
-    c = _col(data, "signed")
-    page = _locked_page([-2.0, 0.5], float(np.nanmin(c)), float(np.nanmax(c)), True)
-    assert page == [-2, 2]
-    answer = nh.run(_range_doc("signed", table=False, centeringActive=True, lockColorRange=True, colorMin=-1.0, colorMax=1.0,
-                               colorLockedLimits=[-2.0, 0.5]), path, strict=False)
-    lo, hi = _range(answer)
-    assert hi.get("by") != "server" or (lo, hi) == (nh.held("float32", -2.0), nh.held("float32", 2.0)), (lo, hi)
+@pytest.mark.parametrize("centred", [False, True])
+@pytest.mark.parametrize("limits", [[-2.0, 0.5], [1.0], "x", [1.0, "a"], [1.0, True], [1, 2, 3]])
+def test_round4_stored_locked_limits_of_an_older_set_are_not_read(path, limits, centred):
+    answer = nh.run(_range_doc("signed", table=False, centeringActive=centred, lockColorRange=True, colorMin=-1.0, colorMax=1.0, colorLockedLimits=limits),
+                    path, strict=False)
+    assert _range(answer) == _held(-1.0, 1.0)
 
 
 # ------------------------------------------------------------------------------------------------ M1: the site's line as the page reads it
@@ -277,37 +240,3 @@ def test_finding_m1_the_site_line_where_the_page_draws_large_the_evaluator_does_
         site = {"large_plot_points": value}
     mine = cellplot._large_points(Ctx())
     assert not (page < mine), (value, page, mine)
-
-
-# ------------------------------------------------------------------------------------------------ round 4: the stored locked limits, and the narrowed refusal
-
-def test_round4_stored_locked_limits_without_centering_are_the_range(path, data):
-    """Not centred: drawLockedRange still runs lockedColorRange over a stored colorLockedLimits ([-2, 0.5] is drawn as typed, whatever colorMin/Max say)."""
-    c = _col(data, "signed")
-    assert _locked_page([-2.0, 0.5], float(np.nanmin(c)), float(np.nanmax(c)), False) == [-2, 0.5]
-    answer = nh.run(_range_doc("signed", table=False, lockColorRange=True, colorMin=-1.0, colorMax=1.0, colorLockedLimits=[-2.0, 0.5]), path, strict=False)
-    assert _range(answer) == (nh.held("float32", -2.0), nh.held("float32", 0.5))
-
-
-def test_round4_stored_locked_limits_are_dropped_by_the_page_when_unlocked(path, data):
-    """The page deletes colorLockedLimits when the lock is off (listeners.js): a leftover value, even a malformed one, changes nothing."""
-    answer = nh.run(_range_doc("signed", table=False, centeringActive=True, colorMin=-1.0, colorMax=1.0, colorLockedLimits="x"), path, strict=False)
-    c = _col(data, "signed")
-    f = c[np.isfinite(c)]
-    top = float(np.abs(f).max())
-    assert _range(answer) == (nh.held("float32", -top), nh.held("float32", top))
-
-
-@pytest.mark.parametrize("limits", [[1.0], "x", [1.0, "a"], [1.0, True], [1, 2, 3]])
-def test_round4_malformed_locked_limits_are_refused_not_guessed(path, limits):
-    answer = nh.run(_range_doc("signed", table=False, centeringActive=True, lockColorRange=True, colorMin=-1.0, colorMax=1.0, colorLockedLimits=limits),
-                    path, strict=False)
-    lo, hi = _range(answer)
-    assert lo.get("by") != "server" and hi.get("by") != "server"
-
-
-def test_round4_a_locked_range_with_one_bound_untyped_under_hide_outliers_is_still_refused(path):
-    """Narrowed refusal (NOTE 2): only a range that reads the data stays refused; a missing bound is the data's."""
-    answer = nh.run(_range_doc("signed", hideOutliers=True, lockColorRange=True, colorMin=-1.0), path, strict=False)
-    lo, hi = _range(answer)
-    assert hi.get("by") != "server" and lo.get("by") != "server"

@@ -12,12 +12,10 @@ Signatures (a parameter marked "chosen" is this module's choice; the page reads 
 
 * ``log_color_values(values, floor=None)`` returns ``(values, floor)``: the log10 colours (float64) and the floor used (the least positive
   value when none is given; ``None`` and every value NaN when there is none).
-* ``color_domain(values, color_min, color_max, locked, center, hide_outliers, log, units, first_load, locked_limits, keep)`` returns
-  ``(lo, hi)``. ``values`` is the colour of every point; ``keep`` (chosen) the points drawn apart from the outlier rule (the mask of
-  ``drawn_points`` with ``hide_outliers`` off), all when ``None``; ``units`` is ``colorRangeUnits`` ("data" reads a bound as data units
-  under Log); ``first_load`` the page's ``isFirstLoad``; ``locked_limits`` the page's ``colorLockedLimits`` (data units, kept while a
-  locked range is centred).
-* ``drawn_points(x, y, z, color, colour_kind, hide_nan, hide_outliers, color_min, color_max)`` returns a dict: ``mask`` (a bool array),
+* ``color_domain(values, color_min, color_max, center, log, units, keep)`` returns ``(lo, hi)``. ``values`` is the colour of every point;
+  ``keep`` (chosen) the points drawn apart from the outlier rule (the mask of ``drawn_points`` with ``hide_outliers`` off), all when
+  ``None``; ``units`` is ``colorRangeUnits`` ("data" reads a bound as data units under Log).
+* ``drawn_points(x, y, z, color, colour_kind, hide_nan, hide_outliers, color_min, color_max, center)`` returns a dict: ``mask`` (a bool array),
   ``drawn``, ``no_xyz``, ``no_color``, ``outliers`` (each hidden point counted once, under the first reason that applies, so
   ``drawn + no_xyz + no_color + outliers`` is the number of points), ``color_nan`` and ``color_outliers`` (the page's own counts, which
   also count a point that is hidden for another reason). A table filter and a group turned off are other rules and not read.
@@ -32,16 +30,7 @@ Signatures (a parameter marked "chosen" is this module's choice; the page reads 
   generates them, and the specification's palette tables are the evaluator's to hold. ``rank_of`` maps a level to its rank over the WHOLE
   column (the server's ``rank_codes``: most cells first, ties by category order); without it the levels are ranked over the points given.
 
-Where the page is odd and this follows it (recorded, not corrected):
-
-* ``hideOutliers`` takes its bounds from the colours of ALL points, drawn or not, while the domain is that of the points drawn.
-* An infinite colour is a value to ``hideNaN`` and to the outlier bounds (``isNaN(Infinity)`` is false) but not to the domain's sliders,
-  which skip it; the fallback of plot-make.js (used only when no colour is finite) keeps it.
-* A colour of ``None`` (JSON null) in a list is read as NaN, as the page's sliders and masks do, except in the fallback (a bound still
-  null and nothing finite): there the page's filter keeps a null and ``arrayMin`` compares it as 0, so ``color_domain`` returns ``None`` for
-  the end that comes out null (``[None, None]`` gives ``(None, None)``, ``[None, inf]`` gives ``(None, inf)``). The page's loaders
-  (data-manager.js, plot-make.js:492, 696, 784) turn every null to NaN before a colour reaches the plot, so this is a faithful copy of
-  an unreachable case; with NaN, ``(inf, -inf)``.
+An infinite colour is no value, as a missing one: it is no end of the range and never an outlier, and Hide NaN hides it.
 """
 import math
 import re
@@ -63,9 +52,9 @@ def _floats(values):
     return np.asarray([math.nan if v is None else v for v in values] if isinstance(values, (list, tuple)) else values, dtype=np.float64)
 
 
-@rule("color.log10", 1)
+@rule("color.log10", 2)
 def log_color_values(values, floor=None):
-    """log10 colours: ``v > f ? log10(v) : log10(f)`` with ``f`` the floor, else the least positive value; a missing value stays missing."""
+    """log10 colours: ``v > f ? log10(v) : log10(f)`` with ``f`` the floor, else the least positive value; a missing or infinite value is missing."""
     v = _floats(values)
     f = float(floor) if floor is not None and floor > 0 else None
     if f is None:
@@ -75,117 +64,28 @@ def log_color_values(values, floor=None):
         return np.full(v.shape, math.nan), None
     with np.errstate(divide="ignore", invalid="ignore"):
         logs = np.where(v > f, np.log10(np.where(v > f, v, 1.0)), math.log10(f))
-    return np.where(np.isnan(v), math.nan, logs), f
+    return np.where(np.isfinite(v), logs, math.nan), f
 
 
-def _to_data(v, log):
-    """A bound in drawn units as data units: ``10^v`` to 12 significant digits under Log (array-stats.js colorBoundToData)."""
-    if v is None or not math.isfinite(v):
-        return v
-    if not log:
-        return v
-    try:
-        return float(f"{10.0 ** v:.12g}")
-    except OverflowError:
-        return math.inf
-
-
-def _from_data(v, log, which):
-    """A bound in data units as drawn units: ``log10(v)`` under Log; at or below 0 a Min has no value here (the floor is the caller's)
-    and a Max is refused (array-stats.js colorBoundFromData, with no floor)."""
+def _bound(v, log):
+    """A typed bound in data units as it is drawn: ``log10(v)`` under Log, none at or below 0 (array-stats.js ``restoreColorRange``)."""
     if not log or v is None or not math.isfinite(v):
         return v
-    if v > 0:
-        return math.log10(v)
-    return None
+    return math.log10(v) if v > 0 else None
 
 
-def _outlier_bounds(values, low, high):
-    """The bounds Hide outliers keeps: the typed ``low`` and ``high``, else the min and max of the values that are not NaN
-    (``settings.colorMin ?? arrayMin(...)``, plot-make.js createFilterMask and the table branch of createPlot); with none, ``inf, -inf``."""
-    numeric = values[~np.isnan(values)]
-    return (low if low is not None else (float(numeric.min()) if numeric.size else math.inf),
-            high if high is not None else (float(numeric.max()) if numeric.size else -math.inf))
-
-
-def _js_extreme(items, lowest):
-    """array-stats.js ``arrayMin`` / ``arrayMax`` over a list that may hold None (a JSON null): NaN skipped, None compared as 0 and kept
-    as the element, so ``[None]`` gives None; no element gives ``inf`` (min) or ``-inf`` (max)."""
-    best = math.inf if lowest else -math.inf
-    for x in items:
-        if isinstance(x, float) and math.isnan(x):
-            continue
-        a, b = 0.0 if x is None else x, 0.0 if best is None else best
-        if (a < b) if lowest else (a > b):
-            best = x
-    return best
-
-
-def _larger(a, b):
-    """``Math.max`` of two numbers: NaN when either is."""
-    return math.nan if math.isnan(a) or math.isnan(b) else max(a, b)
-
-
-def _drawn_locked(lo, hi, data_min, data_max, log, center, locked_limits):
-    """The range a locked colour range is drawn with (panel-ui-update.js drawLockedRange, array-stats.js lockedColorRange)."""
-    limits = locked_limits
-    if limits is None:
-        if not center:
-            return lo, hi
-        limits = [_to_data(lo, log), _to_data(hi, log)]
-    low = None if limits[0] is None else _from_data(limits[0], log, "min")
-    high = None if limits[1] is None else _from_data(limits[1], log, "max")
-    low = data_min if low is None else low
-    high = data_max if high is None else high
-    m = _larger(abs(low), abs(high))
-    if center and m > 0 and math.isfinite(m):
-        return -m, m
-    return low, high
-
-
-@rule("color.domain", 1)
-def color_domain(values, color_min=None, color_max=None, locked=False, center=False, hide_outliers=False, log=False,
-                 units="drawn", first_load=False, locked_limits=None, keep=None):
-    """The colour range drawn: ``colorMin ?? min`` and ``colorMax ?? max`` of the finite values of the points drawn; centred, ``-m`` and ``m``
-    with ``m = max(abs(v))``; a locked range keeps its bounds (centred: the larger |bound|); ``hide_outliers`` drops the values outside
-    the bounds first. The page runs this in ``updateColorSliderUI`` and, for a bound it left null, in plot-make.js (the min or max of the
-    colours that are not NaN, which keeps an infinity and is ``inf, -inf`` for none)."""
+@rule("color.domain", 2)
+def color_domain(values, color_min=None, color_max=None, center=False, log=False, units="drawn", keep=None):
+    """The colour range drawn (color-bound.js ``colourRange``): the typed bounds, one that is not typed the least or greatest finite value of the
+    points drawn apart from the outlier rule (NaN when there is none); centred, ``-m`` and ``m`` with ``m`` the larger absolute limit."""
     v = _floats(values)
-    low, high = color_min, color_max
-    if units == "data" and log:
-        low, high = _from_data(low, True, "min"), _from_data(high, True, "max")
-    shown = np.ones(v.shape, dtype=bool) if keep is None else np.asarray(keep, dtype=bool)
-    if hide_outliers:
-        cmin, cmax = _outlier_bounds(v, low, high)
-        shown = shown & (np.isnan(v) | ((v >= cmin) & (v <= cmax)))
-    drawn = v[shown]
-    finite = drawn[np.isfinite(drawn)]
-    if finite.size:
-        if center:
-            top = float(np.abs(finite).max())
-            if not locked:
-                low, high = -top, top
-            else:
-                low, high = _drawn_locked(low, high, float(finite.min()), float(finite.max()), log, center, locked_limits)
-        else:
-            data_min, data_max = float(finite.min()), float(finite.max())
-            if not locked and not first_load:
-                low, high = data_min, data_max
-            else:
-                low = data_min if low is None else low
-                high = data_max if high is None else high
-                if locked:
-                    low, high = _drawn_locked(low, high, data_min, data_max, log, center, locked_limits)
-    if low is None or high is None:
-        if isinstance(values, (list, tuple)):      # the page's filter keeps a null (isNaN(null) is false) and arrayMin reads it as 0
-            valid = [x for x, s in zip(values, shown) if s and not (isinstance(x, float) and math.isnan(x))]
-        else:
-            valid = drawn[~np.isnan(drawn)].tolist()
-        if low is None:
-            low = _js_extreme(valid, True)
-        if high is None:
-            high = _js_extreme(valid, False)
-    return None if low is None else float(low), None if high is None else float(high)
+    if units == "data":
+        color_min, color_max = _bound(color_min, log), _bound(color_max, log)
+    shown = v[np.isfinite(v) if keep is None else np.isfinite(v) & np.asarray(keep, dtype=bool)]
+    low = float(color_min) if color_min is not None else float(shown.min()) if shown.size else math.nan
+    high = float(color_max) if color_max is not None else float(shown.max()) if shown.size else math.nan
+    m = math.nan if math.isnan(low) or math.isnan(high) else max(abs(low), abs(high))
+    return (-m, m) if center and m > 0 else (low, high)
 
 
 def _has_axis_value(v):
@@ -213,12 +113,13 @@ def _missing_category(v):
     return v is None or (isinstance(v, str) and v.lower() in ("", "nan")) or (isinstance(v, (float, np.floating)) and math.isnan(v))
 
 
-@rule("points.drop", 1)
-def drawn_points(x, y, z=None, color=None, colour_kind="numerical", hide_nan=False, hide_outliers=False, color_min=None, color_max=None):
+@rule("points.drop", 2)
+def drawn_points(x, y, z=None, color=None, colour_kind="numerical", hide_nan=False, hide_outliers=False, color_min=None, color_max=None,
+                 center=False):
     """Which points are drawn: not those with no x, y or z (``z`` only when it is given), not those with no colour when ``hide_nan`` is on
-    (a numerical colour that is NaN, a categorical one that is missing), and with ``hide_outliers`` not those of a numerical colour
-    below ``color_min`` or above ``color_max`` (else the min and max of the colours that are not NaN, of all points). See the module
-    docstring for the dict returned."""
+    (a numerical colour that is not finite, a categorical one that is missing), and with ``hide_outliers`` not those of a finite colour
+    outside the range drawn (``color_domain`` of the points the other reasons leave; the bounds in drawn units). See the module docstring
+    for the dict returned."""
     n = len(x)
     zeros = {"drawn": 0, "no_xyz": 0, "no_color": 0, "outliers": 0, "color_nan": 0, "color_outliers": 0}
     if n == 0:
@@ -233,11 +134,11 @@ def drawn_points(x, y, z=None, color=None, colour_kind="numerical", hide_nan=Fal
     if color is not None and colour_kind == "numerical":
         c = _floats(color)
         if hide_nan:
-            valid = ~np.isnan(c)
+            valid = np.isfinite(c)
             color_nan = int(np.count_nonzero(~valid))
         if hide_outliers:
-            cmin, cmax = _outlier_bounds(c, color_min, color_max)
-            inside = np.isnan(c) | ((c >= cmin) & (c <= cmax))
+            low, high = color_domain(c, color_min, color_max, center, keep=coords & valid)
+            inside = ~np.isfinite(c) | ((c >= low) & (c <= high))
             color_outliers = int(np.count_nonzero(~inside))
     elif color is not None and colour_kind == "categorical" and hide_nan:
         valid = np.array([not _missing_category(v) for v in color], dtype=bool)

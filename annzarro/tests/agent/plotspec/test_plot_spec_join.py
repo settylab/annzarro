@@ -77,7 +77,7 @@ def test_a_column_whose_name_needs_cleaning_is_still_read_and_its_numbers_are_th
     path, name = odd_store
     answer = plot_spec(path, odd_panel_set("cell-plot-a", name))
     assert answer["numbers"]["status"] in ("ok", "partial")
-    domain = answer["nodes"]["cell-plot-a#colorScale"]["numbers"]["color.domain@1"]
+    domain = answer["nodes"]["cell-plot-a#colorScale"]["numbers"]["color.domain@2"]
     assert (domain["lo"]["value"], domain["hi"]["value"]) == (0.0, 100.0), domain
     assert all(answer_module.label(n, 400) == n for n in answer["nodes"]) and name not in json.dumps(answer, ensure_ascii=False)
 
@@ -164,7 +164,7 @@ def test_a_panel_over_a_subset_is_computed_on_the_subset(store):
     whole, part = plot_spec(store, document), plot_spec(store, document, panel="cell-plot-a")
     assert whole["numbers"]["status"] == "ok" and part["numbers"]["status"] == "ok"
     assert part["nodes"]["cell-plot-a#draw"]["numbers"]["draw.order@1"]["order"]["value"]["n"] == 3000
-    assert part["nodes"]["cell-plot-a#mask"]["numbers"]["points.drop@1"]["drawn"]["value"] == 3000
+    assert part["nodes"]["cell-plot-a#mask"]["numbers"]["points.drop@2"]["drawn"]["value"] == 3000
     assert {n: numbers_of(whole)[n] for n in part["nodes"]} == numbers_of(part)
     assert part["numbers"]["subset_key"] == whole["numbers"]["subset_key"]
 

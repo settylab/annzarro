@@ -243,14 +243,14 @@ def test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_o
 # ------------------------------------------------------------------------------------------------ a key two rules name
 
 def test_a_key_two_rules_name_binds_to_each_rule_step_once_and_makes_no_extra_step():
-    """The colour domain and the point mask both name ``hideOutliers``, ``colorMin`` and ``colorMax``."""
+    """The colour domain and the point mask both name ``colorMin`` and ``colorMax``; ``hideOutliers`` is the mask's alone."""
     plain = build(cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"})}}), site=SITE)
     probed = build(cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "hideOutliers": True,
                                                         "colorMin": 1}}), site=SITE)
     for nid in plain["nodes"]:
         assert rules_of(probed["nodes"][nid]) == rules_of(plain["nodes"][nid]), nid           # no extra step
     by_rule = {s["rule"].split("@")[0]: s for n in probed["nodes"].values() for s in n["steps"]}
-    assert by_rule["color.domain"]["hide_outliers"] is True and by_rule["points.drop"]["hide_outliers"] is True
+    assert "hide_outliers" not in by_rule["color.domain"] and by_rule["points.drop"]["hide_outliers"] is True
     assert by_rule["color.domain"]["min"] == 1 and by_rule["points.drop"]["min"] == 1
     assert sum(1 for n in probed["nodes"].values() for s in n["steps"] if s["rule"].startswith("points.drop")) == 1
 
@@ -401,7 +401,7 @@ def test_the_colour_keys_the_mask_names_are_the_mask_step_params_too():         
     nodes = build(doc, site=SITE)["nodes"]
     mask = next(s for n in nodes.values() for s in n["steps"] if s["rule"].startswith("points.drop"))
     domain = next(s for n in nodes.values() for s in n["steps"] if s["rule"].startswith("color.domain"))
-    assert (mask["hide_outliers"], mask["min"], mask["max"]) == (True, 0, 5) == (domain["hide_outliers"], domain["min"], domain["max"])
+    assert (mask["hide_outliers"], mask["min"], mask["max"]) == (True, 0, 5) and (domain["min"], domain["max"]) == (0, 5)
 
 
 # --- C: a section shown as one row for its set has the row step the page picks

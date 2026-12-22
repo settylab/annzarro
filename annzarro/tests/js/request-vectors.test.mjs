@@ -209,6 +209,7 @@ grid('no y', { mode: 'heatmap', x: { source: CELL_TYPE } }, ctx());
 grid('a histogram of a category', { mode: 'histogram', x: { source: CELL_TYPE } }, ctx());
 grid('too many levels', { mode: 'bar', x: { source: CELL_TYPE } }, ctx({ levels: { [sid(CELL_TYPE)]: 500 } }));
 grid('too many bins', { mode: 'hist2d', x: { source: PSEUDOTIME, binning: { method: 'equal_width', bins: 600 } }, y: { source: DEPTH } }, ctx());
+for (const n of [198, 199]) grid(`${n} thresholds and the zero bin: ${n + 2} bins, 200 are the most`, { mode: 'bar', x: { source: DEPTH, binning: { method: 'manual', thresholds: Array.from({ length: n }, (_, i) => i + 1), zero_bin: true } } }, ctx());
 grid('one set', { mode: 'venn', sets: [{ source: TABLE }] }, SET_CTX);
 grid('four sets in a Venn', { mode: 'venn', sets: [{ source: TABLE }, { source: TABLE_2 }, { source: CELL_TYPE, member: { levels: ['c:a'] } }, { source: BATCH, member: { levels: ['c:b'] } }] }, SET_CTX);
 

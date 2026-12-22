@@ -64,13 +64,13 @@ def test_a_count_axis_that_clamps_holds_the_infinities_in_its_na_level(path, dat
     assert got == {"n_no_value": expected_na, "n_above": 0}, got
 
 
-def test_a_count_axis_that_excludes_leaves_the_infinities_out_above(path, data):
-    """Control: under the Count's default `outside: exclude` +inf is left out above the range (the round-3 change holds here)."""
+def test_a_count_axis_that_excludes_holds_the_infinities_as_no_value(path, data):
+    """Control: under the Count's default `outside: exclude` +inf has no value: it is in the N/A level, not above the range."""
     v = measure(data)
     a = answer(path, {"cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "histogram", "x": {"source": cs.obs("measure"), "binning": {"method": "equal_count"}}}})
-    assert number(a, "cell-count-a#counts", "grid.counts", "counts")["value"][-1] == int(np.isnan(v).sum())
+    assert number(a, "cell-count-a#counts", "grid.counts", "counts")["value"][-1] == int((~np.isfinite(v)).sum())
     got = {k: number(a, "cell-count-a#factor:x", "bin.equal_count", k)["value"] for k in ("n_no_value", "n_above")}
-    assert got == {"n_no_value": int(np.isnan(v).sum()), "n_above": int(np.isposinf(v).sum())}, got
+    assert got == {"n_no_value": int((~np.isfinite(v)).sum()), "n_above": 0}, got
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])

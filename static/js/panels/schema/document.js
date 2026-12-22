@@ -25,7 +25,8 @@ const condition = object('One condition on an obs column.', {
     op: enumOf('The operator; `in` and `not_in` take `values`, the text operators `value` (case-insensitive), `between` takes `value: [low, high]`, `empty` and `not_empty` take nothing.',
         SUBSET_OPS.map((o) => o.op)),
     values: list('For `in` and `not_in`: the labels.', string('A label.')),
-    value: string('For the text operators a text of at most 200 characters; for the number operators a number; for `between` [low, high].', { maxLength: MAX_NEEDLE, accepts: ['number', 'list'] })
+    value: string('For the text operators a text of at most 200 characters; for the number operators a number; for `between` [low, high].', { maxLength: MAX_NEEDLE, accepts: ['number', 'list'] }),
+    as: enumOf('For a number operator on a column of texts: reads its texts as numbers; a text that is none passes no condition.', ['number'])
 });
 
 const group = object('A group of conditions: `any` (OR) or `all` (AND), nested at most 2 deep.', {

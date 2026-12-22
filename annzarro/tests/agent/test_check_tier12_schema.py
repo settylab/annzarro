@@ -532,3 +532,9 @@ def test_the_bins_of_an_input_up_to_the_page_grid_are_not_a_finding():
     for bins in (1001, 1500, 2000):
         configs = {"cell-count-a": {"x": {"source": {"type": "obs", "key": "small"}, "binning": {"method": "equal_width", "bins": bins}}}}
         assert [f["code"] for f in run(configs) if f["code"] == "out_of_range"] == [], bins
+
+
+def test_a_condition_of_the_subset_may_read_texts_as_numbers():
+    group = sch.panel_schema()["document"]["view"]["keys"]["subset"]["keys"]["where"]["items"]
+    for logic in ("any", "all"):
+        assert group["keys"][logic]["items"]["keys"]["as"]["values"] == ["number"]

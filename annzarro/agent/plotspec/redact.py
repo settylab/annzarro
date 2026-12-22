@@ -398,7 +398,7 @@ def _answer_words() -> frozenset:
 
 def is_protected(s: str) -> bool:
     """Whether ``s`` is a word of the answer (it is never rewritten, key or value): the schema vocabulary, a finding level or code, a key of an
-    answer, a status word, or an id the rule registry lists (``table.filter@2``; a string that only looks like one is not protected)."""
+    answer, a status word, or an id the rule registry lists (``table.filter@3``; a string that only looks like one is not protected)."""
     return s in _answer_words()
 
 

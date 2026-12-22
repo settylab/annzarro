@@ -162,7 +162,7 @@ def swarm_diff(module, c):
 
 def test_the_rules_of_this_module_are_the_three_named_at_their_versions():
     mine = {rule: entry for rule, entry in package.REFERENCES.items() if entry[1].__module__ == ref.__name__}
-    assert mine == {"table.filter": (2, ref.table_rows), "cellgene.boxes": (1, ref.box_summary), "swarm.sample": (1, ref.swarm_sample)}
+    assert mine == {"table.filter": (3, ref.table_rows), "cellgene.boxes": (1, ref.box_summary), "swarm.sample": (1, ref.swarm_sample)}
 
 
 def test_the_swarm_sample_is_the_reference_of_swarm_sample():
@@ -277,10 +277,11 @@ def test_a_boolean_column_is_one_of_booleans_and_nulls_with_at_least_one_boolean
     assert [ref.filter_text(v) for v in (None, "a", 1.5, 10, 1e21, 1e-7)] == ["", "a", "1.5", "10", "1e+21", "1e-7"]
 
 
-def test_a_null_cell_reads_as_zero_in_a_number_condition():
+def test_a_cell_with_no_number_passes_no_number_comparison():
     columns = [{"key": "k", "title": "t", "type": "num", "values": [None, 5, 0]}]
-    config = {"logic": "AND", "criteria": [{"condition": "=", "data": "t", "origData": "k", "value": ["0"]}]}
-    assert list(ref.table_rows(3, columns, config)) == [0, 2]
+    config = lambda condition: {"logic": "AND", "criteria": [{"condition": condition, "data": "t", "origData": "k", "value": ["0"]}]}     # noqa: E731
+    assert list(ref.table_rows(3, columns, config("="))) == [2]
+    assert list(ref.table_rows(3, columns, config("!="))) == [1]
 
 
 def test_the_stored_type_of_a_criterion_is_not_read_the_columns_is():
@@ -407,20 +408,26 @@ MUTATIONS = {
     "table_rows: OR as AND": ("table_rows", "OR of two", table_diff, 'if logic == "OR":', 'if logic == "AND":'),
     "table_rows: an unfilled criterion is not skipped": ("table_rows", "an unfilled criterion (a typed box with an empty value) is skipped under AND", table_diff,
                                                         "if isinstance(node, _Criterion) and not node.filled:", "if False:"),
-    # finding 2: the earlier reading, an empty value of Equals is never filled
-    "table_rows: an empty value of Equals is unfilled (the earlier reading of finding 2)": (
-        "table_rows", "Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND", table_diff,
-        'chosen = wanted is not None and (_js_string(wanted) != "" or _has_empty_cell(columns[first]["values"]))',
-        'chosen = wanted is not None and _js_string(wanted) != ""'),
+    # the empty entry of a value list: by its name, by the type that was saved, and what is left of it (a typed box's or a date's saved type)
+    "table_rows: the empty entry is not asked by its name": (
+        "table_rows", "Equals with an empty value on a column with no null and no empty cell is filled and passes nothing", table_diff,
+        "criteria = [_empty_by_name(c) for c in criteria]", "pass"),
+    "table_rows: the empty entry of a nested group is not asked by its name": (
+        "table_rows", "the empty entry in a nested group, of a column with no empty cell: no row", table_diff,
+        '{**node, "criteria": [_empty_by_name(c) for c in node["criteria"]]}', "node"),
+    "table_rows: the empty entry is asked by its name whatever type was saved": (
+        "table_rows", "an empty value saved with the type date: obs_const =", table_diff,
+        'or re.match("az-|date", _js_string(column_type) if column_type else "")', ""),
+    "table_rows: the empty entry of a number column is compared as a number": (
+        "table_rows", "an empty value saved with the type az-num: obs_n =", table_diff,
+        "entry = _empty_entry(node, column_type) if compares else None", "entry = None"),
+    "table_rows: a cell with no number is compared": (
+        "table_rows", "a null cell does not pass \"< 1\" on a number column", table_diff, "if self.number and not", "if False and not"),
+    "table_rows: the word Infinity is no number": (
+        "table_rows", "a number column of texts: which cells hold a number, != 5", table_diff, '"[0-9]|Infinity"', '"[0-9]"'),
     "table_rows: an empty value of Equals is filled even where no cell is empty": (
-        "table_rows", "Equals with an empty value on a column with no null and no empty cell is unfilled and skipped", table_diff,
+        "table_rows", "an empty value saved with the type date: obs_const =", table_diff,
         'or _has_empty_cell(columns[first]["values"]))', 'or True)'),
-    "table_rows: a null cell does not make the option ''": (
-        "table_rows", "Equals of a number column with an empty value: filled where a cell is null, \"\" reads as 0", table_diff,
-        "return any(v is None or (isinstance(v, str) and v == \"\") for v in values)", "return any(isinstance(v, str) and v == \"\" for v in values)"),
-    "table_rows: an empty text does not make the option ''": (
-        "table_rows", "Equals with an empty value on a column whose only empty cells are empty texts (no null) is filled", table_diff,
-        "return any(v is None or (isinstance(v, str) and v == \"\") for v in values)", "return any(v is None for v in values)"),
     "table_rows: Not of a text column is unfilled like Equals": (
         "table_rows", "Not of a text column with no value is filled and passes every row, under OR", table_diff,
         'self.filled = True if (family == "string" and condition == "!=") else chosen', "self.filled = chosen"),
@@ -432,7 +439,7 @@ MUTATIONS = {
         "        return np.arange(n_rows, dtype=np.int64)\n", "        pass\n"),
     "table_rows: a saved value on a column the table lacks stops the build": (
         "table_rows", "a saved value of null on a column the table lacks", table_diff,
-        "        if first is None:\n            return\n", "        if first is None:\n            self.fails = \"value\" in node and not isinstance(node[\"value\"], list)\n            return\n"),
+        "        if not found:\n            return\n", "        if not found:\n            self.fails = \"value\" in node and not isinstance(node[\"value\"], list)\n            return\n"),
     "table_rows: a date compares as text, not as a day": (
         "table_rows", "date days: < 2024-02-10, a time on that day is not before it", table_diff,
         "k, typed = day_key(t), [typed_day(x) for x in (v or [])]", "k, typed = (t or None), [typed_day(x) for x in (v or [])]"),
@@ -445,42 +452,22 @@ MUTATIONS = {
     "table_rows: an unknown column type takes the number conditions": (
         "table_rows", "a column of a type with no conditions of its own takes the string ones: contains", table_diff,
         '    if column_type == "date":\n        return "date"\n    return "string"', '    if column_type == "date":\n        return "date"\n    return "num"'),
-    # the column lookup (finding 1 of round 2): the TYPE is the first title-or-key match, the DATA the last title match, else that first match
-    "table_rows (review r1): the data is the last column matching the title or the key": (
-        "table_rows", "the title of an earlier column beats the key of a later one", table_diff,
-        'titled = [at for at, column in enumerate(columns) if column["title"] == node.get("data")]',
-        'titled = [at for at, column in enumerate(columns) if column["title"] == node.get("data") or column["key"] == node.get("origData")]'),
+    # the column lookup: the key; without a column of that key the TYPE is the first of the title and the DATA the last
+    "table_rows: the title before the key": (
+        "table_rows", "the key of an earlier column beats the title of a later one", table_diff,
+        'found = keyed[:1] or [at for at, column in enumerate(columns) if column["title"] == node["data"]]',
+        'found = [at for at, column in enumerate(columns) if column["title"] == node["data"]] or keyed[:1]'),
     "table_rows: the data is the first column of a title": (
-        "table_rows", "two columns have the criterion's title: the last of them is the column", table_diff,
-        "self.column = titled[-1] if titled else first", "self.column = titled[0] if titled else first"),
-    "table_rows: the data is the first match of title or key": (
-        "table_rows", "lookup: the same title, two number columns; > 5", table_diff,
-        "self.column = titled[-1] if titled else first", "self.column = first"),
-    "table_rows: the data is the column of the key before the title": (
-        "table_rows", "the title of a later column beats the key of an earlier one", table_diff,
-        "self.column = titled[-1] if titled else first",
-        'self.column = next((at for at, c in enumerate(columns) if c["key"] == node.get("origData")), titled[-1] if titled else first)'),
+        "table_rows", "unknown key: lookup: the same title, two number columns; > 5", table_diff,
+        "first, self.column = found[0], found[-1]", "first, self.column = found[0], found[0]"),
     "table_rows: the type is the data column's (the last title)": (
-        "table_rows", "lookup: the same title, a number column then a string column; > 5", table_diff,
-        'column_type = columns[first]["type"]', 'column_type = columns[self.column]["type"]'),
-    "table_rows: the type is that of the key's column, though a title matches a later one": (
-        "table_rows", "lookup: the key of an earlier number column, the title of a later string column; > 5", table_diff,
-        'column_type = columns[first]["type"]', 'column_type = columns[self.column]["type"]'),
-    "table_rows: the type is the last of the columns sharing the key": (
-        "table_rows", "lookup: a shared key and no title match, a number column then a string column; > 5", table_diff,
-        'column_type = columns[first]["type"]',
-        'column_type = columns[max(at for at, c in enumerate(columns) if c["title"] == node.get("data") or c["key"] == node.get("origData"))]["type"]'),
-    "table_rows: the list of Equals is the data column's": (
-        "table_rows", "lookup: Equals empty, only the first of two titled columns has an empty cell", table_diff,
-        'or _has_empty_cell(columns[first]["values"]))', 'or _has_empty_cell(columns[self.column]["values"]))'),
-    "table_rows: the list of Equals is the last of the columns, an empty cell in the last one makes it filled": (
-        "table_rows", "lookup: Equals empty, only the last of two titled columns has an empty cell", table_diff,
-        'or _has_empty_cell(columns[first]["values"]))', 'or _has_empty_cell(columns[self.column]["values"]))'),
+        "table_rows", "unknown key: lookup: the same title, a number column then a string column; > 5", table_diff,
+        "first, self.column = found[0], found[-1]", "first, self.column = found[-1], found[-1]"),
     "table_rows: the tags are stripped by the data column's type only": (
-        "table_rows", "lookup: a markup column then a string column of the title; contains <b>", table_diff,
+        "table_rows", "unknown key: lookup: a markup column then a string column of the title; contains <b>", table_diff,
         '"html" in column_type or "html" in columns[self.column]["type"]', '"html" in columns[self.column]["type"]'),
     "table_rows: the tags are stripped by the type column's type only": (
-        "table_rows", "lookup: a string column then a markup column of the title; contains <b>", table_diff,
+        "table_rows", "unknown key: lookup: a string column then a markup column of the title; contains <b>", table_diff,
         '"html" in column_type or "html" in columns[self.column]["type"]', '"html" in column_type'),
     "table_rows: html-num-fmt takes the string conditions": (
         "table_rows", "html-num-fmt: >", table_diff,
@@ -497,8 +484,6 @@ MUTATIONS = {
         "return (_num(v[0]) <= _num(t) <= _num(v[1])) if _num(v[0]) < _num(v[1]) else (_num(v[1]) <= _num(t) <= _num(v[0]))",
         "return _num(v[0]) <= _num(t) <= _num(v[1])"),
 
-    "table_rows: a null cell is not 0 in a number condition": ("table_rows", "a null cell passes \"< 1\" on a number column", table_diff,
-                                                              'if t == "":\n        return 0.0', 'if t == "":\n        return math.nan'),
     "box_summary: the quantile at n * p": ("box_summary", "odd n = 7, no outliers", box_diff,
                                           "position = (len(sorted_values) - 1) * p", "position = len(sorted_values) * p - 0.5"),
     "box_summary: whiskers at 1.0 IQR": ("box_summary", "whisker 3", box_diff,

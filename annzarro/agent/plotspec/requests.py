@@ -268,7 +268,7 @@ def _size_of(p, numeric, ctx):
     if not numeric:
         return _of(ctx, "levels", p["source"])
     b = p["binning"]
-    return len(b["thresholds"]) + 1 if b["method"] == _MANUAL else b["bins"] + (1 if b.get("zero_bin") else 0)
+    return (len(b["thresholds"]) + 1 if b["method"] == _MANUAL else b["bins"]) + (1 if b.get("zero_bin") else 0)
 
 
 def _limit_plan(plan, ctx, limits):

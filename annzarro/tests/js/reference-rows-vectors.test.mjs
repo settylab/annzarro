@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import { summarize, outliersOf } from '../../../static/js/utils/box-summary.js';
 
 const FILE = new URL('../data/reference_rows_vectors.json', import.meta.url);
-const TABLE_DATA = new URL('../../../static/js/panels/table-utilities/table-data.js', import.meta.url);
+const TABLES = new URL('../../../static/js/panels/table-utilities/', import.meta.url);
 const CRITERIA_TEXT_ONLY = 'az-num';
 
 
@@ -41,7 +41,7 @@ const NUMBERS = [0, 1.5, -2, 10, 7, null, 3, 1e21, 1e-7, 100];
 /**
  * Columns of ten rows. `force_type` is passed to DataTables as the column's type where it would not detect it (the writer glue named in
  * test_reference_rows_page.py); a column without one gets the type DataTables detects, and `list_max` lowers VALUE_LIST_MAX for the page's
- * manyValuesType so that ten rows reach it. A boolean column is made a string column by the page. The file written by the browser step
+ * searchTypeOf so that ten rows reach it. A boolean column is made a string column by the page. The file written by the browser step
  * holds the type each column was given as `type`.
  */
 const COLUMNS = [
@@ -67,6 +67,8 @@ const COLUMNS = [
 /** A column only some cases carry (the others would each grow by it): markup around formatted numbers, the type `html-num-fmt`. */
 const HTML_PRICE = { key: 'obs_hprice', title: 'markup_price', force_type: 'html-num-fmt', values: ['<b>$1,200</b>', '<i>€ 3.50</i>', '-$4', '12%', null, '', '<b>1,000.5</b>', '<h1>1</h1>', '(5)', '$500'] };
 const EXTRA_COLUMNS = { obs_hprice: HTML_PRICE };
+/** Texts in a number column: which hold a number (a digit, or the word Infinity) and which do not. */
+const NUMBER_TEXTS = { key: 'obs_ntexts', title: 'number_texts', force_type: 'num', values: ['5', 'Infinity', '-Infinity', 'NaN', '-', ' ', '1e3', 'about 7', '', null] };
 
 /** The type a criterion saves for a column (never read on restore: the column's decides). */
 const SAVED_TYPE = { obs_n: 'num', obs_hnum: 'html-num', obs_html: 'html', obs_many: CRITERIA_TEXT_ONLY, obs_isodate: 'date', obs_int: 'num', obs_flag: 'num' };
@@ -102,15 +104,15 @@ const TABLE_CASES = [
     { name: 'a date condition and a string condition under AND: both apply', config: { logic: 'AND', criteria: [crit('obs_isodate', '=', ['2020-02-10']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'a date condition inside a nested group applies', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_date', '>', ['2020-01-06'])] }] } },
     { name: 'a date column with null and !null alone', config: { logic: 'OR', criteria: [crit('obs_isodate', '!null', []), crit('obs_celltype', '=', ['NK'])] } },
-    { name: 'a null cell is "" and a number condition reads "" as 0: = 0 and < 1', config: { logic: 'OR', criteria: [crit('obs_n', '=', ['0']), crit('obs_n', '<', ['-1.5'])] } },
-    { name: 'a null cell passes "< 1" on a number column', config: { logic: 'AND', criteria: [crit('obs_n', '<', ['1'])] } },
+    { name: 'a null cell is no number: = 0 or < -1.5', config: { logic: 'OR', criteria: [crit('obs_n', '=', ['0']), crit('obs_n', '<', ['-1.5'])] } },
+    { name: 'a null cell does not pass "< 1" on a number column', config: { logic: 'AND', criteria: [crit('obs_n', '<', ['1'])] } },
     { name: 'a number column as text: 1e21 and 1e-7 as JavaScript writes them', config: { logic: 'AND', criteria: [crit('obs_n_text', 'contains', ['e'])] } },
     { name: 'a number column as text: 1.5 contains .5', config: { logic: 'AND', criteria: [crit('obs_n_text', 'contains', ['.5'])] } },
     { name: 'a number column as text: equals 10', config: { logic: 'AND', criteria: [crit('obs_n_text', '=', ['10'])] } },
     { name: 'number equals compares as numbers: 1e+21 is 1e21', config: { logic: 'AND', criteria: [crit('obs_n', '=', ['1e21'])] } },
     { name: 'a hex value reads as a number', config: { logic: 'AND', criteria: [crit('obs_n', '=', ['0xA'])] } },
     { name: 'a non-number value matches nothing but !=', config: { logic: 'AND', criteria: [crit('obs_n', '=', ['abc'])] } },
-    { name: 'a non-number bound: between is empty, !between is everything', config: { logic: 'OR', criteria: [crit('obs_n', 'between', ['abc', '5']), crit('obs_n', '!between', ['abc', '5'])] } },
+    { name: 'a non-number bound: between is empty, !between is every cell with a number', config: { logic: 'OR', criteria: [crit('obs_n', 'between', ['abc', '5']), crit('obs_n', '!between', ['abc', '5'])] } },
     { name: 'AND of two', config: { logic: 'AND', criteria: [crit('obs_celltype', 'contains', ['t']), crit('obs_n', '>', ['0'])] } },
     { name: 'OR of two', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['B']), crit('obs_n', '>', ['50'])] } },
     { name: 'AND with an OR inside', config: { logic: 'AND', criteria: [crit('obs_n', '>', ['0']), { logic: 'OR', criteria: [crit('obs_celltype', '=', ['B']), crit('obs_celltype', '=', ['T'])] }] } },
@@ -126,8 +128,8 @@ const TABLE_CASES = [
     { name: 'Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['']), crit('obs_n', '>', ['5'])] } },
     { name: 'Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under OR', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['']), crit('obs_n', '>', ['5'])] } },
     { name: 'Equals with an empty value, alone', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', [''])] } },
-    { name: 'Equals with an empty value on a column with no null and no empty cell is unfilled and skipped', config: { logic: 'AND', criteria: [crit('obs_const', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
-    { name: 'Equals with an empty value on a column with no empty cell, alone: nothing is asked, every row stays', config: { logic: 'AND', criteria: [crit('obs_const', '=', [''])] } },
+    { name: 'Equals with an empty value on a column with no null and no empty cell is filled and passes nothing', config: { logic: 'AND', criteria: [crit('obs_const', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'Equals with an empty value on a column with no empty cell, alone: no row stays', config: { logic: 'AND', criteria: [crit('obs_const', '=', [''])] } },
     { name: 'Equals with no value at all is unfilled', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', []), crit('obs_n', '>', ['5'])] } },
     { name: 'Equals with a value no row has is filled and passes nothing', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['zzz'])] } },
     { name: 'Not of a text column with an empty value is filled: celltype is not empty', config: { logic: 'AND', criteria: [crit('obs_celltype', '!=', [''])] } },
@@ -135,10 +137,10 @@ const TABLE_CASES = [
     { name: 'Equals with an empty value on a column whose only empty cells are empty texts (no null) is filled', config: { logic: 'AND', criteria: [crit('obs_blank', '=', [''])] } },
     { name: 'Not of a text column with an empty value and no empty cell is filled and passes every row', config: { logic: 'AND', criteria: [crit('obs_const', '!=', ['']), crit('obs_n', '>', ['5'])] } },
     { name: 'Not of a text column with no value is filled and passes every row', config: { logic: 'AND', criteria: [crit('obs_celltype', '!=', []), crit('obs_n', '>', ['5'])] } },
-    { name: 'Not of a number column with an empty value is a list too: filled where a cell is null', config: { logic: 'AND', criteria: [crit('obs_n', '!=', [''])] } },
-    { name: 'Equals of a number column with an empty value: filled where a cell is null, "" reads as 0', config: { logic: 'AND', criteria: [crit('obs_n', '=', [''])] } },
-    { name: 'Equals of a number column with an empty value and no null cell is unfilled', config: { logic: 'AND', criteria: [crit('obs_int', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
-    { name: 'Not of a number column with an empty value and no null cell is unfilled', config: { logic: 'AND', criteria: [crit('obs_int', '!=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'Not of a number column with an empty value: every cell with a value', config: { logic: 'AND', criteria: [crit('obs_n', '!=', [''])] } },
+    { name: 'Equals of a number column with an empty value: the null cells, not 0', config: { logic: 'AND', criteria: [crit('obs_n', '=', [''])] } },
+    { name: 'Equals of a number column with an empty value and no null cell passes nothing', config: { logic: 'AND', criteria: [crit('obs_int', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'Not of a number column with an empty value and no null cell passes every row', config: { logic: 'AND', criteria: [crit('obs_int', '!=', ['']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'Equals of a typed number column (many values) with an empty value is a box: unfilled', config: { logic: 'AND', criteria: [crit('obs_many', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'Not of a typed number column with an empty value is a box: unfilled', config: { logic: 'AND', criteria: [crit('obs_many', '!=', ['']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'a boolean column: Equals with an empty value is the null cells', config: { logic: 'AND', criteria: [{ condition: '=', data: 'is_flag', origData: 'obs_flag', type: 'num', value: [''] }] } },
@@ -168,15 +170,15 @@ const TABLE_CASES = [
     { name: 'no key and no title', config: { logic: 'AND', criteria: [{ condition: '=', type: 'string', value: ['T'] }, crit('obs_celltype', '=', ['B'])] } },
     { name: 'a nested group with criteria and no logic', config: { logic: 'AND', criteria: [{ criteria: [crit('obs_celltype', '=', ['T']), crit('obs_n', '>', ['5'])] }] } },
     { name: 'a nested group with criteria and a logic of null', config: { logic: 'AND', criteria: [{ logic: null, criteria: [crit('obs_celltype', '=', ['T'])] }, crit('obs_n', '>', ['5'])] } },
-    // The column of a criterion on the page (Criteria.rebuild, run for real): the LAST column whose title is the criterion's `data`;
-    // with no title match, the last whose key is its `origData`. A title match beats a key match wherever the key's column stands.
+    // The column of a criterion on the page (Criteria.rebuild and installRebuildByKey, run for real): the column whose key is its `origData`,
+    // wherever it stands and whatever has the title; with no such column, the LAST one whose title is the criterion's `data`.
     { name: 'two columns have the criterion\'s title: the last of them is the column', config: { logic: 'AND', criteria: [
         { condition: '=', data: 'dup', origData: 'nothing', type: 'string', value: ['p'] }] } },
-    { name: 'a title match beats a key match, though the key\'s column is the later', config: { logic: 'AND', criteria: [
+    { name: 'a key match beats a title match, where the key\'s column is between two of the title', config: { logic: 'AND', criteria: [
         { condition: '=', data: 'dup', origData: 'obs_dup2', type: 'string', value: ['p'] }] } },
-    { name: 'the title of an earlier column beats the key of a later one', config: { logic: 'AND', criteria: [
+    { name: 'the key of a later column beats the title of an earlier one', config: { logic: 'AND', criteria: [
         { condition: '=', data: 'dup2', origData: 'obs_dup3', type: 'string', value: ['p'] }] } },
-    { name: 'the title of a later column beats the key of an earlier one', config: { logic: 'AND', criteria: [
+    { name: 'the key of an earlier column beats the title of a later one', config: { logic: 'AND', criteria: [
         { condition: '=', data: 'dup2', origData: 'obs_dup1', type: 'string', value: ['p'] }] } },
     { name: 'only a key matches: that column', config: { logic: 'AND', criteria: [
         { condition: '=', data: 'nothing', origData: 'obs_dup1', type: 'string', value: ['p'] }] } },
@@ -209,9 +211,9 @@ const TABLE_CASES = [
     { name: 'one row', n_rows: 1, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['B'])] } },
     { name: 'one row that fails', n_rows: 1, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T'])] } },
     { name: 'no row', n_rows: 0, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T'])] } },
-    // The column lookup, with columns that share a title or a key and differ in type (each case has its own columns). The TYPE (the conditions,
-    // the tag strip, the list of Equals) is the first column whose title is `data` or whose key is `origData`; the cells tested are the last
-    // column whose title is `data`, else that first column.
+    // The column lookup, with columns that share a title or a key and differ in type (each case has its own columns). With the key of a column
+    // that is the column. With a key the table does not have (`unknown key:`, the same cases again) the TYPE (the conditions, the tag strip, the
+    // list of Equals) is the first column whose title is `data`, and the cells tested are the last one.
     ...(() => {
         const col = (key, title, values, force) => ({ key, title, values, ...(force ? { force_type: force } : {}) });
         const NUMS = [1, 2, 3, 10, 20];
@@ -249,8 +251,23 @@ const TABLE_CASES = [
                 ];
             })(),
             lookup('lookup: a string column then a date column of the title; contains p', [col('obs_e', 'd', TEXTS5, 'string'), col('obs_d', 'd', ['2020-01-05', '2020-01-06', '2020-01-07', '2020-01-08', '2020-01-09'], 'date')], one('contains', 'd', 'obs_e', 'string', ['p']))
-        ];
-    })()
+        ].flatMap((c) => (c.columns.length < 2 || c.columns[0].title !== c.columns[1].title ? [c]
+            : [c, { ...c, name: `unknown key: ${c.name}`, config: { logic: 'AND', criteria: [{ ...c.config.criteria[0], origData: 'old_key' }] } }]));
+    })(),
+    // the empty entry of a value list: by the type the criterion SAVES when the filter is restored, by the column's own type when a row is tested
+    ...[['obs_many', '=', 'num'], ['obs_many', '!=', 'num'], ['obs_n', '=', CRITERIA_TEXT_ONLY], ['obs_n', '!=', CRITERIA_TEXT_ONLY], ['obs_int', '!=', CRITERIA_TEXT_ONLY],
+        ['obs_celltype', '=', 'date'], ['obs_const', '=', 'date'], ['obs_date', '=', 'string'], ['obs_date', '!=', 'string'], ['obs_celltype', '=', undefined]].map(([key, condition, type]) => ({
+        name: `an empty value saved with the type ${type}: ${key} ${condition}`,
+        config: { logic: 'AND', criteria: [{ ...crit(key, condition, ['']), type }] } })),
+    { name: 'an empty value beside another is no empty entry', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['', 'T'])] } },
+    { name: 'a saved value of [null] in Equals', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', [null]), crit('obs_n', '>', ['5'])] } },
+    { name: 'the empty entry in a nested group, of a column with no empty cell: no row', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_int', '=', [''])] }] } },
+    { name: 'a number column of texts: which cells hold a number, != 5', columns: [NUMBER_TEXTS], config: { logic: 'AND', criteria: [{ condition: '!=', data: 'number_texts', origData: 'obs_ntexts', type: 'num', value: ['5'] }] } },
+    { name: 'a number column of texts: which cells hold a number, <= 10', columns: [NUMBER_TEXTS], config: { logic: 'AND', criteria: [{ condition: '<=', data: 'number_texts', origData: 'obs_ntexts', type: 'num', value: ['10'] }] } },
+    { name: 'a number column of texts: the cells with no number are not all empty', columns: [NUMBER_TEXTS], config: { logic: 'AND', criteria: [{ condition: 'null', data: 'number_texts', origData: 'obs_ntexts', type: 'num', value: [] }] } },
+    // the key names the column: a saved title that another column has, or that is a text no column has, does not count beside it
+    { name: 'the key of one column, the title of two others', config: { logic: 'AND', criteria: [{ condition: '=', data: 'dup', origData: 'obs_blank', type: 'string', value: ['a'] }] } },
+    { name: 'the key of a number column, the title of a text column, a text condition', config: { logic: 'AND', criteria: [{ condition: 'contains', data: 'celltype', origData: 'obs_n', type: 'string', value: ['t'] }, crit('obs_celltype', '=', ['B'])] } }
 ].map((c) => ({ n_rows: 10, ...c }));
 
 /** The inputs of a case: the columns cut to n_rows. The answers (`rows`, each column's `type`) are the page's, written by the browser step. */
@@ -373,14 +390,16 @@ test('the page has answered every table, column and condition list (the browser 
     for (const v of file.parse_num_fmt) assert.notEqual(v.value, null, `parseNumFmt of ${v.text}`);
 });
 
-test('the writer glue of the browser step is still what table-data.js does', () => {
-    const source = fs.readFileSync(TABLE_DATA, 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
-    const need = [
-        "isBooleanColumn(columnData)", "booleanColumns.push(columnKey);", "searchBuilderTitle: displayName, data: columnKey, className: 'dt-center', type: 'string', render: renderBoolean",
-        "searchBuilderTitle: displayName, data: columnKey, className: 'dt-center', render: function(data, type, row) { if (type === 'display') {", "} return data; } });",
-        "const type = manyValuesType(values, VALUE_LIST_MAX); if (type) def.searchBuilderType = type;"
-    ];
-    for (const s of need) assert.equal(source.split(s).length - 1, 1, `table-data.js no longer says (once): ${s}`);
+test('the writer glue of the browser step is still what the page does', () => {
+    const flat = (name) => fs.readFileSync(new URL(name, TABLES), 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
+    const need = {
+        'table-columns.js': ["if (code === reader.MISSING || reader.categories[code] === undefined) {", "if (reader.missing === null) return '';",
+            "if (type === 'sort' && reader.rank) return String(reader.rank[code]).padStart(8, '0'); return reader.categories[code];",
+            "if (v !== v) return type === 'display' ? NO_VALUE_CELL : '';", "return reader.exact ? v : Number(v.toPrecision(7));"],
+        'table-definitions.js': ["if (reader.vec) return moreDistinctThan(reader.vec, VALUE_LIST_MAX) ? TEXT_ONLY_NUM_TYPE : null;",
+            "return reader.categories.length > VALUE_LIST_MAX ? TEXT_ONLY_TYPE : impossibleDayType(reader.categories, filter, key);"]
+    };
+    for (const [name, sentences] of Object.entries(need)) for (const s of sentences) assert.equal(flat(name).split(s).length - 1, 1, `${name} no longer says (once): ${s}`);
 });
 
 test('every condition of every type the table gives a column has a case', () => {
@@ -402,7 +421,7 @@ test('every condition of every type the table gives a column has a case', () => 
 test('the edges the rules are about are reached (the page\'s answers)', () => {
     const by = Object.fromEntries(held().tables.map((t) => [t.name, t.rows]));
     const all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-    assert.deepEqual(by['a null cell passes "< 1" on a number column'], [0, 2, 5, 8], 'a null cell reads as 0 in a number condition');
+    assert.deepEqual(by['a null cell does not pass "< 1" on a number column'], [0, 2, 8], 'a null cell is no number');
     assert.ok(by['AND of two'].length > 0 && by['OR of two'].length > by['AND of two'].length, 'AND narrows and OR widens');
     assert.equal(by['no criteria'].length, 10);
     assert.deepEqual(by['a nested group of an unknown logic passes every row'], [3, 4, 7, 9], 'an unknown logic is true: the other criterion decides');
@@ -419,12 +438,12 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['Equals with an empty value, alone'], [5, 6], 'celltype is empty: the null cell and the empty one');
     assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND'], [], 'the filled criterion is not skipped under AND');
     assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under OR'], [3, 4, 5, 6, 7, 9]);
-    assert.deepEqual(by['Equals with an empty value on a column with no empty cell, alone: nothing is asked, every row stays'], all);
-    // the column lookup: the type of the first title-or-key match, the cells of the last title match (else that first match)
+    assert.deepEqual(by['Equals with an empty value on a column with no empty cell, alone: no row stays'], []);
+    // the column lookup: the key; without one the type of the first title match and the cells of the last
     assert.deepEqual(by['two columns have the criterion\'s title: the last of them is the column'], [0, 1, 2, 3, 4], 'dup3, the last of the two titled dup');
-    assert.deepEqual(by['a title match beats a key match, though the key\'s column is the later'], [0, 1, 2, 3, 4], 'the title, not obs_dup2');
-    assert.deepEqual(by['the title of a later column beats the key of an earlier one'], [5, 6, 7, 8, 9]);
-    assert.deepEqual(by['the title of an earlier column beats the key of a later one'], [5, 6, 7, 8, 9], 'dup2, not the later obs_dup3');
+    assert.deepEqual(by['a key match beats a title match, where the key\'s column is between two of the title'], [5, 6, 7, 8, 9], 'obs_dup2, not the title');
+    assert.deepEqual(by['the key of an earlier column beats the title of a later one'], [0, 2, 4, 6, 8]);
+    assert.deepEqual(by['the key of a later column beats the title of an earlier one'], [0, 1, 2, 3, 4], 'obs_dup3, not the earlier dup2');
     assert.deepEqual(by['only a key matches: that column'], [0, 2, 4, 6, 8]);
     assert.deepEqual(by['only the key of a later column matches: it is found'], [5, 6, 7, 8, 9]);
     assert.deepEqual(by['a date condition and a string condition under AND: both apply'], [], 'iso_day is 2020-02-10 in rows 1 and 8, celltype is B in rows 0 and 4');
@@ -436,15 +455,15 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['date days: between with the bounds reversed includes both days'], [0, 1, 3, 8]);
     assert.deepEqual(by['date days: a typed value that is not a day leaves the condition unfilled'], all);
     // the page's own answers for columns that share a title or a key and differ in type (the review's five tables, and the Equals list)
-    assert.deepEqual(by['lookup: the same title, a number column then a string column; > 5'], [], 'number conditions on the cells of the later string column');
-    assert.deepEqual(by['lookup: the same title, a string column then a number column; contains p'], [], 'string conditions on the cells of the later number column');
+    assert.deepEqual(by['unknown key: lookup: the same title, a number column then a string column; > 5'], [], 'number conditions on the cells of the later string column');
+    assert.deepEqual(by['unknown key: lookup: the same title, a string column then a number column; contains p'], [], 'string conditions on the cells of the later number column');
     assert.deepEqual(by['lookup: a shared key and no title match, a number column then a string column; > 5'], [2, 3], 'the first key match: the type and the cells');
-    assert.deepEqual(by['lookup: the key of an earlier number column, the title of a later string column; > 5'], [], 'the type of the key\'s column, the cells of the title\'s');
-    assert.deepEqual(by['lookup: the same title, two number columns; > 5'], [0, 1], 'the cells of the last of two titled columns');
-    assert.deepEqual(by['lookup: Equals, a value only the last of two titled columns has'], [2], 'a value the list lacks is added and tested on the data column');
-    assert.deepEqual(by['lookup: Equals empty, only the first of two titled columns has an empty cell'], [], 'filled by the list of the first column');
-    assert.deepEqual(by['lookup: Equals empty, only the last of two titled columns has an empty cell'], [0, 1, 2, 3, 4], 'unfilled: the list is the first column\'s');
-    assert.deepEqual(by['lookup: a date column then a string column of the title; = 2020-01-05'], [], 'no cell of the string column is a day');
+    assert.deepEqual(by['lookup: the key of an earlier number column, the title of a later string column; > 5'], [3, 4], 'the key\'s column');
+    assert.deepEqual(by['unknown key: lookup: the same title, two number columns; > 5'], [0, 1], 'the cells of the last of two titled columns');
+    assert.deepEqual(by['unknown key: lookup: Equals, a value only the last of two titled columns has'], [2], 'a value the list lacks is added and tested on the data column');
+    assert.deepEqual(by['unknown key: lookup: Equals empty, only the first of two titled columns has an empty cell'], [], 'filled by the list of the first column');
+    assert.deepEqual(by['unknown key: lookup: Equals empty, only the last of two titled columns has an empty cell'], [1], 'Empty, asked of the cells of the last');
+    assert.deepEqual(by['unknown key: lookup: a date column then a string column of the title; = 2020-01-05'], [], 'no cell of the string column is a day');
     // formatted numbers: bounds given high first are swapped
     assert.deepEqual(by['num-fmt: between with the bounds reversed'], by['num-fmt: between'], 'the page swaps reversed bounds');
     assert.deepEqual(by['html-num-fmt: between with the bounds reversed'], by['html-num-fmt: between']);

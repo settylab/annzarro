@@ -137,9 +137,9 @@ def test_the_cells_with_no_value_of_a_histogram_with_infinities_are_its_na_level
     v = data.obs["measure"].to_numpy(dtype=np.float64)
     assert np.isinf(v).sum() == 3 and np.isnan(v).sum() == 40
     na_level = number(a, "cell-count-a#counts", "grid.counts", "counts")["value"][-1]
-    assert na_level == 40                                                                # the evaluator's own grid: the NaN cells only
+    assert na_level == 43                                                                # NaN and the infinities have no value
     assert number(a, "cell-count-a#factor:x", "bin.equal_width", "n_no_value")["value"] == na_level
-    assert number(a, "cell-count-a#factor:x", "bin.equal_width", "n_above")["value"] == 3          # the +inf cells: the page's outside strip
+    assert number(a, "cell-count-a#factor:x", "bin.equal_width", "n_above")["value"] == 0          # an infinity is not beyond the range
 
 
 def test_groups_turned_off_are_sent_when_the_grouping_axis_has_more_groups_than_the_cap(path, data):

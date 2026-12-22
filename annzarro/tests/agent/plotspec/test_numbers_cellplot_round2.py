@@ -118,14 +118,14 @@ def test_mutation_the_visible_field_not_read_fails(monkeypatch, path, data):
 
 
 def test_mutation_the_off_cells_not_left_out_of_drawn_fails(monkeypatch, path):
-    mutant(monkeypatch, ("    m.counts[\"drawn\"] = int(np.count_nonzero(m.mask))\n", ""), ("full[\"mask\"] & ~off[t_idx]", "full[\"mask\"]"))
+    mutant(monkeypatch, ("    m.counts[\"drawn\"] = int(np.count_nonzero(m.mask))\n", ""), ("m.mask[t_idx] = full[\"mask\"] & ~off[t_idx]", "m.mask[t_idx] = full[\"mask\"]"))
     assert drawn(nh.run(grouped_colour({"mode": "except", "keys": [["c:group_a"]]}), path)) == nh.held("int", st.N_OBS)
 
 
 # ------------------------------------------------------------------------------------------------ finding 6: the grey points are in the colour range
 
 def test_mutation_the_grey_points_left_out_of_the_colour_range_fails(monkeypatch, path, data):
-    mutant(monkeypatch, ("        m.keep[o_idx] = shown\n", ""))
+    mutant(monkeypatch, ("        m.keep[o_idx] = grey[\"mask\"] & ~off[o_idx]\n", "        pass\n"))
     with pytest.raises(FAILS):
         review.test_finding_grey_points_are_in_the_colour_range(path, data)
 
@@ -220,29 +220,23 @@ def test_mutation_the_large_plot_line_not_checked_fails(monkeypatch, path):
 def table_outlier_case(remove):
     case = lane.measure_table()
     config = case["document"]["view"]["layout"]["panelConfigs"]["cell-plot-b"]
-    config.update({"hideOutliers": True, "removeNonTableEntries": remove, "centeringActive": True, "lockColorRange": True, "colorLockedLimits": [10, 95]})
+    config.update({"hideOutliers": True, "removeNonTableEntries": remove, "centeringActive": True, "colorMin": 10, "colorMax": 95})
     return case["document"]
 
 
 @pytest.mark.parametrize("remove", [True, False])
-def test_the_draw_order_leaves_out_a_colour_the_table_trace_filters(path, data, remove):
+def test_the_draw_order_leaves_out_a_colour_outside_the_range_drawn(path, data, remove):
     answer = nh.run(table_outlier_case(remove), path)
-    """The mask's bounds are those of the whole column; the slider's range, centred on kept limits (-95 to 95), is narrower."""
+    """Centred, the typed limits give -95 to 95: the table's points above 95 are hidden, counted as outliers and not in the order."""
     c = nh.as_page(data.obs["measure"])[st.fixture_subset()]
     table = c > 90
     trace = table & (c <= 95)
     assert 0 < np.count_nonzero(trace) < np.count_nonzero(table)
     order = np.argsort(c[trace], kind="stable").astype(np.int64)
     assert nh.number(answer, "cell-plot-b#draw", "draw.order", "order") == nh.held("cells:int64", order)
-    drawn_ = int(np.count_nonzero(table))                                       # the page's count keeps them (createFilterMask)
-    assert nh.number(answer, "cell-plot-b#mask", "points.drop", "outliers") == nh.held("int", 0)
-    assert nh.number(answer, "cell-plot-b#mask", "points.drop", "drawn")["value"] >= drawn_
-
-
-def test_mutation_the_table_traces_range_filter_not_modelled_fails(monkeypatch, path, data):
-    mutant(monkeypatch, ('    if m.has_table and m.mask_step.get("hide_outliers"):\n', "    if False:\n"))
-    with pytest.raises(FAILS):
-        test_the_draw_order_leaves_out_a_colour_the_table_trace_filters(path, data, True)
+    assert nh.number(answer, "cell-plot-b#mask", "points.drop", "outliers") == nh.held("int", int(np.count_nonzero(table & ~trace)))
+    grey = 0 if remove else int(np.count_nonzero(~table))
+    assert nh.number(answer, "cell-plot-b#mask", "points.drop", "drawn") == nh.held("int", int(np.count_nonzero(trace)) + grey)
 
 
 # ------------------------------------------------------------------------------------------------ finding 20: the mutations the lane's tests did not catch
@@ -289,8 +283,8 @@ def test_a_float_line_of_the_site_refuses_a_plot_above_it(path):
 
 
 def test_a_locked_centred_range_with_two_typed_bounds_is_computed_under_hidden_outliers_and_grey_points(path):
-    """Round 4 (NOTE 2): the round-3 test asserted a refusal; locked + centred [-1, 1] draws -1..1 whatever the grey points hold (lockedColorRange),
-    so it is computed. A range with an untyped bound reads the data and stays refused (test_review3_cellplot, round 4)."""
+    """Round 4 (NOTE 2): the round-3 test asserted a refusal; locked + centred [-1, 1] draws -1..1 whatever the grey points hold,
+    so it is computed."""
     configs = dict(review2.centred_grey_doc()["view"]["layout"]["panelConfigs"])
     configs["cell-plot-g"] = {**configs["cell-plot-g"], "lockColorRange": True}
     answer = nh.run(cs.panel_set("r3_locked_grey", configs), path)
@@ -300,18 +294,13 @@ def test_a_locked_centred_range_with_two_typed_bounds_is_computed_under_hidden_o
 
 
 def test_mutation_the_grey_points_left_in_the_off_mask_fails(monkeypatch, path, data):
-    mutant(monkeypatch, ('shown = grey["mask"] & ~off[o_idx]', 'shown = grey["mask"]'))
+    mutant(monkeypatch, ('grey["mask"] & ~off[o_idx]', 'grey["mask"]'))
     with pytest.raises(FAILS):
         review2.test_a_group_turned_off_hides_its_grey_points_too(path, data)
 
 
-def test_mutation_the_nan_colour_dropped_from_the_table_trace_fails(monkeypatch, path, data):
-    mutant(monkeypatch, ("drawn[np.isnan(c) | ((c >= lo) & (c <= hi))]", "drawn[(c >= lo) & (c <= hi)]"))
-    with pytest.raises(FAILS):
-        review2.test_the_table_trace_keeps_a_nan_colour_under_hide_outliers(path, data)
-
-
 def test_mutation_the_outlier_rule_over_the_grey_points_fails(monkeypatch, path, data):
-    mutant(monkeypatch, ("keep & ~(m.in_table & ~(", "keep & ~(~("))
+    mutant(monkeypatch, ("_take(m.z, o_idx)) if o_idx.size",
+                         "_take(m.z, o_idx), m.colour[o_idx], hide_outliers=True, color_min=m.drawn_min, color_max=m.drawn_max) if o_idx.size"))
     with pytest.raises(FAILS):
-        review2.test_finding_centred_range_holds_the_grey_points_past_the_outlier_bounds(path, data)
+        review2.test_centred_grey_case_counts(path, data)

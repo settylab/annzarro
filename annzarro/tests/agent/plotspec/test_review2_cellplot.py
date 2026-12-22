@@ -91,18 +91,16 @@ def test_centred_grey_case_counts(path, data):
     assert nh.number(answer, "cell-plot-g#mask", "points.drop", "outliers") == nh.held("int", int(out.sum()))
 
 
-def test_finding_centred_range_holds_the_grey_points_past_the_outlier_bounds(path, data):
-    """plot-make.js table branch: updateColorSliderUI(filteredData) -> applyCentering: absMax over filteredData, which holds every grey point
-    (the outlier mask applies to table entities only). The evaluator's color_domain drops every value outside [-1, 1], grey ones included."""
-    answer = nh.run(centred_grey_doc(), path)
-    pop = data.obs["population"].astype(str).to_numpy()
-    c = data.obs["signed"].to_numpy(dtype=np.float32).astype(np.float64)
-    table = pop == "group_a"
-    drawn = ~table | ((c >= -1) & (c <= 1))
-    top = float(np.abs(c[drawn]).max())
-    assert top > 1.5                                                             # the grey points reach past the bounds
-    assert nh.number(answer, "cell-plot-g#colorScale", "color.domain", "hi") == nh.held("float32", top)
-    assert nh.number(answer, "cell-plot-g#colorScale", "color.domain", "lo") == nh.held("float32", -top)
+def test_finding_the_range_holds_the_grey_points_where_a_limit_is_not_typed(path, data):
+    """The typed limits [-1, 1] are the range whatever the grey points hold; with no Max typed it is the greatest colour drawn, theirs included."""
+    document = centred_grey_doc()
+    plot = document["view"]["layout"]["panelConfigs"]["cell-plot-g"]
+    for typed, top in ((1.0, 1.0), (None, max(1.0, float(data.obs["signed"].to_numpy(dtype=np.float32).max())))):
+        plot["colorMax"] = typed
+        answer = nh.run(document, path)
+        assert nh.number(answer, "cell-plot-g#colorScale", "color.domain", "hi") == nh.held("float32", top)
+        assert nh.number(answer, "cell-plot-g#colorScale", "color.domain", "lo") == nh.held("float32", -top)
+    assert top > 1.5                                                             # the points drawn reach past the typed limit
 
 
 # ------------------------------------------------------------------------------------------------ C: groups off and grey points (table, no remove)

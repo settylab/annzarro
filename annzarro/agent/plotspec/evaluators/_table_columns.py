@@ -195,6 +195,6 @@ def column_type(slot, cells, kind):
     ``az-num`` for a numeric score column, the type read otherwise."""
     if slot not in _DATASET_TYPES:
         return "az-num" if kind == "num" else None
-    if len(set(cells)) > VALUE_LIST_MAX:
+    if len(set(cells) - (set() if kind == "num" else {None})) > VALUE_LIST_MAX:
         return "az-num" if kind == "num" else "az-text"
     return _text_type(cells) if kind == "string" else kind

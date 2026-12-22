@@ -1,5 +1,5 @@
-"""``table.filter@2`` through the NUMBERS: a table column has the type the page's DataTables gives it, from the one emulation
-(``evaluators/_table_columns.py``), not a type of the evaluator's own. Date, html, az-text and numeric-label columns give the numbers of the page; a column
+"""``table.filter@3`` through the NUMBERS: a table column has the type the page's DataTables gives it, from the one emulation (lane 12's
+``adapters.rows._typed``), not a type of the evaluator's own. Date, html, az-text and numeric-label columns give the numbers of the page; a column
 whose type is not known is refused (``table_column_type``), never a number. A grouping and a count plot built from the table read the same rows.
 
 The date expectations are independent day counts (not the reference); the others state the type the page gives the column and hold the reference's
@@ -196,6 +196,13 @@ def test_a_column_over_the_distinct_value_line_is_az_text(monkeypatch, store_pat
     assert seen == {"population": "az-text"}, seen
 
 
+def test_a_missing_value_is_no_value_of_the_list(monkeypatch):
+    monkeypatch.setattr(_table_columns, "VALUE_LIST_MAX", 2)
+    assert _table_columns.column_type("obs", ["a", None, "b"], "string") == "string"
+    assert _table_columns.column_type("obs", ["a", None, "b", "c"], "string") == "az-text"
+    assert _table_columns.column_type("obs", [1.0, None, 2.0], "num") == "az-num", "a column of numbers counts it"
+
+
 def test_a_column_a_condition_does_not_name_is_not_typed(monkeypatch, store_path):
     seen, answer = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("hexy", "population"))
     assert seen == {"population": "string"}, seen                      # not named: not read, so no page type needed and no refusal
@@ -228,7 +235,9 @@ def test_an_az_text_column_has_no_value_list_so_an_empty_equals_is_not_filled(mo
     document = doc([crit("blanks", "=", [""])], columns=("blanks", "population"))
     assert passing(run(document, store_path)) == nh.held("int", empties)          # a list column: the empty option is chosen
     monkeypatch.setattr(_table_columns, "VALUE_LIST_MAX", 2)
-    assert passing(run(document, store_path)) == nh.held("int", N)                # a typed box: an empty value filters nothing
+    assert passing(run(document, store_path)) == nh.held("int", empties)          # saved from a list: it asks "is empty" of a typed column too
+    typed = doc([{**crit("blanks", "=", [""]), "type": "az-text"}], columns=("blanks", "population"))
+    assert passing(run(typed, store_path)) == nh.held("int", N)                   # saved from a typed box: an empty value filters nothing
 
 
 # ------------------------------------------------------------------------------------------------ a type that is not known is refused

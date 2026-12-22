@@ -206,6 +206,13 @@
                             "number",
                             "list"
                           ]
+                        },
+                        "as": {
+                          "kind": "enum",
+                          "doc": "For a number operator on a column of texts: reads its texts as numbers; a text that is none passes no condition.",
+                          "values": [
+                            "number"
+                          ]
                         }
                       }
                     }
@@ -259,6 +266,13 @@
                           "accepts": [
                             "number",
                             "list"
+                          ]
+                        },
+                        "as": {
+                          "kind": "enum",
+                          "doc": "For a number operator on a column of texts: reads its texts as numbers; a text that is none passes no condition.",
+                          "values": [
+                            "number"
                           ]
                         }
                       }
@@ -1051,16 +1065,15 @@
         },
         "lockColorRange": {
           "kind": "boolean",
-          "doc": "Keeps the color range fixed when the focus or data change, instead of refitting.",
-          "plots": "data",
-          "rule": "color.domain",
-          "param": "locked",
+          "doc": "Keeps the color range when the focus or the data change: the panel then sets colorMin and colorMax. The range drawn does not read it.",
+          "plots": "none",
+          "why": "the range drawn is that of colorMin and colorMax; the lock only decides what a later change of the color does to them",
           "label": "Lock color range",
           "default": false
         },
         "colorLockedLimits": {
           "kind": "list",
-          "doc": "The range kept while lockColorRange is on, [min, max] in data units. The panel sets it; never write it.",
+          "doc": "A range an older version kept while lockColorRange was on. Not read; never write it.",
           "maxItems": 2,
           "transient": true,
           "items": {
@@ -1070,9 +1083,12 @@
         },
         "centeringActive": {
           "kind": "boolean",
-          "doc": "Centers the color range on zero (symmetric limits), for diverging data.",
+          "doc": "Centers the color range on zero, for diverging data: it is drawn from minus to plus the larger of its two limits.",
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "center",
           "label": "Center on zero",
           "default": false
@@ -1093,12 +1109,9 @@
         },
         "hideOutliers": {
           "kind": "boolean",
-          "doc": "Ignores the extreme tails of the color values when fitting the color range.",
+          "doc": "Leaves out the points whose color lies outside the color range drawn (colorMin and colorMax, Center on zero).",
           "plots": "data",
-          "rule": [
-            "color.domain",
-            "points.drop"
-          ],
+          "rule": "points.drop",
           "param": "hide_outliers",
           "label": "Hide outliers",
           "default": false
@@ -2297,16 +2310,15 @@
         },
         "lockColorRange": {
           "kind": "boolean",
-          "doc": "Keeps the color range fixed when the focus or data change, instead of refitting.",
-          "plots": "data",
-          "rule": "color.domain",
-          "param": "locked",
+          "doc": "Keeps the color range when the focus or the data change: the panel then sets colorMin and colorMax. The range drawn does not read it.",
+          "plots": "none",
+          "why": "the range drawn is that of colorMin and colorMax; the lock only decides what a later change of the color does to them",
           "label": "Lock color range",
           "default": false
         },
         "colorLockedLimits": {
           "kind": "list",
-          "doc": "The range kept while lockColorRange is on, [min, max] in data units. The panel sets it; never write it.",
+          "doc": "A range an older version kept while lockColorRange was on. Not read; never write it.",
           "maxItems": 2,
           "transient": true,
           "items": {
@@ -2316,9 +2328,12 @@
         },
         "centeringActive": {
           "kind": "boolean",
-          "doc": "Centers the color range on zero (symmetric limits), for diverging data.",
+          "doc": "Centers the color range on zero, for diverging data: it is drawn from minus to plus the larger of its two limits.",
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "center",
           "label": "Center on zero",
           "default": false
@@ -2339,12 +2354,9 @@
         },
         "hideOutliers": {
           "kind": "boolean",
-          "doc": "Ignores the extreme tails of the color values when fitting the color range.",
+          "doc": "Leaves out the points whose color lies outside the color range drawn (colorMin and colorMax, Center on zero).",
           "plots": "data",
-          "rule": [
-            "color.domain",
-            "points.drop"
-          ],
+          "rule": "points.drop",
           "param": "hide_outliers",
           "label": "Hide outliers",
           "default": false

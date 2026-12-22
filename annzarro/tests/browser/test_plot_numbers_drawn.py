@@ -82,12 +82,13 @@ def test_a_grey_cell_of_a_hidden_level_stays(page, served):
 
 
 def test_a_text_column_of_numbers_is_a_scale(page, served):
-    """0 to 11 as text: the points 0 to 4, the range, the order of the points (the texts are not sorted), and no colour at all under Log."""
+    """0 to 11 as text: the points 0 to 4, no range of its own, the order of the points (the texts are not sorted), and no colour at all under Log."""
     color = obs("twelve")
     got, told, _ = drawn(page, served, {P: _plot(color=color, hideOutliers=True, colorMin=0, colorMax=4)}, 1)
     assert [t["n"] for t in got] == [3750] and got[0]["meta"] is None and told == nh.held("int", 3750)
     got, _, answer = drawn(page, served, {P: _plot(color=color)}, 1)
-    assert [got[0]["cmin"], got[0]["cmax"]] == [0, 11] == [nh.number(answer, f"{P}#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")]
+    assert not np.isfinite([got[0]["cmin"], got[0]["cmax"]]).any(), "no range that is not typed"
+    assert [nh.number(answer, f"{P}#colorScale", "color.domain", k)["value"] for k in ("lo", "hi")] == [None, None]
     waits.expect_stays(lambda: page.evaluate(TRACES, C)[0]["first"] == [str(i) for i in range(5)], "the texts stay in the order of the cells", page=page, seconds=1.0)
     assert nh.number(answer, f"{P}#draw", "draw.order", "order") == nh.held("cells:int64", np.arange(st.N_OBS))
     _, told, _ = drawn(page, served, {P: _plot(color={**color, "log": True}, hideOutliers=False)}, 1)

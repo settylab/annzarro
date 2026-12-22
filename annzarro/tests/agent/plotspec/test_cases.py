@@ -400,11 +400,11 @@ def test_the_histogram_case_reaches_the_edge_and_the_last_bin(data, path):
     assert axis["levels"][-1] == "@na" and len(axis["levels"]) == 5          # the NaN cells have a level of their own, last
     got = blocks["counts"].tolist()
     finite = x[np.isfinite(x)]
-    assert got.pop() == int(np.isnan(x).sum())
+    assert got.pop() == int((~np.isfinite(x)).sum())
     want = np.histogram(finite, bins=axis["edges"])[0].tolist()
-    assert got == want and head["n_counted"] == finite.size + np.isnan(x).sum()
-    # what the reply says of the cells with no value: NaN and the infinities (counted outside the range, above), and the zeros
-    assert axis["n_no_value"] == int((~np.isfinite(x)).sum()) == 43 and axis["n_outside"] == [0, int(np.isposinf(x).sum())]
+    assert got == want and head["n_counted"] == x.size
+    # what the reply says of the cells with no value: NaN and the infinities (never outside the range), and the zeros
+    assert axis["n_no_value"] == int((~np.isfinite(x)).sum()) == 43 and axis["n_outside"] == [0, 0]
     assert axis["n_zero"] == int((x == 0).sum()) and axis["edges_n"] == finite.size
     lower_closed = np.bincount(np.clip(np.searchsorted(axis["edges"], finite, side="left") - 1, 0, 3), minlength=4).tolist()
     assert got != lower_closed                                   # the mutation the case exists for: a value on an edge goes up
@@ -418,9 +418,9 @@ def test_a_range_inside_the_data_counts_the_finite_values_outside_it_below_and_a
     axis = head["axes"][0]
     assert axis["edges"] == [30.0, 40.0, 50.0, 60.0, 70.0] and axis["range"] == [30.0, 70.0]
     finite = x[np.isfinite(x)]
-    assert axis["n_outside"] == [int((finite < 30).sum()), int((finite > 70).sum()) + int(np.isposinf(x).sum())]
+    assert axis["n_outside"] == [int((finite < 30).sum()), int((finite > 70).sum())]
     inside = finite[(finite >= 30) & (finite <= 70)]
-    assert blocks["counts"].tolist()[:4] == np.histogram(inside, bins=axis["edges"])[0].tolist() and head["n_counted"] == inside.size + np.isnan(x).sum()
+    assert blocks["counts"].tolist()[:4] == np.histogram(inside, bins=axis["edges"])[0].tolist() and head["n_counted"] == inside.size + (~np.isfinite(x)).sum()
 
 
 def test_the_zero_bin_variant_takes_the_zeros_apart_and_edges_come_from_the_rest(data, path):

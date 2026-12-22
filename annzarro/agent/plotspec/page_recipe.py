@@ -60,7 +60,7 @@ def _method_of(config):
     if "offered" in config:
         raise _unsure("a list of offered methods")
     method = config.get("method")
-    method = gene_score.METHOD_ALIASES.get(method, method) if isinstance(method, str) else method       # an old id, as the page's readAliases reads it
+    method = gene_score.METHOD_ALIASES.get(method, method) if isinstance(method, str) else None
     return method if method in METHODS else DEFAULT_METHOD
 
 

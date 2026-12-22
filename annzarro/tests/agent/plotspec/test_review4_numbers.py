@@ -2,7 +2,7 @@
 M-a under Log; NOTE 2's narrowed refusal with stored limits; m-b on one-element arrays of booleans.
 
 Grid expectations come from the product's engine (cell_grid's reply for the axis: ``n_outside`` [below, above], ``n_no_level``), captured
-while the evaluator computes the same panel. Colour expectations come from array-stats.js lockedColorRange run under node.
+while the evaluator computes the same panel. 
 """
 import dataclasses
 import json
@@ -112,73 +112,6 @@ def test_bin_counters_match_the_engines_axis(built, monkeypatch, col, binning):
         exclude = binning.get("outside") == "exclude"
         assert [got["n_below"], got["n_above"]] == (ax["n_outside"] if exclude else [got["n_below"], got["n_above"]]), json.dumps(diag, default=str)
         assert not exclude or sum(counts) + sum(ax["n_outside"]) == n, json.dumps(diag, default=str)
-
-
-# ------------------------------------------------------------------------------------------------ M-a under Log, NOTE 2 with stored limits
-
-def _locked_js(limits, log, centred, floor, top):
-    script = (f"import {{ lockedColorRange }} from {json.dumps(_static('utils/array-stats.js'))};\n"
-              f"const r = lockedColorRange({json.dumps(limits)}, {{ log: {json.dumps(log)}, centred: {json.dumps(centred)}, floor: {floor!r}, top: {top!r} }});\n"
-              "console.log(JSON.stringify([r.min, r.max]));\n")
-    return _node(script)
-
-
-def _vals(answer):
-    lo, hi = _range(answer)
-    return lo, hi
-
-
-@pytest.mark.parametrize("centred", [False, True])
-def test_log_locked_limits_in_data_units(path, data_plain, centred):
-    c = _col(data_plain, "measure")
-    pos = c[np.isfinite(c) & (c > 0)]
-    floor = math.log10(float(pos.min()))
-    top = math.log10(float(pos.max()))
-    page = _locked_js([25.0, 60.0], True, centred, floor, top)
-    answer = nh.run(_range_doc("measure", table=False, lockColorRange=True, centeringActive=centred, colorMin=25.0, colorMax=60.0,
-                               colorRangeUnits="data", colorLockedLimits=[25.0, 60.0], color={"type": "obs", "key": "measure", "log": True}), path,
-                    strict=False)
-    lo, hi = _vals(answer)
-    print("LOG", centred, page, lo, hi)
-    assert lo.get("by") == "server" and hi.get("by") == "server", (lo, hi)
-    assert abs(lo["value"] - page[0]) < 1e-5 and abs(hi["value"] - page[1]) < 1e-5, (page, lo, hi)
-
-
-@pytest.fixture(scope="module")
-def data_plain():
-    return st.make_data(st.SEED)
-
-
-@pytest.mark.parametrize("centred,limits,cmin,cmax", [
-    (True, [-2.0, 0.5], None, None),
-    (True, [-2.0, 0.5], -1.0, 1.0),
-    (False, [-0.5, 2.0], -0.5, 2.0),
-    (False, [-0.5, 2.0], -1.0, 1.0),
-    (True, None, -0.5, 2.0),
-])
-def test_note2_narrowed_refusal_equals_the_page(path, data_plain, centred, limits, cmin, cmax):
-    """Hide outliers, a table without remove, locked: two typed bounds give a range that does not read the data."""
-    c = _col(data_plain, "signed")
-    eff = limits if limits is not None else [cmin, cmax]
-    page = _locked_js(eff, False, centred, float(np.nanmin(c)), float(np.nanmax(c)))
-    extra = {"colorLockedLimits": limits} if limits is not None else {}
-    bounds = {k: v for k, v in (("colorMin", cmin), ("colorMax", cmax)) if v is not None}
-    answer = nh.run(_range_doc("signed", hideOutliers=True, lockColorRange=True, centeringActive=centred, **bounds, **extra), path, strict=False)
-    lo, hi = _vals(answer)
-    print("NOTE2", centred, limits, cmin, cmax, page, lo, hi)
-    assert lo.get("by") == "server" and hi.get("by") == "server", (lo, hi)
-    assert abs(lo["value"] - page[0]) < 1e-6 and abs(hi["value"] - page[1]) < 1e-6, (page, lo, hi)
-
-
-def test_locked_limits_with_a_null_bound_centred(path, data_plain):
-    c = _col(data_plain, "signed")
-    f = c[np.isfinite(c)]
-    page = _locked_js([None, 0.5], False, True, float(f.min()), float(f.max()))
-    answer = nh.run(_range_doc("signed", table=False, lockColorRange=True, centeringActive=True, colorMin=-1.0, colorMax=1.0,
-                               colorLockedLimits=[None, 0.5]), path, strict=False)
-    lo, hi = _vals(answer)
-    print("NULLBOUND", page, lo, hi)
-    assert abs(lo["value"] - page[0]) < 1e-5 and abs(hi["value"] - page[1]) < 1e-5, (page, lo, hi)
 
 
 # ------------------------------------------------------------------------------------------------ m-b

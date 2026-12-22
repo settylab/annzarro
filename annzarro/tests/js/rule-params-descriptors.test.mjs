@@ -77,7 +77,7 @@ test('every descriptor key that names a rule with a param is the key that rule\'
 });
 
 test('the colour range keys of both plots name the colour domain and the point drop', () => {
-    for (const t of ['cell-plot', 'gene-plot']) for (const k of ['hideOutliers', 'colorMin', 'colorMax']) {
+    for (const t of ['cell-plot', 'gene-plot']) for (const k of ['centeringActive', 'colorMin', 'colorMax']) {
         assert.deepEqual(DESCRIPTORS[t].keys[k].rule, ['color.domain', 'points.drop'], `${t}.${k}`);
     }
 });

@@ -10,7 +10,7 @@ reads the inputs the page would hold and hands them over:
 * ``color.log10`` on the colour of ``#color`` (float32 as the page holds it, a stored source, or the raw output of a grouping or score node).
 * ``points.drop`` on the plot's points: with a table filter and ``removeNonTableEntries`` only the table's points are the plot's (the others are
   counted by the page as table_filtered, which is no output); without ``remove`` they are drawn grey, with no colour rule applied to them.
-  The colour mask (hide NaN, hide outliers) applies to the table's points only, the outlier bounds are those of ALL points
+  The colour mask (hide NaN, hide outliers) applies to the table's points only; an outlier is outside the range drawn, that of all points drawn
   (``createFilterMask``).
 * ``color.domain`` over the colours of every shown cell with ``keep`` the points drawn apart from the outlier rule (so the mask comes first).
 * ``draw.order`` over the colours of the points drawn (the trace the page sorts), as positions among those points.
@@ -182,11 +182,8 @@ def _plot(ctx, node):
 
 
 def _bound(value, log, units):
-    """A typed colour bound in the units the plot draws (``restoreColorRange``): data units go to log10 under Log, where a bound at or below 0 has
-    no value and counts as not typed."""
-    if value is None or not (log and units == "data") or not math.isfinite(value):
-        return value
-    return math.log10(value) if value > 0 else None
+    """A typed colour bound in the units the plot draws."""
+    return page._bound(value, log and units == "data")
 
 
 class _Plot:
@@ -338,23 +335,6 @@ def _colour(ctx, panel, n, entries_off=()):
     return values, kind, floor, step, hidden, levels, off, text
 
 
-def _locked_limits(config, log):
-    """The stored ``colorLockedLimits`` ([min, max] in data units, kept while the range is locked; panel-ui-update.js drawLockedRange), or None.
-
-    A form the page cannot have written (not two bounds, a bound that is not a number) is refused. Under Log a bound at or below 0 is drawn from the
-    data's floor by the page, which the reference does not hold, so it is refused too.
-    """
-    limits = config.get("colorLockedLimits")
-    if limits is None:
-        return None
-    if not (isinstance(limits, list) and len(limits) == 2 and all(
-            b is None or (isinstance(b, (int, float)) and not isinstance(b, bool) and math.isfinite(b)) for b in limits)):
-        raise Refused("decided_at_open", "The stored locked limits are not two numbers: the page's reading of them is not computed.")
-    if log and any(b is not None and b <= 0 for b in limits):
-        raise Refused("decided_at_open", "A stored locked limit at or below 0 under a log scale is drawn from the data's floor by the page.")
-    return [None if b is None else float(b) for b in limits]
-
-
 def _make_plot(ctx, panel):
     m = _Plot()
     m.panel = panel
@@ -377,10 +357,9 @@ def _make_plot(ctx, panel):
     if m.kind == "categorical" and m.levels and m.levels > GROUP_COLOURS and mask_step.get("hide_nan"):
         raise Refused("decided_at_open", "A colour of more than 64 categories may be held by the page as ranks, which Hide NaN does not read.")
     scale_step = _step(ids["colorScale"][1], "color.domain") or {}
-    m.mask_step, m.scale_step = mask_step, scale_step
-    m.log = m.floor is not None
+    m.scale_step = scale_step
+    m.log = bool((m.log_step or {}).get("on"))
     m.units = scale_step.get("units")
-    m.locked_limits = _locked_limits(ctx.config(panel), m.log) if scale_step.get("locked") else None       # the page drops them when unlocked
     # the table: positions among the shown cells that pass, and whether the plot drops the others
     m.in_table, m.remove, m.has_table = np.ones(m.n, dtype=bool), False, False
     rows_node = ids["rows"][1]
@@ -397,12 +376,7 @@ def _make_plot(ctx, panel):
     m.three_d = m.z is not None
     if m.z is None and any(k.get("key") == "z" for k in (ids["draw"][1] or {}).get("decided_at_open") or []):
         m.three_d = _third_axis(ctx, ids["x"][1])
-    # bounds in drawn units
-    m.bounds = {}
-    for name in ("min", "max"):
-        m.bounds[name] = _bound(mask_step.get(name), m.log, m.units)
-    m.drawn_min = _bound(scale_step.get("min"), m.log, m.units)
-    m.drawn_max = _bound(scale_step.get("max"), m.log, m.units)
+    m.drawn_min, m.drawn_max = (_bound(scale_step.get(k), m.log, m.units) for k in ("min", "max"))
     _mask(ctx, m, mask_step)
     return m
 
@@ -431,28 +405,35 @@ def _mask(ctx, m, step):
     t_idx = np.flatnonzero(table)
     o_idx = np.flatnonzero(~table & plotted)
     kind = {"numerical": "numerical", "categorical": "categorical"}.get(m.kind)
-    cmin, cmax = m.bounds["min"], m.bounds["max"]
-    if hide_out and m.kind == "numerical":                          # createFilterMask: the bounds are those of ALL points
-        cmin, cmax = page._outlier_bounds(m.colour, cmin, cmax)
+    off = m.hidden if m.hidden is not None else np.zeros(m.n, dtype=bool)        # the groups turned off: left out whatever else holds
+    grey = page.drawn_points(m.axes[0][o_idx], m.axes[1][o_idx], _take(m.z, o_idx)) if o_idx.size else None
+    low = high = None
 
     def run(outliers):
         return page.drawn_points(
             m.axes[0][t_idx], m.axes[1][t_idx], _take(m.z, t_idx), None if m.colour is None else m.colour[t_idx],
-            colour_kind=kind or "numerical", hide_nan=hide_nan, hide_outliers=outliers, color_min=cmin, color_max=cmax)
+            colour_kind=kind or "numerical", hide_nan=hide_nan, hide_outliers=outliers, color_min=low, color_max=high)
 
-    full, apart = run(hide_out), run(False)
-    grey = page.drawn_points(m.axes[0][o_idx], m.axes[1][o_idx], _take(m.z, o_idx)) if o_idx.size else None
-    off = m.hidden if m.hidden is not None else np.zeros(m.n, dtype=bool)        # the groups turned off: left out whatever else holds
+    # the colours the range reads (createFilterMask): of every point drawn apart from the outlier rule, the grey ones too; the rule then hides the
+    # table's points outside that range
+    m.keep = np.zeros(m.n, dtype=bool)
+    full = run(False)
+    m.keep[t_idx] = full["mask"] & ~off[t_idx]
+    if grey is not None:
+        m.keep[o_idx] = grey["mask"] & ~off[o_idx]
+    m.range = None
+    if m.kind == "numerical":
+        m.range = low, high = page.color_domain(m.colour, m.drawn_min, m.drawn_max, bool(m.scale_step.get("center")), keep=m.keep & (not m.text))
+        if hide_out:
+            if m.has_table:                                         # nothing finite is drawn: of the table's points none is outside a bound that is not there
+                low, high = -math.inf if math.isnan(low) else low, math.inf if math.isnan(high) else high
+            full = run(True)
     m.mask = np.zeros(m.n, dtype=bool)
     m.mask[t_idx] = full["mask"] & ~off[t_idx]
-    m.keep = np.zeros(m.n, dtype=bool)                              # what the colour range reads: the table's points as drawn, the grey ones
-    m.keep[t_idx] = apart["mask"] & ~off[t_idx]                     # (with no remove the page's range is over all of filteredData)
     m.counts = {k: full[k] for k in ("drawn", "no_xyz", "no_color", "outliers", "color_nan", "color_outliers")}
     m.counts["drawn"] = int(np.count_nonzero(m.mask))
     if grey is not None:
-        shown = grey["mask"] & ~off[o_idx]
-        m.keep[o_idx] = shown
-        m.counts["drawn"] += int(np.count_nonzero(shown))
+        m.counts["drawn"] += int(np.count_nonzero(m.keep[o_idx]))
         m.counts["no_xyz"] += grey["no_xyz"]
 
 
@@ -474,30 +455,11 @@ def points_drop(ctx, node_id, node, step):
     return dict(m.counts)
 
 
-def _domain(m, step):
-    """``(lo, hi)`` of the colour range as the page's slider holds it on first load."""
-    low, high, keep = step.get("min"), step.get("max"), m.keep
-    if step.get("hide_outliers"):
-        # the page masks outliers on the table's entities only (plot-make.js createFilterMask); the grey points stay in the range it reads
-        both_typed = None not in (m.locked_limits or [low, high])
-        if step.get("locked") and m.has_table and not m.remove and not (both_typed and not m.log):       # two typed bounds do not read the data
-            raise Refused("decided_at_open", "A locked colour range reads the limits of all points, grey ones past the outlier bounds included.")
-        v = page._floats(m.colour)
-        b_low, b_high = (page._from_data(low, True, "min"), page._from_data(high, True, "max")) if step.get("units") == "data" and m.log else (low, high)
-        cmin, cmax = page._outlier_bounds(v, b_low, b_high)
-        keep = keep & ~(m.in_table & ~(np.isnan(v) | ((v >= cmin) & (v <= cmax))))
-    return page.color_domain(
-        m.colour, color_min=low, color_max=high, locked=bool(step.get("locked")), center=bool(step.get("center")),
-        hide_outliers=False, log=m.log, units=step.get("units") or "drawn", first_load=True, keep=keep,
-        locked_limits=m.locked_limits if step.get("locked") else None)
-
-
 def color_domain(ctx, node_id, node, step):
     m = _plot(ctx, node)
     if m.kind != "numerical":
         raise Refused("not_numeric_colour", "The colour range applies to a numerical colour only.")
-    lo, hi = _domain(m, step)
-    return {"lo": lo, "hi": hi}
+    return dict(zip(("lo", "hi"), m.range))
 
 
 def draw_order(ctx, node_id, node, step):
@@ -505,14 +467,6 @@ def draw_order(ctx, node_id, node, step):
     if m.kind != "numerical":
         raise Refused("not_numeric_colour", "The draw order sorts by a numerical colour only.")
     drawn = np.flatnonzero(m.mask)
-    if m.has_table and m.mask_step.get("hide_outliers"):
-        # the table branch filters its trace once more against the slider's range (plot-make.js, tableFilteredIndices): a colour that is not
-        # NaN and lies outside it is not in the trace (the mask's bounds are those of the whole column)
-        lo, hi = _domain(m, m.scale_step)
-        if lo is None or hi is None or not (math.isfinite(lo) and math.isfinite(hi)):
-            raise Refused("decided_at_open", "The colour range of the table's trace is not finite.")
-        c = m.colour[drawn]
-        drawn = drawn[np.isnan(c) | ((c >= lo) & (c <= hi))]
     scale = ctx.config(node["panel"]).get("colorScale")
     order = page.draw_order(
         m.colour[drawn], scale=scale, centred=bool(m.scale_step.get("center")), color_min=m.drawn_min, color_max=m.drawn_max,
