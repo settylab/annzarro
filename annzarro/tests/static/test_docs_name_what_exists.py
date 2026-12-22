@@ -127,6 +127,15 @@ def test_every_command_the_cli_page_documents_with_a_usage_block_has_one_for_age
         assert f"{{cli-usage}} {command}\n" in text, f"docs/reference/cli.md has no usage block for `annzarro {command}`"
 
 
+def test_the_cli_page_lists_every_command_and_every_option_of_start():
+    text = (DOCS / "reference/cli.md").read_text(encoding="utf-8")
+    commands = next(a.choices for a in one_source.cli_parser()._actions if isinstance(a.choices, dict))
+    assert re.search(r"^annzarro .*\{([a-z,-]+)\} \.\.\.$", text, re.M).group(1).split(",") == list(commands)
+    rows = " ".join(re.findall(r"^\| (`--[^|]+) \|", text.split("## `annzarro start`")[1].split("\n## ")[0], re.M))
+    options = {o for a in one_source.parser_of("start")._actions for o in a.option_strings if o.startswith("--")} - {"--help"}
+    assert sorted(o for o in options if f"`{o}" not in rows) == []
+
+
 # ------------------------------------------------------------------------------------------------ check 12
 
 def _allowed():

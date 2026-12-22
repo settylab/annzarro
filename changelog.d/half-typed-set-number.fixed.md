@@ -1,1 +1,0 @@
-**Escape no longer stores half a number typed for a Venn or UpSet set.** In Chrome and Edge, the number was also stored when the mode changed or the panel closed while you typed. The regular expression button of the gene search stays on when the plot finishes drawing.

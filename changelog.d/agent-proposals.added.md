@@ -1,1 +1,3 @@
-**An allowed agent can propose a view; you decide.** The tools `propose_view`, `get_proposal`, `wait_for_decision` and `withdraw_proposal` let an agent offer a panel set with a description and a reason. It is checked before you see it, waits for your decision for 30 minutes, and changes nothing on screen until you accept it. No tool accepts or declines.
+**An agent proposes a view, and you decide.** A card shows who proposes it, why, and which panels are new, changed or closed. **Preview**
+shows the view with **Keep** and **Discard**, **Accept** opens it, **Decline** removes it. **Undo** brings your own view back. If your
+site allows it, you can let an agent add panels or change the view without asking, in one browser tab, for as long as that tab is open.

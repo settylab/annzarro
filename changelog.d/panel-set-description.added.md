@@ -1,1 +1,2 @@
-**A panel set can carry words.** An optional `description` (plain text, at most 2,000 characters) is kept with the set, shown on the Load card, on the Open link… card and in the panel list of a saved set, and appears in a notice after the set or link opens. It is only ever shown as text: markup in it is displayed as the characters it is. A link's view may carry it too (`description` beside `store`). Control characters are removed and a longer text is cut.
+**A panel set can carry a description.** Up to 2,000 characters of plain text say what the set shows. You see it before you open a set or a
+link, in the list of saved sets, and in a notice after opening. Write it as `description` in the panel set's file.

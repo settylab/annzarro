@@ -3,7 +3,7 @@
 The package installs one command, `annzarro`. All output below is from `annzarro <command> --help`.
 
 ```text
-annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,install,config,desktop,export,store,paths,panel-sets,serve} ...
+annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,install,config,desktop,export,store,paths,agent,mcp,panel-sets,serve} ...
 ```
 
 | Global option | Meaning |
@@ -27,6 +27,7 @@ Start the server in the foreground, served by waitress with HTTP keep-alive (a p
 | `--state-dir DIR` | State directory (`server.state_dir`, default `~/.annzarro`): where the log, PID file, users file and caches go. Better kept outside the data directories: inside one, the server logs a warning at start-up and leaves the folder out of dataset listings. |
 | `--allow-dataset-writes` | Turn on `dataset.panel_sets.write` (`server.dataset_panel_sets.write: all`) for this run: users may save panel sets inside the datasets ({ref}`in-dataset-panel-sets`). A warning is printed at start. Without login only. `annzarro serve` has it too. |
 | `--no-dataset-refresh` | Turn the **Refresh dataset** button off for this run (`server.dataset_refresh: off`): it is not shown to anyone and the request is refused ({ref}`admin-dataset-refresh`). `annzarro serve` has it too. |
+| `--agents` | Let AI agents connect for this run (`agent.connections: true`, {ref}`admin-agent-connections`). They can do nothing until a user allows them. The browser tab this command opens can use them at once; without sign-in, `annzarro agent unlock` unlocks another. `annzarro serve` has no such flag: set `agent.connections` in its configuration. |
 | `--idle-stop MINUTES` | Stop the server after this many minutes without a request (`server.idle_stop_min`, default 0: never). A request to `/api/v1/health` does not count. `annzarro panel-sets open --start` starts its one-dataset server with 120. |
 | `--auth-disabled` | Login off, even on a network address. There a `SECURITY` warning is logged and the header shows "No login". |
 | `--no-browser` | Do not open a browser. Also implied by the environment variable `ANNZARRO_HEADLESS`. |
@@ -36,7 +37,7 @@ Start the server in the foreground, served by waitress with HTTP keep-alive (a p
 | `--venv-path PATH` | Accepted for the desktop app's launcher; has no effect. |
 
 (cli-override-flags)=
-The **override flags** are `--config`, `--host`, `--port`, `--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh`, `--idle-stop` and `--auth-disabled`: the options above that change the configuration for one run. `annzarro paths`, `annzarro panel-sets migrate` and the `annzarro config` subcommands take the same set, so they show what `annzarro start` with those flags would use.
+The **override flags** are `--config`, `--host`, `--port`, `--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh`, `--agents`, `--idle-stop` and `--auth-disabled`: the options above that change the configuration for one run. `annzarro paths`, `annzarro panel-sets migrate` and the `annzarro config` subcommands take the same set, so they show what `annzarro start` with those flags would use.
 
 Without `--development` the server uses the `production` defaults. Examples:
 
@@ -149,8 +150,8 @@ findings and what to do about each are in {ref}`the agents page <agents-check-fi
 
 Print, as JSON, what the plots of a set show: for each element of each plot its source, its steps with their parameters and the rule
 of each step with its math, after the findings of `panel-sets check`. It needs no browser and draws nothing. `--panel ID` narrows it to
-one panel and what it is computed from, and `--no-numbers` leaves out the numbers the data decides and reads no data. The numbers are
-not computed in this version. Exit status 0 for printed, 1 when the set has errors (the specification is printed too) and 2 when the
+one panel and what it is computed from, and `--no-numbers` leaves out the numbers the data decides (a colour range, a count) and reads no
+data. Exit status 0 for printed, 1 when the set has errors (the specification is printed too) and 2 when the
 dataset, the set or the panel cannot be used. How to read the answer is on {ref}`the agents page <agents-plot-spec>`; an agent calls
 the tool `plot_spec`.
 

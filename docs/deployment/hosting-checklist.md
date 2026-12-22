@@ -64,27 +64,32 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   ({ref}`admin-dataset-refresh`; `server.dataset_refresh`) is `all` by default: every user can make
   the server reread a dataset from disk. `admins` keeps the button for administrators, `off` hides it
   for everyone. AnnZarro's own checks for changed files keep running either way.
-- **Agent connections are off, or you mean them.** `agent.connections`
-  ({ref}`admin-agent-connections`; `agent.connections` in the YAML) is `false` by default: the server has no agent
-  address, the page shows no Agents button, and nothing is stored for agents. It is read at start, so check the
-  running server's configuration, not the file you meant to deploy. Keep it off on a public site. If you turn it on:
-  keep login on (without it only a page unlocked by the owner works, or every visitor's where `agent.visitors` is on, and every user of the machine can still open the
-  server and see its data); let the agents' computers reach the encrypted port (set `agent.port` and open it; what the way without it leaves readable is under
-  {ref}`the two ways <checklist-agent-ways>`); serve HTTPS where you can; set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any name AnnZarro does not know; `server.allowed_hosts` adds more); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
-  through any sign-in wall in front; have a declared proxy (`server.proxy_count`) send `X-Forwarded-For`, because a
-  request without it is not taken as coming from this machine, and declare any proxy that speaks plain HTTP (one that
-  adds no header at all cannot be seen, and every client behind it looks local); set `server.proxy_count` behind any proxy, also one
-  on the same machine that holds the certificate, because an agent counts as on HTTPS only where AnnZarro terminates TLS itself
-  or the proxy is declared, and otherwise a one-time code is refused; and decide `agent.images` and `agent.values` (drawings, exact coordinates and the numbers of plots leave
-  the server to wherever the agent runs; `agent.values` is off by default with sign-in and on without it, and each user's tick per dataset starts off); decide `agent.max_level` (with sign-in nothing
-  above asking is offered until you raise it). A drawing is made by the user's own browser, one at a
-  time, and the server keeps the images only for `agent.render_keep_min` minutes: check `agent.renders_per_hour`,
-  `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
-  base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
-  well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
+- **Agent connections are off, or you mean them.** `agent.connections` ({ref}`admin-agent-connections`) is `false` by default: no
+  agent address, no Agents button, nothing stored for agents. It is read at start, so check the running server, not the file you meant to
+  deploy. Keep it off on a public site. If you turn it on:
+  - **Keep login on.** Without it only a page unlocked by the owner can use agents (or every visitor's, with `agent.visitors`), and every user of
+    the machine can still open the server and see its data.
+  - **Let the agents' computers reach the encrypted port.** Set `agent.port` and open it. What the way without it leaves readable is under
+    {ref}`the two ways <checklist-agent-ways>`. Serve HTTPS where you can.
+  - **Tell AnnZarro its public name.** Set `agent.public_url` when a proxy serves AnnZarro under a name that is not the machine's own;
+    `server.allowed_hosts` adds more names. Agents are refused as `unknown_host` under any other.
+  - **Declare the proxy.** Set `server.proxy_count` behind any proxy, also one on the same machine that holds the certificate: only then does
+    an agent count as on HTTPS, and otherwise a one-time code is refused. The proxy sends `X-Forwarded-For`, because a request without it is
+    not taken as coming from this machine. A proxy that adds no header at all cannot be seen, and every client behind it looks local.
+  - **Pass the name on.** The proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and answers only for its own server
+    names. If it sends its upstream address as `Host` and no `X-Forwarded-Host`, AnnZarro cannot see the browser's name, and the proxy's
+    own check of the name is the only one.
+  - **Let agents through a sign-in wall.** A wall in front must let `<prefix>/mcp`, `<prefix>/agent` and `<prefix>/api/v1/agent/` through.
+  - **Decide what may leave the server.** `agent.images` (drawings) and `agent.values` (exact coordinates and the numbers of plots) go to
+    wherever the agent runs. `agent.values` is off by default with sign-in and on without it, and each user's tick per dataset starts off.
+  - **Decide what agents may do without asking.** `agent.max_level`: with sign-in nothing above asking is offered until you raise it.
+  - **Check the size of drawings.** The user's own browser makes them, one at a time, and the server keeps the images for
+    `agent.render_keep_min` minutes. Check `agent.renders_per_hour`, `agent.render_plot_s` and `agent.render_max_mb` against the data and the
+    disk of the state directory. An upload is about 1.4 times the size of its images (43 MB for four times the default 8 MB), so it must
+    fit inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
 - **One-time codes.** A program without the `annzarro` program may connect with a one-time code and then sends a token or a session id
   with each call ({ref}`how <agents-one-time-code>`). AnnZarro gives and takes these over the site's own HTTPS only: with a certificate of its
-  own, or behind a declared proxy that got the request over HTTPS. An agent that connects with a prompt has a key, which nobody can read
+  own, or behind a declared proxy that got the request over HTTPS. A code sent over plain HTTP is refused and ended: make a new one. An agent that connects with a prompt has a key, which nobody can read
   on the way ({ref}`the two ways <checklist-agent-ways>`).
 - **Agent limits and workers.** Limits on agents (calls a minute, waits, drawings, and how often a pairing code may be tried) hold
   for the whole server, whatever the number of workers. A code can be tried 10 times a minute, only by someone who already holds its

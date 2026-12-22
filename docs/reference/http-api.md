@@ -1094,6 +1094,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 |---|---|
 | `POST /api/v1/agent/owner` | without sign-in only: trades an unlock key for the page's token |
 | `DELETE /api/v1/agent/owner` | without sign-in only: **Lock**, every page's token ends |
+| `POST /api/v1/agent/visitor` | without sign-in and with `agent.visitors` on: **Go on as a visitor**, a new visitor's secret for this browser, `{visitor}`. Needs no unlocked page |
 | `GET /api/v1/agent/state` | the agents, pending proposals and drawings the page shows (with an `ETag`) |
 | `POST /api/v1/agent/pairing` | makes a pairing code; `404` but on a hosted site over HTTPS |
 | `DELETE /api/v1/agent/pairing` | withdraws it |
@@ -1127,6 +1128,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/renders/{rid}/done` | the page finished |
 | `POST /api/v1/agent/renders/{rid}/cancel` | the user cancels it |
 | `GET /api/v1/agent/renders/{rid}/panels/{panel}/{fmt}` | one image |
+| `GET /api/v1/agent/cannot-start` | only where agents are switched on and could not start: `{cannot_start}`, with `reason`, `fix` and `advice` for an administrator or, without sign-in, for a request from the server's own machine. Of the agent routes only `GET /agent` exists beside it |
 | `GET /agent/stage` | the page an agent's drawing is made in |
 | `GET /agent/lane` | the desktop app only: the hidden page that draws while you work |
 
