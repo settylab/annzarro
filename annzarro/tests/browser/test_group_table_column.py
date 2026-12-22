@@ -438,6 +438,7 @@ def test_a_saved_value_no_row_has_now_is_kept_and_shows_no_rows(page, served):
     page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
     page.wait_for_selector(f"{BOX} .dataTables_scrollBody", state="attached", timeout=30000)
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows().count() === 50", BOX)
+    until(page, "(box) => !!document.querySelector(box + ' .dtsb-criteria select.dtsb-value')", BOX)      # the builder is made once the column is read
     assert page.evaluate("(box) => document.querySelector(box + ' .dtsb-criteria select.dtsb-value').value", BOX) == "Platelet", \
         "the condition keeps its value"
     assert _api(page, "dt.rows({search: 'applied'}).count()") == 0, "and shows no rows, as the link says"
