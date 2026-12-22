@@ -253,6 +253,52 @@ def _snap(page, pid):
     return page.evaluate(SNAP, TILE.format(pid))
 
 
+# The harness's own wait, in the pages it opens. It does not guess from a long quiet spell that nothing more will come: it
+# counts what is still due. Timers of up to TIMER_LIMIT_MS that have not fired or been cleared (every debounce and delayed
+# redraw a plot has), and response bodies still being read, on top of the requests INSTRUMENT counts. With none of these
+# left, a short unchanged spell is enough for what no counter sees (animation frames, chains of promises). Not counted:
+# the timers of the address bar (view-history.js) and of the crash marker (session-manager.js), which draw nothing and are
+# set again by every edit.
+TIMER_LIMIT_MS = 1000
+QUIET_MS = 150
+DUE = """(() => {
+  const due = new Set();
+  const set = window.setTimeout, clear = window.clearTimeout;
+  window.setTimeout = function (fn, ms, ...rest) {
+    if (typeof fn !== 'function' || (ms || 0) > %d || /\\/(view-history|session-manager)\\.js/.test(new Error().stack)) return set.call(window, fn, ms, ...rest);
+    const id = set.call(window, function (...a) { due.delete(id); return fn.apply(this, a); }, ms, ...rest);
+    due.add(id); return id;
+  };
+  window.clearTimeout = function (id) { due.delete(id); return clear.call(window, id); };
+  for (const name of ['json', 'text', 'arrayBuffer', 'blob']) {
+    const read = Response.prototype[name];
+    Response.prototype[name] = function (...a) { window.__azInflight++; return read.apply(this, a).finally(() => { window.__azInflight--; }); };
+  }
+  window.__azDue = () => due.size;
+})();""" % TIMER_LIMIT_MS
+
+# as STABLE, but nothing due, and the record unchanged for QUIET_MS over at least three looks
+AT_REST = """([sel, ready]) => {
+  const tile = document.querySelector(sel);
+  if (!tile) return false;
+  const ok = (%%s)(tile);
+  const fp = JSON.stringify((%%s)(sel)) + '|' + ok;
+  const now = performance.now();
+  const S = (window.__azStable = window.__azStable || {});
+  const was = S[sel];
+  if (!was || was.fp !== fp || window.__azInflight > 0 || window.__azDue() > 0) { S[sel] = { fp, since: now, looks: 0 }; return false; }
+  was.looks++;
+  return ok && was.looks >= 2 && now - was.since >= %d;
+}""" % QUIET_MS
+
+
+def _at_rest(page, pid, kind, timeout=60000):
+    """`_settle` for a page that has DUE (the harness's own pages)."""
+    sel = TILE.format(pid)
+    page.evaluate("(s) => { if (window.__azStable) delete window.__azStable[s]; }", sel)
+    page.wait_for_function(AT_REST % (READY[kind], SNAP), arg=[sel, kind], timeout=timeout, polling=50)
+
+
 # ------------------------------------------------------------------ links
 
 def _link(served, view_payload):
@@ -283,6 +329,12 @@ SHARE = """async () => {
   const d = await import('/static/js/utils/deeplink.js');
   return d.encodeViewPayload(window.sessionManager.captureView());
 }"""
+
+
+def _harness_page(browser):
+    ctx, page = _new_page(browser)
+    ctx.add_init_script(DUE)          # before the first goto: the page's own init scripts run in the order added
+    return ctx, page
 
 
 def _new_page(browser):
@@ -377,12 +429,12 @@ class Harness:
     def __init__(self, browser, served, pid, kind, configs, open_ids, constants=None):
         self.browser, self.served, self.pid, self.kind = browser, served, pid, kind
         self.steps = []
-        self.ctx, self.page = _new_page(browser)
+        self.ctx, self.page = _harness_page(browser)
         self.page.goto(_link(served, _encode(_view(configs, open_ids, constants))))
         self.settle()
 
     def settle(self):
-        _settle(self.page, self.pid, self.kind)
+        _at_rest(self.page, self.pid, self.kind)
 
     def step(self, name, act):
         """Apply one edit (`act(page)` returns False when it does not apply now) and wait for the plot to settle."""
@@ -394,10 +446,10 @@ class Harness:
 
     def fresh(self):
         payload = self.page.evaluate(SHARE)
-        ctx, page = _new_page(self.browser)
+        ctx, page = _harness_page(self.browser)
         try:
             page.goto(_link(self.served, payload))
-            _settle(page, self.pid, self.kind)
+            _at_rest(page, self.pid, self.kind)
             edited, opened = _snap(self.page, self.pid), _snap(page, self.pid)
             errors = list(page.errors)
         finally:
