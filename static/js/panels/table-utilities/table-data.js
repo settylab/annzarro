@@ -835,7 +835,14 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         showCellNames(dataTable);
     }
 
-    // Add event listeners for data redraw (after search/filter changes)
+    // Initialize previousEntries with a deep copy
+    previousEntries = [...settings.currentEntries];
+
+    // The columns say what state they are in, and fill in place from here on
+    bindColumns(dataTable, settings, tableContainer, { rebuild, entityType });
+
+    // Add event listeners for data redraw (after search/filter changes). Registered after the columns' own draw listener, so a
+    // panel told of the new rows finds them recorded as this filter's (table-columns.js setShown) and does not wait for more
     dataTable.on('draw.dt', function() {
         // Get the current entries (deep copy since toArray() is already made in the getter)
         const currentEntries = [...settings.currentEntries];
@@ -868,12 +875,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         }
     });
     
-    // Initialize previousEntries with a deep copy
-    previousEntries = [...settings.currentEntries];
-
-    // The columns say what state they are in, and fill in place from here on
-    bindColumns(dataTable, settings, tableContainer, { rebuild, entityType });
-
     // The opened table has its rows and its filter: the plots that read it may stop waiting
     // (utils/table-resolver.js), and are told next
     if (settings.id) TableResolver.panelPublished(settings.id);
