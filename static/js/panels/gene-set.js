@@ -1342,7 +1342,7 @@ const GeneSetPanel = (function() {
             parts.body.setAttribute('aria-busy', String(run.status === 'loading'));
             // the badge: a word with the colour, never colour alone
             let word = visible ? STATUS_WORD[run.status] : (run.status === 'idle' ? 'hidden, not fetched' : 'hidden');
-            if (visible && stale && run.status !== 'loading') word = 'stale';
+            if (visible && stale && run.status !== 'loading') word = 'out of date';
             if (visible && run.status === 'loading' && run.retryAt) word = `retrying in ${Math.max(1, Math.ceil((run.retryAt - Date.now()) / 1000))} s…`;
             if (visible && !stale && run.status === 'ok' && run.finishedAt && run.startedAt) {
                 word = run.cached ? 'ok · cached' : `ok · ${((run.finishedAt - run.startedAt) / 1000).toFixed(1)} s`;

@@ -344,7 +344,8 @@ def test_a_changed_selection_is_stale_without_a_request_and_refresh_fetches_once
     page.wait_for_timeout(1200)
     assert len(services.calls) == before, "auto-update is off: nothing is fetched"
     for sid in ("string-enrichment", "gprofiler-gost", "string-network", "mygene-mapping"):
-        assert "stale" in page.inner_text(f'{GS} .gs-section[data-section="{sid}"] .gs-badge'), sid
+        assert "out of date" in page.inner_text(f'{GS} .gs-section[data-section="{sid}"] .gs-badge'), sid
+        assert page.eval_on_selector(f'{GS} .gs-section[data-section="{sid}"] .gs-section__result', "e => getComputedStyle(e).opacity") == "1"
         assert "gs-section--stale" in page.get_attribute(f'{GS} .gs-section[data-section="{sid}"]', "class")
     page.click(f'{GS} .gs-bar__actions button:has-text("Refresh")')
     _all_ok(page)

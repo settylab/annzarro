@@ -12,7 +12,7 @@ export const GAP_OF = {
     unmapped: [GAP.UNAVAILABLE, 'unmapped']
 };
 
-export const STATUS_WORD = { idle: 'not run', loading: 'loading…', ok: 'ok', stale: 'stale', error: 'error' };
+export const STATUS_WORD = { idle: 'not run', loading: 'loading…', ok: 'ok', stale: 'out of date', error: 'error' };
 
 /** Whether this run of a section sent a request: a blocked or declined one did not. */
 export const hasSent = (run) => ['loading', 'ok', 'stale'].includes(run.status) || (run.status === 'error' && !GAP_OF[run.error && run.error.kind]);

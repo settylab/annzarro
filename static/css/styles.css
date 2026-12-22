@@ -1732,7 +1732,6 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-param__multi { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .gs-param__check { font-weight: 400; margin: 0; }
 .gs-section__body { padding: 4px 8px 6px; font-size: 0.8125rem; }
-.gs-section--stale .gs-section__result { opacity: 0.55; }
 
 .gs-badge { flex: none; font-size: 0.75rem; padding: 0 6px; border-radius: 8px; white-space: nowrap; color: var(--az-text-2); background: var(--az-surface-3); }
 .gs-badge--ok { color: var(--az-ok-text); background: var(--az-ok-bg); }
