@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import (DATA_DIR, DSF, Session, Shooter, encode_view, split,  # noqa: E402
                    start_server, stop_server, tile)
-from tut_ui import choose_column, open_tab, press_apply  # noqa: E402
+from tut_ui import SURFACE, choose_column, close_columns, open_columns, tick_label  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "user-guide"
@@ -598,20 +598,16 @@ def shoot_tables(sh, data_dir):
 
     choose_column(page, t, "var", "kompot_de_Young_to_Old_mean_lfc")
     choose_column(page, t, "var", "kompot_de_Young_to_Old_mahalanobis")
-    open_tab(page, t, "varp")
-    # the varp tab is an add row (item, matrix, Add column), not a tick list (table-ui-make.js)
-    pane = f"{t} .tab-pane.active"
-    sh.log.append("tables: varp item = " + page.eval_on_selector(f"{pane} .az-entity-item", "e => e.selectedOptions[0].text"))
-    page.locator(f"{pane} .az-entity-key").select_option("spearman_fold_change")
-    page.locator(f"{pane} .az-entity-add-btn").click()
-    time.sleep(0.5)
-    add_row = f"{pane} .az-entity-add-btn"
-    capture(sh, page, "tables-columns", t + " .table-controls", marks=[
-        (1, f"{t} .nav-tabs, {t} .nav"), (2, add_row),
-        (3, f"{t} .table-controls h6:text-is('Selected columns')"),
-        (4, f"{t} button:has-text('Apply changes')"), (5, f"{t} button:has-text('Export CSV')"),
-        (6, f"{t} button:has-text('Undo')")])
-    press_apply(page, t)
+    open_columns(page, t, "varp")
+    # a matrix first, then a gene of it (the focused one stands first): a tick is a column at once
+    page.select_option(f"{SURFACE} .az-col-matrix", "spearman_fold_change")
+    tick_label(page, t, "H2-Q7")
+    page.fill(f"{SURFACE} .az-sf-field", "")
+    time.sleep(1.0)
+    capture_union(sh, page, "tables-columns", [t + " .az-table-bar", SURFACE], marks=[
+        (1, f"{SURFACE} .az-col-chips"), (2, f"{SURFACE} .az-col-matrix"), (3, f"{SURFACE} .az-col-cards"),
+        (4, f"{t} [id^=columns-btn-]"), (5, f"{t} [id^=export-csv-]"), (6, f"{t} button:has-text('Undo')")])
+    close_columns(page, t)
     sh.ready(page)
     sh.log.append("tables: headers = " + json.dumps(page.evaluate(
         f"[...document.querySelectorAll('{t} thead th')].map(th => th.textContent.trim())")))
@@ -630,13 +626,13 @@ def shoot_tables(sh, data_dir):
         c.locator("input.dtsb-value").first.press("Tab"); time.sleep(1.5)
 
     page.locator(f"{t} button", has_text="Add condition").first.click(); time.sleep(0.8)
-    crit(0, "kompot_de_Young_to_Old_mahalanobis", "Greater Than", 5)
+    crit(0, "kompot_de_Young_to_Old_mahalanobis", "Greater than", 5)
     page.locator(f"{t} button", has_text="Add condition").first.click(); time.sleep(0.8)
-    crit(1, "kompot_de_Young_to_Old_mean_lfc", "Greater Than", 0.05)
+    crit(1, "kompot_de_Young_to_Old_mean_lfc", "Greater than", 0.05)
     page.locator(f"{t} .dtsb-criteria").nth(1).locator(".dtsb-right").click(); time.sleep(1.0)
     sub = page.locator(f"{t} .dtsb-group .dtsb-group").first
     sub.locator(".dtsb-add").first.click(); time.sleep(0.8)
-    crit(2, "kompot_de_Young_to_Old_mean_lfc", "Less Than", -0.05)
+    crit(2, "kompot_de_Young_to_Old_mean_lfc", "Less than", -0.05)
     sub.locator(".dtsb-logic").first.click()
     sh.ready(page)
     info = page.locator(f"{t} .dataTables_info").inner_text()

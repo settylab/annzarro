@@ -129,7 +129,7 @@ export function mountTickList(body, o) {
         ord = model.rows.map((r) => (r.type === 'option' ? ++n : 0));
         const none = !model.rows.length;
         view.list.hidden = none;
-        view.empty.hidden = !none;
+        view.empty.hidden = !none || !query.trim();       // "No match" answers a search; nothing searched, nothing to say
         view.spacer.style.height = `${model.rows.length * ROW_HEIGHT}px`;
         view.list.style.height = `${viewHeight()}px`;
         view.count.textContent = query.trim() ? `${num(model.count)} of ${num(model.total)}` : num(model.total);

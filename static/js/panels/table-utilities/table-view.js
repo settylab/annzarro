@@ -34,7 +34,7 @@ export function stateOf(entry) {
     if (view.state === 'absent') return { text: 'not in this dataset', op: 'remove' };
     if (view.state === 'deleted') return { text: notice && notice.headline ? `deleted: ${notice.headline}` : 'deleted', op: 'remove' };
     if (view.state === 'stopped' || view.state === 'cancelled') return { text: 'stopped', op: 'retry' };
-    if (view.state === 'failed' || view.state === 'refused') return { text: 'failed', why: snap.message || (notice && notice.headline) || 'no values', op: 'retry', failed: true };
+    if (view.state === 'failed' || view.state === 'refused') return { text: 'failed', why: snap.message || (notice && notice.headline) || 'no values', op: has('score-retry') ? 'retry' : null, failed: true };
     if (has('score-compute')) return { text: `not computed${notice.text ? ` · ${notice.text}` : ''}`, op: 'compute' };
     if (view.kind === 'updating') return { text: 'updating…', op: has('score-cancel') ? 'stop' : null };
     if (view.kind === 'pending') {

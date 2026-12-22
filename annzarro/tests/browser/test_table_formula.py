@@ -133,6 +133,7 @@ def test_a_formula_that_reads_itself_is_shown_failed(page, served):
     assert not [e for e in errors if "call stack" in e], "two formulas that read each other say their failure once"
     shown = page.evaluate("(box) => [...document.querySelectorAll(box + ' .dataTables_scrollBody tbody tr:first-child td')].slice(1).map(c => c.textContent)", BOX)
     assert shown == ["\u2013", "\u2013"], "a formula that failed says nothing of its values"
+    assert page.get_attribute(f"#export-csv-{TID}", "title") == "'b + 1' has failed: remove the column to export", "no Retry: reading again cannot help"
 
 
 def test_the_editor_keeps_what_is_written_while_a_column_arrives(page, served):

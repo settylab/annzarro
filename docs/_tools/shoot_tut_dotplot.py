@@ -28,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import T, add_panel, make_gene_table, controls_dump, data_dir_with, fail, make_signature, open_plain, plot_data, rename, until  # noqa: E402
+from tut_ui import T, add_panel, pick_color_map, make_gene_table, controls_dump, data_dir_with, fail, make_signature, open_plain, plot_data, rename, until  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -343,7 +343,7 @@ def fc_heatmap(page, t):
     page.wait_for_timeout(2500)
     page.locator(f"{t} button.cgene-color-btn").first.click()
     page.wait_for_timeout(500)
-    page.locator('[data-popover] select[data-option="colorScale"]').select_option("RdBu")
+    pick_color_map(page, "RdBu")
     page.wait_for_timeout(800)
     page.locator('[data-popover] input[data-option="center"]').fill("0")
     page.locator('[data-popover] input[data-option="center"]').press("Enter")
@@ -368,7 +368,7 @@ def part2(sh, page, log, cg1=None):
     cg = add_panel(page, "cell-gene")
     t = T(cg)
     rename(page, cg, "Cell-Gene Plot 2")          # the page's second plot, whether or not Part 1 was shot in this run
-    page.locator(f"{t} select.cgene-axis-type").select_option(label="Cell Grouping")
+    page.locator(f"{t} select.cgene-axis-type").select_option(label="grouping")
     page.wait_for_timeout(500)
     page.locator(f"{t} select.cgene-axis-key").select_option(label="Ten cell types")
     page.wait_for_timeout(1500)
@@ -389,7 +389,7 @@ def part2(sh, page, log, cg1=None):
     page.wait_for_timeout(2500)
     page.locator(f"{t} button.cgene-color-btn").first.click()
     page.wait_for_timeout(500)
-    page.locator('[data-popover] select[data-option="colorScale"]').select_option("RdBu")
+    pick_color_map(page, "RdBu")
     page.wait_for_timeout(800)
     page.locator('[data-popover] input[data-option="center"]').fill("0")
     page.locator('[data-popover] input[data-option="center"]').press("Enter")
@@ -420,7 +420,7 @@ def part2(sh, page, log, cg1=None):
 def sections(sh, page, log, de, grp):
     """Three gene tables cut from the stored mean fold change, as three sections of a third plot, each clustered within itself."""
     MLFC = "kompot_de_Young_to_Old_mean_lfc"
-    specs = [("Up over all cells", ("Greater Than", "0.05"), 62), ("Down over all cells", ("Less Than", "-0.05"), 28), ("Near zero over all cells", ("Between", ("-0.05", "0.05")), 100)]
+    specs = [("Up over all cells", ("Greater than", "0.05"), 62), ("Down over all cells", ("Less than", "-0.05"), 28), ("Near zero over all cells", ("Between", ("-0.05", "0.05")), 100)]
     tabs = []
     for title, (cond, val), want in specs:
         pid = make_gene_table(page, title, [("var", "kompot_de_Young_to_Old_is_de"), ("var", MLFC)],
@@ -446,7 +446,7 @@ def sections(sh, page, log, de, grp):
     cg = add_panel(page, "cell-gene")
     t = T(cg)
     rename(page, cg, "Cell-Gene Plot 3")
-    page.locator(f"{t} select.cgene-axis-type").select_option(label="Cell Grouping")
+    page.locator(f"{t} select.cgene-axis-type").select_option(label="grouping")
     page.wait_for_timeout(500)
     page.locator(f"{t} select.cgene-axis-key").select_option(label="Ten cell types")
     page.wait_for_timeout(1500)
