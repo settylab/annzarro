@@ -2,6 +2,7 @@
  * Utilities for loading and processing table data
  */
 import { bindFilterFold } from './table-filter-fold.js';
+import { CONDITION_NAMES } from './condition-names.js';
 import { notify } from '../../utils/notify.js';
 import { refuseFile } from '../../utils/load-scope.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
@@ -554,6 +555,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                 greyscale: false, // Use full colors for better visibility
                 i18n: {
                     add: 'Add condition',
+                    conditions: CONDITION_NAMES,
                     button: {
                         0: '<i class="fas fa-filter"></i> Filter',
                         _: '<i class="fas fa-filter"></i> Filters (%d)'
