@@ -305,6 +305,11 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         rebuildTimer = setTimeout(() => { rebuildTimer = null; rebuild(); }, 0);
     };
 
+    /** Whether the order or the set of the rows can depend on this column: it is sorted on, searched or in a condition. And the
+     * first arrivals after a draw that left the conditions unrun (`_azHeld`: set by a draw, for the next one) draw to clear that. */
+    const takesPart = (entry) => !!st._azHeld || !!dataTable.search() || dataTable.order().some(([i]) => i === indexOf(entry))
+        || usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName).some((c) => getColumnKey(c) === entry.key);
+
     const sink = (entry, changed) => {
         if (!container.isConnected) return;
         if (changed) {
@@ -317,11 +322,15 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 if (!pending) askRebuild();
                 return;
             }
-            invalidate(entry);
+            invalidate(entry);           // its cells on the page are written, and what a sort or a search reads of it
             markFilterable();            // the builder lists it from now on
-            // sorts and filters again where the user is: 'page' alone would draw the old order
             st._azFilling = true;          // a column filling in is not the user's change of the filter (watchDerivedColumns)
-            try { dataTable.draw(false); } catch { /* destroyed meanwhile */ } finally { st._azFilling = false; }
+            try {
+                // the rows are sorted and filtered again (every one of them) only when the column takes part in either; else the
+                // header is set to the cells and the rows stand as the filter's, as a draw would record them
+                if (takesPart(entry)) dataTable.draw(false);       // false: where the user is; 'page' alone would draw the old order
+                else { keepKey(); dataTable.columns.adjust(); }
+            } catch { /* destroyed meanwhile */ } finally { st._azFilling = false; }
             hold();
             exportState();
             sayColumns();
