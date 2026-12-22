@@ -147,3 +147,21 @@ def test_a_rule_left_with_tab_stays_until_it_is_saved(advanced, owner):  # noqa:
     _changed(page, rules)
     assert [r["pattern"] for r in owner.stored()[rules]] == ["^(?<cell>typed)$"]
     assert _row(page, rules).locator("button", has_text="Save rules").is_disabled(), "the saved row is drawn anew"
+
+
+def test_a_kept_rule_put_back_shows_the_one_saved_elsewhere(advanced, owner):  # noqa: F811
+    page, _ = advanced
+    rules, elsewhere = "ui.paste_focus.rules", "^(?<gene>elsewhere)$"
+    _open(page, owner, "features", f'.policy-row[data-key="{rules}"]')
+    pattern = _row(page, rules).locator(".paste-rule-pattern").first
+    before = pattern.input_value()
+    pattern.fill(before + "x")
+    assert page.context.request.put(owner.url + "/api/v1/admin/policy", data=json.dumps({rules: [{"pattern": elsewhere, "dataset_match": "prefix", "enabled": True}]}),
+                                    headers={"Content-Type": "application/json", "Origin": owner.url}).status == 200
+    _row(page, "dataset.refresh").locator("input[role=switch]").uncheck()
+    _changed(page, "dataset.refresh")
+    assert pattern.input_value() == before + "x", "the row that is not saved stays"
+    pattern.fill(before)
+    page.keyboard.press("Tab")
+    _changed(page, rules)
+    assert pattern.input_value() == elsewhere and [r["pattern"] for r in owner.stored()[rules]] == [elsewhere]
