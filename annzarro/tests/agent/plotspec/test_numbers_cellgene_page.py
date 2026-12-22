@@ -291,7 +291,7 @@ def test_the_ports_of_the_normaliser_and_the_style_equal_the_page():
     cases = json.loads(VECTORS.read_text())["cases"]
     assert len(cases) == 350
     assert any(c["config"].get("colorScale") == "Bluered" and c["center"] is not None for c in cases)
-    assert any(c["config"]["color"]["stat"] == "pct_expressing" and "center" in c["config"] and c["center"] is None for c in cases)
+    assert any(c["config"]["color"]["stat"] == "pct_expressing" and c["center"] == 0.2 for c in cases)          # an old id is an unknown one: its style is read
     for case in cases:
         config = _normalize.normalize_cell_gene(case["config"])             # the raw stored configuration, normalised as the page does first
         color = cellgene._statistic(config["color"])
@@ -351,6 +351,15 @@ def test_a_z_scale_under_zscore_mean_has_no_drawn_number(path):
     answer = run(document("scale_dropped", plots, grouping()), path)
     out = number(answer, "cell-gene-zz#matrix", "scale.z_groups", "lo")
     assert out["value"] is None and out["why"] == "refused" and out["reason"] == "scale_not_drawn", out
+
+
+@pytest.mark.parametrize("channel", ["color", "size"])
+def test_an_old_statistic_id_has_no_number(path, channel):
+    """The page no longer reads the old id: no matrix number stands under it or under the statistic it once meant."""
+    plots = {"cell-gene-p": plot("cell-gene-p", [{"gene": UP[0]}], **{channel: {"stat": "pct_expressing", "layer": "X"}})}
+    answer = run(document("old_id", plots, grouping()), path)
+    made = answer["nodes"]["cell-gene-p#matrix"].get("numbers") or {}
+    assert not [rule for rule in made if "expressing" in rule or "fraction" in rule], made
 
 
 def test_the_colour_range_holds_the_one_row_sections_on_the_genes_quantity(path):

@@ -1839,6 +1839,201 @@
   }
  },
  {
+  "name": "a key list in the order, alone",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "keys": [
+     [
+      "c:t3"
+     ],
+     [
+      "c:t2"
+     ],
+     [
+      "c:t1"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "a key list in the order beside a rule",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "keys": [
+     [
+      "c:t3"
+     ],
+     [
+      "c:t2"
+     ]
+    ],
+    "by": "size",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"@na\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t0\"]"
+   ],
+   "off": [],
+   "groups": [
+    3,
+    0,
+    2,
+    1
+   ]
+  }
+ },
+ {
   "name": "manual mode, only invalid anchors",
   "raw": {
    "version": 1,

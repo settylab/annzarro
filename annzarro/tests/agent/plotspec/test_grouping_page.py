@@ -42,12 +42,11 @@ _PARTS = [{"levels": [{"id": "c:a", "n": 5}, {"id": "c:b", "n": 3}]}]
 @pytest.mark.parametrize("config", [
     _plain(order={"by": "name"}),
     _plain(order={"mode": "manual", "anchors": [{"key": ["c:b"], "after": None}]}),
-    _plain(order={"keys": [["c:b"], ["c:a"]]}),
     {"version": 1, "partitionings": [{"source": {"type": "obs", "key": "p"}, "order": {"by": "size"}}]},
     {"version": 1, "partitionings": [{"source": {"type": "cell-group", "key": "inner"}}]},
     _plain(groupOverrides=[{"name": "zz", "key": ["c:zz"], "label": "z"}]),
     {"version": 1, "partitionings": [{"source": {"type": "obs", "key": "p"}, "labels": {"c:zz": "z"}}]},
-], ids=["by-name", "manual", "legacy-keys", "factor-rule", "nested", "entry-for-a-missing-group", "label-for-a-missing-level"])
+], ids=["by-name", "manual", "factor-rule", "nested", "entry-for-a-missing-group", "label-for-a-missing-level"])
 def test_what_the_port_does_not_model_is_refused_not_guessed(config):
     with pytest.raises(ev.Refused) as caught:
         gp.page_of(config, _GROUPS, _PARTS)

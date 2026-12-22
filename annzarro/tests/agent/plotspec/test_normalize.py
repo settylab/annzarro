@@ -109,14 +109,27 @@ def test_context_config_reads_a_grouping_and_a_cell_gene_plot_as_the_page_does()
     ctx = _context({
         "cell-grouping-a": {"id": "cell-grouping-a", "partitionings": [{"source": {"type": "obs", "key": "p"}}],
                             "groupOverrides": [{"name": "t1", "key": ["c:t1"], "off": True}], "order": {"by": "count", "reverse": True}},
-        "cell-gene-b": {"id": "cell-gene-b", "color": {"stat": "pct_expressing"}, "limits": [0, 3], "center": 1.5, "cellAxis": {"type": "cell-group", "key": "x", "ticked": [], "levels": ["c:a"]}}})
+        "cell-gene-b": {"id": "cell-gene-b", "color": {"stat": "zscore_mean"}, "scale": "z_groups", "cellAxis": {"type": "cell-group", "key": "x", "ticked": [], "levels": ["c:a"]}}})
     grouping = ctx.config("cell-grouping-a")
     assert grouping["visible"] == {"mode": "except", "keys": [["c:t1"]]}
     assert grouping["groupOverrides"] == [{"name": "t1", "key": ["c:t1"]}] and "order" not in grouping
     plot = ctx.config("cell-gene-b")
-    assert plot["color"] == {"stat": "fraction_of_cells", "layer": "X"}
-    assert "limits" not in plot and "center" not in plot
+    assert plot["color"] == {"stat": "zscore_mean", "layer": "X"} and "scale" not in plot
     assert plot["cellAxis"] == {"type": "cell-group", "key": "x", "levels": ["c:a"]}
+
+
+def test_a_stored_form_the_page_no_longer_reads_is_not_read():
+    """An old statistic id is an unknown one: the default statistic, the stored style kept. A key list in an order orders nothing: the rule beside it does."""
+    ctx = _context({
+        "cell-gene-b": {"id": "cell-gene-b", "color": {"stat": "pct_expressing"}, "size": {"stat": "pct_expressing"}, "limits": [0, 3], "center": 1.5, "dotMin": 0.2},
+        "cell-grouping-a": {"id": "cell-grouping-a", "partitionings": [{"source": {"type": "obs", "key": "p"}}], "offered": ["pct_expressing"],
+                            "order": {"keys": [["c:b"], ["c:a"]], "by": "size", "reverse": True}}})
+    plot, order = ctx.config("cell-gene-b"), ctx.config("cell-grouping-a")["order"]
+    assert plot["color"] == {"stat": "mean", "layer": "X"} and plot["size"] == {"stat": "fraction_of_cells", "layer": "X"}
+    assert (plot["limits"], plot["center"], plot["dotMin"]) == ([0, 3], 1.5, 0.2)
+    assert nz.rule_of(order) == ("size", True, True)
+    groups, parts = [{"key": ["c:a"], "n": 5}, {"key": ["c:b"], "n": 3}], [{"levels": [{"id": "c:a", "n": 5}, {"id": "c:b", "n": 3}]}]
+    assert gp.page_of({**ctx.config("cell-grouping-a"), "order": {"keys": [["c:b"], ["c:a"]]}}, groups, parts)["order"] == ['g:["c:a"]', 'g:["c:b"]']
 
 
 def test_context_config_leaves_a_type_with_no_normaliser_and_a_missing_panel_as_they_are():
@@ -253,11 +266,15 @@ MUTATIONS = [
     ("the reverse of an order is read from any truthy value", _wrap("normalize_order", _order(lambda raw, made: {**(made or {}), "reverse": True} if isinstance(raw, dict) and raw.get("reverse") == "true" else made))),
     ("the reverse of an order is read from the number 1", _wrap("normalize_order", _order(lambda raw, made: {**(made or {}), "reverse": True} if isinstance(raw, dict) and raw.get("reverse") == 1 else made))),
     ("an off entry given as the number 1 turns the group off", _wrap("_normalize_group_overrides", lambda original: _off_as_a_number(original))),
-    ("a legacy key list is dropped", _wrap("normalize_order", _order(lambda raw, made: {k: v for k, v in made.items() if k != "keys"} or None if made else made))),
+    ("a key list is dropped and not kept as an unknown field", _wrap("normalize_order", _order(lambda raw, made: {k: v for k, v in made.items() if k != "keys"} or None if made else made))),
+    ("a key list hides the rule beside it", _wrap("normalize_order", _order(lambda raw, made: {k: v for k, v in made.items() if k not in ("by", "reverse")} or None if made and isinstance(raw.get("keys"), list) else made))),
+    ("offered is cleaned", _wrap("normalize_grouping", _cell_gene(lambda raw, made: {**made, "offered": [s for s in made["offered"] if s in nz.STATISTIC_IDS]} if isinstance(made.get("offered"), list) else made))),
+    ("offer is dropped", _wrap("normalize_cell_gene", _cell_gene(lambda raw, made: {k: v for k, v in made.items() if k != "offer"}))),
+    ("keep on an entry is dropped", lambda mp: mp.setattr(nz, "_OVERRIDE_FIELDS", nz._OVERRIDE_FIELDS + ("keep",))),
     ("an anchor is kept without a valid key", lambda mp: mp.setattr(nz, "_normalize_anchor", lambda raw: {"key": ["c:a"], "after": None} if isinstance(raw, dict) else None)),
     ("a factor's order is kept on a binned factor", lambda mp: mp.setattr(nz, "normalize_factor_order", lambda raw, binned: nz.normalize_order(raw, factor=True))),
-    ("a statistic alias is not read as its current id", lambda mp: mp.setattr(nz, "canonical_statistic", lambda stat: stat)),
-    ("an old statistic id keeps the limits and the centre", lambda mp: mp.setattr(nz, "is_old_statistic_id", lambda stat: False)),
+    ("an old statistic id is read as the current one", _wrap("_clean_statistic", _statistic(lambda orig, raw, fb, what: orig({**raw, "stat": "fraction_of_cells"} if _is_old(raw) else raw, fb, what)))),
+    ("an old statistic id drops the limits", _wrap("normalize_cell_gene", _cell_gene(lambda raw, made: {k: v for k, v in made.items() if k != "limits" or not _is_old(raw.get("color"))}))),
     ("an unknown statistic keeps no layer of its own", _wrap("_clean_statistic", _statistic(lambda orig, raw, fb, what: {**orig(raw, fb, what), "layer": "X"} if isinstance(raw, dict) and raw.get("layer") not in (None, "") and what == "color" else orig(raw, fb, what)))),
     ("z-score mean is allowed on Size", _wrap("_clean_statistic", _statistic(lambda orig, raw, fb, what: orig(raw, fb, "color" if what == "size" else what)))),
     ("a count statistic keeps its layer", _wrap("_clean_statistic", _statistic(lambda orig, raw, fb, what: {**orig(raw, fb, what), "layer": raw["layer"]} if isinstance(raw, dict) and raw.get("stat") == "count" and "layer" in raw else orig(raw, fb, what)))),
@@ -271,7 +288,7 @@ MUTATIONS = [
     ("a swap that is not true is kept", _wrap("normalize_cell_gene", _cell_gene(lambda raw, made: {**made, "swap": raw["swap"]} if "swap" in raw else made))),
     ("an unknown box arrangement is kept", _wrap("normalize_cell_gene", _cell_gene(lambda raw, made: {**made, "boxes": raw["boxes"]} if isinstance(raw.get("boxes"), str) else made))),
     ("Bluered is not a diverging map", _bluered_not_diverging),
-    ("a stored Center is read on the colour of an old id", lambda mp: mp.setattr(nz, "is_old_statistic_id", lambda stat: False)),
+    ("an old statistic id drops the stored Center", _wrap("normalize_cell_gene", _cell_gene(lambda raw, made: {k: v for k, v in made.items() if k != "center" or not _is_old(raw.get("color"))}))),
     ("the levels of an older link stay beside an empty ticked list", _wrap("_normalize_level_fields", _levels(lambda raw, out: out.update(levels=raw["levels"]) if "levels" in raw and isinstance(raw.get("levels"), list) and raw.get("ticked") == [] else None))),
     ("levels of a factor are kept beside ticked", _wrap("_normalize_level_fields", _levels(lambda raw, out: out.update(levels=raw["levels"]) if "levels" in raw and "ticked" in raw and isinstance(raw["levels"], list) else None))),
     ("a factor's fixed is kept when it is not true", _wrap("_normalize_level_fields", _levels(lambda raw, out: out.update(fixed=raw["fixed"]) if "fixed" in raw and raw["fixed"] is not True else None))),
@@ -288,6 +305,10 @@ MUTATIONS = [
     ("a colour string of a name with an accent is valid", lambda mp: mp.setattr(nz, "is_colour_string", lambda s: isinstance(s, str) and s.strip() != "" and "!" not in s and "#" not in s)),
     ("the partitionings limit does not cap the factors", lambda mp: mp.setattr(nz, "_limit", lambda name: 10 ** 9)),
 ]
+
+
+def _is_old(channel):
+    return isinstance(channel, dict) and channel.get("stat") == "pct_expressing"
 
 
 def _has_source(raw):

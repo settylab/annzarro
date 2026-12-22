@@ -518,6 +518,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_normalize.py": [
   "test_a_mutation_fails_the_vectors",
+  "test_a_stored_form_the_page_no_longer_reads_is_not_read",
   "test_context_config_does_not_change_the_stored_document",
   "test_context_config_leaves_a_type_with_no_normaliser_and_a_missing_panel_as_they_are",
   "test_context_config_reads_a_grouping_and_a_cell_gene_plot_as_the_page_does",
@@ -571,6 +572,7 @@
   "test_a_mutation_fails_a_test",
   "test_a_z_scale_under_zscore_mean_has_no_drawn_number",
   "test_an_off_entry_the_page_ignores_is_not_refused",
+  "test_an_old_statistic_id_has_no_number",
   "test_independent_moments_statistics_z_pooled_and_range",
   "test_page_centre_is_ignored_on_a_non_diverging_map",
   "test_page_centres_a_z_scaling_on_zero",

@@ -1,7 +1,7 @@
 """The stored configuration of a panel as the page reads it: the page's normalisers, ported once, run before any evaluator reads it.
 
 The page normalises a stored configuration before it draws (``normalizeGrouping`` in ``static/js/utils/cell-grouping.js``, ``normalizeCellGene``
-in ``static/js/panels/cell-gene/sections.js``), so a form it repairs, moves or drops (an 0.8.2 group switch, an old statistic id, a ``levels`` list
+in ``static/js/panels/cell-gene/sections.js``), so a form it repairs, moves or drops (an 0.8.2 group switch, an unknown statistic, a ``levels`` list
 beside an empty ``ticked``) never reaches a number. ``evaluate.Context.config`` returns ``config_of(panel, stored)``, the one place an evaluator
 reads a panel's configuration, so no family reads a raw one.
 
@@ -12,12 +12,13 @@ What is ported, from the JavaScript, with the vectors of ``annzarro/tests/js/nor
 
 - ``normalize_grouping``: ``normalizeGrouping``, ``normalizePartitioning``, ``normalizeLevelFields``, ``normalizeBinning`` (the grouping's profile),
   ``normalizeOrder`` / ``normalizeFactorOrder``, ``normalizeVisible``, ``withMigratedOff``, ``normalizeGroupOverrides``, ``normalizeColors``,
-  ``normalizeSmall``, ``canonicalStatistic``. ``page_reading`` then applies ``ruleOf``: an order rule the build does not know reads as no rule and no
+  ``normalizeSmall``. ``page_reading`` then applies ``ruleOf``: an order rule the build does not know reads as no rule and no
   reverse.
 - ``normalize_cell_gene``: ``normalizeCellGene`` for what the numbers read (``mode``, ``cellAxis`` through ``axisWithLevels``, ``sections`` through
-  ``cleanEntry``, ``color``, ``size`` and ``height`` through ``cleanStatistic`` with the statistic aliases, the style fields an old statistic id
-  drops, ``view``, ``scale``, ``swap``, ``boxes``, ``cells``). The display fields it only cleans (``camera``, ``labels3d``, ``box``, ``dotSizes``, ...)
+  ``cleanEntry``, ``color``, ``size`` and ``height`` through ``cleanStatistic``, ``view``, ``scale``, ``swap``, ``boxes``, ``cells``). The display fields it only cleans (``camera``, ``labels3d``, ``box``, ...)
   are left as stored.
+
+A field the page does not know (a key list in an ``order``, ``offered``, ``offer``) is kept as stored and read by nobody.
 
 A recipe of a newer version is the page's to read: it is refused (``newer_version``).
 """
@@ -28,7 +29,6 @@ import re
 _MISSING = object()
 
 STATISTIC_IDS = ("zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd", "count")
-STATISTIC_ALIASES = {"pct_expressing": "fraction_of_cells"}
 GROUP_AXIS = "cell-group"
 GROUPING_VERSION = 1
 SMALL_KEY = "@small"
@@ -37,10 +37,9 @@ _SMALL_MODES = ("keep", "collect", "hide")
 _DEFAULT_SEPARATOR = " | "
 _SOURCE_FIELDS = ("type", "key", "column", "layer")
 _PARTITIONING_FIELDS = ("source", "levels", "unticked", "ticked", "fixed", "rest", "labels", "binning", "colors")
-_GROUPING_FIELDS = ("version", "partitionings", "separator", "small", "offered", "layers", "detect_above", "clip", "colors", "groupOverrides", "order",
-                    "visible")
-_OVERRIDE_FIELDS = ("name", "label", "color", "key", "off", "keep")
-_ORDER_FIELDS = ("keys", "by", "reverse", "mode", "anchors")
+_GROUPING_FIELDS = ("version", "partitionings", "separator", "small", "detect_above", "clip", "colors", "groupOverrides", "order", "visible")
+_OVERRIDE_FIELDS = ("name", "label", "color", "key", "off")
+_ORDER_FIELDS = ("by", "reverse", "mode", "anchors")
 _KNOWN_RULES = ("size", "name")
 _BINNING_METHODS = ("equal_width", "equal_count", "log", "manual", "categories")
 _DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
@@ -164,30 +163,16 @@ def normalize_order(raw, factor=False):
     if not _is_obj(raw):
         return None
     out = {}
-    if "keys" in raw and not factor and isinstance(raw["keys"], list):
-        seen, keys = set(), []
-        for item in raw["keys"]:
-            key = valid_key(item)
-            if not key or _is_small(key):
-                continue
-            text = key_text(key)
-            if text not in seen:
-                seen.add(text)
-                keys.append(key)
-        keys = keys[:_limit("groups")]
-        if keys:
-            out["keys"] = keys
-    if not out.get("keys"):
-        if "by" in raw and _is_text(raw["by"]):
-            out["by"] = raw["by"]
-        if "reverse" in raw and raw["reverse"] is True:
-            out["reverse"] = True
-        if ("anchors" in raw or "mode" in raw) and not factor:
-            anchors = _normalize_anchors(raw["anchors"]) if "anchors" in raw else []
-            if anchors:
-                out["anchors"] = anchors
-            if raw.get("mode") == "manual" and anchors:
-                out["mode"] = "manual"
+    if "by" in raw and _is_text(raw["by"]):
+        out["by"] = raw["by"]
+    if "reverse" in raw and raw["reverse"] is True:
+        out["reverse"] = True
+    if ("anchors" in raw or "mode" in raw) and not factor:
+        anchors = _normalize_anchors(raw["anchors"]) if "anchors" in raw else []
+        if anchors:
+            out["anchors"] = anchors
+        if raw.get("mode") == "manual" and anchors:
+            out["mode"] = "manual"
     _unknown(raw, _ORDER_FIELDS, out)
     return out or None
 
@@ -200,7 +185,7 @@ def normalize_factor_order(raw, binned):
 
 def rule_of(order):
     """``ruleOf``: ``(rule, reverse, known)``; a ``by`` the build does not know reads as no rule and no reverse."""
-    if not _is_obj(order) or isinstance(order.get("keys"), list):
+    if not _is_obj(order):
         return None, False, True
     known = "by" not in order or order["by"] in _KNOWN_RULES
     return (order["by"] if known and order.get("by") else None), bool(known and order.get("reverse") is True), known
@@ -409,11 +394,6 @@ def _normalize_group_overrides(raw, off_keys):
     return list(entries.values()) or None
 
 
-def canonical_statistic(stat):
-    """``canonicalStatistic``: an old id as its current one."""
-    return STATISTIC_ALIASES.get(stat, stat) if isinstance(stat, str) else stat
-
-
 def normalize_grouping(raw):
     """``normalizeGrouping(raw).recipe``: every field valid, defaults left out, unknown fields kept.
 
@@ -446,14 +426,6 @@ def normalize_grouping(raw):
         small = _normalize_small(raw["small"])
         if small:
             out["small"] = small
-    if isinstance(raw.get("offered"), list):
-        kept = _unique([s for s in (canonical_statistic(s) for s in raw["offered"]) if isinstance(s, str) and s in STATISTIC_IDS])
-        if kept:
-            out["offered"] = kept
-    if isinstance(raw.get("layers"), list):
-        kept = _unique([n for n in raw["layers"] if _is_text(n)])
-        if kept:
-            out["layers"] = kept
     if "detect_above" in raw and _is_num(raw["detect_above"]) and raw["detect_above"] != 0:
         out["detect_above"] = raw["detect_above"]
     if "clip" in raw and (raw["clip"] is None or (_is_num(raw["clip"]) and raw["clip"] > 0)) and raw["clip"] != 10:
@@ -525,8 +497,8 @@ def axis_with_levels(axis):
 def _clean_statistic(raw, fallback, what):
     if not _is_obj(raw):
         return dict(fallback)
-    out = {**raw, "stat": canonical_statistic(raw.get("stat"))}
-    if not (isinstance(out["stat"], str) and out["stat"] in STATISTIC_IDS) or (out["stat"] == "zscore_mean" and what == "size"):
+    out = dict(raw)
+    if raw.get("stat") not in STATISTIC_IDS or (raw["stat"] == "zscore_mean" and what == "size"):
         out["stat"] = fallback["stat"]
     if out["stat"] == "count":
         out.pop("layer", None)
@@ -552,25 +524,10 @@ def _clean_entry(raw):
     return out
 
 
-def is_old_statistic_id(stat):
-    return isinstance(stat, str) and stat in STATISTIC_ALIASES
-
-
 def normalize_cell_gene(raw):
     """``normalizeCellGene(raw).config`` for the fields the numbers read (the others are as stored)."""
     src = raw if _is_obj(raw) else {}
     config = {**src, "version": 1}
-    old = lambda channel: _is_obj(channel) and is_old_statistic_id(channel.get("stat"))          # noqa: E731
-    if old(src.get("size")):
-        config.pop("dotMin", None)
-        config.pop("dotMax", None)
-    if old(src.get("color")):
-        config.pop("limits", None)
-        config.pop("center", None)
-        if not _is_obj(src.get("height")):
-            config.pop("heightLimits", None)
-    if old(src.get("height")):
-        config.pop("heightLimits", None)
     if src.get("mode") not in _MODES:
         config["mode"] = "dots"
     axis = src.get("cellAxis")
@@ -578,7 +535,6 @@ def normalize_cell_gene(raw):
         config["cellAxis"] = axis_with_levels(axis)
     else:
         config.pop("cellAxis", None)
-    config.pop("offer", None)
     config["color"] = _clean_statistic(src.get("color"), _DEFAULT_COLOR, "color")
     config["size"] = _clean_statistic(src.get("size"), _DEFAULT_SIZE, "size")
     config["sections"] = [e for e in (_clean_entry(s) for s in (src["sections"] if isinstance(src.get("sections"), list) else [])) if e]

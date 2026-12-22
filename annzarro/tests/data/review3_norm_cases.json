@@ -2014,7 +2014,7 @@
    }
   },
   {
-   "name": "colour pct with height null: heightLimits dropped",
+   "name": "colour pct with height null: heightLimits kept",
    "kind": "cell-gene",
    "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"pct_expressing\"},\"height\":null,\"heightLimits\":[0,4]}",
    "config": {

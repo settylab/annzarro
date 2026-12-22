@@ -108,7 +108,7 @@ const CASES = [
     CG('size pct_expressing, colour mean: limits kept', { size: { stat: 'pct_expressing' }, color: { stat: 'mean' }, limits: [0, 3], dotMin: 0.1, dotMax: 0.9 }),
     CG('height PCT_EXPRESSING is no alias', { view: '3d', height: { stat: 'PCT_EXPRESSING' }, heightLimits: [0, 4] }),
     CG('colour pct with a height object: heightLimits kept', { view: '3d', color: { stat: 'pct_expressing' }, height: { stat: 'mean' }, heightLimits: [0, 4], limits: [0, 1] }),
-    CG('colour pct with height null: heightLimits dropped', { color: { stat: 'pct_expressing' }, height: null, heightLimits: [0, 4] }),
+    CG('colour pct with height null: heightLimits kept', { color: { stat: 'pct_expressing' }, height: null, heightLimits: [0, 4] }),
     CG('size zscore_mean, colour zscore_mean, z_groups', { color: { stat: 'zscore_mean' }, size: { stat: 'zscore_mean' }, scale: 'z_groups' }),
     CG('size pct_expressing to fraction, colour pct + z_pooled', { color: { stat: 'pct_expressing' }, size: { stat: 'pct_expressing', layer: 'counts' }, scale: 'z_pooled', center: 1 }),
     CG('count colour with a bad detect_above', { color: { stat: 'count', layer: 'counts', detect_above: 'x' } }),

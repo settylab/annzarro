@@ -806,6 +806,78 @@
    }
   },
   {
+   "name": "keep on an entry that is off",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "k",
+      "key": [
+       "c:k"
+      ],
+      "keep": true,
+      "off": true
+     },
+     {
+      "name": "m",
+      "keep": false
+     },
+     {
+      "name": "n",
+      "keep": 1,
+      "label": "N"
+     }
+    ]
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "k",
+      "key": [
+       "c:k"
+      ],
+      "keep": true
+     },
+     {
+      "name": "n",
+      "label": "N",
+      "keep": 1
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "c:k"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   }
+  },
+  {
    "name": "groupOverrides not a list",
    "kind": "grouping",
    "raw": {
@@ -1979,6 +2051,214 @@
    }
   },
   {
+   "name": "order with a key list beside manual anchors",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:b"
+      ]
+     ],
+     "mode": "manual",
+     "by": "name",
+     "anchors": [
+      {
+       "key": [
+        "c:a"
+       ],
+       "last": true
+      }
+     ]
+    }
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "by": "name",
+     "anchors": [
+      {
+       "key": [
+        "c:a"
+       ],
+       "last": true
+      }
+     ],
+     "mode": "manual",
+     "keys": [
+      [
+       "c:b"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": "name",
+    "reverse": false,
+    "known": true
+   }
+  },
+  {
+   "name": "order with a key list and an unknown rule",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:b"
+      ]
+     ],
+     "by": "count",
+     "reverse": true
+    }
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "by": "count",
+     "reverse": true,
+     "keys": [
+      [
+       "c:b"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": false
+   }
+  },
+  {
+   "name": "order with only a key list",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:b"
+      ],
+      [
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:b"
+      ],
+      [
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   }
+  },
+  {
+   "name": "order with keys that are no list",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "keys": {
+      "a": 1
+     },
+     "reverse": true
+    }
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "reverse": true,
+     "keys": {
+      "a": 1
+     }
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": true,
+    "known": true
+   }
+  },
+  {
    "name": "order with an unknown field",
    "kind": "grouping",
    "raw": {
@@ -2393,6 +2673,96 @@
    },
    "rule": {
     "rule": "size",
+    "reverse": false,
+    "known": true
+   }
+  },
+  {
+   "name": "factor order with only a key list",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "order": {
+       "keys": [
+        [
+         "c:a"
+        ]
+       ]
+      }
+     }
+    ]
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "order": {
+       "keys": [
+        [
+         "c:a"
+        ]
+       ]
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   }
+  },
+  {
+   "name": "factor order with a key list on a binned factor",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "log"
+      },
+      "order": {
+       "keys": [
+        [
+         "c:a"
+        ]
+       ],
+       "by": "size"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "log"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
     "reverse": false,
     "known": true
    }
@@ -2898,6 +3268,45 @@
     "offered": [
      "count"
     ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   }
+  },
+  {
+   "name": "offered and layers that are no lists",
+   "kind": "grouping",
+   "raw": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "offered": "mean",
+    "layers": {
+     "X": true
+    }
+   },
+   "expected": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "offered": "mean",
+    "layers": {
+     "X": true
+    }
    },
    "rule": {
     "rule": null,
@@ -11937,6 +12346,126 @@
    },
    "scale": "none",
    "center": 1.5
+  },
+  {
+   "name": "old ids on every channel under a z Scale",
+   "kind": "cell-gene",
+   "raw": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "limits": [
+     0,
+     5
+    ],
+    "center": 1.5,
+    "dotMin": 0.2,
+    "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
+    "colorScale": "RdBu",
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "counts"
+    },
+    "size": {
+     "stat": "pct_expressing",
+     "layer": "counts"
+    },
+    "height": {
+     "stat": "pct_expressing",
+     "layer": "counts"
+    },
+    "view": "3d",
+    "scale": "z_groups"
+   },
+   "expected": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "limits": [
+     0,
+     5
+    ],
+    "center": 1.5,
+    "dotMin": 0.2,
+    "dotMax": 0.9,
+    "heightLimits": [
+     0,
+     3
+    ],
+    "colorScale": "RdBu",
+    "color": {
+     "stat": "mean",
+     "layer": "counts"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "counts"
+    },
+    "height": {
+     "stat": "mean",
+     "layer": "counts"
+    },
+    "view": "3d",
+    "scale": "z_groups",
+    "sections": []
+   },
+   "scale": "z_groups",
+   "center": 1.5
+  },
+  {
+   "name": "dot sizes beside the dot range, an offer that is no list",
+   "kind": "cell-gene",
+   "raw": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "dotSizes": [
+     2,
+     9
+    ],
+    "dotMin": 0.1,
+    "dotMax": 0.8,
+    "offer": "mean"
+   },
+   "expected": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "dotSizes": [
+     2,
+     9
+    ],
+    "dotMin": 0.1,
+    "dotMax": 0.8,
+    "offer": "mean",
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null
   },
   {
    "name": "colour a string",

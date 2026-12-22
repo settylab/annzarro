@@ -7,7 +7,7 @@ so they change the numbers: a group that is off is no bar, and a count of it lea
 
 This is a port of the part of ``groupingOrder`` that a plain grouping needs, held to the page by ``test_grouping_page.py`` (the vectors the
 page's own function wrote, ``annzarro/tests/data/grouping_page_vectors.json``). What the port does not model it refuses (``needs_page``),
-never guesses: a rule by name (the page's collator), a manual order (anchors) or a legacy list of keys, a factor's own order rule, a
+never guesses: a rule by name (the page's collator), a manual order (anchors), a factor's own order rule, a
 grouping nested in this one (its off levels and order reach this one's groups), and a stored entry or label that names a group the
 data lacks (it adds an empty group the port would have to place).
 """
@@ -67,8 +67,6 @@ def _check_supported(config, keys_of_groups, infos):
         raise _unsupported("a grouping inside it")
     order = config.get("order")
     if isinstance(order, dict):
-        if isinstance(order.get("keys"), list):
-            raise _unsupported("a stored list of keys as its order")
         if order.get("mode") == "manual" and order.get("anchors"):
             raise _unsupported("a manual order")
         if order.get("by") == "name":

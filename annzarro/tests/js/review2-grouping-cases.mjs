@@ -38,6 +38,8 @@ const CASES = [
   ['two factors reversed, one off', { partitionings: [part('p'), part('q')], order: { reverse: true }, visible: { mode: 'except', keys: [[c('p'), 'z']] } }, R2],
   ['unicode keys default', { ...P }, RU],
   ['unicode keys except emoji', { ...P, visible: { mode: 'except', keys: [[c('😀')], [c('a\u0001')]] } }, RU],
+  ['a key list in the order, alone', { ...P, order: { keys: [[c('t3')], [c('t2')], [c('t1')]] } }, R1],
+  ['a key list in the order beside a rule', { ...P, order: { keys: [[c('t3')], [c('t2')]], by: 'size', reverse: true } }, R1],
   ['manual mode, only invalid anchors', { ...P, order: { mode: 'manual', by: 'size', anchors: [{ key: [c('t3')] }] } }, R1],
 ];
 const out = CASES.map(([name, raw, r]) => {
