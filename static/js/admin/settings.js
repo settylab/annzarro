@@ -53,6 +53,7 @@ function settingsPage({ target, read, send, draw, warn }) {
         const drawn = [...target().querySelectorAll('.policy-row')];
         for (const row of kept) named(drawn, row.getAttribute('data-key'))?.replaceWith(row);
         if (kept.some((row) => row.contains(at))) at.focus();
+        if (kept.length) target().addEventListener('focusout', load, { once: true });       // its text may be undone: then it is drawn too
     }
     /** Said in a message too: the row may be gone. */
     function refused(name, text) {
