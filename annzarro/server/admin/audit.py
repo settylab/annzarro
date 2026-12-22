@@ -143,7 +143,7 @@ def append(directory, *, actor, addr, via, action, target=None, detail=None,
         record["hash"] = _hash(prev, record)
         line = _canonical(record)
         data = ("" if ends_in_newline else "\n") + line + "\n"
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
         try:
             os.write(fd, data.encode("utf-8"))
             os.fsync(fd)

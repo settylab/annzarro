@@ -275,3 +275,11 @@ def test_a_request_id_is_part_of_the_chain_and_old_records_still_verify(tmp_path
     lines[2] = lines[2].replace(b"3f1c9a0b5d2e4a67", b"0000000000000000")
     _write_lines(d, lines)
     assert audit.verify(d)["first_bad_seq"] == 3, "the id is covered by the hash"
+
+
+def test_a_record_is_written_where_the_system_has_no_such_open_flag(tmp_path, monkeypatch):
+    """Windows has no O_NOFOLLOW."""
+    monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
+    monkeypatch.setattr("annzarro.server.atomic_store.fcntl", None)      # Windows has no fcntl either
+    _append(str(tmp_path), 2)
+    assert audit.verify(str(tmp_path))["ok"] and len(audit.read(str(tmp_path))) == 2
