@@ -572,7 +572,7 @@ const countPlot = Object.freeze({
         barCentre: (name) => `${name} (bin center)`, barOrder: (name) => `${name} (bin order)`
     }),
     buttons: Object.freeze({
-        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot options', ring: 'Hole', log: 'Log count axis',
+        sort: 'Sort by height', sortSlices: 'Sort by size', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot options', ring: 'Hole', log: 'Log count axis',
         fade: 'Fade by its fraction', csv: 'Download CSV', chooseLevels: `Choose ${plural.level}`, undo: 'Undo',
         adjust: 'Smoothing', bySize: 'Scale curves by level size'
     }),

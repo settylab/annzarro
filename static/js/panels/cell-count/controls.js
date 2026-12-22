@@ -806,6 +806,7 @@ export function createControls({ D, id, model, on }) {
         labelsRow.querySelector('label.ctl-label').hidden = !(shownRows.labels || venn);
         const show = (btn, visible, isOn) => { btn.hidden = !visible; btn.setAttribute('aria-pressed', String(!!isOn)); btn.classList.toggle('active', !!isOn); };
         show(sortBtn, shownRows.sort, o.sort === 'height');
+        sortBtn.textContent = shownRows.slices ? C.buttons.sortSlices : C.buttons.sort;      // a pie has slices, not heights
         // beside a grouping on X the button says how it relates to the grouping's order (UX 4.3)
         const gx = m.config.x && m.infos.x && isGroupingAxis(m.infos.x) ? (m.titleOf(m.config.x.source) || m.config.x.source.key) : null;
         sortBtn.title = gx ? (o.sort === 'height' ? O.sortTitle.on(gx) : O.sortTitle.off(gx)) : '';
