@@ -36,7 +36,7 @@ import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_AD
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
 import { colourTitle } from '../../utils/plot-titles.js';
-import { formatHoverValue, hoverTemplateFor, hoverColourName } from './hover-template.js';
+import { formatHoverValue, hoverTemplateFor, hoverColourName, hoverSaysIt } from './hover-template.js';
 export { formatHoverValue, hoverTemplateFor };
 import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
@@ -1517,7 +1517,7 @@ export async function loadHoverColumns(settings, plotType, plotContainer = null,
       }
       const loaded = await loadAxisData({ type: h.type, key: h.key, column: h.column || '' }, plotType, null, { signal });
       if (loaded && Array.isArray(loaded.values)) {
-        out.push({ label: h.column ? `${h.key}.${h.column}` : h.key, values: loaded.values });
+        out.push({ source: h, label: h.column ? `${h.key}.${h.column}` : h.key, values: loaded.values });
       }
     } catch (err) {
       if (isAbort(err)) throw err;
@@ -1556,7 +1556,7 @@ export async function applyHoverInfo(plotContainer, data, settings) {
     const hovertext = rowOf || labels ? ids.map((name, j) => {
       const r = rowOf ? rowOf.get(name) : undefined;
       const own = labels ? `<br>${colour ? `${colour}: ` : ''}${plotlyText(labels[j])}${trace._azNote ? ` ${plotlyText(trace._azNote)}` : ''}` : '';   // _azNote: how the category's colour entry is drawn
-      return own + (r === undefined ? '' : extra.map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
+      return own + (r === undefined ? '' : extra.filter(e => !(e.source && hoverSaysIt(e.source, settings, trace, data))).map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
     }) : null;
     // A restyle recomputes the whole figure (1.3 s at 1M points with a
     // colour each): only traces whose hover changes are restyled.

@@ -22,6 +22,7 @@ globalThis.fetch = async () => ({ ok: false, statusText: 'test' });
 
 const { applyHoverInfo, formatHoverValue, hoverTemplateFor } =
     await import('../../../static/js/panels/plot-utilities/plot-make.js');
+const { hoverSaysIt } = await import('../../../static/js/panels/plot-utilities/hover-template.js');
 
 test('numbers get 4 significant digits, missing values NA', () => {
     assert.equal(formatHoverValue(3.347795285435495e-8), '3.348e-8');
@@ -61,4 +62,18 @@ test('hoverInfo columns become per-point hovertext, matched by name', async () =
     assert.deepEqual(indices, [0, 1], 'the focused-cell marker is left alone');
     assert.deepEqual(update.hovertext[0], ['<br>highres_celltype: NA<br>score: 3e-9', '<br>highres_celltype: HSC<br>score: 1.235']);
     assert.deepEqual(update.hovertext[1], ['<br>highres_celltype: GMP<br>score: 2']);
+});
+
+test('a hover column that an axis or the colour already says gets no second line', () => {
+    const obs = (key, column = '') => ({ type: 'obs', key, column });
+    const settings = { x: { type: 'obsm', key: 'X_umap', column: '0' }, y: obs('n'), z: null, color: obs('kind') };
+    const cat = { name: 'HSC', marker: { color: '#f00' } };
+    const num = { marker: { color: [1], colorscale: 'RdBu' } };
+    assert.equal(hoverSaysIt(obs('n'), settings, cat, {}), true);                                  // on an axis
+    assert.equal(hoverSaysIt({ type: 'obsm', key: 'X_umap', column: '1' }, settings, cat, {}), false);   // another column of it
+    assert.equal(hoverSaysIt(obs('kind'), settings, cat, { colorType: 'categorical' }), true);     // the colour's line
+    assert.equal(hoverSaysIt(obs('kind'), settings, num, { colorType: 'numerical' }), true);
+    assert.equal(hoverSaysIt(obs('kind'), settings, num, { colorLog: true }), false);              // log10 is another value
+    assert.equal(hoverSaysIt(obs('kind'), settings, { name: 'Not in table', marker: {} }, { colorType: 'categorical' }), false);
+    assert.equal(hoverSaysIt(obs('other'), settings, cat, { colorType: 'categorical' }), false);
 });

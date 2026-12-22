@@ -19,6 +19,15 @@ export function hoverColourName(settings) {
   return colourTitle(settings.color).replace(/<br>/g, ' · ');
 }
 
+/** Whether a label of `trace` already says the hover column `source`: the same column on an axis, or as the colour. */
+export function hoverSaysIt(source, settings, trace, data) {
+  const same = (s) => !!s && ['type', 'key', 'column', 'layer'].every((k) => (s[k] || '') === (source[k] || ''));
+  if ([settings.x, settings.y, settings.z].some(same)) return true;
+  if (!same(settings.color)) return false;
+  if (trace.marker && Array.isArray(trace.marker.color) && trace.marker.colorscale !== undefined) return !data.colorLog;   // log10 is another value
+  return !!trace._azLabels || (data.colorType === 'categorical' && !!trace.name && trace.name !== 'Not in table');
+}
+
 export function hoverTemplateFor(trace, settings, data) {
   // each value under the name its axis or colour bar has
   const axis = (a) => axisTitle(settings, a);
