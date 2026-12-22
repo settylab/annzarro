@@ -9233,6 +9233,7 @@
   "test_the_server_exits_with_the_process_named_in_exit_with_parent"
  ],
  "annzarro/tests/integration/test_export_asks_first.py": [
+  "test_a_source_that_only_the_hover_reads_holds_no_figure_back",
   "test_an_export_whose_computation_asks_first_ends_at_once_and_writes_nothing"
  ],
  "annzarro/tests/integration/test_export_exact.py": [

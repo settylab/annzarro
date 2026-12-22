@@ -463,6 +463,12 @@ test('a source that asks first is told with its panel, on screen or not, until i
     assert.deepEqual(asked(), [['cell-plot-1', 'Groups', 300]], 'scrolled away it still asks');
     h.release();
     assert.deepEqual(asked(), []);
+    const hover = w.sources.watch('G1', { consumer: { kind: 'plot', role: 'hover:G1::cell-group', panelId: 'cell-plot-1' }, option: { variant: 'a' }, onChange() {} });
+    hover.read();
+    await settle();
+    assert.equal(hover.read().state, 'awaiting');
+    assert.deepEqual(asked(), [], 'a hover line holds no figure back');
+    hover.release();
 });
 
 test('what was edited while its input was not known counts as soon as the input is, also when nobody tells the source', async () => {

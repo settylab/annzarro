@@ -220,8 +220,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     // the work under way for consumers on screen: an edit in its pause, or a value on its way (as last read: every change is told)
     reportWork(() => [...handles].filter((h) => (h.onItsWay || pending.has(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
-    // what asks first, as last read, on screen or not: a plot drawn without the answer is not final
-    reportQuestions(() => [...handles].filter((h) => h.asked).map((h) => ({ ...h.asked, panelId: h.panelId })));
+    // what asks first, as last read, on screen or not: a plot drawn without the answer is not final; a hover line holds no figure back
+    reportQuestions(() => [...handles].filter((h) => h.asked && !h.role.startsWith('hover')).map((h) => ({ ...h.asked, panelId: h.panelId })));
 
     function readOne(handle) {
         const id = handle.id;
