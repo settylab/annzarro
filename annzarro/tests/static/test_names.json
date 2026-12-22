@@ -10358,6 +10358,9 @@
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
  ],
  "annzarro/tests/js/agents-proposal-apply.test.mjs": [
+  "Accept without an answer does not say that it was not accepted",
+  "Keep without an answer leaves the preview up and says that it is not known; a second Keep that hears \"accepted\" keeps it",
+  "a Keep whose answer was lost is kept once the server says that the proposal is accepted",
   "a preview that fails to open says so, and the view before it comes back",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent"
  ],

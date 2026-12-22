@@ -34,6 +34,7 @@ export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
     superseded: 'The agent replaced this proposal with a newer one, so the preview was closed.',
     accepted: 'This proposal was accepted in another tab, so the preview was closed.',
 });
+const UNKNOWN_WORDS = 'AnnZarro did not answer, so this proposal may or may not have been accepted. The preview stays; Keep asks again.';
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
 const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
 /** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
@@ -48,10 +49,14 @@ async function pageRecords() {
     return panelRecords(ids, await headless.inspect());
 }
 
+/** Whether the server's answer never came: what was asked may or may not have been done. */
+const unanswered = (error) => !error || error.status === undefined;
+
 /** What the card says when an Accept is not taken. */
 function refusedWords(error) {
-    if (error && error.code === 'not_pending') return `Not accepted: the proposal was ${(error.data && error.data.status) || 'closed'}.`;
-    if (error && error.code === 'hash_mismatch') return 'Not accepted: the proposal no longer matches what was shown.';
+    if (unanswered(error)) return 'AnnZarro did not answer, so this decision may or may not have arrived. The proposal stays listed if it did not.';
+    if (error.code === 'not_pending') return `Not accepted: the proposal was ${(error.data && error.data.status) || 'closed'}.`;
+    if (error.code === 'hash_mismatch') return 'Not accepted: the proposal no longer matches what was shown.';
     return 'Not accepted: that did not work. The view is unchanged.';
 }
 
@@ -258,6 +263,7 @@ export function createProposals(env) {
         if (!preview || busy) return;
         const held = preview;
         const { proposal, position, pruned, subset } = held;
+        const mine = gaveUp;
         busy = true;
         try {
             await ask(api.acceptProposal(proposal.id, { sha256: proposal.sha256, page }));
@@ -265,6 +271,7 @@ export function createProposals(env) {
             if (!(error && error.code === 'not_pending' && error.data && error.data.status === ENDED.accepted)) {
                 busy = false;
                 if (preview !== held) { env.changed(); return; }       // a switch took it off the screen already
+                if (unanswered(error) && mine === gaveUp) { held.asked = true; say(UNKNOWN_WORDS, 'warning'); return; }
                 await discard({ say: ENDED_WORDS[error && error.data && error.data.status] || CLOSED_WORDS });
                 return;
             }
@@ -354,6 +361,7 @@ export function createProposals(env) {
         let status = null;
         try { status = (await api.proposal(proposal.id)).status; } catch { /* gone from the store */ }
         if (!preview || preview.proposal.id !== proposal.id || status === 'pending') return;
+        if (preview.asked && status === ENDED.accepted) { await keep(); return; }      // by the Keep whose answer never came
         await discard({ say: ENDED_WORDS[status] || CLOSED_WORDS, tell: false });
     }
 

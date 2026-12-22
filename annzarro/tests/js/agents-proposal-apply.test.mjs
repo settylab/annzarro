@@ -19,6 +19,8 @@ const { SessionManager } = await import('../../../static/js/session-manager.js')
 const TEXT = JSON.stringify({ view: { layout: { hierarchy: [{ type: 'tile', id: 'cell-plot-P3' }], panelConfigs: { 'cell-plot-P3': { id: 'cell-plot-P3' } } } } });
 const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TEXT))), (b) => b.toString(16).padStart(2, '0')).join('');
 const PROPOSAL = { id: 'f'.repeat(32), sha256, dataset: 'a.zarr', mode: 'replace', agent: 'Claude Code' };
+const refusal = (status, code, data = {}) => Object.assign(new Error(code), { status, code, data: { error: code, ...data } });
+const LOST = new TypeError('Failed to fetch');      // no answer: an error without a status
 const fails = (error) => async () => { throw error; };
 
 /** The decisions on PROPOSAL with `api` and `host` over a server that agrees and a page that opens what it is given. */
@@ -50,4 +52,33 @@ test('a preview that fails to open says so, and the view before it comes back', 
     await proposals.preview(PROPOSAL);
     assert.match(seen.said.join('|'), /could not be opened/);
     assert.deepEqual([proposals.previewing(), bar(), seen.back], [null, false, 1]);
+});
+
+test('Keep without an answer leaves the preview up and says that it is not known; a second Keep that hears "accepted" keeps it', async (t) => {
+    const { proposals, seen, server, bar } = decisions(t, { api: { acceptProposal: fails(LOST) } });
+    await proposals.preview(PROPOSAL);
+    await proposals.keep();
+    assert.match(seen.said.join('|'), /did not answer/);
+    assert.deepEqual([proposals.previewing(), bar(), seen.back], [PROPOSAL.id, true, 0]);
+    server.acceptProposal = fails(refusal(409, 'not_pending', { status: 'accepted' }));
+    await proposals.keep();
+    assert.deepEqual([proposals.previewing(), bar(), seen.back, seen.kept], [null, false, 0, 1]);
+});
+
+test('a Keep whose answer was lost is kept once the server says that the proposal is accepted', async (t) => {
+    const { proposals, seen, server } = decisions(t, { api: { acceptProposal: fails(LOST) } });
+    await proposals.preview(PROPOSAL);
+    await proposals.keep();
+    server.proposal = async () => ({ status: 'accepted' });
+    server.acceptProposal = fails(refusal(409, 'not_pending', { status: 'accepted' }));
+    await proposals.onState({ proposals: [] });
+    assert.deepEqual([seen.back, seen.kept, proposals.previewing()], [0, 1, null]);
+    assert.doesNotMatch(seen.said.join('|'), /another tab/);
+});
+
+test('Accept without an answer does not say that it was not accepted', async (t) => {
+    const { proposals, seen } = decisions(t, { api: { acceptProposal: fails(LOST) } });
+    await proposals.accept(PROPOSAL);
+    assert.match(seen.said.join('|'), /did not answer/);
+    assert.doesNotMatch(seen.said.join('|'), /Not accepted/);
 });
