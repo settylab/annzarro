@@ -50,8 +50,6 @@ const { GAP, Coverage, classifyMatrixColumn } = await import('../../../static/js
 const { DataManager } = await import('../../../static/js/data-manager.js');
 const { loadAxisData } = await import(
     '../../../static/js/panels/plot-utilities/plot-make.js');
-const { loadTableData } = await import(
-    '../../../static/js/panels/table-utilities/table-data.js');
 
 const N = 200;
 const CELLS = Array.from({ length: N }, (_, i) => `c${i}`);

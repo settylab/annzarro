@@ -9,7 +9,6 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadSettled } from './table-settled.mjs';
 
 // --- minimal DOM (as table-chooser.test.mjs) -------------------------------------------------
 

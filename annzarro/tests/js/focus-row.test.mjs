@@ -54,7 +54,6 @@ const { GAP } = await import('../../../static/js/utils/coverage.js');
 const { DataManager } = await import('../../../static/js/data-manager.js');
 const { loadAxisData } = await import('../../../static/js/panels/plot-utilities/plot-make.js');
 const { loadColorDataAndUpdatePlot } = await import('../../../static/js/panels/plot-utilities/plot-update.js');
-const { loadTableData } = await import('../../../static/js/panels/table-utilities/table-data.js');
 
 const N = 50;
 const GENES = Array.from({ length: N }, (_, i) => `GENE_${i}`);
