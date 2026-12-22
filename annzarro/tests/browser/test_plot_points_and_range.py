@@ -22,6 +22,7 @@ N = gstore.N_OBS
 SIGNED = BASE.obs["signed"].to_numpy()
 IN_TABLE = (BASE.obs["cell_type"] == "B cell").to_numpy()
 TEXT_NUMBERS = np.arange(len(BASE.obs)) / 2 + 1.5      # stored as text, all different: written as text, not as a category
+TEXT_DATES = (np.datetime64("2021-02-05") + np.arange(N).astype("timedelta64[D]")).astype(str).tolist()
 POSITIVE = np.exp(SIGNED)                # above 0, for Log
 NO_PLACE = np.abs(SIGNED) > 1.5          # the cells with the largest values have no place in X_gaps
 INFINITE = np.arange(N) % 60 == 7        # 20 cells whose value in obs "infinite" is +inf or -inf
@@ -31,6 +32,7 @@ def _data():
     """The grouping fixture and the columns these tests need."""
     obs, obsm = BASE.obs.copy(), dict(BASE.obsm)
     obs["text_numbers"] = [str(v) for v in TEXT_NUMBERS]
+    obs["text_dates"] = TEXT_DATES
     gaps = BASE.obsm["X_umap"].copy()
     gaps[NO_PLACE, 0] = np.nan
     obsm["X_gaps"] = gaps

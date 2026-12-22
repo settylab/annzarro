@@ -12,7 +12,7 @@ import playwright.sync_api as playwright
 import pytest
 
 from annzarro.tests.browser.test_memory_guard import until
-from annzarro.tests.browser.test_plot_points_and_range import BASE, IN_TABLE, NO_PLACE, SIGNED, TEXT_NUMBERS, Plot, served  # noqa: F401
+from annzarro.tests.browser.test_plot_points_and_range import BASE, IN_TABLE, NO_PLACE, SIGNED, TEXT_DATES, TEXT_NUMBERS, Plot, served  # noqa: F401
 from annzarro.tests.browser.test_render_drift import CP, CT_TABLE, OBS, TILE, _new_page, _settle
 from annzarro.tests.browser.waits import expect_stays
 
@@ -150,6 +150,30 @@ def test_numbers_stored_as_text_are_drawn_and_limited_as_numbers(page, served):
     limited = s.box("max", 10, "Max 10", [float(placed.min()), 10.0])
     assert limited["n"] == int((placed <= 10).sum()), limited
     s.done()
+
+
+def _traces(page, key, holds):
+    """`key` of the plot's traces, flat, once one value of it contains `holds`."""
+    js = """([sel, key]) => { const gd = document.querySelector(sel + ' .js-plotly-plot');
+      return gd && gd.data ? gd.data.flatMap((t) => (Array.isArray(t[key]) ? t[key] : [])).filter((v) => v !== null).map(String) : []; }"""
+    until(page, f"([sel, key, holds]) => ({js})([sel, key]).some((v) => v.includes(holds))", [TILE.format(CP), key, holds])
+    return page.evaluate(js, [TILE.format(CP), key])
+
+
+def test_a_text_that_begins_with_a_number_is_whole_in_the_hover(page, served):
+    if served[2]:
+        pytest.skip("a large plot asks for a point's hover")
+    Plot(page, served, hoverInfo=[OBS("text_dates"), OBS("text_numbers")])
+    said = "\n".join(_traces(page, "hovertext", "text_dates"))
+    assert all(d in said for d in TEXT_DATES), said[:200]
+    assert "text_numbers: 2.0" in said, said[:200]                   # as it is written
+
+
+def test_a_text_that_begins_with_a_number_has_its_own_place_on_an_axis(page, served):
+    if served[2]:
+        pytest.skip("a large plot takes a text column as groups")
+    Plot(page, served, x=OBS("text_dates"))
+    assert sorted(set(_traces(page, "x", TEXT_DATES[0]))) == TEXT_DATES
 
 
 @pytest.mark.parametrize("remove", [True, False], ids=["removed", "greyed"])
