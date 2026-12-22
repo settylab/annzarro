@@ -50,6 +50,25 @@ def test_a_started_server_listens_when_the_command_returns_and_stop_ends_it(tmp_
                 psutil.Process(pid).kill()
 
 
+@pytest.mark.parametrize("mode", [["--detach"], []], ids=["detach", "foreground"])
+def test_a_second_start_on_its_port_leaves_the_running_servers_record(tmp_path, mode):
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    code, said = _start(tmp_path, port)
+    record = tmp_path / "home" / "server.json"
+    try:
+        assert code == 0, said
+        before = record.read_text()
+        code, again = _annzarro(tmp_path, "start", *mode, "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(tmp_path / "data"), "--no-browser")
+        assert code == 1, again
+        assert record.exists() and record.read_text() == before
+        assert _annzarro(tmp_path, "stop")[0] == 0 and not record.exists()
+    finally:
+        for pid in map(int, re.findall(r"PID: (\d+)", said)):
+            if psutil.pid_exists(pid):
+                psutil.Process(pid).kill()
+
+
 @pytest.mark.skipif(os.name == "nt", reason="sends SIGINT")
 def test_an_interrupted_wait_leaves_no_server_behind(tmp_path, request):
     was = signal.signal(signal.SIGINT, signal.default_int_handler)            # a shell's `&` has its jobs ignore it, and theirs in turn

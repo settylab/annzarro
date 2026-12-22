@@ -396,7 +396,8 @@ def run_server(
             # the record `annzarro panel-sets open` looks for (utils/server_record.py); removed when the server ends
             from annzarro.utils import server_record
             from annzarro.utils.paths import user_state_dir
-            server_record.write(user_state_dir(), use_host, use_port, data_dir, sign_in=app.config.get("auth_enabled", False))
+            if sockets is not None or not listeners.held_by_another(int(use_port), use_host):     # else this start fails; the record is that server's
+                server_record.write(user_state_dir(), use_host, use_port, data_dir, sign_in=app.config.get("auth_enabled", False))
             _exit_with_parent_from_env()
             if entrance is not None:
                 entrance.start(app)

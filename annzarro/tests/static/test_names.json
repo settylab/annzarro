@@ -20509,6 +20509,7 @@
  ],
  "annzarro/tests/server/test_start_detach.py": [
   "test_a_port_that_another_server_holds_is_said_and_no_server_is_noted",
+  "test_a_second_start_on_its_port_leaves_the_running_servers_record",
   "test_a_server_that_listens_and_ends_before_it_answers_did_not_start",
   "test_a_server_that_listens_and_is_slow_to_answer_is_left_running",
   "test_a_started_server_listens_when_the_command_returns_and_stop_ends_it",
