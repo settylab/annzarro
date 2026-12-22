@@ -651,6 +651,14 @@ def _select(sel, value):
     return act
 
 
+def _press(page, sel):
+    """A click as a user makes it: a menu that is open and does not hold the button may cover it, so it is closed first."""
+    if page.evaluate("(s) => !!document.querySelector('.az-popover') && !document.querySelector(s).closest('.az-popover')", sel):
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".az-popover", state="detached")
+    page.click(sel)
+
+
 def _cg_stat(which, value):
     """Choose a statistic in the Cell-Gene Plot's aggregation button, as _select does in a select: False when it cannot be chosen."""
     btn = f"{G_TILE} button.cgene-{which}"
@@ -659,7 +667,7 @@ def _cg_stat(which, value):
     def act(page):
         if not _usable(page, btn):
             return False
-        page.click(btn)
+        _press(page, btn)
         page.locator(menu).wait_for(state="visible")
         ok = page.evaluate("""(v) => { const o = document.querySelector(`[data-popover='aggregation'] [data-agg='${v}']`);
             return !!o && !o.disabled && o.getAttribute('aria-checked') !== 'true'; }""", value)
@@ -678,7 +686,7 @@ def _method(sel, value):
     def act(page):
         if not _usable(page, sel):
             return False
-        page.click(sel)
+        _press(page, sel)
         page.locator(menu).wait_for(state="visible")
         ok = page.evaluate("""(v) => { const o = document.querySelector(`[data-popover='aggregation'] [data-agg='${v}']`);
             return !!o && !o.disabled && o.getAttribute('aria-checked') !== 'true'; }""", value)
@@ -694,7 +702,7 @@ def _click(sel):
     def act(page):
         if not _usable(page, sel):
             return False
-        page.click(sel)
+        _press(page, sel)
     return act
 
 
@@ -710,10 +718,7 @@ def _fill(sel, value):
 def _subset(n):
     """The subset dialog: show `n` cells, or every cell (None)."""
     def act(page):
-        if page.query_selector(".az-popover"):
-            page.keyboard.press("Escape")                # a user closes Plot options, which may cover the button
-            page.wait_for_selector(".az-popover", state="detached")
-        page.click("#subset-button")
+        _press(page, "#subset-button")
         page.wait_for_selector("#subset-modal", state="visible")
         if n is None:
             if not page.is_checked("#subset-enabled"):
@@ -1185,7 +1190,7 @@ def _menu_control(pid, prefix, how, value=None):
             if page.evaluate("(s) => document.querySelector(s).type === 'checkbox'", sel):
                 page.set_checked(sel, not page.is_checked(sel))
             else:
-                page.click(sel)
+                _press(page, sel)
         elif how == "select":
             ok = page.evaluate("""([s, v]) => { const e = document.querySelector(s);
                 return [...e.options].some((o) => o.value === v && !o.disabled) && e.value !== v; }""", [sel, value])
