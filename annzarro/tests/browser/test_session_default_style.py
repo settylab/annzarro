@@ -483,7 +483,7 @@ def _meets(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-@pytest.mark.parametrize("width", [1400, 560])
+@pytest.mark.parametrize("width", [1400, 560], ids=["1400px", "560px"])
 def test_badges_never_overlap_the_card_icons(page, served, width):
     """A long name, a dataset badge and the Style badge, in a wide and a narrow dialog."""
     page.set_viewport_size({"width": width, "height": 900})
