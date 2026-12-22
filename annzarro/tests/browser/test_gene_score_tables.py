@@ -36,6 +36,9 @@ MEAN_COL = {"type": "gene-score", "key": SIG, "column": "mean", "label": "T cell
 OBS = {"type": "obs", "key": "score", "column": ""}
 
 
+#: on a header's name: its middle can be its menu button
+NAME = {"x": 20, "y": 14}
+
 @pytest.fixture
 def page(served):
     with playwright.sync_playwright() as p:
@@ -353,7 +356,7 @@ def test_an_update_shows_the_previous_values_with_sort_on_and_export_off_until_i
     assert st["header"] == "T cell score (updating)" and not st["sortOff"] and st["exportOff"]
     assert st["exportNote"] == "Available when 'T cell score' is updated"
     assert _column(page, 2) == before, "previous values stay"
-    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)", position={"x": 8, "y": 8})     # its name: the middle can be its ⋯ button
+    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)", position=NAME)
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().order()[0][0] === 2", BOX)
     assert _api(page, "dt.order()[0][0]") == 2, "sort works on the previous values"
     _finish(page, 1, [float(v) * 2 for v in RAMP])
@@ -366,11 +369,11 @@ def test_an_update_shows_the_previous_values_with_sort_on_and_export_off_until_i
 def test_sort_works_on_a_score_and_a_page_or_sort_change_asks_for_nothing(page, served):
     _ready_table(page, served, values=[float(i * 7 % 60) for i in range(N_OBS)])
     n = len(_calls(page))
-    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)")
+    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)", position=NAME)
     until(page, "(box) => document.querySelector(box + ' .dataTables_scrollHead th:nth-child(3)').classList.contains('sorting_asc')", BOX)
     up = [float(v) for v in _column(page, 2)]
     assert up == sorted(up) and up[0] == 0.0
-    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)")
+    page.click(f"{BOX} .dataTables_scrollHead th:nth-child(3)", position=NAME)
     until(page, "(box) => document.querySelector(box + ' .dataTables_scrollHead th:nth-child(3)').classList.contains('sorting_desc')", BOX)
     down = [float(v) for v in _column(page, 2)]
     assert down == sorted(down, reverse=True) and down[0] == 59.0
