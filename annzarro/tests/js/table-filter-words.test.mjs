@@ -1,0 +1,54 @@
+/**
+ * The line under a table's bar (static/js/panels/table-utilities/table-filter-words.js): the filter in words, and which
+ * conditions are said as drawn lines.
+ *
+ * Run:  node --test annzarro/tests/js/table-filter-words.test.mjs
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const { filterSummary } = await import('../../../static/js/panels/table-utilities/table-filter-words.js');
+const { getColumnKey } = await import('../../../static/js/utils/column-key.js');
+
+const c = (data, condition, ...value) => ({ data, origData: `obs_${data}_main`, condition, value });
+const all = (...criteria) => ({ logic: 'AND', criteria });
+const any = (...criteria) => ({ logic: 'OR', criteria });
+const ref = (column) => ({ type: 'obsm', key: 'X_umap', column });
+const LINE = { type: 'derived', key: 'y − 2·x', column: '', expr: { y: ref('1'), x: ref('0'), m: 2 } };
+const FORMULA = { type: 'derived', key: 'x + 1', column: '', formula: { f: '$0 + 1', of: [ref('0')], text: 'x + 1' } };
+const on = (column, condition, ...value) => ({ data: column.key, origData: getColumnKey(column), condition, value });
+const line = () => on(LINE, '>=', '3');
+const text = (details, columns = [LINE, FORMULA]) => filterSummary(details, columns).text;
+
+test('groups nest either way, in brackets', () => {
+    assert.equal(text(all(c('a', '=', '1'), any(c('b', '=', '2'), c('d', '<=', '3')))), 'a = 1 and (b = 2 or d ≤ 3)');
+    assert.equal(text(any(c('a', '!=', '1'), all(c('b', '>=', '2'), c('d', '<', '3')))), 'a ≠ 1 or (b ≥ 2 and d < 3)');
+});
+
+test('between, empty, not empty and several values', () => {
+    assert.equal(text(all(c('a', 'between', '1', '5'), c('b', '!between', '2', '3'))), 'a between 1 and 5 and b not between 2 and 3');
+    assert.equal(text(all(c('a', 'null'), c('b', '!null'))), 'a is empty and b is not empty');
+    assert.equal(text(all(c('a', '=', 'x', 'y'))), 'a = x, y');
+});
+
+test('an unfinished condition is neither said nor counted, and a group of them leaves no brackets', () => {
+    const got = filterSummary(all(c('a', '=', '1'), { data: 'b' }, c('d', '='), c('e', '<', ''), any(c('f', '=', ''))));
+    assert.deepEqual(got, { text: 'a = 1', count: 1, drawn: 0 });
+    assert.deepEqual(filterSummary(undefined), { text: '', count: 0, drawn: 0 });
+});
+
+test('lines that every row must pass are counted at the end', () => {
+    assert.deepEqual(filterSummary(all(c('a', '=', '1'), line(), line()), [LINE]), { text: 'a = 1 · 2 drawn lines', count: 3, drawn: 2 });
+    assert.equal(text(all(line())), '1 drawn line');
+});
+
+test('a line beside an or, or inside a group, is said where it stands', () => {
+    assert.deepEqual(filterSummary(any(c('a', '=', '1'), line()), [LINE]), { text: 'a = 1 or a drawn line', count: 2, drawn: 1 });
+    assert.equal(text(all(c('a', '=', '1'), any(line(), c('b', '=', '2')))), 'a = 1 and (a drawn line or b = 2)');
+    assert.equal(text(all(line(), any(line(), all(c('b', '=', '2'), line())))), '(a drawn line or (b = 2 and a drawn line)) · 1 drawn line');
+});
+
+test('a formula the user wrote or edited is said like any column', () => {
+    assert.deepEqual(filterSummary(all(on(FORMULA, '<', '4'), line()), [LINE, FORMULA]), { text: 'x + 1 < 4 · 1 drawn line', count: 2, drawn: 1 });
+    assert.equal(filterSummary(all(on(FORMULA, '<', '4')), [FORMULA]).drawn, 0);
+});

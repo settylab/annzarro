@@ -148,6 +148,13 @@ def test_the_line_stays_with_the_controls_hidden_and_opens_the_bar_and_the_filte
     assert page.locator(f"{TAB} .az-filter-btn").is_visible()
 
 
+def test_clear_on_the_line_takes_the_filter_off_with_the_controls_hidden(page, server):
+    _open(page, server, [KIND], shown=False)
+    page.locator(f"{TAB} .az-filter-line__clear").click()
+    page.wait_for_function(f"() => {DT}.rows({{search: 'applied'}}).count() === {N}")
+    page.wait_for_selector(f"{TAB} .az-filter-line", state="hidden")
+
+
 @pytest.mark.parametrize("width", [400, 1400])
 def test_a_nested_filter_never_scrolls_sideways_and_every_select_says_its_choice(page, server, width):
     page.set_viewport_size({"width": 1400, "height": 1000})

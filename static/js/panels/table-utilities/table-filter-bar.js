@@ -9,45 +9,7 @@
 import { Config } from '../../config.js';
 import { createPopover } from '../../ui/popover.js';
 import { lineSelectButton } from './line-select-ui.js';
-import { isDerived } from '../../utils/line-select.js';
-import { getColumnKey } from '../../utils/column-key.js';
-
-const SIGNS = { '<=': '\u2264', '>=': '\u2265', '!=': '\u2260' };
-const WORDS = { null: 'is empty', '!null': 'is not empty', '!between': 'not between', '!contains': 'does not contain',
-    starts: 'starts with', '!starts': 'does not start with', ends: 'ends with', '!ends': 'does not end with' };
-
-const written = (node) => !!(node.data && node.condition)
-    && (node.condition === 'null' || node.condition === '!null' || (node.value || []).some((v) => v !== '' && v !== null));
-
-/**
- * The conditions in words, "pct_mito ≤ 5 and (cluster = A or cluster = B)", how many are written, and how many of those
- * are lines drawn on a plot (on a column `lines` holds), which are said by their number.
- * @param {Object} details - SearchBuilder's
- * @param {Set<string>} [lines] - the keys of the columns a drawn line made
- * @returns {{text: string, count: number, drawn: number}}
- */
-// export-unused-ok: held by the Node test
-export function filterSummary(details, lines = new Set()) {
-    const out = { text: '', count: 0, drawn: 0 };
-    const say = (group) => {
-        if (!group || !Array.isArray(group.criteria)) return '';
-        return group.criteria.map((node) => {
-            if (node.criteria) {
-                const inner = say(node);
-                return inner && `(${inner})`;
-            }
-            if (!written(node)) return '';
-            out.count++;
-            if (lines.has(node.origData)) { out.drawn++; return ''; }
-            const value = (node.value || []).join(node.condition.includes('between') ? ' and ' : ', ');
-            return [node.data, SIGNS[node.condition] || WORDS[node.condition] || node.condition, value].filter(Boolean).join(' ');
-        }).filter(Boolean).join(group.logic === 'OR' ? ' or ' : ' and ');
-    };
-    const drawnText = () => (out.drawn ? `${out.drawn} drawn line${out.drawn > 1 ? 's' : ''}` : '');
-    const text = say(details);
-    out.text = [text, drawnText()].filter(Boolean).join(' \u00b7 ');
-    return out;
-}
+import { filterSummary } from './table-filter-words.js';
 
 /** Table panel id → its bar. */
 const BARS = new Map();
@@ -57,7 +19,7 @@ export const filterBarOf = (id) => BARS.get(id) || null;
 
 /** F: the filter of the table under the pointer, else of the one with the focus; not while typing, not under a dialog. */
 function onKey(e) {
-    if (e.key.toLowerCase() !== Config.KEYBOARD_SHORTCUTS.FILTER_TABLE.key || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if ((e.key || '').toLowerCase() !== Config.KEYBOARD_SHORTCUTS.FILTER_TABLE.key || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if (e.target.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.modal.show')) return;
     const tile = document.querySelector('.tile[data-tile-id]:hover') || document.activeElement?.closest('.tile[data-tile-id]');
     const bar = tile && BARS.get(tile.dataset.tileId);
@@ -165,8 +127,7 @@ export function createFilterBar(id, rows, { after, line }) {
         if (table) {
             const { dataTable, settings } = table;
             const term = settings.searchText || '';
-            const lines = new Set((settings.columns || []).filter(isDerived).map(getColumnKey));
-            const summary = filterSummary(settings.searchBuilderConfig, lines);
+                        const summary = filterSummary(settings.searchBuilderConfig, settings.columns);
             count = summary.count + (term ? 1 : 0);
             drawn = summary.drawn;
             text = [term && `search "${term}"${settings.searchRegex ? ' (regex)' : ''}`, summary.text].filter(Boolean).join(' \u00b7 ');
