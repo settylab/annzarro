@@ -198,6 +198,16 @@ def _has_axis_value(v):
     return True
 
 
+_PARSES = re.compile("[%s]*[+-]?(Infinity|[0-9]|[.][0-9])" % re.escape("\t\n\v\f\r \xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(map(chr, range(0x2000, 0x200B)))))
+
+
+def text_reads_as_numbers(values, sample=1000):
+    """Whether the page takes a column of texts (None missing) for a numerical one: ``parseFloat`` reads 80 % or more of the first ``sample``
+    present values of every ``n // (4 * sample)``-th (array-stats.js ``inferValueType``)."""
+    present = [v for v in values[::max(1, len(values) // (4 * sample))] if v is not None][:sample]
+    return bool(present) and sum(1 for v in present if _PARSES.match(v)) / len(present) >= 0.8
+
+
 def _missing_category(v):
     """plot-make-helper.js isMissingCategory."""
     return v is None or (isinstance(v, str) and v.lower() in ("", "nan")) or (isinstance(v, (float, np.floating)) and math.isnan(v))

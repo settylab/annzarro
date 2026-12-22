@@ -451,6 +451,25 @@
   "test_two_builds_of_one_seed_give_the_same_arrays_and_another_seed_does_not",
   "test_two_stores_written_from_one_seed_hold_the_same_bytes"
  ],
+ "annzarro/tests/agent/plotspec/test_colour_levels.py": [
+  "test_64_levels_and_cells_with_no_value_have_an_entry_each",
+  "test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts",
+  "test_a_categorical_column_with_numbers_for_names_stays_categorical",
+  "test_a_group_turned_off_and_hidden_is_left_out_once",
+  "test_a_hidden_group_of_a_grouping_is_known_by_its_key",
+  "test_a_hidden_level_of_a_column_is_not_drawn",
+  "test_a_point_greyed_by_a_table_is_no_point_of_the_entry",
+  "test_a_text_column_of_numbers_with_empty_texts_is_refused",
+  "test_a_text_column_the_page_reads_as_numbers_has_a_range_and_outliers",
+  "test_an_entry_is_known_by_its_name_as_the_page_writes_it",
+  "test_hidden_levels_of_a_numerical_colour_do_nothing",
+  "test_hide_nan_counts_the_same_cells_with_and_without_a_hidden_entry",
+  "test_levels_that_are_no_text_are_known_by_the_page_s_text",
+  "test_more_than_64_levels_share_entries_and_are_refused_only_with_a_hidden_one",
+  "test_the_cells_with_no_value_are_an_entry_of_their_own",
+  "test_the_mask_keeps_the_hidden_levels_as_its_setting",
+  "test_the_page_decides_on_numbers_as_the_reference_does"
+ ],
  "annzarro/tests/agent/plotspec/test_depth_cap.py": [
   "test_at_the_limit_the_set_is_read_untouched",
   "test_the_limit_is_the_schemas",
@@ -1245,6 +1264,7 @@
   "test_b2_centred_measure_no_typed_bounds",
   "test_b2_centred_measure_typed_bounds_table_grey_inf_nan",
   "test_b2_centred_without_hide_outliers_with_a_table",
+  "test_b2_log_a_min_at_or_below_zero_counts_as_not_typed",
   "test_b2_log_data_units_centred_hide_outliers_with_remove",
   "test_b2_uncentred_first_load_fills_the_untyped_max_from_grey_points",
   "test_finding_m1_the_site_line_where_the_page_draws_large_the_evaluator_does_not_compute",
@@ -5861,6 +5881,11 @@
  "annzarro/tests/browser/test_plot_load_race.py": [
   "test_a_load_replaced_while_it_draws_stops_quietly",
   "test_three_plots_on_one_table_log_no_load_error"
+ ],
+ "annzarro/tests/browser/test_plot_numbers_drawn.py": [
+  "test_a_grey_cell_of_a_hidden_level_stays",
+  "test_a_text_column_of_numbers_is_a_scale",
+  "test_the_hidden_entries_are_left_out_of_the_number_as_of_the_page"
  ],
  "annzarro/tests/browser/test_plot_options.py": [
   "test_apply_to_other_panels_asks_in_the_page_and_copies_only_the_look",
