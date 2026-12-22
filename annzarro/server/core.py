@@ -744,7 +744,7 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
 #: Folders of the state directory that only AnnZarro writes; closing one closes what an earlier install left in it
 _STATE_FOLDERS = ("logs", "auth", "cache", "panel-sets", "fingerprints", "freshness", "dataset-locks",
                   "dataset-writes", "write-flag-undo", "agent-proposals", "agent-renders", "agent-identity", "agents", "run", "figures", "hand-off")
-_CACHE_FOLDERS = ("moments", "name_repeats", "text-index", "export")
+_CACHE_FOLDERS = ("moments", "name_repeats", "text-index", "export", "listing-probes")
 
 
 def _close_old_files(config: Dict[str, Any], log_file: str) -> None:

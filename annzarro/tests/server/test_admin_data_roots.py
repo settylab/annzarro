@@ -541,7 +541,7 @@ def test_a_parent_or_a_directory_with_server_state_is_not_added(layout):
 def test_a_directory_inside_the_servers_own_folders_is_not_added(layout):
     own = [layout / "users" / "annzarro_admin" / "kept", layout / "state" / "logs", layout / "state" / "panel-sets" / "old",
            layout / "state" / "hand-off", layout / "state" / "hand-off" / "one",
-           layout / "cache" / "moments" / "x", layout / "sets" / "mine"]
+           layout / "cache" / "moments" / "x", layout / "cache" / "listing-probes", layout / "sets" / "mine"]
     beside = [layout / "users" / "cohort", layout / "state" / "cohort", layout / "cache" / "cohort"]
     for folder in own + beside:
         folder.mkdir(parents=True, exist_ok=True)
