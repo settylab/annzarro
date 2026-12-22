@@ -193,7 +193,7 @@ export function createFilterBar(id, rows, { after, line }) {
 
     /** Open the pop-over, with the bar shown first if the panel's controls are hidden. */
     function open() {
-        if (!button.isConnected) return;
+        if (!button.parentElement) return;
         if (!button.getClientRects().length) document.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"] .tile-toggle-controls`)?.click();
         pop.open();
         input.focus();
@@ -219,7 +219,7 @@ export function createFilterBar(id, rows, { after, line }) {
         adopt(dataTable, settings, smartFor) {
             table = { dataTable, settings, smartFor };
             // the buttons join the bar with the first table: a panel that cannot have one (large-plot mode) has none
-            if (!button.isConnected) after.after(button, lineButton);
+            if (!button.parentElement) after.after(button, lineButton);
             const box = dataTable.searchBuilder?.container?.();
             builder = box ? (box.jquery ? box[0] : box) : null;
             home = builder?.parentElement || null;
