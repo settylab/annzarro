@@ -35,6 +35,7 @@ import { exportImageData } from '../utils/plot-export.js';
 import { stagedImage, StageGuard } from '../utils/staged-image.js';
 import { pathFor, classOfPlot } from '../utils/export-path.js';
 import { panelImage, imageOptions } from '../utils/panel-image.js';
+import { stripStateOf } from '../utils/panel-surface.js';
 import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
 import { onSettleChange, notifySettle, workUnderWay, openQuestions } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
@@ -112,6 +113,17 @@ function placeholderOf(tile) {
     if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };
     const state = noticeEnd(kind);
     return state === null ? { pending: message } : { state, message, ...(kind === 'awaiting' ? { noYes: true } : {}) };     // --yes does not start a computation
+}
+
+/**
+ * A drawn figure whose source asks the user first: it keeps its drawing, without what the source would give (a plot by a grouping has no
+ * colour), and says the question in a badge (utils/wait.js). It is not final. Read from the source's state on the host, never from words.
+ */
+function askedOnDrawing(tile) {
+    const host = tile && [...tile.querySelectorAll('[data-source-state]')].find((el) => noticeEnd(el.dataset.sourceState) === 'question');
+    if (!host) return null;
+    const tags = (stripStateOf(host) || {}).tags, tag = tags && (tags.get('wait') || tags.get('score'));
+    return { state: 'question', message: (tag && tag.pop && tag.pop.text) || '', noYes: true };
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
@@ -193,6 +205,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const panel = PanelManager.getPanel(id);
             const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
             if (missing) terminal = { state: 'error', message: missing };
+            else if (drawn && askedOnDrawing(tile)) terminal = askedOnDrawing(tile);
             else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
             else if (!drawn && cost.some((q) => q.panelId === id)) {          // a question in this panel's own chain
