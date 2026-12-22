@@ -221,6 +221,8 @@ def wait_until_settled(page, *, timeout=60_000):
     """Wait until the page says its figures are final (``annzarroHeadless.settled``, what ``annzarro export`` waits
     for: no dataset or figure load in flight, every plot drawn or saying why not), then until no tile, plot or notice
     has moved for 10 frames. For a view that was just loaded; after a change on a settled page, wait for the change first.
+    Use this where the app's own word that its figures are final is enough; use browser/settle.py (count_due, wait_state) to
+    count requests and timers from outside and to get back a state to compare.
     """
     page.wait_for_function("() => !!(window.annzarroHeadless && window.annzarroPlots)", timeout=timeout)
     page.evaluate("""async (ms) => {
