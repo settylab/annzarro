@@ -12,7 +12,6 @@ from annzarro import __version__
 from annzarro.agent import facts
 from annzarro.agent.check import panel_type_of
 from annzarro.agent.plotspec import elements as el
-from annzarro.agent.plotspec.adapters.bins import balance_ignored
 from annzarro.agent.plotspec.graph import order as order_elements
 from annzarro.agent.schema import panel_schema
 
@@ -30,7 +29,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES,
     Args:
         document: The panel set: ``{"name", "view": {"layout": {"panelConfigs", "hierarchy"}, "subset"?}}`` (the pre-0.4 flat form is read too).
         dataset: ``{"name", "n_obs", "n_var"}`` of the dataset it is read on, or None; ``n_obs`` decides the site's default subset.
-        site: ``{"subset_threshold", "subset_size", "subset_seed"}`` of the site's defaults (``check.site_defaults()`` also holds ``large_plot_points``, which the export reads, ``adapters.full_script(spec, site=...)``, not this builder); None reads the built-in ones.
+        site: ``{"subset_threshold", "subset_size", "subset_seed"}`` of the site's defaults (``check.site_defaults()`` also holds ``large_plot_points``, which the evaluator reads, not this builder); None reads the built-in ones.
         reads: A set, or None. Receives ``(panel id, schema path)`` for each data key present in a configuration that the builder took into the
             specification (``partitionings[].binning.bins``); one-source check 7 holds it against the keys the configurations hold.
         max_nodes: Most nodes the answer keeps.
@@ -170,6 +169,30 @@ def _whole(value):
     return f"<{type(value).__name__} of {len(value)}>" if hasattr(value, "__len__") else "<value>"
 
 
+def _js_truthy(value):
+    """JS truthiness of a stored balance (``if (spec.balance)``): None, false, 0, -0.0 and "" are falsy; a list and {} are truthy (unlike Python for {})."""
+    if value is None or value is False or value == "":
+        return False
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value != 0 and value == value
+    return True
+
+
+def _js_text_is_empty(value):
+    """Whether JS ``String(value)`` is "" for a stored list or text: ``String([])``, ``String([""])``, ``String([null])`` and ``String([[]])`` are, and a
+    list of two (even two nulls) is ",". A number, a bool and an object are never empty text."""
+    if isinstance(value, list):
+        return len(value) == 0 or (len(value) == 1 and (value[0] is None or _js_text_is_empty(value[0])))
+    return value == ""
+
+
+def _balance_ignored(value, n):
+    """Whether the page shows the subset as if it held no balance. With a number of cells its first pass keeps a truthy one as ``String(balance)`` and
+    the second (``if (spec.balance)``) drops that text when it is empty: ``[]``, ``[""]``, ``[null]`` and ``[[]]`` are no balance. Without a number
+    of cells a truthy one makes it drop the subset, ``[]`` too."""
+    return not _js_truthy(value) or (n is not None and _js_text_is_empty(value))
+
+
 def _typed(given, findings):
     """The subset's ``where``, ``balance`` and ``part`` as the page means them, without copying a wrong-typed value. What the page ignores (a
     ``where`` that is no list, a ``balance`` that is falsy or empty text in JS) is left out, and the subset is the plain one. What makes the page
@@ -183,7 +206,7 @@ def _typed(given, findings):
     entries = [c for c in where if isinstance(c, dict)]
     if len(entries) < len(where):
         drop("`where` condition")
-    if balance_ignored(balance, given.get("n")):
+    if _balance_ignored(balance, given.get("n")):
         balance = None
     elif not isinstance(balance, str):
         drop("`balance`")
@@ -402,8 +425,8 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
 
 
 def _hidden_levels(settings, cfg):
-    """The levels the Color row hides (``hiddenLevels``, utils/hidden-levels.js), kept in ``settings`` of the mask for the adapter, which stops on
-    them; absent when the row hides none, so a document without them builds as before."""
+    """The levels the Color row hides (``hiddenLevels``, utils/hidden-levels.js), kept in ``settings`` of the mask, since no rule
+    holds them; absent when the row hides none, so a document without them builds as before."""
     row = cfg.get("color")
     hidden = [v for v in row.get("hiddenLevels") or [] if isinstance(v, str)] if isinstance(row, dict) and isinstance(row.get("hiddenLevels"), list) else []
     if hidden:
@@ -412,8 +435,8 @@ def _hidden_levels(settings, cfg):
 
 def _stored_pair(steps, settings, cfg, has_score_options):
     """The layer and the method of a stored score as the page reads them (``legacyPair``, options-model.js): an ``input`` that is not text, or an
-    empty one, is the first text of an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings`` for the adapter,
-    which stops when it names another method. A panel whose schema has a ``scoreOptions`` key (the gene table, gene-table.js) keeps these options there; a gene signature keeps
+    empty one, is the first text of an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings``.
+    A panel whose schema has a ``scoreOptions`` key (the gene table, gene-table.js) keeps these options there; a gene signature keeps
     them flat and the page never reads a ``scoreOptions`` key on it (gene-signature.js), so there it is ignored."""
     options = cfg.get("scoreOptions") if has_score_options else None
     if not isinstance(options, dict):
@@ -521,7 +544,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
                     read.add(fam["norm"])
                     picked.add((registry[rid].get("family", [None])[0], fam["scope"], rid))
                 elif fam["family"] == item["family"]:
-                    unnamed[fam["norm"]] = fam["value"]            # a value that names no rule (an old statistic id): kept, so that an adapter can stop on it
+                    unnamed[fam["norm"]] = fam["value"]            # a value that names no rule (an old statistic id): kept, so that the reader sees it
     plain = [(i, b) for i, b in enumerate(binds) if not b["selector"] and "follows" not in b]
     # 2: an enumeration that makes the step its value names
     for i, b in enumerate(binds):
