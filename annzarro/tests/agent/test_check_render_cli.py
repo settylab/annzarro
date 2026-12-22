@@ -176,7 +176,7 @@ def _codes(document):
 def test_a_height_that_is_not_in_the_format_the_page_reads_is_an_error():
     assert ("error", "bad_format") in _codes(_count(height="text"))
     assert ("error", "bad_format") in _codes(_count(height="share:everything"))
-    for good in ("count", "share:row", "stat:mean", "stat:pct_above"):
+    for good in ("count", "share:row", "stat:mean", "stat:sum"):
         assert not _codes(_count(height=good)), good
     assert not _codes(_count(height=None))
 

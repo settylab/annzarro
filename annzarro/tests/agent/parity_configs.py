@@ -23,7 +23,7 @@ NESTED_BASE = {
 #: What a nested key needs beside it (a CHOSEN setting, valid for the page): `value.of` is read for a share, `value.factor` for top_level.
 NESTED_NEEDS = {("cell-count", "value.of"): {"kind": "share"}, ("cell-count", "value.factor"): {"kind": "top_level"}}
 #: A string with a `pattern` takes a value in that format (the one valid value is a CHOSEN example; any text fails the pattern).
-PATTERN_VALID = {"^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore|pct_above))$": "count"}
+PATTERN_VALID = {"^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore))$": "count"}
 WRONG = {"enum": 12345, "number": "text", "boolean": "yes", "string": 7, "list": "text", "object": ["x"]}
 
 
