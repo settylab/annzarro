@@ -131,6 +131,12 @@ const PROVIDER = 'count-grid';
 const ROLE = 'grid';
 
 const panelOfHost = (host) => (host && host.__azPanelId ? panelOf(host.__azPanelId) : null);
+/** The letter of the first set that names a level by something else than an id; its button opens the set's definition. */
+function unknownLevelSet(host) {
+    const panel = panelOfHost(host), sets = (panel && panel.getConfig().sets) || [];
+    const i = sets.findIndex((s) => ((s.member && s.member.levels) || []).some((id) => !/^[cg]:/.test(id)));
+    return i < 0 ? null : host.closest('.tile').querySelector(`[data-set-index="${i}"] .ccnt-set__letter`);
+}
 const cellsShown = () => (DataManager.getCells() || []).length;
 
 /** One record per plot host: the handle of the plot's own grid. The route's states are painted by the page's painter. */
@@ -193,7 +199,7 @@ actions.register({
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; },
             run: (id, host) => { openPanel(id, host.__azPanelId); } },
         'count-open-grouping': { target: (host) => { const p = panelOfHost(host); return p && p.getConfig ? groupingInputOf(p.getConfig()) : null; }, run: (id, host) => { openPanel(id, host.__azPanelId); } },
-        'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'score-choose': { target: (host) => unknownLevelSet(host) || host.__azChooser || null, run: (el) => { el.focus(); if (el.tagName === 'BUTTON') el.click(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },

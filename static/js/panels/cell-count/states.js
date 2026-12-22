@@ -223,7 +223,10 @@ function noticeWords(cells, facts = null) {
             // refused for the size of an input the route counted (too many groups or levels for the mode): the plan's own sentence,
             // naming the input and the mode's cap (operator 2026-11-25: it said "would take about 1 second", then "'Count 1' has a
             // factor with 30 levels"). The buttons are the generic notice's: only the sentence is this one's.
-            refused: (snap, f) => sizeRefusal(snap, f, facts)
+            refused: (snap, f) => sizeRefusal(snap, f, facts),
+            // a set names a level that its column does not have (an old or hand-made link): asking again gives the same answer
+            failed: (snap, { out, t }) => (snap.reason !== 'bad_levels' ? undefined : out('refused', 'warning', 'Count refused',
+                `${t} was not computed.`, 'A set names a level that its column does not have.', [['score-choose', C.buttons.chooseLevels]]))
         }
     };
 }
