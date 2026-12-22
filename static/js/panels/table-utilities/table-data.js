@@ -163,7 +163,7 @@ export function pinFocusPlaceholders(columns, searchBuilderConfig, { cell = null
         }
         const to = { ...col, column: name };
         pinned.push({ from: col, to });
-        renames.set(getColumnKey(col), { key: getColumnKey(to), title: `${to.key}: ${name}` });
+        renames.set(getColumnKey(col), { key: getColumnKey(to), title: col.name || `${to.key}: ${name}` });
         // the same entity already a column of this table: one column, both conditions
         if (!has(to)) out.push(to);
     }

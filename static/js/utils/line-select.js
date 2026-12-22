@@ -378,5 +378,5 @@ export function referencedKeys(config) {
  * @returns {Array<Object>}
  */
 export function orphanedDerived(columns, referenced, keyOf) {
-    return (columns || []).filter(c => isDerived(c) && !referenced.has(keyOf(c)));
+    return (columns || []).filter(c => isDerived(c) && !c.name && !c.formula && !referenced.has(keyOf(c)));       // a named or edited one is kept
 }

@@ -46,6 +46,7 @@ function createColumnsSurface({ id, rows, view, button }) {
     };
     const offCount = view.on(paintCount);
     paintCount();
+    let naming = null;                // {key, text}: the card whose name is being written, kept over redraws
 
     function render(body, ctl) {
         let structure = null;
@@ -245,9 +246,11 @@ function createColumnsSurface({ id, rows, view, button }) {
                     controls.push(el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-col-op', data: { op: state.op },
                         aria: { label: `${OP_LABELS[state.op]} ${name}` }, on: { click: () => view.run(state.op, column) } }, OP_LABELS[state.op]));
                 }
-                const card = createEntityCard({ el, index, title: shortColumnName(name), headTitle: name, missing: !!state.failed || state.op === 'remove',
+                const card = createEntityCard({ el, index, title: shortColumnName(name), headTitle: name, onMove: (from, to) => view.move(getColumnKey(view.columns()[from]), to),
+                    rename: { label: name, active: naming && naming.key === key ? naming.text : null, onSave: (text) => view.rename(key, text),
+                        onDraft: (text) => { naming = text === null ? null : { key, text }; } }, missing: !!state.failed || state.op === 'remove',
                     summary: [typeWord(column), state.text].filter(Boolean).join(' \u00b7 '), dragType: `az-column-${id}`, controls,
-                    menu: { items: view.itemsOf(column), label: `${name}: column menu`, onOp: (op) => view.run(op, column) } });
+                    menu: { items: view.itemsOf(column, { list: true }).filter((i) => i.op !== 'rename'), label: `${name}: column menu`, onOp: (op) => view.run(op, column) } });
                 card.element.dataset.key = key;
                 if (state.fraction !== null && state.fraction !== undefined) {
                     card.element.classList.add('az-col-progress');
@@ -316,6 +319,13 @@ function createColumnsSurface({ id, rows, view, button }) {
     }
 
     pop = createPopover({ anchor: button, name: 'columns', title: 'Columns', wide: true, render, within: () => button.closest('.modal') });
+
+    view.onRename((key) => {
+        const column = view.columns().find((c) => getColumnKey(c) === key);
+        naming = { key, text: getColumnDisplayName(column) };
+        if (pop.isOpen()) pop.close();          // from a header, or from here: the list opens with the field in place
+        pop.open();
+    });
 
     return {
         dispose() {

@@ -10,6 +10,7 @@ import { dropConditions, sameScoreColumn, isScoreColumn } from '../../utils/scor
 import { referencedKeys } from '../../utils/line-select.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { getColumnDisplayName } from './column-read.js';
+import { escapeAttr } from './table-definitions.js';
 import { TableColumns } from './table-columns.js';
 
 /** Milliseconds after the last of a burst of edits before the table is built. */
@@ -42,7 +43,8 @@ export function stateOf(entry) {
     return { text: notice ? notice.headline : view.suffix, op: has('score-retry') ? 'retry' : null };
 }
 
-const OPS = { stop: 'Stop', retry: 'Retry', compute: 'Compute', remove: 'Remove' };
+const OPS = { stop: 'Stop', retry: 'Retry', compute: 'Compute', rename: 'Rename', up: 'Move up', down: 'Move down', left: 'Move left', right: 'Move right', remove: 'Remove' };
+const STEP = { up: -1, down: 1, left: -1, right: 1 };
 export const OP_LABELS = Object.freeze(OPS);
 
 /**
@@ -58,6 +60,8 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     let timer = null;
     let disposed = false;
     let menu = null;
+    let renamer = null;               // fn(key): opens the name field of a column's card (columns-surface.js)
+    let focusKey = null;              // the header that keeps the focus over a rebuild
     const changes = new Set();        // fn(): the columns of the settings changed
 
     const columns = () => (Array.isArray(settings().columns) ? settings().columns : []);
@@ -85,6 +89,8 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         if (was.selected.length) dt.rows(was.selected).select();
         st._iDisplayStart = was.start < dt.page.info().recordsDisplay ? was.start : 0;
         dt.draw(false);
+        if (focusKey !== null) headerOf(dt, focusKey)?.focus({ preventScroll: true });
+        focusKey = null;
         const body = dt.table().container().querySelector('.dataTables_scrollBody');
         if (body) { body.scrollTop = was.top; body.scrollLeft = was.left; }
     }
@@ -124,12 +130,12 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
      * One edit of the columns: `change()` writes the settings, Undo gets one step named `label`, the table is built once for a burst
      * (at once when the edit changes the filter).
      */
-    function commit(label, change, { now = false } = {}) {
+    function commit(label, change, { now = false, build: rebuilds = true } = {}) {
         change();
         const steps = undo();
         if (steps) steps.observe(label);
         changed();
-        ask(now);
+        if (rebuilds) ask(now);
     }
 
     function add(wanted) {
@@ -162,15 +168,77 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         }, { now: named.length > 0 });
     }
 
-    /** What the column's menu offers: what its state asks for, then Remove. */
-    function itemsOf(column) {
+    function move(key, to) {
+        const from = columns().findIndex((c) => keyOf(c) === key);
+        if (from < 0 || to < 0 || to >= columns().length || to === from) return;
+        commit(`move ${getColumnDisplayName(columns()[from])}`, () => {
+            const next = [...columns()];
+            next.splice(to, 0, ...next.splice(from, 1));
+            settings().columns = next;
+        });
+    }
+
+    const headerIndex = (dt, key) => dt.settings()[0].aoColumns.findIndex((c) => c.mData === key);
+    const headerOf = (dt, key) => { const i = headerIndex(dt, key); return i < 0 ? null : dt.column(i).header(); };
+
+    /** The header's words change where they stand: no rebuild, so the rows, the sort and the scroll are not touched. */
+    function paintName(key, name) {
+        const dt = dataTable();
+        const i = dt ? headerIndex(dt, key) : -1;
+        if (i < 0) return;
+        const column = dt.settings()[0].aoColumns[i];
+        column.sTitle = escapeAttr(name);
+        column.searchBuilderTitle = name;
+        const text = dt.column(i).header().firstChild;
+        if (text && text.nodeType === Node.TEXT_NODE) text.nodeValue = name;
+        // the builder lists the columns by name: it is made again with the new one
+        const details = dt.searchBuilder ? dt.searchBuilder.getDetails() : null;
+        if (details && details.criteria && details.criteria.length) {
+            const named = (node) => (node.criteria ? { ...node, criteria: node.criteria.map(named) } : node.origData === key ? { ...node, data: name } : node);
+            dt.searchBuilder.rebuild(named(details));
+        }
+        dt.columns.adjust();
+    }
+
+    /** The user's own name for a column; empty (or the source's own) gives the source's name back. */
+    function rename(key, text) {
+        const column = find(key);
+        if (!column) return;
+        const next = { ...column };
+        delete next.name;
+        const wanted = text.trim();
+        if (wanted && wanted !== getColumnDisplayName(next)) next.name = wanted;
+        if (next.name === column.name) return;
+        const name = getColumnDisplayName(next);
+        commit(`rename to ${name}`, () => {
+            settings().columns = columns().map((c) => (c === column ? next : c));
+            TableColumns.rename(id, next);
+            paintName(key, name);
+        }, { build: false });
+    }
+
+    /**
+     * What a column's menu offers: what its state asks for, Rename, the two moves (up and down in the list, left and right on a
+     * header), Remove.
+     */
+    function itemsOf(column, { list = false } = {}) {
         const { op } = stateOf(TableColumns.entry(id, column));
-        return [...(op && op !== 'remove' ? [{ op, label: OPS[op] }] : []), { op: 'remove', label: OPS.remove }];
+        const at = columns().findIndex((c) => keyOf(c) === keyOf(column));
+        const item = (name, disabled = false) => ({ op: name, label: OPS[name], disabled });
+        return [...(op && op !== 'remove' ? [item(op)] : []), item('rename'),
+            item(list ? 'up' : 'left', at <= 0), item(list ? 'down' : 'right', at >= columns().length - 1), item('remove')];
     }
 
     function run(op, column) {
         const entry = TableColumns.entry(id, column);
         if (op === 'remove') remove([column]);
+        else if (op === 'rename') {
+            // the header's menu goes first and the click ends, or the list takes it for a click outside
+            if (menu) menu.destroy();
+            menu = null;
+            setTimeout(() => { if (!disposed) renamer(keyOf(column)); }, 0);
+        }
+        else if (op in STEP) move(keyOf(column), columns().findIndex((c) => keyOf(c) === keyOf(column)) + STEP[op]);
         else if (op === 'stop') TableColumns.stop(id, column);
         else if (entry && op === 'retry') entry.handle.retry();
         else if (entry && op === 'compute') entry.handle.compute();
@@ -185,9 +253,9 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         menu = createPopover({
             anchor: button, name: 'column-menu', title: `${getColumnDisplayName(column)}: column menu`, menu: true, trigger: 'manual',
             render: (body) => {
-                for (const { op, label } of itemsOf(column)) {
+                for (const { op, label, disabled } of itemsOf(column)) {
                     const item = body.appendChild(document.createElement('button'));
-                    Object.assign(item, { type: 'button', className: 'az-card__op', textContent: label });
+                    Object.assign(item, { type: 'button', className: 'az-card__op', textContent: label, disabled });
                     item.setAttribute('role', 'menuitem');
                     item.dataset.op = op;
                     item.addEventListener('click', () => run(op, column));
@@ -209,6 +277,15 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         const button = headerButton(e);
         if (e.type === 'keydown') {
             const th = e.target.closest && e.target.closest('th');
+            if (th && th.querySelector('.az-col-more') && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                e.preventDefault();          // Alt+Left is the browser's Back
+                e.stopPropagation();
+                const key = keyOfHeader(th);
+                const at = columns().findIndex((c) => keyOf(c) === key);
+                focusKey = key;
+                move(key, at + (e.key === 'ArrowLeft' ? -1 : 1));
+                return;
+            }
             if (!th || !th.querySelector('.az-col-more') || !((e.altKey && e.key === 'ArrowDown') || e.key === 'ContextMenu')) {
                 if (button) e.stopPropagation();
                 return;
@@ -226,7 +303,9 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     let listening = null;
 
     return {
-        commit, add, remove, itemsOf, run,
+        commit, add, remove, move, rename, itemsOf, run,
+        /** The list's name field is where Rename is written, wherever it was asked for. */
+        onRename(fn) { renamer = fn; },
         columns,
         /** `fn()` after every change of the columns. Returns the way to stop. */
         on(fn) { changes.add(fn); return () => changes.delete(fn); },

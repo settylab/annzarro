@@ -347,7 +347,9 @@ function unresolvedPlaceholder(kind, n) {
  * @returns {string} - The display name
  */
 export function getColumnDisplayName(column) {
-    if (isDerived(column)) {
+    if (column.name) {
+        return column.name;              // the user's own (table-view.js rename)
+    } else if (isDerived(column)) {
         return column.key;
     } else if (isScoreColumn(column)) {
         return tableHalfOf(column).label(column);

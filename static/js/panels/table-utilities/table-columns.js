@@ -194,6 +194,8 @@ function makeReader() {
     return reader;
 }
 
+const fullNameOf = (entry) => entry.column.name || halfOf(entry.column).fullLabel(entry.column);
+
 function update(entry, snap, silent = false) {
     // the cells of the table are changing: the new values wait for the rows that go with them (adopt)
     if (entry.deferred && !silent) {
@@ -205,7 +207,7 @@ function update(entry, snap, silent = false) {
     }
     const previous = entry.reader.codes || entry.reader.vec;
     entry.snap = snap;
-    entry.title = halfOf(entry.column).label(entry.column);
+    entry.title = entry.column.name || halfOf(entry.column).label(entry.column);
     // sources.read() already states a score of another length as failed (or asks again): the values
     // here are the rows' own. A last look, in case the cells changed between that read and now.
     const series = seriesOf(snap);
@@ -214,7 +216,7 @@ function update(entry, snap, silent = false) {
     entry.reader.view = columnView(fits || !series ? snap
         : { ...snap, state: 'failed', values: null, codes: null, message: 'the score is for other cells' }, entry.title);
     // the full label is the header's export name: a renamed grouping changes it, and nothing else of the column
-    const sig = [snap && snap.state, fits ? 1 : 0, entry.title, halfOf(entry.column).fullLabel(entry.column)].join('|');
+    const sig = [snap && snap.state, fits ? 1 : 0, entry.title, fullNameOf(entry)].join('|');
     const changed = sig !== entry.sig || previous !== (entry.reader.codes || entry.reader.vec);
     entry.sig = sig;
     if (silent) return;
@@ -508,7 +510,15 @@ export const TableColumns = {
     },
 
     /** A column's name in an export's header. */
-    fullLabelOf(entry) { return halfOf(entry.column).fullLabel(entry.column); },
+    fullLabelOf(entry) { return fullNameOf(entry); },
+
+    /** The same column under another name: its values and request stay, what shows the name is told. */
+    rename(tableId, column) {
+        const entry = this.entry(tableId, column);
+        if (!entry) return;
+        entry.column = column;
+        if (entry.snap) update(entry, entry.snap);
+    },
 
     /** Open the entity a column reads beside its table, when its provider can. */
     open(column, hostId) {
