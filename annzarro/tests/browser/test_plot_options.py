@@ -22,6 +22,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
+from annzarro.tests.ui_helpers import wait_until_settled  # noqa: E402
 
 A, B = "cell-plot-A", "cell-plot-B"
 # the shared order of Plot options (WP-5b, options-ux-080 section 4): Text after Presets, the plot's own groups after Axes
@@ -81,7 +82,7 @@ def _open(page, root, cfgs=None):
     page.goto(_link(root, cfgs))
     for pid in (A, B):
         page.wait_for_function(DRAWN, arg=pid, timeout=60000)
-    page.wait_for_timeout(1500)
+    wait_until_settled(page)
 
 
 def _full(page, pid, path):
