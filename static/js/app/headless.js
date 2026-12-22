@@ -123,7 +123,7 @@ function askedOnDrawing(tile) {
     const host = tile && [...tile.querySelectorAll('[data-source-state]')].find((el) => noticeEnd(el.dataset.sourceState) === 'question');
     if (!host) return null;
     const tags = (stripStateOf(host) || {}).tags, tag = tags && (tags.get('wait') || tags.get('score'));
-    return { state: 'question', message: (tag && tag.pop && tag.pop.text) || '', noYes: true };
+    return { state: 'question', message: (tag && tag.pop && tag.pop.text) || 'A computation it needs asks first.', noYes: true };      // the badge comes 250 ms late
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
