@@ -56,6 +56,15 @@ export const PLOT_PALETTES = Object.freeze({
     })
 });
 
+/**
+ * The hover box of every plot: the theme's ink on the theme's surface, one look everywhere. Plotly's own takes the point's
+ * color, on which its text read as low as 3.3:1.
+ */
+export function hoverLabel(theme = currentTheme()) {
+    const p = PLOT_PALETTES[theme === 'dark' ? 'dark' : 'light'];
+    return { bgcolor: p.bgColor, font: { color: p.textColor }, bordercolor: p.axisColor };
+}
+
 const hasValue = (v) => typeof v === 'string' && v.trim() !== '';
 
 /** '#abc' and '#AABBCC' as '#aabbcc'; anything else unchanged and lower case. */

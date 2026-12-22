@@ -14,7 +14,7 @@ sentences of every state are the Node tests' (annzarro/tests/js/cell-gene-states
 5.  No size (SHR-27): one dot size, the sentence in place of the size legend, the strip tag, the layers that work
     first in Size.
 6.  One cell per group (CXG-27): the suggestion, and Show as Heatmap asks for nothing.
-7.  Ready: the strip's "6 groups × 5 rows".
+7.  Ready: the strip's "6 groups × 5 genes".
 8.  Error: the reason and Retry, which computes again.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -109,7 +109,7 @@ def test_the_checklist_ticks_each_step_and_its_buttons_go_to_the_controls(page, 
 
 # ------------------------------------------------------------------ 2. too large (CXG-17)
 
-TOO_LARGE = "1,200 groups × 360 rows = 432,000 cells of the matrix; the limit is 400,000."
+TOO_LARGE = "1,200 groups × 360 genes = 432,000 cells of the matrix; the limit is 400,000."
 
 
 def test_too_large_with_the_groups_unknown_asks_for_the_groups_alone_and_never_for_the_genes(page, served):
@@ -274,7 +274,7 @@ def test_ready_says_groups_by_rows_in_the_strip(page, served):
     _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=_sections(1)),
                          S1: _sig(S1, "Markers", GENES[:5])}, open_ids=(P, S1))
     _drawn(page)
-    until(page, "(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag=\"cgene-matrix\"]'); return t && t.textContent === '6 groups × 5 rows'; }", TP)
+    until(page, "(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag=\"cgene-matrix\"]'); return t && t.textContent === '6 groups × 5 genes'; }", TP)
     assert len(page.calls) == 1, "rows under 200 cannot exceed the limit: the groups and the genes in one request"
 
 
@@ -357,8 +357,66 @@ def test_no_way_is_offered_when_no_single_edit_would_draw(page, served):
     _open(page, served, {P: _plot(mode="heatmap", cellAxis={"type": "obs", "key": "many"}, sections=_sections(20)),
                          S1: _sig(S1, "All genes", GENES)}, open_ids=(P, S1))
     _wait_state(page, "toolarge")
-    _says(page, "1,200 groups × 800 rows = 960,000 cells of the matrix; the limit is 400,000.")
+    _says(page, "1,200 groups × 800 genes = 960,000 cells of the matrix; the limit is 400,000.")
     assert _buttons(page) == []
+
+
+def test_a_signature_with_no_genes_is_a_step_to_take_not_an_error(page, served):
+    _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "All genes", [])}, open_ids=(P, S1))
+    note = page.locator(f"{TP} .cgene-section .az-card__note")
+    note.wait_for()
+    assert note.inner_text() == "All genes has no genes yet. Tick genes in it."
+    assert "az-card__note--quiet" in note.get_attribute("class")
+
+
+def test_sections_without_one_usable_gene_give_a_card_and_no_figure(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=_sections(1)), S1: _sig(S1, "Nothing", ["NOPE1"])})
+    card = page.locator(f"{TP} .coverage-placeholder")
+    card.wait_for(timeout=20000)
+    assert card.locator(".coverage-placeholder__headline").inner_text() == "No genes to show"
+    assert "No gene of Nothing is in this dataset." in card.inner_text()
+    assert page.locator(f"{TP} .main-svg").count() == 0
+    card.get_by_role("button", name="Choose genes").click()
+    page.wait_for_selector(".cgene-add-pop, .cgene-pop, [data-popover]", timeout=10000)
+
+
+def test_a_missing_layer_offers_another_layer_and_no_retry(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=_sections(1),
+                                  color={"stat": "mean", "layer": "no_layer"}), S1: _sig(S1, "Some", GENES[:2])})
+    choose = page.locator(f"{TP} button:has-text('Choose another')")
+    choose.first.wait_for(timeout=20000)
+    assert page.locator(f"{TP} button:has-text('Retry')").count() == 0
+    choose.first.click()
+    assert page.evaluate("document.activeElement.classList.contains('cgene-color-layer')")
+
+
+def test_a_section_reads_its_count_whole_in_a_narrow_panel(page, served):
+    _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "All genes of this dataset", GENES[:10])}, open_ids=(P, S1))
+    summary = page.locator(f"{TP} .cgene-section .az-card__summary")
+    summary.wait_for()
+    for width in (1000, 900, 850):
+        page.set_viewport_size({"width": width, "height": 700})
+        assert summary.evaluate("e => !e.offsetParent || e.scrollWidth <= e.clientWidth"), width
+
+
+def test_a_section_card_keeps_one_line_and_the_toolbar_whole_in_a_short_narrow_panel(page, served):
+    _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "Gene Signature 1", GENES[:10])}, open_ids=(P, S1))
+    page.set_viewport_size({"width": 1000, "height": 700})
+    page.locator(f"{TP} .cgene-section .az-card__summary").wait_for()
+    tops = page.eval_on_selector(f"{TP} .cgene-section .az-card__bar",
+                                 "b => [...b.querySelectorAll('button')].filter(x => x.offsetParent && x.offsetHeight).map(x => x.getBoundingClientRect().top)")
+    assert max(tops) - min(tops) < 8, tops
+    bar, box = page.evaluate("""s => [s + ' .cgene-toolbar', s + ' .cgene-controls'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.top, r.bottom]; })""", TP)
+    assert bar[0] >= box[0] and bar[1] <= box[1] + 0.5, (bar, box)
+
+
+def test_a_single_gene_the_dataset_lacks_gives_the_same_card(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"gene": "NOPE1"}])})
+    card = page.locator(f"{TP} .coverage-placeholder")
+    card.wait_for(timeout=20000)
+    assert card.locator(".coverage-placeholder__headline").inner_text() == "No genes to show"
+    assert "NOPE1 is not in this dataset." in card.inner_text()
+    assert page.locator(f"{TP} .main-svg").count() == 0
 
 
 # ------------------------------------------------------------------ the strip follows the drawing

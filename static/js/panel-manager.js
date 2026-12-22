@@ -29,6 +29,7 @@ import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 import { installPanelMove } from './ui/panel-move.js';
 import { applySizes } from './ui/layout-dom.js';
 import { savedLayout, viewVersion } from './utils/layout-tree.js';
+import { CLOUD_CAMERA } from './utils/scene-3d.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -1296,8 +1297,7 @@ const PanelManager = (function() {
         const view = viewOf(config);
         let update;
         if (settings.z) {
-            update = { 'scene.camera': view && view.camera ? view.camera
-                : { up: { x: 0, y: 0, z: 1 }, center: { x: 0, y: 0, z: 0 }, eye: { x: 1.25, y: 1.25, z: 1.25 } } };
+            update = { 'scene.camera': (view && view.camera) || JSON.parse(JSON.stringify(CLOUD_CAMERA)) };
         } else if (view && (view.x || view.y)) {
             update = {};
             if (view.x) update['xaxis.range'] = orientRange(view.x, isFlipped(settings, 'x'));

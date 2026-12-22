@@ -34,7 +34,7 @@ TEMPLATE = "%{x}"
 AMP = "a&amp;b"
 KINDS = [BOLD, LINK, TEMPLATE, AMP]
 CELL0 = "<b>cell</b>"
-NUMCOL = "<b>num"          # a column name Plotly would draw bold
+NUMCOL = "<b>num &amp; %{x}"   # a column name Plotly would draw bold, decode and fill in
 N = 40
 STRING = {"encoding-type": "string-array", "encoding-version": "0.2.0"}
 ARRAY = {"encoding-type": "array", "encoding-version": "0.2.0"}
@@ -183,7 +183,7 @@ def _hover(page, tile, curve, point):
 
 def test_a_cell_plot_shows_names_as_they_are(server, browser):
     plot = {"id": "cell-plot-a", "title": "p", "x": UMAP(0), "y": UMAP(1), "color": {"type": "obs", "key": "kind"},
-            "xaxisTitle": "<b>axis</b> %{x}", "hoverInfo": [{"type": "obs", "key": "kind"}]}
+            "xaxisTitle": "<b>axis</b> %{x}", "hoverInfo": [{"type": "obs", "key": "kind"}, {"type": "obs", "key": NUMCOL}]}
     page, errors = _open(browser, server, {"cell-plot-a": plot})
     try:
         legend = _texts(page, "cell-plot-a", ".legend .legendtext")
@@ -196,7 +196,10 @@ def test_a_cell_plot_shows_names_as_they_are(server, browser):
         names = _plain(names)
         curve = names.index(TEMPLATE)
         box = _hover(page, "cell-plot-a", curve, 0)
-        assert TEMPLATE in box.replace("\u200b", "") and "x:" in box, box
+        plain = box.replace("\u200b", "")
+        assert TEMPLATE in plain and "<b>axis</b> %{x}:" in plain, box
+        assert plain.count("kind: ") == 1, f"the colour's line says it: the hover list adds no second one: {box}"
+        assert f"{NUMCOL}: " in plain, f"a column's name in the hover is text: {box}"
         curve0 = next(i for i, n in enumerate(names) if n == BOLD.replace('<', '&lt;'))
         assert CELL0 in _hover(page, "cell-plot-a", curve0, 0).replace("\u200b", "")
         assert _no_markup(page, "cell-plot-a") == 0

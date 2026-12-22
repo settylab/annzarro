@@ -87,3 +87,11 @@ test('Apply to other plots carries the look (hole, widths, gap, ring legends) an
     const copied = S.fieldsOf('cell-count').filter((f) => f.copy !== false).map((f) => f.path);
     for (const data of ['rings.by', 'rings.groups', 'rings.factors']) assert.equal(copied.includes(data), false, data);
 });
+
+test('a set on a category the data does not have is named in the strip, and only then', () => {
+    const config = { sets: [{ source: { type: 'obs', key: 'Age' }, member: { levels: ['c:Ancient'] } }, { source: { type: 'obs', key: 'Age' }, member: { levels: ['c:Old'] } }] };
+    const table = { axes: [{ input: 'set', set: 0, info: { absent: ['c:Ancient'] } }, { input: 'set', set: 1, info: {} }] };
+    const tag = T.absentSetsTag(config, table);
+    assert.equal(tag.pop.text, 'Not in this dataset: Age has no "Ancient".');
+    assert.equal(T.absentSetsTag(config, { axes: [table.axes[1]] }), null);
+});

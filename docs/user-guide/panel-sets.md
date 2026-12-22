@@ -339,7 +339,7 @@ reason and everything else works as before.
   dataset**. The row **In this dataset:** lists the sets already stored; a click fills the name. Pressing the button
   asks once what it will do (a new set, replacing a set of that name, making it the default) and writes nothing
   before you confirm. Where saving into datasets is off, or the file cannot be written, the row is still there,
-  greyed out, with the reason. A style alone is not tied to a dataset and cannot be saved there.
+  greyed out, with the reason. With no panel open there is nothing to store in the dataset.
 - **Load.** The Load panel set dialog and the welcome list have an **In this dataset** section above your
   other sets. A card there has **Copy to this server** (the pin's place in the row), which keeps a
   copy on the server that stays when the dataset changes, **Download**, and **Delete**. A set that cannot be read says why on

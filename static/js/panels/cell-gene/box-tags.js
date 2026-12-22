@@ -10,6 +10,7 @@ import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
 import { CROWDED_PER_SLOT, NARROW_PER_SLOT } from './cell-boxes.js';
 import { levelsNote } from '../../utils/plot-levels.js';
 import { LEVELS_WORDS } from './levels-words.js';
+import { withSubsetCoverage } from '../plot-utilities/subset-coverage.js';
 
 /**
  * What the plot shows of the cells (utils/coverage.js): all of them, or a sample a swarm draws (the Sampled gap, with the counts).
@@ -20,10 +21,10 @@ import { LEVELS_WORDS } from './levels-words.js';
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
 export function coverageOf(figure, shown, ord = null) {
     const s = figure.sampled;
-    if (s) return Coverage.partial(s.drawn, s.held, GAP.SAMPLED, SWARM_WORDS.sampled(s), { unit: 'cells' });
+    if (s) return withSubsetCoverage(Coverage.partial(s.drawn, s.held, GAP.SAMPLED, SWARM_WORDS.sampled(s), { unit: 'cells' }));
     // the cells of the groups this plot leaves out are a gap of their own, beside the groups the grouping turned off
     const left = levelsNote(ord);
-    return left ? Coverage.partial(Math.max(0, shown - left.cells), shown, GAP.FILTERED, LEVELS_WORDS.coverage(left), { unit: 'cells' }) : Coverage.complete(shown, 'cells');
+    return withSubsetCoverage(left ? Coverage.partial(Math.max(0, shown - left.cells), shown, GAP.FILTERED, LEVELS_WORDS.coverage(left), { unit: 'cells' }) : Coverage.complete(shown, 'cells'));
 }
 
 /**

@@ -240,3 +240,16 @@ def test_tab_in_a_set_name_saves_and_opens_the_next_sets_editor_which_stays_open
     until(page, "() => document.activeElement.matches('input.ccnt-set__name')")
     page.keyboard.press("Escape")
     page.wait_for_selector(f"{ROW.format(0)} .ccnt-set__rename")
+
+
+def test_a_level_written_without_its_prefix_offers_the_levels_and_no_retry(page, served):
+    obs = {"type": "obs", "key": "cell_type"}
+    _open(page, served, {CC: _count(mode="venn", sets=[{"source": obs, "member": {"levels": ["c:T cell"]}},
+                                                        {"source": obs, "member": {"levels": ["B cell"]}}])})
+    choose = page.locator(f"{S} button:has-text('Choose levels')")
+    choose.first.wait_for(timeout=20000)
+    assert page.locator(f"{S} button:has-text('Retry')").count() == 0
+    choose.first.click()
+    page.locator(POP).get_by_text("B cell", exact=True).last.click()
+    _drawn(page, "venn")
+    assert _config(page)["sets"][1]["member"]["levels"] == ["c:B cell"]

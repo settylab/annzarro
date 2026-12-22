@@ -163,7 +163,7 @@ default, and the panel asks before every page's first request to them, with that
 ## When the table changes
 
 **Auto-update** is off by default. A changed selection, species or IDs then turns the bar into a
-warning, and every section keeps its result, dimmed and marked **stale**. **⟳ Refresh** in the
+warning, and every section keeps its result as it was, marked **out of date**. **⟳ Refresh** in the
 bar takes the table's genes again and fetches every visible section whose input changed.
 
 ```{figure} ../_static/screens/user-guide/geneset-stale-bar.png

@@ -1,0 +1,18 @@
+/**
+ * What a cell panel's strip says of a cell subset: the Cell Plot's, the Cell Count Plot's and the Cell-Gene Plot's alike.
+ */
+import { DataManager } from '../../data-manager.js';
+import { outsideDetail } from '../../utils/subset.js';
+
+/**
+ * A cell panel's coverage with the cells the subset (or its part) does not
+ * show counted in: the total becomes the dataset's, as in the header's
+ * "Cells: 50 of 200", and one reason says where the rest are.
+ * @param {Coverage} coverage
+ * @param {string} [unit]  'cells' (the default) or 'genes', which no subset limits
+ * @returns {Coverage}
+ */
+export function withSubsetCoverage(coverage, unit = 'cells') {
+  if (unit !== 'cells') return coverage;
+  return coverage.withOutside(DataManager.getCellsNotInSubset(), outsideDetail(DataManager.getSubset()));
+}

@@ -6,6 +6,8 @@ bar with the dataset and its size, and below it a canvas of tiles. Each tile hol
 close them. This page walks through every control on that screen with `bm_aging_annzarro.zarr`
 ({doc}`../data/demo-data`).
 
+Where the window is too narrow for the whole header, the **Focused cell** box narrows first (a long name then shows its end, and hovering gives the whole name), then the panel set buttons keep only their icons, then the **Focused gene** box narrows, and last the buttons move to a row of their own.
+
 ## The header
 
 ```{figure} ../_static/screens/user-guide/ui-header.png

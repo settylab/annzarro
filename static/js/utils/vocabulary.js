@@ -391,7 +391,7 @@ const cellGene = Object.freeze({
             label: 'To draw this plot', groups: 'Choose groups', genes: 'Add genes', groupsButton: 'Groups ▾', genesButton: 'Add genes ▾'
         }),
         genes: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'gene' : 'genes'}`,
-        rows: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'row' : 'rows'}`,
+        scores: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'score' : 'scores'}`,
         million: 'million',
         billion: 'billion',
         grouping: (cells) => `Grouping ${cells} cells…`,
@@ -572,7 +572,7 @@ const countPlot = Object.freeze({
         barCentre: (name) => `${name} (bin center)`, barOrder: (name) => `${name} (bin order)`
     }),
     buttons: Object.freeze({
-        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot options', ring: 'Hole', log: 'Log count axis',
+        sort: 'Sort by height', sortSlices: 'Sort by size', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot options', ring: 'Hole', log: 'Log count axis',
         fade: 'Fade by its fraction', csv: 'Download CSV', chooseLevels: `Choose ${plural.level}`, undo: 'Undo',
         adjust: 'Smoothing', bySize: 'Scale curves by level size'
     }),

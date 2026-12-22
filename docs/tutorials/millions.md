@@ -286,7 +286,7 @@ A time refusal, with the limit lowered to 300 s for the picture.
 
 ```{figure} ../_static/screens/tutorials/millions-080-runs-without-asking.png
 :class: screenshot
-:alt: The strip under a Cell-Gene Plot with the tags Runs without asking and 50 groups × 200 rows, and the pop-over of the first tag: "Long computations in this panel start without asking. Each can be canceled and stops by itself after 30 minutes." with the link Ask again.
+:alt: The strip under a Cell-Gene Plot with the tags Runs without asking and 50 groups × 200 genes, and the pop-over of the first tag: "Long computations in this panel start without asking. Each can be canceled and stops by itself after 30 minutes." with the link Ask again.
 :width: 60%
 
 The panel that runs without asking, and the way back.
@@ -294,13 +294,13 @@ The panel that runs without asking, and the way back.
 
 16. A size refusal is a different thing from a time refusal: the plot would be too large to draw, whatever the time.
     Build a matrix of 50 groups and 8,100 rows (for the picture, 40 sections of the 200 genes and one of 100). The notice reads
-    "50 groups × 8,100 rows = 405,000 cells of the matrix; the limit is 400,000." and offers no **Try anyway**, since no
+    "50 groups × 8,100 genes = 405,000 cells of the matrix; the limit is 400,000." and offers no **Try anyway**, since no
     time would help. It offers the edits that would make the plot draw: **Show Panel block 0 as one row** and
     **Remove Panel tail** (your sections' titles go there). Each is one click, and each can be undone with **Undo**.
 
 ```{figure} ../_static/screens/tutorials/millions-080-too-large.png
 :class: screenshot
-:alt: A notice reading "50 groups × 8,100 rows = 405,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." with the buttons Show Panel block 0 as one row and Remove Panel tail.
+:alt: A notice reading "50 groups × 8,100 genes = 405,000 cells of the matrix; the limit is 400,000. Remove a section or use fewer groups." with the buttons Show Panel block 0 as one row and Remove Panel tail.
 :width: 55%
 
 A size refusal: the limit, and the edits that would fit it.
@@ -323,7 +323,7 @@ Each statement was read from the app on the Tahoe-100M store (the rows for steps
 | Reading 20 genes: 10 of 20 · about 6 seconds left | progress notice, step 13 |
 | Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values) | question, step 14 |
 | Not run: it is estimated at about 6 minutes (runs over 5 minutes are not started by themselves) | time refusal with the limit lowered to 300 s, step 15 |
-| 50 groups × 8,100 rows = 405,000 cells of the matrix; the limit is 400,000 | size refusal, step 16 |
+| 50 groups × 8,100 genes = 405,000 cells of the matrix; the limit is 400,000 | size refusal, step 16 |
 
 The times are the paper's benchmark (median of cold runs on an Apple M3 Max laptop,
 {doc}`../reference/performance`); the screenshots here were not timed, and on your machine the

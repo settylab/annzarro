@@ -19,6 +19,7 @@
  * worded from counts the panel made once per plan or per drawing.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { hw } from '../../utils/host-words.js';
 import { describeSource, durationText, timeLeftText, queueOf, isCostRefusal, startLimitText } from '../../utils/source-notices.js';
 import { matrixLimits, boxLimits, restCounts, fewCells, MOMENT_STRIDE } from '../../utils/cell-gene-model.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
@@ -26,6 +27,16 @@ import { compactCount, exactCount } from '../../utils/coverage.js';
 import { createSteps } from '../../ui/steps.js';
 
 const S = VOCABULARY.cellGene.states;
+const W = VOCABULARY.word;
+
+/** The words of the generic source notice for this plot (utils/source-notices.js). */
+export const NOTICE_WORDS = Object.freeze({
+    thing: W.grouping, source: W.grouping, result: 'plot', Computing: 'Computing',
+    progressUnit: 'values', found: 'cells', act: { to: 'group', ing: W.grouping },
+    tags: { computing: 'Computing…' }, cycleKind: W.grouping,
+    off: `Cell Grouping is turned off${hw.offSuffix}.`,
+    subject: (snap) => (snap.title ? `The summary of ${snap.title}` : null)
+});
 const SRC = VOCABULARY.cellGene.sources;
 const P = VOCABULARY.progress;
 
@@ -152,7 +163,7 @@ export function describePlot(snap, ctx, plot, words) {
             return say('refused', 'warning', S.tags.tooLarge, S.boxValues(exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut, wayButtons(plot.ways));
         }
         return say('refused', 'warning', S.tags.tooLarge,
-            S.tooLarge(VOCABULARY.count(t.groups, 'group'), S.rows(t.rows), exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut,
+            S.tooLarge(VOCABULARY.count(t.groups, 'group'), S.genes(t.rows), exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut,
             wayButtons(plot.ways));
     }
 
@@ -176,8 +187,9 @@ export function describePlot(snap, ctx, plot, words) {
         case 'failed':
             // a reason the page has its own sentence for is the generic notice's (a limit, a busy server)
             if (Object.hasOwn(VOCABULARY.reasons, snap.reason)) break;
+            // what the dataset does not have stays missing: the way out is another column or layer, not the same request again
             return say('failed', 'error', S.tags.failed, S.failed(String(snap.message || S.noAnswer).replace(/[.\s]+$/, '')), '',
-                [['score-retry', S.buttons.retry]]);
+                [snap.reason === 'key_not_found' ? ['score-choose', 'Choose another'] : ['score-retry', S.buttons.retry]]);
         case 'queued': {
             // waiting for one of the page's own slots: its own computations are ahead
             const own = plot && typeof plot.ownJobAhead === 'function' ? plot.ownJobAhead() : null;
@@ -237,12 +249,14 @@ export function plotState(snap, { tooLarge = false, drawn = false } = {}) {
 /**
  * The strip's tag of a drawn plot: "28 groups × 63 rows", with the cells of the matrix that have no value (CXG-16).
  * @param {number} groups
- * @param {number} rows
+ * @param {number} rows - the entries of the gene axis, `scores` of them a one-row section's score
  * @param {number} missing - cells of the matrix with no value
  * @returns {{text: string, title: string}}
  */
-export function matrixTag(groups, rows, missing) {
-    const text = S.matrix(VOCABULARY.count(groups, 'group'), S.rows(rows));
+export function matrixTag(groups, rows, missing, scores = 0) {
+    const genes = rows - scores;      // a one-row section draws its score, not a gene
+    const across = [genes || !scores ? S.genes(genes) : '', scores ? S.scores(scores) : ''].filter(Boolean).join(', ');
+    const text = S.matrix(VOCABULARY.count(groups, 'group'), across);
     return { text, title: missing > 0 ? `${text} · ${S.noValue(missing)}` : text };
 }
 
@@ -305,4 +319,10 @@ export function vsRestNotes({ stats, groups, names, threshold, factors, title, o
     if (factors >= 2 && withCells.length > 1) rest = anyOff ? V.whatRestOn(withCells.length - 1, title) : V.whatRest(withCells.length - 1, title);
     else if (factors < 2 && anyOff) rest = V.restOff(off.groups, off.cells);
     return { few: fewTag, noRest, rest };
+}
+
+/** The select Choose another goes to: the Color layer's for a layer that is missing, else the Groups column's. */
+export function chooserOf(host, rec) {
+    const snap = rec && rec.handle.read();
+    return /no layer/.test((snap && snap.message) || '') ? host.closest('.tile').querySelector('.cgene-color-layer') : host.__azChooser || null;
 }

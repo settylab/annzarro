@@ -404,7 +404,7 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', s
     return h('div', { class: 'policy-row', data: { key: key.name, setting: key.name } },
         h('div', { class: 'policy-name d-flex flex-wrap align-items-center gap-1' },
             h('span', { class: 'fw-semibold policy-label', text: key.label || keyLabel(key) }),
-            keyHelp(key, key.label || key.name, { describes: [control] }),
+            h('span', { class: 'text-nowrap' }, ...keyHelp(key, key.label || key.name, { describes: [control] })),      // the mark and its Guide wrap together
             showKeyNames ? h('code', { class: 'small text-muted policy-key', text: key.name }) : null),
         h('div', { class: 'policy-control' }, control, hosts, inherited, capped, shipped, message,
             note ? h('div', { class: 'small text-muted fst-italic', text: note }) : null),

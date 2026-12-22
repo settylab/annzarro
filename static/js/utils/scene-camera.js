@@ -26,6 +26,8 @@
  * caught up, as are drags and pinches.
  */
 
+import { CLOUD_CAMERA } from './scene-3d.js';
+
 /**
  * Make Plotly's record of a 3D graph's camera the camera on screen: point the
  * scene at the current full layout and record the camera as a GUI edit, as
@@ -68,6 +70,16 @@ export function withShownCamera(gd, layout) {
     }
     syncSceneCamera(gd);
     return { ...layout, scene: { ...layout.scene, camera: scene.getCamera() } };
+}
+
+/**
+ * A 3D layout whose "Reset camera to default" goes to the camera a new plot opens with: that button clears the camera, and
+ * Plotly then takes it from the template, else from its own closer default.
+ * @param {Object} layout
+ * @returns {Object}
+ */
+export function withHomeCamera(layout) {
+    return layout && layout.scene ? { ...layout, template: { layout: { scene: { camera: JSON.parse(JSON.stringify(CLOUD_CAMERA)) } } } } : layout;
 }
 
 let _listening = false;

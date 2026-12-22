@@ -1,0 +1,1 @@
+**Small fixes.** Empty panels share one button look and size; a panel without a dataset offers **Browse datasets**; outlined buttons are easier to read in the light theme; the shortcuts list scrolls under its title; the **Species** box lines up with the selects; ids read "IDs"; and the free browser memory line is in plainer words.

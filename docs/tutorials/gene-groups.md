@@ -194,7 +194,7 @@ With Auto-update on, the panel follows the table.
 
 Nothing in the table changes. The column is still
 `kompot_de_Young_to_Old_fold_change: Mature_Young_2#TCAATTCAGTGAGGCT-1`, its condition still reads
-`> 0.1`, the table still shows 15 entries, and the Gene Set Analysis panel is not marked stale.
+`> 0.1`, the table still shows 15 entries, and the Gene Set Analysis panel is not marked out of date.
 
 ```{figure} ../_static/screens/tutorials/gene-groups-refocused-header.png
 :class: screenshot

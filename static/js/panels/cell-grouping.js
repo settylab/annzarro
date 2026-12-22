@@ -1325,7 +1325,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             if (_lim.learn(header && header.refused, _recipe)) queueMicrotask(() => groupSources().sources.sourceChanged(_id));
             const step = _undo.peek();
             return describeStatus({
-                recipe: _recipe, snap, header, cells: (DataManager.getCells() || []).length, nameOf, missing: _missing,
+                recipe: _recipe, snap, header, cells: (DataManager.getCells() || []).length, subset: DataManager.getSubset(), nameOf, missing: _missing,
                 cycleIds: snap && snap.state === 'cycle' ? cycleIds(_id) || [] : [], self: _id,
                 loopUndo: !!(step && step.closesLoop), under: _lim.underAgain(_recipe, !!snap && snap.state === 'ready'),
                 obsmWidth: (key) => obsmWidth(structureRead(), key),
