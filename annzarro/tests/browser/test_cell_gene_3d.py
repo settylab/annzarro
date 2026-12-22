@@ -519,6 +519,33 @@ def test_rotation_horizontal_angle_and_along_the_axis_as_rendered(page, served):
     until(page, "(id) => !('labels3d' in window.PanelManager.getPanel(id).getConfig())", P)
 
 
+def test_an_option_changed_just_after_a_turn_draws_the_labels_for_the_camera_on_screen(page, served):
+    _open3d(page, served, genes=8, view="3d", mode="dots", labels3d={"rotation": "along"})
+    _mesh_drawn(page)
+    _labels(page)
+    _plot_options(page)
+    page.wait_for_selector("[data-popover='plot-options'] [data-option='labels3dRotation']", state="visible")
+    # both in one task of the page: the redraw starts before the turned camera has rested and been stored
+    stored = page.evaluate("""async ([s, id, c]) => {
+      await window.Plotly.relayout(document.querySelector(s), {'scene.camera': c});
+      const field = document.querySelector("[data-popover='plot-options'] [data-option='labels3dRotation']");
+      field.value = 'across';
+      field.dispatchEvent(new Event('change', {bubbles: true}));
+      return window.PanelManager.getPanel(id).getConfig(); }""", [PLOT, P, Z_CLEAR[1]])
+    assert stored["labels3d"] == {"rotation": "across"} and "camera" not in stored, stored
+    until(page, "(id) => !!window.PanelManager.getPanel(id).getConfig().camera", P)
+    end = time.time() + 10
+    while True:
+        want = _edge_angle(_labels(page))
+        rendered = page.evaluate(ROTATIONS, PLOT)
+        if len(set(rendered)) == 1 and abs(abs(rendered[0] - want) - 90) <= 6:
+            break
+        if time.time() > end:
+            raise AssertionError(("not across the gene edge", rendered, want))
+    eye = page.evaluate(EYE, PLOT)
+    assert abs(eye["x"] - 1.6) < 1e-3 and abs(eye["y"] - 1.6) < 1e-3, ("the camera stays turned", eye)
+
+
 ANGLES_OF = """([s, name]) => { const g = document.querySelector(s);
   return g._fullLayout.scene.annotations.map((a, i) => { if (a.name !== name) return null;
     const t = g.querySelector(`g.annotation-scene[data-index="${i}"] .annotation-text-g`);
