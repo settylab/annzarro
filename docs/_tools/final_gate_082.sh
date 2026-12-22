@@ -5,6 +5,8 @@
 #          runs only step 4 on shard I of N (each shard is one run-test call, to fit the time limit)
 set -u
 PY=${PY:-python}
+# step 4 requires every link: the Tahoe-100M views are checked against this store unless another is named
+export ANNZARRO_SCALE_STORE="${ANNZARRO_SCALE_STORE:-$HOME/annzarro-test-data/demo-clones/tahoe_95.6M.zarr}"
 fail=0
 if [ "${ONLY:-}" != 4 ]; then
 echo "== 1. log2 grep (only the two math.log2 code lines each in chunking.md, preparing-a-store.md allowed)"
@@ -25,7 +27,7 @@ for pat in "5 groups · 1,792 of 8,090" "Monocyte \| Young" "tut-cg-column" "Bot
 done
 fi
 echo "== 4. start_links check ${STEP4_SHARD:-all}"
-$PY docs/_tools/start_links.py check ${STEP4_SHARD:+--shard $STEP4_SHARD} || fail=1
+$PY docs/_tools/start_links.py check --require-all ${STEP4_SHARD:+--shard $STEP4_SHARD} || fail=1
 if [ "${ONLY:-}" != 4 ]; then
 echo "== 5. sphinx -W"
 $PY -m sphinx -W -b html docs ${OUT:-/tmp/docs-gate-html} || fail=1

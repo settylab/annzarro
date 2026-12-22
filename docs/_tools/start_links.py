@@ -21,8 +21,10 @@ its host:port swapped for the test server, and fails on a page error or a panel 
 draw. A panel the view lists as closed (no tile) must be in the restored state: held by the panel
 manager, closed, of the type its id names, with its saved title. A Gene Set Analysis panel with Auto-update off draws when it says how many gene ids Run would
 send (opening a link sends nothing); with Auto-update on it has to show results. It also reports panel settings the app dropped while loading (renamed or retired keys).
-Links to a store that is not available are skipped; set ANNZARRO_SCALE_STORE to a Tahoe-100M
-store (or any prefix of it, e.g. its first 2 million cells) to check the scale links against it.
+Without bm_aging_annzarro.zarr nothing is checked and `check` stops. Links to one of the other stores
+are skipped when it is not available, and the last line says how many; `check` fails if it opened no
+link, and with --require-all (the release gate) if it skipped any. Set ANNZARRO_SCALE_STORE to a
+Tahoe-100M store (or any prefix of it, e.g. its first 2 million cells) to check the scale links against it.
 
 `scale` writes the views of the paper's scale figure (docs/paper/scale.md) from the view files
 of its v0.4.0 screenshots, figures/scale/*.view.json in the paper repository, adding the cell
@@ -228,20 +230,22 @@ def _serve(data_dir: Path) -> tuple[subprocess.Popen, str]:
     raise SystemExit("server did not start")
 
 
-def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None) -> int:
+def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None,
+          require_all: bool = False) -> int:
     """Open every panel set file (or `files`; or shard i of n of them, 0-based) headless."""
     from playwright.sync_api import sync_playwright
 
+    if not (DATA_DIR / PROTOCOL_DATASET).is_dir():
+        raise SystemExit(f"{DATA_DIR / PROTOCOL_DATASET} not found: set ANNZARRO_DOCS_DATA to the directory that holds it")
     data_dir = Path(tempfile.mkdtemp(prefix="start-links-"))
-    for store in ("bm_aging_annzarro.zarr",):
-        os.symlink(DATA_DIR / store, data_dir / store)
+    os.symlink(DATA_DIR / PROTOCOL_DATASET, data_dir / PROTOCOL_DATASET)
     neuro = DATA_DIR / "neuro_demo" / "celegans_connectome_cengen.zarr"   # docs/_tools/datasets/celegans_connectome.py
     if neuro.exists():
         os.symlink(neuro, data_dir / neuro.name)
     if os.environ.get("ANNZARRO_SCALE_STORE"):
         os.symlink(Path(os.environ["ANNZARRO_SCALE_STORE"]).resolve(), data_dir / SCALE_STORE)
     proc, root = _serve(data_dir)
-    failures = 0
+    failures = checked = skipped = 0
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -252,7 +256,9 @@ def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None)
                 ps = json.loads(path.read_text())
                 if not (data_dir / ps["dataset"]).exists():
                     print(f"skip {path.parent.name}/{path.stem}: {ps['dataset']} not available")
+                    skipped += 1
                     continue
+                checked += 1
                 link = path.with_suffix(".url.txt").read_text().strip()
                 assert link.startswith(START_BASE + "/?dataset_path="), link
                 configs = ps["view"]["layout"]["panelConfigs"]
@@ -288,13 +294,15 @@ def check(files: list[Path] | None = None, shard: tuple[int, int] | None = None)
     finally:
         proc.terminate()
         proc.wait(10)
-    return 1 if failures else 0
+    print(f"checked {checked} of {checked + skipped} link(s), {skipped} skipped (dataset not available)")
+    return 1 if failures or not checked or (require_all and skipped) else 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("what", choices=["protocol", "scale", "write", "check"])
     ap.add_argument("--shard", help="check only: I/N, every N-th panel set file starting at I (0-based)")
+    ap.add_argument("--require-all", action="store_true", help="check only: fail if any link is skipped")
     args = ap.parse_args()
     what = args.what
     if what == "protocol":
@@ -305,7 +313,7 @@ def main() -> int:
         write_links()
     else:
         shard = tuple(int(x) for x in args.shard.split("/")) if args.shard else None
-        return check(shard=shard)
+        return check(shard=shard, require_all=args.require_all)
     return 0
 
 
