@@ -65,6 +65,7 @@ import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
 import { describeStatus, smallLine, noGroupReasons, shownGrouping, createEmptySteps } from './cell-grouping/status.js';
 import { progressBar } from '../utils/source-notices.js';
 import { wait } from '../utils/wait.js';
+import { everythingSeen } from '../utils/host-binding.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
 import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
@@ -998,7 +999,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _asked = _factors ? _factors.wanted() : [];
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
-                visible: () => _visible && !!_dom && _dom.root.isConnected,
+                visible: () => (_visible || everythingSeen()) && !!_dom && _dom.root.isConnected,
                 onChange: (snap) => { _snap = snap; noteKey(snap); settleOrder(); paint(); syncHistograms(); },
                 onError: (error) => _fail.fail(error)
             });
