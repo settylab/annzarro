@@ -3,11 +3,12 @@
  * breakpoint), only as far as it has to for everything to fit:
  *
  *   1. everything at its natural width, the buttons with their labels;
- *   2. `agents-compact`: the Agents button (there only with agent connections on) keeps its icon: agents on must not cost the
- *      other buttons their labels;
- *   3. `cell-tight`: the focused cell column gives up as much width as the row
+ *   2. `cell-tight`: the focused cell column gives up as much width as the row
  *      is short of, down to the minimum that shows a barcode (a longer name is
- *      whole in the tooltip, its end shown);
+ *      whole in the tooltip, its end shown); before any button changes, so that
+ *      the name of another cell moves no button;
+ *   3. `agents-compact`: the Agents button (there only with agent connections on) keeps its icon: agents on must not cost the
+ *      other buttons their labels;
  *   4. `actions-compact`: the buttons keep their icons (the label is the tooltip);
  *   5. `focus-tight`: the focused gene column gives up width too, down to the
  *      minimum that shows an Ensembl ID;
@@ -22,7 +23,7 @@
  * row without overflow is the layout, so the outcome depends on nothing but
  * the window and the content and cannot flip back and forth.
  */
-export const STEPS = ['agents-compact', 'cell-tight', 'actions-compact', 'focus-tight'];
+export const STEPS = ['cell-tight', 'agents-compact', 'actions-compact', 'focus-tight'];
 export const WRAPPED_CLASS = 'header-wrapped';
 const ALL_CLASSES = [...STEPS, WRAPPED_CLASS];
 const ONE_ROW = STEPS.map((_, i) => STEPS.slice(0, i)).concat([STEPS]);

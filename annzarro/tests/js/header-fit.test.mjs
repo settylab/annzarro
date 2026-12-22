@@ -1,6 +1,6 @@
 /**
- * The header's ladder (static/js/utils/header-fit.js): the focused cell input tightens, then the buttons
- * turn to icons, then the focused gene input tightens, then the buttons take a row of their own. The dataset is the button of the
+ * The header's ladder (static/js/utils/header-fit.js): the focused cell input tightens, then the Agents button keeps its
+ * icon, then the other buttons turn to icons, then the focused gene input tightens, then the buttons take a row of their own. The dataset is the button of the
  * dataset bar, so it is not a step of the header.
  *
  * Drives the REAL fitDatasetHeader against a header whose row width is a model of which steps are on.
@@ -42,14 +42,14 @@ function header({ room, natural, frees }) {
 const steps = classes => STEPS.filter(c => classes.has(c));
 const FREES = { 'agents-compact': 45, 'cell-tight': 100, 'actions-compact': 375, 'focus-tight': 100 };
 
-test('the header has four steps before it wraps: the Agents label, the cell box, the button labels, then the gene box', () => {
-    assert.deepEqual(STEPS, ['agents-compact', 'cell-tight', 'actions-compact', 'focus-tight']);
+test('the header has four steps before it wraps: the cell box, the Agents label, the button labels, then the gene box', () => {
+    assert.deepEqual(STEPS, ['cell-tight', 'agents-compact', 'actions-compact', 'focus-tight']);
 });
 
-test('a row short by less than the Agents label gives up that label alone', () => {
-    const { h, classes } = header({ room: 1620, natural: 1660, frees: FREES });
+test('a row short by more than the cell box can give costs the Agents button its label, no other', () => {
+    const { h, classes } = header({ room: 1540, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
-    assert.deepEqual(steps(classes), ['agents-compact']);
+    assert.deepEqual(steps(classes), ['cell-tight', 'agents-compact']);
 });
 
 test('a row that fits keeps every step off', () => {
@@ -62,19 +62,19 @@ test('a row that fits keeps every step off', () => {
 test('a row a little short has only the cell box narrowed: the buttons keep their labels', () => {
     const { h, classes } = header({ room: 1600, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
-    assert.deepEqual(steps(classes), ['agents-compact', 'cell-tight']);
+    assert.deepEqual(steps(classes), ['cell-tight']);
 });
 
 test('a row shorter still has the labels turned to icons and the gene box left whole', () => {
     const { h, classes } = header({ room: 1300, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
-    assert.deepEqual(steps(classes), ['agents-compact', 'cell-tight', 'actions-compact']);
+    assert.deepEqual(steps(classes), ['cell-tight', 'agents-compact', 'actions-compact']);
 });
 
 test('the gene box gives way only once the buttons are icons', () => {
     const { h, classes } = header({ room: 1100, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
-    assert.deepEqual(steps(classes), ['agents-compact', 'cell-tight', 'actions-compact', 'focus-tight']);
+    assert.deepEqual(steps(classes), ['cell-tight', 'agents-compact', 'actions-compact', 'focus-tight']);
     assert.ok(!classes.has(WRAPPED_CLASS));
 });
 
@@ -82,5 +82,5 @@ test('a row that still does not fit wraps, with the tight layout kept', () => {
     const { h, classes } = header({ room: 700, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
     assert.ok(classes.has(WRAPPED_CLASS));
-    assert.deepEqual(steps(classes), ['agents-compact', 'cell-tight', 'actions-compact', 'focus-tight']);
+    assert.deepEqual(steps(classes), ['cell-tight', 'agents-compact', 'actions-compact', 'focus-tight']);
 });
