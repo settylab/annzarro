@@ -158,7 +158,7 @@ def _capture(browser, root, store, document, final=None):
         opened = page.evaluate("([d, o]) => window.annzarroHeadless.open(d, o)", [document, {"dataset": store, "timeoutMs": 60000}])
         assert opened["status"] == "success", opened
         ids = list(document["view"]["layout"]["panelConfigs"])
-        done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [ids, {"timeoutMs": 60000, "asksEnd": True}])
+        done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [ids, {"timeoutMs": 60000}])
         assert done["ok"] is True, done
         configs = document["view"]["layout"]["panelConfigs"]
         page.wait_for_function(COLOURED, arg=[i for i in ids if i.startswith("cell-plot") and configs[i].get("color")], timeout=20000)
@@ -611,7 +611,7 @@ def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_comput
         page.route("**/api/v1/data/cell_groups*", lambda route: None if counts(route.request) else route.continue_())
         with page.expect_request(counts, timeout=20000):
             page.fill('.tile[data-tile-id="cell-table-a"] input[type="search"]', "cell_00")
-        done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [["cell-count-d"], {"timeoutMs": 5000, "asksEnd": True}])
+        done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [["cell-count-d"], {"timeoutMs": 5000}])
     finally:
         page.unroute_all(behavior="ignoreErrors")
         page.close()

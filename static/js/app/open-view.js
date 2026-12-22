@@ -21,7 +21,7 @@ import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
 export const MAX_PANELS = 24;
 
 /**
- * @param {{history: Object, labelOf: Function, locateStore: Function, applyView: Function, requestKeptSize: Function, linkSeed: Function,
+ * @param {{history: Object, labelOf: Function, locateStore: Function, applyView: Function, makeRoom: Function, requestKeptSize: Function, linkSeed: Function,
  *   notify: Function, aboutIt: Function, keptIntent: Function}} host
  */
 export function createViewOpener(host) {
@@ -44,8 +44,7 @@ export function createViewOpener(host) {
             ...(plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
-        PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
-        incoming.forEach(id => PanelManager.removePanel(id));
+        host.makeRoom(incoming);
         const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter });
         if (applied && applied.status === 'cancelled') return { status: 'cancelled', tooMany, tiles, position };
         PanelManager.updateSourcePanelSelection();

@@ -9,7 +9,7 @@ a header, a cookie or a name that somebody on the way put there, and none of tod
 
 **The one exception is ``Host``, read only to refuse:** a name this server does not know gets ``403 unknown_host`` before anything else, so that a web
 page whose name was pointed at this computer cannot use the signed way. That answer is not signed. The name is judged as for any other agent
-route: by the rule of every route (``host_rule.answered``), and by that of the agent routes (``guard.host_refusal``), which holds with sign-in too.
+route: by the rule of every route (``host_rule.unknown``), and by that of the agent routes (``guard.host_refusal``), which holds with sign-in too.
 
 A request is taken in this order: the grant and the signature by its key; the nonce, its age and its one use (:mod:`.nonces`); then whatever
 ``guard.agent_guard`` asks of that key at the entrance. **Everything that says "refused" comes after the nonce was spent.** Somebody on the
@@ -84,7 +84,7 @@ class SignedWay:
         try:
             # a page whose name was rebound to this computer has that name here; an agent has an address or a name of this server
             config = self.app.config
-            refusal = guard.host_refusal(config, environ, environ.get("HTTP_HOST", "")) if host_rule.answered(config, environ) else {"error": "unknown_host"}
+            refusal = guard.host_refusal(config, environ, environ.get("HTTP_HOST", "")) if host_rule.unknown(config, environ) is None else {"error": "unknown_host"}
             reply = _json(status=403, **refusal) if refusal else step(environ)
         except HTTPException as error:                  # the body: too long, or the client went away in the middle
             reply = _json("too_large" if error.code == 413 else "bad_request", error.code)

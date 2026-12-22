@@ -100,7 +100,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 phase = PHASE.drawing;
                 try {
                     const size = check ? { width: at.width, height: at.height, scale: 1 } : { width: claimed.width || undefined, height: claimed.height || undefined, scale: claimed.scale || undefined };
-                    await frame.run(null, { ids: [panel], formats: claimed.formats, timeoutMs, asksEnd: true, ...size },
+                    await frame.run(null, { ids: [panel], formats: claimed.formats, timeoutMs, ...size },
                         { before: hooks.before, progress: async (record) => {
                             if (check && record.ok && record.images && record.images.png) images[panel] = record.images.png;
                             return hooks.progress({ ...record, subset: record.subset || opened.subset });

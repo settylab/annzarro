@@ -170,8 +170,8 @@ def test_agent_route_accepts_the_loopback_names(tmp_path, host):
 
 
 def test_agent_route_knows_the_configured_name_the_machine_the_public_url_and_a_declared_proxys_forwarded_host(tmp_path, monkeypatch):
-    from annzarro.server.agent import guard as guard_module
-    monkeypatch.setattr(guard_module, "_MACHINE", {"node7", "node7.lab.example"})
+    from annzarro.server import host_rule
+    monkeypatch.setattr(host_rule, "_machine_names", lambda: frozenset({"node7", "node7.lab.example"}))
 
     def status(app, host, **extra):
         token = make_token(app)[0]
@@ -431,8 +431,8 @@ def _forwarded(app, forwarded, host="internal.example", path="/mcp/_probe", meth
 
 
 def test_behind_a_declared_proxy_an_unknown_forwarded_host_is_refused_on_every_token_route_and_a_known_one_passes(tmp_path, monkeypatch):
-    from annzarro.server.agent import guard as guard_module
-    monkeypatch.setattr(guard_module, "_MACHINE", {"node7"})
+    from annzarro.server import host_rule
+    monkeypatch.setattr(host_rule, "_machine_names", lambda: frozenset({"node7"}))
     app = _behind_proxy(tmp_path, public_url="https://az.example.org/x")
     from annzarro.tests.server.route_reach import agent_rules, concrete, guard_kind
     walk = [r for r in agent_rules(app) if guard_kind(app, r) == "agent"]

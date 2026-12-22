@@ -229,7 +229,7 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
             tiles = list(driver.inspect())
             timed_out = ""
             try:
-                driver.settle(tiles, asks_end=True)
+                driver.settle(tiles)
             except ExportTimeout as exc:
                 timed_out = str(exc)             # a tile that never settles is a record, not the end of the check
                 log(f"Note: {exc}")

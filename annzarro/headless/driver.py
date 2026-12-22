@@ -224,15 +224,13 @@ class Driver:
                                 + _waiting_text(result.waiting, result.message) + ").")
         return result
 
-    def settle(self, ids: List[str], asks_end: bool = False) -> Dict[str, Dict[str, Any]]:
+    def settle(self, ids: List[str]) -> Dict[str, Dict[str, Any]]:
         """``{id: {state, message, coverage?}}`` once the figures of ``ids`` are final.
-
-        ``asks_end``: a computation that waits for the user's go-ahead ends its panel as ``question`` (nothing answers it).
 
         Raises:
             ExportTimeout: Not final within the timeout; the message says which panel was still doing what.
         """
-        options = {"timeoutMs": int(self.timeout * 1000), **({"asksEnd": True} if asks_end else {})}
+        options = {"timeoutMs": int(self.timeout * 1000)}
         answer = self._eval(_js("settled", ids, options), self.timeout + 30) or {}
         if not answer.get("ok"):
             raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s ("

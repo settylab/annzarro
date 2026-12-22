@@ -21,7 +21,6 @@ import logging
 import re
 import ssl
 from functools import wraps
-from urllib.parse import urlsplit
 
 from flask import abort, current_app, g, jsonify, request, session
 
@@ -98,53 +97,12 @@ def body(limit=None) -> dict:
     return found if isinstance(found, dict) else {}
 
 
-def _host_of(text):
-    """The host name of a ``Host`` header value or an address, lower case, without port or brackets."""
-    text = (text or "").strip().lower()
-    if not text:
-        return ""
-    return (urlsplit(text if "//" in text else "//" + text).hostname or "")
-
-
-def _machine_names() -> set:
-    """The machine's own name and fully qualified name, lower case (looked up once: they do not change while the server runs)."""
-    global _MACHINE
-    if _MACHINE is None:
-        import socket
-        names = set()
-        for lookup in (socket.gethostname, socket.getfqdn):
-            try:
-                names.add(lookup().strip().lower())
-            except OSError:
-                pass
-        _MACHINE = {n for n in names if n}
-    return _MACHINE
-
-
-_MACHINE = None
-
-
-def _is_ip_literal(host) -> bool:
-    try:
-        ipaddress.ip_address(host.split("%")[0])
-        return True
-    except ValueError:
-        return False
-
-
 def host_known(config, host) -> bool:
-    """Whether ``host`` (a ``Host`` header value, the port never compared) is a name this server answers to: a loopback name, any IP
-    literal (DNS rebinding needs a name the attacker controls, and an address is none), the configured host when it is a name, the
-    machine's own name and fully qualified name, the host of ``agent.public_url`` and the names of ``server.allowed_hosts`` (all from the Host
-    rule's own list, ``host_rule._own_names``). Behind a declared proxy ``request.host`` is the
-    host the proxy forwarded (``ProxyFix``) and it is compared with this same list: the presence of ``X-Forwarded-Host`` admits nothing."""
-    from annzarro.server.host_rule import _own_names
-    name = _host_of(host)
-    if not name:
-        return False
-    if name in LOOPBACK_NAMES or _is_ip_literal(name):
-        return True
-    return name in _own_names(config)      # the one list of the Host rule: the machine's names, the configured host, `agent.public_url`, `server.allowed_hosts`
+    """Whether ``host`` (a ``Host`` header value, the port never compared) is a name this server answers to: the Host rule's own judgement
+    (``host_rule.allowed_host``), and the machine's own names also where the server is not shared. Behind a declared proxy ``request.host`` is
+    the host the proxy forwarded (``ProxyFix``) and it is compared with the same names: the presence of ``X-Forwarded-Host`` admits nothing."""
+    from annzarro.server import host_rule
+    return host_rule.allowed_host(config, host) or host_rule.host_name(host) in host_rule._machine_names() - {""}
 
 
 #: ``reason`` of an ``unknown_host`` whose forwarded name is known and whose own is not
