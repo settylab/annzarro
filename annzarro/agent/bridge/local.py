@@ -24,7 +24,7 @@ from annzarro.utils import process, server_record
 from annzarro.agent import fingerprint, wire
 from annzarro.utils.loopback import is_loopback
 
-NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
+NOT_READABLE = "This AnnZarro was started by another user, or it is not running."
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
 NO_ANSWER = "AnnZarro did not answer at `{address}`. It may be starting or stopping. Try again. Your proof was not sent."
 REFUSED = "AnnZarro at `{address}` refused the first question (status {status}). Its log says why. Your proof was not sent."
