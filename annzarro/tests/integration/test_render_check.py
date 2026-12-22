@@ -36,8 +36,8 @@ SIGNATURE = {"id": "gene-signature-S1", "title": "Markers", "genes": ["GENE004",
 CONFIGS = {
     "default": None,
     "levels": "limits:\n  groups: 2\n",
-    "ask": "limits:\n  live_update_s: 0\n  ask_first_s: 0\n",
-    "refused": "limits:\n  live_update_s: 0\n  ask_first_s: 0\n  refuse_s: 0\n",
+    "ask": "limits:\n  ask_first_s: 0\n",
+    "refused": "limits:\n  ask_first_s: 0\n  refuse_s: 0\n",
 }
 #: the panels the Cell-Gene Plot adds do not draw while the level limit is 2 (their cell axis has 3 levels), so that run leaves them out
 NEEDS_LEVELS_OK = ("cell-gene-ready", "cell-gene-nolayer")

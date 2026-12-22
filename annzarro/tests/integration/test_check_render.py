@@ -96,7 +96,7 @@ def test_a_tile_that_ends_in_error_is_exit_1_with_the_record_and_its_image(faile
 
 def test_a_question_is_reported_and_yes_does_not_answer_a_computation_that_waits_for_a_go_ahead(store, tmp_path):
     config = tmp_path / "site.yaml"
-    config.write_text("limits:\n  live_update_s: 0\n  ask_first_s: 0\n")
+    config.write_text("limits:\n  ask_first_s: 0\n")
     document = one_set("cell-plot-ready", "cell-gene-nolayer", "gene-signature-S1")
     document["view"]["layout"]["panelConfigs"]["cell-gene-nolayer"] = cell_gene("cell-gene-nolayer", "X")
     asked = check_panel_set(store, document, render=str(tmp_path / "a"), timeout=180, config=str(config))
