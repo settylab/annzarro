@@ -3,6 +3,7 @@
 The state directory must be the user's and not writable by group or others (0755 is fine, and the server never changes its mode);
 ``run/``, which holds the secrets, is 0700: the server makes it so, and tightens it when it is the user's. Whatever still keeps agents
 off is shown in the page, with the reason and the command that fixes it, not only in the log."""
+import contextlib
 import json
 import os
 import stat
@@ -152,9 +153,9 @@ def test_a_file_that_goes_while_the_run_directory_is_looked_at_does_not_stop_a_s
     scandir = os.scandir
 
     def listed(path):
-        entries = scandir(path)
+        entries = list(scandir(path))
         (run / ".half.tmp").unlink()
-        return entries
+        return contextlib.nullcontext(entries)
     monkeypatch.setattr(owner.os, "scandir", listed)
     assert owner.prepare_run_dir({"state_dir": str(tmp_path)}) is None
 
