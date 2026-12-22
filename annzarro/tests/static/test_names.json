@@ -9275,6 +9275,9 @@
   "test_start_with_flags_only_from_an_unrelated_cwd",
   "test_the_server_exits_with_the_process_named_in_exit_with_parent"
  ],
+ "annzarro/tests/integration/test_edit_badge.py": [
+  "test_a_plot_says_updating_before_it_is_drawn_again"
+ ],
  "annzarro/tests/integration/test_export_asks_first.py": [
   "test_a_source_that_only_the_hover_reads_holds_no_figure_back",
   "test_an_export_whose_computation_asks_first_ends_at_once_and_writes_nothing"

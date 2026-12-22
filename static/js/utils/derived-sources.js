@@ -36,6 +36,16 @@ const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
 /** What a consumer reads while its value is on its way: those, the old values kept meanwhile, and a table being built for it. */
 const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']);
 
+/** What each maker of sources knows: which sources have an edit in its pause, and which panels wait for a value of theirs. */
+const MAKERS = new Set();
+const EDITS = new Set();
+/** Call `fn(id)` when a source is edited, before its pause. */
+export const onSourceEdit = (fn) => { EDITS.add(fn); };
+/** Whether an edit of the source is in its pause. */
+export const inPause = (id) => [...MAKERS].some((m) => m.inPause(id));
+/** Whether a value the panel shows is on its way: not one that was refused, failed, was stopped or asks first. */
+export const waitsForValue = (panelId) => [...MAKERS].some((m) => m.waitsForValue(panelId));
+
 /**
  * @typedef {Object} Sources
  * @property {(id: string) => ({title: string, kind?: string, recipe: () => Object, gate?: (panelId: ?string) => (Object|null),
@@ -217,6 +227,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         return Object.assign(handle, { state: snap.state, onItsWay, asked: snap.state === 'awaiting' || snap.scoreState === 'awaiting' ? snap : null }) && snap;
     }
 
+    MAKERS.add({ inPause: (id) => pending.has(id),
+        waitsForValue: (panelId) => [...handles].some((h) => h.panelId === panelId && h.onItsWay && !h.role.startsWith('hover') && h.visible()) });
     // the work under way for consumers on screen: an edit in its pause, or a value on its way (as last read: every change is told)
     reportWork(() => [...handles].filter((h) => (h.onItsWay || pending.has(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
@@ -376,6 +388,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         next.timer = setTimer(() => applyAfterPause(id, mine), liveDelayMs);
         pending.set(id, next);
         notifySource(id);
+        for (const fn of EDITS) fn(id);
     }
 
     /** The pause after the last edit of a source is over: its consumers read the edited recipe, unless its input is not known yet. */

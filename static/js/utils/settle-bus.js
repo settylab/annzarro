@@ -43,6 +43,9 @@ export function beginWork(why, host = null) {
     return () => { if (_work.delete(entry)) notifySettle(); };
 }
 
+/** Whether a redraw of this plot is due or runs. @param {HTMLElement} host */
+export const isDrawing = (host) => [..._work].some((w) => w.host === host);
+
 /** Run `fn` as work under way, until what it returns has ended. @param {string} why @param {() => *} fn @param {?HTMLElement} [host] @returns {Promise<*>} */
 export async function duringWork(why, fn, host = null) {
     const end = beginWork(why, host);

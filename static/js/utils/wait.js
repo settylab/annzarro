@@ -11,7 +11,8 @@
  *   {text, detail?, count?, done?, total?, cancel?, cancelLabel?, also?: [[label, fn], ...], ask?: [[label, fn, primary?, name?], ...], tick?: {id, ticked}, line?}.
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
  * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). `line`
- * is a place in the flow (the track stands still and the host is not busy). One display per host; each caller (an operation, the
+ * is a place in the flow (the track stands still and the host is not busy). `under`: an edit that has waited long enough already, so its
+ * badge is put at once; whatever else is said is said before it. One display per host; each caller (an operation, the
  * painter) is a `key`, the last one said is shown, and the display goes when none is left. Returns, for what this call said, 'badge' when the badge says
  * it (the painter then leaves its own tag out), 'line' for the line, else null.
  */
@@ -70,7 +71,7 @@ function anchorOf(host, make) {
 const waysOf = (now) => [...(now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : [])), ...(now.also || [])];
 
 /** The badge: put (after 250 ms) or taken away at once. */
-function badge(host, now, rest = []) {
+function badge(host, now, rest = [], due = false) {
     const state = BADGES.get(host) || { anchor: null, timer: null, shown: false, now: null };
     BADGES.set(host, state);
     state.now = now || state.now;
@@ -102,7 +103,7 @@ function badge(host, now, rest = []) {
         state.shown = false;
         state.now = null;            // the last wait is not kept: its Cancel closes over the panel
         state.rest = null;
-    } else if (state.shown) put();
+    } else if (state.shown || due) { clearTimeout(state.timer); put(); }
     else if (!state.timer) state.timer = setTimeout(put, BADGE_AFTER_MS);
 }
 
@@ -151,13 +152,14 @@ export function wait(host, say, key = '') {
     if (!said) SAID.set(host, said = new Map());
     said.delete(key);
     if (say) said.set(key, say);
-    const now = [...said.values()].pop() || null;
+    const all = [...said.values()];
+    const now = all.filter((one) => !one.under).pop() || all.pop() || null;
     let el = elementOf(host);
     const set = (name, on, value = '') => (on ? host.setAttribute(name, value || 'true') : host.removeAttribute(name));
     set('aria-busy', !!now && !now.ask);
     const asBadge = !!now && !now.line && drawn(host);
     set('data-wait', !!now && !now.line && !asBadge, 'over');
-    badge(host, asBadge ? now : null, [...said.values()].filter((one) => one !== now).reverse());
+    badge(host, asBadge ? now : null, [...said.values()].filter((one) => one !== now && !one.under).reverse(), [...said.values()].some((one) => one.under));
     if (!now || asBadge) {
         if (el) host.removeChild(el);
         return asBadge && now === say ? 'badge' : null;
