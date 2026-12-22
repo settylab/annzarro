@@ -21,6 +21,7 @@ import { setPaletteFirst } from '../../ui/palette-select.js';
 import { Config } from '../../config.js';
 import { largeThreshold, textObsColumns, limitTextAxisOptions, limitSetOptions } from './large-plot-controls.js';
 import { scaleDirection } from '../../utils/color-scales.js';
+import { carried } from '../../utils/closed-restore.js';
 
 // Annotation columns that are numeric in a typical scanpy/anndata object, in
 // the order we would rather plot them. Used only when the matrix source is
@@ -1261,6 +1262,8 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
       $tableFilterSelect.append($option);
     });
     
+    if (carried.has(currentValue)) $tableFilterSelect.append(new Option(carried.get(currentValue).title || currentValue, currentValue));      // a table that cannot be built here stays chosen
+    
     // Check if the current table filter is still available
     const isCurrentTableAvailable = currentValue && 
       currentValue !== 'none' && 
@@ -1287,8 +1290,6 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
         panel.onDataUpdate('tableChanged', {});
       }
     }
-    
-    console.log(`Updated table filter dropdown for panel ${id} with ${tablePanels.length} table options`);
   } else {
     // If dropdown not found but we have panel data, try to update settings directly
     const panel = window.PanelManager ? window.PanelManager.getPanel(id) : null;
@@ -1303,10 +1304,9 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
           currentTableFilter !== 'none' && 
           tableIds.includes(currentTableFilter);
         
-        if (!isCurrentTableAvailable && currentTableFilter && currentTableFilter !== 'none') {
+        if (!isCurrentTableAvailable && currentTableFilter && currentTableFilter !== 'none' && !carried.has(currentTableFilter)) {
           // Reset to 'none' since the table is no longer available
           settings.tableFilter = 'none';
-          console.log(`Reset table filter for panel ${id} to 'none'`);
           
           // Call onDataUpdate with tableChanged event if available
           if (panel.onDataUpdate) {

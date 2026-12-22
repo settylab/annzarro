@@ -1,0 +1,1 @@
+**A plot no longer loses its table filter without a word.** A link or panel set whose plot was filtered by a type of table this server has switched off drew every cell, showed **None** and saved it so. The plot now keeps the filter, draws no cells and says **Filter not applied**; choosing **None** or another table ends that.
