@@ -263,6 +263,8 @@ def run_stage(stage, cwd, base_env, logdir, runner, cancel, part=1):
         if tally["collected"]:
             ok = ok and not recorded and not tally["never"]
             note = tally_line(tally)
+        elif part > 1:      # only the record says what the earlier parts left to run
+            ok, note = False, "a resumed run with no record of the collected tests: not known what ran"
     # killed by a signal, or (pytest's exit 2) stopped with browser tests left over
     interrupted = rc < 0 or (rc == 2 and stage.name == "browser" and bool(tally["never"]))
     if interrupted:

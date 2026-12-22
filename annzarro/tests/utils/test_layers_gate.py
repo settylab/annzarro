@@ -621,6 +621,18 @@ def test_tests_without_a_result_fail_a_stage_that_exits_zero(gate, tree):
     assert code == 1 and "1 never ran" in by_name(entry)["browser"]["note"]
 
 
+def test_a_resumed_run_without_a_record_of_what_was_collected_never_passes(gate, tree):
+    def silent(rc):     # the recorder wrote nothing (not loaded, disk full): only the exit code is left
+        def runner(stage, cwd, env, log_path, cancel):
+            Path(log_path).write_text("")
+            return rc if stage.name == "browser" else 0
+        return runner
+
+    l3(gate, tree, silent(-9))
+    code, entry, _ = l3(gate, tree, silent(0), resume="latest")
+    assert code == 1 and "no record of the collected tests" in by_name(entry)["browser"]["note"]
+
+
 def test_a_stage_the_gate_cannot_run_fails_the_gate(gate, tree):
     def runner(stage, cwd, env, log_path, cancel):
         if stage.name == "lint":
