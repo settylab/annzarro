@@ -3338,6 +3338,7 @@
   "test_a_page_whose_name_leads_to_this_computer_gets_nothing_from_the_signed_routes"
  ],
  "annzarro/tests/browser/test_agent_stage.py": [
+  "test_a_drawing_and_a_pause_may_last_over_a_minute_and_closing_the_frame_ends_the_call",
   "test_a_drawing_in_the_stage_frame_leaves_the_view_untouched",
   "test_a_frame_of_the_app_without_a_claim_refuses_to_run",
   "test_a_frame_the_host_did_not_make_refuses_even_while_a_claim_is_held",

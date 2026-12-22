@@ -5,7 +5,7 @@
  *   const host = createStageHost({ appUrl, headers });
  *   const frame = await host.open({ id, dataset });      // the frame is up and its `annzarroHeadless` is there
  *   const result = await frame.run(doc, options, { progress });   // app/headless.js `run`, resize sets the frame's size
- *   host.close();                                       // the frame is removed; nothing it held is kept
+ *   host.close();                                       // the frame is removed; nothing it held is kept, and a call under way ends with an error
  *
  * The frame draws; it never persists (static/js/stage/stage-mode.js switches storage, the address and saving requests off in the frame
  * itself and refuses to run unless this host says it holds a claim and made that very frame: `window.annzarroAgentStage.accepts`).
@@ -18,8 +18,6 @@
 
 import { documents } from './contract.js';
 
-/** The frame is removed after this long without a call (the page's memory comes back). */
-const IDLE_MS = 60000;
 /** The longest the frame's app may take to be ready, ms. */
 const READY_MS = 60000;
 
@@ -60,17 +58,12 @@ function until(test, ms, win) {
 // export-unused-ok: consumed by the page lane's drawing queue (M2 step 3)
 export function createStageHost({ appUrl, headers = () => ({}), win = window, fetchFn = (...a) => window.fetch(...a) }) {
     let frame = null;
-    let idle = null;
     let claimed = false;
-
-    const touch = () => {
-        if (idle !== null) win.clearTimeout(idle);
-        idle = win.setTimeout(() => close(), IDLE_MS);
-    };
+    let cut = null;      // ends the calls under way with an error: what runs in a removed frame never answers
 
     function close() {
-        if (idle !== null) win.clearTimeout(idle);
-        idle = null;
+        if (cut) cut(new Error('The drawing frame was closed.'));
+        cut = null;
         claimed = false;
         if (frame) frame.remove();
         frame = null;
@@ -87,6 +80,9 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
     async function open(claim) {
         if (frame) close();
         const doc = win.document;
+        const closed = new Promise((_, reject) => { cut = reject; });
+        closed.catch(() => {});      // nothing may be under way when it closes
+        const orClosed = (call) => Promise.race([call, closed]);
         frame = doc.createElement('iframe');
         frame.setAttribute('aria-hidden', 'true');
         frame.setAttribute('tabindex', '-1');
@@ -107,10 +103,9 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
             frame.src = address;
         }
         doc.body.appendChild(frame);
-        touch();
         const there = frame;
         try {
-            await until(() => there.contentWindow && there.contentWindow.annzarroHeadless && there.contentWindow.annzarro && there.contentWindow, READY_MS, win);
+            await orClosed(until(() => there.contentWindow && there.contentWindow.annzarroHeadless && there.contentWindow.annzarro && there.contentWindow, READY_MS, win));
         } catch (error) {
             close();
             throw error;
@@ -118,18 +113,13 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
         return {
             window: () => there.contentWindow,
             /** The frame's page API (app/headless.js), for the lane's own opening of a set. */
-            headless: () => there.contentWindow.annzarroHeadless,
+            headless: () => { const api = there.contentWindow.annzarroHeadless; return { ...api, open: (...args) => orClosed(api.open(...args)) }; },
             size,
             /** app/headless.js `run` in the frame; its `resize` is the frame's size. */
-            run: async (document, options = {}, { before = null, ...hooks } = {}) => {
-                touch();
+            run: (document, options = {}, { before = null, ...hooks } = {}) => {
                 // `before` runs ahead of each plot (the lane's idle gate); the frame is then sized for it
                 const resize = async (width, height) => { if (before) await before(); await size(width, height); };
-                try {
-                    return await there.contentWindow.annzarroHeadless.run(document, options, { ...hooks, resize });
-                } finally {
-                    touch();
-                }
+                return orClosed(there.contentWindow.annzarroHeadless.run(document, options, { ...hooks, resize }));
             },
             close
         };
