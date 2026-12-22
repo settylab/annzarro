@@ -631,9 +631,10 @@ def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
             requestAnimationFrame(tick); };
         tick(); }""", A)
     page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+    with page.expect_response(lambda response: _equal_width_compute(response.request)):
+        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
     until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
-    _ready(page)
+    _ready(page, text=f"10 groups · {N:,} of {N:,} cells in a group")     # the ten bins' reply is shown
     assert page.evaluate("() => window.__flash") is False
 
 
