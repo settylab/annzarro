@@ -108,8 +108,13 @@ def _api(path, route="", body=None, method=None):
 
 def _mine(page, name):
     """A saved set of the user, as the server holds it (waited for: the save returns before the page notices)."""
-    page.wait_for_function("n => fetch(`/api/v1/sessions/load?name=${n}`).then(r => r.ok)", arg=name, timeout=30000)
-    return page.evaluate("n => fetch(`/api/v1/sessions/load?name=${n}`).then(r => r.json())", name)
+    return page.evaluate("""async n => {
+        for (const end = Date.now() + 30000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) {
+            const reply = await fetch(`/api/v1/sessions/load?name=${n}`);
+            if (reply.ok) return reply.json();
+        }
+        throw new Error(`no saved set ${n}`);
+    }""", name)
 
 
 def _built(page):
