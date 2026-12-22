@@ -2713,10 +2713,11 @@ button.dtsb-button.dtsb-clear:hover {
     opacity: 0.7;
 }
 
-/* Beside the focused cell in the header when the subset does not show it */
+/* Beside the focused cell's label in the header when the subset does not show it: on the label's line, where
+   it takes no width from the box and moves nothing as the focus goes from cell to cell */
 .focus-outside-badge {
-    align-self: center;
     margin-left: 4px;
+    vertical-align: top;      /* the label's line stays as tall as the gene's */
     white-space: nowrap;
     color: var(--az-text-2);
     background-color: var(--az-surface-3);
@@ -2736,20 +2737,21 @@ button.dtsb-button.dtsb-clear:hover {
     .global-controls > .row > .header-actions {
         margin-left: auto;
     }
-    /* Tight: the columns give up just the width the row is short of, down to their minimum;
-       the inputs keep the width of their value and are only narrowed by their column */
-    .app-header.focus-tight .global-controls > .row > .focus-col {
+    /* Tight: a column gives up just the width the row is short of, down to its minimum (the cell's
+       first, the gene's once the buttons are icons); the inputs keep the width of their value and are
+       only narrowed by their column */
+    .app-header.cell-tight .global-controls > .row > .focus-col:has(#focused-cell),
+    .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
         flex: 0 1 auto;
-        min-width: 0;
     }
-    .app-header.focus-tight .global-controls #focused-gene,
-    .app-header.focus-tight .global-controls #focused-cell {
+    .app-header.cell-tight .global-controls #focused-cell,
+    .app-header.focus-tight .global-controls #focused-gene {
         max-width: min(100%, 420px);
     }
     .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-gene) {
         min-width: calc(var(--focus-gene-min, 172px) + 58px);   /* the input, the history buttons, the gutters */
     }
-    .app-header.focus-tight .global-controls > .row > .focus-col:has(#focused-cell) {
+    .app-header.cell-tight .global-controls > .row > .focus-col:has(#focused-cell) {
         min-width: calc(var(--focus-cell-min, 208px) + 58px);   /* the input, the history buttons, the gutters */
     }
     /* The inputs grow to the value they hold, up to 420px (utils/header-fit.js does
