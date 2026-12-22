@@ -185,13 +185,16 @@ _H5_SCANNED: dict = {}
 _H5_SCANNED_MAX = 256
 
 
-def _h5_referenced(obj):
+def _h5_referenced(obj, followed: set):
     """The objects that the attributes of an HDF5 object (a low-level id) refer to. A reference that leads to nothing, or of a kind h5py
-    cannot read, is passed over: a reader cannot follow it either."""
+    cannot read, is passed over: a reader cannot follow it either. ``followed``: the values already met in this file, which are not
+    followed again (HDF5 can store one attribute once for many objects)."""
     import h5py
     import numpy as np
-    for i in range(h5py.h5a.get_num_attrs(obj)):
-        attr = h5py.h5a.open(obj, index=i)
+    names = []
+    h5py.h5a.iterate(obj, names.append)
+    for name in names:                      # by name: opening by number counts through all the attributes each time
+        attr = h5py.h5a.open(obj, name)
         kind = attr.get_type()
         if not isinstance(kind, h5py.h5t.TypeReferenceID) or attr.get_space().get_simple_extent_type() == h5py.h5s.NULL:
             continue
@@ -201,6 +204,12 @@ def _h5_referenced(obj):
             dtype = h5py.regionref_dtype
         else:
             continue
+        stored = np.zeros(attr.shape, dtype=f"V{kind.get_size()}")
+        attr.read(stored, mtype=kind)
+        stored = (dtype is h5py.regionref_dtype, stored.tobytes())      # the same bytes lead elsewhere as the other kind
+        if stored in followed:
+            continue
+        followed.add(stored)
         values = np.empty(attr.shape, dtype=dtype)
         attr.read(values)
         for ref in values.reshape(-1):
@@ -218,7 +227,7 @@ def _h5_has_refs(handle) -> bool:
     source. Walks every object a reader can get to, once each; reads no data. anndata writes no link to another file. This is the
     one place that decides it."""
     import h5py
-    seen = set()
+    seen, followed = set(), set()
     stack = [h5py.h5o.open(handle.id, b"/")]
     while stack:
         obj = stack.pop()
@@ -238,7 +247,7 @@ def _h5_has_refs(handle) -> bool:
             plist = obj.get_create_plist()
             if plist.get_layout() == h5py.h5d.VIRTUAL or plist.get_external_count():
                 return True
-        stack.extend(_h5_referenced(obj))
+        stack.extend(_h5_referenced(obj, followed))
     return False
 
 

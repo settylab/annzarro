@@ -138,6 +138,92 @@ def test_an_empty_value_does_not_refuse_a_file(folders):
     assert _column(str(data / "a.h5ad")) == [0, 1, 2]
 
 
+@pytest.mark.parametrize("libver", ["earliest", "latest"])
+@pytest.mark.parametrize("kind", ["own", "raw"])
+def test_many_attributes_are_each_looked_at_once_by_name(folders, monkeypatch, kind, libver):
+    """Opened by its number, an attribute is found by counting through all of them: the time would grow with their number squared."""
+    data, other = folders
+    many = 300
+    with h5py.File(data / "a.h5ad", "w", libver=libver) as f:
+        obs = _table(f)
+        _fill(kind, f, other)
+        for i in range(many):
+            obs.attrs[f"a{i:03d}"] = i
+        obs.attrs["z"] = f["m"].ref                          # behind all the others
+    opened, real = [], h5py.h5a.open
+
+    def counted(loc, name=None, index=-1, **more):
+        opened.append(name if index < 0 else index)
+        return real(loc, name, index, **more)
+    store_confine.configure(False, lambda: [str(data)])
+    with h5py.File(data / "a.h5ad", "r") as f:
+        with monkeypatch.context() as m:
+            m.setattr(h5py.h5a, "open", counted)
+            out = _outcome(lambda: store_confine.verify_h5(f, str(data / "a.h5ad")))
+    assert out == (None if kind == "own" else store_confine.REFUSAL)
+    assert [n for n in opened if isinstance(n, int)] == []
+    if kind == "own":
+        assert sorted(n for n in opened if n.startswith(b"a")) == [b"a%03d" % i for i in range(many)]
+
+
+@pytest.mark.parametrize("part", [False, True])
+@pytest.mark.parametrize("kind", ["own", "raw"])
+def test_the_same_references_at_many_objects_are_followed_once(folders, monkeypatch, kind, part):
+    """HDF5 can store one attribute once for many objects, so what a file asks for is not bounded by its size."""
+    data, other = folders
+    objects, values = 40, 5
+    with h5py.File(data / "a.h5ad", "w") as f:
+        _table(f)
+        inner = f.create_group("k/inner")
+        inner["back"] = f["k"]
+        _fill(kind, inner, other)
+        dtype = h5py.regionref_dtype if part else h5py.ref_dtype
+        for i in range(values):
+            f[f"t{i}"] = np.zeros(1)
+        same = [f[f"t{i}"].regionref[:] if part else f[f"t{i}"].ref for i in range(values)]
+        last = inner["m"].regionref[:] if part else inner["m"].ref
+        for i in range(objects):
+            f.create_group(f"g{i:02d}").attrs.create("r", np.array(same, dtype=dtype))
+        f["g07"].attrs.create("r", np.array(same[1:] + [last], dtype=dtype))      # one list that differs is looked at too
+        del f["k"]                                           # so that this list alone leads there
+    followed, real = [], h5py.h5r.dereference
+
+    def counted(ref, loc):
+        followed.append(1)
+        return real(ref, loc)
+    store_confine.configure(False, lambda: [str(data)])
+    with h5py.File(data / "a.h5ad", "r") as f:
+        with monkeypatch.context() as m:
+            m.setattr(h5py.h5r, "dereference", counted)
+            out = _outcome(lambda: store_confine.verify_h5(f, str(data / "a.h5ad")))
+    assert out == (None if kind == "own" else store_confine.REFUSAL)
+    assert len(followed) <= 2 * values
+
+
+@pytest.mark.parametrize("names", [("a", "b"), ("b", "a")])
+def test_the_same_bytes_as_another_kind_of_reference_are_followed_too(folders, names):
+    """Three object references are as long as two region references; read as those, the same bytes lead to nothing."""
+    data, other = folders
+    with h5py.File(data / "a.h5ad", "w") as f:
+        _table(f)
+        inner = f.create_group("k/inner")
+        inner["back"] = f["k"]
+        _fill("nested", inner, other)
+        f["t"] = np.zeros(1)
+        objects, regions = (f.create_group(name) for name in names)              # whichever is met first
+        objects.attrs.create("r", np.array([inner["m"].ref, f["t"].ref, f["t"].ref], dtype=h5py.ref_dtype))
+        attr = h5py.h5a.open(objects.id, b"r")
+        stored = np.zeros(3, dtype="V8")
+        attr.read(stored, mtype=attr.get_type())
+        kind = h5py.h5t.STD_REF_DSETREG
+        h5py.h5a.create(regions.id, b"r", kind, h5py.h5s.create_simple((2,))).write(
+            np.frombuffer(stored.tobytes(), dtype="V12").copy(), mtype=kind)
+        del f["k"]                                           # so that the object references alone lead there
+    store_confine.configure(False, lambda: [str(data)])
+    with h5py.File(data / "a.h5ad", "r") as f:
+        assert _outcome(lambda: store_confine.verify_h5(f, str(data / "a.h5ad"))) == store_confine.REFUSAL
+
+
 def test_a_value_h5py_cannot_read_does_not_refuse_a_file(folders):
     """The reference type of HDF5 1.12, which h5py has no type for: written with the HDF5 library h5py itself uses."""
     import ctypes
