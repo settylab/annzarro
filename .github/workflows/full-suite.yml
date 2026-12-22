@@ -17,7 +17,7 @@ name: Full suite (L3)
 # - pull requests whose head branch ends in -integration (the release PR) or that
 #   carry the label `full-suite`,
 # - a nightly schedule: main, plus the refs in the repository variable
-#   L3_NIGHTLY_REFS (space separated; default dominik/v083-integration). A ref whose
+#   L3_NIGHTLY_REFS (space separated; default main, so none). A ref whose
 #   head already has a green L3 is skipped. Schedules only fire from the default
 #   branch's workflow file, so each extra ref gets its own workflow_dispatch run on
 #   that ref: the run's head commit is then the tested commit, which the tag guard
@@ -88,7 +88,7 @@ jobs:
       WR_EVENT: ${{ github.event.workflow_run.event }}
       WR_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
       REPO: ${{ github.repository }}
-      NIGHTLY_EXTRA: ${{ vars.L3_NIGHTLY_REFS || 'dominik/v083-integration' }}
+      NIGHTLY_EXTRA: ${{ vars.L3_NIGHTLY_REFS || 'main' }}
     steps:
       - uses: actions/checkout@v7
         with:

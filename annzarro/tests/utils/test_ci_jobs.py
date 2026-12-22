@@ -105,6 +105,12 @@ def _tests_of(job):
     return files[False] - files[True]
 
 
+def test_the_nightly_runs_no_branch_unless_the_repository_names_one():
+    plan = load(WORKFLOWS / "full-suite.yml")["jobs"]["plan"]
+    assert plan["env"]["NIGHTLY_EXTRA"] == "${{ vars.L3_NIGHTLY_REFS || 'main' }}"
+    assert '[ "$ref" = main ] && continue' in runs(plan)
+
+
 def test_the_agents_run_on_macos_and_the_verdict_waits_for_them():
     jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
     job = jobs["macos-agents"]
