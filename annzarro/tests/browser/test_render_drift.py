@@ -44,6 +44,7 @@ else:
 
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
+from annzarro.tests.browser.settle import DUE, INFLIGHT, QUIET_MS, count_due, wait_state  # noqa: E402,F401
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
@@ -102,19 +103,6 @@ def browser():
 
 
 # ------------------------------------------------------------------ in the page
-
-# every request in flight (fetch and XHR): a plot is not settled while it still loads
-INFLIGHT = """(() => {
-  if (window.__azInflight !== undefined) return;
-  window.__azInflight = 0;
-  const f = window.fetch;
-  window.fetch = function (...a) { window.__azInflight++;
-    return f.apply(this, a).finally(() => { window.__azInflight--; }); };
-  const send = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.send = function (...a) { window.__azInflight++;
-    this.addEventListener('loadend', () => { window.__azInflight--; }, { once: true });
-    return send.apply(this, a); };
-})();"""
 
 INSTRUMENT = INFLIGHT + """
 (() => {
@@ -260,32 +248,6 @@ def _snap(page, pid):
     return page.evaluate(SNAP, TILE.format(pid))
 
 
-# The harness's own wait, in the pages it opens. It does not guess from a long quiet spell that nothing more will come: it
-# counts what is still due. Timers of up to TIMER_LIMIT_MS that have not fired or been cleared (every debounce and delayed
-# redraw a plot has), and response bodies still being read, on top of the requests INSTRUMENT counts. With none of these
-# left, a short unchanged spell is enough for what no counter sees (animation frames, chains of promises). Not counted:
-# the timers of the address bar (view-history.js) and of the crash marker (session-manager.js), which draw nothing and are
-# set again by every edit.
-TIMER_LIMIT_MS = 1000
-QUIET_MS = 150
-DUE = """(() => {
-  if (window.__azDue) return;
-  const due = new Set();
-  const set = window.setTimeout, clear = window.clearTimeout;
-  window.setTimeout = function (fn, ms, ...rest) {
-    if (typeof fn !== 'function' || (ms || 0) > %d || /\\/(view-history|session-manager)\\.js/.test(new Error().stack)) return set.call(window, fn, ms, ...rest);
-    const id = set.call(window, function (...a) { due.delete(id); return fn.apply(this, a); }, ms, ...rest);
-    due.add(id); return id;
-  };
-  window.clearTimeout = function (id) { due.delete(id); return clear.call(window, id); };
-  for (const name of ['json', 'text', 'arrayBuffer', 'blob']) {
-    const read = Response.prototype[name];
-    Response.prototype[name] = function (...a) { window.__azInflight++; return read.apply(this, a).finally(() => { window.__azInflight--; }); };
-  }
-  window.__azDue = () => due.size;
-  addEventListener('mousedown', () => { window.__azPressed = performance.now(); }, true);
-})();""" % TIMER_LIMIT_MS
-
 # as STABLE, but nothing due, and the record unchanged for QUIET_MS over at least three looks
 AT_REST = """([sel, ready]) => {
   const tile = document.querySelector(sel);
@@ -340,39 +302,12 @@ SHARE = """async () => {
 }"""
 
 
-# a page's state for the other files of this kind: `state` (a JS function) once nothing loads or is due, `ready(state)`
-# holds and the state has not changed for QUIET_MS over three looks. The page needs INFLIGHT + DUE (`borrowed` gives it).
-STATE_AT_REST = """() => {
-  const s = (%s)();
-  const fp = JSON.stringify(s);
-  const now = performance.now();
-  const was = window.__azState;
-  if (!was || was.fp !== fp || was.key !== %s || window.__azInflight > 0 || window.__azDue() > 0) {
-    window.__azState = { key: %s, fp, since: now, looks: 0 }; return false; }
-  was.looks++;
-  return (%s)(s) && was.looks >= 2 && now - was.since >= %d && { s };
-}"""
-
-
-def wait_state(page, state, ready="(s) => true", timeout=60000):
-    """`state()` of the page at rest (see STATE_AT_REST)."""
-    page.evaluate("() => { delete window.__azState; }")
-    key = json.dumps(ready)
-    js = STATE_AT_REST % (state, key, key, ready, QUIET_MS)
-    return page.wait_for_function(js, timeout=timeout, polling=50).json_value()["s"]
-
-
 # everything on the page a check can read: each plot as SNAP records it, the words shown and what the controls hold
 PAGE = """() => {
   const snap = (%s);
   return [[...document.querySelectorAll('.tile[data-tile-id]')].map((t) => snap(`.tile[data-tile-id="${t.dataset.tileId}"]`)),
     document.body.innerText, [...document.querySelectorAll('input, select')].map((e) => [e.value, e.checked, e.disabled])];
 }""" % SNAP
-
-
-def count_due(page):
-    """Give a page what `wait_state` and `quiet` need; before its first goto."""
-    page.add_init_script(INFLIGHT + DUE)
 
 
 def quiet(page):
