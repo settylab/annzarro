@@ -27,6 +27,7 @@ else:
 
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
+from annzarro.tests.browser.table_filter import open_filter  # noqa: E402
 
 N_CELLS = 200
 TABLE = "cell-table-C"
@@ -228,11 +229,12 @@ def test_while_held_the_search_box_takes_text_and_clear_all_can_be_pressed(app):
     app.open([KIND, COUNTS], [CRIT["number"]])
     app.wait_held("total_counts")
     assert app.page.locator(HELD).count() == 1
-    box = app.page.locator(f"{BOX} .dataTables_filter input")
+    pop = open_filter(app.page, TABLE)
+    box = app.page.locator(f"{pop} .az-filter-search input")
     box.fill("Kup")
     assert box.input_value() == "Kup"
-    assert app.page.locator(f"{BOX} .dtsb-clearAll").is_enabled()
-    app.page.locator(f"{BOX} .dtsb-clearAll").click()
+    assert app.page.locator(f"{pop} .dtsb-clearAll").is_enabled()
+    app.page.locator(f"{pop} .dtsb-clearAll").click()
     assert not json.loads(app.eval(FILTER, TABLE)).get("criteria"), "Clear All emptied the filter"
     assert app.page.locator(HELD).count() == 1, "the search text spans the column still being read: the rows stay held"
     app.release()
@@ -300,6 +302,9 @@ def test_a_sorted_column_shows_its_arrow_and_the_table_stands_in_from_the_panels
         return [s.content, Number(s.opacity)]; }"""
     content, opacity = app.eval(arrow, BOX)
     assert content.startswith('"\u25b2"') and opacity > 0.5, (content, opacity)      # one arrow, after the name
+    button = app.page.locator(".az-line-select-btn")
+    if not button.is_visible():
+        app.page.click(f'.tile[data-tile-id="{TABLE}"] .tile-toggle-controls')
     insets = app.eval("""(box) => { const c = document.querySelector(box).getBoundingClientRect();
-        return ['.dataTables_info', '.dataTables_scroll', '.az-search-line button'].map((s) => document.querySelector(`${box} ${s}`).getBoundingClientRect().x - c.x); }""", BOX)
+        return [`${box} .dataTables_info`, `${box} .dataTables_scroll`, '.az-line-select-btn'].map((s) => document.querySelector(s).getBoundingClientRect().x - c.x); }""", BOX)
     assert all(x >= 8 for x in insets), insets

@@ -20,6 +20,7 @@ import zarr
 
 from annzarro.tests.browser.loading_helpers import start_server
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
+from annzarro.tests.browser.table_filter import open_filter, popover  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -160,14 +161,15 @@ def test_a_reopened_filter_on_an_obs_column_of_numbers(page, server):
 def test_a_condition_moved_into_a_group_stays_on_its_column(page, server):
     page.goto(_url(*server, _view([])))
     _wait_table(page)
-    page.click(f"{TAB} .dtsb-add")
-    page.select_option(f"{TAB} select.dtsb-data", value="0")
-    page.select_option(f"{TAB} select.dtsb-condition", value="=")
-    page.wait_for_selector(f"{TAB} select.dtsb-value", state="visible")
-    page.select_option(f"{TAB} select.dtsb-value", label="c07")
+    open_filter(page, TABLE)
+    page.click(f"{popover(TABLE)} .dtsb-add")
+    page.select_option(f"{popover(TABLE)} select.dtsb-data", value="0")
+    page.select_option(f"{popover(TABLE)} select.dtsb-condition", value="=")
+    page.wait_for_selector(f"{popover(TABLE)} select.dtsb-value", state="visible")
+    page.select_option(f"{popover(TABLE)} select.dtsb-value", label="c07")
     page.wait_for_function(f"() => {DT}.rows({{search: 'applied'}}).count() === 1", timeout=20000)
-    page.click(f"{TAB} .dtsb-add")                     # one of several conditions can be moved
-    page.click(f"{TAB} .dtsb-right >> nth=0")          # into a group: every condition is built again
+    page.click(f"{popover(TABLE)} .dtsb-add")                     # one of several conditions can be moved
+    page.click(f"{popover(TABLE)} .dtsb-right >> nth=0")          # into a group: every condition is built again
     page.wait_for_function(f"() => ({DT}.searchBuilder.getDetails().criteria[0] || {{}}).criteria", timeout=20000)
     page.evaluate(f"() => {DT}.draw()")
     assert _rows(page) == ["c07"]
@@ -184,8 +186,9 @@ def test_a_condition_of_a_link_moves_into_a_group_and_out_again(page, server, ti
     _wait_table(page)
     assert _rows(page) == want
     first = f"() => {DT}.searchBuilder.getDetails().criteria.map(c => c.criteria ? c.criteria.map(d => [d.origData, d.condition, d.value[0]]) : c.condition)"
+    open_filter(page, TABLE)
     for button, shape in ((".dtsb-right", [[[key, "=", value]], "!null"]), (".dtsb-left", ["=", "!null"]), (".dtsb-right", [[[key, "=", value]], "!null"])):
-        page.click(f"{TAB} {button} >> nth=0")
+        page.click(f"{popover(TABLE)} {button} >> nth=0")
         try:
             page.wait_for_function(f"(want) => JSON.stringify(({first})().map(c => JSON.stringify(c)).sort()) === JSON.stringify(want)",
                                    arg=sorted(json.dumps(c, separators=(",", ":"), ensure_ascii=False) for c in shape), timeout=5000)

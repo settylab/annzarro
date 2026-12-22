@@ -188,7 +188,7 @@ A gene table counts the directions from the two rows themselves, for any pair of
 
 1. Add a gene table with the column `kompot_de_Young_to_Old_is_de` (**var**) and, from
    **layers** in **Columns**, the fold-change columns for the locked monocyte and for the focused cell (one tick each).
-2. Build this filter in **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
+2. Build this filter in **Advanced search** (in the table's **Filter**): `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
    holds two AND groups: (monocyte column **Greater than** `0` AND focused-cell column **Less than** `0`) and
    (monocyte column **Less than** `0` AND focused-cell column **Greater than** `0`). To nest a group, use
    the arrow button next to a condition.

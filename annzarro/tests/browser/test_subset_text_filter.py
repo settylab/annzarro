@@ -34,6 +34,7 @@ import pytest
 import zarr
 
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
+from annzarro.tests.browser.table_filter import close_filter, open_filter  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -165,17 +166,19 @@ def test_contains_filter_is_copied_and_keeps_the_tables_cells(server, column, te
         browser = pw.chromium.launch()
         try:
             page, errors = _open_table(browser, root, store)
-            page.click(".tile[data-tile-id='cell-table-T'] .dtsb-add")
-            page.select_option(".tile[data-tile-id='cell-table-T'] select.dtsb-data", label=column)
-            page.select_option(".tile[data-tile-id='cell-table-T'] select.dtsb-condition", value="contains")
+            pop = open_filter(page, "cell-table-T")
+            page.click(f"{pop} .dtsb-add")
+            page.select_option(f"{pop} select.dtsb-data", label=column)
+            page.select_option(f"{pop} select.dtsb-condition", value="contains")
             details = f"() => {TABLE}.searchBuilder.getDetails()"
             for _ in range(50):
-                page.wait_for_selector(".tile[data-tile-id='cell-table-T'] input.dtsb-value", state="visible")
-                page.fill(".tile[data-tile-id='cell-table-T'] input.dtsb-value", text)
+                page.wait_for_selector(f"{pop} input.dtsb-value", state="visible")
+                page.fill(f"{pop} input.dtsb-value", text)
                 if (page.evaluate(details).get("criteria") or [{}])[0].get("value") == [text]:
                     break
                 time.sleep(0.2)
             _wait_count(page, want)
+            close_filter(page, "cell-table-T")
 
             preview = _use_in_dialog(page)
             assert "Not copied" not in page.inner_text("#subset-modal"), preview

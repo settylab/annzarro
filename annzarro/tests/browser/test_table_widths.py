@@ -12,6 +12,7 @@ zarr = pytest.importorskip("zarr")
 
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
 from annzarro.tests.browser.table_columns import add_column, apply_columns, remove_column  # noqa: E402
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 
 TID = "cell-table-W"
 BOX = f"#table-container-{TID}"
@@ -149,12 +150,12 @@ def test_header_and_rows_stay_in_step_and_each_column_keeps_its_one_width(engine
     assert number.evaluate("td => [td.textContent, td.scrollWidth > td.clientWidth]") == ["-123456.7891", False], "a number is never cut"
     page.evaluate(f"() => {api}.order([3, 'desc']).page(0).draw()")
     assert _in_step(page, "sorted") == first
-    page.fill(f"{BOX} .dataTables_filter input", "NK")
+    search(page, TID, "NK")
     assert _in_step(page, "filtered") == first
-    page.fill(f"{BOX} .dataTables_filter input", "no row holds this")
+    search(page, TID, "no row holds this")
     empty = page.locator(f"{BOX} .dataTables_scrollBody td.dataTables_empty")
     assert empty.evaluate("td => td.scrollWidth <= td.clientWidth"), "the empty table says it in full"
-    page.fill(f"{BOX} .dataTables_filter input", "")
+    search(page, TID, "")
     page.evaluate(f"() => document.querySelector('{BOX} .dataTables_scrollBody').scrollLeft = 10000")
     assert _in_step(page, "scrolled sideways") == first
     add_column(page, TID, "layer", "G", layer="X")

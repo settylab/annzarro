@@ -27,6 +27,7 @@ from annzarro.tests.browser.test_gene_score_plots import (  # noqa: E402,F401
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.table_columns import NEXT_TASK, SURFACE, add_column, apply_columns, listed, open_columns, open_line, pick_method  # noqa: E402
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 
 T = '.tile[data-tile-id="cell-table-T"]'
 TID = "cell-table-T"
@@ -415,10 +416,10 @@ def test_a_score_filters_by_a_searchbuilder_condition_and_by_the_search_box(page
     assert _api(page, "dt.rows({search: 'applied'}).count()") == 1
     assert _column(page, 2) == ["57"]
     page.evaluate("(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable(); dt.column(2).search('').draw(); }", BOX)
-    page.fill(f"{BOX} .dataTables_filter input", "c5")
+    search(page, TID, "c5")
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count() === 10", BOX)
     assert _api(page, "dt.rows({search: 'applied'}).count()") == 10, "c50 to c59 pass both the score condition and the text"
-    page.fill(f"{BOX} .dataTables_filter input", "57")
+    search(page, TID, "57")
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count() === 1", BOX)
     assert _api(page, "dt.rows({search: 'applied'}).count()") == 1
 

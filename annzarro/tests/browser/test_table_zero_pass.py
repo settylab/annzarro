@@ -41,12 +41,12 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve, until  # noqa: E402
 
 N = 200
 P, T = "cell-plot-Z", "cell-table-Z"
 PLOT = f'.tile[data-tile-id="{P}"]'
-SEARCH = f'.tile[data-tile-id="{T}"] input[type="search"]'
 NONE = "zzzzqq"             # matches no cell
 SOME = "cell_01"            # matches cell_0100 to cell_0199: 100 cells
 SAY = "No cells pass 'Table 1'."
@@ -162,12 +162,12 @@ def _expect_empty(remove=None):
 def test_live_change_to_no_passing_cell(page, server, colour, remove):
     _open(page, _link(server, colour, remove), colour)
     _wait(page, {"inTable": N // 2}, "40 rows pass")
-    page.fill(SEARCH, NONE)
+    search(page, T, NONE)
     got = _wait(page, _expect_empty(remove), "search passes nothing")
     if remove:
         assert "Stop filtering" in got["actions"], got
     # and back: the cells come back, no state of "no cell passes" is left
-    page.fill(SEARCH, SOME)
+    search(page, T, SOME)
     _wait(page, {"inTable": N // 2, "placeholder": None, "tag": None}, "search passes cells again")
 
 
@@ -187,7 +187,7 @@ def test_no_point_keeps_the_colour_of_cells_that_pass(page, server, remove):
     _wait(page, {"inTable": N // 2}, "100 rows pass")
     in_table = [t["colour"] for t in page.evaluate(POINT_COLOURS) if t["name"] != "Not in table"]
     assert in_table and None not in in_table, in_table
-    page.fill(SEARCH, NONE)
+    search(page, T, NONE)
     page.wait_for_function("(sel) => document.querySelector(sel + ' .dataTables_info').textContent.includes('0 to 0 of 0')"
                            " || document.querySelector(sel + ' .dataTables_empty')", arg=f'.tile[data-tile-id="{T}"]')
     # time for a redraw that brings the old colours back, were it going to; none should
@@ -204,7 +204,7 @@ def test_fresh_draw_with_no_passing_cell(page, server, colour, remove):
     got = _wait(page, _expect_empty(remove), "fresh draw")
     if remove:
         assert "Stop filtering" in got["actions"], got
-    page.fill(SEARCH, SOME)
+    search(page, T, SOME)
     _wait(page, {"inTable": N // 2, "placeholder": None, "tag": None}, "search passes cells")
 
 

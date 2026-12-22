@@ -289,7 +289,9 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         }
     };
     // before SearchBuilder's own handler makes the condition (and lists the columns it can name)
-    listen(container, 'click', (e) => {
+    // (the builder's own box: it is in the Filter pop-over while that is open)
+    const builderBox = dataTable.searchBuilder?.container?.();
+    listen(builderBox ? builderBox[0] || builderBox : container, 'click', (e) => {
         if (e.target && e.target.closest && e.target.closest('.dtsb-add')) markFilterable();
     });
 

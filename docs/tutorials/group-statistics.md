@@ -93,7 +93,7 @@ Panel set file: {download}`tut-gstat-monocytes.json <../_static/panelsets/tutori
 7. Add a **Gene Table** with `kompot_de_Young_to_Old_is_de` from **var** and, from **Cell groupings** in **Columns**, the
    columns `Monocyte` and `Neutrophil` on `kompot_de_Young_to_Old_fold_change` with **x̄** (section 3 shows it).
    Rename the table "Moves in monocytes".
-8. **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
+8. **Advanced search** (in the table's **Filter**): `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
    **OR**: `Monocyte: mean · kompot_de_Young_to_Old_fold_change` **Greater than** `0.25`, or the same **Less than**
    `-0.25`. The table keeps 9 genes.
 9. In the plot, set **Table** to "Moves in monocytes": the 9 genes keep their colour and the others turn grey.

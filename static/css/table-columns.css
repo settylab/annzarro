@@ -4,15 +4,26 @@
 
 /* A table's toolbar: Columns at the left, the table's own buttons and Export CSV at the right. One row at every width it fits in;
    no state is written in it, so reading columns never changes its height. */
-.az-table-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; width: 100%; }
+.az-table-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; }
 .table-controls .az-table-bar .action-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 0 0 auto; }
 .table-controls .az-table-bar .action-buttons .btn { min-width: 0; }
 .az-columns-btn { white-space: nowrap; }
 .az-bar-short { display: none; }
-@container table-controls (max-width: 479px) {
+/* In this order, set for the longest state (Filter 12) so a count never wraps or unwraps the row; a gene table's bar is longer */
+@container table-controls (max-width: 590px) { .az-line-select-text { display: none; } }
+@container table-controls (max-width: 524px) { .az-filter-word { display: none; } }
+@container table-controls (max-width: 810px) { .az-table-bar:has(.az-score-options) .az-line-select-text { display: none; } }
+@container table-controls (max-width: 707px) { .az-table-bar:has(.az-score-options) .az-filter-word { display: none; } }
+@container table-controls (max-width: 487px) {
     .az-bar-long, .az-table-bar .az-score-options__label { display: none; }
     .az-bar-short { display: inline-block; }
 }
+/* a gene table also carries the score's buttons: it takes the short forms, and drops their label, sooner */
+@container table-controls (max-width: 610px) {
+    .az-table-bar:has(.az-score-options) :is(.az-bar-long, .az-score-options__label) { display: none; }
+    .az-table-bar:has(.az-score-options) .az-bar-short { display: inline-block; }
+}
+.az-filter-btn { white-space: nowrap; }
 
 /* The foot of a table: what is shown, the rows per page, the pager. */
 .table-container .az-foot-row > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
@@ -61,13 +72,6 @@
 .az-fx-foot { display: flex; gap: 8px; justify-content: space-between; }
 .az-fx-foot .form-select { max-width: 60%; }
 
-/* The condition builder folded to its title line */
-.dtsb-searchBuilder .dtsb-title[role="button"] { cursor: pointer; flex: 0 0 auto; }
-.dtsb-searchBuilder .dtsb-title[role="button"]::before { content: "\25be\00a0"; }
-.az-filter-folded .dtsb-title[role="button"]::before { content: "\25b8\00a0"; }
-.az-filter-folded > .dtsb-group { display: none !important; }
-.az-filter-summary { flex: 1 1 auto; min-width: 0; margin: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bs-secondary-color); }
-
 /* The sort arrow stands right after a header's name and its menu, not at the far edge of a wide column: with every inset
    left at auto it sits where the text ends and takes no width or height of its own, and the cell keeps room for it. */
 .table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc) { padding-right: 1.5rem !important; }
@@ -85,18 +89,57 @@
 [data-popover="column-menu"] { width: max-content !important; min-width: 9rem; max-width: min(22rem, calc(100vw - 16px)); }
 .az-card__why { display: block; max-width: 22rem; padding: 4px 8px; color: var(--az-muted); font-size: 0.8rem; white-space: normal; overflow-wrap: anywhere; }
 
-/* The condition builder's controls are the app's small outline ones; its row wraps in a narrow table */
-.table-container div.dtsb-searchBuilder button.dtsb-button,
-.table-container div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton {
+/* The condition builder's controls are the app's small outline ones */
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder button.dtsb-button,
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton {
     background: transparent; border: 1px solid var(--az-border-strong); border-radius: 0.25rem; color: var(--az-text); font-size: 0.75rem; }
-.table-container div.dtsb-searchBuilder button.dtsb-button:hover,
-.table-container div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton:hover { background: var(--az-surface-3); }
-.table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-delete:hover,
-.table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-clear:hover { color: var(--az-danger-text); }
-.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria :is(select.dtsb-data, select.dtsb-condition, select.dtsb-value, input.dtsb-input) { border-color: var(--az-border-strong); }
-.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria { display: flex; flex-flow: row wrap; align-items: center; gap: 4px; padding: 0.5rem; }
-.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria > :is(select, div.dtsb-inputCont) { flex: 0 1 auto; width: auto; max-width: 100%; margin: 0; }
-.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-buttonContainer { position: static; width: auto; display: flex; margin-left: auto; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder button.dtsb-button:hover,
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton:hover { background: var(--az-surface-3); }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder button.dtsb-button.dtsb-delete:hover,
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder button.dtsb-button.dtsb-clear:hover { color: var(--az-danger-text); }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria :is(select.dtsb-data, select.dtsb-condition, select.dtsb-value, input.dtsb-input) { border-color: var(--az-border-strong); }
+
+/* The Filter pop-over (table-filter-bar.js): as wide as its conditions, 440 px with the search alone, up to 1080 px or the window */
+[data-popover="table-filter"] { width: max-content; min-width: min(440px, calc(100vw - 16px)); max-width: min(1080px, calc(100vw - 16px)); }
+.az-filter-search { display: flex; gap: 4px; align-items: center; }
+.az-filter-search input { flex: 1 1 auto; min-width: 0; }
+/* each search toggle says what it is just below itself (above, the pop-over's body would cut it off); the last two
+   are anchored to their right edge, so their longer help stays inside the pop-over */
+.az-filter-search .dt-search-option { position: relative; flex: none; }
+.az-filter-search .dt-search-option::after { content: attr(title); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background-color: #343a40; color: white; font-size: 11px; padding: 4px 8px; border-radius: 4px; white-space: nowrap;
+    z-index: 1000; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.2s ease, visibility 0.2s ease; }
+.az-filter-search .dt-search-option:nth-last-of-type(-n+2)::after { left: auto; right: 0; transform: none; }
+.az-filter-search .dt-search-option:is(:hover, :focus-visible)::after { opacity: 1; visibility: visible; }
+.az-filter-foot { margin-top: 8px; color: var(--az-muted); font-size: 0.8rem; }
+.az-filter-foot:empty { display: none; }
+/* the builder has no frame of its own in the pop-over */
+[data-popover="table-filter"] div.dtsb-searchBuilder { margin: 12px 0 0; padding: 0; border: 0; background: none; }
+[data-popover="table-filter"] div.dtsb-searchBuilder div.dtsb-titleRow { display: flex; align-items: center; justify-content: space-between; height: auto; margin-bottom: 6px; }
+[data-popover="table-filter"] div.dtsb-searchBuilder div.dtsb-title { margin: 0; padding: 0; }
+[data-popover="table-filter"] div.dtsb-searchBuilder div.dtsb-group { margin-bottom: 6px; padding: 6px; }
+[data-popover="table-filter"] div.dtsb-searchBuilder > div.dtsb-group { padding: 0; border: 0; box-shadow: none; background: none; }
+/* one condition, one line: nothing in the row shrinks or stretches, so it wraps only at the limit */
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria { display: flex; flex-flow: row wrap; align-items: center; gap: 4px; margin-bottom: 6px; padding: 5px; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria > :is(select, div.dtsb-inputCont) { flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; margin: 0; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-inputCont { display: flex; gap: 4px; white-space: nowrap; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-buttonContainer { position: static; width: auto; display: flex; flex: none; gap: 4px; margin-left: auto; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-buttonContainer button { margin: 0 !important; }
+/* a select is as wide as what is chosen in it (where the browser can), under a ceiling; the whole name is its title */
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria select.dtsb-dropDown { field-sizing: content; min-width: 0; margin: 0; text-overflow: ellipsis; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria select.dtsb-data { max-width: 24rem; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria select.dtsb-condition { max-width: 13rem; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria select.dtsb-value { max-width: 16rem; }
+/* a typed value has one width, so typing moves nothing */
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-inputCont input.dtsb-value { width: 8rem; min-width: 0; flex: 0 1 8rem; margin: 0; }
+:is(.table-container, [data-popover="table-filter"]) div.dtsb-searchBuilder div.dtsb-criteria div.dtsb-inputCont :is(span.dtsb-joiner, span.dtsp-joiner) { margin: 0 2px; align-self: center; }
+
+/* The line under the bar, while a filter is in effect */
+.az-filter-line { display: flex; align-items: center; gap: 8px; padding: 2px calc(0.5rem + 1px); border-bottom: 1px solid var(--az-border); font-size: 0.8rem; }
+.az-filter-line[hidden] { display: none; }
+.az-filter-line__text { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--az-text); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.az-filter-line__count { flex: none; color: var(--az-muted); white-space: nowrap; }
+.az-filter-line__clear { flex: none; padding: 0 4px; font-size: inherit; }
 
 /* The ID column's header: over its names (their span's padding) and on the line of the headers that have a menu button. */
 .table-container table.dataTable > thead > tr > th.entity-index { padding-left: 10px; padding-bottom: 6px; }

@@ -41,6 +41,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve, until  # noqa: E402
 
 B = '.tile[data-tile-id="cell-plot-B"]'
@@ -122,7 +123,7 @@ def _state(page):
 
 def _filter_table(page, text="cell_01"):
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
-    page.fill(f'{A} input[type="search"]', text)
+    search(page, A, text)
 
 
 def _subset(page, n=None, part_step=False):

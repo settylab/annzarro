@@ -196,7 +196,7 @@ Panel set file: {download}`tut-dotplot-fold-change.json <../_static/panelsets/tu
 
 1. Add a **Gene Table**. In its **Columns**, choose **var** and tick
    `kompot_de_Young_to_Old_is_de`, `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`.
-2. In **Advanced search** add the condition `kompot_de_Young_to_Old_is_de` **Equals** `Yes`. The strip reads "Showing
+2. In **Advanced search** (in the table's **Filter**) add the condition `kompot_de_Young_to_Old_is_de` **Equals** `Yes`. The strip reads "Showing
    1 to 25 of 190 entries (filtered from 16,285 total entries)". Rename the panel **Kompot DE genes**.
 
 ```{figure} ../_static/screens/tutorials/dotplot-de-table.png

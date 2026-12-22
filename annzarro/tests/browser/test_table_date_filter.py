@@ -20,6 +20,7 @@ import zarr
 
 from annzarro.tests.browser.loading_helpers import start_server
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
+from annzarro.tests.browser.table_filter import open_filter, popover  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -113,15 +114,16 @@ def test_before_a_date_keeps_only_the_earlier_rows(server):
         try:
             page.goto(_link(root, store))
             _wait_rows(page)
-            page.click(f"{TAB} .dtsb-add")
-            page.select_option(f"{TAB} select.dtsb-data", label="sampled")
-            conditions = page.eval_on_selector(f"{TAB} select.dtsb-condition",
+            open_filter(page, TILE)
+            page.click(f"{popover(TILE)} .dtsb-add")
+            page.select_option(f"{popover(TILE)} select.dtsb-data", label="sampled")
+            conditions = page.eval_on_selector(f"{popover(TILE)} select.dtsb-condition",
                                                "s => [...s.options].map(o => o.value)")
             assert "<" in conditions and "between" in conditions, conditions
-            page.select_option(f"{TAB} select.dtsb-condition", value="<")
+            page.select_option(f"{popover(TILE)} select.dtsb-condition", value="<")
             details = f"() => {DT}.searchBuilder.getDetails()"
-            page.wait_for_selector(f"{TAB} input.dtsb-value", state="visible")
-            page.fill(f"{TAB} input.dtsb-value", CUT)
+            page.wait_for_selector(f"{popover(TILE)} input.dtsb-value", state="visible")
+            page.fill(f"{popover(TILE)} input.dtsb-value", CUT)
             page.wait_for_function(f"() => ({DT}.searchBuilder.getDetails().criteria || [{{}}])[0].value"
                                    f" && {DT}.searchBuilder.getDetails().criteria[0].value[0] === '{CUT}'")
             got = _count(page, want)
@@ -177,10 +179,11 @@ def test_a_filter_that_cannot_be_built_says_so(server, i):
 
 def _typed(page, column, condition, *values):
     """Add a condition on `column` and type its value box(es); the box is replaced after a condition change."""
-    page.click(f"{TAB} .dtsb-add")
-    page.select_option(f"{TAB} select.dtsb-data", label=column)
-    page.select_option(f"{TAB} select.dtsb-condition", value=condition)
-    boxes = page.locator(f"{TAB} input.dtsb-value")
+    open_filter(page, TILE)
+    page.click(f"{popover(TILE)} .dtsb-add")
+    page.select_option(f"{popover(TILE)} select.dtsb-data", label=column)
+    page.select_option(f"{popover(TILE)} select.dtsb-condition", value=condition)
+    boxes = page.locator(f"{popover(TILE)} input.dtsb-value")
     boxes.nth(len(values) - 1).wait_for(state="visible")
     for i, v in enumerate(values):
         boxes.nth(i).fill(v)
@@ -239,11 +242,11 @@ def test_a_typed_value_that_is_not_a_date_hints_and_filters_nothing(server, text
             page.goto(_link(root, store))
             _wait_rows(page)
             _typed(page, "sampled", "<", text)
-            page.wait_for_selector(f"{TAB} .az-date-hint", state="visible")
-            assert "YYYY-MM-DD" in page.inner_text(f"{TAB} .az-date-hint")
+            page.wait_for_selector(f"{popover(TILE)} .az-date-hint", state="visible")
+            assert "YYYY-MM-DD" in page.inner_text(f"{popover(TILE)} .az-date-hint")
             assert page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).count()") == N_CELLS
-            page.fill(f"{TAB} input.dtsb-value", CUT)       # a valid day: the hint goes, the filter applies
-            page.wait_for_selector(f"{TAB} .az-date-hint", state="detached")
+            page.fill(f"{popover(TILE)} input.dtsb-value", CUT)       # a valid day: the hint goes, the filter applies
+            page.wait_for_selector(f"{popover(TILE)} .az-date-hint", state="detached")
             assert _count(page, sum(d < CUT for d in DATES)) == sum(d < CUT for d in DATES)
         finally:
             browser.close()
@@ -306,7 +309,8 @@ def test_a_broken_saved_filter_leaves_a_working_editor_and_undo_steps_back_to_th
             # the notice names what was dropped, and the filter editor is there, empty
             text = page.inner_text(f"{TAB} .az-filter-failed")
             assert "could not be applied" in text and "sampled <" in text and "cleared" in text, text
-            page.wait_for_selector(f"{TAB} .dtsb-add", state="visible")
+            open_filter(page, TILE)
+            page.wait_for_selector(f"{popover(TILE)} .dtsb-add", state="visible")
             assert page.evaluate(f"() => {DT}.searchBuilder.getDetails().criteria || []").__len__() == 0
             assert _count(page, N_CELLS) == N_CELLS
             # the table filters normally again
@@ -318,7 +322,7 @@ def test_a_broken_saved_filter_leaves_a_working_editor_and_undo_steps_back_to_th
             assert "change the filter" in page.get_attribute(UNDO, "title")
             page.click(UNDO)
             assert _count(page, N_CELLS) == N_CELLS
-            page.wait_for_selector(f"{TAB} .dtsb-add", state="visible")
+            page.wait_for_selector(f"{popover(TILE)} .dtsb-add", state="visible")
             _typed(page, "sampled", ">", CUT)
             assert _count(page, sum(d > CUT for d in DATES)) == sum(d > CUT for d in DATES)
         finally:

@@ -39,6 +39,7 @@ from annzarro.tests.browser.test_cell_grouping_panel import served, _url, N, DAT
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 from annzarro.tests.browser.table_columns import add_column, apply_columns  # noqa: E402
+from annzarro.tests.browser.table_filter import close_filter, open_filter  # noqa: E402
 
 GA, GB = "cell-grouping-A", "cell-grouping-B"
 TA = "cell-table-T"
@@ -313,17 +314,20 @@ def test_a_table_filtering_on_a_group_column_is_a_factor_of_another_grouping(pag
 def _builder_columns(page, keyboard=False):
     """The columns a new condition of the filter can name: SearchBuilder's column list of a condition just added, by a
     click or by Enter on the focused Add condition button."""
-    before = page.locator(f"{BOX} .dtsb-criteria select.dtsb-data").count()
-    add = page.locator(f"{BOX} .dtsb-searchBuilder .dtsb-add").first
+    pop = open_filter(page, TA)
+    before = page.locator(f"{pop} .dtsb-criteria select.dtsb-data").count()
+    add = page.locator(f"{pop} .dtsb-searchBuilder .dtsb-add").first
     if keyboard:
         add.focus()
         page.keyboard.press("Enter")
     else:
         add.click()
-    until(page, "([box, n]) => document.querySelectorAll(box + ' .dtsb-criteria select.dtsb-data').length > n", [BOX, before])
-    return page.evaluate("""(box) => { const sels = document.querySelectorAll(box + ' .dtsb-criteria select.dtsb-data');
+    until(page, "([box, n]) => document.querySelectorAll(box + ' .dtsb-criteria select.dtsb-data').length > n", [pop, before])
+    columns = page.evaluate("""(box) => { const sels = document.querySelectorAll(box + ' .dtsb-criteria select.dtsb-data');
         const sel = sels[sels.length - 1];
-        return [...sel.options].filter(o => !o.disabled && o.value !== '').map(o => o.textContent.trim()); }""", BOX)
+        return [...sel.options].filter(o => !o.disabled && o.value !== '').map(o => o.textContent.trim()); }""", pop)
+    close_filter(page, TA)
+    return columns
 
 
 def test_a_grouping_built_from_this_table_can_be_shown_but_not_filtered_on_here(page, served):

@@ -30,6 +30,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 
@@ -146,7 +147,7 @@ def test_automatic_size_follows_table_filter_and_subset_in_every_plot(page, serv
     full = _check(page, 200)
 
     # 1. the table's search: its 100 rows are all the plots keep
-    page.fill(f'.tile[data-tile-id="{TABLE}"] input[type="search"]', "cell_01")
+    search(page, TABLE, "cell_01")
     narrowed = _check(page, 100)
     assert all(narrowed[p]["size"] != full[p]["size"] for p in PLOTS), (narrowed, full)
 
@@ -172,7 +173,7 @@ def test_automatic_size_follows_table_filter_and_subset_in_every_plot(page, serv
     page.wait_for_function("() => !document.getElementById('subset-apply').disabled")
     page.click("#subset-apply")
     page.wait_for_selector("#subset-modal", state="hidden")
-    page.fill(f'.tile[data-tile-id="{TABLE}"] input[type="search"]', "")
+    search(page, TABLE, "")
     assert _check(page, 200) == full
 
 
@@ -182,7 +183,7 @@ def test_greyed_out_points_do_not_count_and_stay_behind(page, server):
     full = _check(page, 200)
 
     # the table's search greys 100 rows out: 100 points in full, 100 grey
-    page.fill(f'.tile[data-tile-id="{TABLE}"] input[type="search"]', "cell_01")
+    search(page, TABLE, "cell_01")
     narrowed = _check(page, 100)
     assert all(narrowed[p]["size"] != full[p]["size"] for p in PLOTS), (narrowed, full)
     for pid, v in page.evaluate(STATE).items():
@@ -190,5 +191,5 @@ def test_greyed_out_points_do_not_count_and_stay_behind(page, server):
         # the grey ones follow the curve for their own 100 points, behind the others
         assert v["greySizes"] == [narrowed[pid]["size"]], (pid, v, narrowed)
 
-    page.fill(f'.tile[data-tile-id="{TABLE}"] input[type="search"]', "")
+    search(page, TABLE, "")
     assert _check(page, 200) == full

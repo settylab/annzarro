@@ -24,6 +24,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser import axis_sets  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import DATA, _url, page, served  # noqa: E402,F401
@@ -176,14 +177,14 @@ def test_vs_rest_of_a_tables_cells_is_their_mean_minus_every_other_cell_shown(pa
     _open(page, served, {G: _plot(color=_stat(stat="mean_vs_rest")), TA: _table()})
     page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=30000)
     with page.expect_request(_computes_genes) as asked:
-        page.fill(f'{T} input[type="search"]', "Monocyte")
+        search(page, T, "Monocyte")
     body = json.loads(asked.value.post_data)
     assert body["member"] in body["sets"] and body["universe"] is True and "transform" not in body, body
     x = DATA.layer("logged").astype(np.float64)
     _wait_colours(page, x[MONOCYTE].mean(axis=0) - x[~MONOCYTE].mean(axis=0))
     assert not _notice(page), "the strip says the counts, not a notice over the plot"
     # every cell passes: there is nothing to compare it with
-    page.fill(f'{T} input[type="search"]', "")
+    search(page, T, "")
     until(page, """(t) => { const el = document.querySelector(t + ' .score-notice'); return !!el && el.dataset.state === 'norest'; }""", C, timeout=60)
     assert "holds every cell shown, so there is nothing to compare it with" in _notice(page)["text"]
 
@@ -196,14 +197,14 @@ def test_the_axis_follows_the_tables_filter_with_one_request_and_keeps_what_it_s
     _wait_colours(page, _numbers("mean", ALL))
     n = len(_genes(page))
     with page.expect_request(_computes_genes) as asked:
-        page.fill(f'{T} input[type="search"]', "Monocyte")
+        search(page, T, "Monocyte")
     body = json.loads(asked.value.post_data)
     assert body["shape"] == "genes" and body["member"] in body["sets"]
     _wait_colours(page, _numbers("mean", MONOCYTE))
     assert len(_genes(page)) == n + 1, "one request for the filter"
     assert _notice(page) is None
     # the filter cleared: the cells of the first request again, from the store (the same bitset, the same key)
-    page.fill(f'{T} input[type="search"]', "")
+    search(page, T, "")
     _wait_colours(page, _numbers("mean", ALL))
     assert len(_genes(page)) == n + 1, "the same rows are the same key: nothing is asked again"
 
@@ -212,10 +213,10 @@ def test_a_table_with_no_rows_says_so_and_a_deleted_table_says_so_and_the_settin
     _open(page, served, {G: _plot(color=_stat()), TA: _table()})
     page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=30000)
     _wait_colours(page, _numbers("mean", ALL))
-    page.fill(f'{T} input[type="search"]', "no such cell type")
+    search(page, T, "no such cell type")
     until(page, "(t) => { const n = document.querySelector(t + ' .score-notice'); return !!n && n.dataset.state === 'empty'; }", C, timeout=60)
     assert "no rows" in _notice(page)["text"]
-    page.fill(f'{T} input[type="search"]', "")
+    search(page, T, "")
     _wait_colours(page, _numbers("mean", ALL))
     page.evaluate("(id) => window.PanelManager.removePanel(id)", TA)
     until(page, "(t) => { const n = document.querySelector(t + ' .score-notice'); return !!n && n.dataset.state === 'deleted'; }", C, timeout=60)
@@ -319,7 +320,7 @@ def test_zscore_mean_of_a_tables_cells_on_csc_draws_numpys_values_asks_nothing_a
     assert _notice(page) is None, "a CSC layer asks nothing"
     # a filter edit: the cells are the Monocytes', the reference is still every cell of the dataset
     with page.expect_request(_computes_genes) as asked:
-        page.fill(f'{T} input[type="search"]', "Monocyte")
+        search(page, T, "Monocyte")
     assert json.loads(asked.value.post_data)["transform"] == "zscore"
     _wait_z(page, MONOCYTE)
     # back to the mean: the same moments are not the z-score's, so it is asked for again, and the mean is the plain one

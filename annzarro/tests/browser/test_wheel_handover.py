@@ -12,7 +12,7 @@ Each case starts with everything at the top and sends ONE scroll gesture
 scroller ended up:
 
 - a short table (10 rows, fits its body): the page takes the gesture;
-- a long table (25 rows): the table scrolls to its end, the page takes the rest,
+- a long table (32 rows): the table scrolls to its end, the page takes the rest,
   so the two add up to the gesture (the page used to stay at 0);
 - the plot controls of a panel that fits: the page takes the gesture;
 - a narrow layout where the plot panel is taller than the layout's height: the
@@ -158,7 +158,8 @@ def test_short_table_page_takes_the_wheel(server, browser):
 
 
 def test_long_table_scrolls_then_hands_over(server, browser):
-    page = _open(browser, server, 25, 1400)
+    # 32 rows: more than 300 px beyond the body that fills the tile, and less than the gesture
+    page = _open(browser, server, 32, 1400)
     try:
         maxes = page.evaluate(MAXES)
         assert maxes["table"] > 300 and maxes["page"] > 300, maxes

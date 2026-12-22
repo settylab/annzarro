@@ -18,6 +18,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
@@ -410,7 +411,7 @@ def test_a_cell_table_is_two_levels_that_follow_the_tables_filter_and_is_named_b
     assert _stored(page, "x.source") == TABLE_SOURCE, "stored as a table source: {type: 'table', key}"
     assert {k[0] for k in cc._bars(page)} == {"in Table 1", "not in Table 1"}
     # the two levels follow the table's own filter
-    page.fill(f'{TBL} input[type="search"]', "Monocyte")
+    search(page, TBL, "Monocyte")
     cc._drawn(page, "bar", "true")
     until(page, "(s) => { const p = document.querySelector(s + ' .ccnt-plot'); return p && p.data && p.data.some(t => t.name === 'ctrl' && t.y && Array.from(t.y).includes(87)); }", S)
     bars = cc._bars(page)

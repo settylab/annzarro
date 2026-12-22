@@ -1,0 +1,1 @@
+**A drawn line adds only the column its condition needs.** A slanted line adds its formula column (`y - m*x`) and no longer the two axis columns; a horizontal or vertical line adds the one axis column its condition is on. Columns a table already has stay, and saved tables open as they were.

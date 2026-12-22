@@ -17,6 +17,7 @@ import zarr
 
 from annzarro.tests.browser.loading_helpers import start_server
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
+from annzarro.tests.browser.table_filter import open_filter, popover  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -127,11 +128,12 @@ def _condition(condition, value, column="score", kind="num"):
 
 
 def _pick(page, column, condition, text):
-    page.click(f"{TAB} .dtsb-add")
-    page.select_option(f"{TAB} select.dtsb-data", label=column)
-    page.select_option(f"{TAB} select.dtsb-condition", value=condition)
-    page.wait_for_selector(f"{TAB} select.dtsb-value", state="visible")
-    page.select_option(f"{TAB} select.dtsb-value", label=text)
+    open_filter(page, TABLE)
+    page.click(f"{popover(TABLE)} .dtsb-add")
+    page.select_option(f"{popover(TABLE)} select.dtsb-data", label=column)
+    page.select_option(f"{popover(TABLE)} select.dtsb-condition", value=condition)
+    page.wait_for_selector(f"{popover(TABLE)} select.dtsb-value", state="visible")
+    page.select_option(f"{popover(TABLE)} select.dtsb-value", label=text)
 
 
 def _settled_rows(page, want):
