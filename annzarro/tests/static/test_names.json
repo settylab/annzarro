@@ -9764,7 +9764,6 @@
   "a prompt is not asked for over and over where this computer\\'s clock is wrong",
   "a prompt that stood too long is never copied as it is: the new one is, or the user is asked for one more press",
   "a server that does not answer is said, and Retry asks",
-  "a server that does not answer is said, and Try again asks",
   "after a refusal the next press carries the version the refusal told, until the state shown is another",
   "another answer is copied and shown",
   "another answer to the question while Copy waits for the server copies nothing more",

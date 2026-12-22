@@ -127,7 +127,7 @@ export const descriptor = {
         horizontal: boolean('Bar and histogram: draw the bars horizontally.', { default: false, plots: 'look', label: 'Horizontal' }),
         log: boolean('Bar, histogram and UpSet: logarithmic count axis.', { default: false, plots: 'look', label: 'Log axis' }),
         ring: boolean('Pie: draw a ring (donut); `hole` sets how large the hole is.', { default: false, plots: 'look', label: VOCABULARY.countPlot.buttons.ring }),
-        rings: object('Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.', {
+        rings: object('Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot options.', {
             by: enumOf('factors: draw the grouping’s factors as rings.', ['factors']),
             groups: boolean('Also draw the groups themselves, as a last ring outside the factors.', { default: false }),
             factors: list('The factors that are rings, from the core outwards, each by its source. Absent: every factor, in the grouping’s order.',
@@ -144,7 +144,7 @@ export const descriptor = {
             image: boolean('An opacity image of the density.', { default: false }),
             lines: boolean('Isolines.', { default: false }),
             fill: boolean('Filled isolines in bands.', { default: false }),
-            points: boolean('Each cell as a point (its size, opacity and fade are the Points section of the Plot Options).', { default: false })
+            points: boolean('Each cell as a point (its size, opacity and fade are the Points section of the Plot options).', { default: false })
         }, { plots: 'look', label: 'Layers' }),
         style: enumOf('Legacy 2D density style of old links, read when `layers` is absent: "image" is the image layer, "contours" is isolines (filled when there is no Color by). Prefer `layers`.',
             ['image', 'contours'], { plots: 'look', label: 'Legacy style' }),

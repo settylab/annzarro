@@ -4,7 +4,7 @@ On a single-user desktop the registry is the same one, seen through a filter tha
 when ``desktop_owner.is_owner_mode(app)`` (and nowhere else; the admin page of a login server is unchanged):
 
 * **Shown keys.** Every key of the areas ``display``, ``outbound``, ``features``, ``data`` and ``limits``, except
-  ``HIDDEN_NAMES`` and the ``agent.*`` keys (72 of 120). The areas ``panels`` and ``site`` are hidden whole. A hidden key is *refused*
+  ``HIDDEN_NAMES`` and the ``agent.*`` keys (71 of 119). The areas ``panels`` and ``site`` are hidden whole. A hidden key is *refused*
   (``not_on_desktop``), not merely left out of the answer. ``decision`` answers ``None`` for a key whose area is in
   neither list, and the registry snapshot test (``test_desktop_policy.py``) fails on it, so a key added to the
   registry forces a decision here.

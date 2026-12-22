@@ -7795,7 +7795,7 @@
         },
         "rings": {
           "kind": "object",
-          "doc": "Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.",
+          "doc": "Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot options.",
           "plots": "look",
           "label": "Rings",
           "keys": {
@@ -7904,7 +7904,7 @@
             },
             "points": {
               "kind": "boolean",
-              "doc": "Each cell as a point (its size, opacity and fade are the Points section of the Plot Options).",
+              "doc": "Each cell as a point (its size, opacity and fade are the Points section of the Plot options).",
               "default": false
             }
           }

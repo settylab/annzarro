@@ -239,5 +239,5 @@ def panel_schema_markdown(panel_type: Optional[str] = None) -> str:
         out += [header] + _rows(entry["keys"]) + [""]
         look = entry.get("look")
         if look:
-            out += [f"### Plot Options (`{look['kind']}`)", "", header] + _look_rows(look["options"]) + [""]
+            out += [f"### Plot options (`{look['kind']}`)", "", header] + _look_rows(look["options"]) + [""]
     return "\n".join(out).rstrip() + "\n"

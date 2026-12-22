@@ -645,7 +645,7 @@ class _Walker:
             return
         if not isinstance(value, dict):
             if value is not None:
-                self.say("error", "wrong_type", "This key holds an object of options.", *parts, hint="See the Plot Options of the schema.", value=value)
+                self.say("error", "wrong_type", "This key holds an object of options.", *parts, hint="See the Plot options of the schema.", value=value)
             return
         for sub, inner in value.items():
             nxt = parts + (sub,)
@@ -656,7 +656,7 @@ class _Walker:
                 known = {k[len(prefix):].split(".")[0] for k in children}
                 near = _nearest(sub, known)
                 self.say("warning", "unknown_key", f"{self.label} has no such option here; the panel ignores it.", *nxt,
-                         hint=(f'Did you mean "{near}"?' if near else "See the Plot Options of the schema."), value=sub, has_value=True)
+                         hint=(f'Did you mean "{near}"?' if near else "See the Plot options of the schema."), value=sub, has_value=True)
 
     def look_option(self, opt: Dict[str, Any], value: Any, parts: Tuple[Any, ...]) -> None:
         spec: Dict[str, Any] = {"kind": opt["kind"], "doc": ""}
