@@ -272,8 +272,11 @@ def test_f1_add_a_signature_type_a_gene_and_use_it(page, served):
     until(page, "(id) => window.PanelManager.getPanel('gene-plot-P').getConfig().tableFilter === id", sig_id)
     _plot_shows(page, ["GENE0042", "KLF1"])
     assert _shown_on_plot(page, settle=False) == ["GENE0042", "KLF1"]
-    # the line is painted when a select changes or a panel is added or closed: what painted it, and when, is in the failure
-    assert "Used by 1 plot" in page.inner_text(f"{tile} .gsig-usedby"), "\n".join(page.evaluate("() => window.__usedby"))
+    # the line is painted a moment after the plot's filter is set: what painted it, and when, is in the failure
+    try:
+        page.wait_for_function("(s) => document.querySelector(s).innerText.includes('Used by 1 plot')", arg=f"{tile} .gsig-usedby", timeout=5000)
+    except playwright.TimeoutError:
+        pytest.fail("\n".join(page.evaluate("() => window.__usedby")))
 
 
 def test_f3_add_the_genes_of_a_gene_table_and_undo(page, served):
