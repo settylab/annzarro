@@ -554,6 +554,23 @@ def test_a_directory_inside_the_servers_own_folders_is_not_added(layout):
         assert _add(admin, path).status_code == 201, path
 
 
+@pytest.mark.parametrize("place", [".config/annzarro", ".annzarro", "kept"], ids=["configuration", "desktop-and-agent-client", "default-state"])
+def test_a_directory_inside_a_folder_annzarro_keeps_elsewhere_is_not_added(layout, monkeypatch, place):
+    """The configuration folder, ~/.annzarro (the desktop app, the agent client) and the default state folder while ``state_dir`` is another."""
+    monkeypatch.setenv("HOME", str(layout / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(layout / "home" / ".config"))
+    monkeypatch.delenv("ANNZARRO_SERVER_STATE_DIR", raising=False)
+    monkeypatch.setenv("ANNZARRO_HOME", str(layout / "home" / "kept"))
+    inner = layout / "home" / place / "inner"
+    inner.mkdir(parents=True)
+    (layout / "home" / "cohort").mkdir()
+    app = _app(layout, admin_data_roots=[str(layout)], state_dir=str(layout / "state"), cache_dir=str(layout / "cache"))
+    admin = login(app, ADMIN)
+    response = _add(admin, inner)
+    assert (response.status_code, response.get_json().get("reason")) == (403, "contains_server_state"), response.get_json()
+    assert _add(admin, layout / "home" / "cohort").status_code == 201
+
+
 def test_admin_root_entries_carry_no_server_relative_path(layout):
     app = _app(layout)
     admin, alice = login(app, ADMIN), login(app, USER)

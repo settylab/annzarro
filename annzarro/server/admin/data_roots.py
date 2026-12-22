@@ -138,15 +138,18 @@ def _server_state(config):
 
 def _own_folders(config):
     """Real paths of the folders only AnnZarro writes: what lies in one is its own state, never a data directory. (The users
-    file's directory and the state directory themselves may hold data folders of the operator's beside these.)"""
+    file's directory, the state directory and the cache directory themselves may hold data folders of the operator's beside these.)"""
     from . import state_dir
     from ..core import _CACHE_FOLDERS, _STATE_FOLDERS
     from annzarro.utils import paths
     state = str(config.get("state_dir") or paths.user_state_dir())
     cache = str(config.get("cache_dir") or paths.cache_dir())
-    return [_real(p) for p in [state_dir(config), panel_sets.directory(config),
-                               *(os.path.join(state, name) for name in _STATE_FOLDERS),
-                               *(os.path.join(cache, name) for name in _CACHE_FOLDERS)]]
+    may_hold_data = {_real(state), _real(cache), _real(os.path.dirname(state_dir(config)))}
+    own = [_real(p) for p in [state_dir(config), panel_sets.directory(config),
+                              *(os.path.join(state, name) for name in _STATE_FOLDERS),
+                              *(os.path.join(cache, name) for name in _CACHE_FOLDERS)]]
+    # the configuration folders, ~/.annzarro and the default folders, which are AnnZarro's also when the settings name others
+    return own + [place for place in map(_real, confinement.own_places(config)[0]) if place not in may_hold_data]
 
 
 def _active_real_roots(config):
