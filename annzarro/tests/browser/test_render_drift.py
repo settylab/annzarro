@@ -27,11 +27,13 @@ drifts is marked xfail with its cause (design-next/render-drift-080.md) until it
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
+import contextlib
 import json
 import os
 import random
 import re
 import urllib.parse
+from types import SimpleNamespace
 
 import pytest
 
@@ -279,6 +281,7 @@ DUE = """(() => {
     Response.prototype[name] = function (...a) { window.__azInflight++; return read.apply(this, a).finally(() => { window.__azInflight--; }); };
   }
   window.__azDue = () => due.size;
+  addEventListener('mousedown', () => { window.__azPressed = performance.now(); }, true);
 })();""" % TIMER_LIMIT_MS
 
 # as STABLE, but nothing due, and the record unchanged for QUIET_MS over at least three looks
@@ -333,6 +336,55 @@ SHARE = """async () => {
   const d = await import('/static/js/utils/deeplink.js');
   return d.encodeViewPayload(window.sessionManager.captureView());
 }"""
+
+
+# a page's state for the other files of this kind: `state` (a JS function) once nothing loads or is due, `ready(state)`
+# holds and the state has not changed for QUIET_MS over three looks. The page needs INFLIGHT + DUE (`borrowed` gives it).
+STATE_AT_REST = """() => {
+  const s = (%s)();
+  const fp = JSON.stringify(s);
+  const now = performance.now();
+  const was = window.__azState;
+  if (!was || was.fp !== fp || was.key !== %s || window.__azInflight > 0 || window.__azDue() > 0) {
+    window.__azState = { key: %s, fp, since: now, looks: 0 }; return false; }
+  was.looks++;
+  return (%s)(s) && was.looks >= 2 && now - was.since >= %d && { s };
+}"""
+
+
+def wait_state(page, state, ready="(s) => true", timeout=60000):
+    """`state()` of the page at rest (see STATE_AT_REST)."""
+    page.evaluate("() => { delete window.__azState; }")
+    key = json.dumps(ready)
+    js = STATE_AT_REST % (state, key, key, ready, QUIET_MS)
+    return page.wait_for_function(js, timeout=timeout, polling=50).json_value()["s"]
+
+
+@contextlib.contextmanager
+def borrowed(browser):
+    """What a test that started a browser of its own uses, on the module's browser: `chromium.launch()` gives an object
+    whose `new_page` opens a context of its own (with INFLIGHT + DUE) and whose `close` closes those contexts."""
+    made = []
+
+    class Own:
+        def new_context(self, **kwargs):
+            ctx = browser.new_context(**kwargs)
+            ctx.add_init_script(INFLIGHT + DUE)
+            made.append(ctx)
+            return ctx
+
+        def new_page(self, **kwargs):
+            return self.new_context(**kwargs).new_page()
+
+        def close(self):
+            while made:
+                made.pop().close()
+
+    own = Own()
+    try:
+        yield SimpleNamespace(chromium=SimpleNamespace(launch=lambda **kwargs: own))
+    finally:
+        own.close()
 
 
 def _harness_page(browser):
