@@ -73,8 +73,9 @@
 .table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc) { padding-right: 1.5rem !important; }
 .table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::before { content: none !important; }
 .table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::after {
-    inset: auto !important; margin-left: 4px; line-height: inherit; }
-.table-container table.dataTable > thead > tr > th.sorting::after { content: "\2195" !important; }
+    display: inline; inset: auto !important; margin: 3px 0 0 4px; line-height: inherit; }   /* inline: its static place is in the line */
+.table-container .dataTables_scrollBody table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::after { content: none !important; }
+.table-container table.dataTable > thead > tr > th.sorting::after { content: "\2195" !important; opacity: 0.3 !important; }
 .table-container table.dataTable > thead > tr > th.sorting_asc::after { content: "\25b2" !important; opacity: 0.6 !important; }
 .table-container table.dataTable > thead > tr > th.sorting_desc::after { content: "\25bc" !important; opacity: 0.6 !important; }
 
@@ -92,6 +93,7 @@
 .table-container div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton:hover { background: var(--az-surface-3); }
 .table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-delete:hover,
 .table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-clear:hover { color: var(--az-danger-text); }
-.table-container div.dtsb-searchBuilder .dtsb-criteria :is(select.dtsb-data, select.dtsb-condition, select.dtsb-value, input.dtsb-input) { border-color: var(--az-border-strong); }
-.table-container div.dtsb-searchBuilder div.dtsb-criteria { flex-flow: row wrap; row-gap: 4px; padding-right: 0.5rem; }
-.table-container div.dtsb-searchBuilder div.dtsb-criteria div.dtsb-buttonContainer { position: static; width: auto; display: flex; margin-left: auto; }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria :is(select.dtsb-data, select.dtsb-condition, select.dtsb-value, input.dtsb-input) { border-color: var(--az-border-strong); }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria { display: flex; flex-flow: row wrap; align-items: center; gap: 4px; padding: 0.5rem; }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria > :is(select, div.dtsb-inputCont) { flex: 0 1 auto; width: auto; max-width: 100%; margin: 0; }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-buttonContainer { position: static; width: auto; display: flex; margin-left: auto; }
