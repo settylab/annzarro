@@ -10357,6 +10357,10 @@
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
  ],
+ "annzarro/tests/js/agents-proposal-apply.test.mjs": [
+  "a preview that fails to open says so, and the view before it comes back",
+  "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent"
+ ],
  "annzarro/tests/js/agents-proposal-wiring.test.mjs": [
   "with the modules there is no error",
   "without the proposal modules the console has an error and each proposal a card that says so"

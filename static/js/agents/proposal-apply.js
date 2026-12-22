@@ -192,11 +192,19 @@ export function createProposals(env) {
             const diff = await diffOnScreen(host().dataset(), panelSetToView(got.document).view, undefined, host().keptWhere(), SessionManager, 'proposal');
             if (!onItsDataset(proposal) || mine !== gaveUp) return;
             if (Config.AUTOSAVE.ENABLED) SessionManager.saveToLocalStorage();      // none is made until the preview is over
+            const at = host().position();
+            const before = SessionManager.captureView();
             const id = beginPreview();      // from here what is on screen is not the user's view
             let done = null;
             openingOn = host().dataset();
-            try { done = await host().open(got.document, { preview: id }); } finally { if (!done || done.status !== 'ok') endPreview(); }
-            if (done.status !== 'ok') return;
+            try { done = await host().open(got.document, { preview: id }); } catch (error) {
+                console.error('A preview did not open:', error);
+                preview = { proposal, dataset: host().dataset(), position: host().position() > at ? host().position() : null, before };
+                busy = false;
+                await discard({ say: `The proposal from ${from(proposal)} could not be opened.`, tell: false });      // part of it may be on screen
+                return;
+            }
+            if (done.status !== 'ok') { endPreview(); return; }
             preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, pruned: done.pruned, subset: done.subset };
             outline(outlineIds(diff));
             bar.show(from(proposal), [...done.losses, done.tooMany ? `It has ${done.tiles} panels, so they are listed closed; reopen the ones you want.` : ''].filter(Boolean));
@@ -276,8 +284,8 @@ export function createProposals(env) {
     }
 
     /** The server has the acceptance and nothing was opened: the user is told, then the agent, panel by panel. */
-    async function notOpened(proposal, document) {
-        say(`The proposal from ${from(proposal)} was accepted but not opened: the view changed meanwhile.`, 'warning');
+    async function notOpened(proposal, document, why = 'the view changed meanwhile.') {
+        say(`The proposal from ${from(proposal)} was accepted but not opened: ${why}`, 'warning');
         const plan = panelSetToView(document);
         const ids = [...new Set([...panelIdsOf(plan.view), ...(plan.closedPanels || []).map((p) => p.id)])].filter(Boolean);
         const records = Object.fromEntries(ids.map((id) => [id, { panel: id, state: 'error', message: 'Accepted, but the page did not open it.' }]));
@@ -303,12 +311,19 @@ export function createProposals(env) {
                 await notOpened(proposal, got.document);
                 return { status: 'other_dataset' };
             }
-            if (proposal.mode === MODE.add) {
-                await host().addPanels(got.document, `from ${from(proposal)}`);
+            const adds = proposal.mode === MODE.add;
+            let done = null;
+            try {
+                done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document);
+            } catch (error) {
+                console.error('An accepted proposal did not open:', error);
+                await notOpened(proposal, got.document, 'opening it failed. If your view changed, Undo returns to it.');
+                return { status: 'cancelled' };
+            }
+            if (adds) {
                 await send(proposal, PHASE.accepted, null, null);
                 return { status: PHASE.accepted, position: null };
             }
-            const done = await host().open(got.document);
             if (done.status !== 'ok') {
                 await notOpened(proposal, got.document);
                 return { status: 'cancelled' };
