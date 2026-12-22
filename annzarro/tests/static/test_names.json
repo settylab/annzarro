@@ -1750,6 +1750,7 @@
   "test_b2_centred_measure_no_typed_bounds",
   "test_b2_centred_measure_typed_bounds_table_grey_inf_nan",
   "test_b2_centred_without_hide_outliers_with_a_table",
+  "test_b2_log_a_min_at_or_below_zero_counts_as_not_typed",
   "test_b2_log_data_units_centred_hide_outliers_with_remove",
   "test_b2_uncentred_first_load_fills_the_untyped_max_from_grey_points",
   "test_finding_m1_the_site_line_where_the_page_draws_large_the_evaluator_does_not_compute",

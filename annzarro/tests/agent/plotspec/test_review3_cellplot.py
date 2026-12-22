@@ -208,6 +208,17 @@ def test_b2_log_data_units_centred_hide_outliers_with_remove(path, data):
     assert _range(answer) == (nh.held("float32", lo), nh.held("float32", hi))
 
 
+def test_b2_log_a_min_at_or_below_zero_counts_as_not_typed(path, data):
+    """restoreColorRange gives a Min of 0 under Log no value, so the range starts at the least colour drawn, not at a floor below all of them."""
+    weights = _col(data, "weights")
+    low, high = float(np.nanmin(weights)), float(np.nanmax(weights))
+    assert low == 10.0
+    for typed in (0.0, -3.0):
+        answer = nh.run(_range_doc("weights", table=False, colorMin=typed, colorRangeUnits="data",
+                                   color={"type": "obs", "key": "weights", "log": True, "logFloor": 1.0}), path)
+        assert _range(answer) == (nh.held("float32", 1.0), nh.held("float32", math.log10(high))), typed
+
+
 # ------------------------------------------------------------------------------------------------ B2: locked ranges
 
 def _locked_page(limits, data_min, data_max, centred):

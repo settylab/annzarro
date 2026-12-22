@@ -176,16 +176,12 @@ def _plot(ctx, node):
     return made
 
 
-def _bound(value, which, log, units, floor):
-    """A typed colour bound in the units the plot draws (``restoreColorRange``, ``colorBoundFromData``): data units go to log10 under Log, a
-    Min at or below 0 starts at the floor, a Max at or below 0 has none."""
+def _bound(value, log, units):
+    """A typed colour bound in the units the plot draws (``restoreColorRange``): data units go to log10 under Log, where a bound at or below 0 has
+    no value and counts as not typed."""
     if value is None or not (log and units == "data") or not math.isfinite(value):
         return value
-    if value > 0:
-        return math.log10(value)
-    if which == "min" and floor:
-        return math.log10(floor)
-    return None
+    return math.log10(value) if value > 0 else None
 
 
 class _Plot:
@@ -370,10 +366,10 @@ def _make_plot(ctx, panel):
         m.three_d = _third_axis(ctx, ids["x"][1])
     # bounds in drawn units
     m.bounds = {}
-    for name, which in (("min", "min"), ("max", "max")):
-        m.bounds[name] = _bound(mask_step.get(name), which, m.log, m.units, m.floor)
-    m.drawn_min = _bound(scale_step.get("min"), "min", m.log, m.units, m.floor)
-    m.drawn_max = _bound(scale_step.get("max"), "max", m.log, m.units, m.floor)
+    for name in ("min", "max"):
+        m.bounds[name] = _bound(mask_step.get(name), m.log, m.units)
+    m.drawn_min = _bound(scale_step.get("min"), m.log, m.units)
+    m.drawn_max = _bound(scale_step.get("max"), m.log, m.units)
     _mask(ctx, m, mask_step)
     return m
 
@@ -447,10 +443,7 @@ def points_drop(ctx, node_id, node, step):
 
 def _domain(m, step):
     """``(lo, hi)`` of the colour range as the page's slider holds it on first load."""
-    low = step.get("min")
-    if low is not None and m.log and step.get("units") == "data" and low <= 0 and m.floor:
-        low = m.floor                                                  # a Min at or below 0 starts at the floor
-    high, keep = step.get("max"), m.keep
+    low, high, keep = step.get("min"), step.get("max"), m.keep
     if step.get("hide_outliers"):
         # the page masks outliers on the table's entities only (plot-make.js createFilterMask); the grey points stay in the range it reads
         both_typed = None not in (m.locked_limits or [low, high])
