@@ -780,3 +780,10 @@ test('a count of something other than what is drawn names it: a gene signature\'
     assert.equal(breakdown(Coverage.partial(28, 200, GAP.FILTERED, 'x', { unit: 'cells' })).headlineExact, '28 of 200 cells shown');
     assert.equal(breakdown(Coverage.complete(200, 'cells')).headlineExact, '200 cells');
 });
+
+test('what only large-plot mode withholds is not said to be missing from the dataset', async () => {
+    const { Coverage, GAP } = await import('../../../static/js/utils/coverage.js');
+    const gap = (kind) => new Coverage({ shown: 10, total: 10, unit: 'cells', gaps: [{ reason: GAP.UNAVAILABLE, detail: 'x', source: 'table data', count: 10, kind }] });
+    assert.equal(gap('mode').headline(), 'Not available in large-plot mode');
+    assert.equal(gap('').headline(), 'Some data is not available for this dataset');
+});

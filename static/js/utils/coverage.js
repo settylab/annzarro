@@ -485,10 +485,7 @@ export class Coverage {
         return r === 'ok' ? 'ok' : (SEVERITY_CLASS[r] || 'warning');
     }
 
-    /**
-     * The one-line summary: "3,412 of 75,000 cells shown".
-     * Returns `''` when there is nothing worth saying.
-     */
+    /** The one-line summary ("3,412 of 75,000 cells shown"), or '' when there is nothing worth saying. */
     headline() {
         if (this.isComplete) return '';
         if (typeof this.shown === 'number' && typeof this.total === 'number'
@@ -499,6 +496,8 @@ export class Coverage {
         // Every entity is on screen, but something about them is missing.
         const worst = this.worstReason;
         if (worst === GAP.FAILED && this.gaps.some(g => g.kind === 'memory')) return 'The browser ran out of memory';
+        // only large-plot mode withholds it: the data is in the dataset
+        if (worst === GAP.UNAVAILABLE && this.gaps.every(g => g.kind === 'mode')) return 'Not available in large-plot mode';
         return REASON_HEADLINE[worst] || 'Incomplete data shown';
     }
 
