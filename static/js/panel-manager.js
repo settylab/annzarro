@@ -30,6 +30,7 @@ import { installPanelMove } from './ui/panel-move.js';
 import { applySizes } from './ui/layout-dom.js';
 import { savedLayout, viewVersion } from './utils/layout-tree.js';
 import { CLOUD_CAMERA } from './utils/scene-3d.js';
+import { carried } from './utils/closed-restore.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -866,7 +867,7 @@ const PanelManager = (function() {
             v: viewVersion(layoutHierarchy),
             hierarchy: layoutHierarchy,
             controlState: controlState,
-            panelConfigs: panelConfigs
+            panelConfigs: carried.into(panelConfigs)
         };
 
         console.log('Layout saved:', layout);

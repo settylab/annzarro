@@ -72,7 +72,7 @@ def open_all_cells(sh, v, D):
     time.sleep(2)
     page.click("#subset-apply")
     t0 = time.time()
-    page.wait_for_function("document.getElementById('cell-count').textContent.trim() === '95,624,334'", timeout=120000)
+    page.wait_for_function("() => document.getElementById('cell-count').textContent.trim() === '95,624,334'", timeout=120000)
     return page, t0
 
 
@@ -99,7 +99,7 @@ def shoot_count(sh, D, panel):
 def shoot_grouping(sh, D, panel):
     page, t0 = open_all_cells(sh, view(GR, {"id": GR, "title": "Cell lines and plates", "version": 1,
                                            "partitionings": [{"source": OBS("cell_line_id")}, {"source": OBS("plate")}]}), D)
-    page.wait_for_function("document.querySelector('.tile').innerText.includes('in a group')", timeout=180000)
+    page.wait_for_function("() => document.querySelector('.tile').innerText.includes('in a group')", timeout=180000)
     sh.log.append(f"grouping: ready {time.time() - t0:.1f} s after the subset was switched off")
     time.sleep(1.5)
     sh.log.append("grouping: summary = " + page.evaluate("document.querySelector('.tile').innerText.split('\\n')[0]"))

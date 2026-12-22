@@ -214,7 +214,7 @@ genes only.
 3. Add a second gene plot with `rho_rank_S100a9`, `rho_fc_S100a9` and the same colour.
 4. Add a gene table with the columns `gene_module_k3`, `rho_fc_H2-Q7`, `rho_fc_S100a9` and
    `kompot_de_Young_to_Old_mahalanobis` (from **var**). In **Advanced search**, **Add condition**
-   `gene_module_k3` **Equals** `module 1`, then **Add condition** `rho_fc_H2-Q7` **Less Than**
+   `gene_module_k3` **Equals** `module 1`, then **Add condition** `rho_fc_H2-Q7` **Less than**
    `0.2` ({doc}`../user-guide/tables-and-filters`).
 
 ```{figure} ../_static/screens/paper/fig4c-page.png
@@ -313,10 +313,10 @@ another.
 |---|---|---|
 | H2-Q6 ρ = 0.82, Tapbpl 0.73, H2-D1 0.66, B2m 0.60 | gene table with `rho_fc_H2-Q7`; click its header twice to sort descending | top rows H2-Q7 (1), H2-Q6, Tapbpl, H2-D1, Fxyd5, Sec62, B2m |
 | only H2-Q6 of these is DE | add `kompot_de_Young_to_Old_is_de` as a column | Yes for H2-Q6 only |
-| 190 DE genes | `kompot_de_Young_to_Old_mahalanobis` **Greater Than** `5.82` | 190 entries |
+| 190 DE genes | `kompot_de_Young_to_Old_mahalanobis` **Greater than** `5.82` | 190 entries |
 | 52 of 86 module-mates with ρ < 0.2 | `gene_module_k3` = `module 1` AND `rho_fc_H2-Q7` < `0.2` | 52 entries |
-| 204 genes share the cell-state pattern | `rho_smoothed_H2-Q7` **Greater Than** `0.7` | 205 entries: 204 plus H2-Q7 itself |
-| 35 genes share the age response | `rho_fc_H2-Q7` **Greater Than** `0.5` | 36 entries: 35 plus H2-Q7 |
+| 204 genes share the cell-state pattern | `rho_smoothed_H2-Q7` **Greater than** `0.7` | 205 entries: 204 plus H2-Q7 itself |
+| 35 genes share the age response | `rho_fc_H2-Q7` **Greater than** `0.5` | 36 entries: 35 plus H2-Q7 |
 
 The 52 entries were read off the app (screenshot above). The other results were computed in
 Python from the same stored columns and match the paper's `figures/numbers/fig3.json`.

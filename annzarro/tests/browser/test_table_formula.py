@@ -133,6 +133,7 @@ def test_a_formula_that_reads_itself_is_shown_failed(page, served):
     assert not [e for e in errors if "call stack" in e], "two formulas that read each other say their failure once"
     shown = page.evaluate("(box) => [...document.querySelectorAll(box + ' .dataTables_scrollBody tbody tr:first-child td')].slice(1).map(c => c.textContent)", BOX)
     assert shown == ["\u2013", "\u2013"], "a formula that failed says nothing of its values"
+    assert page.get_attribute(f"#export-csv-{TID}", "title") == "'b + 1' has failed: remove the column to export", "no Retry: reading again cannot help"
 
 
 def test_the_editor_keeps_what_is_written_while_a_column_arrives(page, served):
@@ -150,6 +151,26 @@ def test_the_editor_keeps_what_is_written_while_a_column_arrives(page, served):
     page.keyboard.type("1")
     expect(page.locator(f"{FX} .az-fx-text")).to_have_value("n30 + 1")
     expect(page.locator(f"{FX} .az-fx-text")).to_be_focused()
+
+
+def test_a_stopped_formula_says_so_below_the_rows_as_any_stopped_column_does(page, served):
+    held = []
+    page.route("**/api/v1/data/obs?*", lambda route: held.append(route) if "columns=n01" in route.request.url else route.continue_())
+    formula = {"type": "derived", "key": "n01 * 2", "column": "", "formula": {"f": "$0 * 2", "of": [_obs("n01")], "text": "n01 * 2"}}
+    _open_view(page, served, [_obs("n00"), formula], ready=False)
+    page.click(f'{BOX} .ps-tag[data-tag="wait"]')
+    page.click(f'{BOX} .ps-pop[data-pop="wait"] [data-ps-action="cancel"]')
+    tile = f'.tile[data-tile-id="{TID}"]'                                    # the status line is the tile's
+    tag = page.locator(f'{tile} .ps-tag[data-tag="score"]')
+    expect(tag).to_have_text("Column stopped")
+    export = page.locator(f"{tile} [id^=export-csv-]")
+    expect(export).to_have_attribute("title", "'n01 * 2' has stopped: retry it, or remove the column to export")
+    tag.click()
+    expect(page.locator(f'{tile} .ps-pop[data-pop="score"]')).to_contain_text("'n01 * 2' was stopped.")
+    page.unroute("**/api/v1/data/obs?*")
+    page.click(f'{tile} .ps-pop[data-pop="score"] [data-ps-action="score-retry"]')
+    expect(export).to_be_enabled()
+    expect(tag).to_have_count(0)
 
 
 def test_a_filter_on_a_formula_holds_the_rows_until_it_is_computed(page, served):

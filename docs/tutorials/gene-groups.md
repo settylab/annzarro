@@ -61,7 +61,7 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 
    ```{figure} ../_static/screens/tutorials/gene-groups-chooser-varp.png
    :class: screenshot
-   :alt: The gene table's column chooser on the varp tab, with the add row for H2-Q7 and spearman_fold_change and the new column in Selected columns.
+   :alt: The Columns list of the gene table with varp and the matrix spearman_fold_change chosen: H2-Q7 typed in the search field, listed ticked and marked focused, and three columns in the table, the last spearman_fold_change: H2-Q7.
 
    The focused gene's row of a `varp` matrix, added as a column.
    ```
@@ -71,7 +71,7 @@ The link is ready for a local server; {ref}`what to change for yours <tut-start-
 
    ```{figure} ../_static/screens/tutorials/gene-groups-chooser-layer.png
    :class: screenshot
-   :alt: The layers tab with the fold change of the focused monocyte added: the cell under its layer, the add row beneath it, and four columns in Selected columns.
+   :alt: The Columns list with layers and the layer kompot_de_Young_to_Old_fold_change chosen: the monocyte typed in the search field, listed ticked and marked focused, and four columns in the table, the last its layer column.
 
    The focused cell's row of a layer. The table now has four columns.
    ```
@@ -89,9 +89,9 @@ fold change.
 ## 3. Put a threshold on each column
 
 1. In **Advanced search** above the table, press **Add condition**. Pick the column
-   `spearman_fold_change: H2-Q7`, the condition **Greater Than**, and type `0.3`.
+   `spearman_fold_change: H2-Q7`, the condition **Greater than**, and type `0.3`.
 2. **Add condition** again: `kompot_de_Young_to_Old_fold_change: Mature_Young_2#…`,
-   **Greater Than**, `0.1`. The two conditions combine with AND.
+   **Greater than**, `0.1`. The two conditions combine with AND.
 
 The table reads "Showing 1 to 25 of 29 entries (filtered from 16,285 total entries)": 29 genes
 correlate with H2-Q7 at ρ > 0.3 and rise by more than 0.1 in this monocyte, a factor of 1.26 (the
@@ -200,13 +200,13 @@ The focused cell is the LMPP; the column header still names the monocyte.
 A table column depends on its cell or gene, never on the fact that it was focused when you
 picked it. The group you built stays the group you built; the focus is free for exploring. To
 compare with the LMPP, open **Columns** and **layers**: the list now offers the LMPP, marked
-`(focused)`, next to the monocyte, which it lists as ticked under the layer. Tick the LMPP to add a second column.
+`(focused)`, next to the monocyte, which it lists as ticked and `(in this table)`. Tick the LMPP to add a second column.
 
 ```{figure} ../_static/screens/tutorials/gene-groups-chooser-after.png
 :class: screenshot
-:alt: The layers tab after the focus change: the monocyte's fold change still ticked under its layer, and the add row offering the LMPP as the focused cell.
+:alt: The Columns list on the same layer after the focus change: the LMPP listed first, marked focused and not ticked, the monocyte below it ticked and marked in this table.
 
-The chooser offers the new focus; the table keeps what it has.
+The list offers the new focus; the table keeps what it has.
 ```
 
 Plot axes and colours behave differently: an unlocked one follows the focus, and its padlock

@@ -14,7 +14,7 @@ import { panelSetDayText } from './utils/panelset-date.js';
 import { onDefault } from './utils/session-style.js';
 import { keptInUse, usersOf, dependsOn } from './utils/panel-references.js';
 import { deleteInUseText } from './utils/panel-users.js';
-import { noticeDeleted } from './utils/panel-delete-notice.js';
+import { noticeDeleted, clearCarried } from './utils/panel-delete-notice.js';
 import { escapeHtml } from './utils/escape-html.js';
 import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
 import { createPopover } from './ui/popover.js';
@@ -615,11 +615,11 @@ export class SelectionTile {
     }
 
     /** Say that panels were deleted, with the Undo (utils/panel-delete-notice.js); the list is drawn again after an Undo. @private */
-    _noticeDeleted(snapshots, kind, also = null) {
+    _noticeDeleted(snapshots, kind, also = null, undo = undefined) {
       noticeDeleted(snapshots, kind, also, () => {
         const grid = this.tileSelector && this.tileSelector.querySelector('.source-selection-grid');
         if (grid) this._populateSourcePanelGrid(grid);
-      });
+      }, undo);
     }
 
     _attachDeleteHandlers(grid) {
@@ -891,7 +891,7 @@ export class SelectionTile {
         }
 
         // one notice for the whole clear, with its Undo; what stays says so in it (a second toast would replace it)
-        this._noticeDeleted(gone, 'clear', kept.size ? { title: 'Closed panels cleared', message: kept.size === 1 ? 'Kept 1 closed panel in use.' : `Kept ${kept.size} closed panels in use.` } : null);
+        this._noticeDeleted(gone, 'clear', kept.size ? { title: 'Closed panels cleared', message: kept.size === 1 ? 'Kept 1 closed panel in use.' : `Kept ${kept.size} closed panels in use.` } : null, clearCarried(kept));
     }
   
     // --- Sessions Section (Only for "welcome") ---

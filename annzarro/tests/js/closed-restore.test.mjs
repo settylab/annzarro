@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { closedPanelsOfView, mergeClosedPlans, reconcileClosed } =
+const { closedPanelsOfView, createCarried, mergeClosedPlans, reconcileClosed } =
     await import('../../../static/js/utils/closed-restore.js');
 const { normalizeView, panelSetToView } = await import('../../../static/js/utils/deeplink.js');
 
@@ -167,4 +167,40 @@ test('a closed gene signature comes back with its recipe and nothing derived', (
     });
     // a server that switched the type off skips it without an error
     assert.deepEqual(closedPanelsOfView(view([], configs), t => t !== 'gene-signature').closed.map(c => c.type), ['gene-plot']);
+});
+
+test('closed panels that cannot be restored are written back until a panel holds their id', () => {
+    const carry = createCarried();
+    const view = { layout: { hierarchy: [], panelConfigs: { 'widget-thing-9': { id: 'widget-thing-9', a: [1] } } } };
+    closedPanelsOfView(view, () => false, carry);
+    mergeClosedPlans([], [{ id: 'gene-set-F', type: 'gene-set', config: { id: 'gene-set-F' } }], () => false, carry);
+    assert.deepEqual(carry.into({}), { 'widget-thing-9': { id: 'widget-thing-9', a: [1] }, 'gene-set-F': { id: 'gene-set-F' } });
+    assert.deepEqual(carry.into({ 'gene-set-F': { own: true } })['gene-set-F'], { own: true });
+    assert.deepEqual(Object.keys(carry.into({})), ['widget-thing-9']);
+});
+
+test('dropping the carried panels spares the ones in use, and its undo puts the others back', () => {
+    const carry = createCarried();
+    carry.keep([{ id: 'a-1', config: { n: 1 } }, { id: 'b-2', config: { n: 2 } }]);
+    const undo = carry.drop(new Set(['b-2']));
+    assert.deepEqual(carry.ids(), ['b-2']);
+    undo();
+    assert.deepEqual(carry.into({}), { 'a-1': { n: 1 }, 'b-2': { n: 2 } });
+});
+
+test('the carried panels are those of the view shown: a new view and another dataset empty them, the same one does not', () => {
+    const carry = createCarried();
+    const one = [{ id: 'a-1', config: {} }];
+    carry.follow({ status: 'open', path: 'a.zarr' });
+    carry.keep(one);
+    carry.follow({ status: 'opening', path: 'b.zarr' });       // a load under way has replaced nothing yet
+    carry.follow({ status: 'open', path: 'a.zarr' });          // it failed or was overtaken, or the same dataset again
+    assert.deepEqual(carry.ids(), ['a-1']);
+    carry.follow({ status: 'open', path: 'b.zarr' });
+    assert.deepEqual(carry.ids(), []);
+    carry.keep(one);
+    carry.follow({ status: 'nodata', path: 'gone.zarr' });
+    assert.deepEqual(carry.ids(), []);
+    carry.keep(one);
+    assert.deepEqual(carry.anew().ids(), []);
 });

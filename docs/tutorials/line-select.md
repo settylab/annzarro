@@ -58,7 +58,7 @@ What the table did for you:
 - It added the two axis columns, `X_umap:0` and `X_umap:1`, if it had not got them.
 - It added a third column computed from them, `X_umap:1 − 0.0586207·X_umap:0` (that is
   `y − m·x` for the slope `m` of your line).
-- It added one condition on that column, **Greater Than Equal To −2.13103**, the line's
+- It added one condition on that column, **Greater than or equal to −2.13103**, the line's
   intercept, to Advanced search.
 - If the plot had no table selected in its **Table** control, the tool selected this one.
 
@@ -83,7 +83,7 @@ the plot follow. When no condition uses a computed column any more (you deleted 
 ```{figure} ../_static/screens/tutorials/line-select-conditions.png
 :class: screenshot
 :width: 60%
-:alt: Advanced search with two conditions joined by AND: "X_umap:1 − 0.0586207·X_umap:0 Greater Than Equal To −2.13103" and "X_umap:0 Greater Than Equal To 1.5".
+:alt: Advanced search with two conditions joined by AND: "X_umap:1 − 0.0586207·X_umap:0 Greater than or equal to −2.13103" and "X_umap:0 Greater than or equal to 1.5".
 
 The two conditions in Advanced search, joined by AND.
 ```
@@ -111,7 +111,7 @@ Four lines around a lobe, four conditions joined by AND. Only the cells inside k
 ```{figure} ../_static/screens/tutorials/line-select-table.png
 :class: screenshot
 :width: 60%
-:alt: The four conditions, for example "X_umap:1 − 0.1875·X_umap:0 Greater Than Equal To −3.78125".
+:alt: The four conditions, for example "X_umap:1 − 0.1875·X_umap:0 Greater than or equal to −3.78125".
 
 The four conditions in Advanced search.
 ```

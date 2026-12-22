@@ -12,7 +12,7 @@ import playwright.sync_api as playwright
 import pytest
 
 from annzarro.tests.browser.test_memory_guard import until
-from annzarro.tests.browser.test_plot_points_and_range import BASE, IN_TABLE, NO_PLACE, SIGNED, Plot, served  # noqa: F401
+from annzarro.tests.browser.test_plot_points_and_range import BASE, IN_TABLE, NO_PLACE, SIGNED, TEXT_NUMBERS, Plot, served  # noqa: F401
 from annzarro.tests.browser.test_render_drift import CP, CT_TABLE, OBS, TILE, _new_page, _settle
 from annzarro.tests.browser.waits import expect_stays
 
@@ -137,6 +137,19 @@ class Steps:
 
     def done(self):
         assert not self.found, "\n".join(self.found)
+
+
+def test_numbers_stored_as_text_are_drawn_and_limited_as_numbers(page, served):
+    if served[2]:
+        pytest.skip("a large plot takes a text column as groups")
+    s = Steps(page, served, color=OBS("text_numbers"))
+    placed = TEXT_NUMBERS
+    opened = s.check("open", _ends(placed))
+    hidden = s.click("hide-outliers", "hideOutliers", True, "Hide outliers on", _ends(placed))
+    assert opened["n"] == hidden["n"] == len(placed), (opened, hidden)
+    limited = s.box("max", 10, "Max 10", [float(placed.min()), 10.0])
+    assert limited["n"] == int((placed <= 10).sum()), limited
+    s.done()
 
 
 @pytest.mark.parametrize("remove", [True, False], ids=["removed", "greyed"])

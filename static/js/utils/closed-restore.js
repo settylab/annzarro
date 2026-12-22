@@ -14,6 +14,7 @@
  * `tableFilter` names a closed table finds it registered.
  */
 import { collectTileIds, panelTypeFromTileId, DERIVED_CONFIG_KEYS } from './deeplink.js';
+import { DatasetState } from './dataset-state.js';
 
 /** Keys of a saved config that are about the page, not the panel. */
 const NOT_CONFIGURATION = ['_closed', 'active'];
@@ -30,14 +31,64 @@ function cleanConfig(id, config) {
 }
 
 /**
+ * The closed panels that cannot be built here (their type switched off or unknown to this version): configuration only,
+ * kept so that saving the view again writes them back as they came. They are no panels: nothing lists or draws them.
+ * They are those of the view shown: an arriving view and a step of the history start anew, another dataset empties them,
+ * Add to current panels adds, Clear closed panels drops.
+ */
+export function createCarried() {
+    const kept = new Map();
+    let dataset = null;      // the open one, as DatasetState last said
+    return {
+        /** Empty, for the panels of the view that arrives. */
+        anew() {
+            kept.clear();
+            return this;
+        },
+        /** The dataset state changed: another dataset, or none for the view, is not theirs. The same one again is. */
+        follow({ status, path }) {
+            if (status === 'nodata') { kept.clear(); dataset = null; }
+            if (status !== 'open') return;
+            if (dataset !== null && dataset !== path) kept.clear();
+            dataset = path;
+        },
+        /** @param {Array<{id: string, config: Object}>} entries */
+        keep(entries) {
+            for (const { id, config } of entries) if (id && config) kept.set(id, JSON.parse(JSON.stringify(config)));
+        },
+        ids: () => [...kept.keys()],
+        has: (id) => kept.has(id),
+        /** Clear closed panels: drop all but `spare`. @returns {() => void} its Undo */
+        drop(spare) {
+            const gone = [...kept].filter(([id]) => !spare.has(id));
+            for (const [id] of gone) kept.delete(id);
+            return () => { for (const [id, config] of gone) kept.set(id, config); };
+        },
+        /** Add them to a saved layout's `panelConfigs`; an id a panel of the page holds is that panel's from then on. */
+        into(panelConfigs) {
+            for (const [id, config] of kept) {
+                if (Object.hasOwn(panelConfigs, id)) kept.delete(id);
+                else panelConfigs[id] = JSON.parse(JSON.stringify(config));
+            }
+            return panelConfigs;
+        }
+    };
+}
+
+/** The page's own. */
+export const carried = createCarried();
+DatasetState.subscribe((state) => carried.follow(state));
+
+/**
  * The closed panels of a view: the panels of `layout.panelConfigs` that have
  * no tile, in the order the file lists them.
  * @param {Object|null} view - a normalised view (utils/deeplink.js)
  * @param {(type: string) => boolean} canRestore - a registered, enabled type
+ * @param {{keep: Function}} [carry] - takes the configuration of each skipped panel (createCarried)
  * @returns {{closed: Array<{id: string, type: string, config: Object}>,
  *            skipped: Array<{id: string, type: string, reason: string}>}}
  */
-export function closedPanelsOfView(view, canRestore = () => true) {
+export function closedPanelsOfView(view, canRestore = () => true, carry = null) {
     const closed = [];
     const skipped = [];
     const layout = view && view.layout;
@@ -48,6 +99,7 @@ export function closedPanelsOfView(view, canRestore = () => true) {
         const type = panelTypeFromTileId(id);
         if (!type || !canRestore(type)) {
             skipped.push({ id, type, reason: type ? 'unavailable type' : 'no type' });
+            carry?.keep([{ id, config }]);
             continue;
         }
         closed.push({ id, type, config: cleanConfig(id, config) });
@@ -62,12 +114,16 @@ export function closedPanelsOfView(view, canRestore = () => true) {
  * @param {Array<{id: string, type: string, config: Object}>} planned
  * @param {Array<{id: string, type: string, config: Object}>} extra
  * @param {(type: string) => boolean} canRestore
+ * @param {{keep: Function}} [carry] - takes each listed panel that cannot be restored
  */
-export function mergeClosedPlans(planned, extra, canRestore = () => true) {
+export function mergeClosedPlans(planned, extra, canRestore = () => true, carry = null) {
     const seen = new Set(planned.map(p => p.id));
     const out = [...planned];
     for (const p of extra || []) {
-        if (!p || !p.type || !canRestore(p.type)) continue;
+        if (!p || !p.type || !canRestore(p.type)) {
+            if (p) carry?.keep([p]);
+            continue;
+        }
         const id = p.id || (p.config && p.config.id);
         if (id && seen.has(id)) continue;
         if (id) seen.add(id);
