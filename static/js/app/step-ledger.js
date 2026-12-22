@@ -67,11 +67,10 @@ export function createStepReturn({ at = () => (history.state && history.state.az
     return {
         /** The screen shows the view of the entry the browser is on. */
         shown() { shownIndex = at(); },
-        /** Go back to it; `gaveUp` runs if the browser never arrives. False when it is there already. */
-        back(gaveUp) {
-            const n = shownIndex - at();
+        /** Go back to it (or by `n` entries); `gaveUp` runs if the browser never arrives. False when it is there already. */
+        back(gaveUp, n = shownIndex - at()) {
             if (!n) return false;
-            returning = shownIndex;
+            returning = at() + n;
             setTimeout(() => { if (returning !== null) { returning = null; gaveUp(); } }, 2000);
             go(n);
             return true;

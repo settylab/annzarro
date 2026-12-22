@@ -217,7 +217,9 @@ export function createViewHistory(host) {
             _historyIndex = index;
             // back from a step whose dataset did not open: the screen already shows this entry's view
             if (stepReturn.arrived(index)) {
-                _historyBusy = false;
+                _historyBusy = _begun = _labelFixed = false;
+                _entryBase = undefined;
+                try { _urlSyncView = _liveViewKey(); _historyPolicy.landed({ now: Date.now(), path: _urlSyncView.split('\n')[0] }); } catch { /* the next sync takes what is on screen */ }
                 ledger.wentBack(index, from);
                 ledger.landed(index);
                 _releaseStep();
@@ -475,30 +477,18 @@ export function createViewHistory(host) {
      * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does
      * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin(target) {
-        const push = await prepare(target);
-        return push && push();
-    }
-    /**
-     * begin() in two halves, for a view that replaces the screen only once its dataset is in: the pending change is written
-     * now, and the function returned pushes the entry then. Null when the user stepped meanwhile.
-     */
-    async function prepare({ path, view, label = null }) {
-        if (!_urlSyncOn || _historyBusy || host.noDataView()) return () => false;
+    async function begin({ path, view, label = null }) {
+        if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
         const payload = (await Promise.all([_syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
-        // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
-        if (epoch !== _historyEpoch || _historyBusy) return null;
-        return () => _pushBegun({ path, view, label, payload, hasPanels, epoch });
-    }
-    function _pushBegun({ path, view, label, payload, hasPanels, epoch }) {
-        if (epoch !== _historyEpoch || _historyBusy) return false;
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = `begin-${++_actionSeq}`;
         _actionAt = Date.now();
+        // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
+        if (epoch !== _historyEpoch || _historyBusy) return null;
         // the first view of a tab stays one entry (Back from it leaves the app)
         if (!path) return false;
         if (_historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
@@ -511,6 +501,11 @@ export function createViewHistory(host) {
         _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
         _begun = true;
         return true;
+    }
+
+    /** The dataset of the view begin() made an entry for did not open: back to the entry on screen, whose view still stands. */
+    function takeBack(pushed) {
+        if (pushed) _historyBusy = stepReturn.back(() => { _historyBusy = false; }, -1);
     }
 
     /** Whether the user's choice of `datasetPath` leaves a dataset that is open for another. */
@@ -581,7 +576,7 @@ export function createViewHistory(host) {
             return _syncUrlNow(force ? { force } : {});
         },
         begin,
-        prepare,
+        takeBack,
         status,
         step,
         /** Call `fn({said})` when the steps, their names or the entry on screen change; returns what stops it. */

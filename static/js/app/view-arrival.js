@@ -1,6 +1,6 @@
 /**
- * Where a view arrives. What replaces the screen (the history entry, closing the panels, the view's style, leaving the
- * without-data state) runs only once the view's dataset is in: an open that fails, is canceled or is overtaken leaves
+ * Where a view arrives. What replaces the screen (closing the panels, the view's style, leaving the without-data
+ * state) runs only once the view's dataset is in: an open that fails, is canceled or is overtaken leaves
  * the page as it was. The dataset load calls `dataIn` when everything that can fail has been read, before any panel is told.
  */
 import { replaceSessionStyles, saveSessionStylesTo, viewStyleChange } from '../utils/session-style.js';

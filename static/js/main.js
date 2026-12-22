@@ -720,16 +720,15 @@ const App = (function() {
         const tooMany = tiles > OPEN_LINK_MAX_PANELS;
         if (tooMany) plan = closePlanPanels(plan);
         const located = await _locateStore(datasetPath, plan.view);
-        const push = await _history.prepare({ path: located.path ? _labelOf(located.path) : '', view: plan.view, label: choice.label || 'open link' });
-        if (!push) return;     // a Back meanwhile ended it
+        const pushed = await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view, label: choice.label || 'open link' });     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled
+        if (pushed === null) return;     // a Back meanwhile ended it
         const incoming = new Set([
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
         if (!view) _requestKeptSize();
-        const onArrive = () => { push(); SessionManager.makeRoom(incoming); };
-        const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, onArrive });
-        if (applied && applied.status === 'cancelled') return;
+        const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, onArrive: () => SessionManager.makeRoom(incoming) });
+        if (applied && applied.status === 'cancelled') return applied.failed && _history.takeBack(pushed);
         PanelManager.updateSourcePanelSelection();
         PanelManager.ensureWelcomeFallback();
         const where = hw.onHere;
@@ -1608,8 +1607,8 @@ const App = (function() {
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
     async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) {
-        const push = await _history.prepare({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}` });
-        if (!push) return { status: 'cancelled' };
+        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}` });
+        if (pushed === null) return { status: 'cancelled' };
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
         // so the set's panel gets that id back unchanged.
@@ -1617,11 +1616,11 @@ const App = (function() {
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
-        const onArrive = () => { push(); SessionManager.makeRoom(incoming); };
 
         // keep the open store's own path when the set names it differently
         if (current && located.path && sameDatasetPath(located.path, current, listing)) located.path = current;
-        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive });
+        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => SessionManager.makeRoom(incoming) });
+        if (applied && applied.failed) _history.takeBack(pushed);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
 
