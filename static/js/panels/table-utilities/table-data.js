@@ -499,7 +499,11 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         select: true, // Enable row selection
         hover: true,
         stripe: true,
-        autoWidth: true, // essential for column name alignment with content
+        // Off: DataTables' own widths render every row of every column to find the longest (seconds at a million rows).
+        // table-widths.js gives each column one width from its values. The header and the rows stay in step without it:
+        // scrollX sets the header cells to the body's at every draw and columns.adjust(), and the rows follow the header's
+        // own scroll (table-score-ui.js).
+        autoWidth: false,
         // Use Bootstrap 5 styling
         language: {
             lengthMenu: '_MENU_ rows',
@@ -714,7 +718,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         tableOptions.scrollX = false;
         tableOptions.scrollY = false;
         tableOptions.scrollCollapse = false;
-        tableOptions.autoWidth = false;
         delete tableOptions.buttons;
         delete tableOptions.initComplete;
     }
@@ -834,7 +837,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             showCellNames(dataTable);
             if (needsAllNames(dataTable)) loadAllCellNames(dataTable);
         });
-        showCellNames(dataTable);
+        showCellNames(dataTable).then(() => dataTable.settings()[0]?._azFitNames?.());
     }
 
     // Initialize previousEntries with a deep copy

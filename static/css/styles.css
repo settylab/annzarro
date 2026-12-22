@@ -983,6 +983,20 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
   white-space: nowrap;
 }
 
+/* A column has one width (table-widths.js): the strut in its header gives it, a max-width on its cells caps them there. A row
+   stays one line; a longer text is cut and whole in the cell's title. */
+.table-container > [id$="_wrapper"] .dataTables_scrollBody tbody td {
+  box-sizing: content-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* not a child selector: in the body's sizing row DataTables wraps a header's content */
+.table-container > [id$="_wrapper"] .dataTables_scroll thead th .az-strut {
+  display: block;
+  height: 0;
+}
+
 /* Bootstrap's grid rows reach past their box; the table and its foot stand in from the panel's edges as the controls above them do. */
 .table-container > [id$="_wrapper"] > .row {
   margin-inline: 0;
