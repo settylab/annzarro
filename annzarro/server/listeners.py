@@ -93,9 +93,10 @@ def _listen(family, sockaddr):
 
 
 def _wildcard_covers_loopback() -> bool:
-    """On Linux a wildcard listener keeps everyone else off the loopback address of its family; elsewhere a more specific bind beside
-    it may be allowed (to verify on macOS and Windows), so the loopback addresses are bound by themselves there."""
-    return sys.platform.startswith("linux")
+    """On Linux, and on Windows with the option of :func:`bind_on_windows`, a wildcard listener keeps everyone else off the loopback address
+    of its family, this program included; on macOS a more specific bind beside it may be allowed (to verify), so the loopback addresses
+    are bound by themselves there."""
+    return sys.platform.startswith("linux") or hasattr(socket, "SO_EXCLUSIVEADDRUSE")
 
 
 def servable(host):

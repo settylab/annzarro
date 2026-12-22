@@ -20999,6 +20999,7 @@
  "annzarro/tests/server/test_windows_port.py": [
   "test_a_port_that_is_taken_is_said",
   "test_an_address_keeps_the_number_of_its_interface",
+  "test_an_open_host_covers_the_loopback_address",
   "test_the_port_is_opened_with_the_option_for_it",
   "test_windows_gives_the_port_to_nobody_else"
  ],

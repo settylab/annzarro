@@ -2,6 +2,7 @@
 import errno
 import os
 import socket
+import sys
 
 import pytest
 import waitress.server
@@ -67,6 +68,15 @@ def test_an_address_keeps_the_number_of_its_interface(exclusive, monkeypatch):
     monkeypatch.setattr("waitress.serve", lambda app, **kwargs: None)
     server._serve_with_waitress(object(), "this-computer", 8000)
     assert opened == [address]
+
+
+def test_an_open_host_covers_the_loopback_address(exclusive, monkeypatch):
+    """Windows refuses the loopback address beside it, to this program too."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    sockets, declared = listeners.hold("0.0.0.0", _free_port())
+    for sock in sockets:
+        sock.close()
+    assert declared["taken"] == [] and listeners.literal_for(declared) == "127.0.0.1"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="asks Windows itself")
