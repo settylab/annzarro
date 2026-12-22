@@ -230,6 +230,11 @@ function update(entry, snap, silent = false) {
     entry.reader.hold(fits ? series : null, snap);
     entry.reader.view = columnView(fits || !series ? snap
         : { ...snap, state: 'failed', values: null, codes: null, message: 'the score is for other cells' }, entry.title);
+    // the export's reason names Retry where the column's card has it
+    const view = entry.reader.view;
+    if (view.kind === 'none' && entry.handle && TableColumns.noticeOf(entry)?.actions.some(([a]) => a === 'score-retry')) {
+        view.exportNote = view.exportNote.replace(': remove the column', ': retry it, or remove the column');
+    }
     // the full label is the header's export name: a renamed grouping changes it, and nothing else of the column
     const sig = [snap && snap.state, fits ? 1 : 0, entry.title, fullNameOf(entry)].join('|');
     const changed = sig !== entry.sig || previous !== (entry.reader.codes || entry.reader.vec);

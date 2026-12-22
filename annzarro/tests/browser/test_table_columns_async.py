@@ -245,6 +245,7 @@ def test_export_is_off_until_every_column_is_there_and_a_failed_read_can_be_retr
     app.open([KIND, COUNTS])
     app.until("(id) => [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th[data-score-state]`)].some(th => th.dataset.scoreState === 'failed')", TABLE)
     assert app.page.locator(f"#export-csv-{TABLE}").is_disabled()
+    assert app.page.get_attribute(f"#export-csv-{TABLE}", "title") == "'total_counts' has failed: retry it, or remove the column to export"
     assert "failed" in " ".join(h["text"] for h in app.eval(HEADS, TABLE))
     cells = app.eval(CELLS, [TABLE, 2])
     assert cells and set(cells) == {"\u2013"}, "a column that was not read says nothing of its values"

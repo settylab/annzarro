@@ -7,7 +7,7 @@ import { DataManager } from '../../data-manager.js';
 import { parseFormula, evaluate } from '../../utils/formula.js';
 import { isFormula } from '../../utils/line-select.js';
 import { newController, isAbort } from '../../utils/load-scope.js';
-import { Coverage } from '../../utils/coverage.js';
+import { Coverage, GAP } from '../../utils/coverage.js';
 import { seriesOf } from '../../utils/score-column.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { loadColumnData, getColumnDisplayName, seriesOfValues } from './column-read.js';
@@ -67,7 +67,7 @@ export const FORMULA_HALF = {
         if (!snap || snap.state !== 'failed') return null;
         const headline = `'${snap.title}' cannot be computed.`;
         return { state: 'failed', severity: 'error', tag: { text: 'Formula failed', title: headline }, headline, text: snap.message,
-            actions: [['score-remove', 'Remove column']], blocksAxis: true };
+            actions: [...(snap.retry ? [['score-retry', 'Retry']] : []), ['score-remove', 'Remove column']], blocksAxis: true };
     },
 
     /**
@@ -84,8 +84,11 @@ export const FORMULA_HALF = {
         let stopped = false;
         const say = (next) => { snap = next; onChange(next); };
         // said once: formulas that read each other hear of one another's failure, and saying it again would go round for ever
-        const fail = (message) => {
-            if (snap.state !== 'failed' || snap.message !== message) say({ state: 'failed', words: { ...WORDS, none: 'failed' }, message });
+        // `retry`: it was a read of the dataset that failed, so reading again can help; a fault of the formula itself stays
+        const fail = (message, retry = false) => {
+            if (snap.state !== 'failed' || snap.message !== message || snap.retry !== retry) {
+                say({ state: 'failed', words: { ...WORDS, none: 'failed' }, message, retry });
+            }
         };
         const wait = () => { if (snap.state !== 'reading') say({ state: 'reading', words: WORDS }); };
         const columnOf = (key) => { const e = peer(key); return e ? e.column : null; };
@@ -130,10 +133,10 @@ export const FORMULA_HALF = {
                 const out = [];
                 for (const ref of column.formula.of) {
                     if (ref.col) { out.push(null); continue; }
-                    const loaded = await loadColumnData(ref, rows(), own.signal);
+                    const loaded = await loadColumnData(ref, rows(), own.signal).catch((error) => { error.retry = true; throw error; });
                     if (mine !== serial) return;
                     const name = getColumnDisplayName(ref);
-                    whole(loaded.coverage, name);
+                    try { whole(loaded.coverage, name); } catch (error) { error.retry = loaded.coverage.worstReason === GAP.FAILED; throw error; }
                     out.push(numbersOf(loaded.values, name));
                 }
                 read = out;
@@ -141,7 +144,7 @@ export const FORMULA_HALF = {
             } catch (error) {
                 if (mine !== serial) return;
                 if (isAbort(error)) say({ state: 'stopped', words: { ...WORDS, none: 'stopped' } });
-                else fail(error.message);
+                else fail(error.message, !!error.retry);
             } finally {
                 own.release();
             }
