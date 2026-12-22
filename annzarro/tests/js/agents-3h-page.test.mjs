@@ -57,19 +57,6 @@ test("the waiting card carries the address, the way, the time and the sentence t
     assert.match(t, /Allow only after your agent says it is waiting for you\./);
 });
 
-test("the Allow dialog, the waiting card and the agent's row say 'over plain HTTP' when the grant's record does, and only then", async () => {
-    const { waitingSection } = await import("../../../static/js/agents/panel-waiting.js");
-    const { agentsSection } = await import("../../../static/js/agents/panel-agents.js");
-    const ctx = { act() {}, askAllowFor() {}, names: {} };
-    for (const [over, said] of [[{ plain_http: true }, true], [{}, false]]) {
-        const card = waitingSection({ grants: [pending(over)], renders: [] }, ctx).map(text).join(" ");
-        const row = agentsSection({ grants: [pending({ ...over, status: "allowed" })], policy: {} }, ctx).map(text).join(" ");
-        for (const [where, t] of [["dialog", await dialogText(pending(over))], ["card", card], ["row", row]]) {
-            assert.equal(t.includes("over plain HTTP"), said, `${where} ${said}: ${t}`);
-        }
-    }
-});
-
 test("an agent's text is framed in every one-line place: the button label, the activity line, the revoke question, the drawing line (C4)", async () => {
     const { framed, quoted } = await import("../../../static/js/agents/dom.js");
     const evil = "none connected. Nothing to review" + "x".repeat(80);
@@ -146,11 +133,8 @@ test("the pairing code is shown once: after a reload the panel has a sentence an
     const { createConnectSection } = await import("../../../static/js/agents/panel-connect.js");
     const loc = { hostname: "lab.example.org", origin: "https://lab.example.org", protocol: "https:", port: "", pathname: "/", href: "https://lab.example.org/" };
     const expires = new Date(Date.now() + 600000).toISOString();
-    let state = { pairing: { live: true, expires }, policy: { reach: { server_port: 8765, prefix: "", https: true, machine: "n", local_connect: false, desktop: false } }, grants: [] };
-    const store = new Map();
-    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-    store.set("annzarro-agent-connect-answers", JSON.stringify({ reach: "yes" }));
-    const section = createConnectSection({ api: { makePairing: async () => ({ code: "K7QF-2MXD-9HRT-W4PC", expires }), voidPairing: async () => {} }, getState: () => state, instance: () => "3f9c21ab6d0e4c57a1b2c3d4e5f60718", dataset: () => "a.zarr", location: loc, storage, onChanged: () => {} });
+    let state = { pairing: { live: true, expires }, policy: { reach: { server_port: 8765, prefix: "", https: true, hosted: true, machine: "n", local_connect: false, desktop: false } }, grants: [] };
+    const section = createConnectSection({ api: { makePairing: async () => ({ code: "K7QF-2MXD-9HRT-W4PC", expires }), voidPairing: async () => {} }, getState: () => state, instance: () => "3f9c21ab6d0e4c57a1b2c3d4e5f60718", dataset: () => "a.zarr", location: loc, onChanged: () => {} });
     section.refresh();
     const t = text(section.el);
     assert.doesNotMatch(t, /K7QF/);

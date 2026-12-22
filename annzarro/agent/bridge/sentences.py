@@ -39,8 +39,6 @@ BUSY = Said("AnnZarro's agent door is busy. Try again in a minute.", "Run this c
 LOST = Said("No answer came that can be trusted. The call may have happened. Nothing was repeated.", "Run this command again.")
 UNKNOWN = Said("AnnZarro does not know this agent any more: its permission was taken back, or AnnZarro was given a new key. Connect again.", ASK_PROMPT)
 INVITATION_ENDED = Said("The prompt you used is too old: its invitation has ended. Ask the user for a new prompt. Nothing was allowed.", ASK_PROMPT)
-#: for a record with a token, once those are no longer used
-OLD_RECORD = Said("This connection was made by an older annzarro. Connect again with the prompt.", ASK_PROMPT)
 PAUSED = Said("The user has paused this agent. Wait; do not retry in a loop.", "Wait until the user ends the pause.")
 MOVED_UP = "This agent now uses AnnZarro's encrypted door."
 
@@ -104,6 +102,7 @@ def door_gone(port) -> Said:
                 f"unencrypted way by itself. With a new prompt from the user it chooses the way again.", ASK_PROMPT)
 
 
+NOT_STARTED = Said("AnnZarro is not running on this computer. Tell the user to start it, then try again. This connection stays.", TELL)
 CHANGED = "This agent was connected again since. Start `annzarro mcp` again to use that connection."
 
 
@@ -133,13 +132,21 @@ def several(names) -> Said:
                 "Run this command again with `--name` and your own name.")
 
 
+AGAIN = "Run this command again when they have."
+
+
+def over_mcp(text) -> str:
+    """The same for an agent that runs no command: it calls a tool of its MCP server."""
+    return text.replace(AGAIN, "Call the tool again when they have.")
+
+
 def not_yet(code) -> str:
-    return f"The user has not allowed this request yet{f' ({code})' if code else ''}. Run this command again when they have."
+    return f"The user has not allowed this request yet{f' ({code})' if code else ''}. {AGAIN}"
 
 
 def not_yet_here(name) -> str:
     return (f"The user has not allowed this request yet. Tell them to press Allow next to '{name}' in AnnZarro (Agents), in the page they want "
-            f"you in. Run this command again when they have.")
+            f"you in. {AGAIN}")
 
 
 def way_words(way, scheme) -> str:

@@ -39,7 +39,7 @@ def test_connect_local_on_a_server_with_sign_in_says_local_does_not_apply(state,
     _record(state, True)
     rc, err = _run(capsys, state, "connect", "--local", *extra)
     assert rc == 1
-    assert "has sign-in, so `--local` does not apply" in err and "pairing code" in err and "HTTPS" in err
+    assert "has sign-in, so `--local` does not apply. Use the prompt from its Agents panel." in err
     assert "another user" not in err
 
 

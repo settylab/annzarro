@@ -47,13 +47,22 @@ class Started:
         return f"http://127.0.0.1:{self.port}"
 
     def start(self):
+        self.detached = False
         with open(self.log, "a") as log:
             self.process = subprocess.Popen([self.python, "-m", "annzarro.cli", "start", "--no-browser"], env={**self.env, **self.settings},
                                             stdout=log, stderr=subprocess.STDOUT, cwd=self.folder)
+        self.unlock()
+
+    def unlock(self):
+        """Once it answers: the page of the user, unlocked."""
         end = time.monotonic() + 60
         while not self._answers():
-            assert self.process.poll() is None and time.monotonic() < end, self.log.read_text()[-3000:]
+            assert (self.process.poll() is None or self.detached) and time.monotonic() < end, self.log.read_text()[-3000:]
             time.sleep(0.1)
+        if self.settings.get("ANNZARRO_AGENT_ENTRANCE") == "false":          # `agent unlock` needs the entrance
+            from annzarro.server.agent import owner
+            self.owner = {owner.HEADER: owner.issue_token({"state_dir": str(self.state)})}
+            return
         key = re.search(r"Unlock key[^:]*: (\S+)", self.helper("agent", "unlock", "--state-dir", str(self.state)).stdout).group(1)
         self.owner = {}
         self.owner = {"X-AnnZarro-Owner": self.ask("POST", "owner", {"key": key})["token"]}

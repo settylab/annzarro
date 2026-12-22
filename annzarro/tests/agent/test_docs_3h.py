@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 from annzarro import cli
-from annzarro.agent.bridge import connect, local
+from annzarro.agent.bridge import local
 
 ROOT = Path(__file__).resolve().parents[3]
 AGENTS = (ROOT / "docs" / "agents.md").read_text(encoding="utf-8")
@@ -22,13 +22,12 @@ def test_the_agents_page_has_the_unlock_and_tunnel_sentences_the_command_prints(
     from annzarro.agent.bridge import command
     class Args:  # the command's own text, with a stub answer
         state_dir, instance = str(tmp_path), None
-    import annzarro.agent.bridge.connect as c
-    real = c.unlock
-    c.unlock = lambda *a, **k: {"key": "K" * 32, "port": 41523, "machine": "<machine>"}
+    real = local.unlock
+    local.unlock = lambda *a, **k: {"key": "K" * 32, "port": 41523, "machine": "<machine>"}
     try:
         assert command.cmd_unlock(Args()) == 0
     finally:
-        c.unlock = real
+        local.unlock = real
     printed = flat(capsys.readouterr().out)
     assert "This AnnZarro listens on port 41523 of <machine>. Paste the key only into a page that reaches that port." in printed
     assert "Through an SSH tunnel: the tunnel must end at 127.0.0.1:41523; after a restart of AnnZarro, make the tunnel again first." in printed
@@ -37,14 +36,13 @@ def test_the_agents_page_has_the_unlock_and_tunnel_sentences_the_command_prints(
 def test_the_agents_page_names_the_three_ways_pairing_local_certificates_and_the_limit():
     text = flat(AGENTS)
     for fragment in ("**signs in**", "desktop app", "**unlocks** the page", "pairing code", "`annzarro agent connect --local`", "Allow only after your agent says it is waiting for you",
-                     "the certificate is the proof", "`--cert-sha256`", "There is no option that turns the check off", "can read the run file, unlock a page for itself and allow itself"):
+                     "hosted site with HTTPS", "whose certificate its MCP client has to verify", "can read the run file, unlock a page for itself and allow itself"):
         assert fragment in text, fragment
 
 
 def test_the_agents_page_says_what_the_bridge_trusts_in_the_run_file_in_the_bridges_words():
     assert local.NOT_TRUSTED.format(url="<url>") in flat(AGENTS)
-    assert "`http` only to a loopback IP address" in flat(AGENTS) and "never a substitute address" in flat(AGENTS)
-    assert connect.LOCAL_INSTEAD.startswith("Use `annzarro agent connect --local`")
+    assert "the address for agents on a loopback IP address" in flat(AGENTS) and "never a substitute address" in flat(AGENTS)
 
 
 def test_the_hosting_checklist_has_the_proxy_header_the_shared_storage_and_the_no_sign_in_lines():

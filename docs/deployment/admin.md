@@ -618,9 +618,8 @@ the prompt, so nobody types it. Four things to do:
 - **Keep the state directory on a local disk** if many agents use the page's port. Each signed call writes a line there. On a network disk (NFS) that made a
   call about 21 ms longer in our test, which limits all such agents together to about 70 calls a second (calculated). The encrypted port does not pay this.
 
-**Plain HTTP, the old way.** This is about agents with a token ({ref}`the old way <agents-old-way>`). Without login, tokens and pairing codes are refused over plain HTTP from another machine. With login they are
-accepted wherever the sign-in itself is (not with `auth.cookie_secure: true`), with the shorter lifetimes of
-`agent.http_max_age_h` and `agent.http_idle_h` below ({ref}`Agents over plain HTTP <agents-plain-http>`).
+**One-time codes.** A program without the `annzarro` program connects with a one-time code and then has a session or a token
+({ref}`how <agents-one-time-code>`). AnnZarro gives and takes these on a hosted site over HTTPS only, and refuses them everywhere else.
 
 A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to
 the machine, not the port on it). On a shared machine use login. The Agents panel says so while login is off.
@@ -634,8 +633,6 @@ The settings below are read at start, like the switch.
 | [`agent.max_level`]{#policy-agent-max-level} | `ask`, `add` or `change`: the most a user may let an agent do without asking ({ref}`agents-levels`). Default `ask` with sign-in, `change` without. A change of the setting needs a restart, which also ends every level. |
 | [`agent.owner_max_age_h`]{#policy-agent-owner-max-age-h} | Without sign-in: hours after an unlock at which a page is locked again, used or not. A whole number from 1 to 2160; default 168 (7 days). A value outside stops the start. |
 | [`agent.owner_idle_h`]{#policy-agent-owner-idle-h} | Without sign-in: hours without a request from the page after which it is locked again. A whole number from 1 to 720, not above `agent.owner_max_age_h`; default 24. A value outside, or above the other, stops the start, so lowering `owner_max_age_h` under 24 means lowering this too. |
-| [`agent.http_max_age_h`]{#policy-agent-http-max-age-h} | With sign-in: hours after its first use over plain HTTP at which an agent has to pair again. A whole number from 1 to 720; default 24. A value outside stops the start. |
-| [`agent.http_idle_h`]{#policy-agent-http-idle-h} | With sign-in: hours without a request after which an agent that used plain HTTP has to pair again. A whole number from 1 to 168, not above `agent.http_max_age_h`; default 2. A value outside, or above the other, stops the start. |
 | [`agent.renders_per_hour`]{#policy-agent-renders-per-hour} | Drawing requests per agent and hour (default 20; plots three times as many). |
 | [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
 | [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |

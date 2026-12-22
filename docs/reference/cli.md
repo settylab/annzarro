@@ -210,35 +210,16 @@ person pastes the code into AnnZarro, and the same command, run again, connects.
 encrypted port where it can reach it, else the page's port with every message signed; `check` with the same two arguments says
 which. An agent on the encrypted port does not go back to the page's port until it is given a new prompt. Its key stays in
 `~/.annzarro-agent/agents/` (mode 0600; `ANNZARRO_AGENT_HOME` names another folder). Two agents on one computer need two
-names (`--name`), and `mcp --connect URL --name NAME` is the MCP server of one of them. With `--local` or `--app` no code is
+names (`--name`), and `mcp --connect URL --name NAME` is the stdio MCP server of one of them. With `--local` or `--app` no code is
 needed: the person presses **Allow**. Another AnnZarro with the same instance id but a key of its own gets files beside these. It
 takes their place only at the same address, and `connect` says so.
 
 `fingerprint` prints how agents recognise the AnnZarro you run (`AZS1-...`, not secret).
 
-With `--instance` instead of the string a connection is made {ref}`the old way <agents-old-way>` and has a token. `check` then
-says which hop to a server fails and sends no code and no secret. `connect` pairs and saves a token (mode 0600) in
-`~/.annzarro/agents/`; the person then presses **Allow** in AnnZarro. `--local` pairs with an AnnZarro you started on
-this computer without a code, after the server and you have proved to each other that you share the run file.
-`--app` does the same with the desktop app running on this computer. `unlock` prints the one-time key for the Agents panel. `new-key` gives the AnnZarro you run a new key
-({ref}`what each form does <agents-new-key>`). `mcp --connect` is a stdio MCP server that forwards to
-`URL/mcp` with the saved token.
-
-- `--instance` is the instance id from the Connect text: give all 32 hexadecimal characters. 8 or more are accepted
-  (for `--local` and `unlock` as a prefix of a running server's id), with a warning that a short id is a weak check.
-- `--cert-sha256` is the fingerprint of the server's certificate. It alone decides: the chain and the host name are
-  not checked, and the fingerprint is compared before anything is sent. There is no option that turns certificate
-  checking off.
-- A token is sent only on a connection whose far end proved, on that connection, that it is the AnnZarro the token
-  belongs to: by its certificate (HTTPS), or by the run file where you can read it (plain loopback). Plain loopback
-  without a readable run file sends no token. Plain HTTP beyond this computer sends one only to a server that says it takes
-  agents over it (sign-in on) and proves, on that connection, that it holds it; this does not protect against someone who can
-  read or relay the network traffic. A connection that ended is never
-  reopened silently; the next one proves itself again.
-- Over plain HTTP beyond this computer, `connect` sends a code only where `hello` says the request came over plain HTTP and
-  pairing is open, which is a server with sign-in; it then prints the one-sentence note on the shorter lifetime.
-- `connect` with a code is refused, before anything is sent, on a loopback address through a proxy, and on plain loopback: where the run file is readable use `--local`; where it is not, the saved token could not be used (no token goes over plain loopback without a run file), so no code is spent and the command says "The code was not sent" and why: run it on the machine where AnnZarro runs, or use the https address. A pin (`--cert-sha256`) or `--ca` with an `http://` address is refused.
-- The default name shown to the person is `AnnZarro bridge`; `--name` changes it.
+`--local` connects to an AnnZarro you started on this computer, after AnnZarro and you have proved to each other that you share its run
+file. `--app` does the same with the desktop app running on this computer. `unlock` prints the one-time key for the Agents panel. `new-key`
+gives the AnnZarro you run a new key ({ref}`what each form does <agents-new-key>`). `--local`, `--app` and `unlock` use AnnZarro's encrypted
+port on this computer, so they refuse with `agent.entrance: false`.
 
 ## `annzarro user`
 

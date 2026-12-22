@@ -7,25 +7,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { commands, headers, limits, patterns } from '../../../static/js/agents/contract.js';
-import * as connect from '../../../static/js/agents/connect-prompt.js';
+import { composePrompt } from '../../../static/js/agents/connect-prompt.js';
 import * as owner from '../../../static/js/agents/owner.js';
 import * as api from '../../../static/js/agents/api.js';
 import { UNLOCK_WORDS, unlockProblem } from '../../../static/js/agents/unlock-dialog.js';
 
 const minutes = (seconds) => `${seconds / 60} minute${seconds / 60 === 1 ? '' : 's'}`;
-const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
-const PIN = 'ab'.repeat(32);
-const facts = {
-    desktop: false, loopbackBrowser: false, plainHttpBeyondLoopback: false,
-    browserAddress: 'https://lab.example.org/annzarro', browserHostname: 'lab.example.org', browserPort: '', serverPort: 8765, prefix: '/annzarro',
-    instance: INSTANCE, certSha256: null, machine: 'node01', inJob: false, publicUrl: null, reachNote: null, localConnect: true,
-};
-const text = (extra = {}) => connect.composePrompt({ facts: { ...facts, ...extra }, answers: { reach: 'yes' }, dataset: 'd.zarr', code: 'K7QF-2MXD-9HRT-W4PC', docsUrl: 'https://x.example/agents' }).text;
 
 test('J13: the id patterns of the page are the contract\'s: change the page when the server changes a pattern', () => {
-    assert.equal(connect.INSTANCE_SHAPE.source, new RegExp(patterns.instance).source, 'connect-prompt.js INSTANCE_SHAPE differs from patterns.instance');
     assert.equal(owner.INSTANCE_SHAPE.source, new RegExp(patterns.instance).source, 'owner.js INSTANCE_SHAPE differs from patterns.instance');
-    assert.equal(connect.PIN_SHAPE.source, new RegExp(patterns.sha256).source, 'connect-prompt.js PIN_SHAPE differs from patterns.sha256');
 });
 
 test('J13: the header names of the page are the contract\'s', () => {
@@ -33,14 +23,12 @@ test('J13: the header names of the page are the contract\'s', () => {
     assert.equal(api.INSTANCE_HEADER, headers.instance, 'api.js INSTANCE_HEADER differs from headers.instance');
 });
 
-test('J12: the Connect text names the lifetime, the commands, the MCP path and the pair tool as the contract does', () => {
-    const t = text();
-    assert.ok(t.includes(`(valid ${minutes(limits.pairingCodeS)}, works once)`), 'connect-prompt.js: the pairing code lifetime differs from limits.pairingCodeS');
-    assert.ok(t.includes(`${commands.connect} https://lab.example.org/annzarro --instance ${INSTANCE} --code-file`), 'connect-prompt.js: the connect command differs from commands.connect');
-    assert.ok(t.includes(`${commands.check} https://lab.example.org/annzarro --instance ${INSTANCE}`), 'connect-prompt.js: the check command differs from commands.check');
-    assert.ok(t.includes(`add https://lab.example.org/annzarro${commands.mcp} as an MCP server and call its tool ${commands.pairTool} with the code`),
+test('J12: the Connect text names the lifetime, the MCP path and the pair tool as the contract does', () => {
+    const facts = { browserAddress: 'https://lab.example.org/annzarro', browserHostname: 'lab.example.org' };
+    const text = composePrompt({ facts, dataset: 'd.zarr', code: 'K7QF-2MXD-9HRT-W4PC', docsUrl: 'https://x.example/agents' });
+    assert.ok(text.includes(`(valid ${minutes(limits.pairingCodeS)}, works once)`), 'connect-prompt.js: the pairing code lifetime differs from limits.pairingCodeS');
+    assert.ok(text.includes(`Add https://lab.example.org/annzarro${commands.mcp} as an MCP server and call its tool ${commands.pairTool} with the code`),
         'connect-prompt.js: the MCP path or the pair tool differs from commands.mcp, commands.pairTool');
-    assert.ok(text({ certSha256: PIN }).includes(`Certificate SHA-256: ${PIN}`));
 });
 
 test('J12: the unlock dialog names the command and the key lifetime as the contract does', () => {

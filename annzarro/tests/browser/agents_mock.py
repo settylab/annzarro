@@ -91,8 +91,8 @@ class AgentMock:
         self.paused = False
         self.version = 1
         self.requests = []
-        self.reach = {"server_port": 8765, "prefix": "", "https": False, "listen_loopback": True, "proxy": None, "cert_sha256": None,
-                      "machine": "node01", "hints": [], "desktop": False, "local_connect": True, "elsewhere": None, **(reach or {})}
+        self.reach = {"server_port": 8765, "prefix": "", "https": False, "listen_loopback": True, "proxy": None, "hosted": False,
+                      "machine": "node01", "desktop": False, "local_connect": True, "elsewhere": None, **(reach or {})}
         self.policy = {"images": "on", "values": False, "public_url": None, "reach_note": None, **(policy or {})}
 
     # -- owner proof: the server's module -----------------------------------
@@ -305,7 +305,7 @@ class AgentMock:
         if path == "hello" and getattr(self, "hello_missing", False):
             return 404, {"error": "not_found"}, {}
         if path == "hello":
-            return 200, {"annzarro": True, "instance": INSTANCE, "mcp": "/mcp", "pairing": "open", "protocol": 1}, {}
+            return 200, {"annzarro": True, "instance": INSTANCE, "mcp": "/mcp", "protocol": 1}, {}
         if path == "owner" and self.login:
             return 404, {"error": "not_found"}, {}
         if not self.login:

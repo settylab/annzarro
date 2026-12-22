@@ -7,7 +7,7 @@ import { agentName } from './frame.js';
 import { openDialog } from './modal.js';
 import { allowChoices } from './allow-choices.js';
 import { THIS_PAGE } from './connect-words.js';
-import { ALLOW_ONLY_AFTER, fromWords, howWords, transportWords, sameNameAs, otherWords } from './allow-facts.js';
+import { ALLOW_ONLY_AFTER, fromWords, howWords, sameNameAs, otherWords } from './allow-facts.js';
 
 /**
  * @param {{grant: object, datasets: {path: string, label: string}[], policy: object}} p
@@ -23,7 +23,6 @@ export function askAllow({ grant, datasets, policy, grants = [], now = new Date(
             h('dl', { class: 'agents-came small mb-2' },
                 h('dt', { text: 'From' }), h('dd', { class: 'mb-0', text: fromWords(grant.last_address) || 'no address was recorded' }),
                 ...(howWords(grant, now) ? [h('dt', { text: 'How' }), h('dd', { class: 'mb-0', text: howWords(grant, now) })] : []),
-                ...(transportWords(grant) ? [h('dt', { text: 'Connection' }), h('dd', { class: 'mb-0', text: transportWords(grant) })] : []),
                 h('dt', { text: 'When' }), h('dd', { class: 'mb-0', text: clock(grant.created, now) || 'now' })),
             ...(other ? [h('p', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other, now)}. This is another one.`)] : []),
             h('p', { class: 'small fw-semibold', text: ALLOW_ONLY_AFTER }),

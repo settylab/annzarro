@@ -38,7 +38,7 @@ def world(request, tmp_path):
     return app, Page(app, "alice")
 
 
-def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_path, monkeypatch):
+def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_path):
     app, page = world
     client = app.test_client()
     login = bool(app.config["auth_enabled"])
@@ -68,8 +68,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     paired = client.post("/api/v1/agent/pair", json={"code": made["code"].replace("-", "").lower(), "name": "Claude Code"})
     assert paired.status_code == 200
     body = paired.get_json()
-    assert set(body) == {"token", "grant", "instance", "status", "transport"} and body["status"] == "pending"
-    assert body["transport"] == "loopback"
+    assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
     token, gid = body["token"], body["grant"]
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", token) and body["instance"] == app.extensions["annzarro_agent"].instance
     again = client.post("/api/v1/agent/pair", json={"code": made["code"], "name": "two"})
@@ -137,31 +136,8 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     reply = mcp("tools/call", {"name": "whoami", "arguments": {}}, token)
     assert (reply.status_code, reply.get_json()) == (401, {"error": "unauthorized"})
 
-    # the transport rule: plain HTTP from another machine is taken with sign-in, as the sign-in itself is, and not without
-    far = {"environ_base": {"REMOTE_ADDR": "203.0.113.7"}}
-
-    def hello(**kw):
-        return client.get("/api/v1/agent/hello", **{**far, **kw}).get_json()
-
-    assert (hello()["transport"], hello()["pairing"]) == ("http", "open" if login else "insecure")
+    # the transport rule: over plain HTTP a code from another machine is refused, with sign-in too, and it has crossed a network: it is voided
     code = page.post("pairing").get_json()["code"]
-    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "far"}, **far)
-    if not login:
-        assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"})
-        assert page.get("state").get_json()["pairing"] is None, "the code crossed a network: it is voided"
-        return
-    distant = reply.get_json()
-    assert reply.status_code == 200 and distant["transport"] == "http" and "--cert-sha256" in distant["transport_note"]
-    assert page.post(f"grants/{distant['grant']}/allow", {"datasets": ["a.zarr"]}).status_code == 200
-    assert mcp("tools/list", token=distant["token"], **far).status_code == 200
-    # the user sees it on the agent's row, and it lives shorter: a day at most (30 otherwise), two hours unused
-    (row,) = [g for g in page.get("state").get_json()["grants"] if g["id"] == distant["grant"]]
-    left = (datetime.fromisoformat(row["expires"]) - datetime.now(timezone.utc)).total_seconds()
-    assert row["plain_http"] is True and 86000 < left <= 86400
-    later = grants.clock() + 2 * 3600 + 1
-    monkeypatch.setattr(grants, "clock", lambda: later)
-    assert mcp("tools/list", token=distant["token"], **far).status_code == 401
-    # a proxy the server was not told of does not make plain HTTP into HTTPS; a forced Secure cookie refuses it altogether
-    assert hello(base_url="https://localhost", headers={"X-Forwarded-Proto": "https"})["transport"] == "http"
-    app.config["cookie_secure"] = True
-    assert hello()["pairing"] == "insecure"
+    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "far"}, environ_base={"REMOTE_ADDR": "203.0.113.7"})
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"})
+    assert page.get("state").get_json()["pairing"] is None

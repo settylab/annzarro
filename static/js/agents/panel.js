@@ -3,7 +3,7 @@
  * Escape or its close button, and repaints a section only when what it shows changed (the state arrives every 2 seconds).
  *
  * Order: owner warning, drawing status, Waiting for you, the codes the user pasted, Drawn for you, Agents, Connect an agent (the request code,
- * then the ways from before it, folded), Activity, foot.
+ * then the way without the annzarro program, folded, on a hosted https site), Activity, foot.
  */
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
@@ -40,10 +40,10 @@ export function createPanel(ctx) {
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
-    const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged, heading: false });
+    const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
     const give = createGiveSection({ api: ctx.api, getState: () => state, instance: ctx.instance, isOpen: () => !root.hidden, paste: ctx.paste, hasDataset: () => !ctx.openPath || !!ctx.openPath() });
     const older = h('details', { class: 'agents-older' }, h('summary', { class: 'small', text: 'Other ways to connect' }),
-        h('p', { class: 'small text-muted mb-1', text: 'For an annzarro program from before 0.10, or a program without it.' }), connect.el);
+        h('p', { class: 'small text-muted mb-1', text: 'For a program that speaks MCP itself, where the annzarro program is not installed.' }), connect.el);
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
     // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
     root.append(header, warning, visiting, hosts.drawing, hosts.waiting, hosts.requests, hosts.drawn, hosts.agents, give.el, older, activity.el, foot);
@@ -125,7 +125,7 @@ export function createPanel(ctx) {
         // a visitor has no Lock, and connects an agent by a request code alone
         visiting.hidden = !state.visitor;
         unlockButton.hidden = !state.visitor || !ctx.canUnlock();
-        older.hidden = !!state.visitor;
+        older.hidden = !!state.visitor || !(state.policy && state.policy.reach && state.policy.reach.hosted);
         lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));

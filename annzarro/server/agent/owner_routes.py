@@ -1,8 +1,9 @@
 """The routes of owner proof (amendment 4), registered only when login is off: with login on the session is the proof.
 
 ``POST local/hello``, ``POST local/unlock`` and ``POST local/connect`` answer a program on the server's machine that proves it can read
-the run file (M2-CONTRACT 4a). ``POST owner`` gives a page an owner token for a one-time key; ``DELETE owner`` (the panel's Lock) ends the
-token the request carries. None of them can allow an agent.
+the run file (M2-CONTRACT 4a), at the entrance; the desktop app's own process asks the first two on the page's port. ``POST owner`` gives a
+page an owner token for a one-time key; ``DELETE owner`` (the panel's Lock) ends the token the request carries. None of them can allow an
+agent.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from flask import current_app, g, jsonify, request
 
 from annzarro.agent import wire
 
-from . import activity, grants, guard, levels, owner, views, app_state
+from . import activity, collect, grants, guard, levels, owner, views, app_state
 
 
 def local_hello():
@@ -56,7 +57,9 @@ def lock():
 
 def add_to(bp):
     base = wire.API
-    bp.add_url_rule(wire.LOCAL_HELLO_PATH, "local_hello", guard.open_route(local_hello, proof=True, browser=False), methods=["POST"])
-    bp.add_url_rule(wire.LOCAL_UNLOCK_PATH, "local_unlock", guard.open_route(local_unlock, proof=True, browser=False), methods=["POST"])
+    bp.add_url_rule(wire.LOCAL_HELLO_PATH, "local_hello", guard.open_route(local_hello, proof=True, browser=False, local="app"), methods=["POST"])
+    bp.add_url_rule(wire.LOCAL_UNLOCK_PATH, "local_unlock", guard.open_route(local_unlock, proof=True, browser=False, local="app"), methods=["POST"])
+    bp.add_url_rule(wire.LOCAL_CONNECT_PATH, "local_connect", guard.open_route(collect.local_connect, proof=True, browser=False, local="entrance"),
+                    methods=["POST"])
     bp.add_url_rule(f"{base}/owner", "owner_exchange", guard.open_route(exchange, proof=True), methods=["POST"])
     bp.add_url_rule(f"{base}/owner", "owner_lock", guard.page_guard(lock), methods=["DELETE"])

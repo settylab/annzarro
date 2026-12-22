@@ -19,6 +19,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.headless.recipe import png_text, svg_recipe_text  # noqa: E402
+from annzarro.tests.browser.agent_standin import connected  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import CONFIG, _owner  # noqa: E402
 from annzarro.tests.browser.test_agents_page import DATA_DIR  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
@@ -61,29 +62,25 @@ def lane(tmp_path_factory):
         proc.wait(10)
 
 
-def _agent(root, state, store, values):
+def _agent(root, state, store, values, folder):
     headers = _owner(state)
-    code = _http(root, "POST", "/api/v1/agent/pairing", {}, headers)["code"]
-    paired = _http(root, "POST", "/api/v1/agent/pair", {"code": code, "name": f"Probe agent {values}"})
-    def seen():
-        """The version of the grant as a page shows it: a choice that raises needs it."""
-        return next(g["version"] for g in _http(root, "GET", "/api/v1/agent/state", None, headers)["grants"] if g["id"] == paired["grant"])
 
-    _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/allow", {"datasets": [store], "see_view": False, "version": seen()}, headers)
-    grant = next(g for g in _http(root, "GET", "/api/v1/agent/state", headers=headers)["grants"] if g["id"] == paired["grant"])
+    def user(method, path, body=None):
+        return _http(root, method, path, body, headers)
+    agent = connected(root, user, folder, f"Probe agent {values}", "a" * 16, [store])
+    grant = next(g for g in user("GET", "/api/v1/agent/state")["grants"] if g["id"] == agent.grant)
     dataset = grant["datasets"][0] if isinstance(grant["datasets"][0], str) else grant["datasets"][0]["path"]
     if values:
-        _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/scope", {"dataset": dataset, "values": True, "version": seen()}, headers)
-    token = paired["token"]
+        user("POST", f"/api/v1/agent/grants/{agent.grant}/scope", {"dataset": dataset, "values": True, "version": grant["version"]})
 
     def call(method, params):
-        return _http(root, "POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, {"Authorization": f"Bearer {token}"})
+        return agent.ask("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
     return call, dataset, headers
 
 
-def _draw_and_read(browser, root, state, store, *, values, set_value, formats):
+def _draw_and_read(browser, root, state, store, folder, *, values, set_value, formats):
     """Ask for a drawing as the agent, let the lane host draw it, and read every image back as the agent does: ``(get_render, [bytes])``."""
-    call, dataset, owner = _agent(root, state, store, values)
+    call, dataset, owner = _agent(root, state, store, values, folder)
     args = {"dataset": dataset, "reason": "To look.", "formats": formats, **({"set": set_value} if set_value is not None else {})}
     made = call("tools/call", {"name": "render", "arguments": args})["result"]["structuredContent"]
     assert made.get("id"), made
@@ -113,9 +110,9 @@ def _recipe(fmt, data):
 
 
 @pytest.mark.parametrize("set_value", [None, "stored"], ids=["default", "by_name"])
-def test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set(lane, browser, set_value):
+def test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set(lane, browser, set_value, tmp_path):
     root, state, store = lane
-    made, got, images = _draw_and_read(browser, root, state, store, values=False, set_value=set_value, formats=["png"])
+    made, got, images = _draw_and_read(browser, root, state, store, tmp_path, values=False, set_value=set_value, formats=["png"])
     assert CELL not in json.dumps(made) and CELL not in json.dumps(got), "control: the replies themselves are redacted"
     assert images, "control: an image was read"
     assert all(_recipe(f, d) is None for f, d in images), "an image of a stored set without Values carries no recipe"
@@ -123,9 +120,9 @@ def test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set(lane
         assert CELL.encode() not in data, f"read_resource ({fmt}) returns an image that holds the cell name"
 
 
-def test_control_with_values_the_image_keeps_its_whole_recipe(lane, browser):
+def test_control_with_values_the_image_keeps_its_whole_recipe(lane, browser, tmp_path):
     root, state, store = lane
-    _, got, images = _draw_and_read(browser, root, state, store, values=True, set_value="stored", formats=["png", "svg"])
+    _, got, images = _draw_and_read(browser, root, state, store, tmp_path, values=True, set_value="stored", formats=["png", "svg"])
     assert sorted(f for f, _ in images) == ["png", "svg"], got
     for fmt, data in images:
         recipe = _recipe(fmt, data)

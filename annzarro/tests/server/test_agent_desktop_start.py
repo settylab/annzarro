@@ -86,7 +86,7 @@ def test_in_the_app_agents_work_without_a_flag_and_the_endpoint_goes_at_sigterm(
         code, body = _get(server.url + "/agent/lane")
         assert code == 403 and "locked" in body, (code, body[:200])
         record = json.loads(server.endpoint.read_text())
-        assert sorted(record) == ["host", "instance", "machine", "pid", "started", "state_dir"] and record["pid"] == server.proc.pid, record
+        assert sorted(record) == ["host", "instance", "pid", "started", "state_dir"] and record["pid"] == server.proc.pid, record
         paired = server.cli("agent", "connect", "--app", "--name", "probe")
         assert paired.returncode == 0, (paired.stdout, paired.stderr)
     finally:
@@ -126,7 +126,7 @@ def test_the_apps_server_refuses_a_foreign_host_on_every_kind_of_agent_route(tmp
                 return error.code, error.read().decode()
 
         routes = [("/api/v1/agent/hello", "GET"), ("/api/v1/agent/state", "GET"), ("/api/v1/agent/pair", "POST"), ("/mcp", "POST"),
-                  ("/agent/lane", "GET")]
+                  ("/agent/lane", "GET"), ("/api/v1/agent/local/hello", "POST"), ("/api/v1/agent/local/unlock", "POST")]
         port = server.url.rsplit(":", 1)[1]
         own = ask("/api/v1/agent/hello", None)
         assert own[0] == 200, "the app's own name is answered, so agents really are on"

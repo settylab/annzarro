@@ -24,7 +24,7 @@ from .shape import INSTANCE_ID, PAGE_ID, SHA256
 #: The file, relative to the package's parent
 RELPATH = os.path.join("static", "js", "agents", "contract.json")
 #: What the page says to run. The CLI parser is the owner of these words: ``test_agent_contract.py`` checks that each one parses.
-COMMANDS = {"connect": "annzarro agent connect", "check": "annzarro agent check", "unlock": "annzarro agent unlock"}
+COMMANDS = {"connect": "annzarro agent connect", "unlock": "annzarro agent unlock"}
 #: The agent's tool that pairs, and the client's command that lists servers (what the page's connect text tells an agent to use)
 PAIR_TOOL = "pair"
 MCP_PATH = wire.MCP_PATH

@@ -2,8 +2,7 @@
 folder and returns the paths").
 
 The server names a drawing by a reference, ``annzarro-render://<request>/<panel>.<ext>``, anywhere in a tool's result. For each one the bridge
-asks the server for it with the standard MCP ``resources/read`` (through the same token, instance check and no-redirect rule as every other
-message), writes it under ``<home>/figures/<instance>/<request>/`` (0700 folders, 0600 files) and adds ``"path"`` beside the reference. The
+asks the server for it with the standard MCP ``resources/read`` (over the same way as every other message), writes it under ``<home>/figures/<instance>/<request>/`` (0700 folders, 0600 files) and adds ``"path"`` beside the reference. The
 names in the reference come from the server and are checked before they are used for a file name: a name that is not plain is not written.
 Nothing is fetched unless the answer to a ``tools/call`` carried a reference, and at most 40 figures in one answer, each of at most three quarters of a response body (about 6 MiB).
 """
@@ -18,7 +17,7 @@ import re
 from pathlib import Path
 from typing import Callable, Optional
 
-from annzarro.agent.bridge import tokens
+from annzarro.agent.bridge import records
 from annzarro.agent.bridge.transport import MAX_BODY
 from annzarro.core.user_error import UserFacingError
 from annzarro.utils import private_files
@@ -35,7 +34,7 @@ MAX_BYTES = MAX_BODY * 3 // 4 - 64 * 1024
 
 def folder(instance: str, home: Optional[str] = None) -> Path:
     """Where figures of one connection are kept."""
-    return tokens.agents_dir(home).parent / "figures" / instance
+    return records.home_dir(home) / "figures" / instance
 
 
 def _references(node, found: list) -> None:

@@ -4,12 +4,33 @@ import os
 
 from flask import g, jsonify, session
 
+from annzarro.server import listeners
 from annzarro.server.agent import guard
 from annzarro.server.agent import owner
+from annzarro.tests.conftest import _BrowsesLikeAPage
 from annzarro.tests.server.admin_helpers import make_app
 
 BEARER = "azagt_" + "A" * 43      # well formed, belongs to no grant
 OTHER_SITE = "https://evil.example"
+
+
+#: how a request reaches a hosted site over the site's own https: only there a one-time code and its token are given and taken
+HOSTED = {"base_url": "https://localhost", "environ_base": {"REMOTE_ADDR": "198.51.100.7"}}
+
+
+class SiteClient(_BrowsesLikeAPage):
+    """A client whose requests with a one-time code or a token come as :data:`HOSTED`, and whose ``local/...`` ones as a program of this computer
+    without a certificate at the entrance, unless the test says how they come itself. Every other request comes from this computer, as with
+    Flask's own client."""
+
+    def open(self, *args, **kw):
+        path = args[0] if args and isinstance(args[0], str) else ""
+        if not {"base_url", "environ_base", "environ_overrides"} & set(kw):
+            if path.startswith(("/mcp", "/api/v1/agent/pair", "/api/v1/agent/guide")):
+                kw.update(HOSTED)
+            elif path.startswith("/api/v1/agent/local/"):
+                kw.update(environ_overrides={listeners.ENTRANCE: True, listeners.PEER_CERT: None})
+        return super().open(*args, **kw)
 
 
 def state_dir_of(tmp_path):
@@ -28,6 +49,7 @@ def make_agent_app(tmp_path, auth=False, probes=False, **config):
     config.setdefault("state_dir", str(state_dir_of(tmp_path)))
     config.setdefault("agent", {"connections": True})
     app = make_app(tmp_path, auth=auth, **config)
+    app.test_client_class = SiteClient
     if probes:
         def agent_view():
             return jsonify({"bearer": g.agent_bearer, "grant": g.agent_grant["id"], "session_user": session.get("user_id")})

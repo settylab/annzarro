@@ -24,14 +24,6 @@ export function howWords(grant, now = new Date()) {
     return '';
 }
 
-/**
- * "over plain HTTP" where the grant's record says so (`plain_http`, set by the server when it was made or used over plain HTTP), else ''.
- * The page's own address says nothing of how the agent reached AnnZarro.
- */
-export function transportWords(grant) {
-    return grant.plain_http === true ? 'over plain HTTP' : '';
-}
-
 /** What to say of an agent that has this one's name: `{id, status, created}` of it, or null. The names are compared by the server. */
 export function sameNameAs(grant, grants) {
     return grant.same_name_as ? (grants || []).find((g) => g.id === grant.same_name_as) || { id: grant.same_name_as } : null;

@@ -3,12 +3,13 @@ everything is ``--local``'s. Anything wrong with the file is one sentence and no
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 
 import pytest
 
-from annzarro.agent.bridge import app, local, tokens
+from annzarro.agent.bridge import app, local
 from annzarro.cli import main
 from annzarro.tests.agent.bridge.stub import INSTANCE, OTHER_INSTANCE, StubAnnZarro, write_run
 
@@ -47,23 +48,14 @@ def _endpoint(home, state, mode=0o600, **over):
     return path
 
 
-def test_connect_app_pairs_through_the_run_file_of_the_apps_state_directory(stub, state, home, capsys):
-    write_run(state, stub)
-    _endpoint(home, state)
-    assert main(["agent", "connect", "--app", "--name", "Claude"]) == 0
-    assert stub.paths() == ["/api/v1/agent/local/hello", "/api/v1/agent/local/connect"]
-    record = tokens.load(INSTANCE)
-    assert record["token"] == stub.token and record["url"] == f"http://127.0.0.1:{stub.port}"
-    assert stub.token not in capsys.readouterr().out
-
-
 def test_the_app_is_found_when_the_directory_of_its_endpoint_file_can_be_read_by_others(stub, state, home):
     """``~/.annzarro`` is 0755 on most installs: the endpoint file holds no secret and is 0600 itself."""
     (home / ".annzarro").mkdir(mode=0o755, exist_ok=True)
     os.chmod(home / ".annzarro", 0o755)
     write_run(state, stub)
     _endpoint(home, state)
-    assert main(["agent", "connect", "--app", "--name", "Claude"]) == 0
+    run = app.read_endpoint()
+    assert (run.instance, run.entrance, app.state_dir_of(run)) == (INSTANCE, stub.address, str(state))
 
 
 def _dead_pid():
@@ -105,10 +97,7 @@ def test_a_file_of_another_user_is_not_read(stub, state, home, monkeypatch):
 
 
 def test_a_run_file_that_names_a_host_beyond_loopback_gets_nothing_through_app(stub, state, home, capsys):
-    path = write_run(state, stub)
-    run = state / "run" / f"agent-{INSTANCE}.json"
-    data = json.loads(run.read_text())
-    run.write_text(json.dumps({**data, "url": f"http://192.0.2.1:{stub.port}"}))
+    write_run(state, stub, entrance="https://192.0.2.1:9")
     _endpoint(home, state)
     assert main(["agent", "connect", "--app"]) == 1
     assert "does not trust" in capsys.readouterr().err
@@ -118,39 +107,13 @@ def test_a_run_file_that_names_a_host_beyond_loopback_gets_nothing_through_app(s
 def test_the_instance_may_be_given_as_a_prefix(stub, state, home):
     write_run(state, stub)
     _endpoint(home, state)
-    assert main(["agent", "connect", "--app", "--instance", INSTANCE[:8]]) == 0
+    assert app.read_endpoint(INSTANCE[:8]).instance == INSTANCE
 
 
-@pytest.mark.parametrize("extra", [["--local"], ["--code-stdin"], ["--code-file"], ["http://127.0.0.1:1"]])
-def test_app_takes_no_address_no_code_and_not_local(home, capsys, extra):
+@pytest.mark.parametrize("extra", [["--local"], ["http://127.0.0.1:1"]])
+def test_app_takes_no_address_and_not_local(home, capsys, extra):
     assert main(["agent", "connect", "--app", *extra]) == 2
     assert "--app" in capsys.readouterr().err
-
-
-def _rpc(monkeypatch, *argv):
-    monkeypatch.setattr(sys, "stdin", io.StringIO('{"jsonrpc":"2.0","id":1,"method":"ping"}\n'))
-    out = io.StringIO()
-    monkeypatch.setattr(sys, "stdout", out)
-    code = main(list(argv))
-    return code, [json.loads(line) for line in out.getvalue().splitlines()]
-
-
-def test_mcp_connect_app_uses_the_saved_connection_over_the_run_files_address(stub, state, home, monkeypatch):
-    write_run(state, stub)
-    _endpoint(home, state)
-    tokens.save({"url": "http://127.0.0.1:1", "instance": INSTANCE, "pin": None, "ca": None, "token": stub.token, "grant": "g1",
-                 "name": "Claude"})       # the address of an earlier start: the run file's is dialled
-    code, replies = _rpc(monkeypatch, "mcp", "--connect", "--app")
-    assert code == 0 and replies and "error" not in replies[0], replies
-    assert stub.paths() == ["/api/v1/agent/local/hello", "/mcp"]
-
-
-def test_mcp_connect_app_without_a_saved_connection_asks_to_be_allowed_first(stub, state, home, monkeypatch):
-    write_run(state, stub)
-    _endpoint(home, state)
-    code, _ = _rpc(monkeypatch, "mcp", "--connect", "--app")
-    assert code == 0 and tokens.load(INSTANCE)["token"] == stub.token
-    assert "/api/v1/agent/local/connect" in stub.paths()
 
 
 def test_mcp_connect_app_with_no_app_says_the_sentence(home, monkeypatch, capsys):
@@ -162,3 +125,13 @@ def test_mcp_connect_app_with_no_app_says_the_sentence(home, monkeypatch, capsys
 @pytest.mark.parametrize("argv", [["mcp", "--connect"], ["mcp", "--connect", "http://127.0.0.1:1", "--app"]])
 def test_mcp_connect_takes_an_address_or_app_and_one_of_them(home, argv):
     assert main(argv) == 2
+
+
+@pytest.mark.parametrize("host,said", [("node01", "This AnnZarro was started on node01. Run the agent there"), (None, SENTENCE)])
+def test_an_endpoint_whose_process_is_not_here_names_the_computer_it_is_from(stub, state, home, host, said):
+    """A home folder may be shared by computers. After a restart of this one the file it left names this very computer."""
+    write_run(state, stub)
+    _endpoint(home, state, pid=_dead_pid(), host=host or socket.gethostname())
+    with pytest.raises(local.LocalError) as refused:
+        app.read_endpoint()
+    assert str(refused.value).startswith(said) and stub.requests == []

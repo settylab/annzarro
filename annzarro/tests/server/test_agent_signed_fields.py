@@ -346,7 +346,7 @@ def test_what_a_reader_has_is_of_no_use(made):
     """Everything that passed, sent again in any order: nothing is carried out."""
     app, tab, agent, calls, _ = made
     agent.call()
-    agent.side.me()
+    agent.side.request("GET", wire.HELLO_PATH)
     agent.call({**CALL, "id": 2})
     done, sent = len(calls), [request for request, _ in agent.way.seen]
     for request in [*reversed(sent), *sent]:

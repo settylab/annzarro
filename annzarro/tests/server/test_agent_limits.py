@@ -193,27 +193,6 @@ def test_twelve_racing_callers_at_a_limit_of_six_pass_exactly_six(tmp_path):
     assert sorted(results) == [False] * 6 + [True] * 6
 
 
-def test_a_thousand_proves_of_one_address_write_nothing(tmp_path, monkeypatch):
-    """Only the writes of the thread that answers the request are counted. The server's metrics snapshots write from a thread of their own
-    and on their own clock, so a count of every thread failed by chance. A ``prove`` that handed a write to another thread would pass here."""
-    app = make_world(tmp_path)
-    client = app.test_client()
-    writes = []
-    real = atomic_store.write_json
-    mine = threading.current_thread()      # the test client answers in this thread
-
-    def counted(path, *a, **k):
-        if threading.current_thread() is mine:
-            writes.append(os.path.basename(path))
-        return real(path, *a, **k)
-    monkeypatch.setattr(atomic_store, "write_json", counted)
-    answers = {client.post("/api/v1/agent/prove", json={"grant": "x" * 8, "nonce": "ab" * 16}).status_code for _ in range(1000)}
-    assert answers == {200}, "every one reached the proof"
-    assert writes == [], (len(writes), sorted(set(writes)))
-    assert limits.take(app.config, "g", "read") is None, "granted"
-    assert writes == [limits.FILE], "negative control: the count sees a write of the limits file"
-
-
 def test_a_stamp_from_the_future_does_not_refuse(tmp_path):
     app = make_world(tmp_path)
     future = limits.clock() + 10 * 3600
@@ -234,18 +213,6 @@ def test_sixty_out_of_scope_calls_of_one_name_leave_one_record_and_the_sixty_fir
     assert len([r for r in activity.of(app.config, user, limit=1000)[0] if "was not given" in r["text"]]) == 1
 
 
-def test_the_decoy_is_the_same_in_every_worker_and_changes_at_a_restart(tmp_path):
-    app = make_world(tmp_path)
-    client = app.test_client()
-    ask = lambda: client.post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "cd" * 16}).get_json()["proof"]
-    first = ask()
-    _worker()
-    assert ask() == first
-    assert stat.S_IMODE((owner.run_dir(app.config) / "prove-decoy.key").stat().st_mode) == 0o600
-    owner.stop_views(app.config)                       # a clean stop and the next start make a new run directory's state
-    assert ask() != first
-
-
 def test_the_limits_file_is_0600_gone_after_a_clean_stop_and_absent_with_agents_off(tmp_path):
     app = make_world(tmp_path)
     assert not _file(app).exists(), "nothing is written until something is counted"
@@ -261,7 +228,6 @@ def test_a_count_that_cannot_be_written_refuses_the_request(tmp_path, monkeypatc
     app = make_world(tmp_path)
     page, client = Page(app), app.test_client()
     token, gid = allowed(page)
-    token_prove, pgid = Page(app).pair()
 
     real = atomic_store.write_json
 
@@ -271,6 +237,5 @@ def test_a_count_that_cannot_be_written_refuses_the_request(tmp_path, monkeypatc
         return real(path, *a, **k)
     monkeypatch.setattr(atomic_store, "write_json", broken)
     assert call(client, token, "panel_schema").status_code == 429, "a tool call that cannot be counted does not pass"
-    assert client.post("/api/v1/agent/prove", json={"grant": pgid, "nonce": "ab" * 16}).status_code == 200, "prove counts nothing"
     with pytest.raises(limits.Unavailable):
         limits.take(app.config, "x", "read")

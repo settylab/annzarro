@@ -154,7 +154,7 @@ def tries_everything(started, stranger):
     asked = [
         ("page", "GET", API + "state", None, 403, "locked"), ("page", "POST", API + "prompt", {}, 403, "locked"),
         ("page", "POST", API + "requests", {}, 403, "locked"), ("page", "POST", API + "revoke-all", {}, 403, "locked"),
-        ("page", "POST", wire.LOCAL_UNLOCK_PATH, guess, 403, "bad_proof"), ("page", "POST", wire.LOCAL_CONNECT_PATH, key, 403, "bad_proof"),
+        ("page", "POST", wire.LOCAL_UNLOCK_PATH, guess, 404, "not_found"), ("page", "POST", wire.LOCAL_CONNECT_PATH, key, 404, "not_found"),
         ("page", "POST", wire.COLLECT_PATH, {}, 200, None),
         ("entrance", "GET", API + "state", None, 404, "not_found"), ("entrance", "POST", API + "prompt", {}, 404, "not_found"),
         ("entrance", "GET", "/api/v1/config", None, 404, "not_found"),
@@ -180,7 +180,8 @@ def tries_everything(started, stranger):
         assert CODE.search(own.stdout), (turn, own.stdout)
     told = stranger.messages(started)
     replies = [json.loads(line) for line in told.stdout.splitlines()]
-    assert [r["id"] for r in replies] == [1, 2] and all("error" in r for r in replies) and "a.zarr" not in told.stdout, (told.stdout, told.stderr[-2000:])
+    assert [r["id"] for r in replies] == [1, 2] and "a.zarr" not in told.stdout, (told.stdout, told.stderr[-2000:])
+    assert "error" in replies[1] or replies[1]["result"]["isError"] is True, replies[1]          # the helper answers `initialize` itself
     if stranger.other:
         for refused in (stranger.annzarro("agent", "connect", "--local", "--state-dir", str(started.state), "--name", NAME),
                         stranger.annzarro("agent", "unlock", "--state-dir", str(started.state)),

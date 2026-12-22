@@ -699,3 +699,17 @@ stores keeps two forms of every text. How an agent is told is in one module, `an
 - **A record without a withheld form** (made by an earlier version, or whose form could not be made) is told, without Values,
   by its status, the states of its plots under the handles `p0`, `p1`, and a sentence that says why; its PNG comes without
   the recipe and its SVG not at all.
+
+### The old way of connecting ends (2026-12-21, contract 0.10.0 of the connection, section 9)
+
+Every agent of the `annzarro` program connects by a key of its own: at the encrypted address for agents, or signed at the page's port. The
+one-time code, the `pair` tool, its session and its token stay for a program without the `annzarro` program, on a hosted site over HTTPS
+only. This replaces the answers to five questions above:
+
+| Question | Its answer was | Now |
+|---|---|---|
+| Q8 | no token on plain loopback without a run file | the program has no token; it connects through a tunnel with its key |
+| Q12 | with `--cert-sha256` the certificate's fingerprint alone decides | there is no `--cert-sha256`: AnnZarro's own key decides, from the prompt |
+| Q22 | with sign-in, codes and tokens work over plain HTTP, for a shorter time | they do not. An agent with a key signs there, and `agent.plain_http: false` closes it |
+| Q24 | Windows uses pairing codes only | open again: there are no codes for the program, and what it does on Windows is decided separately |
+| Q73 | (b), the desktop app's request token in the run file | the token stays in the app. `--app` uses the encrypted address, which needs none |

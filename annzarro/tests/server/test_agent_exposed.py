@@ -15,6 +15,8 @@ from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, rpc
 from annzarro.tests.server.test_agent_owner import LOCAL, PAGE_OK, handshake, unlock_key
 
 FAR = {"REMOTE_ADDR": "203.0.113.7"}
+NEAR = {"REMOTE_ADDR": "127.0.0.1"}
+SITE = {"X-Forwarded-For": "198.51.100.7", "X-Forwarded-Proto": "https"}         # what a declared proxy says of a user of the site
 
 
 @pytest.fixture(autouse=True)
@@ -30,31 +32,21 @@ def _whoami(app, token, **kw):
 
 # ---- L1: what counts as a proxy --------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("header", [{"Forwarded": "for=203.0.113.7"}, {"X-Real-IP": "203.0.113.7"}, {"Via": "1.1 front"},
-                                    {"X-Forwarded-For": "203.0.113.7"}])
-def test_every_proxy_header_of_an_undeclared_proxy_refuses_plain_http(tmp_path, header):
-    app = make_world(tmp_path)
-    code = Page(app).post("pairing").get_json()["code"]
-    reply = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"}, headers=header)
-    assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"})
-
-
 def test_behind_a_declared_proxy_a_request_without_forwarded_for_is_refused_and_nothing_is_spent(tmp_path):
     """Q2: it never came through the proxy, so it is not loopback, and no network has seen its secret."""
     app = make_world(tmp_path, proxy_count=1, hosted=True)
     page = Page(app)
-    page.headers = {**page.headers, "X-Forwarded-For": "127.0.0.1"}
-    token, gid = page.pair(headers=page.headers)
+    page.headers = {**page.headers, **SITE}
+    token, gid = page.pair(headers=SITE)
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
     code = page.post("pairing").get_json()["code"]
     client = app.test_client()
-    for environ in ({}, FAR):
+    for environ in (NEAR, FAR):
         assert _whoami(app, token, environ_base=environ).status_code == 403
         reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=environ)
         assert reply.get_json() == {"error": "insecure_transport"}
-    through = {"X-Forwarded-For": "127.0.0.1"}
-    assert _whoami(app, token, headers=through).status_code == 200, "the grant lives"
-    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, headers=through).status_code == 200, "so does the code"
+    assert _whoami(app, token, headers=SITE).status_code == 200, "the grant lives"
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, headers=SITE).status_code == 200, "so does the code"
 
 
 # ---- L2: a secret that crossed a network is spent ---------------------------------------------------------------------------
@@ -64,14 +56,14 @@ def test_a_token_sent_unprotected_from_beyond_the_machine_ends_its_grant_and_say
     extra = {"proxy_count": 1, "hosted": True} if proxied else {}
     app = make_world(tmp_path, **extra)
     page = Page(app)
-    near = {"X-Forwarded-For": "127.0.0.1"} if proxied else {}
+    near = SITE if proxied else {}
     page.headers = {**page.headers, **near}
     token, gid = page.pair(name="Claude", headers=near)
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
-    far = {"headers": {"X-Forwarded-For": "203.0.113.7"}} if proxied else {"environ_base": FAR}
+    far = {"headers": {"X-Forwarded-For": "203.0.113.7"}, "environ_base": NEAR} if proxied else {"environ_base": FAR}
     assert _whoami(app, token, **far).status_code == 403
     again = _whoami(app, token, headers=near)
-    assert again.status_code == 401, "dead from this machine too"
+    assert again.status_code == 401, "dead over https too"
     state = page.get("state").get_json()
     assert state["grants"][0]["status"] == "revoked"
     assert state["activity_tail"][0]["text"] == ('The token of "Claude" was sent over an unprotected connection and was ended. '
@@ -212,12 +204,7 @@ def test_a_grant_or_code_of_the_other_login_mode_is_refused(tmp_path, auth):
     foreign = None if auth else "alice"
     token, gid = make_token(app, user=foreign, datasets=["a.zarr"])
     assert _whoami(app, token).status_code == 401
-    nonce = "ab" * 16
     client = app.test_client()
-    instance = app.extensions["annzarro_agent"].instance
-    from annzarro.tests.server.test_agent_prove import expected
-    proof = client.post("/api/v1/agent/prove", json={"grant": gid, "nonce": nonce}).get_json()["proof"]
-    assert proof != expected(token, instance, gid, nonce), "answered as an unknown grant is"
     code = store.update(app.config, lambda data: pairing.make(data, grants.user_key(foreign), grants.clock()))["code"]
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}).get_json() == {"error": "invalid_code"}
     if auth:
@@ -238,7 +225,7 @@ def test_a_body_too_deep_or_with_a_lone_surrogate_is_a_bad_request_everywhere(tm
     client = app.test_client()
     token, gid = allowed(page)
     send = lambda c, method, path, headers: getattr(c, method)(path, data=body, content_type="application/json", headers=headers)
-    for path in ("/api/v1/agent/pair", "/api/v1/agent/prove", f"{LOCAL}/hello", f"{LOCAL}/unlock", f"{LOCAL}/connect",
+    for path in ("/api/v1/agent/pair", f"{LOCAL}/hello", f"{LOCAL}/unlock", f"{LOCAL}/connect",
                  "/api/v1/agent/owner"):
         reply = send(client, "post", path, PAGE_OK if path.endswith("owner") else {})
         assert reply.status_code in (400, 413), (path, reply.status_code, reply.get_data()[:200])
@@ -257,5 +244,5 @@ def test_a_token_an_undeclared_proxy_carried_for_a_remote_client_is_spent(tmp_pa
     token, gid = page.pair()
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
     assert _whoami(app, token).status_code == 200
-    assert _whoami(app, token, headers=header).status_code == 403
-    assert _whoami(app, token).status_code == 401, "dead from loopback too"
+    assert _whoami(app, token, headers=header, environ_base=NEAR).status_code == 403
+    assert _whoami(app, token).status_code == 401, "dead over https too"

@@ -29,7 +29,7 @@ from annzarro.tests.server.route_reach import concrete
 REPO = str(Path(__file__).resolve().parents[3])
 HELLO = "/api/v1/agent/hello"
 #: the whole list (contract 4.3, and the guide of 6.5)
-LISTED = {("GET", HELLO), ("POST", "/api/v1/agent/collect"), ("GET", "/api/v1/agent/guide"), ("POST", "/mcp"), ("DELETE", "/mcp")}
+LISTED = {("GET", HELLO), ("POST", "/api/v1/agent/collect"), ("GET", "/api/v1/agent/guide"), ("POST", "/mcp")}
 LISTED_NO_SIGN_IN = {("POST", "/api/v1/agent/local/hello"), ("POST", "/api/v1/agent/local/unlock"), ("POST", "/api/v1/agent/local/connect")}
 
 
@@ -326,8 +326,10 @@ def test_nothing_the_page_side_believes_is_believed_here(serve):
     assert set(seen["headers"]) <= {"host", "annzarro.entrance", "annzarro.peer-cert"} and seen["headers"]["host"] == "x"
     assert seen["environ"][listeners.ENTRANCE] is True and seen["environ"][listeners.PEER_CERT] is None
     assert served.ask("GET", "/explore" + HELLO).status == 404
-    page = served.app.test_client().get("/explore" + HELLO, headers={"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"}).get_json()
-    assert (page["mcp"], page["transport"]) == ("/explore/mcp", "https"), "the page's side keeps both"
+    page, through = served.app.test_client(), {"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"}
+    assert page.get("/explore" + HELLO, headers=through).get_json()["mcp"] == "/explore/mcp", "the page's side keeps both: its mount point"
+    tried = page.post("/explore/api/v1/agent/pair", json={"code": "AAAA-AAAA-AAAA-AAAA", "name": "x"}, headers=through)
+    assert tried.get_json() == {"error": "invalid_code"}, "...and https from elsewhere, where a code may be tried"
 
 
 def test_a_declared_proxy_changes_nothing_of_what_counts_as_https(serve):
@@ -344,7 +346,7 @@ def test_no_header_makes_a_request_of_the_page_side_one_of_the_entrance(tmp_path
     app.before_request(lambda: seen.append((listeners.on_entrance(__import__("flask").request.environ), listeners.PEER_CERT in __import__("flask").request.environ)))
     names = ("annzarro.entrance", "annzarro-entrance", "annzarro_entrance", "HTTP_annzarro.entrance", "annzarro.peer_cert", "annzarro-peer-cert")
     reply = app.test_client().get(HELLO, headers={name: value for name in names})
-    assert "pairing" in reply.get_json() and seen == [(False, False)]
+    assert "mcp" in reply.get_json() and seen == [(False, False)]
     assert not listeners.on_entrance({listeners.ENTRANCE: value}), "only the server's own mark, which is no text"
 
 
@@ -374,10 +376,10 @@ def test_mcp_needs_a_certificate_and_no_token_or_session_id_replaces_it(serve, t
     assert served.app.test_client().post("/mcp", data=ping, headers=bearer).status_code == 200, "the token is live on the page's side"
     cert = issued(served, tmp_path)
     for headers in ({}, bearer, {"Mcp-Session-Id": "azmcp_" + "A" * 43}):
-        for method in ("POST", "DELETE"):
-            for shown, code in ((None, "no_certificate"), (cert, "unknown_agent")):
-                reply = served.ask(method, "/mcp", body=ping, headers=headers, cert=shown)
-                assert (reply.status, reply.json) == (401, {"error": code}), (headers, method)
+        for shown, code in ((None, "no_certificate"), (cert, "unknown_agent")):
+            reply = served.ask("POST", "/mcp", body=ping, headers=headers, cert=shown)
+            assert (reply.status, reply.json) == (401, {"error": code}), headers
+            assert served.ask("DELETE", "/mcp", headers=headers, cert=shown).status == 404, "a session is the page's side's alone"
 
 
 def test_a_certificate_annzarro_did_not_issue_ends_the_handshake(serve, tmp_path):

@@ -1,9 +1,7 @@
-"""Test doubles for the bridge: a test CA, a stub AnnZarro server, a stub HTTP proxy and a stub SOCKS5 server.
+"""Test doubles for the helper: a test CA, a stub AnnZarro at its entrance for agents, a stub HTTP proxy and a stub SOCKS5 server.
 
-The stub speaks only the routes the bridge calls (``hello``, ``pair``, ``local/*``, ``/mcp``), records every request
-it receives (so a test can assert that a code, a proof or a token was *not* sent) and can be switched into the
-shapes the check table names: a sign-in wall, a server without AnnZarro, agents off, a copied instance id without
-the secret. Addresses, ids and secrets are synthetic.
+The stub speaks only the routes of ``--local`` that answer one question (``local/hello``, ``local/unlock``), over TLS with a key of its own, and
+records every request it receives, so a test can assert that a proof was *not* sent. Addresses, ids and secrets are synthetic.
 """
 from __future__ import annotations
 
@@ -15,18 +13,21 @@ import json
 import os
 import socket
 import ssl
+import tempfile
 import threading
-from annzarro.utils import process
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from annzarro.agent import fingerprint, keys, wire
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OTHER_INSTANCE = "a81b00000000000000000000000000ff"
 SECRET = bytes(range(32))
-CODE = "K7QF-2MXD-9HRT-W4PC"
+PAGE_PORT = 41523          # where the run file says the page is: nothing of the helper dials it
 
 
 def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=True):
-    """A test CA and a server certificate it signed. Returns (ca_pem, cert_pem, key_pem, leaf_sha256)."""
+    """A test CA and a server certificate it signed. Returns (ca_pem, cert_pem, key_pem)."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -61,27 +62,21 @@ def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=Tr
         p = tmp_path / f"{name}-{stem}.pem"
         p.write_bytes(data)
         paths.append(str(p))
-    return (*paths, hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest())
+    return tuple(paths)
 
 
-def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o600, dir_mode=0o700, url=None, request_token=None, machine=True, host="node01"):
-    """The run file of amendment 4 in ``state`` (a pathlib directory), naming ``stub``'s port."""
+def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o600, dir_mode=0o700, host="node01", **fields):
+    """The run file of amendment 4 in ``state`` (a pathlib directory), naming ``stub``'s entrance and key. ``fields`` replace what it says; None
+    leaves the field out."""
     run = state / "run"
     run.mkdir(parents=True, exist_ok=True)
     os.chmod(run, dir_mode)
     path = run / f"agent-{instance}.json"
-    path.write_text(json.dumps({"instance": instance, "url": url or f"http://127.0.0.1:{stub.port}", "port": stub.port,
-                                "pid": os.getpid() if pid is None else pid, "started": "2030-01-01T00:00:00Z",
-                                "secret": secret.hex(), **({"request_token": request_token} if request_token else {}),
-                                **({"machine": process.machine_id() if machine is True else machine, "host": host} if machine else {})}))
+    said = {"instance": instance, "url": f"http://127.0.0.1:{PAGE_PORT}", "port": PAGE_PORT, "pid": os.getpid() if pid is None else pid,
+            "started": "2030-01-01T00:00:00Z", "secret": secret.hex(), "host": host, "entrance": stub.address, "server_key": stub.key, "versions": [1], **fields}
+    path.write_text(json.dumps({k: v for k, v in said.items() if v is not None}))
     os.chmod(path, mode)
     return path
-
-
-def grant_proof(token, instance, grant, nonce):
-    """What a real server answers to ``prove`` (amendment 5): HMAC(K, "grant\0" + instance + "\0" + grant + "\0" + nonce)."""
-    k = hmac.new(token.encode(), b"annzarro server proof v1", hashlib.sha256).digest()
-    return hmac.new(k, b"\0".join(x.encode() for x in ("grant", instance, grant, nonce)), hashlib.sha256).hexdigest()
 
 
 def client_proof(secret, instance, sn, purpose):
@@ -94,104 +89,35 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, status, body=None, headers=None, raw=None):
-        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else b"")
+    def _send(self, status, body):
+        data = json.dumps(body).encode()
         self.send_response(status)
-        for k, v in (headers or {}).items():
-            self.send_header(k, v)
-        if raw is None and body is not None:
-            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Connection", "close")             # the entrance answers one request for each connection
         self.end_headers()
         self.wfile.write(data)
 
-    def _read(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(n) if n else b""
-
-    def do_GET(self):
-        self._handle("GET")
-
     def do_POST(self):
-        self._handle("POST")
-
-    def _handle(self, method):
         s = self.server.stub
-        body = self._read()
-        s.requests.append({"method": method, "path": self.path, "body": body, "headers": dict(self.headers)})
-        path = self.path
-        if s.require_token and self.headers.get("X-AnnZarro-Token") != s.require_token:
-            return self._send(403, raw=b"forbidden\n", headers={"Content-Type": "text/plain"})
-        if s.mode == "wall":
-            return self._send(302, headers={"Location": s.wall_location})
-        if s.mode == "plain":
-            return self._send(200, raw=b"<html>hello</html>", headers={"Content-Type": "text/html"})
-        if s.mode == "off":
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        s.requests.append({"path": self.path, "body": body, "headers": dict(self.headers)})
+        if s.off:
             return self._send(404, {"error": "not_found"})
-        if not path.startswith(s.prefix):
-            return self._send(404, {"error": "not_found"})
-        path = path[len(s.prefix):]
-        hdr = {"X-AnnZarro-Instance": s.header_instance or s.instance}
-        if path == "/api/v1/agent/hello" and method == "GET":
-            return self._send(200, {"annzarro": True, "instance": s.instance, "mcp": s.prefix + "/mcp",
-                                    "pairing": s.pairing, "protocol": 1,
-                                    **({"transport": s.transport} if s.transport else {}),
-                                    **({"transport_reason": s.why} if s.why else {})}, hdr)
-        if path == "/api/v1/agent/pair" and method == "POST":
-            req = json.loads(body or b"{}")
-            if s.pair_429 > 0:  # a flood on loopback: refused before the code is looked at (M2-CONTRACT 3h item 7)
-                s.pair_429 -= 1
-                return self._send(429, {"error": "rate_limited"}, dict(hdr, **{"Retry-After": s.retry_after}))
-            if s.pair_error:
-                return self._send(403, {"error": s.pair_error}, hdr)
-            if req.get("code") != CODE:
-                return self._send(403, {"error": "bad_code"}, hdr)
-            return self._send(200, {"token": s.token, "grant": "g1", "instance": s.pair_instance or s.instance,
-                                    "status": "pending",
-                                    **({"transport": s.transport} if s.transport and not s.pair_without_transport else {}),
-                                    **({"transport_reason": s.why} if s.why else {})}, hdr)
-        if path == "/api/v1/agent/local/hello" and method == "POST":
-            req = json.loads(body or b"{}")
-            sn = s.next_nonce()
+        asked = json.loads(body)
+        if self.path == wire.LOCAL_HELLO_PATH:
+            sn = f"{len(s.requests):032x}"
             s.issued.add(sn)
             key = s.secret if s.secret is not None else bytes(32)
-            ident = s.proof_instance or s.instance
-            proof = hmac.new(key, b"\0".join(x.encode() for x in ("server", ident, req["nonce"])), hashlib.sha256).hexdigest()
-            return self._send(200, {"instance": s.instance, "nonce": sn, "proof": proof}, hdr)
-        if path in ("/api/v1/agent/local/unlock", "/api/v1/agent/local/connect") and method == "POST":
-            req = json.loads(body or b"{}")
-            purpose = "unlock" if path.endswith("unlock") else "connect"
-            sn = req.get("nonce")
-            if sn not in s.issued or not hmac.compare_digest(
-                    str(req.get("proof")), client_proof(SECRET, s.instance, str(sn), purpose)):
-                return self._send(403, {"error": "bad_proof"}, hdr)
-            s.issued.discard(sn)  # single use
-            if purpose == "unlock":
-                return self._send(200, {"key": "K" * 32, "expires": "2030-01-01T00:00:00Z"}, hdr)
-            return self._send(200, {"token": s.token, "grant": "g2", "instance": s.instance, "status": "pending"}, hdr)
-        if path == "/api/v1/agent/prove" and method == "POST":
-            req = json.loads(body or b"{}")
-            token = s.token if s.knows_token else "azagt_" + "Z" * 43
-            return self._send(200, {"instance": s.instance, "proof": grant_proof(token, s.instance, str(req.get("grant")),
-                                                                                  str(req.get("nonce")))}, hdr)
-        if path == "/mcp" and method == "POST":
-            if s.drop_mcp:
-                self.close_connection = True
-                return
-            if s.mcp_error:
-                return self._send(403, {"error": s.mcp_error, **({"reason": s.why} if s.why else {})}, hdr)
-            if self.headers.get("Authorization") != f"Bearer {s.token}":
-                return self._send(401, {"error": "unauthorized"}, hdr)
-            msg = json.loads(body)
-            hdr = dict(hdr, **({"Connection": "close"} if s.close_mcp else {}))
-            if "id" not in msg:
-                return self._send(202, raw=b"", headers=hdr)
-            if s.mcp is not None:
-                result = s.mcp(msg)
-                if result is not None:
-                    return self._send(200, {"jsonrpc": "2.0", "id": msg["id"], **result}, hdr)
-            return self._send(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"echo": msg.get("method")}}, hdr)
-        return self._send(404, {"error": "not_found"}, hdr)
+            told = b"\0".join(x.encode() for x in ("server", s.proof_instance or s.instance, asked["nonce"]))
+            return self._send(200, {"instance": s.instance, "nonce": sn, "proof": hmac.new(key, told, hashlib.sha256).hexdigest()})
+        if self.path == wire.LOCAL_UNLOCK_PATH:
+            sn = asked.get("nonce")
+            if sn not in s.issued or asked.get("proof") != client_proof(SECRET, s.instance, sn, "unlock"):
+                return self._send(403, {"error": "bad_proof"})
+            s.issued.discard(sn)                            # single use
+            return self._send(200, {"key": "K" * 32, "expires": "2030-01-01T00:00:00Z"})
+        return self._send(404, {"error": "not_found"})
 
 
 class _Server(ThreadingHTTPServer):
@@ -202,46 +128,23 @@ class _Server(ThreadingHTTPServer):
 
 
 class StubAnnZarro:
-    """``mode``: annzarro | wall | plain | off. ``secret`` None = a server that copied the instance id but lacks the secret."""
+    """``secret`` None: a server that has the key and the instance id, but lacks the secret of the run. ``off``: every answer is a 404."""
 
-    def __init__(self, tls=None, instance=INSTANCE, mode="annzarro", pairing="open", prefix="", secret=SECRET, port=0):
-        self.instance, self.mode, self.pairing, self.prefix, self.secret = instance, mode, pairing, prefix, secret
-        self.header_instance = self.pair_instance = self.proof_instance = None
-        self.transport = None  # ``hello``'s and ``pair``'s ``transport``, where set
-        self.why = None  # ``transport_reason`` in ``hello`` and ``pair``, ``reason`` in a refusal
-        self.pair_without_transport = False  # something on the path takes ``transport`` out of the ``pair`` answer
-        self.knows_token = True  # False: a copy of the id that answers ``prove`` without the token's key
-        self.pair_429 = 0  # answer this many ``pair`` requests 429 first
-        self.retry_after = "2"
-        self.pair_error = None  # an ``error`` word to answer ``pair`` with, status 403
-        self.mcp_error = None  # an ``error`` word to answer /mcp with, status 403
-        self.drop_mcp = False  # read an /mcp request and hang up without an answer
-        self.close_mcp = False  # answer /mcp with ``Connection: close``
-        self.mcp = None       # a test's own answer to a JSON-RPC message: fn(msg) -> {"result": ...} | {"error": ...} | None (the echo)
-        self.wall_location = "https://login.sso.example/signin"
-        self.token = "azagt_" + "T" * 43
-        self.require_token = None  # the desktop app's guard: any request without this X-AnnZarro-Token is answered 403
-        self.requests: list = []
-        self.issued: set = set()
-        self._n = 0
-        self.httpd = _Server(("127.0.0.1", port), _Handler)
-        self.httpd.daemon_threads = True
-        self.httpd.stub = self
-        if tls:
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ctx.load_cert_chain(tls[0], tls[1])
-            self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True)
-        self.port = self.httpd.server_address[1]
-        self.scheme = "https" if tls else "http"
+    def __init__(self, instance=INSTANCE, secret=SECRET):
+        from annzarro.tests.server.test_agent_entrance import certificate
+        self.instance, self.secret, self.proof_instance, self.off = instance, secret, None, False
+        self.requests, self.issued = [], set()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        with tempfile.TemporaryDirectory() as folder:
+            pem = Path(certificate(Path(folder), None, None))
+            context.load_cert_chain(pem)
+            text = pem.read_text()
+        self.key = fingerprint.of(keys.spki_of(ssl.PEM_cert_to_DER_cert(text[text.index("-----BEGIN CERT"):])), wire.SERVER_KEY_PREFIX)
+        self.httpd = _Server(("127.0.0.1", 0), _Handler)
+        self.httpd.daemon_threads, self.httpd.stub = True, self
+        self.httpd.socket = context.wrap_socket(self.httpd.socket, server_side=True)
+        self.address = f"https://127.0.0.1:{self.httpd.server_address[1]}"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-
-    def next_nonce(self):
-        self._n += 1
-        return f"{self._n:032x}"
-
-    @property
-    def url(self):
-        return f"{self.scheme}://localhost:{self.port}{self.prefix}"
 
     def paths(self):
         return [r["path"] for r in self.requests]

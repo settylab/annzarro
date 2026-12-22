@@ -5,13 +5,13 @@ Every agent rule uses exactly one of them, and no rule uses neither (the route-r
 ``open_route``   for ``hello`` and the proof-in-the-body routes: no sign-in, cookies ignored, they grant nothing by themselves.
 ``page_guard``   for the routes the user's page calls (and the stage document). The user is the signed-in session, or with login off
                  the owner who holds an owner token, or where ``agent.visitors`` is on a visitor (:mod:`.visitor_routes`). A bearer token is never accepted here.
-``agent_guard``  for ``/mcp`` and ``pair``. Only ``Authorization: Bearer azagt_...`` (a code for ``pair``); cookies are ignored; a
-                 request a browser made on a page's behalf is refused. On the entrance only the key of the client certificate, and for
-                 a request that :mod:`.signed_way` built from a signed message only the key that signed it.
+``agent_guard``  for ``/mcp`` and ``pair``. The agent's key is the proof: on the entrance that of the client certificate, on the page's side
+                 the one that signed the message :mod:`.signed_way` built the request from. A program without the helper has a token or a
+                 session id instead (a code for ``pair``), on a hosted https site only (:func:`hosted_site`). Cookies are ignored; a
+                 request a browser made on a page's behalf is refused.
 
-The address a request comes from grants nothing. The one place an address is read is the transport rule: a server without sign-in
-takes no token and no pairing over plain HTTP from beyond loopback. A server with sign-in takes them wherever it takes the sign-in
-itself (:func:`accepts_plain_http`), and gives such a grant a shorter lifetime (``grants.mark_plain_http``).
+The address a request comes from grants nothing. It is read for the transport rule: an owner token is not taken over plain HTTP from beyond
+loopback, and what a token could open is a hosted https site's alone.
 """
 from __future__ import annotations
 
@@ -27,14 +27,17 @@ from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf, listeners
 from annzarro.server.policy import agents as settings
+from annzarro.utils import host_words
 from annzarro.utils.loopback import is_loopback
-from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY, UNDECLARED_PROXY_NOTE
 from . import datasets, owner
 
 logger = logging.getLogger(__name__)
 #: the warning about an undeclared proxy is logged once a process
-_warned_undeclared_proxy = False
 from .instance import HEADER as INSTANCE_HEADER
+
+_warned_undeclared_proxy = False
+#: the ``reason`` of an ``insecure_transport``: a proxy says HTTPS and ``server.proxy_count`` does not declare it. Advice only
+UNDECLARED_PROXY = "undeclared_proxy"
 
 #: ``azagt_`` and 32 bytes in base64url without padding (43 characters).
 BEARER = re.compile(r"^Bearer (azagt_[A-Za-z0-9_-]{43})$")
@@ -219,9 +222,17 @@ def transport() -> str:
     return "loopback" if _from_loopback() else "http"
 
 
+def hosted_site() -> bool:
+    """Whether this request came to a hosted site over the site's own https: the only place where a one-time code, its token and its session
+    are given or taken, for a program without the helper. Not the entrance and not a signed request, not the desktop app, and nobody on this
+    computer or at the end of a tunnel to it."""
+    return (_site_https(request.environ, current_app.config) and not listeners.by_key(request.environ) and not host_words.is_desktop()
+            and not is_loopback(request.remote_addr))
+
+
 def undeclared_proxy() -> bool:
     """Whether a proxy that ``server.proxy_count`` does not declare says this request came over HTTPS. **Advice only**: it names the
-    cause in a refusal, in ``hello`` and the pair result, and once in the log; no decision reads it."""
+    cause in a refusal and once in the log; no decision reads it."""
     global _warned_undeclared_proxy
     if current_app.config.get("proxy_count", 0) or request.headers.get("X-Forwarded-Proto", "").strip().lower() != "https" or _https():
         return False
@@ -232,17 +243,9 @@ def undeclared_proxy() -> bool:
     return True
 
 
-def accepts_plain_http(config) -> bool:
-    """Agents follow the login's transport rule (operator, 2026-12-13, item 13): a server with sign-in takes pairing and tokens over
-    plain HTTP, unless ``auth.cookie_secure`` is forced on, which refuses the sign-in itself there. Without sign-in: never."""
-    if not config.get("auth_enabled", False):
-        return False
-    return str(config.get("cookie_secure", "auto")).strip().lower() not in ("true", "yes", "1", "on")
-
-
 def _transport_ok() -> bool:
-    """Whether this request's transport may carry a secret here."""
-    return transport() != "http" or accepts_plain_http(current_app.config)
+    """Whether this request's transport may carry a secret of the page's side (the owner's token and key)."""
+    return transport() != "http"
 
 
 _FORWARDED_FOR = re.compile(r'for\s*=\s*"?(\[[0-9A-Fa-f:.%]+\]|[0-9A-Fa-f:.]+)', re.I)
@@ -269,11 +272,8 @@ def _beyond_this_machine(text) -> bool:
 
 
 def exposed() -> bool:
-    """Whether this request crossed a network unprotected where the server does not take that: not TLS, and it names a client beyond
-    this machine. Behind a declared proxy a request without ``X-Forwarded-For`` never came through the proxy and is refused only
-    (M2-CONTRACT 3h, L2). A server that accepts plain HTTP (sign-in on) spends nothing."""
-    if accepts_plain_http(current_app.config):
-        return False
+    """Whether this request crossed a network unprotected: not TLS, and it names a client beyond this machine. Behind a declared proxy a
+    request without ``X-Forwarded-For`` never came through the proxy and is refused only (M2-CONTRACT 3h, L2)."""
     if request.is_secure or (current_app.config.get("proxy_count", 0) and "X-Forwarded-For" not in request.headers):
         return False
     return any(_beyond_this_machine(a) for a in _shown_addresses())
@@ -355,30 +355,6 @@ def _insecure_transport():
     return response
 
 
-def _transport_refusal():
-    spend_exposed()
-    return _insecure_transport()
-
-
-def transport_fields() -> dict:
-    """What ``hello`` and a pair result say of the transport: ``transport``; where the server takes plain HTTP and this request
-    used it, ``transport_note``, one sentence for the agent to relay; and ``transport_reason`` where an undeclared proxy is why."""
-    found = transport()
-    why = undeclared_proxy()
-    note = found == "http" and accepts_plain_http(current_app.config)
-    return {"transport": found, **({"transport_reason": UNDECLARED_PROXY} if why else {}),
-            **({"transport_note": UNDECLARED_PROXY_NOTE if why else PLAIN_HTTP_NOTE} if note else {})}
-
-
-def pairing_state() -> str:
-    """``hello``'s ``pairing`` field for this request: ``insecure`` when it came over plain HTTP from beyond loopback on a server that
-    does not take that (said first), else
-    ``unknown_host`` when its name would be refused on agent routes, else ``open``."""
-    if not _transport_ok():
-        return "insecure"
-    return "unknown_host" if asked_host_refusal() else "open"
-
-
 def _no_cookies():
     """Evaluate the request as if it had no cookies: nothing later in this request may find a session in it. Flask opened the session
     when the request began, so its content is dropped below the dict's change tracking: the request sees an empty session and the
@@ -428,7 +404,7 @@ def agent_guard(view=None, *, token=True):
     def decorate(fn):
         @wraps(fn)
         def guarded(*args, **kwargs):
-            if not listeners.by_key(request.environ) and not _transport_ok():
+            if not listeners.by_key(request.environ):
                 spend_exposed()
             # a request a page made (a form, a fetch, DNS rebinding carries Origin or Sec-Fetch-Site in every modern browser)
             if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
@@ -439,7 +415,7 @@ def agent_guard(view=None, *, token=True):
             refused = _refused_host()
             if refused is not None:
                 return refused
-            if not _transport_ok():
+            if not hosted_site():
                 return _insecure_transport()
             _no_cookies()
             g.agent_grant = None
@@ -452,7 +428,7 @@ def agent_guard(view=None, *, token=True):
                     if not match:
                         return refuse("unauthorized", 401)
                     g.agent_bearer = match.group(1)
-                    g.agent_grant = tokens.authenticate(current_app.config, g.agent_bearer, address, plain_http=transport() == "http")
+                    g.agent_grant = tokens.authenticate(current_app.config, g.agent_bearer, address)
                     if g.agent_grant is None or g.agent_grant.get("session"):
                         return refuse("unauthorized", 401)
                 elif SESSION_HEADER in request.headers:
@@ -461,7 +437,7 @@ def agent_guard(view=None, *, token=True):
                     if not match:
                         return refuse("unauthorized", 401)
                     g.agent_session = match.group(1)
-                    found = tokens.authenticate(current_app.config, g.agent_session, address, plain_http=transport() == "http")
+                    found = tokens.authenticate(current_app.config, g.agent_session, address)
                     if found is not None and found.get("session"):
                         g.agent_grant = found
                 elif token is True:
@@ -516,20 +492,24 @@ def page_guard(view=None, *, visitors=False):
     return _mark(guarded, "page")
 
 
-def open_route(view, *, proof=False, host=False, browser=True):
+def open_route(view, *, proof=False, browser=True, local=None):
     """A route that grants nothing and needs no sign-in (``hello``), or whose body carries its own proof (``proof=True``: the owner key
-    and the local handshake; ``host`` is implied). Cookies are ignored and a bearer token is not accepted. ``host=True`` refuses a name
-    this server does not answer to (:func:`host_refusal`). ``browser=False`` is for the routes only programs call (``local/*``, ``prove``):
-    a request a page made is refused, whatever its origin; a proof route a page does call (``POST owner``) takes its own origin only."""
+    and the local handshake), which also refuses a name this server does not answer to (:func:`host_refusal`). Cookies are ignored and a
+    bearer token is not accepted. ``browser=False`` is for the routes only programs call (``local/*``): a request a page made is refused,
+    whatever its origin; a proof route a page does call (``POST owner``) takes its own origin only. ``local``: the route is the entrance's
+    (``"entrance"``), and with ``"app"`` the desktop app's own process also calls it on the page's port, where the app's token is asked for
+    before anything else (``request_token``)."""
     @wraps(view)
     def guarded(*args, **kwargs):
+        if local and not listeners.on_entrance(request.environ) and not (local == "app" and host_words.is_desktop()):
+            return refuse("not_found", 404)
         if proof and not _transport_ok():
             spend_exposed()
         if _bearer_sent():
             return refuse("bearer_not_accepted", 403)
         if not browser and ("Origin" in request.headers or "Sec-Fetch-Site" in request.headers):
             return refuse("browser_request", 403)
-        refused = _refused_host() if proof or host else None
+        refused = _refused_host() if proof else None
         if refused is not None:
             return refused
         if proof and browser and not csrf.origin_ok():

@@ -188,7 +188,7 @@ def test_check_names_another_annzarro_and_a_wrong_string(make, capsys):      # n
     assert "Nothing was sent." in capsys.readouterr().err
 
 
-def test_check_needs_the_string_or_the_instance(capsys):
-    assert main(["agent", "check", "http://127.0.0.1:1"]) == 2
-    assert "AZC1-" in capsys.readouterr().err
-    assert main(["agent", "check", "http://127.0.0.1:1", "AZC1-X", "--instance", "a" * 32]) == 2
+def test_check_needs_the_string(capsys):
+    with pytest.raises(SystemExit) as raised:
+        main(["agent", "check", "http://127.0.0.1:1"])
+    assert raised.value.code == 2 and "AZC1-" in capsys.readouterr().err

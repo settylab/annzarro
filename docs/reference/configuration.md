@@ -282,8 +282,7 @@ What the settings above do not say:
 - `connections`: there is no admin control for it. Off, the server has no agent route at all (none is registered, rather than refused). Agents can act only for a signed-in user or, where login is off, from a page its owner unlocked, or for visitors where `visitors` is on ({ref}`admin-agent-connections`). `annzarro start --agents` turns it on for one run.
 - `port`, `entrance`, `plain_http`: which ways agents have, and what each leaves readable, is in {ref}`the hosting checklist <checklist-agent-ways>`. A firewall or a container needs a fixed `port`.
 - `images`: a user who sets it to never has such requests declined at once, with no card.
-- `http_max_age_h`, `http_idle_h`: they hold for tokens only ({ref}`the old way <agents-old-way>`), not for agents with a key.
-- `owner_max_age_h`, `owner_idle_h`, `http_max_age_h`, `http_idle_h`: a value outside the range stops the start, and an idle time must not be above its maximum age.
+- `owner_max_age_h`, `owner_idle_h`: a value outside the range stops the start, and an idle time must not be above its maximum age.
 - `public_url`: `http` or `https`, no user name, password, query or fragment. An agent request is also accepted for any IP address, a loopback name, the configured host, the machine's own name and the names of `server.allowed_hosts`; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list (the presence of `X-Forwarded-Host` admits nothing). Any other name is refused as `unknown_host`, so when a proxy serves AnnZarro under a name that is not the machine's own, set this, or list the name in `server.allowed_hosts`, before agents can connect by that name.
 
 ## `integrations`

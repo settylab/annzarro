@@ -162,14 +162,14 @@ def worker_exit(server, worker):
 
 def on_exit(server):
     """A clean stop of the master removes what a start made for agents: with login off the run file and the owner tokens, and with agents on
-    (either way) the kept views, the counts and the decoy secret."""
+    (either way) the kept views, and the counts."""
     server_record.remove(user_state_dir(), only_pid=server.pid, name=server_record.SERVE_FILE)
     try:
         from annzarro.server.policy import agents as agent_switch
         if agent_switch.enabled(_annzarro):
             from annzarro.server.agent import instance, owner
             if _annzarro.get("auth_enabled", False):
-                owner.stop_views(_annzarro, pid=server.pid)      # login on: no run file, but the kept views, counts and decoy secret go too
+                owner.stop_views(_annzarro, pid=server.pid)      # login on: no run file, but the kept views and counts go too
             else:
                 owner.stop_run(_annzarro, instance.instance_id(_annzarro), pid=server.pid)
     except Exception:

@@ -80,6 +80,9 @@ def _of_no_use_at(site, got):
                 assert (status, told) == (200, {"status": "waiting"}), (send.__name__, path, status, told)
             elif path.startswith(wire.HELLO_PATH):
                 assert status == 401 or told.get("agent") is None, (send.__name__, path, status, told)
+            elif send is _sent and wire.SIGNATURE_HEADER.upper() not in headers:
+                # it was sent under the agent's certificate; at the page's port it names no key, and without one nothing is taken over plain http
+                assert (status, told) == (403, {"error": "insecure_transport"}), (path, status, told)
             else:
                 assert status == 401, (send.__name__, path, status, told)
     assert _everything(site) == before

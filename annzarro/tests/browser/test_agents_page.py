@@ -6,7 +6,7 @@ through Playwright's route interception (annzarro/tests/browser/agents_mock.py, 
    keys; the key from the address is spent once and removed from it; the token lives in page storage under the instance id and goes
    out as the header; no cookie; never an Authorization header; a dead token is cleared.
 3. The button's states and the panel: Allow, Deny, Pause, Revoke (asked once), scopes, the framed attributed text of an agent.
-4. Connect: the two questions, the composed text, the code, plain HTTP beyond loopback.
+4. Other ways to connect, on a hosted https site only: the code, its text, its countdown.
 5. Waiting for drawing consent.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -196,7 +196,7 @@ def _panel(page):
     _ready(page)
     page.click("#btn-agents")
     page.wait_for_selector("#agents-panel:not([hidden])")
-    # the ways from before the request code are folded: the tests of this file use them
+    # folded, and hidden but on a hosted site: the tests of this file use it
     page.evaluate("() => { document.querySelector('#agents-panel .agents-older').open = true; }")
 
 
@@ -309,7 +309,7 @@ def test_a_wrong_key_in_the_address_leaves_the_page_locked_and_the_address_clean
 
 def test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token(tls_server, browser):
     root, port = tls_server
-    mock = AgentMock(reach={"server_port": port})
+    mock = AgentMock(reach={"server_port": port, "hosted": True})
     ctx, page = _open(browser, root, mock)
     _panel(page)
     _make_a_code(page)
@@ -718,8 +718,6 @@ def test_polling_on_an_unlocked_page_with_login_off_asks_every_20_s_even_with_no
 # ---------------------------------------------------------------------------------------------------------------- Connect
 
 def _make_a_code(page):
-    """A code is made where agents may reach the address (a network name; plain loopback makes none while Q8 is (b), 3h item 8)."""
-    page.check("input[name=agents-q-reach][value=yes]")
     page.click("#agents-make-code")
 
 
@@ -728,131 +726,25 @@ def _prompt(page):
     return page.inner_text(".agents-prompt")
 
 
-def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_makes_no_code_the_bridge_would_refuse(on_server, browser):
-    """3h item 8 (M14) while Q8 is (b): no plain-loopback answer makes a code; a dead end is a notice above an empty box with no Copy."""
-    root, port = on_server
-    mock = AgentMock(reach={"server_port": port})
-    ctx, page = _open(browser, root, mock)
-    _panel(page)
-    assert "Where does your agent run?" in page.inner_text(".agents-connect")
-    assert "SSH tunnel" in page.inner_text(".agents-connect .agents-question .text-muted")
-    labels = page.eval_on_selector_all(".agents-connect .agents-question .form-check-label", "l => l.map(x => x.textContent)")
-    assert labels == ["On this computer, as me", "On this computer, as another user", "On another computer or in the cloud"]
-    assert page.query_selector("#agents-make-code") is None, "no code to make before the question is answered"
-    for where, sentence in (("server_other_user", "An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS."),
-                            ("elsewhere", "An agent on another computer cannot connect over this address yet")):
-        page.check(f"input[name=agents-q-where][value={where}]")
-        page.wait_for_selector("#agents-dead-end")
-        assert sentence in page.inner_text("#agents-dead-end")
-        assert page.inner_text(".agents-prompt") == ""
-        assert page.query_selector(".agents-connect button") is None, "no Copy and no code"
-        section = page.inner_text(".agents-connect")
-        assert "K7QF" not in section and "--code" not in section and "/mcp" not in section
-    page.check("input[name=agents-q-where][value=server_same_user]")
-    assert "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>" in _prompt(page)
-    assert page.query_selector("#agents-dead-end") is None and page.query_selector("#agents-make-code") is None
-    assert mock.count("POST", "pairing") == []
-    # the answer is kept in this browser for the next time, and one kept from before this question's wording still selects a choice
-    page.reload()
-    _panel(page)
-    assert page.is_checked("input[name=agents-q-where][value=server_same_user]")
-    page.evaluate("localStorage.setItem('annzarro-agent-connect-answers', JSON.stringify({where: 'here'}))")
-    page.reload()
-    _panel(page)
-    assert page.is_checked("input[name=agents-q-where][value=server_same_user]")
-    ctx.close()
-
-
-def test_connect_same_account_makes_no_code_at_all(on_server, browser):
-    root, _ = on_server
-    mock = AgentMock()
-    ctx, page = _open(browser, root, mock)
-    _panel(page)
-    page.check("input[name=agents-q-where][value=server_same_user]")
-    text = _prompt(page)
-    assert "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>" in text and "K7QF" not in text and "Address:" not in text
-    assert mock.count("POST", "pairing") == []
-    ctx.close()
-
-
-def test_connect_same_account_is_not_offered_where_the_server_cannot_do_it(on_server, browser):
-    root, _ = on_server
-    ctx, page = _open(browser, root, AgentMock(reach={"local_connect": False}))
-    _panel(page)
-    assert page.query_selector("input[value=server_same_user]") is None
-    page.check("input[name=agents-q-where][value=here]")
-    page.wait_for_selector("#agents-dead-end")
-    assert "--local" not in page.inner_text(".agents-connect")
-    ctx.close()
-
-
-def test_connect_on_a_tls_loopback_page_makes_a_code_for_another_account(tls_server, browser):
-    """3k item 2: the certificate proves a TLS server on loopback, so the page follows the bridge and makes a code."""
-    root, port = tls_server
-    mock = AgentMock(reach={"server_port": port, "https": True, "cert_sha256": "ab" * 32, "local_connect": False})
-    ctx, page = _open(browser, root.replace("lab.example.org", "localhost"), mock)
-    _panel(page)
-    page.check("input[name=agents-q-where][value=server_other_user]")
-    page.click("#agents-make-code")
-    text = _prompt(page)
-    assert f"https://127.0.0.1:{port}" in text and "--code-file --cert-sha256 " + "ab" * 32 in text
-    assert mock.count("POST", "pairing") != []
-    ctx.close()
-
-
-def test_connect_with_sign_in_over_plain_http_offers_pairing_at_the_pages_own_address(on_server, browser):
-    _, port = on_server
-    root = f"http://lab.example.org:{port}"
-    mock = AgentMock(login=True, reach={"server_port": port, "local_connect": False})
-    ctx, page = _open(browser, root, mock)
-    _panel(page)
-    page.wait_for_selector("input[name=agents-q-reach], #agents-dead-end")
-    assert page.query_selector("#agents-dead-end") is None
-    page.check("input[name=agents-q-reach][value=yes]")
-    page.click("#agents-make-code")
-    text = _prompt(page)
-    assert f"Address: {root}" in text and "--code-file" in text
-    assert "--local" not in text
-    ctx.close()
-
-
-def test_connect_on_a_network_address_asks_about_reach_and_the_proxy_field_refuses_credentials(tls_server, browser):
-    root, port = tls_server
-    mock = AgentMock(reach={"server_port": port}, policy={"reach_note": "Agents outside the campus network need the VPN."})
-    ctx, page = _open(browser, root, mock)
-    _panel(page)
-    assert "the way this browser does?" in page.inner_text(".agents-connect")
-    page.check("input[name=agents-q-reach][value=proxy]")
-    page.fill("#agents-proxy", "socks5://user:secret@127.0.0.1:1080")
-    page.wait_for_function("() => document.querySelector('#agents-proxy-msg').textContent.length > 0")
-    assert page.inner_text("#agents-proxy-msg") == "Give your agent proxy credentials separately."
-    assert page.is_disabled("#agents-make-code")
-    assert "secret" not in page.evaluate("JSON.stringify(localStorage)"), "a refused value, credentials above all, is never kept in the page's storage (review M1)"
-    page.fill("#agents-proxy", "socks5h://127.0.0.1:1080")
-    page.wait_for_function("() => !document.querySelector('#agents-make-code').disabled")
-    page.click("#agents-make-code")
-    text = _prompt(page)
-    assert text.count("--proxy socks5h://127.0.0.1:1080") == 3      # the file step, the marked fallback and the check
-    assert f"Address: {root}" in text
-    assert "Note from this site: Agents outside the campus network need the VPN." in text
-    assert "secret" not in text and "user:" not in text
-    ctx.close()
-
-
-def test_connect_over_plain_http_beyond_loopback_makes_no_code(on_server, browser):
-    root, port = on_server
-    mock = AgentMock(reach={"server_port": port})
-    ctx, page = _open(browser, f"http://lab.example.org:{port}", mock)
-    _panel(page)
-    assert "agents cannot connect this way" in page.inner_text(".agents-connect")
-    assert page.query_selector("#agents-make-code") is None and page.query_selector(".agents-prompt") is None
-    assert mock.count("POST", "pairing") == []
-    ctx.close()
+def test_other_ways_to_connect_stand_on_a_hosted_https_site_and_nowhere_else(on_server, tls_server, browser):
+    for hosted, (root, port) in ((False, on_server), (True, tls_server)):
+        mock = AgentMock(reach={"server_port": port, "hosted": hosted})
+        ctx, page = _open(browser, root, mock)
+        _panel(page)
+        assert page.is_visible(".agents-older") is hosted
+        if not hosted:
+            assert page.query_selector("#agents-make-code") is None and mock.count("POST", "pairing") == []
+        else:
+            _make_a_code(page)
+            text = _prompt(page)
+            assert f"Add {root}/mcp as an MCP server and call its tool pair with the code." in text and "K7QF-2MXD-9HRT-W4PC" in text
+            assert "annzarro agent" not in text, "it is for a program without the helper"
+        ctx.close()
 
 
 def test_a_live_code_can_be_cancelled_and_shows_a_countdown(tls_server, browser):
     root, port = tls_server
-    mock = AgentMock(reach={"server_port": port})
+    mock = AgentMock(reach={"server_port": port, "hosted": True})
     ctx, page = _open(browser, root, mock)
     _panel(page)
     _make_a_code(page)
@@ -867,7 +759,7 @@ def test_a_live_code_can_be_cancelled_and_shows_a_countdown(tls_server, browser)
 def test_a_pairing_agent_appears_without_the_user_doing_anything(tls_server, browser):
     """While a code is live the page asks every 2 s, so the agent that paired shows up in Waiting for you."""
     root, port = tls_server
-    mock = AgentMock(reach={"server_port": port})
+    mock = AgentMock(reach={"server_port": port, "hosted": True})
     ctx, page = _open(browser, root, mock)
     _panel(page)
     _make_a_code(page)
@@ -966,7 +858,7 @@ def test_the_panel_sections_are_in_the_order_of_the_design_and_drawn_for_you_has
 def test_a_network_name_agents_cannot_use_makes_no_code_and_says_so(tls_server, browser):
     """3c 1: host_known false and no public address: only the sentence, no question, and `POST pairing` is never sent."""
     root, port = tls_server
-    mock = AgentMock(reach={"server_port": port, "host_known": False})
+    mock = AgentMock(reach={"server_port": port, "host_known": False, "hosted": True})
     ctx, page = _open(browser, root, mock)
     _panel(page)
     text = page.inner_text(".agents-connect")
@@ -1176,9 +1068,9 @@ def test_choosing_a_connect_answer_keeps_the_keyboard_focus(on_server, browser):
     root, _ = on_server
     ctx, page = _open(browser, root, AgentMock())
     _panel(page)
-    page.check("input[name=agents-q-where][value=server_other_user]")
-    page.wait_for_selector(".agents-prompt, #agents-make-code")
-    assert page.evaluate("document.activeElement.id") == "agents-q-where-server_other_user"
+    for place in ("mine", "there"):
+        page.check(f"#agents-place-{place}")
+        assert page.is_checked(f"#agents-place-{place}") and page.evaluate("document.activeElement.id") == f"agents-place-{place}"
     ctx.close()
 
 
@@ -1258,11 +1150,11 @@ def test_the_button_does_not_push_the_header_past_the_window(on_server, browser)
 
 def test_a_server_value_of_the_wrong_form_gives_no_connect_text_and_does_not_break_the_panel(tls_server, browser):
     root, port = tls_server
-    mock = AgentMock(reach={"server_port": port, "prefix": "/a b;rm -rf ~"})
+    mock = AgentMock(reach={"server_port": port, "hosted": True}, policy={"public_url": "https://lab.example.org/a b;rm -rf ~"})
     mock.grants = [grant("g1")]
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.check("input[name=agents-q-reach][value=yes]")
+    _make_a_code(page)
     page.wait_for_selector(".agents-connect [role=alert]")
     assert "cannot use safely" in page.inner_text(".agents-connect")
     assert page.query_selector(".agents-prompt") is None
@@ -1367,7 +1259,7 @@ def test_a_link_the_user_cancelled_asks_again_on_a_reload_or_back_and_is_never_u
 
 def test_the_pairing_code_is_shown_once_and_after_a_reload_the_panel_says_so(tls_server, browser):
     root, port = tls_server
-    mock = AgentMock(reach={"server_port": port})
+    mock = AgentMock(reach={"server_port": port, "hosted": True})
     ctx, page = _open(browser, root, mock)
     _panel(page)
     _make_a_code(page)

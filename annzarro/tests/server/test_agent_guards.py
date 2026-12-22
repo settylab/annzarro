@@ -198,29 +198,18 @@ def test_agent_route_knows_the_configured_name_the_machine_the_public_url_and_a_
 PROXY_HEADERS = [{"X-Forwarded-For": "203.0.113.7"}, {"X-Forwarded-Proto": "http"}, {"X-Forwarded-Host": "x.example"}, {"Forwarded": "for=203.0.113.7"}]
 
 
-@pytest.mark.parametrize("header", PROXY_HEADERS)
-def test_an_undeclared_proxy_makes_the_request_not_loopback_for_every_token_route(tmp_path, header):
-    app = make_agent_app(tmp_path, probes=True)
-    good = {"Authorization": f"Bearer {make_token(app)[0]}"}
-    assert app.test_client().get("/mcp/_probe", headers=good).status_code == 200
-    reply = app.test_client().get("/mcp/_probe", headers={**good, **header})
-    assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"})
-    assert app.test_client().get("/api/v1/agent/hello", headers=header).get_json()["pairing"] == "insecure"
-
-
 def test_a_declared_proxy_or_https_is_not_an_undeclared_proxy(tmp_path):
     declared = make_agent_app(tmp_path / "a", probes=True, proxy_count=1)
-    good = {"Authorization": f"Bearer {make_token(declared)[0]}"}
-    assert declared.test_client().get("/mcp/_probe", headers={**good, "X-Forwarded-For": "127.0.0.1"}).status_code == 200, "a client the proxy saw on loopback"
-    assert declared.test_client().get("/mcp/_probe", headers={**good, "X-Forwarded-For": "203.0.113.7"}).status_code == 403, "a remote one is remote"
+    page, good = "/api/v1/agent/_probe_page", owner_headers(declared)
+    assert declared.test_client().get(page, headers={**good, "X-Forwarded-For": "127.0.0.1"}).status_code == 200, "a client the proxy saw on loopback"
+    assert declared.test_client().get(page, headers={**good, "X-Forwarded-For": "203.0.113.7"}).status_code == 403, "a remote one is remote"
     plain = make_agent_app(tmp_path / "b", probes=True)
-    good = {"Authorization": f"Bearer {make_token(plain)[0]}"}
-    assert plain.test_client().get("/mcp/_probe", headers={**good, "X-Forwarded-For": "203.0.113.7"}, base_url="https://localhost").status_code == 200
+    assert plain.test_client().get(page, headers={**owner_headers(plain), "X-Forwarded-For": "203.0.113.7"}, base_url="https://localhost").status_code == 200
 
 
 @pytest.mark.parametrize("header", PROXY_HEADERS)
 def test_the_owner_header_and_the_owner_routes_are_refused_over_plain_http_beyond_loopback(tmp_path, header):
-    """C4(b): an owner token can Allow, so it is held to the rule an agent token is."""
+    """C4(b): an owner token can Allow, and never crosses a network unprotected."""
     app = make_agent_app(tmp_path, probes=True)
     headers = owner_headers(app)
     assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers).status_code == 200
@@ -230,7 +219,7 @@ def test_the_owner_header_and_the_owner_routes_are_refused_over_plain_http_beyon
     remote = app.test_client().get("/api/v1/agent/_probe_page", headers=headers, environ_base=REMOTE)
     assert (remote.status_code, remote.get_json()) == (403, {"error": "insecure_transport"})
     assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers).status_code == 403, "the token crossed a network (L2)"
-    for route in ("owner", "local/hello", "local/unlock", "local/connect", "_probe_proof"):
+    for route in ("owner", "_probe_proof"):
         reply = app.test_client().post(f"/api/v1/agent/{route}", json={}, headers=header)
         assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"}), route
         reply = app.test_client().post(f"/api/v1/agent/{route}", json={}, environ_base=REMOTE)
@@ -247,7 +236,6 @@ def test_agent_route_refuses_plain_http_from_beyond_loopback_and_takes_https(tmp
     client = app.test_client()
     headers = {"Authorization": f"Bearer {make_token(app)[0]}"}
     assert client.get("/mcp/_probe", headers=headers, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 200
-    assert client.get("/mcp/_probe", headers=headers).status_code == 200      # loopback, plain
     reply = client.get("/mcp/_probe", headers=headers, environ_base=REMOTE)       # last: it spends the token (L2)
     assert reply.status_code == 403 and reply.get_json() == {"error": "insecure_transport"}
 
@@ -303,19 +291,13 @@ def test_hello_says_what_it_is_and_nothing_else(tmp_path):
     reply = app.test_client().get("/api/v1/agent/hello")
     assert reply.status_code == 200
     assert reply.get_json() == {"annzarro": True, "instance": app.extensions["annzarro_agent"].instance, "mcp": "/mcp",
-                                "pairing": "open", "protocol": 1, "transport": "loopback"}
+                                "protocol": 1}
     assert reply.headers["Cache-Control"] != "public"
 
 
 def test_hello_names_the_mount_path_in_mcp(tmp_path):
     reply = make_agent_app(tmp_path, url_prefix="/az").test_client().get("/az/api/v1/agent/hello")
     assert reply.get_json()["mcp"] == "/az/mcp"
-
-
-def test_hello_says_insecure_for_plain_http_from_beyond_loopback_and_still_answers(tmp_path):
-    client = make_agent_app(tmp_path).test_client()
-    assert client.get("/api/v1/agent/hello", environ_base=REMOTE).get_json()["pairing"] == "insecure"
-    assert client.get("/api/v1/agent/hello", environ_base=REMOTE_TLS, base_url="https://localhost").get_json()["pairing"] == "open"
 
 
 def test_hello_is_the_same_for_everyone_and_ignores_cookies_and_tokens(tmp_path):
@@ -476,19 +458,11 @@ def test_behind_a_declared_proxy_with_no_forwarded_host_the_host_header_is_compa
     assert _forwarded(app, None, host="az.example.org").status_code == 200
 
 
-def test_hello_says_unknown_host_under_a_refused_name_and_open_under_the_public_one_and_insecure_first(tmp_path):
+def test_without_sign_in_hello_is_refused_under_a_name_that_is_not_ours(tmp_path):
     off = _behind_proxy(tmp_path / "off", public_url="https://az.example.org")
     refused = _forwarded(off, "evil.example", path="/api/v1/agent/hello", token=False)
-    assert (refused.status_code, refused.get_json()) == (403, {"error": "unknown_host"}), "without sign-in the Host rule answers first"
-    app = _behind_proxy(tmp_path / "on", auth=True, public_url="https://az.example.org")
-    hello = lambda forwarded, **kw: _forwarded(app, forwarded, path="/api/v1/agent/hello", token=False, **kw).get_json()
-    assert hello("evil.example")["pairing"] == "unknown_host"
-    assert hello("az.example.org")["pairing"] == "open"
-    both = {"headers": {"X-Forwarded-Host": "evil.example"}, "environ_base": {"REMOTE_ADDR": "203.0.113.7"}}
-    assert app.test_client().get("/api/v1/agent/hello", **both).get_json()["pairing"] == "unknown_host", "sign-in takes plain HTTP (item 13)"
-    strict = make_agent_app(tmp_path / "strict", auth=True, probes=True, proxy_count=1, host="127.0.0.1", hosted=True, cookie_secure=True,
-                            agent={"connections": True, "public_url": "https://az.example.org"})
-    assert strict.test_client().get("/api/v1/agent/hello", **both).get_json()["pairing"] == "insecure", "insecure is said first when both hold"
+    assert (refused.status_code, refused.get_json()) == (403, {"error": "unknown_host"}), "the Host rule answers first"
+    assert _forwarded(off, "az.example.org", path="/api/v1/agent/hello", token=False).status_code == 200
 
 
 def test_state_carries_whether_the_name_of_the_request_would_pass(tmp_path):

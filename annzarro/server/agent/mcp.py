@@ -12,11 +12,11 @@ from flask import Response, current_app, g, jsonify, make_response, request
 from annzarro import __version__
 from annzarro.agent import wire
 from annzarro.agent.describe import dumps, finite
-from annzarro.server import client_gone
+from annzarro.server import client_gone, listeners
 
 from . import datasets, guard, limits, store, tools
 
-PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PROTOCOLS = wire.MCP_PROTOCOLS
 MAX_BODY = 1 << 20
 MAX_ID = 256            # chosen: characters of a JSON-RPC id; a longer one is refused, so the reply's id stays inside WIRE_MARGIN
 INSTRUCTIONS = ("AnnZarro. If you have no token yet, pair with the code the user made (the pair tool). Wait until they allow you in "
@@ -127,7 +127,7 @@ def handle():
         reply.headers["Mcp-Session-Id"] = "azmcp_" + base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
         return reply
     if method == "tools/list":
-        return _result(rid, {"tools": tools.listing()})
+        return _result(rid, {"tools": tools.listing(keyed=listeners.by_key(request.environ))})
     if method == "tools/call":
         ctx = _context()
         try:

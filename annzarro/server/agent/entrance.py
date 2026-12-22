@@ -54,8 +54,7 @@ PORTS_TRIED = 16            # after the page's own
 LAST_PORT_FILE = "agent-last-entrance-port"
 
 #: every route of the entrance. Their handlers are the application's own and know the listener only through ``guard``.
-ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.COLLECT_PATH), ("GET", wire.GUIDE_PATH), ("POST", wire.MCP_PATH),
-                    ("DELETE", wire.MCP_PATH)})
+ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.COLLECT_PATH), ("GET", wire.GUIDE_PATH), ("POST", wire.MCP_PATH)})
 #: and, without sign-in, for programs on this computer
 LOCAL_ROUTES = frozenset({("POST", wire.LOCAL_HELLO_PATH), ("POST", wire.LOCAL_UNLOCK_PATH), ("POST", wire.LOCAL_CONNECT_PATH)})
 

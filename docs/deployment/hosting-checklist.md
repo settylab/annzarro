@@ -75,41 +75,20 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   request without it is not taken as coming from this machine, and declare any proxy that speaks plain HTTP (one that
   adds no header at all cannot be seen, and every client behind it looks local); set `server.proxy_count` behind any proxy, also one
   on the same machine that holds the certificate, because an agent counts as on HTTPS only where AnnZarro terminates TLS itself
-  or the proxy is declared, and otherwise gets the plain-HTTP lifetimes (without sign-in it is refused); and decide `agent.images` and `agent.values` (drawings, exact coordinates and the numbers of plots leave
+  or the proxy is declared, and otherwise a one-time code is refused; and decide `agent.images` and `agent.values` (drawings, exact coordinates and the numbers of plots leave
   the server to wherever the agent runs; `agent.values` is off by default with sign-in and on without it, and each user's tick per dataset starts off); decide `agent.max_level` (with sign-in nothing
   above asking is offered until you raise it). A drawing is made by the user's own browser, one at a
   time, and the server keeps the images only for `agent.render_keep_min` minutes: check `agent.renders_per_hour`,
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
-(agents-plain-http)=
-- **Agents over plain HTTP, the old way.** This item is about agents with a one-time code and a token ({ref}`the old way <agents-old-way>`); an agent that
-  connects with a prompt has a key, which nobody can read on the way ({ref}`the two ways <checklist-agent-ways>`). With sign-in, an agent may pair and work over plain HTTP, as your users' browsers already sign
-  in over it. Campus networks often cannot get a trusted certificate, and the login protects against other users. It does not
-  protect against someone who can read the network traffic: they could read an agent's token, as they can already read passwords
-  and session cookies, and the session cookie reaches further than the token. Over plain HTTP, someone on the path can also change
-  what the agent is told, not only read it; HTTPS or a tunnel prevents that. So a token that has gone over plain HTTP lasts a
-  shorter time: 24 hours from its first use over plain HTTP, and 2 hours without a request (`agent.http_max_age_h`,
-  `agent.http_idle_h`), instead of 30 days and 7 days. The panel and the Allow dialog say "over plain HTTP", and the agent is told
-  so. To keep the normal lifetimes:
-  - **Serve HTTPS with your own certificate.** A self-signed one is enough: set `server.https_enabled`, `server.cert_file` and
-    `server.key_file`, and the Connect text carries the certificate's fingerprint (`--cert-sha256`), which `annzarro agent connect`
-    checks before it sends anything. Browsers warn about a self-signed certificate. Where a proxy holds the certificate, give the
-    agent the fingerprint yourself (`openssl x509 -noout -fingerprint -sha256 -in cert.pem`).
-  - **Or use an SSH tunnel** from the agent's computer. `annzarro agent connect` sends no pairing code to plain loopback without
-    the run file, and a server with sign-in writes none, so through a tunnel the agent connects with an MCP client at
-    `http://127.0.0.1:<port>/mcp` and its `pair` tool. The code has to be made in a page opened at the server's network or HTTPS
-    address: a page reached through a tunnel offers none.
-
-  `auth.cookie_secure: true` refuses sign-in over plain HTTP, and agents with it. Without sign-in, nothing changes: tokens and
-  pairing codes are refused over plain HTTP from another machine.
+- **One-time codes.** A program without the `annzarro` program may connect with a one-time code and then sends a token or a session id
+  with each call ({ref}`how <agents-one-time-code>`). AnnZarro gives and takes these over the site's own HTTPS only: with a certificate of its
+  own, or behind a declared proxy that got the request over HTTPS. An agent that connects with a prompt has a key, which nobody can read
+  on the way ({ref}`the two ways <checklist-agent-ways>`).
 - **Agent limits and workers.** Limits on agents (calls a minute, waits, drawings, and how often a pairing code may be tried) hold
   for the whole server, whatever the number of workers. A code can be tried 10 times a minute, only by someone who already holds its
   first half; a code has 2^80 values and lives ten minutes.
-- **Pairing codes and shared agent computers (the old way).** An agent with a file-writing tool hands its code over in a private file
-  (`annzarro agent connect --code-file`). An agent whose only tool is a shell cannot keep it out of the process list: another
-  user of the agent's computer who watches that list can spend the code first, and the owner then sees the request they expect
-  while their own agent reports that the code was not accepted. A file tool that itself runs a shell line is the same case.
 - **Without sign-in, the server's names.** A shared server without sign-in answers only to `localhost`, IP addresses, the machine's own names, `server.host`, `agent.public_url`'s host and `server.allowed_hosts`; a request for any other name is `403 unknown_host`. If a proxy passes its public name on as `Host`, list that name in `server.allowed_hosts`. A server that listens on a loopback address behind a proxy must set `server.hosted: true`; without it only `localhost`, names ending in `.localhost` and IP addresses are answered, so a hosts-file alias, LAN name or tunnel name for such a server is refused until you set it. Agents are checked against the same names, with sign-in too.
 - **The name a proxy sends to `annzarro start`.** This concerns a server that is not shared: `annzarro start` on a loopback address, or an explicit `server.hosted: false`. `annzarro serve` and the container image count as shared, and there only the forwarded name counts. Behind a declared proxy (`server.proxy_count`), such a server also checks the `Host` the proxy itself sends to it, because a web page can send the forwarded name itself. A proxy that passes its public name on, or sends an IP address, needs nothing, as long as AnnZarro knows that name. With sign-in, if the proxy sends a name of its own, add that name to `server.allowed_hosts`, or agents are refused with `403 unknown_host` and `reason: "proxy_host"`. Without sign-in a listed name does not help there: set `server.hosted: true`.
 - **A plain-HTTP front adds `X-Forwarded-For` and is declared.** `Forwarded`, `X-Real-IP`, `Via` and `X-Forwarded-*` all count as proxy headers

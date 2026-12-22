@@ -19,7 +19,7 @@ FORWARDED = [None, "localhost", "evil.test", LISTED, "evil.test, localhost", "lo
 SERVERS = {"local": {"host": "127.0.0.1"}, "hosted": {"host": "127.0.0.1", "hosted": True}, "network": {"host": "0.0.0.0"},
            "network, hosted false": {"host": "0.0.0.0", "hosted": False}}
 #: one route of each guard; what they say to an empty question is no matter, only whether the name is refused
-ROUTES = [("GET", CHALLENGE), ("POST", wire.COLLECT_PATH), ("POST", "/api/v1/agent/prove"), ("POST", "/api/v1/agent/pair"), ("POST", "/mcp")]
+ROUTES = [("GET", CHALLENGE), ("POST", wire.COLLECT_PATH), ("POST", "/api/v1/agent/pair"), ("POST", "/mcp")]
 PROXY = {"X-Forwarded-Proto": "https", "X-Forwarded-For": ELSEWHERE}
 
 
@@ -97,13 +97,12 @@ def test_with_sign_in_an_agent_works_behind_a_proxy_that_is_known(tmp_path, monk
     assert agent.ask_to_collect(invite)["status"] == "allowed" and agent.call().status == 200
 
 
-def test_hello_and_the_page_say_that_the_name_is_not_known(tmp_path):
+def test_the_page_says_that_the_name_is_not_known(tmp_path):
     from annzarro.tests.server.agent_helpers import Page
     app = make_world(tmp_path, auth=True, proxy_count=1, agent={"connections": True, "public_url": f"https://{PUBLIC}"})
     page = Page(app, "alice")
     cookie = page.client.get_cookie(app.config["SESSION_COOKIE_NAME"])
     for arrived, known in ((PUBLIC, True), (CONTAINER, False)):
-        assert asked(app, "GET", wire.HELLO_PATH, arrived, PUBLIC, **PROXY)[1]["pairing"] == ("open" if known else "unknown_host")
         # the test client would not send its cookie under another name
         state = app.test_client(use_cookies=False).get("/api/v1/agent/state", headers={"X-Forwarded-Host": PUBLIC, "Cookie": f"{cookie.key}={cookie.value}", **PROXY},
                                                        environ_overrides={"HTTP_HOST": arrived})

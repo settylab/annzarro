@@ -13,13 +13,14 @@ import pytest
 
 from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, owner, pairing, store, views
+from annzarro.tests.server.agent_keys import Agent
 from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
-REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "elsewhere", "hints", "desktop", "local_connect", "host_known"}
+REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "desktop", "local_connect", "host_known", "hosted"}
 
 
 @pytest.fixture(autouse=True)
@@ -78,13 +79,11 @@ def test_state_machine_name_is_shown_only_where_status_would_show_it(tmp_path):
     assert [bool(Page(hosted, name).get("state").get_json()["policy"]["reach"]["elsewhere"]) for name in ("alice", "root")] == [False, True]
 
 
-def test_state_reach_says_what_the_server_knows(tmp_path, monkeypatch):
-    monkeypatch.setenv("SLURM_JOB_ID", "1234567")
-    monkeypatch.setenv("SSH_CONNECTION", "192.0.2.1 5 192.0.2.2 22")
+def test_state_reach_says_what_the_server_knows(tmp_path):
     app = make_world(tmp_path, auth=False, port=9123, proxy_count=1, url_prefix="/az")
     reach = Page(app).get("state", base_url="http://localhost/az", headers={"X-Forwarded-For": "127.0.0.1"}).get_json()["policy"]["reach"]
     assert reach["server_port"] == 9123 and reach["proxy"] == "declared" and reach["prefix"] == "/az"
-    assert reach["hints"] == ["job", "ssh"] and reach["https"] is False and reach["cert_sha256"] is None
+    assert reach["https"] is False and reach["hosted"] is False
     plain = make_world(tmp_path / "p", auth=True)
     assert Page(plain, "alice").get("state", headers={"X-Forwarded-For": "192.0.2.5"}).get_json()["policy"]["reach"]["proxy"] == "undeclared"
 
@@ -196,8 +195,8 @@ def test_a_code_expires_after_ten_minutes(world, monkeypatch):
 
 # ---- what a wrong try costs (3h item 7): the caller's own tries, nobody else's and never the code ----------------------------
 
-def _try(client, code, address="127.0.0.1", **kw):
-    return client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": address}, **kw)
+def _try(client, code, address="198.51.100.7"):
+    return client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": address}, base_url="https://localhost")
 
 
 def _wrong(code, n):
@@ -218,12 +217,12 @@ def test_no_number_of_wrong_tries_voids_the_code(world, monkeypatch):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     client = app.test_client()
-    answers = {_try(client, _wrong(code, _second(n)), "203.0.113.9", base_url="https://localhost").status_code for n in range(100)}
+    answers = {_try(client, _wrong(code, _second(n)), "203.0.113.9").status_code for n in range(100)}
     assert answers == {403, 429}, "that code's tries were stopped"
     assert page.get("state").get_json()["pairing"]["live"] is True
     real = limits.clock()
     monkeypatch.setattr(limits, "clock", lambda: real + 60)
-    assert _try(client, code, "198.51.100.1", base_url="https://localhost").status_code == 200, "and the user's agent still pairs"
+    assert _try(client, code, "198.51.100.1").status_code == 200, "and the user's agent still pairs"
 
 
 @pytest.mark.usefixtures("one_minute")
@@ -234,15 +233,15 @@ def test_tries_of_one_code_are_limited_from_wherever_they_come(world, monkeypatc
     hashed, real = [], pairing.digest
     monkeypatch.setattr(pairing, "digest", lambda *a, **k: hashed.append(a) or real(*a, **k))
     for n in range(limits.CODE_TRIES):
-        assert _try(client, _wrong(code, _second(n)), f"203.0.113.{n}", base_url="https://localhost").status_code == 403
+        assert _try(client, _wrong(code, _second(n)), f"203.0.113.{n}").status_code == 403
     assert len(hashed) == limits.CODE_TRIES
-    limited = _try(client, code, "198.51.100.1", base_url="https://localhost")
+    limited = _try(client, code, "198.51.100.1")
     assert limited.status_code == 429 and limited.get_json() == {"error": "rate_limited"}
     assert 0 < int(limited.headers["Retry-After"]) <= 60
     assert len(hashed) == limits.CODE_TRIES, "a limited try costs no hash"
     real_clock = limits.clock
     monkeypatch.setattr(limits, "clock", lambda: real_clock() + 61)
-    assert _try(client, code, "203.0.113.9", base_url="https://localhost").status_code == 200, "a minute later it may"
+    assert _try(client, code, "203.0.113.9").status_code == 200, "a minute later it may"
 
 
 @pytest.mark.usefixtures("one_minute")
@@ -253,7 +252,7 @@ def test_the_loopback_addresses_have_no_count_of_their_own(world):
     code = page.post("pairing").get_json()["code"]
     for _ in range(59):
         assert _try(client, pairing.shown(pairing.new_code())).status_code == 403
-    assert _try(client, code, "127.0.0.9").status_code == 200
+    assert _try(client, code, "198.51.100.9").status_code == 200
 
 
 @pytest.mark.usefixtures("one_minute")
@@ -279,7 +278,7 @@ def test_a_refused_pair_request_writes_nothing(world, monkeypatch):
     code = page.post("pairing").get_json()["code"]
     writes = _written(monkeypatch)
     for n in range(200):
-        _try(client, _wrong(code, n) if n % 2 else "not a code", f"127.0.0.{n % 250 + 1}")
+        _try(client, _wrong(code, n) if n % 2 else "not a code", f"198.51.100.{n % 250 + 1}")
     assert store.FILE not in writes
 
 
@@ -397,7 +396,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     body = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "Claude Code"}).get_json()
-    assert set(body) == {"token", "grant", "instance", "status", "transport"} and body["status"] == "pending"
+    assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
     assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
@@ -412,11 +411,6 @@ def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"},
                        base_url="https://localhost").status_code == 200, "and none of those refusals spent the code"
     code = page.post("pairing").get_json()["code"]
-    if app.config["auth_enabled"]:          # with sign-in, plain HTTP is refused only where the sign-in itself is (item 13)
-        reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"})
-        assert (reply.status_code, reply.get_json()["transport"]) == (200, "http")
-        code = page.post("pairing").get_json()["code"]
-        app.config["cookie_secure"] = True
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
 
 
@@ -803,38 +797,30 @@ def test_local_connect_makes_a_pending_grant_of_the_owner_and_is_bound_to_its_pu
     from annzarro.tests.server.test_agent_owner import handshake, run_of, LOCAL
     app = make_world(tmp_path, auth=False)
     client = app.test_client()
-    body = handshake(client, app, purpose="connect")
+    key = Agent(app).body(nonce="0" * 64)["key"]
+    body = {**handshake(client, app, purpose="connect"), "key": key}
     reply = client.post(f"{LOCAL}/connect", json={**body, "name": "Local Claude"})
     assert reply.status_code == 200
     answer = reply.get_json()
-    assert set(answer) == {"token", "grant", "instance", "status"} and answer["status"] == "pending"
+    assert set(answer) == {"grant", "instance", "status"} and answer["status"] == "pending"
     page = Page(app)
     grant = page.get("state").get_json()["grants"][0]
     assert (grant["id"], grant["name"], grant["status"]) == (answer["grant"], "Local Claude", "pending"), "still needs Allow"
     assert client.post(f"{LOCAL}/connect", json={**body, "name": "again"}).status_code == 403, "a proof works once"
     # the proofs are not interchangeable
-    assert client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="unlock"), "name": "x"}).status_code == 403
+    assert client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="unlock"), "name": "x", "key": key}).status_code == 403
     assert client.post(f"{LOCAL}/unlock", json=handshake(client, app, purpose="connect")).status_code == 403
 
 
-def test_local_connect_cannot_allow_scope_or_read(tmp_path):
-    from annzarro.tests.server.test_agent_owner import handshake, LOCAL
-    app = make_world(tmp_path, auth=False)
-    client = app.test_client()
-    token = client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="connect"), "name": "x"}).get_json()["token"]
-    for method, path in (("get", "state"), ("post", "pairing"), ("post", "pause-all"), ("post", "revoke-all"), ("put", "view")):
-        reply = getattr(client, method)(f"/api/v1/agent/{path}", headers={"Authorization": f"Bearer {token}"})
-        assert reply.status_code == 403, path
-    assert Page(app).get("state").get_json()["grants"][0]["status"] == "pending"
-
-
-def test_local_connect_needs_the_proof_a_name_is_optional(tmp_path):
+def test_local_connect_needs_the_proof_and_a_key_and_a_name_is_optional(tmp_path):
     from annzarro.tests.server.test_agent_owner import handshake, LOCAL
     app = make_world(tmp_path, auth=False)
     client = app.test_client()
     assert client.post(f"{LOCAL}/connect", json={}).status_code == 403
     assert client.post(f"{LOCAL}/connect", json={"nonce": "a" * 32, "proof": "b" * 64}).status_code == 403
     reply = client.post(f"{LOCAL}/connect", json=handshake(client, app, purpose="connect"))
+    assert (reply.status_code, reply.get_json()) == (400, {"error": "bad_key"}) and Page(app).get("state").get_json()["grants"] == []
+    reply = client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="connect"), "key": Agent(app).body(nonce="0" * 64)["key"]})
     assert reply.status_code == 200 and Page(app).get("state").get_json()["grants"][0]["name"] == "Local agent"
 
 

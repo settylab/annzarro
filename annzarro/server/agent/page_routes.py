@@ -136,6 +136,8 @@ def get_state():
 
 
 def make_pairing():
+    if not guard.hosted_site():
+        return guard.refuse("not_found", 404)           # nowhere else is a code taken
     ready = pairing.prepare(store.read(_config()))                     # the slow hash, outside the store lock
     account = tokens.account_of(_config(), _user())
     made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock(), ready, account))

@@ -1,20 +1,17 @@
-"""One HTTPS or HTTP request, made step by step so that a failure says which hop failed.
+"""The connections of the helper, made step by step so that a failure says which hop failed: name, connection, proxy, TLS.
 
-The steps are the rows of the check table (amendment 2): name, connection, proxy, TLS. Each raises its own
-exception with the sentence the agent can act on. There is no switch to skip certificate verification.
+Two kinds of far end: AnnZarro's encrypted door, known by its key alone (:class:`Connection`, :func:`wrap_version1`), and the page's own port,
+where a site's certificate is always verified (:func:`wrap_tls`). There is no switch to skip that.
 """
 from __future__ import annotations
 
 import base64
 import errno
-import hashlib
-import hmac
 import http.client
 import json
 import logging
 import os
 import re
-import select
 import socket
 import ssl
 import time
@@ -38,8 +35,7 @@ SOCKS_MISSING = ("The proxy {proxy} is a SOCKS proxy, and SOCKS support is not i
 
 
 class StepError(Exception):
-    """A failed step. ``step`` is one of name, connection, proxy, tls, annzarro, instance, pairing."""
-    step = "step"
+    """A failed step, with a sentence."""
 
     def __init__(self, message: str):
         super().__init__(message)
@@ -47,29 +43,25 @@ class StepError(Exception):
 
 
 class NameFailed(StepError):
-    step = "name"
+    pass
 
 
 class ConnectionFailed(StepError):
-    step = "connection"
+    pass
 
 
 class ConnectionClosed(ConnectionFailed):
-    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself. ``refused``: the far end
+    """The connection broke. ``refused``: the far end
     said, inside TLS, that it does not take this side's certificate, so it read no request: ``expired`` or ``unknown``."""
     refused = None
 
 
 class ProxyFailed(StepError):
-    step = "proxy"
+    pass
 
 
 class TlsFailed(StepError):
-    step = "tls"
-
-
-class PinChanged(TlsFailed):
-    """The certificate is not the pinned one (the token file's pin, or ``--cert-sha256``)."""
+    pass
 
 
 class AnotherKey(TlsFailed):
@@ -211,11 +203,7 @@ def _connect_direct(target: Target, timeout: float = TIMEOUT_S) -> socket.socket
             last = e
             sock.close()
     shown = f"{target.host}:{target.port}"
-    raise ConnectionFailed(
-        f"Nothing answers at `{shown}` from this machine ({_reason(last)}). If the user reaches AnnZarro through an "
-        f"SSH tunnel, the tunnel exists on their computer, not here. Ask where AnnZarro runs: `agent connect` works over "
-        f"HTTPS (--cert-sha256 pins the server's own certificate), or with --local on that computer where AnnZarro has no "
-        f"sign-in.")
+    raise ConnectionFailed(f"Nothing answers at `{shown}` from this machine ({_reason(last)}).")
 
 
 #: our words for a network failure; the library's text goes to the log (stderr), never into a message an agent reads
@@ -330,38 +318,8 @@ def make_context(ca_file: Optional[str]) -> ssl.SSLContext:
     return ctx
 
 
-def fingerprint(der: bytes) -> str:
-    return hashlib.sha256(der).hexdigest()
-
-
-def normalise_pin(value: str) -> str:
-    pin = value.strip().lower().replace(":", "")
-    if len(pin) != 64 or any(c not in "0123456789abcdef" for c in pin):
-        raise UserFacingError("The certificate fingerprint must be 64 hexadecimal digits (SHA-256).")
-    return pin
-
-
-def make_pinned_context() -> ssl.SSLContext:
-    """The context of a connection that is trusted by its pin alone (``--cert-sha256``; DECISIONS 2026-12-12, Q12 (a)).
-
-    Chain and host name are not checked here: the leaf certificate's SHA-256 is the whole decision, and
-    :func:`wrap_tls` compares it before a byte of any request is written. Only the holder of that certificate's key
-    completes the handshake. This is not an ``--insecure`` mode: it exists only for a connection that carries a pin,
-    and no code path reaches it without one.
-    """
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
-
-
-PIN_OFFER = ", or use the fingerprint from the Connect text (`--cert-sha256`)"
-
-
-def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: Optional[str]) -> ssl.SSLSocket:
-    """TLS over ``sock``. With ``pin`` the leaf certificate's SHA-256 alone decides; without it, verification is full."""
-    if pin is not None:
-        return _wrap_pinned(sock, target, pin)
+def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str]) -> ssl.SSLSocket:
+    """TLS over ``sock`` to a site: its chain and its name are verified."""
     ctx = make_context(ca_file)
     try:
         return ctx.wrap_socket(sock, server_hostname=target.host)
@@ -371,7 +329,7 @@ def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: O
         why = _VERIFY.get(getattr(e, "verify_code", None), "verification failed")
         raise TlsFailed(
             f"The certificate of `{target.host}` is not trusted here ({why}). "
-            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`){PIN_OFFER}.") from None
+            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`).") from None
     except (ssl.SSLError, OSError) as e:
         sock.close()
         raise TlsFailed(_handshake_failure(target, e)) from None
@@ -388,7 +346,8 @@ def wrap_version1(sock: socket.socket, target: Target, *held: str, certificate=N
     ``annzarro_key`` is the one that answered. ``certificate``: the files of an agent's certificate and its key, which go out in the handshake."""
     shown = f"{target.host}:{target.port}"
     differed = f"`{shown}` did not agree to protection version 1 ({{}}). Nothing was sent."
-    context = make_pinned_context()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE          # the key is compared below, before anything is written
     version1.restrict(context)
     try:
         if certificate:
@@ -433,25 +392,9 @@ def _certificate_refused(e: BaseException) -> Optional[str]:
     return "expired" if "EXPIRED" in said else "unknown"
 
 
-def _wrap_pinned(sock: socket.socket, target: Target, pin: str) -> ssl.SSLSocket:
-    try:
-        tls = make_pinned_context().wrap_socket(sock, server_hostname=target.host)
-    except (ssl.SSLError, OSError) as e:
-        sock.close()
-        raise TlsFailed(_handshake_failure(target, e)) from None
-    der = tls.getpeercert(binary_form=True) or b""
-    if not hmac.compare_digest(fingerprint(der), pin):
-        tls.close()
-        raise PinChanged(
-            f"The certificate of `{target.host}` is not the pinned one (SHA-256 {fingerprint(der)[:16]}…, "
-            f"pinned {pin[:16]}…). The server's certificate changed, or this is another server. Nothing was sent.")
-    return tls
-
-
 # ------------------------------------------------------------------------------------------------ requests
 
 _CODE_WORD = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
-_HOST_SHOWN = re.compile(r"[^a-z0-9.:\-]")
 
 
 def error_word(value) -> Optional[str]:
@@ -462,17 +405,12 @@ def error_word(value) -> Optional[str]:
     return value if isinstance(value, str) and _CODE_WORD.match(value) else None
 
 
-def shown_host(host: str) -> str:
-    """A host taken from an answer, reduced to the characters a host name has, and cut."""
-    clean = _HOST_SHOWN.sub("", (host or "").lower())[:80]
-    return clean or "another host"
 
 @dataclass
 class Answer:
     status: int
     headers: dict  # lower-case names
     body: bytes
-    location: Optional[str] = None
 
     def json(self):
         try:
@@ -482,35 +420,21 @@ class Answer:
 
 
 class Connection:
-    """A connection made by the four steps.
+    """A connection to AnnZarro's entrance for agents, for one request: whoever holds the key ``key`` (a fingerprint, ``AZS1-...``) is there,
+    whatever certifies it. An announced ``next_key`` becomes ``key`` when it answers."""
 
-    ``request`` never follows a redirect (a redirect is an answer to report) and **never reopens** a connection: a
-    closed one raises :class:`ConnectionClosed`, and the caller opens a new one through its own proof (amendment 5:
-    every connection repeats the proof, nothing reconnects silently).
-    """
-
-    def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None, pin: Optional[str] = None, env=None,
-                 headers: Optional[dict] = None, key: Optional[str] = None, next_key: Optional[str] = None, certificate=None, timeout: float = TIMEOUT_S):
+    def __init__(self, url: str, key: str, next_key: Optional[str] = None, proxy: Optional[str] = None, certificate=None, timeout: float = TIMEOUT_S):
         self.target = parse_url(url)
-        self._certificate, self._timeout = certificate, timeout         # of :func:`wrap_version1`; of the dialling and the handshake
-        # AnnZarro's fingerprint: the connection is to its entrance for agents, whoever certifies it. An announced next one becomes ``key`` when it answers
-        self.key, self.next_key = key, next_key
-        if key and self.target.scheme != "https":
+        if self.target.scheme != "https":
             raise UserFacingError("AnnZarro's key belongs to an https:// address.")
-        self._headers = dict(headers or {})      # sent with every request on this connection; never shown
-        if self.target.scheme == "http" and (ca_file or pin):
-            raise UserFacingError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
-                             "this address is plain http://, where neither would be used.")
-        self.proxy = parse_proxy(proxy) if proxy else proxy_from_environment(self.target, env)
-        self.ca_file, self.pin = ca_file, normalise_pin(pin) if pin else None
+        self.key, self.next_key = key, next_key
+        self._certificate, self._timeout = certificate, timeout         # of :func:`wrap_version1`; of the dialling and the handshake
+        self.proxy = parse_proxy(proxy) if proxy else None              # one the caller named: the environment's is never used
         self._conn: Optional[http.client.HTTPConnection] = None
 
     def open(self) -> "Connection":
-        t = self.target
-        sock = self._open_keyed() if self.key else connect_socket(t, self.proxy)
-        if t.scheme == "https" and not self.key:
-            sock = wrap_tls(sock, t, self.ca_file, self.pin)
-        conn = http.client.HTTPSConnection(t.host, t.port) if t.scheme == "https" else http.client.HTTPConnection(t.host, t.port)
+        sock = self._open_keyed()
+        conn = http.client.HTTPSConnection(self.target.host, self.target.port)
         conn.sock = sock
         sock.settimeout(REPLY_TIMEOUT_S)          # an answer may be a wait that runs its full length
         self._conn = conn
@@ -541,25 +465,6 @@ class Connection:
             sock.settimeout(REPLY_TIMEOUT_S)
         return None
 
-    @property
-    def is_open(self) -> bool:
-        return self._conn is not None
-
-    def is_alive(self) -> bool:
-        """Open, and not closed by the far end while idle (a server ends a kept-alive connection after a quiet spell).
-
-        A connection nothing was sent on that is readable has been ended (end of stream) or is saying something
-        unasked: either way it is not reused. The caller then opens a new one through its own proof, before any byte
-        of its next message is written, so nothing is ever sent twice (review M2-bridgefix-2 N1).
-        """
-        if self._conn is None or self._conn.sock is None:
-            return False
-        try:
-            readable, _, _ = select.select([self._conn.sock], [], [], 0)
-        except (OSError, ValueError):
-            return False
-        return not readable
-
     def close(self) -> None:
         if self._conn is not None:
             self._conn.close()
@@ -576,7 +481,6 @@ class Connection:
         if self._conn is None:
             raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` is closed.")
         hdrs = {"Accept": "application/json", "User-Agent": "annzarro-agent-bridge"}
-        hdrs.update(self._headers)
         hdrs.update(headers or {})
         if body is not None:
             hdrs.setdefault("Content-Type", "application/json")
@@ -597,4 +501,4 @@ class Connection:
         low = {k.lower(): v for k, v in resp.getheaders()}
         if resp.getheader("Connection", "").lower() == "close" or resp.will_close:
             self.close()
-        return Answer(resp.status, low, data, low.get("location"))
+        return Answer(resp.status, low, data)

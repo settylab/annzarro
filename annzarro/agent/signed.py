@@ -16,7 +16,7 @@ import json
 import secrets
 import threading
 import time
-from typing import NamedTuple, Optional
+from typing import NamedTuple
 
 from annzarro.agent import fingerprint, keys, messages, versions as protection, wire
 
@@ -129,12 +129,6 @@ class SignedWay:
             self._public[door], self.instance = public, told.get("instance")
             self._met(door)
         return told
-
-    def me(self, invite=None) -> Optional[dict]:
-        """What ``hello`` says to this agent, asked with its signature: ``agent`` in it is its grant, or None. None: not a ``hello``."""
-        answer = self.request("GET", wire.HELLO_PATH + (f"?invite={invite}" if invite else ""))
-        told = answer.json() if answer.status == 200 else None
-        return told if isinstance(told, dict) else None
 
     def request(self, method, path, body=b"", content_type="") -> Answer:
         """One request with the agent's signature. ``path`` is below the address of AnnZarro, with its query. An answer of AnnZarro is returned

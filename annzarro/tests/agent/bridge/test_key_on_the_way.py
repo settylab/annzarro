@@ -178,7 +178,7 @@ def behind(make, monkeypatch, tmp_path):      # noqa: F811
     site.tab.headers.update({"X-Forwarded-For": "192.0.2.8", "X-Forwarded-Proto": "https"})          # the user's page comes through it too
     served = create_server(site.app, host="127.0.0.1", port=0, threads=4, clear_untrusted_proxy_headers=False)
     threading.Thread(target=served.run, daemon=True).start()
-    ca, cert, key, _ = make_ca(tmp_path)
+    ca, cert, key = make_ca(tmp_path)
     proxy = Proxy(cert, key, served.effective_port)
     yield site, proxy, ca
     proxy.close()

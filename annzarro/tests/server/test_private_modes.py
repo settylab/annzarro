@@ -80,7 +80,7 @@ def _dataset(tmp_path):
 
 def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path, home, umask):
     from annzarro.agent import handoff
-    from annzarro.agent.bridge import code_file, figures, tokens
+    from annzarro.agent.bridge import figures, records
     from annzarro import export
     from annzarro.core import fingerprint, freshness, h5ad_gate, h5ad_panel_sets, name_repeats
     from annzarro.server import listeners, secret_key, text_index
@@ -138,8 +138,9 @@ def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path
 
     # the bridge, the hand-off, the export and the desktop endpoint
     instance = "0" * 32
-    tokens.save({"instance": instance, "token": "t", "url": "http://127.0.0.1:1"})
-    assert code_file.take(instance) is None
+    files = records.Files(instance, "agent-a")
+    with files.hold():
+        files.save_record({"instance": instance, "url": "http://127.0.0.1:1"})
     figures._write(figures.folder(instance) / "r1" / "p1.png", b"png")
     handoff._redirect_file("http://127.0.0.1:1/")
     export._private_dir(paths.cache_dir() / "export" / "key")
@@ -148,10 +149,12 @@ def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path
 
     written = {os.path.relpath(os.path.join(folder, name), state).split(os.sep)[0]
                for folder, _, names in os.walk(state) for name in names}
-    expected = {"logs", "auth", "panel-sets", "cache", "fingerprints", "freshness", "dataset-locks", "agents", "figures",
+    expected = {"logs", "auth", "panel-sets", "cache", "fingerprints", "freshness", "dataset-locks",
                 "hand-off", "run", "agents.json", "dataset-writes", "agent-renders.json", "instance-id", "server.json", "agent-endpoint.json"}
     assert expected <= written, expected - written
     assert _open_to_others(state) == []
+    of_agents = home / ".annzarro-agent"        # an agent's program keeps its own folder beside the server's
+    assert {"agents", "figures"} <= {path.name for path in of_agents.iterdir()} and _open_to_others(of_agents) == []
 
 
 @pytest.mark.parametrize("folder", ["default", "named"])

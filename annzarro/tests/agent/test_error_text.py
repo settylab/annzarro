@@ -1,12 +1,11 @@
 """A library's error text goes to the log; a caller, an HTTP client or an agent gets our own sentence (operator decision 2 of 2026-12-13;
 main 5a620ea1 did it for main's routes: tests/server/test_error_answers.py). Each test injects a library error carrying a marker."""
-import json
 import ssl
 
 import pytest
 import zarr
 
-from annzarro.agent.bridge import figures, mcp_stdio, transport
+from annzarro.agent.bridge import figures, transport
 from annzarro.core import dataset_info, h5ad_reader, h5ad_write_flag, store_check, store_confine
 from annzarro.core.user_error import UserFacingError
 from annzarro.server import atomic_store
@@ -97,20 +96,6 @@ def test_a_figure_that_cannot_be_saved_says_so_in_our_words(tmp_path, monkeypatc
     assert "MARKER" not in said and said
 
 
-def _forward(record, **kwargs):
-    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
-    return mcp_stdio.Forwarder(record, env={}, **kwargs).forward(message)["error"]["message"]
-
-
-RECORD = {"url": "https://127.0.0.1:1", "instance": "0" * 32, "pin": None, "ca": None, "token": "t", "grant": "g1"}
-
-
-def test_a_saved_connection_a_library_refuses_is_named_in_our_words(monkeypatch):
-    monkeypatch.setattr(mcp_stdio, "parse_url", boom(ValueError))
-    said = _forward(RECORD)
-    assert "MARKER" not in said and "The saved connection cannot be used" in said
-
-
 @pytest.mark.parametrize("error,word", [(ConnectionRefusedError(111, MARKER), "connection refused"), (OSError(5, MARKER), "EIO"),
                                         (ssl.SSLError(MARKER), "TLS error"), (OSError(MARKER), "failed")])
 def test_a_network_failure_is_named_by_our_word_for_it(error, word):
@@ -130,7 +115,7 @@ def test_a_certificate_that_is_not_trusted_is_named_by_our_word_for_it(monkeypat
             pass
     monkeypatch.setattr(transport, "make_context", lambda ca: Refusing())
     with pytest.raises(transport.TlsFailed) as refused:
-        transport.wrap_tls(Sock(), transport.parse_url("https://example.org"), None, None)
+        transport.wrap_tls(Sock(), transport.parse_url("https://example.org"), None)
     assert "MARKER" not in refused.value.message and "is not trusted here (self-signed certificate)" in refused.value.message
 
 

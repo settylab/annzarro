@@ -101,7 +101,7 @@ def test_a_version_only_one_side_has_changes_nothing(made, stand_in, way):
 def test_an_agent_below_the_best_version_of_both_is_told_which(made, stand_in, way):
     app, _, agent = made
     stand_in(app)
-    for asked in (("POST", "/mcp"), ("DELETE", "/mcp"), ("GET", wire.GUIDE_PATH)):
+    for asked in (("POST", "/mcp"), ("GET", wire.GUIDE_PATH)):
         assert ask(agent, way, "1,9", *asked) == refused(9, [1, 9]), asked
     stand_in(app, used=9)
     assert ask(agent, way, "1,9")[0] == 200
@@ -207,7 +207,7 @@ def test_hello_says_what_is_offered_to_everybody(made, stand_in):
     app, _, agent = made
     for known, least, here in (((1,), 1, [1]), ((1, 9), 1, [1, 9]), ((1, 9), 9, [9])):
         stand_in(app, known, least=least)
-        for told in (agent.hello(), agent.side.hello(), agent.side.me()):
+        for told in (agent.hello(), agent.side.hello(), agent.side.request("GET", wire.HELLO_PATH).json()):
             assert (told["versions"], told["min_version"]) == (here, least)
         assert agent.call().versions == ",".join(map(str, here))
 
@@ -217,7 +217,7 @@ def test_hello_and_the_signed_answers_say_the_versions_and_the_next_key(made, st
     app, _, agent = made
     stand_in(app)
     new = key_change.announce(app.config, instance.instance_id(app.config))[0]
-    for told in (agent.hello(), agent.side.hello(), agent.side.me()):
+    for told in (agent.hello(), agent.side.hello(), agent.side.request("GET", wire.HELLO_PATH).json()):
         assert told["versions"] == [1, 9] and next_key.read(told["next_key"], grants.clock()).fingerprint == new
     answer = agent.call()
     assert answer.versions == "1,9" and next_key.read(answer.next_key, grants.clock()).fingerprint == new

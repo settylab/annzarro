@@ -81,12 +81,10 @@ def test_the_lane_document_is_locked_without_the_header_and_may_not_be_framed(ag
 
 def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents, tmp_path):
     root, state = agents
-    token, owner, _ = _agent_with_the_view_tick(root, state)
+    agent, owner, _ = _agent_with_the_view_tick(root, state, tmp_path)
 
     def tool(name, args):
-        reply = _http(root, "POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}},
-                      {"Authorization": f"Bearer {token}"})
-        return reply["result"]["structuredContent"]
+        return agent.tool(name, **args)["structuredContent"]
 
     state_now = _http(root, "GET", "/api/v1/agent/state", headers=owner)
     dataset = next(g for g in state_now["grants"] if g["status"] == "allowed")["datasets"][0]

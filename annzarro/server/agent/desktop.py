@@ -85,8 +85,7 @@ def write_endpoint(instance: str, state: str):
     """Write the endpoint file, created exclusively, mode 0600. A file of a stopped server (or of this instance) is replaced; one of
     another running server is left alone (chosen: the first one running is the one ``--app`` reaches). Returns None, or the problem."""
     path = endpoint_path()
-    record = {"instance": instance, "state_dir": state, "pid": os.getpid(), "started": datetime.now(timezone.utc).isoformat(),
-              "machine": process.machine_id(), "host": socket.gethostname()}
+    record = {"instance": instance, "state_dir": state, "pid": os.getpid(), "started": datetime.now(timezone.utc).isoformat(), "host": socket.gethostname()}
     try:
         problem = _directory_problem(path.parent)
         if problem:

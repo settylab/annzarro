@@ -182,33 +182,18 @@ def _table(app, change):
         json.dump(table, handle)
 
 
-def _prove(app, gid):
-    reply = app.test_client().post("/api/v1/agent/prove", json={"grant": gid, "nonce": "0" * 32})
-    assert reply.status_code == 200
-    return reply.get_json()["proof"]
-
-
-def _real_proof(app, gid):
-    from annzarro.server.agent import prove
-    grant = store.read(app.config)["grants"][gid]
-    return prove.proof_of(bytes.fromhex(grant["proof_key"]), app.extensions["annzarro_agent"].instance, gid, "0" * 32)
-
-
 def test_an_account_removed_by_hand_is_refused_and_one_made_again_under_the_name_is_another(tmp_path, world):
     app, page = world
     token, gid = _agent(app, page)
     waiting = page.post("pairing").get_json()["code"]
-    assert _prove(app, gid) == _real_proof(app, gid)
 
     _table(app, lambda table: table.pop("bob"))
     assert store.read(app.config)["grants"][gid]["status"] == "allowed", "nothing but the table changed"
     assert set(_status(app, token).values()) == {401}
-    assert _prove(app, gid) != _real_proof(app, gid)
     assert app.test_client().post("/api/v1/agent/pair", json={"code": waiting, "name": "late"}).status_code != 200
 
     _manager(app).create_user("bob", PASSWORD)
     assert set(_status(app, token).values()) == {401}
-    assert _prove(app, gid) != _real_proof(app, gid)
     assert app.test_client().post("/api/v1/agent/pair", json={"code": waiting, "name": "late"}).status_code != 200, "the old code"
 
 
@@ -221,7 +206,6 @@ def test_a_password_set_where_the_agent_store_is_not_known_still_ends_the_agents
     manager.set_password("bob", NEW_PASSWORD)
 
     assert set(_status(app, token).values()) == {401}
-    assert _prove(app, gid) != _real_proof(app, gid)
     assert not (tmp_path / "elsewhere").exists(), "no agent store there: nothing is made"
 
 

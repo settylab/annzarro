@@ -47,9 +47,9 @@ def _answer_hello():
     if listeners.SIGNED in request.environ:
         return hello.answer(current_app.config, app_state().instance, request.environ[listeners.SIGNED].key, request.args.get("invite"))
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
-                        "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields(),
+                        "protocol": PROTOCOL,
                         **({"visitors": True} if agent_settings.visitors_on(current_app.config) else {})})
-    response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -155,15 +155,14 @@ def register(app, config) -> None:
     if login_off and not agent_settings.visitors_on(config):
         logger.warning(NO_SIGN_IN)
     instance = app.extensions["annzarro_agent"].instance
-    from . import pairing, tokens
-    tokens.reapply_http_limits(config)
+    from . import pairing
     if pairing.kdf()["name"] != "scrypt":
         logger.warning("Agents: this Python has no hashlib.scrypt; pairing codes are kept as %s hashes.", pairing.kdf()["name"])
     bp = Blueprint("agent", __name__)
     bp.add_url_rule(wire.HELLO_PATH, "hello", guard.open_route(_answer_hello), methods=["GET"])
     from . import stage
     stage.add_to(bp)
-    from . import collect, guide, mcp, page_routes, pair, proposal_routes, prove, reach, render_routes, request_routes
+    from . import collect, guide, mcp, page_routes, pair, proposal_routes, reach, render_routes, request_routes
     from . import proposal_tools  # noqa: F401  (registers its tools)
     render_routes.add_to(bp)
     proposal_routes.add_to(bp)
@@ -173,13 +172,11 @@ def register(app, config) -> None:
     guide.add_to(bp)
     pair.add_to(bp)
     mcp.add_to(bp)
-    prove.add_to(bp)
     from . import visitor_routes
     visitor_routes.start(bp, config)
     if login_off:
         from . import owner_routes
         owner_routes.add_to(bp)
-        pair.add_local(bp)
     if reach.desktop():
         from . import desktop
         desktop.add_to(bp, config, instance)

@@ -5,9 +5,10 @@ import ssl
 import pytest
 
 from annzarro.agent import fingerprint, keys, messages, wire
-from annzarro.server.agent import activity, certificates, collect, grants, identity, instance, key_grants, levels, machine, nonces, owner, store
+from annzarro.server.agent import activity, certificates, collect, grants, identity, key_grants, levels, machine, nonces, owner, store
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
+from annzarro.tests.server.test_agent_owner import handshake
 
 DAY = 86400
 
@@ -308,10 +309,9 @@ def test_a_code_pasted_again_after_revoke_is_one_row(made, how):
 # ---- an agent on this computer ---------------------------------------------------------------------------------------------------------
 
 def local(app, agent, **more):
-    """``local/connect`` past the proof of the run secret, which ``test_agent_owner`` tests."""
-    proven = owner.read_run(app.config, instance.instance_id(app.config))
-    with app.test_request_context(wire.LOCAL_CONNECT_PATH, method="POST", environ_overrides={"REMOTE_ADDR": "127.0.0.1"}):
-        reply = app.make_response(collect.local_connect({"key": base64.b64encode(agent.spki).decode(), "name": agent.name, **more}, proven))
+    client = app.test_client()
+    body = {**handshake(client, app, purpose="connect"), "key": base64.b64encode(agent.spki).decode(), "name": agent.name, **more}
+    reply = client.post(wire.LOCAL_CONNECT_PATH, json=body)
     return reply.status_code, reply.get_json()
 
 
@@ -447,7 +447,7 @@ def test_initialize_gives_no_session_and_the_guide_needs_the_key(made):
     tab.post(f"grants/{gid}/pause")
     assert agent.ask("GET", wire.GUIDE_PATH).get_json()["next"] == "ask_resume"
     assert agent.ask("GET", wire.GUIDE_PATH, certified=False).status_code == 401
-    assert app.test_client().get(wire.GUIDE_PATH).status_code in (401, 404)
+    assert app.test_client().get(wire.GUIDE_PATH).status_code == 401
 
 
 def test_a_collect_signed_for_the_encrypted_address_is_none_on_the_pages_side(made):

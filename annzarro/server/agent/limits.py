@@ -242,13 +242,12 @@ def end_wait(config, grant, taken=None) -> None:
 
 
 def clear(config) -> None:
-    """The counts and the decoy secret go with the run directory's other state (a start, a clean stop)."""
+    """The counts go with the run directory's other state (a start, a clean stop)."""
     from . import owner
-    for name in (FILE, "prove-decoy.key"):          # the lock file holds nothing and stays: workers of one start may hold it
-        try:
-            os.unlink(owner.run_dir(config) / name)
-        except OSError:
-            pass
+    try:
+        os.unlink(owner.run_dir(config) / FILE)         # the lock file holds nothing and stays: workers of one start may hold it
+    except OSError:
+        pass
 
 
 def reset(config=None):

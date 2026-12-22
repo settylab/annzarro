@@ -170,7 +170,7 @@ def test_a_door_that_says_nothing_had_no_call(site, monkeypatch):      # noqa: F
 
 def test_a_site_whose_certificate_is_not_trusted_gets_no_offer_of_a_pin(site, monkeypatch):      # noqa: F811
     def send(*args):
-        raise signed.NotSent() from transport.TlsFailed(f"The certificate is not trusted here. Ask the user for `--ca FILE`{transport.PIN_OFFER}.")
+        raise signed.NotSent() from transport.TlsFailed("The certificate is not trusted here. Ask the user for `--ca FILE`.")
     monkeypatch.setattr(page_port, "sender", lambda *a, **k: send)
     said, failed = site.connect(site.prompt(port=0))
     assert failed and said.startswith("The certificate is not trusted here. Ask the user for `--ca FILE`.\n") and "cert-sha256" not in said

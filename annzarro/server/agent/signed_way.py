@@ -40,7 +40,7 @@ from . import guard, hello, identity, key_change, key_check, key_grants, mcp, no
 logger = logging.getLogger(__name__)
 
 #: the routes of a signed request. ``collect`` has a signature of its own, in its body.
-ROUTES = frozenset({("GET", wire.HELLO_PATH), ("GET", wire.GUIDE_PATH), ("POST", wire.MCP_PATH), ("DELETE", wire.MCP_PATH)})
+ROUTES = frozenset({("GET", wire.HELLO_PATH), ("GET", wire.GUIDE_PATH), ("POST", wire.MCP_PATH)})
 CHALLENGE = "challenge"
 OFF = "plain_http_off"
 #: what the application is told of the connection itself; the rest of its request is made from signed fields

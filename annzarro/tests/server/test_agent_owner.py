@@ -85,7 +85,7 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
     path = run_dir / f"agent-{app.extensions['annzarro_agent'].instance}.json"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     record = json.loads(path.read_text())
-    assert set(record) == {"instance", "url", "port", "pid", "started", "secret", "machine", "host"}
+    assert set(record) == {"instance", "url", "port", "pid", "started", "secret", "host"}
     assert len(record["secret"]) == 64 and record["secret"] == record["secret"].lower() and int(record["secret"], 16) >= 0
     assert record["url"] == "http://127.0.0.1:8765" and record["port"] == 8765 and record["pid"] == os.getpid()
 
@@ -432,11 +432,10 @@ def test_a_hundred_wrong_keys_cost_the_right_one_nothing_and_write_nothing(tmp_p
     assert client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).status_code == 200
 
 
-@pytest.mark.parametrize("path", [f"{LOCAL}/hello", f"{LOCAL}/unlock", "/api/v1/agent/owner"])
-def test_a_proof_route_refuses_a_name_the_server_does_not_answer_to(tmp_path, path):
+def test_the_owner_route_refuses_a_name_the_server_does_not_answer_to(tmp_path):
     app = make_agent_app(tmp_path, auth=False, hosted=True)          # hosted: a name can pass the server's own Host rule or not
     client = app.test_client()
-    reply = client.post(path, json={"nonce": "ab" * 16}, headers={**PAGE_OK, "Host": "attacker.example"})
+    reply = client.post("/api/v1/agent/owner", json={"nonce": "ab" * 16}, headers={**PAGE_OK, "Host": "attacker.example"})
     assert (reply.status_code, reply.get_json()) == (403, {"error": "unknown_host"})
 
 
@@ -985,22 +984,21 @@ def test_on_exit_with_login_off_removes_the_run_file_the_tokens_and_the_per_star
     assert not (run / owner.TOKENS_FILE).exists() and not (run / limits.FILE).exists() and not list(run.glob("view-*.json"))
 
 
-def test_on_exit_with_login_on_removes_the_kept_views_the_counts_and_the_decoy_secret(tmp_path, monkeypatch):
+def test_on_exit_with_login_on_removes_the_kept_views_and_the_counts(tmp_path, monkeypatch):
     import sys
     from annzarro.server.agent import limits, views
     app = make_agent_app(tmp_path, auth=True)
     config = app.config
     limits.take(config, "g", "read")
     keep_view(config, "user:alice")
-    app.test_client().post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "ab" * 16})
     run = owner.run_dir(config)
-    assert (run / limits.FILE).exists() and (run / "prove-decoy.key").exists() and list(run.glob("view-*.json"))
+    assert (run / limits.FILE).exists() and list(run.glob("view-*.json"))
     module = _load_gunicorn_config(config, monkeypatch)
     try:
         module.on_exit(type("Arbiter", (), {"pid": os.getpid()})())
     finally:
         sys.modules.pop("annzarro.server.gunicorn_config", None)
-    assert not (run / limits.FILE).exists() and not (run / "prove-decoy.key").exists() and not list(run.glob("view-*.json"))
+    assert not (run / limits.FILE).exists() and not list(run.glob("view-*.json"))
 
 
 def test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_carried(tmp_path, monkeypatch, capsys):
