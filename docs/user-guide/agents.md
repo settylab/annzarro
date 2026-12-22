@@ -8,7 +8,7 @@ This page is for the person at the screen. The instructions an agent reads are i
 
 ## Switch it on
 
-- **Desktop app**: agents are on. **File > Agents…** opens the panel.
+- **Desktop app**: agents are on unless the configuration switches them off. **File > Agents…** opens the panel.
 - **`annzarro start` on your own computer**: agents are off unless you ask for them:
 
   ```bash
