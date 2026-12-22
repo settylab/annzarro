@@ -206,7 +206,6 @@ class Session:
                 self.page.click("button[type=submit]")
             self.page.wait_for_function("() => window.annzarro && window.annzarro.getDataset", timeout=60_000)
             self.page.evaluate("() => window.annzarro.ready")      # the page has finished starting
-            self.page.wait_for_timeout(300)
         except BaseException:
             self.close()
             raise
