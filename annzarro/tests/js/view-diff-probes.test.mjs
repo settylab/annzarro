@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { diffViews } from "../../../static/js/utils/view-diff.js";
 import "../../../static/js/panels/registrations.js";
 import { fillFromDataset } from "../../../static/js/panels/plot-utilities/dataset-fill.js";
+import { openedForm } from "../../../static/js/panels/schema/opened-form.js";
 
 const umap = (c) => ({ type: "obsm", key: "X_umap", column: String(c) });
 const color = { type: "obs", key: "leiden", column: "" };
@@ -152,6 +153,10 @@ test("fillFromDataset: two columns, three columns, none, colour, and it never mu
   assert.equal(bare.equalAspect, undefined);
   assert.equal(fillFromDataset("cells", { color: { type: "obs", key: "a", column: "", auto: true } }, structure).color.key, "leiden", "an auto colour the dataset lacks is chosen again");
   assert.equal(fillFromDataset("cells", { color: { type: "obs", key: "mine", column: "" } }, structure).color, undefined, "a colour the user picked stays");
+  assert.equal(fillFromDataset("cells", { color: { type: "none", key: "", column: "" } }, structure).color, undefined, "so does a none the user picked");
+  assert.equal(fillFromDataset("cells", { color: { type: "none", key: "", column: "", auto: true } }, structure).color.key, "leiden", "a none nobody picked is filled");
+  const card = (color) => openedForm("cell-plot", { color }, { card: true, fill }).color;
+  assert.deepEqual([card({ type: "none", key: "", column: "" }).type, card(undefined).key], ["none", "leiden"], "the card says the same");
   assert.ok("color" in fillFromDataset("cells", { color: { type: "obs", key: "gone", column: "", auto: true } }, { obs: { columns: ["_index", "a", "b"] } }), "an auto colour with no replacement is dropped");
   assert.equal(fillFromDataset("genes", {}, { var: { columns: ["_index", "highly_variable"] } }).color.key, "highly_variable");
   for (const [kind, has] of [["cells", structure], ["genes", { var: { columns: ["_index", "highly_variable"] } }]]) {
