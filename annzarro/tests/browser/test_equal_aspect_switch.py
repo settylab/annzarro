@@ -253,12 +253,17 @@ def test_a_zoom_on_the_same_fields_is_kept(server):
             page.evaluate(f"Plotly.relayout({GD}, {{'xaxis.range': [{x0}, {(x0 + x1) / 2}], "
                           f"'yaxis.range': [{y0}, {(y0 + y1) / 2}]}})")
             page.wait_for_timeout(800)
-            zoomed = page.evaluate(STATE)
+            zoomed, view = page.evaluate(STATE), page.evaluate(VIEW)
             assert zoomed["shown"] < zoomed["n"], zoomed
-            # a redraw on the same fields (a new colour) keeps it
+            # a redraw on the same fields (a new colour) keeps its centre and scale; the legend may take some of the width
+            legend = f"() => !!{GD}.querySelector('.legend')"
+            assert not page.evaluate(legend), "the plot starts without a colour"
             page.select_option(f'.tile[data-tile-id="{CELL}"] .axis-type-select[data-axis="color"]', "obs")
-            s = _settle(page)
-            assert s["shown"] == zoomed["shown"] and s["shown"] < s["n"], (zoomed, s)
+            s, after = _settle(page), page.evaluate(VIEW)
+            assert page.evaluate(legend), "the plot is coloured now"
+            for k in ("centre", "perPixel"):
+                assert after[k] == pytest.approx(view[k], rel=1e-3), (k, view, after)
+            assert s["shown"] < s["n"], s
             assert not errors, errors
         finally:
             browser.close()
