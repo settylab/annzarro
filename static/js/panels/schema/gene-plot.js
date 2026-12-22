@@ -18,7 +18,7 @@ import '../plot-utilities/aesthetics-kinds.js';   // registers the 'gene-plot' k
 const GENE_SLOTS = [...GENE_BUILT_IN_TYPES, GROUP_STAT_TYPE, TABLE_STAT_TYPE];
 const DEFAULT_SCALE = () => (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland';
 const maps = listAvailableColormaps();
-const PALETTE_VALUES = ['uns', ...Object.keys(PALETTES), ...maps['Discrete Palettes'], ...maps['Continuous Palettes'], 'hue'];
+const PALETTE_VALUES = ['uns', ...Object.keys(PALETTES), ...maps['Discrete palettes'], ...maps['Continuous palettes'], 'hue'];
 
 const axis = (name, extra = {}) => dataRef(
     `The ${name} axis: a numeric column of the genes (var), a coordinate of a gene embedding (varm), a gene-by-gene matrix (varp), a layer or a statistic of a group or table. `

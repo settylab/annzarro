@@ -20,7 +20,7 @@ import '../plot-utilities/aesthetics-kinds.js';   // registers the 'cell-plot' k
 const CELL_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, cellGroupType(), SCORE_TYPE];
 const DEFAULT_SCALE = () => (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland';
 const maps = listAvailableColormaps();
-const PALETTE_VALUES = ['uns', ...Object.keys(PALETTES), ...maps['Discrete Palettes'], ...maps['Continuous Palettes'], 'hue'];
+const PALETTE_VALUES = ['uns', ...Object.keys(PALETTES), ...maps['Discrete palettes'], ...maps['Continuous palettes'], 'hue'];
 
 const axis = (name, extra = {}) => dataRef(
     `The ${name} axis: a numeric column of the cells, or a coordinate of an embedding or a cell-by-cell matrix. `

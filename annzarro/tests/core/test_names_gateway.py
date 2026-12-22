@@ -407,11 +407,9 @@ def test_an_h5ad_layout_with_no_bounded_decoder(layout, tmp_path):
     assert layout == "external" or isinstance(caught.value, ng.NotRead), caught.value
 
 
-def test_h5ad_references_that_lie(tmp_path, monkeypatch):
+def test_h5ad_references_that_lie(tmp_path):
     """A huge length, no address, an address outside the file, an index its collection does not hold, another length than the string's."""
     import h5py
-    from annzarro.core import h5ad_check
-    monkeypatch.setattr(h5ad_check, "check", lambda path: None)      # it refuses some of these files before: here the reader's own bounds are tested
     names = [f"cell_{i:04d}" for i in range(1000)]
 
     def lie(**change):
