@@ -103,12 +103,14 @@ def _open(page, server, columns=None, entries=LINEAGES, **extra):
     root, store = server
     if columns:
         extra["legendColumns"] = columns
+    page.goto("about:blank")        # a link that differs only in its hash would not load afresh
     page.goto(_link(root, store, **extra))
     page.wait_for_function("(sel) => { const g = document.querySelector(sel); return !!g && !!g._fullLayout && g.querySelectorAll('g.legend g.traces, g.legend2 g.traces, g.legend3 g.traces').length >= %d; }" % entries,
                            arg=TILE, timeout=60000)
     if columns and columns > 1:
         _settled(page, columns)
-    page.wait_for_timeout(800)
+    else:
+        _still(page)
 
 
 SETTLED = """([sel, k]) => { const g = document.querySelector(sel); const fl = g._fullLayout;
@@ -117,9 +119,23 @@ SETTLED = """([sel, k]) => { const g = document.querySelector(sel); const fl = g
 
 
 def _settled(page, k):
-    """The columns are placed: every legend drawn and the placement recorded; then let the last relayout end."""
+    """The columns are placed: every legend drawn and the placement recorded, and nothing moves any more."""
     page.wait_for_function(SETTLED, arg=[TILE, k], timeout=30000)
-    page.wait_for_timeout(1200)
+    _still(page)
+
+
+# margins, legend boxes, entries, title and annotations as drawn: unchanged for 20 frames
+STILL = """([sel, token]) => { const gd = document.querySelector(sel);
+    const rects = [...gd.querySelectorAll('g.legend, g.legend2, g.legend3, g.legend rect.bg, g.legend2 rect.bg, g.legend3 rect.bg, g.traces, text[class$="titletext"], g.infolayer g.annotation text')]
+        .map(n => { const r = n.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    const seen = JSON.stringify([gd._fullLayout._size, rects]);
+    const s = window.__still && window.__still.token === token && window.__still.seen === seen ? window.__still : { token, seen, frames: 0 };
+    s.frames += 1; window.__still = s;
+    return s.frames > 20; }"""
+
+
+def _still(page):
+    page.wait_for_function(STILL, arg=[TILE, str(time.monotonic())], polling="raf", timeout=30000)
 
 
 READ = """(sel) => { const gd = document.querySelector(sel);
@@ -184,7 +200,7 @@ def test_one_column_is_the_legend_it_always_was(page, server):
     assert len(_read(page)["boxes"]) == 3
     page.evaluate("(sel) => Plotly.relayout(document.querySelector(sel), { 'meta.azLegendColumns': 1 })", TILE)
     page.wait_for_function("(sel) => !document.querySelector(sel).layout.legend2 && document.querySelector(sel).layout.meta.azColPlaced === false", arg=TILE, timeout=30000)
-    page.wait_for_timeout(1000)
+    _still(page)
     after = page.evaluate("(sel) => { const g = document.querySelector(sel); return { x: g.layout.legend.x, y: g.layout.legend.y, xa: g.layout.legend.xanchor, r: g._fullLayout._size.r }; }", TILE)
     assert after == before, (before, after)
     r = _read(page)
@@ -419,7 +435,7 @@ def test_the_menu_sets_and_resets_the_alignment(page, server):
     page.select_option("#legend-title-align-cell-plot-M", "")                   # back to Auto: the choice that writes absent
     assert page.evaluate("() => window.PanelManager.saveLayout().panelConfigs['cell-plot-M'].legendTitleAlign ?? null") is None
     page.wait_for_function("(sel) => ![...document.querySelector(sel).querySelectorAll('g.infolayer g.annotation text')].some(t => t.textContent.trim() === 'lineage')", arg=TILE, timeout=15000)
-    page.wait_for_timeout(500)
+    _still(page)
     r = page.evaluate(ALIGN, TILE)
     assert abs(r["title"]["left"] - r["dot"]["left"]) <= 1, r
 
