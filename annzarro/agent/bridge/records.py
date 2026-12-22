@@ -102,7 +102,7 @@ class Files:
         try:
             local._private(self.folder, True)
             local._private(path, False)
-            return path.read_bytes()
+            return file_lock.patiently(path.read_bytes)
         except FileNotFoundError:
             return None
         except local.NotClosed as error:
@@ -148,7 +148,7 @@ class Files:
             try:
                 with os.fdopen(fd, "wb") as handle:
                     handle.write(data)
-                os.replace(temporary, self.path(end))
+                file_lock.patiently(os.replace, temporary, self.path(end))
             except BaseException:
                 _remove(Path(temporary))
                 raise

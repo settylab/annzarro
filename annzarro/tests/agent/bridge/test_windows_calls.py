@@ -1,15 +1,18 @@
 """AnnZarro and the helper on Windows, as far as another system can show it: without the calls Python lacks there, and with access lists for modes."""
+import builtins
 import json
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from annzarro.agent.bridge import app, local, records
+from annzarro.server import atomic_store
 from annzarro.server.agent import identity, owner
 from annzarro.tests.agent.bridge import prompt_world as world
 from annzarro.tests.agent.bridge import winlike
-from annzarro.utils import private_files, windows_access
+from annzarro.utils import file_lock, private_files, server_record, windows_access
 
 OPEN = winlike.descriptor(winlike.ME, (0, winlike.FULL, winlike.ME), (0, winlike.READ, winlike.USERS))
 
@@ -36,6 +39,57 @@ def test_two_programs_that_change_one_file_lose_nothing(tmp_path):
     python, path = winlike.python(tmp_path), tmp_path / "n.json"
     both = [subprocess.Popen([python, "-c", count, str(path)], env={**os.environ, "PYTHONPATH": world.REPO}) for _ in range(2)]
     assert [one.wait(60) for one in both] == [0, 0] and json.loads(path.read_text()) == {"n": 400}
+
+
+def refuses(monkeypatch, where, name, times):
+    """``where.name`` fails ``times`` times as on Windows while another program has the file; returns the calls made."""
+    real, calls = getattr(where, name), []
+
+    def call(*args, **more):
+        calls.append(args)
+        if len(calls) <= times:
+            raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+        return real(*args, **more)
+    monkeypatch.setattr(where, name, call)
+    return calls
+
+
+def test_a_file_another_program_has_open_is_written_and_read_a_moment_later(monkeypatch, tmp_path):
+    monkeypatch.setattr(file_lock, "fcntl", None)
+    files, path = records.Files("a" * 32, "Agent A", str(tmp_path)), str(tmp_path / "x.json")
+    files.folder.mkdir(mode=0o700)
+    with monkeypatch.context() as now:
+        refuses(now, os, "replace", 2)
+        atomic_store.write_json(path, {"a": 1})
+    with monkeypatch.context() as now:
+        refuses(now, os, "replace", 2)
+        files._write("json", b"{}")
+    with monkeypatch.context() as now:
+        refuses(now, os, "replace", 2)
+        assert server_record.write(tmp_path, "127.0.0.1", 1, str(tmp_path))
+    with monkeypatch.context() as now:
+        refuses(now, builtins, "open", 2)
+        assert atomic_store.read_json(path) == {"a": 1}
+    with monkeypatch.context() as now:
+        refuses(now, Path, "read_bytes", 2)
+        assert files._read("json") == b"{}"
+
+
+def test_a_file_that_stayed_refused_is_asked_for_again_at_the_next_look(monkeypatch, tmp_path):
+    path = str(tmp_path / "x.json")
+    atomic_store.write_json(path, {"a": 1})
+    monkeypatch.setattr(file_lock, "fcntl", None)
+    monkeypatch.setattr(file_lock, "BUSY_S", 0, raising=False)
+    watched = atomic_store.Watched(path, {})
+    refuses(monkeypatch, builtins, "open", 1)
+    assert [watched.get(), watched.get()] == [{}, {"a": 1}] and watched.error is None
+
+
+def test_elsewhere_a_refusal_is_final(monkeypatch, tmp_path):
+    calls = refuses(monkeypatch, os, "replace", 1)
+    with pytest.raises(PermissionError):
+        atomic_store.write_json(str(tmp_path / "x.json"), {})
+    assert len(calls) == 1
 
 
 @pytest.fixture()

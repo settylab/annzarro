@@ -128,7 +128,7 @@ def read_json(path, default=None):
     Raises ValueError (json.JSONDecodeError) when the file exists and is not
     valid JSON, including when it is empty."""
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with file_lock.patiently(open, path, "r", encoding="utf-8") as f:
             return json.load(f)
     except FileNotFoundError:
         return copy.deepcopy(default)
@@ -169,7 +169,7 @@ def write_bytes(path, data, mode=0o600, durable=True):
             if durable:
                 os.fsync(f.fileno())
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        file_lock.patiently(os.replace, tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -233,6 +233,7 @@ class Watched:
         current = stamp(self.path)
         with self._lock:
             if not self._loaded or current != self._stamp:
+                loaded = True
                 try:
                     value = read_json(self.path, self.default)
                     self.error = None
@@ -240,7 +241,8 @@ class Watched:
                     value = copy.deepcopy(self.default)
                     self.error = f"{type(exc).__name__}: {exc}"
                     logger.error("%s is unreadable and is treated as empty: %s", self.path, self.error)
-                self._value, self._stamp, self._loaded = value, current, True
+                    loaded = not file_lock.may_pass(exc)        # not kept: the file itself has not changed
+                self._value, self._stamp, self._loaded = value, current, loaded
             value = self._value
         if memo is not None:
             memo[id(self)] = value
