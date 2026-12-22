@@ -23,7 +23,8 @@ else:
 from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
-from annzarro.tests.browser.test_agents_proposals import P1, REPO, _store  # noqa: E402
+from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
@@ -327,6 +328,24 @@ def test_the_add_level_brings_panels_closed_and_undo_removes_just_those(world):
     page.click(f"{NOTICE}:has-text('added 1 panel') button:has-text('Undo')")
     page.wait_for_function("(n) => window.PanelManager.getAllPanels().length === n", arg=len(before), timeout=15000)
     assert ids() == before, "exactly the panel that arrived is gone"
+
+
+def test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session(world):
+    """A panel whose type is switched off is kept as configuration only and listed nowhere: Undo is what takes it out."""
+    page = world.page()
+    _set_level(world, page, "add")
+    in_view = lambda: sorted(page.evaluate(CONFIGS))       # noqa: E731
+    saved = "() => JSON.stringify(Object.values({ ...localStorage, ...sessionStorage }))"
+    before = in_view()
+    page.evaluate("() => { window.PanelManager.registerClosedPanel = () => null; }")      # as for a type that is switched off
+    world.propose(8, mode="add")
+    page.wait_for_selector("text=added 1 panel, closed", timeout=45000)
+    (brought,) = set(in_view()) - set(before)
+    page.wait_for_function(f"(id) => ({saved})().includes(id)", arg=brought, timeout=30000)
+    page.click(f"{NOTICE}:has-text('added 1 panel') button:has-text('Undo')")
+    until(page, "async (id) => { const { SessionManager } = await import('/static/js/session-manager.js'); return !JSON.stringify(SessionManager.captureView()).includes(id); }", brought)
+    assert in_view() == before
+    page.wait_for_function(f"(id) => !({saved})().includes(id)", arg=brought, timeout=30000)      # by the page's own next save
 
 
 def test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends_the_level(world):

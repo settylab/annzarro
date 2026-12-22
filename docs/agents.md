@@ -215,7 +215,7 @@ shown against the total) and say that you did not look.
 | Way | Command | What the user does |
 |---|---|---|
 | A link | `panel-sets link DATASET SET [--base URL]` | opens the address and chooses **Open** or **Cancel** on the link card |
-| A file | the JSON you wrote | **Load Panel Set** > **Upload file**, or pastes it into **Open link...** |
+| A file | the JSON you wrote | **Load panel set** > **Upload file**, or pastes it into **Open link...** |
 | In the dataset | `panel-sets save DATASET SET --name NAME [--default]` | nothing: it is stored in their file, and offered when the dataset opens |
 | In their browser now | `panel-sets open DATASET SET [--start]` | the same link card; `--start` only with their word (it starts a server without sign-in for that dataset) |
 
@@ -425,7 +425,7 @@ the guard allows (`--yes`).
 Five finished sets on the demonstration store (`bm_aging_annzarro.zarr`, murine bone marrow across ageing: 8,090
 cells, ages Young, Mid and Old; {doc}`data/demo-data`). Each answers one question in two to four panels, has a
 `description`, and is valid for the current app. Download a file to read it, or open it on the demonstration store
-with **Load Panel Set** > **Upload file**.
+with **Load panel set** > **Upload file**.
 
 Each story is kept honest by tests: `panel-sets check` finds nothing to say about it on the demonstration store, and
 `check --render` draws every panel, so a story that stops drawing fails the build of AnnZarro itself.
