@@ -507,21 +507,35 @@ def _dataset_refs(dataset):
         raise _Unjudgeable() from exc
 
 
-def _referenced_objects(obj):
+def _referenced_objects(obj, followed: set):
     """The objects the attributes of an HDF5 object (a low-level id) refer to. A reference of ``categories`` that cannot be followed cannot be
-    judged (``_Unjudgeable``); one of another attribute that leads to nothing, or of a kind h5py cannot read, is passed over."""
+    judged (``_Unjudgeable``); one of another attribute that leads to nothing, or of a kind h5py cannot read, is passed over.
+    ``followed``: the values already followed in this file, which are not followed again (HDF5 can store one attribute once for many
+    objects); a set for each file, since the same bytes are another object in another one."""
     import h5py
     import numpy as np
-    for i in range(h5py.h5a.get_num_attrs(obj)):
+    names = []
+    try:
+        h5py.h5a.iterate(obj, names.append)
+    except Exception as exc:
+        raise _Unjudgeable() from exc
+    for name in names:                      # by name: opening by number counts through all the attributes each time
         strict = True
         try:
-            attr = h5py.h5a.open(obj, index=i)
+            attr = h5py.h5a.open(obj, name)
             strict = attr.name == b"categories"
             kind = attr.get_type()
             if not isinstance(kind, h5py.h5t.TypeReferenceID) or attr.get_space().get_simple_extent_type() == h5py.h5s.NULL:
                 continue
-            values = np.empty(attr.shape, dtype=h5py.regionref_dtype if kind.equal(h5py.h5t.STD_REF_DSETREG) else h5py.ref_dtype)
+            region = kind.equal(h5py.h5t.STD_REF_DSETREG)
+            stored = np.zeros(attr.shape, dtype=f"V{kind.get_size()}")
+            attr.read(stored, mtype=kind)
+            stored = (strict, region, stored.tobytes())      # the same bytes lead elsewhere as the other kind
+            if stored in followed:
+                continue
+            values = np.empty(attr.shape, dtype=h5py.regionref_dtype if region else h5py.ref_dtype)
             attr.read(values)
+            followed.add(stored)                             # only what could be read
         except Exception as exc:
             if strict:
                 raise _Unjudgeable() from exc
@@ -547,7 +561,7 @@ def _h5_refs(handle, tolerant: bool):
     follow what this cannot read). ``tolerant``: a member object HDF5 cannot OPEN is passed over, since HDF5 cannot follow it
     either."""
     import h5py
-    seen = set()
+    seen, followed = set(), set()
     stack = [h5py.h5o.open(handle.id, b"/")]
     while stack:
         obj = stack.pop()
@@ -579,7 +593,7 @@ def _h5_refs(handle, tolerant: bool):
                     stack.append(member)
         elif isinstance(obj, h5py.h5d.DatasetID):
             yield from _dataset_refs(obj)
-        for target in _referenced_objects(obj):
+        for target in _referenced_objects(obj, followed):
             try:
                 addr = h5py.h5o.get_info(target).addr
             except Exception as exc:

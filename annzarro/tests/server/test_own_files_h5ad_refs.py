@@ -225,6 +225,34 @@ def test_the_walk_follows_an_object_reference_to_a_dataset_no_link_reaches(tmp_p
     assert [kind for kind, _ in refs] == ["storage"] and refs[0][1] == str(own), refs
 
 
+def test_the_same_reference_in_a_linked_file_is_followed_there(tmp_path):
+    """The bytes of a reference are a place in its own file: in another file they mean another object."""
+    import h5py
+    data, state, plain = tmp_path / "data", tmp_path / "state", tmp_path / "plain"      # "state" and "plain" are equally long
+    for folder in (data, state, plain):
+        folder.mkdir()
+    for folder in (state, plain):
+        _own_h5(folder / "kept.h5")
+    stored = []
+    for name, leads_to in (("top.h5ad", plain), ("two.h5ad", state)):
+        with h5py.File(data / name, "w") as fh:
+            inner = fh.create_group("k/inner")
+            inner["back"] = fh["k"]
+            inner["m"] = h5py.ExternalLink(str(leads_to / "kept.h5"), "/s")
+            fh.create_group("z").attrs.create("r", np.array([inner.ref], dtype=h5py.ref_dtype))
+            attr = h5py.h5a.open(fh["z"].id, b"r")
+            value = np.zeros(1, dtype="V8")
+            attr.read(value, mtype=attr.get_type())
+            stored.append(value.tobytes())
+            del fh["k"]
+            if name == "top.h5ad":
+                fh["next"] = h5py.ExternalLink("two.h5ad", "/z")
+    assert stored[0] == stored[1], "precondition: the same bytes in both files"
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
+    with pytest.raises(store_confine.StoreEscapeError):
+        _verify(data / "top.h5ad")
+
+
 # -- every way h5py makes a dataset object, the scope of the guard, the narrowing of the references ---------------------------------
 
 def _file_with_own_storage(tmp_path):
