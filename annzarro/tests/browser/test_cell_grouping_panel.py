@@ -621,20 +621,52 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
     assert page.query_selector(f"{A} .cgrp-status .az-wait") is None
 
 
+def _replay_recomputes(page):
+    """Ask the server each groups request once, then answer the same request from that reply, at once however busy the server is."""
+    replies, asked = {}, []
+
+    def handler(route):
+        body = route.request.post_data
+        asked.append(body in replies)
+        if body not in replies:
+            reply = route.fetch()
+            headers = {k: v for k, v in reply.headers.items() if k not in ("content-encoding", "content-length")}
+            replies[body] = {"status": reply.status, "headers": headers, "body": reply.body()}
+        route.fulfill(**replies[body])
+
+    page.route("**/api/v1/data/cell_groups*", handler)
+    return asked
+
+
 def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
-    _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
-    _ready(page)
-    # every frame: is the line visible? (the CSS holds it back for a quarter second)
-    page.evaluate("""(s) => { window.__flash = false;
-        const tick = () => { const w = document.querySelector(s + ' .az-wait');
-            if (w && getComputedStyle(w).visibility === 'visible') window.__flash = true;
-            requestAnimationFrame(tick); };
+    asked = _replay_recomputes(page)
+
+    def recompute():
+        page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+        with page.expect_response(lambda response: _equal_width_compute(response.request)):
+            pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
+        _ready(page, text=f"10 groups · {N:,} of {N:,} cells in a group")     # the ten bins' reply is shown
+
+    # once against the server, for its replies; then the same again in a fresh page, answered from them
+    for watched in (False, True):
+        _open(page, served, {GA: _grouping(partitionings=[DEPTH_BINNED])})
+        _ready(page)
+        if watched:
+            break
+        recompute()
+    del asked[:]
+    # is the line ever visible? as it enters the page, and on every frame (the CSS holds it back for a quarter second)
+    page.evaluate("""(s) => { window.__line = false; window.__flash = false;
+        const look = () => { const w = document.querySelector(s + ' .az-wait');
+            if (!w) return;
+            window.__line = true;
+            if (getComputedStyle(w).visibility === 'visible') window.__flash = true; };
+        new MutationObserver(look).observe(document.querySelector(s), { childList: true, subtree: true });
+        const tick = () => { look(); requestAnimationFrame(tick); };
         tick(); }""", A)
-    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
-    with page.expect_response(lambda response: _equal_width_compute(response.request)):
-        pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
-    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'equal_width'", GA)
-    _ready(page, text=f"10 groups · {N:,} of {N:,} cells in a group")     # the ten bins' reply is shown
+    recompute()
+    assert asked and all(asked), "every reply of the watched recompute was at hand"
+    assert page.evaluate("() => window.__line"), "a loading line was there to be shown"
     assert page.evaluate("() => window.__flash") is False
 
 
