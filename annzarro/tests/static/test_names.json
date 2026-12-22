@@ -325,6 +325,7 @@
   "test_a_panel_of_a_type_nobody_describes_is_left_out_with_a_finding",
   "test_a_reference_to_a_panel_of_another_type_is_a_finding",
   "test_a_reference_to_a_panel_the_set_lacks_is_a_finding_and_leaves_the_element_unresolved",
+  "test_a_specification_has_the_same_bytes_in_a_process_with_another_salt_of_hash",
   "test_a_stored_subset_all_is_every_cell_written_explicitly",
   "test_d1_filtered_is_a_loop_through_the_table_twice",
   "test_d1_shown_is_the_line_of_section_5",
