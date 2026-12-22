@@ -9,6 +9,14 @@ from annzarro.tests.browser.test_memory_guard import until
 MARK = "\x01"
 
 
+def press(page, sel):
+    """A click as a user makes it: a menu that is open and does not hold the button may cover it, so it is closed first."""
+    if page.evaluate("(s) => !!document.querySelector('.az-popover') && !document.querySelector(s).closest('.az-popover')", sel):
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".az-popover", state="detached")
+    page.click(sel)
+
+
 def sel(tile, axis, kind):
     return f"{tile} select.axis-{kind}-select[data-axis='{axis}']"
 
@@ -43,7 +51,7 @@ def layer_options(page, tile, axis):
 
 def aggregations(page, tile, axis):
     """What the button's menu lists: [{v, off, title, text}]; the menu is closed again."""
-    page.click(button(tile, axis))
+    press(page, button(tile, axis))
     rows = page.evaluate("""() => [...document.querySelectorAll("[data-popover='aggregation'] [data-agg]")].map(r => ({ v: r.dataset.agg, off: r.disabled,
         title: r.title, on: r.getAttribute('aria-checked') === 'true', sym: r.querySelector('.axis-agg-sym').textContent, name: r.querySelector('.axis-agg-name').textContent,
         why: (r.querySelector('.axis-agg-why') || {}).textContent || '', over: r.querySelector('.axis-agg-sym').classList.contains('agg-sym--over'),
@@ -54,7 +62,7 @@ def aggregations(page, tile, axis):
 
 
 def choose_aggregation(page, tile, axis, value):
-    page.click(button(tile, axis))
+    press(page, button(tile, axis))
     page.locator("[data-popover='aggregation']").wait_for(state="visible")
     page.click(f"[data-popover='aggregation'] [data-agg='{value}']")
 

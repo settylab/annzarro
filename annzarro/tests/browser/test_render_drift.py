@@ -42,6 +42,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.axis_sets import press  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
 from annzarro.tests.browser.settle import DUE, INFLIGHT, MOVING, PLACES, QUIET_MS, check_late, count_due, retire, wait_state, watch  # noqa: E402,F401
@@ -659,7 +660,7 @@ def _cg_stat(which, value):
     def act(page):
         if not _usable(page, btn):
             return False
-        page.click(btn)
+        press(page, btn)
         page.locator(menu).wait_for(state="visible")
         ok = page.evaluate("""(v) => { const o = document.querySelector(`[data-popover='aggregation'] [data-agg='${v}']`);
             return !!o && !o.disabled && o.getAttribute('aria-checked') !== 'true'; }""", value)
@@ -678,7 +679,7 @@ def _method(sel, value):
     def act(page):
         if not _usable(page, sel):
             return False
-        page.click(sel)
+        press(page, sel)
         page.locator(menu).wait_for(state="visible")
         ok = page.evaluate("""(v) => { const o = document.querySelector(`[data-popover='aggregation'] [data-agg='${v}']`);
             return !!o && !o.disabled && o.getAttribute('aria-checked') !== 'true'; }""", value)
@@ -694,7 +695,7 @@ def _click(sel):
     def act(page):
         if not _usable(page, sel):
             return False
-        page.click(sel)
+        press(page, sel)
     return act
 
 
@@ -710,7 +711,7 @@ def _fill(sel, value):
 def _subset(n):
     """The subset dialog: show `n` cells, or every cell (None)."""
     def act(page):
-        page.click("#subset-button")
+        press(page, "#subset-button")
         page.wait_for_selector("#subset-modal", state="visible")
         if n is None:
             if not page.is_checked("#subset-enabled"):
@@ -1182,7 +1183,7 @@ def _menu_control(pid, prefix, how, value=None):
             if page.evaluate("(s) => document.querySelector(s).type === 'checkbox'", sel):
                 page.set_checked(sel, not page.is_checked(sel))
             else:
-                page.click(sel)
+                press(page, sel)
         elif how == "select":
             ok = page.evaluate("""([s, v]) => { const e = document.querySelector(s);
                 return [...e.options].some((o) => o.value === v && !o.disabled) && e.value !== v; }""", [sel, value])
