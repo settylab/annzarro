@@ -98,6 +98,14 @@
 [data-popover="table-filter"] { width: max-content; min-width: min(440px, calc(100vw - 16px)); max-width: min(1080px, calc(100vw - 16px)); }
 .az-filter-search { display: flex; gap: 4px; align-items: center; }
 .az-filter-search input { flex: 1 1 auto; min-width: 0; }
+/* each search toggle says what it is just below itself (above, the pop-over's body would cut it off); the last two
+   are anchored to their right edge, so their longer help stays inside the pop-over */
+.az-filter-search .dt-search-option { position: relative; flex: none; }
+.az-filter-search .dt-search-option::after { content: attr(title); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background-color: #343a40; color: white; font-size: 11px; padding: 4px 8px; border-radius: 4px; white-space: nowrap;
+    z-index: 1000; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.2s ease, visibility 0.2s ease; }
+.az-filter-search .dt-search-option:nth-last-of-type(-n+2)::after { left: auto; right: 0; transform: none; }
+.az-filter-search .dt-search-option:hover::after { opacity: 1; visibility: visible; }
 .az-filter-foot { margin-top: 8px; color: var(--az-muted); font-size: 0.8rem; }
 .az-filter-foot:empty { display: none; }
 /* the builder has no frame of its own in the pop-over */

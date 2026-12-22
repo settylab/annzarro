@@ -31,6 +31,7 @@ import urllib.request
 
 import pytest
 
+from annzarro.tests.browser.table_filter import close_filter, open_filter  # noqa: E402
 from annzarro.tests.browser.table_columns import SURFACE, apply_columns, open_columns
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -150,6 +151,16 @@ _DT = "jQuery(document.querySelector('.tile[data-tile-id=\"%s\"] table[id^=DataT
 _ROWS_JS = "(() => %s.rows({search: 'applied'}).count())" % _DT
 
 
+def _in_filter(page, control, label=None):
+    """Click (or choose `label` in) a control of the condition builder, in the table's Filter pop-over, and close it."""
+    target = f"{open_filter(page, TABLE)} {control}"
+    if label is None:
+        page.click(target)
+    else:
+        page.select_option(target, label=label)
+    close_filter(page, TABLE)
+
+
 def _rows(page):
     return page.evaluate(f"{_ROWS_JS}()")
 
@@ -158,7 +169,16 @@ def _details(page):
     return page.evaluate(f"() => {_DT}.searchBuilder.getDetails()")
 
 
+def _line_button(page):
+    """The table's Line filter button: in its bar, which is one of the panel's controls (shown if they were not)."""
+    button = page.locator(f'.tile[data-tile-id="{TABLE}"] .az-line-select-btn')
+    if not button.is_visible():
+        page.click(f'.tile[data-tile-id="{TABLE}"] .tile-toggle-controls')
+    return button
+
+
 def _arm(page):
+    _line_button(page)
     page.click(f'.tile[data-tile-id="{TABLE}"] .az-line-select-btn')
     page.wait_for_selector(f'.az-line-overlay[data-plot="{PLOT_A}"]')
 
@@ -504,7 +524,7 @@ def test_second_line_joins_by_an_outer_and_or_wraps_an_or(server):
             assert d["criteria"][1]["data"] == "X_umap:0", d
             # switch the outer AND to OR in the builder: the table shows more
             second = _rows(page)
-            page.click(f'.tile[data-tile-id="{TABLE}"] .dtsb-group > .dtsb-logicContainer button')
+            _in_filter(page, ".dtsb-group > .dtsb-logicContainer button")
             page.wait_for_function(f"s => {_ROWS_JS}() > s", arg=second, timeout=30_000)
             assert _details(page)["logic"] == "OR"
             or_rows = _rows(page)
@@ -591,28 +611,46 @@ def test_a_relayout_during_a_drag_drops_the_line(server):
             browser.close()
 
 
-def test_the_line_button_comes_before_the_search_box_and_is_labelled(server):
+def test_the_line_button_stands_in_the_bar_after_filter_and_is_labelled(server):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser, page, errors = _open(pw, root, store)
         try:
+            _line_button(page)
             g = page.evaluate(f"""() => {{ const t = document.querySelector('.tile[data-tile-id="{TABLE}"]');
-                const b = t.querySelector('.az-line-select-btn').getBoundingClientRect();
-                const i = t.querySelector('.dataTables_filter input').getBoundingClientRect();
-                return {{bRight: b.right, iLeft: i.left, text: t.querySelector('.az-line-select-text').innerText,
-                         shown: t.querySelector('.az-line-select-text').offsetParent !== null}}; }}""")
-            assert g["bRight"] <= g["iLeft"] and g["text"] == "Line filter" and g["shown"], g
+                const b = t.querySelector('.az-table-bar .az-line-select-btn');
+                return {{after: b.previousElementSibling.classList.contains('az-filter-btn'),
+                         text: b.querySelector('.az-line-select-text').innerText,
+                         shown: b.querySelector('.az-line-select-text').offsetParent !== null}}; }}""")
+            assert g["after"] and g["text"] == "Line filter" and g["shown"], g
             # a narrow tile drops the label but keeps the button
             page.set_viewport_size({"width": 520, "height": 1500})
-            page.wait_for_timeout(1500)
-            n = page.evaluate(f"""() => {{ const t = document.querySelector('.tile[data-tile-id="{TABLE}"]');
-                const c = t.querySelector('.dt-search-container').getBoundingClientRect().width;
-                const b = t.querySelector('.az-line-select-btn');
-                return {{c, label: t.querySelector('.az-line-select-text').offsetParent !== null,
-                         btn: b.offsetParent !== null, title: b.title}}; }}""")
+            page.wait_for_function("() => document.querySelector('.az-line-select-text').offsetParent === null")
+            n = page.evaluate(f"""() => {{ const b = document.querySelector('.tile[data-tile-id="{TABLE}"] .az-line-select-btn');
+                return {{btn: b.offsetParent !== null, title: b.title}}; }}""")
             assert n["btn"] and "Line filter" in n["title"], n
-            if n["c"] <= 380:
-                assert not n["label"], n
+            assert not errors, errors
+        finally:
+            browser.close()
+
+
+def test_the_line_button_is_tinted_while_a_line_is_in_effect_and_the_tool_is_left(server):
+    root, store = server
+    with playwright.sync_playwright() as pw:
+        browser, page, errors = _open(pw, root, store)
+        try:
+            button = _line_button(page)
+            tinted = "(e) => e.classList.contains('is-on')"
+            assert not button.evaluate(tinted)
+            _arm(page)
+            _drag(page, (0.1, 0.8), (0.9, 0.3))
+            _wait_filtered(page, N_CELLS)
+            if button.evaluate("(e) => e.classList.contains('active')"):
+                button.click()                                       # leave the tool; the line stays
+            assert button.evaluate(tinted) and not button.evaluate("(e) => e.classList.contains('active')")
+            _delete_condition(page)
+            page.wait_for_function(f"() => {_ROWS_JS}() === {N_CELLS}", timeout=20_000)
+            assert not button.evaluate(tinted)
             assert not errors, errors
         finally:
             browser.close()
@@ -689,7 +727,7 @@ def test_a_line_that_leaves_no_cell_greys_every_cell_and_deleting_it_restores_th
             s = _wait_plot(page, lambda s: s["color"] == 0 and s["n"] > 0, "every cell grey")
             assert s["grey"] == s["n"] == some["n"], (s, some)
             # delete the last condition in the builder: the cells come back in colour
-            page.click(f'.tile[data-tile-id="{TABLE}"] .dtsb-criteria .dtsb-delete >> nth=-1')
+            _in_filter(page, ".dtsb-criteria .dtsb-delete >> nth=-1")
             page.wait_for_function(f"() => {_ROWS_JS}() > 0", timeout=20_000)
             _wait_plot(page, lambda s: s["color"] > 0 and s["grey"] > 0, "the colours back")
             assert not errors, errors
@@ -844,7 +882,7 @@ def _settled(page, n_derived):
 
 
 def _delete_condition(page, n=0):
-    page.click(f'.tile[data-tile-id="{TABLE}"] .dtsb-criteria .dtsb-delete >> nth={n}')
+    _in_filter(page, f".dtsb-criteria .dtsb-delete >> nth={n}")
 
 
 def test_deleting_one_of_two_line_conditions_drops_only_its_derived_column(server):
@@ -904,7 +942,7 @@ def test_clear_all_drops_every_derived_column_and_keeps_the_axes(server):
             _apply(page, 3, 0)
             assert len(_columns(page)[0]) == 3
             _count_rebuilds(page)
-            page.click(f'.tile[data-tile-id="{TABLE}"] .dtsb-clearAll')
+            _in_filter(page, ".dtsb-clearAll")
             _settled(page, 0)
             derived, axes = _columns(page)
             assert derived == [] and len(axes) == 2, (derived, axes)
@@ -924,7 +962,7 @@ def test_changing_a_conditions_column_drops_the_derived_column_it_left(server):
             _apply(page, 0.5, -1)
             _apply(page, -0.25, 2, "<=")
             derived, _ = _columns(page)
-            page.select_option(f'.tile[data-tile-id="{TABLE}"] .dtsb-criteria .dtsb-data >> nth=0', label="cell_type")
+            _in_filter(page, ".dtsb-criteria .dtsb-data >> nth=0", label="cell_type")
             _settled(page, 1)
             assert _columns(page)[0] == [derived[1]]
             assert not errors, errors
@@ -950,7 +988,7 @@ def test_a_derived_column_with_no_condition_is_kept_when_a_view_loads(server):
 
 # --- the search row: spacing at the edges, and each option's help next to its own button --------
 
-_TIP_JS = """(sel) => { const t = document.querySelector('.tile[data-tile-id="%s"]');
+_TIP_JS = """(sel) => { const t = document.querySelector('[data-popover="table-filter"][data-table="%s"]');
   const b = t.querySelector(sel), r = b.getBoundingClientRect(), cs = getComputedStyle(b, '::after');
   const m = new DOMMatrix(cs.transform === 'none' ? undefined : cs.transform);
   // ::after is absolutely placed against the button (the button is its containing block)
@@ -961,40 +999,40 @@ _TIP_JS = """(sel) => { const t = document.querySelector('.tile[data-tile-id="%s
 
 
 @pytest.mark.parametrize("width", [1800, 700], ids=["wide", "narrow"])
-def test_each_search_option_help_sits_just_above_its_own_button(server, width):
+def test_each_search_option_help_sits_just_below_its_own_button(server, width):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser, page, errors = _open(pw, root, store, width=width)
         try:
+            pop = open_filter(page, TABLE)
             for sel in ("[id^=btnRegex]", "[id^=btnSmart]", "[id^=btnCase]"):
-                page.hover(f'.tile[data-tile-id="{TABLE}"] {sel}')
+                page.hover(f"{pop} {sel}")
                 page.wait_for_timeout(450)
                 g = page.evaluate(_TIP_JS, sel)
                 bl, bt, br, bb = g["btn"]
                 l, t, r, b = g["box"]
                 assert g["position"] == "relative" and g["visible"] == "visible", g
-                assert 0 <= bt - b <= 16, ("the help is just above its button, not far above", sel, g)
+                assert 0 <= t - bb <= 16, ("the help is just below its button, not far below", sel, g)
                 assert l <= br and r >= bl, ("the help is over its own button, horizontally", sel, g)
-                assert l >= g["tile"][0] - 1 and r <= g["tile"][1] + 1 and r <= g["vw"], ("inside the panel and the window", sel, g)
+                assert l >= g["tile"][0] - 1 and r <= g["tile"][1] + 1 and r <= g["vw"], ("inside the pop-over and the window", sel, g)
             assert not errors, errors
         finally:
             browser.close()
 
 
 @pytest.mark.parametrize("width", [1800, 700], ids=["wide", "narrow"])
-def test_the_search_row_keeps_the_advanced_search_boxs_inset(server, width):
+def test_the_search_field_and_the_advanced_search_box_stand_in_from_the_pop_overs_edges(server, width):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser, page, errors = _open(pw, root, store, width=width)
         try:
-            g = page.evaluate(f"""() => {{ const t = document.querySelector('.tile[data-tile-id="{TABLE}"]');
-                const box = t.querySelector('.dtsb-searchBuilder').getBoundingClientRect();
-                const line = t.querySelector('.az-line-select-btn').getBoundingClientRect();
-                const last = [...t.querySelectorAll('.dt-search-option')].pop().getBoundingClientRect();
-                return {{boxL: box.left, boxR: box.right, lineL: line.left, lastR: last.right}}; }}""")
-            # not against the panel's edge: inset by at least the box's border and 0.5rem padding
-            assert g["lineL"] - g["boxL"] >= 8, g
-            assert g["boxR"] - g["lastR"] >= 8, g
+            pop = open_filter(page, TABLE)
+            g = page.evaluate("""(sel) => { const t = document.querySelector(sel), r = (e) => e.getBoundingClientRect();
+                const out = r(t), box = r(t.querySelector('.dtsb-searchBuilder')), field = r(t.querySelector('.az-filter-search input'));
+                const last = r([...t.querySelectorAll('.dt-search-option')].pop());
+                return {fieldL: field.left - out.left, lastR: out.right - last.right,
+                        boxL: box.left - out.left, boxR: out.right - box.right}; }""", pop)
+            assert min(g.values()) >= 8, g
             assert not errors, errors
         finally:
             browser.close()

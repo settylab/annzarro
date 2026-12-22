@@ -81,7 +81,6 @@ export function createFilterBar(id, rows, { after, line }) {
     const button = element('button', { type: 'button', className: 'btn btn-sm btn-outline-primary az-filter-btn' });
     button.innerHTML = '<i class="fas fa-filter" aria-hidden="true"></i> <span class="az-filter-word">Filter</span> <span class="az-filter-count"></span> <span aria-hidden="true">&#9662;</span>';
     const lineButton = lineSelectButton(id, rows);
-    after.after(button, lineButton);
 
     const lineText = element('button', { type: 'button', className: 'az-filter-line__text' });
     const lineCount = element('span', { className: 'az-filter-line__count' });
@@ -108,6 +107,9 @@ export function createFilterBar(id, rows, { after, line }) {
 
     const controls = () => [...search.parentElement.querySelectorAll('input, select, button')];
     const takeBuilder = () => { if (builder) builderSlot.append(builder); };
+    // SearchBuilder places its AND/OR buttons by measuring the box, which measures nothing while it is kept out of sight;
+    // its own resize handler places them again
+    const placeLogic = () => globalThis.$?.(window).trigger('resize.dtsb');
     const pop = createPopover({
         anchor: button, name: 'table-filter', title: 'Filter', wide: true, stay: true, fit: true, trigger: 'manual',
         render(body, ctl) {
@@ -115,6 +117,7 @@ export function createFilterBar(id, rows, { after, line }) {
             body.append(search, builderSlot, foot);
             takeBuilder();
             paint();
+            queueMicrotask(placeLogic);      // once the surface is in the page
             return () => { if (builder && home) home.append(builder); };
         }
     });
@@ -185,6 +188,7 @@ export function createFilterBar(id, rows, { after, line }) {
 
     /** Open the pop-over, with the bar shown first if the panel's controls are hidden. */
     function open() {
+        if (!button.isConnected) return;
         if (!button.getClientRects().length) document.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"] .tile-toggle-controls`)?.click();
         pop.open();
         input.focus();
@@ -209,6 +213,8 @@ export function createFilterBar(id, rows, { after, line }) {
          */
         adopt(dataTable, settings, smartFor) {
             table = { dataTable, settings, smartFor };
+            // the buttons join the bar with the first table: a panel that cannot have one (large-plot mode) has none
+            if (!button.isConnected) after.after(button, lineButton);
             const box = dataTable.searchBuilder?.container?.();
             builder = box ? (box.jquery ? box[0] : box) : null;
             home = builder?.parentElement || null;
@@ -216,6 +222,7 @@ export function createFilterBar(id, rows, { after, line }) {
             input.value = settings.searchText || '';
             if (pop.isOpen()) {
                 takeBuilder();
+                placeLogic();
                 if (focusAt >= 0) controls()[focusAt]?.focus({ preventScroll: true });
             }
             focusAt = -1;
