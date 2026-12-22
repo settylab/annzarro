@@ -5,7 +5,6 @@ import json
 import logging
 from urllib.parse import quote, quote_plus
 
-import numpy as np
 import pytest
 
 from annzarro.agent.check import check_panel_set
@@ -44,7 +43,7 @@ def path(tmp_path_factory):
     names, attrs = [str(n) for n in obs[key][:]], dict(obs[key].attrs)
     names[7], names[8] = NAME, "s1.AAACCTG-1"
     del obs[key]
-    zarr_compat.write_array(obs, key, np.asarray(names, dtype=object), chunks=(len(names),)).attrs.update(attrs)
+    zarr_compat.write_strings(obs, key, names, chunks=(len(names),)).attrs.update(attrs)
     zarr_compat.consolidate(path)
     return path
 
