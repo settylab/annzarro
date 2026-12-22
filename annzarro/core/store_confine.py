@@ -508,26 +508,34 @@ def _dataset_refs(dataset):
 
 
 def _referenced_objects(obj):
-    """The objects the ``categories`` attribute of an HDF5 object refers to by object reference or region reference (a legacy
-    categorical keeps the categories of a column this way: the one attribute server code dereferences). A reference that cannot be
-    followed raises ``_Unjudgeable``. Other attributes are not looked at: a reader that followed another reference is met by the
-    guard on the dataset it gets (``install_h5_guard``)."""
+    """The objects the attributes of an HDF5 object (a low-level id) refer to. A reference of ``categories`` that cannot be followed cannot be
+    judged (``_Unjudgeable``); one of another attribute that leads to nothing, or of a kind h5py cannot read, is passed over."""
     import h5py
     import numpy as np
-    try:
-        if not h5py.h5a.exists(obj, b"categories"):
-            return
-        attr = h5py.h5a.open(obj, b"categories")
-        kind = h5py.check_ref_dtype(attr.dtype)
-        if kind is None:
-            return
-        values = np.empty(attr.shape, dtype=h5py.ref_dtype if kind is h5py.Reference else h5py.regionref_dtype)
-        attr.read(values)
+    for i in range(h5py.h5a.get_num_attrs(obj)):
+        strict = True
+        try:
+            attr = h5py.h5a.open(obj, index=i)
+            strict = attr.name == b"categories"
+            kind = attr.get_type()
+            if not isinstance(kind, h5py.h5t.TypeReferenceID) or attr.get_space().get_simple_extent_type() == h5py.h5s.NULL:
+                continue
+            values = np.empty(attr.shape, dtype=h5py.regionref_dtype if kind.equal(h5py.h5t.STD_REF_DSETREG) else h5py.ref_dtype)
+            attr.read(values)
+        except Exception as exc:
+            if strict:
+                raise _Unjudgeable() from exc
+            continue
         for ref in values.reshape(-1):
             if ref:
-                yield h5py.h5r.dereference(ref, obj)
-    except Exception as exc:
-        raise _Unjudgeable() from exc
+                try:
+                    target = h5py.h5r.dereference(ref, obj)
+                    h5py.h5o.get_info(target)
+                except Exception as exc:
+                    if strict:
+                        raise _Unjudgeable() from exc
+                    continue
+                yield target
 
 
 def _h5_refs(handle, tolerant: bool):

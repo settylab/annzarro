@@ -298,24 +298,44 @@ def test_a_read_that_is_not_the_readers_is_untouched_by_the_guard(tmp_path):
         assert list(fh["v"][()]) == [0, 1, 2, 3]
 
 
-def test_a_reference_in_another_attribute_is_met_by_the_guard_not_the_walk(tmp_path):
-    """The walk follows the references of ``categories`` only (the one attribute the readers dereference); a reader that
-    followed another is stopped when it gets the dataset."""
+def test_a_reference_in_any_attribute_is_followed_by_the_walk(tmp_path):
+    """The readers also look a table's index up by an attribute, and a reference can stand in any of them."""
     import h5py
     data, state = tmp_path / "data", tmp_path / "state"
     data.mkdir()
     own = _secret_json(state)
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
-        codes = fh.create_group("obs").create_dataset("evil", data=np.zeros(3, dtype="i1"))
-        codes.attrs["other"] = _hidden(fh, "storage", own, own.stat().st_size)
+        fh.create_group("obs").attrs["_index"] = _hidden(fh, "storage", own, own.stat().st_size)
+    with h5py.File(top, "r") as fh:
+        assert [kind for kind, _ in store_confine._h5_refs(fh, True)] == ["storage"]
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
+    with pytest.raises(store_confine.StoreEscapeError):
+        _verify(top)
+
+
+def _keep_out_of_the_walk(fh, ref):
+    """``ref`` as a value of a dataset: the walk follows the references of attributes only."""
+    import h5py
+    fh.create_group("obs").create_dataset("c", data=np.array([ref], dtype=object), dtype=h5py.ref_dtype)
+
+
+def test_a_reference_among_the_values_of_a_dataset_is_met_by_the_guard_not_the_walk(tmp_path):
+    """The walk follows the references of attributes; a reader that followed another is stopped when it gets the dataset."""
+    import h5py
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    own = _secret_json(state)
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        _keep_out_of_the_walk(fh, _hidden(fh, "storage", own, own.stat().st_size))
     with h5py.File(top, "r") as fh:
         assert list(store_confine._h5_refs(fh, True)) == []
     store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     store_confine.check_h5_path(top)
     with h5py.File(top, "r") as fh:
         with pytest.raises(store_confine.StoreEscapeError):
-            fh[fh["obs/evil"].attrs["other"]]
+            fh[fh["obs/c"][0]]
 
 
 def test_the_guard_is_installed_once_and_comes_back_when_it_is_removed(tmp_path):
@@ -357,7 +377,7 @@ def test_the_scope_of_a_dataset_is_the_file_the_reader_opened_not_a_name_given_t
 def test_the_scope_follows_the_file_the_reader_opened_not_the_one_it_checked(tmp_path, monkeypatch):
     """h5ad_reader._open: check_h5_path(path) puts the file it resolves in scope; the name is swapped before h5py opens it;
     verify_h5 re-resolves the name and agrees with the handle, and walks the new file (the walk passes: the reference is not in
-    ``categories``). The opened file was never put in scope, so the guard judges none of its datasets."""
+    an attribute). The opened file was never put in scope, so the guard judges none of its datasets."""
     import h5py
     from annzarro.core import h5ad_reader
     data, state = tmp_path / "data", tmp_path / "state"
@@ -366,10 +386,9 @@ def test_the_scope_follows_the_file_the_reader_opened_not_the_one_it_checked(tmp
     top, evil = data / "t.h5ad", data / "evil.h5"
     _plain(top)
     with h5py.File(evil, "w") as fh:
-        fh.create_group("obs").create_dataset("c", data=np.zeros(3, dtype="i1")).attrs["other"] = \
-            _hidden(fh, "storage", own, own.stat().st_size)
+        _keep_out_of_the_walk(fh, _hidden(fh, "storage", own, own.stat().st_size))
     with h5py.File(evil, "r") as fh:
-        assert MARKER.encode() in bytes(fh[fh["obs/c"].attrs["other"]][()][0]), "precondition: HDF5 reads the own bytes"
+        assert MARKER.encode() in bytes(fh[fh["obs/c"][0]][()][0]), "precondition: HDF5 reads the own bytes"
     store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     original = store_confine.check_h5_path
 
@@ -380,7 +399,7 @@ def test_the_scope_follows_the_file_the_reader_opened_not_the_one_it_checked(tmp
     monkeypatch.setattr(store_confine, "check_h5_path", check_then_swap)
     with h5ad_reader._open(str(top)) as fh:
         try:
-            got = fh[fh["obs/c"].attrs["other"]]
+            got = fh[fh["obs/c"][0]]
         except store_confine.StoreEscapeError:
             return
         raise AssertionError("not refused: read %r" % bytes(got[()][0])[:60])
@@ -403,7 +422,7 @@ def test_a_second_configure_keeps_the_scope_of_an_open_handle(tmp_path):
 
 def test_a_dataset_in_a_file_reached_by_a_link_is_judged_after_the_walk_passes(tmp_path):
     """t.h5ad links (external link) to b.h5 in the data folder; b.h5 holds a dataset whose own-storage is reached only by a
-    reference in a non-categories attribute (the walk passes). The guard must judge it: b.h5 is in scope only through
+    reference among the values of a dataset (the walk passes). The guard must judge it: b.h5 is in scope only through
     ``_h5_scope_add`` in ``_expand``. Pins that call."""
     import h5py
     data, state = tmp_path / "data", tmp_path / "state"
@@ -411,24 +430,23 @@ def test_a_dataset_in_a_file_reached_by_a_link_is_judged_after_the_walk_passes(t
     own = _secret_json(state)
     b = data / "b.h5"
     with h5py.File(b, "w") as fh:
-        fh.create_group("obs").create_dataset("c", data=np.zeros(3, dtype="i1")).attrs["other"] = \
-            _hidden(fh, "storage", own, own.stat().st_size)
+        _keep_out_of_the_walk(fh, _hidden(fh, "storage", own, own.stat().st_size))
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
         fh["lnk"] = h5py.ExternalLink("b.h5", "/obs/c")
     with h5py.File(top, "r") as fh:
         obj = fh["lnk"]
-        assert MARKER.encode() in bytes(obj.file[obj.attrs["other"]][()][0]), "precondition: HDF5 reads the own bytes"
+        assert MARKER.encode() in bytes(obj.file[obj[0]][()][0]), "precondition: HDF5 reads the own bytes"
         del obj                                       # b.h5 stays open in this process while a handle to it lives
     import gc
     gc.collect()
     store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     store_confine.check_h5_path(top)
     with h5py.File(top, "r", driver="sec2") as fh:
-        store_confine.verify_h5(fh, str(top))         # the walk passes (the reference is not in categories)
+        store_confine.verify_h5(fh, str(top))         # the walk passes (the reference is not in an attribute)
         obj = fh["lnk"]
         try:
-            got = obj.file[obj.attrs["other"]]
+            got = obj.file[obj[0]]
         except store_confine.StoreEscapeError:
             return
         raise AssertionError("not refused: read %r" % bytes(got[()][0])[:60])

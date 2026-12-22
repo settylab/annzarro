@@ -83,7 +83,7 @@ def _make(path, kind, other, how):
 
 
 WAYS = [("raw", "one"), ("mapped", "one"), ("nested", "one"), ("raw", "part"), ("raw", "two"),
-        ("mapped", "two"), ("raw", "table"), ("mapped", "table")]
+        ("mapped", "two"), ("raw", "table"), ("mapped", "table"), ("nested", "table")]
 
 
 def _column(path):
@@ -104,9 +104,8 @@ def test_a_file_is_judged_whole(folders, kind, how):
     store_confine.configure(False, lambda: [str(data)], follow_h5ad_external_files=True)
 
     def opened():
-        with h5ad_reader._open(path) as f:
-            # only ``categories`` is followed when the file is opened; what another attribute refers to is judged when it is read
-            return "opened" if how != "table" else f[f["obs"].attrs["_index"]][:]
+        with h5ad_reader._open(path):
+            return "opened"
     assert _outcome(opened) == store_confine.REFUSAL
 
 
