@@ -62,19 +62,23 @@ STATE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}
            names: d.map(t => t.name) }; }"""
 
 
-def _link(base, dataset, colours, table=False):
+def _link(base, dataset, colours, table=False, genes=None):
     """Cell plots (id -> colour obs key) side by side, and a cell table below."""
     plots = {pid: {"id": pid, "title": pid, **UMAP, "z": None, "color": {"type": "obs", "key": key, "column": ""}}
              for pid, key in colours.items()}
     tiles = [{"type": "tile", "id": pid} for pid in plots]
     row = {"type": "split", "direction": "horizontal", "panes": [{"percentage": 100 // len(tiles)}] * len(tiles),
-           "children": tiles} if len(tiles) > 1 else tiles[0]
+           "children": tiles} if len(tiles) > 1 else (tiles or [None])[0]
     configs = dict(plots)
     if table:
         row = {"type": "split", "direction": "vertical", "panes": [{"percentage": 50}] * 2,
                "children": [row, {"type": "tile", "id": "cell-table-A"}]}
         configs["cell-table-A"] = {"id": "cell-table-A", "title": "cell-table-A",
                                    "columns": [{"type": "obs", "key": "leiden", "column": ""}]}
+    if genes:                   # a gene table alone, of one var column
+        row = {"type": "tile", "id": "gene-table-A"}
+        configs = {"gene-table-A": {"id": "gene-table-A", "title": "gene-table-A",
+                                    "columns": [{"type": "var", "key": genes, "column": ""}]}}
     layout = {"v": 1, "hierarchy": [row], "controlState": {}, "panelConfigs": configs}
     view = {"v": 1, "subset": None, "layout": layout}
     return (f"{base}/?dataset_path={dataset}#view="
@@ -82,7 +86,7 @@ def _link(base, dataset, colours, table=False):
 
 
 class _Page:
-    def __init__(self, pw, base, dataset, colours, table=False, initial_hold=0, large_above=None):
+    def __init__(self, pw, base, dataset, colours, table=False, initial_hold=0, large_above=None, genes=None):
         try:
             self.browser = pw.chromium.launch()
         except Exception as exc:
@@ -99,7 +103,7 @@ class _Page:
             self.page.route("**/api/v1/config", patch)
         self.page.add_init_script(f"window.__initialHold = {initial_hold};")
         self.page.add_init_script(f"window.addEventListener('DOMContentLoaded', ({HOLD}));")
-        self.page.goto(_link(base, dataset, colours, table))
+        self.page.goto(_link(base, dataset, colours, table, genes))
         self.ids = list(colours)
         if not initial_hold:
             self.page.wait_for_selector("#subset-button:not([hidden])", timeout=60_000)
@@ -239,7 +243,53 @@ def test_cancel_aborts_requests_keeps_the_plot_and_load_reads_again(server):
             s.close()
 
 
+def _column_cells(s, tile):
+    """The first rows' cells of the table's one column: [text, tooltip]."""
+    return s.page.evaluate("""(t) => [...document.querySelectorAll(`.tile[data-tile-id="${t}"] .dataTables_scrollBody tbody tr`)]
+        .slice(0, 5).map(r => [r.children[1].textContent, r.children[1].querySelector('[title]')?.title || ''])""", tile)
+
+
+def _all_aborted(s, part, at_least):
+    """Every held request with `part` in its URL was aborted (the 20 s hold is far from over)."""
+    try:
+        s.page.wait_for_function("([p, n]) => { const r = window.__net.filter(r => r.url.includes(p)); return r.length >= n && r.every(r => r.aborted); }",
+                                 arg=[part, at_least], timeout=5000)
+    except sync_api.TimeoutError:
+        raise AssertionError(f"a canceled read went on: {[r for r in s.net() if part in r['url']]}") from None
+
+
+def _table_rows_uncovered(s, tile):
+    """The rows are there, the column is being read, and nothing lies over them."""
+    s.overlay(tile).first.wait_for(state="visible", timeout=10_000)
+    assert [c[0] for c in _column_cells(s, tile)] == ["\u2026"] * 5
+    assert s.page.locator(f'.tile[data-tile-id="{tile}"] .az-wait').count() == 0, "a line lies over the rows"
+
+
+def _says_stopped(s, tile, name):
+    """The stopped column in words: its header, its cells, the bar below and that tag's pop-over; no file can be written."""
+    box = f'.tile[data-tile-id="{tile}"]'
+    s.page.wait_for_selector(f'{box} .ps-tag[data-tag="score"]', timeout=5000)
+    assert s.page.locator(f'{box} .dataTables_scrollHead th').nth(1).inner_text().startswith(f"{name} (stopped)")
+    assert _column_cells(s, tile) == [["\u2013", "stopped"]] * 5
+    assert s.page.inner_text(f'{box} .ps-tag[data-tag="score"]') == "Column stopped"
+    s.page.locator(f'{box} .ps-tag[data-tag="score"]').click()
+    assert f"'{name}' was stopped." in s.page.inner_text(f'{box} .ps-pop[data-pop="score"]')
+    assert s.page.locator(f'{box} [id^=export-csv-]').is_disabled()
+
+
+def _retry_reads(s, tile):
+    """Retry, from the bar tag's pop-over: the values come and the file can be written."""
+    box = f'.tile[data-tile-id="{tile}"]'
+    if not s.page.locator(f'{box} .ps-pop[data-pop="score"]').is_visible():       # a click elsewhere closed it
+        s.page.locator(f'{box} .ps-tag[data-tag="score"]').click()
+    s.page.locator(f'{box} .ps-pop[data-pop="score"] [data-ps-action="score-retry"]').click()
+    s.page.wait_for_selector(f'{box} [id^=export-csv-]:not([disabled])', timeout=20_000)
+    assert all(text and text not in ("\u2026", "\u2013") for text, _ in _column_cells(s, tile))
+
+
 def test_cancel_on_the_first_load_leaves_placeholders_with_load(server):
+    """A plot with nothing drawn yet is left as a placeholder with Load. A table draws its rows at once, so its Cancel is in the
+    badge below them: the stopped column says so and Retry reads it."""
     base, dataset = server
     with sync_api.sync_playwright() as pw:
         s = _Page(pw, base, dataset, {"cell-plot-A": "leiden"}, table=True, initial_hold=20_000)
@@ -247,24 +297,39 @@ def test_cancel_on_the_first_load_leaves_placeholders_with_load(server):
             s.page.wait_for_selector("#subset-button:not([hidden])", timeout=60_000)
             plot_cancel = s.cancel_button("cell-plot-A")
             plot_cancel.wait_for(state="visible", timeout=10_000)
-            table_cancel = s.cancel_button("cell-table-A")
-            table_cancel.wait_for(state="visible", timeout=10_000)
+            _table_rows_uncovered(s, "cell-table-A")
             s.shot("cancel-button-table.png", "cell-table-A")
             plot_cancel.click()
-            table_cancel.click()
-            for tile in ("cell-plot-A", "cell-table-A"):
+            s.press_cancel("cell-table-A")
+            for tile in ("cell-plot-A",):
                 s.page.wait_for_selector(f'.tile[data-tile-id="{tile}"] .coverage-placeholder', timeout=5000)
                 text = s.page.inner_text(f'.tile[data-tile-id="{tile}"] .coverage-placeholder')
                 assert "canceled" in text.lower(), f"{tile}: {text!r}"
                 assert s.page.locator(f'.tile[data-tile-id="{tile}"] .ps-action[data-ps-action="redraw"]').count() == 1
+            _all_aborted(s, "columns=leiden", 2)                       # the plot's read and the table's
+            _says_stopped(s, "cell-table-A", "leiden")
             s.shot("cancelled-placeholder-plot.png", "cell-plot-A")
             s.shot("cancelled-placeholder-table.png", "cell-table-A")
             s.page.evaluate("() => { window.__initialHold = 0; }")
-            for tile in ("cell-plot-A", "cell-table-A"):
+            for tile in ("cell-plot-A",):
                 s.page.locator(f'.tile[data-tile-id="{tile}"] .ps-action[data-ps-action="redraw"]').click()
+            _retry_reads(s, "cell-table-A")
             s.wait_drawn("cell-plot-A")
-            s.page.wait_for_selector('.tile[data-tile-id="cell-table-A"] .dt-info, .tile[data-tile-id="cell-table-A"] .dataTables_info',
-                                     timeout=20_000)
+        finally:
+            s.close()
+
+
+def test_cancel_on_a_gene_tables_first_load_stops_the_column(server):
+    base, dataset = server
+    with sync_api.sync_playwright() as pw:
+        s = _Page(pw, base, dataset, {}, initial_hold=20_000, genes="gene_name")
+        try:
+            _table_rows_uncovered(s, "gene-table-A")
+            s.press_cancel("gene-table-A")
+            _says_stopped(s, "gene-table-A", "gene_name")
+            _all_aborted(s, "columns=gene_name", 1)
+            s.page.evaluate("() => { window.__initialHold = 0; }")
+            _retry_reads(s, "gene-table-A")
         finally:
             s.close()
 
