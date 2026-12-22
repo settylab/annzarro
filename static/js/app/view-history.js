@@ -10,7 +10,7 @@ import { SessionManager } from '../session-manager.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { onSessionStyleChange } from '../utils/session-style.js';
 import { ownNavigation } from '../utils/own-navigation.js';
-import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson } from '../utils/url-history.js';
+import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButStore } from '../utils/url-history.js';
 import { encodeViewPayload, syncedLocation } from '../utils/deeplink.js';
 import { describeFrom } from '../utils/step-label.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
@@ -395,6 +395,8 @@ export function createViewHistory(host) {
             if (next && new URL(next, window.location.href).href === window.location.href) {
                 // the address holds this view already: an entry for it would be a Back that does nothing
                 _historyPolicy.baseline({ path });
+            } else if (next && _urlSyncView !== null && sameButStore(key, _urlSyncView)) {
+                _writeEntry('replace', next);      // the store's fingerprint came: the address takes it, no entry of its own
             } else if (next) {
                 // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
                 const now = Date.now();

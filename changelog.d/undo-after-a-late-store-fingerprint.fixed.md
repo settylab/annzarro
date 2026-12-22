@@ -1,0 +1,1 @@
+**Undo takes back the last change, not the store's identification.** On a store that takes a moment to identify, the identification arriving later was kept as a history step of its own, so the first **Undo** after a change could leave that change standing.
