@@ -141,9 +141,11 @@ const plotView = (config) => side(viewOf(["cell-plot-P"], { "cell-plot-P": confi
 const CAPTURED = { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" } };
 
 test("H1: a live colour of None is not read as the dataset's clustering colour: opening a link that gets one changes the colour", () => {
-  const live = { ...plotView({ ...CAPTURED, color: { type: "none" } }), fill: fillColour };
-  const own = diffViews(live, plotView({ ...CAPTURED, color: { type: "none" } }));
-  assert.match(own.panels[0].changes.map(c => c.label).join("|"), /Color by/, "the page refills a captured none, so the card says so: " + JSON.stringify(own.panels[0]));
+  const live = { ...plotView({ ...CAPTURED, color: { type: "none", auto: true } }), fill: fillColour };
+  const own = diffViews(live, plotView({ ...CAPTURED, color: { type: "none", auto: true } }));
+  assert.match(own.panels[0].changes.map(c => c.label).join("|"), /Color by/, "the page refills a none of its own, so the card says so: " + JSON.stringify(own.panels[0]));
+  const chosen = { ...CAPTURED, color: { type: "none" } };
+  assert.equal(diffViews({ ...plotView(chosen), fill: fillColour }, plotView(chosen)).panels[0].status, "unchanged", "a none the user chose stays");
   const omitted = diffViews(live, plotView({ ...CAPTURED }));
   assert.equal(omitted.panels[0].status, "changed");
 });

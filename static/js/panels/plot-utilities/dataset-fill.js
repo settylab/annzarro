@@ -146,8 +146,8 @@ export function chooseDefaultAxes(plotType, datasetStructure) {
  * the panel (panel-ui-make.js) and the "What will change" card (through `env.fill` of schema/opened-form.js) share, so the card predicts what opening does.
  *
  * An axis is filled when it is absent or has no type; `equalAspect: true` only for a cell plot whose x AND y were both filled from one `obsm`
- * key and that did not say; `z` when the dataset gives a third column and `z` is undefined (a written null stays); `color` when absent or of
- * type none: `highly_variable` (gene plot), else `leiden`, `louvain` or the first column holding "cluster" (cell plot), marked `auto`. An `auto`
+ * key and that did not say; `z` when the dataset gives a third column and `z` is undefined (a written null stays); `color` when absent or the
+ * page's own none (marked `auto`; a none without the mark is the user's choice and stays): `highly_variable` (gene plot), else `leiden`, `louvain` or the first column holding "cluster" (cell plot), marked `auto`. An `auto`
  * colour whose column the dataset lacks is dropped first (the key is then listed as undefined) and chosen again.
  * @param {'cells'|'genes'} plotType
  * @param {Object} settings
@@ -173,7 +173,7 @@ export function fillFromDataset(plotType, settings, datasetStructure, blocked = 
     const columns = datasetStructure?.[color.type]?.columns;
     if (Array.isArray(columns) && !columns.includes(color.key)) { color = undefined; out.color = undefined; }
   }
-  if (!color || color.type === 'none') {
+  if (!color || (color.type === 'none' && color.auto)) {
     let found = null;
     if (isGenePlot) {
       if (datasetStructure?.var?.columns?.includes('highly_variable')) found = { type: 'var', key: 'highly_variable', column: '', auto: true };

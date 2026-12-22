@@ -154,6 +154,10 @@ test("fillFromDataset: two columns, three columns, none, colour, and it never mu
   assert.equal(fillFromDataset("cells", { color: { type: "obs", key: "mine", column: "" } }, structure).color, undefined, "a colour the user picked stays");
   assert.ok("color" in fillFromDataset("cells", { color: { type: "obs", key: "gone", column: "", auto: true } }, { obs: { columns: ["_index", "a", "b"] } }), "an auto colour with no replacement is dropped");
   assert.equal(fillFromDataset("genes", {}, { var: { columns: ["_index", "highly_variable"] } }).color.key, "highly_variable");
+  for (const [kind, has] of [["cells", structure], ["genes", { var: { columns: ["_index", "highly_variable"] } }]]) {
+    assert.equal(fillFromDataset(kind, { color: { type: "none", key: "", column: "" } }, has).color, undefined, "a stored none is the user's choice");
+    assert.ok(fillFromDataset(kind, { color: { type: "none", key: "", column: "", auto: true } }, has).color.key, "the page's own none gets the default");
+  }
 });
 
 test("the Cells shown row is the page's own comparison: two spellings of one filter say nothing, a different filter says so (mutant: a text compare)", () => {

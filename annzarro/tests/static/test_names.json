@@ -5510,6 +5510,9 @@
   "test_the_cell_plot_makes_an_empty_grouping_beside_itself_focuses_it_and_says_so_once",
   "test_undo_closes_an_untouched_grouping_the_plot_made_and_leaves_an_edited_one"
  ],
+ "annzarro/tests/browser/test_no_colour_stays.py": [
+  "test_a_colour_set_to_none_stays_none"
+ ],
  "annzarro/tests/browser/test_no_unnamed_legend.py": [
   "test_a_categorical_legend_survives_an_axis_change",
   "test_open_without_the_colour_then_change_an_axis",
