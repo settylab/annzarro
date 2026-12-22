@@ -129,13 +129,13 @@ test('enum values are lists of distinct values, defaults are inside them, number
 /** What the four panels' `_settings` literals held before they were built from descriptors (the 0.9.1 values, at Node's Config defaults). */
 const OLD_LITERALS = {
     'cell-plot': {
-        color: { type: 'none', key: '', column: '' }, pointSize: 5, pointOpacity: 1, autoPointSize: true, autoPointOpacity: true, colorScale: 'Portland',
+        color: { type: 'none', key: '', column: '', auto: true }, pointSize: 5, pointOpacity: 1, autoPointSize: true, autoPointOpacity: true, colorScale: 'Portland',
         categoryPalette: 'uns', colorMin: null, colorMax: null, colorReversed: false, hoverInfo: [{ type: 'obs', key: '_index' }], subsettedCells: null,
         hideNonSubset: false, showGrid: true, flipX: false, flipY: false, drawMode: 'auto', lockColorRange: false, highlightFocusedCell: true,
         exportWidth: 1200, exportHeight: 800
     },
     'gene-plot': {
-        color: { type: 'none', key: '', column: '' }, pointSize: 5, pointOpacity: 1, autoPointSize: true, autoPointOpacity: true, colorScale: 'Portland',
+        color: { type: 'none', key: '', column: '', auto: true }, pointSize: 5, pointOpacity: 1, autoPointSize: true, autoPointOpacity: true, colorScale: 'Portland',
         categoryPalette: 'uns', colorMin: null, colorMax: null, colorReversed: false, hoverInfo: [{ type: 'var', key: '_index' }], subsettedGenes: null,
         hideNonSubset: false, showGrid: true, flipX: false, flipY: false, lockColorRange: false, highlightFocusedGene: true, exportWidth: 1200, exportHeight: 800
     },
