@@ -189,19 +189,29 @@ def choose_map(page, selector, value, *, timeout=10_000):
 
 # ---- the page at rest ----
 
-_AT_REST = """async (ms) => {
-  const reply = await window.annzarroHeadless.settled(window.annzarroPlots(), { timeoutMs: ms });
-  if (!reply.ok) throw new Error('the page did not settle: ' + JSON.stringify(reply));
-  const seen = () => JSON.stringify([...document.querySelectorAll('.tile, .js-plotly-plot, .notification')]
-    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.className]; }));
+# the value of `snapshot` (a JavaScript function) unchanged over `frames` animation frames; a page that never rests fails
+_STILL = """async ({ frames, ms }) => {
+  const snapshot = %s;
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  let last = seen();
-  for (let still = 0; still < 10; still += 1) {
+  const end = performance.now() + ms;
+  let last = JSON.stringify(snapshot());
+  for (let still = 0; still < frames; still += 1) {
     await frame();
-    const now = seen();
+    const now = JSON.stringify(snapshot());
     if (now !== last) { still = 0; last = now; }
+    if (performance.now() > end) throw new Error('still moving after ' + ms + ' ms: ' + now.slice(0, 2000));
   }
 }"""
+
+
+def wait_still(page, snapshot, *, frames=10, timeout=30_000):
+    """Wait until ``snapshot()`` (JavaScript) has not changed for ``frames`` frames. An old state is still too: wait
+    for what the test is about first, and for this afterwards."""
+    page.evaluate(_STILL % snapshot, {"frames": frames, "ms": timeout})
+
+
+_TILES = """() => [...document.querySelectorAll('.tile, .js-plotly-plot, .notification')]
+    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.className]; })"""
 
 
 def wait_until_settled(page, *, timeout=60_000):
@@ -210,26 +220,19 @@ def wait_until_settled(page, *, timeout=60_000):
     has moved for 10 frames. For a view that was just loaded; after a change on a settled page, wait for the change first.
     """
     page.wait_for_function("() => !!(window.annzarroHeadless && window.annzarroPlots)", timeout=timeout)
-    page.evaluate(_AT_REST, timeout)
+    page.evaluate("""async (ms) => {
+        const reply = await window.annzarroHeadless.settled(window.annzarroPlots(), { timeoutMs: ms });
+        if (!reply.ok) throw new Error('the page did not settle: ' + JSON.stringify(reply));
+    }""", timeout)
+    wait_still(page, _TILES, timeout=timeout)
 
 
-# ---- the header at rest ----
-
-# fonts loaded, and the header, the bar and the focus inputs unmoved and unchanged for `frames` frames
-_HEADER_STILL = """async (frames) => {
-  await document.fonts.ready;
-  const seen = () => JSON.stringify([...document.querySelectorAll('#app-header, #app-header *, #dataset-stats, #dataset-stats *')]
-    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.getAttribute('class'), e.value, e.scrollLeft, e.childElementCount ? '' : e.textContent]; }));
-  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  let last = seen();
-  for (let still = 0; still < frames; still += 1) {
-    await frame();
-    const now = seen();
-    if (now !== last) { still = 0; last = now; }
-  }
-}"""
+_HEADER = """() => [...document.querySelectorAll('#app-header, #app-header *, #dataset-stats, #dataset-stats *')]
+    .map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height, e.getAttribute('class'), e.value, e.scrollLeft, e.childElementCount ? '' : e.textContent]; })"""
 
 
 def wait_header_still(page, frames=10):
-    """For layout measurements of the header and the dataset bar: after what the test waits for has arrived."""
-    page.evaluate(_HEADER_STILL, frames)
+    """For layout measurements of the header and the dataset bar, after what the test waits for has arrived: fonts
+    loaded, and the header, the bar and the focus inputs unmoved and unchanged for ``frames`` frames."""
+    page.evaluate("async () => { await document.fonts.ready; }")
+    wait_still(page, _HEADER, frames=frames)

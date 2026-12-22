@@ -36,6 +36,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
+from annzarro.tests.ui_helpers import wait_still  # noqa: E402
 
 SHOTS = os.environ.get("TILE_GROW_SHOTS")
 
@@ -136,7 +137,12 @@ MEASURE = """() => {
 
 def settle(page, ready_js, timeout=40):
     page.wait_for_function(ready_js, timeout=timeout * 1000)
-    page.wait_for_timeout(1500)
+    rest(page)
+
+
+def rest(page):
+    """Every tile, row and plot has the size it keeps (`measure` then looks again, a second later)."""
+    wait_still(page, MEASURE)
 
 
 def measure(page):
@@ -313,7 +319,8 @@ def test_dragging_the_row_handle_and_a_split_handle_still_resize(server, mkpage)
     page.mouse.down()
     page.mouse.move(hb["x"] + 250, hb["y"] + 100, steps=8)
     page.mouse.up()
-    page.wait_for_timeout(1500)
+    page.wait_for_function("() => { const [a, b] = [...document.querySelectorAll('.split-pane')].map(p => p.getBoundingClientRect().width); return a > b + 100; }")
+    rest(page)
     widths = page.evaluate("() => [...document.querySelectorAll('.split-pane')].map(p => p.getBoundingClientRect().width)")
     assert widths[0] > widths[1] + 100, widths
     shot(page, "split-dragged")
@@ -331,7 +338,8 @@ def test_dragging_the_row_handle_and_a_split_handle_still_resize(server, mkpage)
     page.mouse.down()
     page.mouse.move(hb["x"] + hb["width"] / 2, hb["y"] + 152, steps=8)
     page.mouse.up()
-    page.wait_for_timeout(1500)
+    page.wait_for_function("h => document.querySelector('.tile-container > .panel-wrapper').getBoundingClientRect().height > h + 100", arg=h0)
+    rest(page)
     after = page.evaluate(MEASURE)
     assert abs(after["wrappers"][0]["h"] - (h0 + 150)) <= 3, (h0, after["wrappers"])
     assert after["wrappers"][0]["min"] >= h0 + 147
@@ -344,6 +352,7 @@ def test_dragging_the_row_handle_and_a_split_handle_still_resize(server, mkpage)
     page.mouse.down()
     page.mouse.move(hb["x"] + 100, hb["y"] - 400, steps=8)
     page.mouse.up()
-    page.wait_for_timeout(1500)
+    page.wait_for_function("h => parseFloat(document.querySelector('.tile-container > .panel-wrapper').style.getPropertyValue('--panel-height')) < h - 100", arg=after["wrappers"][0]["min"])
+    rest(page)
     m, m2 = measure(page)
     check(m, m2)
