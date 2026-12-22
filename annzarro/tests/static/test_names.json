@@ -18320,6 +18320,7 @@
   "test_the_check_tool_gives_the_notes_of_the_sites_lines"
  ],
  "annzarro/tests/server/test_agent_state_dir.py": [
+  "test_a_file_that_goes_while_the_run_directory_is_looked_at_does_not_stop_a_start",
   "test_a_foreign_file_in_a_closed_run_directory_is_removed_too",
   "test_a_link_to_another_users_directory_is_removed_not_taken_over",
   "test_a_linked_run_directory_that_is_open_is_not_changed_through_the_link",

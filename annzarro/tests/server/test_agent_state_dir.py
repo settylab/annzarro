@@ -144,6 +144,21 @@ def test_what_someone_else_left_in_a_writable_run_directory_is_removed(tmp_path,
     assert not planted.exists() and mine.exists() and _mode(state / "run") == 0o700
 
 
+def test_a_file_that_goes_while_the_run_directory_is_looked_at_does_not_stop_a_start(tmp_path, monkeypatch):
+    """Another process renames its temporary file into place between the listing and the look at it."""
+    run = tmp_path / "run"
+    run.mkdir(mode=0o700)
+    (run / ".half.tmp").write_text("")
+    scandir = os.scandir
+
+    def listed(path):
+        entries = scandir(path)
+        (run / ".half.tmp").unlink()
+        return entries
+    monkeypatch.setattr(owner.os, "scandir", listed)
+    assert owner.prepare_run_dir({"state_dir": str(tmp_path)}) is None
+
+
 def test_a_run_directory_of_another_user_is_refused_and_not_touched(tmp_path, monkeypatch):
     state = _state(tmp_path, 0o755)
     (state / "run").mkdir()

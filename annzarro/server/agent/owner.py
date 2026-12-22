@@ -150,7 +150,10 @@ def _tighten(run):
     stuck = []
     with os.scandir(run) as entries:
         for entry in entries:
-            if _is_mine(entry.stat(follow_symlinks=False)):
+            try:
+                if _is_mine(entry.stat(follow_symlinks=False)):
+                    continue
+            except FileNotFoundError:       # another process put its finished file in place meanwhile
                 continue
             try:
                 if linked:
