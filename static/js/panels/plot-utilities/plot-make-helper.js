@@ -1,6 +1,5 @@
 import { DataManager } from '../../data-manager.js';
 import { plotlyText } from '../../utils/escape-html.js';
-import { CLOUD_CAMERA } from '../../utils/scene-3d.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
 import { recordCameraOnRelease } from '../../utils/scene-camera.js';
@@ -325,9 +324,12 @@ export function createLayout(settings) {
     // a flipped axis is fitted to the data and runs backwards, as in 2D (a drawn 3D plot changes through relayout, which keeps the camera)
     for (const axis of ['x', 'y', 'z']) if (isSceneFlipped(settings, axis)) layout.scene[`${axis}axis`].autorange = 'reversed';
     
-    // the camera the user left, else a new cloud's
-    const { eye, up, center } = settings.viewport3D || JSON.parse(JSON.stringify(CLOUD_CAMERA));
-    layout.scene.camera = { eye, up, center };
+    // the camera the user left. A new cloud's is not set here but in the template (scene-camera.js withHomeCamera): with a
+    // camera in the layout Plotly leaves the axis ranges it reports at those of an empty scene
+    if (settings.viewport3D) {
+      const { eye, up, center } = settings.viewport3D;
+      layout.scene.camera = { eye, up, center };
+    }
     
     // Remove the 2D axis configuration for 3D plots.
     delete layout.xaxis;
