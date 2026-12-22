@@ -418,11 +418,10 @@ def test_obsp_titles(name, title, data, tmp_path):
     got = outcome(document, path)
     inside = np.asarray(m[5].todense()).ravel() > 0.5
     want = int(inside[rows].sum() if name.startswith("suffix") else inside.sum())
-    if name in ("plain", "suffix-keyed"):
-        assert got == want
-    else:
+    if name != "suffix-keyed":                                         # whether the page adds the words depends on the cells shown: the title is not known
         assert got is None, (got, want)
-    if name == "suffix-keyed":                                         # the key finds the column whatever the title says
+    else:                                                              # the key finds the column whatever the title says
+        assert got == want
         (decision,) = build(document, dataset=nh.DATASET)["nodes"]["cell-table-a#filter"]["steps"][0]["criteria"]
         assert decision["is"] == "bound" and decision["type"] == decision["cells"], decision
 
