@@ -60,6 +60,7 @@ export function renderPasteRules(key, disabled, commit, fail) {
             if (input) input.classList.toggle('is-invalid', !!text);
         });
         const dirty = JSON.stringify(rules) !== JSON.stringify(original());
+        root.toggleAttribute('data-unsaved', dirty);
         saveButton.disabled = disabled || !dirty || problems.some(Boolean) || rules.length > maxRules;
         testSample(problems);
     }

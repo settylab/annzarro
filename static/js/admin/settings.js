@@ -21,13 +21,16 @@ listen('pointercancel', released);
 /**
  * The reads and changes of a page of settings. Only the newest read is drawn, and none while a field of the page has the
  * focus, which would take its text away: the page is read again when the field is left. Nor is it
- * drawn during a press, which would take the pressed button away: it is read after the click.
+ * drawn during a press, which would take the pressed button away: it is read after the click. A row that holds something
+ * not yet saved (`data-unsaved`) stays as it is, with its focus, and the others are drawn around it.
  * @param {{target: function(): HTMLElement, read: function, send: function(Object), draw: function(Object), warn: function(string)}} page
  */
 function settingsPage({ target, read, send, draw, warn }) {
     let newest = null;
     let sending = null;
     let shown = {};
+    const unsaved = () => [...target().querySelectorAll('.policy-row')].filter((row) => row.querySelector('[data-unsaved]'));
+    const named = (rows, name) => rows.find((row) => row.getAttribute('data-key') === name);
     async function load() {
         const mine = {};
         newest = mine;
@@ -44,8 +47,12 @@ function settingsPage({ target, read, send, draw, warn }) {
             target().addEventListener('focusout', load, { once: true });
             return;
         }
+        const kept = unsaved();
         shown = policy;
         draw(policy);
+        const drawn = [...target().querySelectorAll('.policy-row')];
+        for (const row of kept) named(drawn, row.getAttribute('data-key'))?.replaceWith(row);
+        if (kept.some((row) => row.contains(at))) at.focus();
     }
     /** Said in a message too: the row may be gone. */
     function refused(name, text) {
@@ -53,6 +60,7 @@ function settingsPage({ target, read, send, draw, warn }) {
         warn(`${key.label || name} was not saved. ${text}`);
     }
     async function change(name, value) {
+        named(unsaved(), name)?.querySelector('[data-unsaved]').removeAttribute('data-unsaved');     // it is being saved: drawn with the answer
         const answer = send({ [name]: value });
         sending = answer.catch(() => {});
         try {
