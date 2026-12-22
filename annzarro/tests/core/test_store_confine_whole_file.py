@@ -22,7 +22,7 @@ N = 3
 @pytest.fixture(autouse=True)
 def _reset():
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 @pytest.fixture
@@ -101,11 +101,12 @@ def _outcome(call):
 def test_a_file_is_judged_whole(folders, kind, how):
     data, other = folders
     path = _make(data / "a.h5ad", kind, other, how)
-    store_confine.configure(False, lambda: [str(data)])
+    store_confine.configure(False, lambda: [str(data)], follow_h5ad_external_files=True)
 
     def opened():
-        with h5ad_reader._open(path):
-            return "opened"
+        with h5ad_reader._open(path) as f:
+            # only ``categories`` is followed when the file is opened; what another attribute refers to is judged when it is read
+            return "opened" if how != "table" else f[f["obs"].attrs["_index"]][:]
     assert _outcome(opened) == store_confine.REFUSAL
 
 
@@ -120,7 +121,7 @@ def test_the_same_file_reads_by_default(folders, kind, how):
 def test_a_file_on_its_own_reads_whatever_the_setting(folders, follow, how):
     data, other = folders
     path = _make(data / "a.h5ad", "own", other, how)
-    store_confine.configure(follow, lambda: [str(data)])
+    store_confine.configure(follow, lambda: [str(data)], follow_h5ad_external_files=True)
     assert _column(path) == [TEXT] * N
 
 
@@ -134,7 +135,7 @@ def test_an_empty_value_does_not_refuse_a_file(folders):
         obs.attrs.create("none", h5py.Empty(h5py.ref_dtype))
         obs["c"] = np.arange(N)
         del gone, f["gone"]
-    store_confine.configure(False, lambda: [str(data)])
+    store_confine.configure(False, lambda: [str(data)], follow_h5ad_external_files=True)
     assert _column(str(data / "a.h5ad")) == [0, 1, 2]
 
 
@@ -162,7 +163,7 @@ def test_a_value_h5py_cannot_read_does_not_refuse_a_file(folders):
         lib.H5Sclose(space)
     with h5py.File(data / "a.h5ad", "r") as f, pytest.raises(TypeError):
         f["obs"].attrs["new"]
-    store_confine.configure(False, lambda: [str(data)])
+    store_confine.configure(False, lambda: [str(data)], follow_h5ad_external_files=True)
     assert _column(str(data / "a.h5ad")) == [0, 1, 2]
 
 
@@ -171,7 +172,7 @@ def test_a_file_is_judged_whatever_the_names_in_it_are(folders):
     with h5py.File(data / "a.h5ad", "w") as f:
         _table(f)
         f.id.links.create_external(b"\xff\xfe", os.fsencode(str(other / "other.h5")), b"/t")
-    store_confine.configure(False, lambda: [str(data)])
+    store_confine.configure(False, lambda: [str(data)], follow_h5ad_external_files=True)
     try:
         h5ad_reader._open(str(data / "a.h5ad")).close()
         said = "opened"
@@ -186,7 +187,7 @@ def test_the_server_follows_the_setting(folders, tmp_path, kind):
     path = _make(data / "a.h5ad", kind, other, "one")
     for follow in (False, True):
         client = create_app({"TESTING": True, "auth_enabled": False, "host": "127.0.0.1", "data_dir": str(data),
-                             "log_file": str(tmp_path / "t.log"), "follow_symlinks_outside": follow}).test_client()
+                             "log_file": str(tmp_path / "t.log"), "follow_symlinks_outside": follow, "follow_h5ad_external_files": True}).test_client()
         r = client.get("/api/v1/data/obs", query_string={"dataset_path": path, "columns": "c"})
         body = r.get_data(as_text=True)
         assert (r.status_code == 200, TEXT in body) == (follow, follow), (r.status_code, body[:200])
@@ -201,9 +202,9 @@ def test_the_check_after_an_interrupted_save_judges_the_file_too(folders, tmp_pa
         f["uns"] = h5py.ExternalLink(str(other / "other.h5"), "/")
     state = str(tmp_path / "state")
     h5ad_panel_sets._write_marker(path, state, "uns")
-    store_confine.configure(False, lambda: [str(data)])
+    store_confine.configure(False, lambda: [str(data)], follow_h5ad_external_files=True)
     assert _outcome(lambda: h5ad_panel_sets.interrupted_write(path, state)) == store_confine.REFUSAL
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
     assert h5ad_panel_sets.interrupted_write(path, state) is None
 
 
@@ -251,7 +252,7 @@ def test_a_zarr_store_is_read_from_its_own_files(tmp_path, fmt, where, follow):
                     nodes["obs/" + name] = nodes["obs/c"]
                     nodes["obs"]["attributes"]["_index"] = name
                 _edit(os.path.join(store, "zarr.json"), listed)
-        store_confine.configure(follow, lambda: [str(data)])
+        store_confine.configure(follow, lambda: [str(data)], follow_h5ad_external_files=True)
         reader = ZarrReader(enable_caching=False)
         for call in (lambda: reader.get_cell_gene_names(store, "cells"), lambda: reader.get_obs_var("cells", store, ["c"]),
                      lambda: reader.get_obs_var("cells", store, [name])):
