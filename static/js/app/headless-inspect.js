@@ -176,7 +176,8 @@ export function createInspect({ facts, tileIds }) {
                 panel: id, type, title: panel && panel.getTitle ? panel.getTitle() : text(tile.querySelector('.tile-title')),
                 state: said.state, message: said.message || '',
                 rect: [x, y, Math.ceil(box.right + window.scrollX) - x, Math.ceil(box.bottom + window.scrollY) - y],
-                coverage, notices: noticesOf(host, state, coverage), drawn: placeholder ? null : drawnFacts(gd),
+                coverage, notices: noticesOf(host, state, coverage),
+                drawn: placeholder || said.state === 'question' ? null : drawnFacts(gd),      // a plot drawn without what it asks for is not the figure
                 inputs: summary.inputs.map((r) => ({ label: r.label, value: String(r.value), missing: !!r.missing })),
                 problems: problemsOf(type, config)
             };

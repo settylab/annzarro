@@ -160,8 +160,9 @@ def decide(config, columns, titles):
         if any(nodes.count(n) > 1 and len({c["key"] for c in columns if c["node"] == n}) > 1 for n in found.values()):
             return undecided("two columns of the table have one name here", **named)
         if not (titles.stored(first["ref"]) and titles.stored(tested["ref"])):
-            computed = "derived" in (first["ref"].get("type"), tested["ref"].get("type"))
-            return undecided("a filter on a computed column is not evaluated" if computed else "its column is not computed here", **found)
+            if "derived" in (first["ref"].get("type"), tested["ref"].get("type")):
+                return undecided("a filter on a computed column is not evaluated", **found)
+            return undecided("its column is not computed here", **found)
         return {"is": "bound", **found}
 
     def visit(group, path):

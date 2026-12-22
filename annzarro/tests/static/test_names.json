@@ -3231,6 +3231,7 @@
   "test_the_onboardings_add_genes_opens_the_same_reachable_menu"
  ],
  "annzarro/tests/browser/test_cell_gene_off_screen.py": [
+  "test_a_plot_that_only_waits_for_its_place_on_the_screen_is_pending_for_a_reader_and_no_question",
   "test_an_off_screen_plot_says_when_it_computes_and_asks_for_nothing_until_it_is_seen"
  ],
  "annzarro/tests/browser/test_cell_gene_one_row_bracket.py": [
@@ -9257,6 +9258,7 @@
   "test_the_server_exits_with_the_process_named_in_exit_with_parent"
  ],
  "annzarro/tests/integration/test_export_asks_first.py": [
+  "test_a_source_that_only_the_hover_reads_holds_no_figure_back",
   "test_an_export_whose_computation_asks_first_ends_at_once_and_writes_nothing"
  ],
  "annzarro/tests/integration/test_export_exact.py": [
@@ -12024,6 +12026,7 @@
   "a consumer whose onChange throws is told through onError, and the other consumers still hear (a drawing that threw must not hang silently)",
   "a failed or cancelled answer, a consumer off screen and a released one are no work under way",
   "a gate\\'s own fields reach the snapshot unchanged: a mixed cycle keeps its ring and its kinds",
+  "a source that asks first is told with its panel, on screen or not, until it is released: a drawing made without it is not final",
   "an edit is applied after the pause, whatever its estimate; the previous values are kept meanwhile",
   "an edit is work under way from the moment it is made until its values are read, with no gap",
   "an edit only one variant reads asks for that variant alone; one no consumer reads asks for nothing",

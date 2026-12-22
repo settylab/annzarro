@@ -903,8 +903,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         let D = null;
         let _handle = null;
         let _snap = null;
-        let _visible = true;
-        const unseen = () => !_visible && !everythingSeen();
+        let _visible = true; const unseen = () => !_visible && !everythingSeen();
         let _observer = null;
         let _missing = [];
         let _message = { text: '', undo: false };
@@ -944,8 +943,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                     const now = !!entries[entries.length - 1].isIntersecting;
                     if (now === _visible) return;
                     _visible = now;
-                    groupSources().sources.visibilityChanged();
-                    paint();
+                    groupSources().sources.visibilityChanged(); paint();
                 });
                 _observer.observe(_dom.root);
             }
