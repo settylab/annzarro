@@ -1,0 +1,1 @@
+**An option changed while a plot was being drawn is kept.** A Cell or Gene Plot coloured by categories read its stored colors after it had read the settings, so a flip, the grid, an axis color, the font size, the legend position or the margins changed in that moment were lost.

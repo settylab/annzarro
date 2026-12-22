@@ -26,7 +26,7 @@ import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { loadRankInfo, rankedGroupNames, colourSeriesFields, withIndexRanks } from './colour-entries-load.js';
 import { clearColourTags } from '../../utils/colour-entries-table.js';
-import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
+import { drawPlot, drawReady, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
 import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, dropStaleLargeDraw, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { updateLargePlotControls } from './large-plot-controls.js';
@@ -1094,7 +1094,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const superseded = () => commitWrite(signal, () => data.generation !== generation) !== false;
       const hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
       commitOrStop(signal, () => { data.hoverExtra = hoverExtra; });
-      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id);   // F8: a task turn first, so queued edits replace this draw
+      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, signal);   // F8: a task turn first, so queued edits replace this draw
       drawn = true;
       commitWrite(signal, () => { plotContainer.__azDrawnDataset = DataManager.getCurrentDataset(); });
       if (superseded()) return;
@@ -2656,9 +2656,17 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   return layout;
 }
 
-export async function createPlot(container, plotContainer, settings, data, id) {
-  
-  
+export async function createPlot(container, plotContainer, settings, data, id, signal = null) {
+  // Everything that is waited for comes first. From here to the draw there is no await: the settings are read and the
+  // figure is built in one go, so an option changed while this waited is in it
+  const wanted = data.generation;
+  const uns = data.colorType === 'categorical' && !data.colorColours && settings.color
+    ? await DataManager.loadUns({ datasetPath: DataManager.getCurrentDataset(), unsKey: `${settings.color.key}_colors` })
+      .catch((error) => { console.warn(`Error fetching custom colors from uns.${settings.color.key}_colors:`, error); })
+    : null;   // undefined: the read failed, and nothing is said about the column's colours
+  await drawReady();
+  check(signal);
+  if (data.generation !== wanted) throw abortError('Plot data is from a previous dataset');     // a newer load took `data` over
   // Determine if this is a gene plot or cell plot
   const isGenePlot = settings && settings.highlightFocusedGene !== undefined;
   const entityKey = isGenePlot ? 'genes' : 'cells';
@@ -2774,105 +2782,66 @@ export async function createPlot(container, plotContainer, settings, data, id) {
 
     // Derive the unique category values
     const catValues = filteredData.colorCategories || sortedDistinct(filteredData.color);
-    const colorKey = `${settings.color.key}_colors`;
-    const datasetPath = DataManager.getCurrentDataset();
+    // a provider's colours are its own; a column's are stored in uns
+    let customColors = filteredData.colorColours || null;
+    if (uns && uns.data) customColors = Array.isArray(uns.data) ? uns.data : [uns.data];
+    // Process categories using the uns (custom) colors if available.
+    // The processCategories function now handles both table filtering modes:
+    // 1. When removeNonTableEntries is true, only table entities are shown
+    // 2. When removeNonTableEntries is false, non-table entities are shown in gray
+    const categoricalTraces = processCategories(settings, filteredData, catValues, customColors);
     
-    try {
-      // a provider's colours are its own; a column's are stored in uns
-      let customColors = filteredData.colorColours || null;
-      const response = customColors ? null : await DataManager.loadUns({
-        datasetPath: datasetPath,
-        unsKey: colorKey
-      });
-      if (response && response.data) {
-        customColors = Array.isArray(response.data)
-          ? response.data
-          : [response.data];
-      }
-      
-      // Process categories using the uns (custom) colors if available.
-      // The processCategories function now handles both table filtering modes:
-      // 1. When removeNonTableEntries is true, only table entities are shown
-      // 2. When removeNonTableEntries is false, non-table entities are shown in gray
-      const categoricalTraces = processCategories(settings, filteredData, catValues, customColors);
-      
-      // Set up the legend (Show Legend off: none, as when it is switched off in Plot options)
-      layout.showlegend = settings.showLegend !== false;
-      layout.legend = { 
-        ...(layout.legend || {}), 
-        title: { 
-          text: colourTitle(settings.color),
-          font: { 
-            size: legendTitleFontSize(settings),
-            family: settings.fontFamily || DEFAULT_FONT,
-            color: plotColour(settings, 'textColor')
-          }
+    // Set up the legend (Show Legend off: none, as when it is switched off in Plot options)
+    layout.showlegend = settings.showLegend !== false;
+    layout.legend = { 
+      ...(layout.legend || {}), 
+      title: { 
+        text: colourTitle(settings.color),
+        font: { 
+          size: legendTitleFontSize(settings),
+          family: settings.fontFamily || DEFAULT_FONT,
+          color: plotColour(settings, 'textColor')
         }
-      };
+      }
+    };
 
-      // Position the legend based on settings
-      const position = settings.legendPosition || 'right';
-      const posConfig = getPositioningByLocation(position);
-      
-      layout.legend.orientation = posConfig.legendOrientation;
-      layout.legend.x = posConfig.legendX;
-      layout.legend.y = posConfig.legendY;
-      layout.legend.xanchor = posConfig.legendXanchor;
-      layout.legend.yanchor = posConfig.legendYanchor;
-      legendOptionsIntoLayout(layout, settings);
-      
-      // Create the plot with categorical traces
-      await drawPlot(
-        plotContainer,
-        categoricalTraces,
-        layout,
-        window.plotlyDefaultConfig || {
-          responsive: false,
-          displayModeBar: true,
-          displaylogo: false,
-          modeBarButtonsToRemove: [...MODEBAR_REMOVE]
-        },
-        panelCoverage,
-        unit
-      );
-      notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours, categoricalTraces.entriesTag || null);
-      if (settings.categoryPalette === 'uns' && !filteredData.colorColours) {
-        setStatusTag(plotContainer, UNS_PALETTE_TAG,
-          unsPaletteTag(customColors, categoricalTraces.categoryCount));
-      }
-      
-      // Attach click handler and highlight focused entity if needed
-      attachClickHandler(plotContainer, categoricalTraces, filteredData, settings);
-      if (settings[highlightKey]) {
-        highlightFocusedEntity(plotContainer, filteredData, settings);
-      }
-      return;
-    } catch (error) {
-      console.warn(`Error fetching custom colors from uns.${colorKey}:`, error);
-      
-      // Fallback: process without custom colors
-      const categoricalTraces = processCategories(settings, filteredData, catValues);
-      
-      await drawPlot(
-        plotContainer,
-        categoricalTraces,
-        layout,
-        window.plotlyDefaultConfig || {
-          responsive: false,
-          displayModeBar: true,
-          displaylogo: false,
-          modeBarButtonsToRemove: [...MODEBAR_REMOVE]
-        },
-        panelCoverage,
-        unit
-      );
-      
-      attachClickHandler(plotContainer, categoricalTraces, filteredData, settings);
-      if (settings[highlightKey]) {
-        highlightFocusedEntity(plotContainer, filteredData, settings);
-      }
-      return;
+    // Position the legend based on settings
+    const position = settings.legendPosition || 'right';
+    const posConfig = getPositioningByLocation(position);
+    
+    layout.legend.orientation = posConfig.legendOrientation;
+    layout.legend.x = posConfig.legendX;
+    layout.legend.y = posConfig.legendY;
+    layout.legend.xanchor = posConfig.legendXanchor;
+    layout.legend.yanchor = posConfig.legendYanchor;
+    legendOptionsIntoLayout(layout, settings);
+    
+    // Create the plot with categorical traces
+    await drawPlot(
+      plotContainer,
+      categoricalTraces,
+      layout,
+      window.plotlyDefaultConfig || {
+        responsive: false,
+        displayModeBar: true,
+        displaylogo: false,
+        modeBarButtonsToRemove: [...MODEBAR_REMOVE]
+      },
+      panelCoverage,
+      unit
+    );
+    notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours, categoricalTraces.entriesTag || null);
+    if (uns !== undefined && settings.categoryPalette === 'uns' && !filteredData.colorColours) {
+      setStatusTag(plotContainer, UNS_PALETTE_TAG,
+        unsPaletteTag(customColors, categoricalTraces.categoryCount));
     }
+    
+    // Attach click handler and highlight focused entity if needed
+    attachClickHandler(plotContainer, categoricalTraces, filteredData, settings);
+    if (settings[highlightKey]) {
+      highlightFocusedEntity(plotContainer, filteredData, settings);
+    }
+    return;
   } else if (filteredData.colorType === 'numerical') {
     // Check if table filtering is active but entries are not being removed
     if (settings.tableFilter && settings.tableFilter !== 'none' && 
