@@ -322,6 +322,32 @@ def test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leav
     ctx.close()
 
 
+def test_a_preview_and_its_discard_leave_the_unlisted_closed_panels_of_the_users_view(server, browser):
+    """A closed panel of a type not known here is kept as configuration (utils/closed-restore.js): the proposal's own goes with the preview."""
+    _, a, _ = server
+    mine, theirs = ({i: {"id": i, "title": i, "n": n}} for i, n in (("widget-thing-9", 1), ("gadget-thing-1", 2)))
+
+    def with_closed(panels, closed):
+        layout = view_of(panels)["layout"]
+        return {"layout": {**layout, "panelConfigs": {**panels, **closed}}}
+
+    def unlisted():
+        return {i: c for i, c in page.evaluate(CONFIGS).items() if i.split("-")[0] in ("widget", "gadget")}
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock, **with_closed(ONE, mine))
+    assert unlisted() == mine
+    row = mock.propose(_doc(CHANGED, **with_closed(CHANGED, theirs)), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    assert unlisted() == theirs, "the view on screen is the proposal's"
+    page.click("#agents-preview-bar button:has-text('Discard')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    _wait(page, lambda: unlisted() == mine, "the view before has its own again, and none of the proposal's")
+    ctx.close()
+
+
 def test_accept_from_the_card_asks_the_server_first_and_a_409_touches_nothing(server, browser):
     _, a, _ = server
     mock = _mock(a)
