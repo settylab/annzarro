@@ -108,6 +108,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         let more = th.querySelector('.az-col-more');
         if (!more) {
             more = Object.assign(document.createElement('button'), { type: 'button', className: 'az-col-more', tabIndex: -1 });
+            more.setAttribute('aria-disabled', 'false');       // the header may be disabled for sorting; its menu is not (Retry is in it)
             th.appendChild(more);
         }
         more.setAttribute('aria-label', `${entry.title}${view.suffix ? `, ${view.suffix.replace(/[()]/g, '')}` : ''}: column menu`);
