@@ -30,6 +30,9 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import test_render_drift as drift  # noqa: E402
+from annzarro.tests.browser.test_render_drift import browser  # noqa: E402,F401 (the fixture)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, "..", "data")
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -118,18 +121,9 @@ STATE = """() => {
 }""" % GD
 
 
-def _settle(page, timeout=60):
-    end = time.time() + timeout
-    s = None
-    while time.time() < end:
-        s = page.evaluate(STATE)
-        if not s["busy"] and s.get("n"):
-            page.wait_for_timeout(1500)       # a switch redraws after its data arrives
-            s = page.evaluate(STATE)
-            if not s["busy"]:
-                return s
-        page.wait_for_timeout(200)
-    pytest.fail(f"plot never settled; last state {s}")
+def _settle(page):
+    """The plot drawn and at rest (drift.wait_state)."""
+    return drift.wait_state(page, STATE, "(s) => !s.busy && !!s.n")
 
 
 def _open(pw, root, store, beside=False, size=(1400, 1000), **fields):
@@ -154,7 +148,6 @@ def _pick(page, axis, field):
     page.wait_for_function("([sel, v]) => [...document.querySelector(sel).options].some(o => o.value === v)",
                            arg=[col, field["column"]], timeout=15000)
     page.select_option(col, field["column"])
-    page.wait_for_timeout(300)
 
 
 def _all_in_view(s, where):
@@ -170,9 +163,9 @@ SWITCHES = [
 
 @pytest.mark.parametrize("zoom", [False, True], ids=["fitted", "zoomed"])
 @pytest.mark.parametrize("before,after", SWITCHES)
-def test_both_axes_switched_show_every_cell(server, before, after, zoom):
+def test_both_axes_switched_show_every_cell(browser, server, before, after, zoom):
     root, store, _ = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, x=EMB(before, "0"), y=EMB(before, "1"))
         try:
             s = _settle(page)
@@ -181,7 +174,7 @@ def test_both_axes_switched_show_every_cell(server, before, after, zoom):
                 (x0, x1), (y0, y1) = s["xdata"], s["ydata"]
                 page.evaluate(f"Plotly.relayout({GD}, {{'xaxis.range': [{x0}, {(x0 + x1) / 2}], "
                               f"'yaxis.range': [{y0}, {(y0 + y1) / 2}]}})")
-                page.wait_for_timeout(800)
+                _settle(page)
             _pick(page, "x", EMB(after, "0"))
             _settle(page)
             _pick(page, "y", EMB(after, "1"))
@@ -193,9 +186,9 @@ def test_both_axes_switched_show_every_cell(server, before, after, zoom):
 
 @pytest.mark.parametrize("zoom", [False, True], ids=["fitted", "zoomed"])
 @pytest.mark.parametrize("axis", ["x", "y"])
-def test_one_axis_switched_shows_every_cell(server, axis, zoom):
+def test_one_axis_switched_shows_every_cell(browser, server, axis, zoom):
     root, store, _ = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, x=EMB("spatial", "0"), y=EMB("spatial", "1"))
         try:
             s = _settle(page)
@@ -203,7 +196,7 @@ def test_one_axis_switched_shows_every_cell(server, axis, zoom):
                 (x0, x1), (y0, y1) = s["xdata"], s["ydata"]
                 page.evaluate(f"Plotly.relayout({GD}, {{'xaxis.range': [{x0}, {(x0 + x1) / 2}], "
                               f"'yaxis.range': [{y0}, {(y0 + y1) / 2}]}})")
-                page.wait_for_timeout(800)
+                _settle(page)
             _pick(page, axis, EMB("X_umap", "0" if axis == "x" else "1"))
             _all_in_view(_settle(page), f"after switching {axis}")
             assert not errors, errors
@@ -211,16 +204,16 @@ def test_one_axis_switched_shows_every_cell(server, axis, zoom):
             browser.close()
 
 
-def test_component_switched_shows_every_cell(server):
+def test_component_switched_shows_every_cell(browser, server):
     root, store, _ = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, x=EMB("spatial", "0"), y=EMB("spatial", "1"))
         try:
             s = _settle(page)
             (x0, x1), (y0, y1) = s["xdata"], s["ydata"]
             page.evaluate(f"Plotly.relayout({GD}, {{'xaxis.range': [{x0}, {(x0 + x1) / 2}], "
                           f"'yaxis.range': [{y0}, {(y0 + y1) / 2}]}})")
-            page.wait_for_timeout(800)
+            _settle(page)
             _pick(page, "x", EMB("spatial", "1"))
             _all_in_view(_settle(page), "after switching the component")
             assert not errors, errors
@@ -228,12 +221,12 @@ def test_component_switched_shows_every_cell(server):
             browser.close()
 
 
-def test_the_reported_link_shows_every_cell(server):
+def test_the_reported_link_shows_every_cell(browser, server):
     """The reported view: UMAP on the axes, a zoom kept from the spatial coordinates
     saved without the fields it was made on (as views before 0.5.0 saved it)."""
     root, store, _ = server
     stale = {"xrange": [2832.44, 5944.76], "yrange": [3455.12, 5558.82]}
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, x=EMB("X_umap", "0"), y=EMB("X_umap", "1"),
                                       viewport2D=stale)
         try:
@@ -243,16 +236,16 @@ def test_the_reported_link_shows_every_cell(server):
             browser.close()
 
 
-def test_a_zoom_on_the_same_fields_is_kept(server):
+def test_a_zoom_on_the_same_fields_is_kept(browser, server):
     root, store, _ = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, x=EMB("spatial", "0"), y=EMB("spatial", "1"))
         try:
             s = _settle(page)
             (x0, x1), (y0, y1) = s["xdata"], s["ydata"]
             page.evaluate(f"Plotly.relayout({GD}, {{'xaxis.range': [{x0}, {(x0 + x1) / 2}], "
                           f"'yaxis.range': [{y0}, {(y0 + y1) / 2}]}})")
-            page.wait_for_timeout(800)
+            _settle(page)
             zoomed = page.evaluate(STATE)
             assert zoomed["shown"] < zoomed["n"], zoomed
             # a redraw on the same fields (a new colour) keeps it
@@ -280,7 +273,7 @@ def _zoom_in(page, s):
     (x0, x1), (y0, y1) = s["xdata"], s["ydata"]
     xm, ym = x0 + (x1 - x0) * 0.3, y0 + (y1 - y0) * 0.3
     page.evaluate(f"Plotly.relayout({GD}, {{'xaxis.range': [{x0}, {xm}], 'yaxis.range': [{y0}, {ym}]}})")
-    page.wait_for_timeout(800)
+    _settle(page)
 
 
 def _resized(page, before):
@@ -288,7 +281,7 @@ def _resized(page, before):
     page.wait_for_function("([w, h]) => Math.abs(%s._fullLayout.xaxis._length - w) > 5"
                            " || Math.abs(%s._fullLayout.yaxis._length - h) > 5" % (GD, GD),
                            arg=before["size"], timeout=15000)
-    page.wait_for_timeout(1200)       # the transition ends, then the plot is fitted once
+    _settle(page)       # the transition ends, then the plot is fitted once
     return page.evaluate(VIEW)
 
 
@@ -308,9 +301,9 @@ def _same_ranges(a, b, where):
             assert abs(b[key][i] - a[key][i]) <= 0.01 * abs(a[key][1] - a[key][0]), (where, key, a, b)
 
 
-def test_a_zoom_comes_back_with_the_window_size(server):
+def test_a_zoom_comes_back_with_the_window_size(browser, server):
     root, store, _ = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, x=EMB("spatial", "0"), y=EMB("spatial", "1"))
         try:
             _zoom_in(page, _settle(page))
@@ -321,20 +314,24 @@ def test_a_zoom_comes_back_with_the_window_size(server):
                 view = _resized(page, view)
                 _same_zoom(first, view, f"window {size}")
             _same_ranges(first, view, "the first window size again")
+            # A resize that carries no ranges: the listener that restores the zoom after it, which the window sizes above do not
+            # reach (their fit sets both ranges itself, resize-zoom.js). Made by a relayout of the size alone
+            page.evaluate("() => { const gd = %s; return Plotly.relayout(gd, {width: gd._fullLayout.width, height: gd._fullLayout.height * 0.6}); }" % GD)
+            _same_zoom(first, _resized(page, view), "after a relayout of the size alone")
             assert not errors, errors
         finally:
             browser.close()
 
 
 @pytest.mark.parametrize("split", ["h", "v"])
-def test_a_zoom_survives_closing_the_neighbour_and_splitting_again(server, split):
+def test_a_zoom_survives_closing_the_neighbour_and_splitting_again(browser, server, split):
     """[h]: close the neighbour (the plot widens), split side by side (it narrows again): the zoom is the same throughout.
 
     [v], part 1: close the neighbour, split top and bottom on the lone plot: a stack with nothing beside it is rows, so the bottom
     chooser is shown and the plot keeps its size and its zoom. Part 2: with a fresh neighbour beside it, split top and bottom: the
     plot shrinks inside the stack, and the zoom survives that and the plot growing back when the new pane is closed."""
     root, store, _ = server
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, beside=True, x=EMB("spatial", "0"), y=EMB("spatial", "1"))
         try:
             s = _settle(page)
@@ -384,24 +381,26 @@ def _drag_zoom(page):
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.55, steps=8)
     page.mouse.up()
-    page.wait_for_timeout(800)
+    _settle(page)
+    # Plotly counts presses closer than its double-click delay together: the next double-click is its own
+    page.wait_for_function("() => performance.now() - window.__azPressed > %s._context.doubleClickDelay" % GD)
 
 
 def _double_click(page):
     box = page.locator(f'.tile[data-tile-id="{CELL}"] .nsewdrag').first.bounding_box()
     page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.wait_for_timeout(1200)
+    _settle(page)
 
 
 @pytest.mark.parametrize("case", ["wide", "tall", "switched", "link", "resized"])
-def test_a_double_click_shows_every_cell(server, case):
+def test_a_double_click_shows_every_cell(browser, server, case):
     root, store, _ = server
     size = {"wide": (1800, 700), "tall": (700, 1300)}.get(case, (1400, 1000))
     fields = {"x": EMB("spatial", "0"), "y": EMB("spatial", "1")}
     if case == "link":    # opened with a saved zoom on these fields
         fields["viewport2D"] = {"axes": "obsm.spatial.0|obsm.spatial.1|-",
                                 "xrange": [3000.0, 3500.0], "yrange": [4000.0, 4400.0]}
-    with playwright.sync_playwright() as pw:
+    with drift.borrowed(browser) as pw:
         browser, page, errors = _open(pw, root, store, beside=case == "resized", size=size, **fields)
         try:
             s = _settle(page)
