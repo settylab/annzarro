@@ -3740,6 +3740,7 @@
  "annzarro/tests/browser/test_cell_gene_3d.py": [
   "test_3d_label_options_side_and_justify_are_undoable_and_hidden_in_2d",
   "test_3d_labels_start_at_their_tick_on_the_right_and_end_there_on_the_left",
+  "test_a_camera_set_at_once_moves_the_titles_on_screen",
   "test_a_stored_3d_drawn_in_2d_over_the_cap_has_the_controls_that_act_in_2d",
   "test_an_option_changed_just_after_a_turn_draws_the_labels_for_the_camera_on_screen",
   "test_labels_switch_live_and_the_camera_keeps_turning_through_the_switch",
@@ -15463,6 +15464,7 @@
   "the Count Plot\\'s height axis is the Cell-Gene Plot\\'s: a range from the bars, round ticks, labels and title as annotations, no native ones"
  ],
  "annzarro/tests/js/scene-host.test.mjs": [
+  "a camera set at once: the labels the scene draws from are moved, also where its layout is not the graph\\'s own",
   "a drawing laid out for the stored camera takes the labels of the camera on screen",
   "a scene with an axis that cannot be drawn is told to the user, one that can is not",
   "blankSceneAxes names the axes with no range the GL scene can draw",
