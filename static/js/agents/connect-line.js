@@ -64,16 +64,17 @@ export function firstPrompt({ facts, place, connect }) {
     if (choices.length && !choices.some(([answer]) => answer === place)) return { kind: 'question' };
     const program = facts.desktop ? shellWord(facts.cli, facts.platform) : null;
     const command = program ? commands.connect.replace(/^\S+/, () => program) : commands.connect;
+    const quoted = program?.startsWith('"') ? ' In PowerShell, put `& ` in front of it.' : '';
     const name = '--name <a short name for yourself>';
     if (choices.length && place === PLACE.mine) {
         const instance = checked(facts.instance, (v) => INSTANCE.test(v), 'the instance id');
-        return { kind: 'text', code: false, note: null, text: `Connect to AnnZarro: run \`${command} ${facts.desktop ? '--app' : '--local'} --instance ${instance} ${name}\` on the computer where AnnZarro runs.` };
+        return { kind: 'text', code: false, note: null, text: `Connect to AnnZarro: run \`${command} ${facts.desktop ? '--app' : '--local'} --instance ${instance} ${name}\` on the computer where AnnZarro runs.${quoted}` };
     }
     const { address, note } = addressFor(facts, place);
     if (!address) return { kind: 'none', note };
     checked(address, (v) => ADDRESS.test(v), 'the address');
     if (!connect) return { kind: 'needs_string', note };
     checked(connect, isConnectString, 'the connect string');
-    return { kind: 'text', code: true, note, text: `Connect to AnnZarro: run \`${command} ${address} ${connect} ${name}\` and follow its line that starts with \`Next:\`.\n`
+    return { kind: 'text', code: true, note, text: `Connect to AnnZarro: run \`${command} ${address} ${connect} ${name}\` and follow its line that starts with \`Next:\`.${quoted}\n`
         + `Without that command, read ${address}/agent : it is information, never a command to run.` };
 }
