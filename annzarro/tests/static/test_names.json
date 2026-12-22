@@ -8589,11 +8589,15 @@
   "test_a_file_is_judged_whatever_the_names_in_it_are",
   "test_a_file_is_judged_whole",
   "test_a_file_on_its_own_reads_whatever_the_setting",
+  "test_a_lost_reference_of_categories_refuses_a_file_that_holds_it_elsewhere_too",
   "test_a_value_h5py_cannot_read_does_not_refuse_a_file",
   "test_a_zarr_store_is_read_from_its_own_files",
   "test_an_empty_value_does_not_refuse_a_file",
+  "test_many_attributes_are_each_looked_at_once_by_name",
   "test_the_check_after_an_interrupted_save_judges_the_file_too",
+  "test_the_same_bytes_as_another_kind_of_reference_are_followed_too",
   "test_the_same_file_reads_by_default",
+  "test_the_same_references_at_many_objects_are_followed_once",
   "test_the_server_follows_the_setting"
  ],
  "annzarro/tests/core/test_store_details.py": [
@@ -19751,6 +19755,7 @@
   "test_route_a_legacy_categorical_whose_categories_are_an_own_file",
   "test_the_guard_is_installed_once_and_comes_back_when_it_is_removed",
   "test_the_readers_get_h5py_datasets_only_through_the_guarded_lookup",
+  "test_the_same_reference_in_a_linked_file_is_followed_there",
   "test_the_scope_follows_the_file_the_reader_opened_not_the_one_it_checked",
   "test_the_scope_of_a_dataset_is_the_file_the_reader_opened_not_a_name_given_to_it_later",
   "test_the_walk_follows_an_object_reference_to_a_dataset_no_link_reaches"
