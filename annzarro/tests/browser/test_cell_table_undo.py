@@ -16,6 +16,7 @@ from annzarro.tests.browser.test_group_table_column import (  # noqa: E402,F401
     BOX, OBS_TYPE, SIZES, T, TA, TYPES, _headers, _open, _table, equals, key_of, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.table_columns import add_column  # noqa: E402
+from annzarro.tests.browser.table_filter import open_filter, search  # noqa: E402
 
 UNDO = f"{T} .table-undo"
 
@@ -50,7 +51,7 @@ def test_two_changes_two_undos_back_to_the_start_and_the_button_says_what_it_und
     start = _config(page)
     _tick_condition(page)
     _enabled(page, "Undo: add condition")
-    page.fill(f'{T} input[type="search"]', "Monocyte")
+    search(page, TA, "Monocyte")
     _enabled(page, "Undo: search")
     assert "condition" in _config(page)["columns"]
     assert _config(page)["searchText"] == "Monocyte"
@@ -93,6 +94,31 @@ def test_a_filter_and_the_rows_per_page_are_steps(page, served):
     _empty(page)
 
 
+def _count_is(page, n):
+    until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count() === %d" % n, BOX)
+
+
+def test_a_condition_edited_in_the_filter_pop_over_is_one_step_and_so_is_clear(page, served):
+    _open(page, served, {TA: _table([OBS_TYPE], searchBuilderConfig=NK)})
+    _ready(page)
+    _count_is(page, SIZES["NK cell"])
+    pop = open_filter(page, TA)
+    page.select_option(f"{pop} .dtsb-criteria select.dtsb-value", label="Monocyte")
+    _enabled(page, "Undo: change the filter")
+    _count_is(page, SIZES["Monocyte"])
+    page.click(UNDO)                                                  # the builder is built again in the pop-over
+    _count_is(page, SIZES["NK cell"])
+    _empty(page)
+    search(page, TA, "NK")
+    _enabled(page, "Undo: search")
+    page.click(f"{T} .az-filter-line__clear")
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig(); return c.searchText === '' && !(c.searchBuilderConfig.criteria || []).length; }", TA)
+    _count_is(page, sum(SIZES.values()))
+    _enabled(page, "Undo: change the filter")                         # Clear has become its step
+    page.click(UNDO)                                                  # one step takes both back
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig(); return c.searchText === 'NK' && (c.searchBuilderConfig.criteria || []).length === 1; }", TA)
+
+
 def _history_index(page):
     return page.evaluate("() => (history.state && history.state.azIdx) || 0")
 
@@ -105,7 +131,7 @@ def test_back_and_forward_still_work_and_forget_the_steps_so_undo_never_jumps(pa
     _ready(page)
     _tick_condition(page)
     _enabled(page, "Undo: add condition")
-    page.fill(f'{T} input[type="search"]', "Monocyte")
+    search(page, TA, "Monocyte")
     _enabled(page, "Undo: search")
     until(page, "() => (history.state && history.state.azIdx || 0) >= 2")
     at = _history_index(page)
@@ -117,7 +143,7 @@ def test_back_and_forward_still_work_and_forget_the_steps_so_undo_never_jumps(pa
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().searchText === 'Monocyte'", TA)
     _empty(page)
     # a step taken now is the only one: Undo goes back to the state this panel was rebuilt in, not to an older one
-    page.fill(f'{T} input[type="search"]', "B cell")
+    search(page, TA, "B cell")
     _enabled(page, "Undo: search")
     page.click(UNDO)
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().searchText === 'Monocyte'", TA)

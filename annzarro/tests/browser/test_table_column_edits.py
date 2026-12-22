@@ -15,6 +15,7 @@ from playwright.sync_api import expect  # noqa: E402
 
 from annzarro.tests.browser.table_columns import SURFACE, apply_columns, open_columns, wait_table_ready  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.table_filter import open_filter, popover  # noqa: E402
 from annzarro.tests.browser.test_table_add_column import (  # noqa: E402,F401  (the store and page of the add tests)
     BOX, HEADS, SAVED, TID, UNDO, _count_builds, _head_count, _open, page, served)
 
@@ -141,31 +142,24 @@ def test_a_renamed_line_column_is_not_removed_with_its_condition(page, served):
     crit = {"data": "kept", "origData": "derived_n01_-_2_*_n00_line", "condition": "<", "type": "num", "value": ["1"]}
     _open_view(page, served, [_obs("n00"), line], searchBuilderConfig={"logic": "AND", "criteria": [crit]})
     _heads(page, ["n00", "kept"])
-    page.click(f"{BOX} .dtsb-delete")
+    page.click(open_filter(page, TID) + " .dtsb-delete")
     until(page, "(box) => jQuery(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count() === 200", BOX)
     _heads(page, ["n00", "kept"])
 
 
 
 
-def test_the_filter_folds_to_a_line_that_says_it_stays_folded_in_a_link_and_is_no_undo_step(page, served):
+def test_a_filter_in_effect_is_said_in_the_line_also_from_a_link_that_folded_the_builder_and_is_no_undo_step(page, served):
     crit = {"data": "n01", "origData": "obs_n01_main", "condition": "<", "type": "num", "value": ["11"]}
-    _open(page, served, searchBuilderConfig={"logic": "AND", "criteria": [crit]})
-    title = page.locator(f"{BOX} .dtsb-title")
-    group = page.locator(f"{BOX} .dtsb-criteria")
-    title.click()
-    expect(group).to_be_hidden()
-    expect(page.locator(f"{BOX} .az-filter-summary")).to_have_text("n01 < 11")
-    expect(title).to_have_attribute("aria-expanded", "false")
-    expect(page.locator(UNDO)).to_be_disabled()
-    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().filterFolded", TID) is True
-    assert page.evaluate("(box) => jQuery(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count()", BOX) == 10
-    _open_view(page, served, [_obs("n00"), _obs("n01")], filterFolded=True, searchBuilderConfig={"logic": "AND", "criteria": [crit]})
-    expect(page.locator(f"{BOX} .az-filter-summary")).to_have_text("n01 < 11")
-    expect(group).to_be_hidden()
-    title.focus()
-    page.keyboard.press("Enter")
-    expect(group).to_be_visible()
+    line = page.locator(f'.tile[data-tile-id="{TID}"] .az-filter-line')
+    for folded in (True, False):
+        _open_view(page, served, [_obs("n00"), _obs("n01")], filterFolded=folded, searchBuilderConfig={"logic": "AND", "criteria": [crit]})
+        expect(line.locator(".az-filter-line__text")).to_contain_text("n01 < 11")
+        expect(line.locator(".az-filter-line__count")).to_have_text("10 of 200 cells")
+        expect(page.locator(UNDO)).to_be_disabled()
+        assert page.evaluate("(box) => jQuery(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count()", BOX) == 10
+    line.locator(".az-filter-line__text").click()                       # the line opens the filter
+    expect(page.locator(popover(TID) + " .dtsb-criteria")).to_be_visible()
 
 
 #: how far each header cell stands from its column's cells (px, the worst), once both boxes have answered a frame
