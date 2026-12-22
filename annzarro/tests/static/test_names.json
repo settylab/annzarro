@@ -3693,6 +3693,8 @@
  ],
  "annzarro/tests/browser/test_colour_range_cells_drawn.py": [
   "test_a_limit_typed_under_center_sets_both_ends_around_0",
+  "test_a_text_that_begins_with_a_number_has_its_own_place_on_an_axis",
+  "test_a_text_that_begins_with_a_number_is_whole_in_the_hover",
   "test_enter_on_the_number_a_box_shows_sets_that_limit",
   "test_hide_outliers_with_center_and_one_limit_draws_no_point_beyond_the_range",
   "test_log_says_that_a_locked_min_at_0_no_longer_holds",
@@ -4132,8 +4134,10 @@
   "test_typing_asks_once_per_pause_and_an_empty_query_asks_nothing"
  ],
  "annzarro/tests/browser/test_dataset_early_open.py": [
+  "test_a_dataset_opened_from_outside_during_the_start_ends_the_browser",
   "test_a_request_after_the_button_is_wired_but_before_the_panels_started_opens_the_browser_once_they_have",
-  "test_a_request_before_the_app_started_opens_the_browser_once"
+  "test_a_request_before_the_app_started_opens_the_browser_once",
+  "test_the_browser_asked_for_during_the_start_is_still_open_when_the_start_has_ended"
  ],
  "annzarro/tests/browser/test_dataset_path_link.py": [
   "test_relative_link_names_the_dataset_once_and_relative"
@@ -9952,6 +9956,7 @@
   "log colour: Min/Max are data values, drawn in log10",
   "log colour: floor clamps zeros and negatives, missing stays missing",
   "log colour: saved views store data values; older views (log10 under Log) still open",
+  "numberOf: a text is a number only when all of it is one",
   "the naive spread really does overflow at this size (bug is real)"
  ],
  "annzarro/tests/js/auto-opacity.test.mjs": [

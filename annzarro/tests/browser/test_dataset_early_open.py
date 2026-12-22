@@ -20,6 +20,8 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 FIXTURE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
@@ -131,5 +133,77 @@ def test_a_request_after_the_button_is_wired_but_before_the_panels_started_opens
             page.wait_for_selector("#dataset-browser", state="visible", timeout=60000)
             assert page.locator(".modal-backdrop").count() <= 1, "opened twice"
             assert not errors, errors
+        finally:
+            browser.close()
+
+
+@pytest.mark.parametrize("listing", ["at once", "late"])
+@pytest.mark.parametrize("start", ["the only dataset", "a link", "a reload"])
+def test_the_browser_asked_for_during_the_start_is_still_open_when_the_start_has_ended(server, start, listing):
+    """The start opens a dataset by itself (the only one there is, a link's, the restored view's): that does not close the browser the user
+    asked for meanwhile, neither while it fades in nor (a slow listing) once it is shown. A dataset opened from outside does (the desktop app's menu, a drop)."""
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+            errors, holding = [], []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            if start == "a reload":
+                page.goto(server + "/")
+                page.wait_for_function("() => window.annzarro?.getDataset?.().status === 'open'", timeout=60000)
+                page.evaluate("() => window.annzarro.ready")
+            page.route("**/api/v1/config*", lambda route: holding.append(route))
+            if listing == "late":
+                page.route("**/api/v1/datasets*", lambda route: holding.append(route))
+            if start == "a reload":
+                page.reload(wait_until="commit")
+            else:
+                page.goto(server + ("/?dataset_path=cells.zarr" if start == "a link" else "/"), wait_until="commit")
+            page.wait_for_function("() => !!window.annzarro?.getDataset && !!document.getElementById('dataset-button')?.dataset.state", timeout=60000)
+            page.evaluate("""() => { window.seen = []; for (const n of ['shown', 'hide'])
+                document.addEventListener(`${n}.bs.modal`, (e) => { if (e.target.id === 'dataset-browser') window.seen.push(n); }); }""")
+            page.locator("#dataset-button").click()
+            config = [route for route in holding if "/config" in route.request.url]
+            assert config, "the start is held"
+            for route in config:
+                route.continue_()
+            page.unroute("**/api/v1/config*")
+            if listing == "late":
+                page.wait_for_function("() => window.seen.includes('shown')", timeout=60000)
+                for route in [route for route in holding if route not in config]:
+                    route.continue_()
+                page.unroute("**/api/v1/datasets*")
+            page.evaluate("() => window.annzarro.ready")
+            page.wait_for_function("() => window.seen.includes('shown')", timeout=60000)
+            assert page.evaluate("() => window.annzarro.getDataset().status") == "open", "the start opened the dataset"
+            expect_stays(lambda: page.evaluate("() => window.seen") == ["shown"], "the start does not close the browser", page=page, seconds=1.0)
+            assert page.locator("#dataset-browser").is_visible()
+            page.evaluate("() => { window.annzarro.openDataset('cells.zarr'); }")
+            page.wait_for_selector("#dataset-browser", state="hidden", timeout=30000)
+            assert not errors, errors
+        finally:
+            browser.close()
+
+
+def test_a_dataset_opened_from_outside_during_the_start_ends_the_browser(server):
+    """The desktop app's menu or a drop while the page starts: its dataset opens when the start has ended, and that closes the browser."""
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+            holding = []
+            page.route("**/api/v1/config*", lambda route: holding.append(route))
+            page.goto(server + "/", wait_until="commit")
+            page.wait_for_function("() => !!window.annzarro?.getDataset && !!document.getElementById('dataset-button')?.dataset.state", timeout=60000)
+            page.evaluate("""() => { window.seen = []; for (const n of ['show', 'hidden'])
+                document.addEventListener(`${n}.bs.modal`, (e) => { if (e.target.id === 'dataset-browser') window.seen.push(n); }); }""")
+            page.locator("#dataset-button").click()
+            page.evaluate("() => { window.opened = window.annzarro.openDataset('cells.zarr'); }")
+            assert holding, "the start is held"
+            for route in holding:
+                route.continue_()
+            page.unroute("**/api/v1/config*")
+            assert page.evaluate("() => window.opened")["ok"]
+            page.wait_for_function("() => window.seen.join() === 'show,hidden'", timeout=30000)
         finally:
             browser.close()
