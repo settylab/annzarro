@@ -7162,6 +7162,12 @@
   "test_an_except_list_in_the_link_leaves_those_groups_out_of_the_plot",
   "test_an_only_list_in_the_link_draws_only_those_groups"
  ],
+ "annzarro/tests/browser/test_waiting_line_of_a_replaced_load.py": [
+  "test_a_plot_that_loads_again_for_its_table_says_it_waits_until_it_is_drawn",
+  "test_a_redraw_while_the_first_load_waits_keeps_the_line",
+  "test_a_replaced_load_that_still_waits_for_the_colours_says_nothing_over_the_new_plot",
+  "test_no_line_is_left_when_the_newer_load_is_stopped"
+ ],
  "annzarro/tests/browser/test_webgl_contexts.py": [
   "test_a_2d_plot_creates_one_webgl_context",
   "test_a_2d_plot_in_large_mode_creates_one_webgl_context",
