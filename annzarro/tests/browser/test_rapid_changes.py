@@ -18,6 +18,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import rapid_helpers as R  # noqa: E402
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
@@ -301,7 +302,7 @@ def test_a_table_filter_a_hover_column_and_axes_changed_while_loading(session, o
     run = Run(session, ("cell-plot-A",), tables=(TABLE,))
     a, t = run.tile("cell-plot-A"), run.tile(TABLE)
     run.page.select_option(a + ".table-filter-select", TABLE)
-    run.page.fill(t + "input[type=search]", SEARCH)
+    search(run.page, TABLE, SEARCH)
     run.change("cell-plot-A", "x", "pca0")
     run.page.select_option(a + ".hover-columns-select", ["leiden", "total_counts"])   # not the colour, which has its own line
     run.page.click(a + "#remove-non-table-entries-cell-plot-A")

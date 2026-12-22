@@ -38,6 +38,7 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 SUBSET = {"n": 50, "seed": 0}
 NAN_ROWS = set(range(0, 200, 10))
 TILE = '.tile[data-tile-id="cell-plot-L"]'
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 
 
 def _free_port():
@@ -238,7 +239,7 @@ def test_each_reason_counted_once_and_undone(server):
             assert _rows(s) == {"outside": 150} and _sums(s) == 50
 
             # a table filter, then Hide NaN again: each cell under ONE reason
-            page.fill('.tile[data-tile-id="cell-table-T"] input[type="search"]', "cell_01")
+            search(page, "cell-table-T", "cell_01")
             page.select_option(f"{TILE} select.table-filter-select", "cell-table-T")
             page.click('button[id^="remove-non-table-entries-"]')
             out_table = [r for r in part0 if not (100 <= r < 200)]

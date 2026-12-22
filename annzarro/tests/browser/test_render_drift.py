@@ -42,6 +42,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search, search_text  # noqa: E402
 from annzarro.tests.browser.axis_sets import press  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
@@ -745,12 +746,12 @@ def _slider(pid, prefix, fraction):
 
 
 def _table_search(text):
-    sel = f'{TILE.format(CT_TABLE)} input[type="search"]'
+    button = f'{TILE.format(CT_TABLE)} .az-filter-btn'
 
     def act(page):
-        if not _usable(page, sel) or page.input_value(sel) == text:
+        if not page.locator(button).count() or search_text(page, CT_TABLE) == text:
             return False
-        page.fill(sel, text)
+        search(page, CT_TABLE, text)
     return act
 
 

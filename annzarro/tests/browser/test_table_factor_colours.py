@@ -6,6 +6,7 @@ Cell Plot, the Count Plot and the Cell-Gene Plot; an override sticks across a li
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser.test_grouping_palettes import (  # noqa: E402,F401 (the fixtures)
     served, page, _rgb, _config, _strip_colours, _count_colours, _count_ready, _wait_plot, _plot_colours, CC, SC, GP, GT, S1, GENES,
     _gene_plot, _sig, LEVELS, P, C)
@@ -34,7 +35,7 @@ def _configs():
 def _filtered(page, served):
     page.goto(_url(served, [P, GA, TA, GP, S1, CC], _configs()))
     page.wait_for_selector(f"{T} .dataTables_scrollBody tbody tr", timeout=60000)
-    page.fill(f'{T} input[type="search"]', "Monocyte")
+    search(page, T, "Monocyte")
     _ready(page, text="2 groups · 1,200 of 1,200 cells in a group")
 
 

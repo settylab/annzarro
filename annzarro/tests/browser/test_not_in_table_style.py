@@ -25,13 +25,13 @@ import base64
 import json
 import urllib.parse
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser.test_auto_point_size import (  # noqa: F401  (fixtures)
     AUTO, PLOTS, STATE, TABLE, _link, _settled, page, server)
 from annzarro.tests.browser.test_memory_guard import STORE, until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import _menu as _po_menu  # noqa: E402
 
 A, B = PLOTS
-SEARCH = f'.tile[data-tile-id="{TABLE}"] input[type="search"]'
 GREY = """(id) => {
     const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
     const g = gd.data.filter(t => t.name === 'Not in table' && t.meta !== 'az-legend' && t.x);
@@ -71,7 +71,7 @@ def _set_size(page, pid, value):
 
 def test_manual_size_after_table_leaves_grey_points_at_their_own_size(page, server):
     _ready(page, server)
-    page.fill(SEARCH, "cell_01")
+    search(page, TABLE, "cell_01")
     _settled(page, 100)
     before = _grey_is_curve(page, A)
     _set_size(page, A, 3)
@@ -83,14 +83,14 @@ def test_manual_size_after_table_leaves_grey_points_at_their_own_size(page, serv
 
 def test_switching_the_table_on_equals_a_link_that_names_it(page, server):
     _ready(page, server)
-    page.fill(SEARCH, "cell_01")
+    search(page, TABLE, "cell_01")
     _settled(page, 100)
     linked = _grey_is_curve(page, A)
 
     _ready(page, server, table=False)
     assert page.evaluate(GREY, A)["n"] == 0
     page.select_option(f"#table-filter-{A}", TABLE)
-    page.fill(SEARCH, "cell_01")
+    search(page, TABLE, "cell_01")
     until(page, "(id) => document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`)"
                            ".data.some(t => t.name === 'Not in table' && t.x && t.x.length)", A, timeout=30)
     # settled, as the linked plot is (_settled): the switch changes what the strip above the plot says, the plot area
@@ -104,7 +104,7 @@ def test_switching_the_table_on_equals_a_link_that_names_it(page, server):
 
 def test_another_count_readjusts_the_grey_points(page, server):
     _ready(page, server)
-    page.fill(SEARCH, "cell_01")
+    search(page, TABLE, "cell_01")
     _settled(page, 100)
     first = _grey_is_curve(page, A)
     page.click("#subset-button")
@@ -120,7 +120,7 @@ def test_another_count_readjusts_the_grey_points(page, server):
 
 def test_controls_style_the_grey_points_and_travel_with_the_panel(page, server):
     _ready(page, server)
-    page.fill(SEARCH, "cell_01")
+    search(page, TABLE, "cell_01")
     _settled(page, 100)
     base = _grey_is_curve(page, A)
     assert not base["legend"] and base["colors"] == ["#b4b4b4"]
@@ -153,7 +153,7 @@ def test_controls_style_the_grey_points_and_travel_with_the_panel(page, server):
     with page.expect_event("load", timeout=30000):
         page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}")
     page.wait_for_selector(f'.tile[data-tile-id="{TABLE}"] .dataTables_scrollBody tbody tr', timeout=30000)
-    page.fill(SEARCH, "cell_01")
+    search(page, TABLE, "cell_01")
     page.wait_for_function("""(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`)
         ?.data?.find(t => t.name === 'Not in table'); return g && g.marker.opacity === 0.25 && g.marker.color === '#ff0000'; }""",
                            arg=A, timeout=30000)

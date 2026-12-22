@@ -12,6 +12,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_cell_group_plots import (  # noqa: E402,F401  (fixtures: served, page)
     C, P, TA, _open, _plot, _traces, _wait_legend, page, served)
@@ -111,9 +112,7 @@ def _count(page, name):
 
 
 def _search(page, text):
-    box = page.locator(f"{A} input[type=search]").first
-    box.fill(text)
-    box.press("Enter")
+    search(page, A, text)
 
 
 def test_the_two_traces_follow_the_tables_filter_with_no_request(page, served):
@@ -123,7 +122,7 @@ def test_the_two_traces_follow_the_tables_filter_with_no_request(page, served):
     _wait_legend(page, ["in Table 1", "not in Table 1"])
     n_in = _count(page, "in Table 1")
     assert 0 < n_in < 1200 and n_in + _count(page, "not in Table 1") == 1200
-    until(page, "(a) => !!document.querySelector(a + ' input[type=search]')", A)
+    page.wait_for_selector(f"{A} .az-filter-btn", state="attached")
     asked = len(requests)
     _search(page, "B cell")
     until(page, "([t, n]) => { const gd = document.querySelector(t + ' .js-plotly-plot'); const d = gd && gd.data.find((e) => e.name === 'in Table 1'); return !!d && (d.x || []).length !== n; }", [C, n_in])

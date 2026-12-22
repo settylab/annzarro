@@ -33,6 +33,7 @@ import numpy as np
 import pytest
 import zarr
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
 from annzarro.tests.ui_helpers import choose_palette  # noqa: E402
 
@@ -47,7 +48,6 @@ DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
 N, CLONES = 200, 120
 P, T = "cell-plot-L", "cell-table-L"
 GD = f'.tile[data-tile-id="{P}"] .js-plotly-plot'
-SEARCH = f'.tile[data-tile-id="{T}"] input[type="search"]'
 GREY = "Not in table"
 
 
@@ -212,7 +212,7 @@ def _click_legend(page, group):
 
 
 def _search(page, text):
-    page.fill(SEARCH, text)
+    search(page, T, text)
 
 
 def _toggle(page):
