@@ -690,7 +690,7 @@ def test_forward_after_discard_or_back_never_shows_the_proposal_without_its_bar(
         page.go_forward() if step == "go_forward" else page.keyboard.press("Control+Shift+Z")
         expect_stays(lambda: _tiles(page) == [P1], f"{step}: a discarded preview's entry is no step into the proposal", page=page, seconds=4.0)
         assert page.evaluate(IDX) == at
-    _never_uploaded(page, mock, P3, "nothing of the discarded proposal is uploaded")
+    expect_stays(lambda: not _open_in_uploads(mock, P3), "the discarded proposal is not uploaded as the user's view", page=page, seconds=8.0)
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     page.go_back()

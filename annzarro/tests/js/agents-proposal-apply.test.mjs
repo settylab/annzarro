@@ -54,6 +54,29 @@ test('a preview that fails to open says so, and the view before it comes back', 
     assert.deepEqual([proposals.previewing(), bar(), seen.back], [null, false, 1]);
 });
 
+test('a proposal counts as previewed until its Discard is over: its card takes no decision that would be passed over', async (t) => {
+    let shown;
+    const { proposals, bar } = decisions(t, { host: { back: () => new Promise((resolve) => { shown = resolve; }) } });
+    await proposals.preview(PROPOSAL);
+    const over = proposals.discard();
+    assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, false]);
+    shown(true);
+    await over;
+    assert.equal(proposals.previewing(), null);
+    await proposals.preview(PROPOSAL);
+    assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, true]);
+});
+
+test('a Discard whose view does not come back leaves the proposal previewed, and the next Discard ends it', async (t) => {
+    const views = [false, true];
+    const { proposals, bar } = decisions(t, { host: { back: async () => views.shift() } });
+    await proposals.preview(PROPOSAL);
+    await proposals.discard();
+    assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, true]);
+    await proposals.discard();
+    assert.deepEqual([proposals.previewing(), bar()], [null, false]);
+});
+
 test('Keep without an answer leaves the preview up and says that it is not known; a second Keep that hears "accepted" keeps it', async (t) => {
     const { proposals, seen, server, bar } = decisions(t, { api: { acceptProposal: fails(LOST) } });
     await proposals.preview(PROPOSAL);

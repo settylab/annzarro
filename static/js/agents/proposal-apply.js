@@ -82,6 +82,7 @@ export function createProposals(env) {
     const documents = new Map();        // id:sha256 -> the checked document
     let preview = null;                 // {proposal, dataset, position, before, pruned, subset}
     let busy = false;
+    let leaving = null;                 // the proposal a Discard is taking off the screen: it counts as previewed until that is over
     let stopStep = null;
     let running = Promise.resolve();      // the preview step under way: a switch waits for it
     let asking = 0;                     // requests the step under way waits on, not answered yet (a report sent aside does not count)
@@ -246,6 +247,7 @@ export function createProposals(env) {
         if (busy) { gaveUp += 1; return; }      // the step under way asks
         if (!preview) return;
         busy = true;
+        leaving = preview.proposal.id;
         try {
             const ended = clear();
             const { proposal, position, before } = ended;
@@ -257,6 +259,8 @@ export function createProposals(env) {
             if (sentence) say(sentence);
         } finally {
             busy = false;
+            leaving = null;
+            env.changed();
         }
     }
 
@@ -378,8 +382,8 @@ export function createProposals(env) {
         accept,
         decline,
         onState,
-        /** The proposal being previewed, or null. */
-        previewing: () => (preview ? preview.proposal.id : null),
+        /** The proposal being previewed, or still being taken back, or null. */
+        previewing: () => (preview ? preview.proposal.id : leaving),
         stop: () => { if (stopDataset) stopDataset(); clear(); endPreview(); active = null; },
     };
     return active;
