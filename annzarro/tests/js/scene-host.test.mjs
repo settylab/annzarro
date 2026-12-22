@@ -140,13 +140,13 @@ test('a scene with an axis that cannot be drawn is told to the user, one that ca
     try {
         const gd = fakeGd();
         gd._fullLayout.scene.xaxis = { range: [1, 1], title: { text: 'DM 0' } };
-        host({ gd }).h.afterDraw({ labels3d: { any: 1 } });
+        host({ gd }).h.afterDraw({ labels3d: spec() });
         assert.equal(seen.length, 1);
         assert.equal(seen[0].type, 'error');
         assert.match(seen[0].message, /DM 0 has no range/);
         const ok = fakeGd();
         ok._fullLayout.scene.xaxis = { range: [0, 1], title: { text: 'X' } };
-        host({ gd: ok }).h.afterDraw({ labels3d: { any: 1 } });
+        host({ gd: ok }).h.afterDraw({ labels3d: spec() });
         assert.equal(seen.length, 1);
     } finally { delete globalThis.document; }
 });
