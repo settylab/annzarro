@@ -6702,7 +6702,7 @@
  "annzarro/tests/browser/test_view_diff_clustering.py": [
   "test_a_gene_set_following_a_closed_table_says_it_follows_gene_set_follows_a_closed_table_only_through_the_settle",
   "test_a_live_none_colour_against_a_link_that_writes_leiden_says_color_by_live_colour_none_against_a_link_that_writes_leiden",
-  "test_a_live_none_colour_against_its_own_capture_says_color_by_live_colour_none_against_its_own_capture"
+  "test_a_live_none_colour_against_its_own_capture_says_nothing_changes_and_stays_none"
  ],
  "annzarro/tests/browser/test_view_diff_prediction.py": [
   "test_pair_eleven_another_arrangement_and_other_shares_is_one_layout_row_and_every_panel_unchanged",
