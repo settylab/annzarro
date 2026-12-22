@@ -366,7 +366,6 @@
   "test_a_gene_table_whose_score_options_is_no_dict_takes_nothing_from_its_top_level",
   "test_a_stray_score_options_on_a_signature_is_not_read",
   "test_only_the_gene_table_declares_score_options_among_the_score_panels",
-  "test_the_builder_keeps_an_older_links_offered_list_in_the_settings_and_nothing_else_of_it",
   "test_the_builder_reads_the_layer_of_a_stored_score_as_the_page_does",
   "test_the_score_node_reads_the_subset_as_its_row_input",
   "test_the_server_takes_or_refuses_the_seed_the_page_sends_also_for_a_method_that_reads_none"
@@ -1733,7 +1732,6 @@
   "test_the_registry_and_the_package_are_not_empty_and_the_check_reads_both"
  ],
  "annzarro/tests/agent/plotspec/test_signature_recipe.py": [
-  "test_a_configuration_the_port_does_not_derive_is_refused",
   "test_a_lone_surrogate_gene_name_is_sorted_by_code_unit",
   "test_a_mutation_that_sends_the_raw_value_is_seen",
   "test_a_signature_factor_is_sent_with_the_page_cleaned_recipe",

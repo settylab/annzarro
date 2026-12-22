@@ -1,9 +1,9 @@
-"""The stored options of a score as the builder reads them (``build._stored_pair``): the layer, the ``offered`` list, and whose ``scoreOptions`` count.
+"""The stored options of a score as the builder reads them (``build._stored_input``): the layer, and whose ``scoreOptions`` count.
 
 A gene table keeps its score options under ``scoreOptions`` (gene-table.js); a gene signature keeps them flat and the page never reads a
 ``scoreOptions`` key on it (gene-signature.js). The gate is the schema (``panel_schema()``), not a type name: a stray ``scoreOptions`` on a
-signature must change neither its layer nor its ``offered`` list. If the gate is removed (options read on any panel), the signature
-below is scored on layer ``counts`` and keeps ``offered``, and ``test_a_stray_score_options_on_a_signature_is_not_read`` fails.
+signature must not change its layer. If the gate is removed (options read on any panel), the signature below, whose own ``input`` is empty,
+is scored on layer ``counts``, and ``test_a_stray_score_options_on_a_signature_is_not_read`` fails.
 """
 import json
 
@@ -39,22 +39,17 @@ def layers(node):
 
 # ------------------------------------------------------------------------------------------------ a signature
 
-@pytest.mark.parametrize("stored, layer", [({"layers": ["counts"]}, "counts"), ({"input": "", "layers": ["", "counts", "other"]}, "counts"), ({"input": "", "layers": []}, "X"),
+@pytest.mark.parametrize("stored, layer", [({"layers": ["counts"]}, "X"), ({"input": "", "layers": ["", "counts", "other"]}, "X"), ({"input": "", "layers": []}, "X"),
                                            ({"input": "lognorm", "layers": ["counts"]}, "lognorm"), ({"input": "X"}, "X"), ({}, "X"),
                                            ({"input": 5}, "X"), ({"input": True}, "X"), ({"input": ["counts"]}, "X"), ({"input": None}, "X")])
 def test_the_builder_reads_the_layer_of_a_stored_score_as_the_page_does(stored, layer):
     assert layers(signature_score(method="mean", **stored)) == [("score.mean@1", layer)]
 
 
-def test_the_builder_keeps_an_older_links_offered_list_in_the_settings_and_nothing_else_of_it():
-    assert signature_score(method="mean", offered=["sum"])["settings"] == {"offered": ["sum"]}
-    assert "offered" not in (signature_score(method="mean").get("settings") or {})
-
-
 def test_a_stray_score_options_on_a_signature_is_not_read():
     node = signature_score(input="X", method="mean", scoreOptions=dict(STRAY))
     assert layers(node) == [("score.mean@1", "X")], node["steps"]
-    assert "offered" not in (node.get("settings") or {}), node.get("settings")
+    assert layers(signature_score(input="", method="mean", scoreOptions=dict(STRAY))) == [("score.mean@1", "X")]
 
 
 def test_the_score_node_reads_the_subset_as_its_row_input():
@@ -72,17 +67,15 @@ def test_only_the_gene_table_declares_score_options_among_the_score_panels():
     assert {t for t, e in types.items() if "scoreOptions" in (e.get("keys") or {})} == {"gene-table"}
 
 
-@pytest.mark.parametrize("options", [STRAY, {"input": "", "layers": ["counts"]}, {"input": 5, "layers": [3, "counts"]}])
-def test_a_gene_table_reads_its_score_options(options):
-    assert layers(table_score(scoreOptions={"method": "mean", **options})) == [("score.mean@1", "counts")]
+@pytest.mark.parametrize("options, layer", [(STRAY, "counts"), ({"input": "", "layers": ["counts"]}, "X"), ({"input": 5, "layers": [3, "counts"]}, "X")])
+def test_a_gene_table_reads_its_score_options(options, layer):
+    assert layers(table_score(scoreOptions={"method": "mean", **options})) == [("score.mean@1", layer)]
 
 
 def test_a_gene_table_reads_its_score_options_not_its_top_level():
-    node = table_score(offered=["sum"], layers=["counts"], scoreOptions={"method": "mean", "input": "", "layers": ["counts"]})
-    assert layers(node) == [("score.mean@1", "counts")] and "offered" not in (node.get("settings") or {})
-    assert table_score(scoreOptions={"method": "mean", "offered": ["sum"]})["settings"]["offered"] == ["sum"]
-    node = table_score(method="sum", input="counts", offered=["sum"], layers=["counts"], scoreOptions={"method": "mean", "input": "X"})
-    assert layers(node) == [("score.mean@1", "X")] and "offered" not in (node.get("settings") or {})
+    for own in ("X", ""):
+        node = table_score(method="sum", input="counts", offered=["sum"], layers=["counts"], scoreOptions={"method": "mean", "input": own})
+        assert layers(node) == [("score.mean@1", "X")]
 
 
 @pytest.mark.parametrize("options", ["junk", [], 3, None])

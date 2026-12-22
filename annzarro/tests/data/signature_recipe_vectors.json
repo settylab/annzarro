@@ -735,7 +735,6 @@
     "mean"
    ]
   },
-  "refuse": true,
   "recipe": {
    "genes": [
     "a"
@@ -763,7 +762,6 @@
     "X"
    ]
   },
-  "refuse": true,
   "recipe": {
    "genes": [
     "a"

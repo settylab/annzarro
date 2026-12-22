@@ -1,5 +1,5 @@
-"""``table.filter@3`` through the NUMBERS: a table column has the type the page's DataTables gives it, from the one emulation (lane 12's
-``adapters.rows._typed``), not a type of the evaluator's own. Date, html, az-text and numeric-label columns give the numbers of the page; a column
+"""``table.filter@3`` through the NUMBERS: a table column has the type the page's DataTables gives it, from the one emulation
+(``evaluators/_table_columns.py``), not a type of the evaluator's own. Date, html, az-text and numeric-label columns give the numbers of the page; a column
 whose type is not known is refused (``table_column_type``), never a number. A grouping and a count plot built from the table read the same rows.
 
 The date expectations are independent day counts (not the reference); the others state the type the page gives the column and hold the reference's

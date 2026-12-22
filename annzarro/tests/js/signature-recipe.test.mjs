@@ -2,7 +2,6 @@
  * The recipe of the score request the page makes from a stored signature configuration (``normalizeRecipe`` then ``serverRecipe``), for a table of
  * hand-made configurations, written to annzarro/tests/data/signature_recipe_vectors.json. The Python evaluator
  * (annzarro/agent/plotspec/page_recipe.py) is a port of this cleaning; annzarro/tests/agent/plotspec/test_signature_recipe.py holds it to this file.
- * `refuse` marks a configuration the port does not derive (a stored `offered` or `layers`): Python refuses it where the caller names no method and layer.
  * Rewrite the file with `UPDATE_VECTORS=1 node --test annzarro/tests/js/signature-recipe.test.mjs` after a deliberate change.
  *
  * Run:  node --test annzarro/tests/js/signature-recipe.test.mjs
@@ -44,8 +43,8 @@ const CASES = [
     { name: 'method unknown', raw: { genes: ['a'], method: 'median' } },
     { name: 'method old id', raw: { genes: ['a'], method: 'detected' } },
     { name: 'method override', raw: { genes: ['a'], method: 'sum' }, method: 'mean', layer: 'counts' },
-    { name: 'offered list', raw: { genes: ['a'], offered: ['sum', 'mean'] }, refuse: true },
-    { name: 'layers list', raw: { genes: ['a'], layers: ['counts', 'X'] }, refuse: true },
+    { name: 'offered list', raw: { genes: ['a'], offered: ['sum', 'mean'] } },
+    { name: 'layers list', raw: { genes: ['a'], layers: ['counts', 'X'] } },
     { name: 'offered list, caller names both', raw: { genes: ['a'], offered: ['sum'], layers: ['counts'] }, method: 'mean', layer: 'X' }
 ];
 

@@ -6,10 +6,6 @@ a number above 0 becomes the default, a seed that is not a whole number from 0 u
 the default, a gene on both sides counts as up. The server refuses the uncleaned form, so a signature that is a scoring or a grouping source
 must go through the same rule here: this module ports it, and ``annzarro/tests/js/signature-recipe.test.mjs`` writes what the page makes of a
 table of stored configurations into ``annzarro/tests/data/signature_recipe_vectors.json``, which ``test_signature_recipe.py`` holds this port to.
-
-Not ported, and refused rather than guessed: a configuration made before decision 31 (a stored ``offered`` or ``layers`` list), whose method and
-layer the page finds by a rule of its own (the page ignores a non-list ``offered``/``layers``; this port refuses on the key, since signatures have no
-normaliser in ``_normalize.py``); where the caller names the method and the layer, such a list is never read and nothing is refused.
 """
 import math
 
@@ -50,15 +46,7 @@ def _whole(value, fallback, bounds):
     return int(_double(value)) if _is_integer(value) and bounds[0] <= _double(value) <= bounds[1] else fallback
 
 
-def _unsure(what):
-    from annzarro.agent.plotspec.evaluate import Refused
-    return Refused("input_not_ok", f"The signature holds a configuration of an older version ({what}); its method and layer are not derived here.")
-
-
 def _method_of(config):
-    """The method the page reads from a stored configuration (``legacyPair``); refused for an old one."""
-    if "offered" in config:
-        raise _unsure("a list of offered methods")
     method = config.get("method")
     method = gene_score.METHOD_ALIASES.get(method, method) if isinstance(method, str) else None
     return method if method in METHODS else DEFAULT_METHOD
@@ -66,11 +54,7 @@ def _method_of(config):
 
 def _input_of(config):
     value = config.get("input")
-    if isinstance(value, str) and value:
-        return value
-    if "layers" in config:
-        raise _unsure("a list of layers")
-    return DEFAULT_INPUT
+    return value if isinstance(value, str) and value else DEFAULT_INPUT
 
 
 def page_recipe(config, method=None, step=None, layer=None):

@@ -330,7 +330,7 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     aspect_rules = entry["aspects"].get(node["aspect"], [])
     steps, settings, not_applied = _steps(node, aspect_rules, panel["home"], methods, rules_used, registry, reads, lookup)
     if node["aspect"] == "score":
-        _stored_pair(steps, settings, panel["cfg"], "scoreOptions" in (entry.get("keys") or {}))
+        _stored_input(steps, panel["cfg"], "scoreOptions" in (entry.get("keys") or {}))
     if node["aspect"] == "mask":
         _hidden_levels(settings, panel["cfg"])
     out = {"panel": node["panel"], "aspect": node["aspect"] + (f":{node['label']}" if node["label"] is not None else ""), "status": status, "inputs": inputs}
@@ -365,23 +365,16 @@ def _hidden_levels(settings, cfg):
         settings["hiddenLevels"] = hidden
 
 
-def _stored_pair(steps, settings, cfg, has_score_options):
-    """The layer and the method of a stored score as the page reads them (``legacyPair``, options-model.js): an ``input`` that is not text, or an
-    empty one, is the first text of an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings``.
+def _stored_input(steps, cfg, has_score_options):
+    """The layer of a stored score as the page reads it (``normalizeOptions``, signature-options.js): an ``input`` that is not text, or an empty one, is X.
     A panel whose schema has a ``scoreOptions`` key (the gene table, gene-table.js) keeps these options there; a gene signature keeps
     them flat and the page never reads a ``scoreOptions`` key on it (gene-signature.js), so there it is ignored."""
     options = cfg.get("scoreOptions") if has_score_options else None
-    if not isinstance(options, dict):
-        options = cfg
-    layers = options.get("layers")
-    stored = options.get("input")
-    if "layers" in options or ("input" in options and not (isinstance(stored, str) and stored)):
-        layer = stored if isinstance(stored, str) and stored else next((n for n in layers if isinstance(n, str) and n), "X") if isinstance(layers, list) else "X"
+    stored = (options if isinstance(options, dict) else cfg).get("input", "X")
+    if not (isinstance(stored, str) and stored):
         for step in steps:
             if "input" in step:
-                step["input"] = layer
-    if isinstance(options.get("offered"), list):
-        settings["offered"] = options["offered"]
+                step["input"] = "X"
 
 
 def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, lookup):

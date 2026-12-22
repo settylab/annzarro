@@ -1,8 +1,7 @@
 """The recipe of a score request that the evaluator makes from a stored signature (``plotspec/page_recipe.py``) is held to the page's.
 
 ``annzarro/tests/data/signature_recipe_vectors.json`` is written by ``annzarro/tests/js/signature-recipe.test.mjs`` from the page's own
-``normalizeRecipe`` and ``serverRecipe``; each case here must give the same recipe, and a stored ``offered`` or ``layers`` (flagged ``refuse``) is
-refused where the caller names neither the method nor the layer. A signature used as a grouping factor goes through the same function.
+``normalizeRecipe`` and ``serverRecipe``; each case here must give the same recipe. A signature used as a grouping factor goes through the same function.
 """
 import json
 import time
@@ -22,22 +21,15 @@ from annzarro.tests.agent.plotspec import store as st
 VECTORS = json.loads((Path(__file__).resolve().parents[2] / "data" / "signature_recipe_vectors.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("case", [c for c in VECTORS if not c.get("refuse")], ids=lambda c: c["name"])
+@pytest.mark.parametrize("case", VECTORS, ids=lambda c: c["name"])
 def test_the_recipe_is_what_the_page_sends(case):
     got = page_recipe.page_recipe(case["raw"], case.get("method"), layer=case.get("layer"))
     assert got == case["recipe"]
 
 
-@pytest.mark.parametrize("case", [c for c in VECTORS if c.get("refuse")], ids=lambda c: c["name"])
-def test_a_configuration_the_port_does_not_derive_is_refused(case):
-    with pytest.raises(ev.Refused) as caught:
-        page_recipe.page_recipe(case["raw"])
-    assert caught.value.reason == "input_not_ok"
-
-
 def test_the_vectors_have_a_case_for_every_cleaning_rule():
     """The table is not thinned unseen: every key the recipe cleans has a case that changes it from its default."""
-    changed = {k for c in VECTORS if not c.get("refuse") for k, v in c["recipe"].items()
+    changed = {k for c in VECTORS for k, v in c["recipe"].items()
                if v != page_recipe.page_recipe({"genes": ["a"]})[k] and k not in ("genes",)}
     assert {"down", "input", "method", "clip", "seed", "bins", "controls", "detect_above", "down_weight"} <= changed
     assert len(VECTORS) >= 30
@@ -52,8 +44,7 @@ def test_a_mutation_that_sends_the_raw_value_is_seen(monkeypatch):
     monkeypatch.setattr(page_recipe, "page_recipe", raw_clip)
     with pytest.raises(AssertionError):
         for case in VECTORS:
-            if not case.get("refuse"):
-                test_the_recipe_is_what_the_page_sends(case)
+            test_the_recipe_is_what_the_page_sends(case)
 
 
 # ------------------------------------------------------------------------------------------------ a signature as a grouping factor
