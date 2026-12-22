@@ -347,6 +347,12 @@ def test_only_ascii_digits_are_a_position(facts):
         assert ("note", "column_name_not_checked") in codes_ and not any(c == "dimension_missing" for _, c in codes_)
 
 
+def test_a_number_of_cells_written_as_a_float_is_that_number(facts):
+    big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
+    large = {("warning", "large_plot_mode"), ("warning", "asks_first")}
+    assert not large & codes(with_subset({"n": 100.0}), big) and large <= codes(with_subset({"n": 1_500_000.0}), big)
+
+
 def test_a_condition_on_the_cell_names_is_counted_as_applied(facts):
     """M2-CONTRACT 3c: `effective` holds the `_index` condition: 2,000,000 cells and `n: 1,500,000` open as large, not as the default."""
     big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
@@ -491,9 +497,10 @@ def test_a_subset_the_page_applied_exactly_is_not_flagged_whatever_its_spelling(
     assert render.subset_not_applied({"requested": requested, "applied": other}) is True
 
 
-def test_a_subset_the_server_would_refuse_is_not_applied():
+def test_a_subset_the_server_would_refuse_is_not_applied_and_a_key_the_page_does_not_know_changes_nothing():
     from annzarro.agent import render
-    assert render.subset_not_applied({"requested": {"n": 5, "bogus": 1}, "applied": {"n": 5, "seed": 0}}) is True
+    assert render.subset_not_applied({"requested": {"n": 5, "seed": -1}, "applied": {"n": 5, "seed": 0}}) is True
+    assert render.subset_not_applied({"requested": {"n": 5, "bogus": 1}, "applied": {"n": 5, "seed": 0}}) is False
 
 
 def test_the_subset_record_holds_the_sets_own_words_only():

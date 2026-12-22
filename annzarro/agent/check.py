@@ -1160,8 +1160,9 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
                         f"{defaults['subset_size']:,}-cell subset unless the set says `subset: null` or its own.", path=pointer("view", "subset")))
     elif subset is None:
         effective = facts.n_obs
-    elif isinstance(subset, dict) and isinstance(subset.get("n"), int):
-        effective = min(facts.n_obs, subset["n"])
+    elif isinstance(subset, dict):
+        n = filter_intent.stored_subset(subset)["n"]
+        effective = facts.n_obs if n is None else min(facts.n_obs, n)
     conditions = isinstance(subset, dict) and subset.get("where") and not page_would_not_apply      # what they leave is not counted here
     at_most = f" Up to {effective:,} cells open: the conditions of the subset may leave fewer." if conditions else ""
     large = {t for t, e in schema["panelTypes"].items() if e.get("largeMode")}      # the types that draw in large-plot mode

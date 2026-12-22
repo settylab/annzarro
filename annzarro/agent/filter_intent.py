@@ -34,7 +34,7 @@ def js_string(value: Any) -> str:
             return "Infinity" if value > 0 else "-Infinity"
         if value == int(value) and abs(value) < 1e21:
             return format(Decimal(repr(value)).to_integral_value(), "f") if value else "0"      # the shortest digits: 2**62 is 4611686018427388000
-        text = repr(value)
+        text = format(Decimal(repr(value)), "f") if 1e-6 <= abs(value) < 1e-4 else repr(value)      # 0.00001, where Python writes 1e-05
         if "e" in text:                                   # 1e-07 -> 1e-7, 1e+22 stays
             mantissa, exponent = text.split("e")
             sign = "-" if exponent.startswith("-") else "+"
@@ -215,9 +215,9 @@ def dormant_of(where: Any, has: Callable[[Any], bool], levels: Callable[[Any], O
 
 def same_subset(requested: Any, applied: Any) -> bool:
     """Whether ``applied`` (the server's canonical spec) is what the document's ``requested`` subset asked for: ``sameSubset`` of
-    ``static/js/utils/subset-carry.js``, held to it by annzarro/tests/data/subset_match_vectors.json. The spec goes through the server's own
-    ``parse_spec(...).canonical()`` and is compared on the keys the document wrote; a spec the server would refuse was not applied; a document
-    that asks for nothing (no object) is satisfied by anything. The one place the two sides of a subset are compared (``check --render`` and the
+    ``static/js/utils/subset-carry.js``, held to it by annzarro/tests/data/subset_match_vectors.json. The spec goes through
+    :func:`stored_subset` and the server's own ``parse_spec(...).canonical()`` and is compared on the keys the document wrote; a spec the server
+    would refuse was not applied; a document that asks for nothing (no object) is satisfied by anything. The one place the two sides of a subset are compared (``check --render`` and the
     drawing lane's stage)."""
     from annzarro.core.subset import SubsetError, parse_spec
     if not isinstance(requested, dict):
@@ -225,7 +225,7 @@ def same_subset(requested: Any, applied: Any) -> bool:
     if not isinstance(applied, dict):
         return False
     try:
-        spec = parse_spec(requested)
+        spec = parse_spec(stored_subset(requested))
     except SubsetError:
         return False
     canonical = spec.canonical() if spec is not None else {}

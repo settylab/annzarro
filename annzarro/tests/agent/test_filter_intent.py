@@ -19,7 +19,7 @@ def test_dormant_parts_match_the_page(case):
 
 
 @pytest.mark.parametrize("value,text", [(1, "1"), (1.0, "1"), (1.5, "1.5"), (True, "true"), (False, "false"), (None, "null"),
-                                         ("a", "a"), (1e-7, "1e-7"), (1e22, "1e+22"), (-0.0, "0"), ([1, None, "x"], "1,,x")])
+                                         ("a", "a"), (1e-7, "1e-7"), (1e-5, "0.00001"), (-1.25e-6, "-0.00000125"), (0.0001, "0.0001"), (1e22, "1e+22"), (-0.0, "0"), ([1, None, "x"], "1,,x")])
 def test_js_string(value, text):
     assert F.js_string(value) == text
 
