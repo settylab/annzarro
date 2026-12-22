@@ -411,8 +411,8 @@ def test_a_young_file_is_read_again_even_when_its_stamp_did_not_move(tmp_path, m
 # ---- 3c, 1: behind a declared proxy the forwarded host is compared with the same list -------------------------------------------
 
 def _behind_proxy(tmp_path, auth=False, **agent):
-    """A loopback listener behind a declared proxy, which says so with ``server.hosted`` (3h item 4): the forwarded name is judged."""
-    return make_agent_app(tmp_path, auth=auth, probes=True, proxy_count=1, host="127.0.0.1", hosted=True,
+    """A loopback listener behind a declared proxy, which says so with ``server.hosted`` (3h item 4) and lists the proxy's own name: the forwarded name is judged."""
+    return make_agent_app(tmp_path, auth=auth, probes=True, proxy_count=1, host="127.0.0.1", hosted=True, allowed_hosts=["internal.example"],
                           agent={"connections": True, **agent})
 
 

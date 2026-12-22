@@ -16670,7 +16670,7 @@
   "test_the_page_says_that_the_name_is_not_known",
   "test_with_sign_in_an_agent_works_behind_a_proxy_that_is_known",
   "test_with_sign_in_every_agent_route_judges_the_name_that_arrived_too",
-  "test_without_sign_in_a_containers_name_needs_hosted"
+  "test_without_sign_in_a_containers_name_needs_to_be_listed"
  ],
  "annzarro/tests/server/test_agent_identity.py": [
   "test_a_certificate_is_made_again_around_the_same_key_and_agents_go_on",
@@ -17089,8 +17089,8 @@
  ],
  "annzarro/tests/server/test_agent_page_text.py": [
   "test_a_cut_value_is_told_with_its_place",
-  "test_a_dataset_that_gets_a_namesake_is_no_longer_drawn_or_proposed",
   "test_a_dataset_that_is_not_the_users_is_not_added",
+  "test_a_dataset_that_is_shown_by_a_longer_name_stays_the_agents_under_both",
   "test_a_dataset_the_user_cannot_read_gets_no_word_of_a_namesake",
   "test_a_drawing_made_before_the_user_was_restricted_still_goes_with_its_proposal",
   "test_a_drawing_of_a_set_that_names_a_path_is_of_the_set_the_user_is_shown",
@@ -17098,7 +17098,6 @@
   "test_a_drawing_queued_before_its_user_was_restricted_is_cut_when_it_is_claimed",
   "test_a_drawings_reason_is_cut_before_it_is_shortened",
   "test_a_name_is_not_taken_for_another_dataset_that_is_shown_by_a_shorter_one",
-  "test_a_name_two_datasets_bear_is_refused_wherever_the_page_sends_it",
   "test_a_path_before_a_key_never_makes_it_the_users_own_key",
   "test_a_path_before_a_key_never_makes_it_the_users_own_key_in_a_drawing",
   "test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused",
@@ -17110,7 +17109,7 @@
   "test_an_agent_is_not_told_of_a_name_it_was_not_given",
   "test_only_the_whole_shown_name_is_a_name",
   "test_places_take_no_room_until_they_are_told",
-  "test_the_page_and_the_agent_number_two_datasets_of_one_name_alike",
+  "test_the_page_and_the_agent_name_two_datasets_alike",
   "test_the_page_gets_the_document_that_was_hashed_whatever_stands_beside_a_path",
   "test_two_spellings_of_one_dataset_are_one_entry"
  ],
@@ -17561,7 +17560,7 @@
   "test_a_query_no_route_defines_and_a_body_too_long_are_refused",
   "test_a_repeat_counts_for_no_budget",
   "test_a_request_sent_again_is_done_once_and_never_called_refused",
-  "test_a_shared_server_behind_a_proxy_judges_the_forwarded_name_as_on_every_route",
+  "test_a_shared_server_behind_a_proxy_judges_both_names_as_on_every_route",
   "test_a_signature_by_another_key_gets_an_answer_without_one_and_writes_nothing",
   "test_a_spent_list_that_cannot_be_read_refuses_the_request",
   "test_a_stranger_makes_the_server_write_nothing",

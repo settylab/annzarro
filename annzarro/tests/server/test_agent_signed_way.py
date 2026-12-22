@@ -410,13 +410,14 @@ def test_a_host_this_server_does_not_know_is_refused_before_anything_else(tmp_pa
     assert raw.status != 403 and wire.SIGNATURE_HEADER in dict(raw.headers), "the same question under a name it knows has a signed answer"
 
 
-def test_a_shared_server_behind_a_proxy_judges_the_forwarded_name_as_on_every_route(tmp_path, monkeypatch):
+def test_a_shared_server_behind_a_proxy_judges_both_names_as_on_every_route(tmp_path, monkeypatch):
     app, _ = behind_a_proxy(tmp_path, monkeypatch, hosted=True)
     way = Signer(app).way
-    for path in (f"{wire.HELLO_PATH}?challenge={'0' * 32}", wire.HELLO_PATH, "/api/v1/config"):
-        assert way.carry("GET", path, FORGED, None).status == 200, path
-        raw = way.carry("GET", path, [("Host", "localhost"), ("X-Forwarded-Host", "evil.test")], None)
-        assert (raw.status, json.loads(raw.body)) == (403, {"error": "unknown_host"}), path
+    for path, word in ((f"{wire.HELLO_PATH}?challenge={'0' * 32}", "error"), (wire.HELLO_PATH, "error"), ("/api/v1/config", "reason")):
+        assert way.carry("GET", path, [("Host", "127.0.0.1:8000"), ("X-Forwarded-Host", "localhost")], None).status == 200, path
+        for names in ([("Host", "localhost"), ("X-Forwarded-Host", "evil.test")], FORGED):
+            raw = way.carry("GET", path, names, None)
+            assert (raw.status, json.loads(raw.body)[word]) == (403, "unknown_host"), path
 
 
 @pytest.mark.parametrize("config,arrived", [({}, "127.0.0.1:8000"), ({"hosted": True}, "127.0.0.1:8000"), ({"hosted": True}, "lab.example.org")])

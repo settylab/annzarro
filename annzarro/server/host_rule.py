@@ -68,7 +68,7 @@ configuration file, under <code>server:</code>, and start it again:</p>
 def _refuse(name):
     logger.warning("Refused a request for the name %s. If you gave this server that name, add it: server.allowed_hosts: [\"%s\"] "
                    "or ANNZARRO_SERVER_ALLOWED_HOSTS=%s", name, name, name)
-    if request.path == wire.MCP_PATH or request.path.startswith(wire.API + "/"):
+    if f"{request.path}/".startswith((wire.MCP_PATH + "/", wire.API + "/", "/agent/")):
         response = jsonify({"error": "unknown_host"})           # an agent's program reads the code
     elif "text/html" in request.headers.get("Accept", "") and not request.path.startswith(("/api/", "/static/")):
         response = Response(_PAGE.format(name=name), mimetype="text/html")

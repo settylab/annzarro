@@ -272,6 +272,7 @@ def test_without_a_signature_no_answer_and_no_work_says_whether_a_key_is_known(t
         return work_of(act)
     agents = {"awaited": awaited, "allowed": allowed, "unknown": unknown, "removed": removed}
     ask_with(unknown)                               # what is read once and kept is read now
+    monkeypatch.setattr(static_versions, "CHECKOUT_REUSE_S", 3600.0)       # a source checkout reads its files again each second: by the clock, not by the key
     before = written(folder)
     found = {what: ask_with(agent) for what, agent in agents.items()}
     expected = found["unknown"]

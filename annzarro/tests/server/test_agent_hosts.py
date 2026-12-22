@@ -76,14 +76,15 @@ def test_with_sign_in_every_agent_route_judges_the_name_that_arrived_too(tmp_pat
     assert said == (403, {"error": "unknown_host"}), "the forwarded name is the wrong one: no word about the proxy's own"
 
 
-@pytest.mark.parametrize("config", [{}, {"allowed_hosts": [CONTAINER]}])
-def test_without_sign_in_a_containers_name_needs_hosted(tmp_path, config):
-    """The rule of every route comes first there, and it takes names only where the server is shared."""
-    app = make_world(tmp_path, proxy_count=1, agent={"connections": True, "public_url": f"https://{PUBLIC}"}, **config)
-    identity.prepare(app.config, instance.instance_id(app.config))
-    assert [asked(app, *route, CONTAINER, PUBLIC, **PROXY) for route in ROUTES] == [(403, {"error": "unknown_host"})] * len(ROUTES)
-    app.config["hosted"] = True
-    assert not any(refused(asked(app, *route, CONTAINER, PUBLIC, **PROXY)) for route in ROUTES)
+@pytest.mark.parametrize("hosted", [False, True])
+def test_without_sign_in_a_containers_name_needs_to_be_listed(tmp_path, hosted):
+    """The rule of every route comes first there, and it judges the name that arrived as well, shared or not."""
+    def ask(name, **config):
+        app = make_world(tmp_path / name, proxy_count=1, hosted=hosted, agent={"connections": True, "public_url": f"https://{PUBLIC}"}, **config)
+        identity.prepare(app.config, instance.instance_id(app.config))
+        return [asked(app, *route, CONTAINER, PUBLIC, **PROXY) for route in ROUTES]
+    assert ask("unlisted") == [(403, {"error": "unknown_host"})] * len(ROUTES)
+    assert not any(map(refused, ask("listed", allowed_hosts=[CONTAINER])))
 
 
 @pytest.mark.parametrize("arrived,config", [(PUBLIC, {}), (CONTAINER, {"allowed_hosts": [CONTAINER]})])
