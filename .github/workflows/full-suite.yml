@@ -405,6 +405,48 @@ jobs:
           echo "$failed of 5 runs failed"
           [ "$failed" -eq 0 ]
 
+  # The desktop app's own tests, from the checkout: npm's Electron runs the app folder and the package's Python its server. The
+  # packaged app, on macOS, Windows and Linux, runs them in build.yml, which starts on a tag or by hand.
+  desktop-app:
+    name: desktop app from the checkout (Linux)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: ubuntu-22.04          # as build.yml's Linux app
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote,server
+          app-python: 'true'
+
+      - name: Electron, on the app folder
+        # a server named as the packaged one: the port test looks for that name
+        run: |
+          npm ci --prefix annzarro/desktop/electron
+          ln -s "$PWD/annzarro/desktop/electron" annzarro/desktop/electron/node_modules/electron/dist/resources/app
+          cp "$(command -v annzarro)" "$RUNNER_TEMP/annzarro-server"
+          echo "ANNZARRO_SERVER_BINARY=$RUNNER_TEMP/annzarro-server" >> "$GITHUB_ENV"
+
+      - name: The app's tests
+        # each one, also after one that failed
+        run: |
+          app=annzarro/desktop/electron/node_modules/electron/dist/electron
+          failed=()
+          for test in annzarro/desktop/electron/test/*.js; do
+            echo "::group::$test"
+            timeout 900 xvfb-run -a node "$test" "$app" annzarro/tests/data/fixture_small.zarr || failed+=("$test")
+            echo "::endgroup::"
+          done
+          timeout 600 xvfb-run -a python annzarro/desktop/scripts/port_clash_test.py "$app" --no-sandbox || failed+=(port_clash_test.py)
+          echo "failed: ${failed[*]:-none}"
+          [ ${#failed[@]} -eq 0 ]
+
   # The agents on macOS: the helper, the encrypted address, the start of the app's server and the files both keep; then the
   # drawing for an agent and the agents' pages in Chromium and in WebKit, Safari's engine. test_agent_guards.py and
   # test_agent_owner.py run in macos-listeners. Skips are allowed: some tests are Linux's.
@@ -531,7 +573,7 @@ jobs:
     # The single job the tag guard reads. It exists only when the whole matrix was
     # meant to run, and passes only if every cell did.
     name: L3 verdict
-    needs: [plan, test, release-zarr, macos-listeners, two-users, macos-queued, macos-agents, stock-zlib]
+    needs: [plan, test, release-zarr, macos-listeners, two-users, macos-queued, macos-agents, desktop-app, stock-zlib]
     if: always() && needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-latest
     steps:

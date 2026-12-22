@@ -115,6 +115,17 @@ def test_the_agents_run_on_macos_and_the_verdict_waits_for_them():
     assert not _tests_of(job) & _tests_of(jobs["macos-listeners"]), "nothing twice"
 
 
+def test_every_test_of_the_desktop_app_runs_from_the_checkout_and_on_the_packaged_app():
+    tests = sorted(p.name for p in (ROOT / "annzarro" / "desktop" / "electron" / "test").glob("*.js"))
+    assert "settings-window.js" in tests
+    jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
+    source = jobs["desktop-app"]
+    assert "for test in annzarro/desktop/electron/test/*.js; do" in runs(source) and "port_clash_test.py" in runs(source)
+    assert "desktop-app" in jobs["verdict"]["needs"]
+    packaged = runs(load(WORKFLOWS / "build.yml")["jobs"]["build"])
+    assert [t for t in tests if f"electron/test/{t}" not in packaged] == []
+
+
 def test_the_agents_on_windows_block_nothing():
     jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
     job = jobs["windows-agents"]
