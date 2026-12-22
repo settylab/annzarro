@@ -166,3 +166,43 @@ def test_the_filter_folds_to_a_line_that_says_it_stays_folded_in_a_link_and_is_n
     title.focus()
     page.keyboard.press("Enter")
     expect(group).to_be_visible()
+
+
+#: how far each header cell stands from its column's cells (px, the worst), once both boxes have answered a frame
+APART = """(box) => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const heads = [...document.querySelectorAll(box + ' .dataTables_scrollHead th')];
+    const cells = [...document.querySelector(box + ' .dataTables_scrollBody tbody tr').children];
+    resolve(Math.max(...heads.map((th, i) => Math.abs(th.getBoundingClientRect().x - cells[i].getBoundingClientRect().x))));
+})))"""
+SCROLLED = "(box) => document.querySelector(box + ' .dataTables_scrollHead').scrollLeft"
+
+
+def test_header_and_cells_stay_in_step_however_a_far_column_is_reached(page, served):
+    page.set_viewport_size({"width": 500, "height": 900})
+    names = [f"n{i:02d}" for i in range(12)]
+    _open(page, served, columns=names)
+    assert page.evaluate(APART, BOX) < 1.5
+    # the keyboard: Tab goes from header to header, and the browser scrolls the header's box to the one in focus
+    _head(page, names[0]).focus()
+    for _ in names[1:]:
+        page.keyboard.press("Tab")
+    assert page.evaluate(FOCUSED_HEAD) == names[-1]
+    assert page.evaluate(SCROLLED, BOX) > 0, "the far header was scrolled to"
+    assert page.evaluate(APART, BOX) < 1.5, "by keyboard"
+    _head(page, names[0]).focus()
+    assert page.evaluate(APART, BOX) < 1.5, "and back"
+    # a click on a far column's menu button
+    _head(page, names[-1]).locator(".az-col-more").click()
+    page.wait_for_selector("[data-popover='column-menu']")
+    assert page.evaluate(APART, BOX) < 1.5, "by click"
+    page.click("[data-popover='column-menu'] [data-op='rename']")
+    field = page.locator(f"{SURFACE} .az-card__rename-input")
+    field.fill("last")
+    field.press("Enter")
+    apply_columns(page, TID)
+    _heads(page, names[:-1] + ["last"])
+    assert page.evaluate(APART, BOX) < 1.5, "after the Columns list"
+    # the body scrolls the header as before
+    page.evaluate("(box) => { document.querySelector(box + ' .dataTables_scrollBody').scrollLeft = 0; }", BOX)
+    assert page.evaluate(APART, BOX) < 1.5, "by the body"
+    assert page.evaluate(SCROLLED, BOX) == 0

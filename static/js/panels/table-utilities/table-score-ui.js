@@ -89,6 +89,17 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     const listening = [];          // how to take off the handlers on the table's own elements: they close over its settings
     const listen = (el, type, fn) => { el.addEventListener(type, fn, true); listening.push(() => el.removeEventListener(type, fn, true)); };
 
+    // the header is its own scroll box: a browser scrolls it to a focused or revealed header (DataTables only has it follow the
+    // rows), so the rows follow it too, or values stand under another column's name
+    const head = container.querySelector('.dataTables_scrollHead');
+    const body = container.querySelector('.dataTables_scrollBody');
+    if (head && body) {
+        listen(head, 'scroll', () => {
+            const following = Math.min(body.scrollLeft, head.scrollWidth - head.clientWidth);       // the header following the rows
+            if (Math.abs(head.scrollLeft - following) > 1) body.scrollLeft = head.scrollLeft;
+        });
+    }
+
     const adjust = () => {
         clearTimeout(adjustTimer);
         adjustTimer = setTimeout(() => {
