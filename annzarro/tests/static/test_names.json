@@ -16647,6 +16647,7 @@
   "test_verify_retries_over_a_rotation_in_progress"
  ],
  "annzarro/tests/server/test_admin_data_roots.py": [
+  "test_a_directory_inside_a_folder_annzarro_keeps_elsewhere_is_not_added",
   "test_a_directory_inside_the_servers_own_folders_is_not_added",
   "test_a_link_to_an_allowed_directory_is_added_as_typed_and_resolved",
   "test_a_parent_dropped_from_the_yaml_stops_the_reads",
@@ -19306,6 +19307,7 @@
   "test_the_body_of_a_refused_request_is_never_read",
   "test_the_configured_host_and_the_listed_names_are_answered",
   "test_the_log_says_the_line_to_add",
+  "test_the_rule_is_installed_once_and_before_every_other_hook",
   "test_the_setting_off_and_sign_in_let_every_name_in",
   "test_what_is_no_host_name_is_not_repeated"
  ],
@@ -19739,7 +19741,8 @@
   "test_a_dimension_scale_is_judged_when_it_is_got",
   "test_a_file_swapped_between_the_check_and_the_open_is_not_called_an_own_file",
   "test_a_read_that_is_not_the_readers_is_untouched_by_the_guard",
-  "test_a_reference_in_another_attribute_is_met_by_the_guard_not_the_walk",
+  "test_a_reference_among_the_values_of_a_dataset_is_met_by_the_guard_not_the_walk",
+  "test_a_reference_in_any_attribute_is_followed_by_the_walk",
   "test_a_second_configure_keeps_the_scope_of_an_open_handle",
   "test_a_server_started_with_an_hdf5_environment_says_so_in_its_start_log",
   "test_every_high_level_way_to_get_a_dataset_is_judged",
