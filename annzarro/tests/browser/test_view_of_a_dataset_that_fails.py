@@ -406,3 +406,15 @@ def test_a_view_without_data_that_overtakes_a_load_takes_input(page, server):
     page.wait_for_selector(".notification:has-text('Dataset not found')", timeout=30000)
     until(page, "(i) => !!document.querySelector(`.tile[data-tile-id='${i}']`)", TB)
     assert not _seen(page)["inert"], "the view on screen is not the one being read"
+
+
+def test_the_dataset_open_before_a_view_without_its_own_can_be_chosen_again(page, server):
+    _open_a(page, server)
+    _open_link(page, _link(server, "gone_small.zarr", TB))
+    page.wait_for_selector(".notification:has-text('Dataset not found')", timeout=30000)
+    until(page, "(i) => !!document.querySelector(`.tile[data-tile-id='${i}']`)", TB)
+    page.evaluate("(p) => window.annzarro.openDataset(p)", urllib.parse.parse_qs(urllib.parse.urlsplit(server).query)["dataset_path"][0])
+    _arrived(page, TB)
+    state = page.evaluate("() => window.annzarro.getDataset()")
+    assert (state["status"], state["label"]) == ("open", A), state
+    assert page.text_content("#cell-count").strip() == "200"

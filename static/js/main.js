@@ -1255,6 +1255,7 @@ const App = (function() {
             document.getElementById('cell-count').textContent = 'No dataset loaded';
             document.getElementById('gene-count').textContent = 'No dataset loaded';
         }
+        _lastLoadedDatasetPath = null;      // the dataset open before is read again when chosen: the bar names it, not the missing store
         SessionManager.setDetachedStore(saved, view);
 
         let layout = view && view.layout;
