@@ -78,6 +78,9 @@ export function createCarried() {
 
 /** The page's own. */
 export const carried = createCarried();
+
+/** The table `id` of the view that cannot be built here, as the one entry a list of sources keeps for it; [] otherwise. */
+export const carriedSource = (id) => (carried.has(id) ? [{ getId: () => id, getTitle: () => carried.get(id).title || id, selectionIsLive: true }] : []);
 DatasetState.subscribe((state) => carried.follow(state));
 
 /**

@@ -23,7 +23,7 @@ else:
 
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_restore_closed_panels import (  # noqa: E402,F401  (fixtures and helpers)
-    B, CLOSED, SHOWN, _link, _view, _wait_plot, page, server)
+    B, CLOSED, SHOWN, _link, _url, _view, _wait_plot, page, server)
 from annzarro.tests.browser.test_panel_set_loads_closed import _on, server as two_stores  # noqa: E402,F401
 from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
 
@@ -274,3 +274,20 @@ def test_a_plot_filtered_by_a_table_switched_off_keeps_its_filter_and_says_why(p
     page.select_option(f"{B} select.table-filter-select", "none")
     until(page, f"() => ({SHOWN})().xs > 0")
     assert page.evaluate("() => window.sessionManager.captureView().layout.panelConfigs['cell-plot-B'].tableFilter") == "none"
+
+
+def test_an_analysis_keeps_its_source_table_of_a_type_not_available_here(page, server):
+    """It took another table by itself, showed that table's genes as its own, and saved it so."""
+    gs, other = "gene-set-G", "gene-table-H"
+    cfgs = {gs: {"id": gs, "tableFilter": NEWER}, other: {"id": other, "title": "Another table"}, NEWER: KEPT[NEWER]}
+    page.goto(_url(server.split("?")[0].rstrip("/"), _view([gs, other], cfgs)))
+    chosen = f".tile[data-tile-id=\"{gs}\"] select[id^=gs-source-]"
+    said = f"() => (document.querySelector('.tile[data-tile-id=\"{gs}\"]')?.innerText || '').includes('switched off or not available')"
+    until(page, said)
+    until(page, "() => (window.sessionManager.restoreMarker()?.hold || 0) === 0")
+    saved = "() => window.sessionManager.captureView().layout.panelConfigs['gene-set-G'].tableFilter"
+    assert page.evaluate(saved) == NEWER
+    assert page.eval_on_selector(chosen, "s => [s.value, s.selectedOptions[0].textContent]") == [NEWER, KEPT[NEWER]["title"]]
+    page.select_option(chosen, other)
+    assert page.evaluate(saved) == other
+    assert not page.evaluate(said)
