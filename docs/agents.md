@@ -560,8 +560,8 @@ path of the program the app ships. It needs no code and no address, which change
 `~/.annzarro/agent-endpoint.json`, which points at the app's state directory, and then does what `--local` does. You still press
 **Allow**. With `mcp --connect --app` and no saved connection, the bridge asks for one first, and you allow it in the app.
 Two things to know about the program's path. On Linux, the AppImage is mounted at a new place at each launch, so a path
-saved in your agent's configuration stops working at the next one: install `annzarro` and use that name there. On Windows,
-PowerShell runs a quoted path only with `&` in front of it (`cmd` does not need it).
+saved in your agent's configuration stops working at the next one: install `annzarro` and use that name there. On Windows the
+path is in double quotes: `cmd` and Git Bash run it as it stands, PowerShell only with `& ` in front of it.
 While you have an allowed agent that is not paused, AnnZarro draws in the background, in a window you do not see;
 drawing starts at once and does not wait for you to pause. Nothing is drawn while no AnnZarro window is open: closing one of
 several windows does not stop it, and an app that runs on without a window (on macOS, or with **Keep Running When the Window
@@ -576,7 +576,9 @@ there. Where that page is closed, calls that need no page still work; the others
 You are connected for {limit}`grants.TOKEN_DAYS` days, and no longer than {limit}`grants.IDLE_DAYS` days without a call. After that, ask the user for a new prompt.
 A user can have {limit}`grants.MAX_AGENTS|words` agents.
 
-Your key lies in `~/.annzarro-agent/` (`ANNZARRO_AGENT_HOME` names another folder), readable by your account only. Whoever copies
+Your key lies in `~/.annzarro-agent/` (`ANNZARRO_AGENT_HOME` names another folder), readable by your account only. On Windows the
+helper looks at who may open that folder, and AnnZarro at who may open its own; where another account can, nothing connects and the
+message has the command that closes the folder. Whoever copies
 that folder is you, at every AnnZarro you are connected to, until the user presses **Revoke** or the time ends. Two agents on one
 computer need two names: give each its own `--name`.
 

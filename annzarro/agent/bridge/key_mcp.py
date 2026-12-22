@@ -36,6 +36,8 @@ def rpc_error(msg_id, text: str, code: int = -32000) -> dict:
 
 def pump(fw, stdin: TextIO = None, stdout: TextIO = None) -> int:
     """Every line of ``stdin`` (newline-delimited JSON-RPC 2.0, MCP's stdio transport) through ``fw.forward`` until it ends."""
+    if stdin is None and hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors=sys.stdin.errors)         # MCP's; a pipe on Windows has the code page's
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
     for line in filter(None, map(str.strip, stdin)):
         try:

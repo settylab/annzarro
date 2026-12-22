@@ -57,6 +57,8 @@ tunnel); with sign-in, only to an administrator.
 | Symptom | Cause | Fix |
 |---|---|---|
 | "… can be written by other users of this computer" | The state directory (`~/.annzarro`, or `server.state_dir`) is group- or world-writable | `chmod go-w DIRECTORY`. It may stay readable (0755) |
+| "… is open to other accounts of this computer" (Windows) | Accounts other than yours, the system and administrators can open a folder with keys, or change the state directory | Run the `icacls` command of the message in PowerShell or `cmd` |
+| "the access list of … cannot be read" (Windows) | Windows does not let this AnnZarro look at it. An administrator's session may have made the folder, and this one be a normal one | Start AnnZarro the way you did before (as administrator, or not) |
 | "… belongs to another user", about the state directory | AnnZarro was once started as root, for example with `sudo`, or the directory is somebody else's | Where root made it and only root could write into it, `sudo chown -R USER DIRECTORY`, as the message writes it. Otherwise start with a state directory of your own (`ANNZARRO_SERVER_STATE_DIR`) |
 | "… `run` belongs to another user", "… holds something another user made" | Somebody else could once write into the state directory | Remove `run` (`sudo rm -rf DIRECTORY/run`). AnnZarro makes a new one. Do not `chown` it: that would make their files yours |
 | "… is a link to a directory …" | `run` is a link | `rm DIRECTORY/run` removes the link alone |

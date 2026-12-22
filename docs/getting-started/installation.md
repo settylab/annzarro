@@ -233,6 +233,8 @@ and nothing else it writes lands under it. The **configuration** is read from th
 
 What AnnZarro writes there is its owner's alone, whatever the umask: folders are made 0700 and files 0600, and folders an
 earlier version left open are closed at the next start. The state directory's own mode is yours to set and is never changed.
+On Windows a file takes the access list of its folder: where other accounts may read the state directory, they can read the files
+directly in it too, so keep it inside your user profile, as the default is.
 Panel sets in a folder a group shares (`server.panel_sets_dir`) and those written into a dataset keep what the umask gives.
 
 `annzarro paths` prints every one of these for the configuration you give it, and says where each
