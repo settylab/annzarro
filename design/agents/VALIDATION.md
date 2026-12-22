@@ -10,8 +10,9 @@ this file collects the items that need the operator's confirmation as they arise
 - QUESTIONS.md Q1 to Q7 and their meanwhile options.
 - A share link's view may carry the set's `description` (one optional text field added to the link format).
 - The page and proof routes the design does not name (Q3).
-- **Undo or Discard of a proposal leaves the panels it added closed in Current panels** (M3-CONTRACT 6.2,
-  integrator's ruling): the same as after undoing Open link; they are not removed from the list.
+- **Discard of a proposal, or Back from its preview, removes the panels it added** (M3-CONTRACT 6.2; default taken
+  2026-12-22, open to the operator): nothing of it stays in the view, a link or a stored session, as after a reload.
+  Undo of a kept or accepted proposal leaves them closed in Current panels, as undoing Open link does.
 - **A reload during a preview is a Discard** (M3-CONTRACT 6.3): the page shows the view from before the preview and
   the proposal is still pending.
 - QUESTIONS Q15, Q21 and Q22 and their meanwhile options (Q21: the limits dropped after the security review).

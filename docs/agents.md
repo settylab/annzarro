@@ -676,7 +676,8 @@ An agent's proposal appears in the page as a card that the user previews, accept
 that lets this agent act without asking ({ref}`agents-levels`). A preview is
 not the user's view: agents do not see it, and it sets no filter of the user's. A reload or a switch of dataset during a
 preview is a **Discard**: the page lands on (or opens the new dataset with) the view from before it, and the proposal still waits on its
-card.
+card. After a Discard, or Back from a preview, none of the panels the proposal brought stays in the list of closed panels, a saved panel set or
+a share link.
 
 (agents-levels)=
 ### What an agent may do without asking

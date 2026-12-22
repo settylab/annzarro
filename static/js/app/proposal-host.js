@@ -70,10 +70,10 @@ export function createProposalHost(page) {
         notify: page.notify,
         ask: page.ask,
 
-        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces. Nothing is written to the intent. */
-        async open(document, { preview = null } = {}) {
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds. Nothing is written to the intent. */
+        async open(document, { preview = null, brought } = {}) {
             const before = SessionManager.captureView();
-            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview });
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
             return { ...done, before };
         },
@@ -109,6 +109,12 @@ export function createProposalHost(page) {
         removePanels(ids) {
             for (const id of ids) if (page.panels.getPanel(id)) page.panels.deletePanel(id);
             carried.drop(new Set(carried.ids().filter((id) => !ids.includes(id))));
+        },
+
+        /** Those of `ids` that are not open go: a panel on screen belongs to the view shown. */
+        removeClosed(ids) {
+            const open = new Set(page.panels.getActivePanels().map((p) => p.getId()));
+            host.removePanels(ids.filter((id) => !open.has(id)));
         },
 
         /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. */

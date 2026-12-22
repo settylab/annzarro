@@ -28,9 +28,9 @@ export function createViewOpener(host) {
     /**
      * Replace the view on screen by `view` on `datasetPath`.
      * @returns {Promise<{status: 'ok'|'cancelled', tooMany: boolean, tiles: number, position: ?number}>} `position`: the history position of
-     *   the entry written, null when none was pushed
+     *   the entry written, null when none was pushed. `brought` takes the ids of the panels that only this view brought to the page
      */
-    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null }) {
+    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [] }) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
@@ -44,8 +44,10 @@ export function createViewOpener(host) {
             ...(plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
+        const had = PanelManager.panelStates();
         host.makeRoom(incoming);
-        const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter });
+        const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter,
+            onBuilt: (ids) => brought.push(...ids.filter((id) => !had.has(id))) });
         if (applied && applied.status === 'cancelled') return { status: 'cancelled', tooMany, tiles, position };
         PanelManager.updateSourcePanelSelection();
         PanelManager.ensureWelcomeFallback();
@@ -92,13 +94,13 @@ export function createViewOpener(host) {
      * @returns {Promise<{status: string, position: ?number, losses: string[], pruned: ?Object, subset: ?Object, tooMany: boolean, tiles: number}>}
      *   `pruned`: the spec applied (undefined: the document had no `subset`); `subset`: the result's record
      */
-    async function openProposal({ datasetPath, document: doc, preview = null }) {
+    async function openProposal({ datasetPath, document: doc, preview = null, brought }) {
         const plan = panelSetToView(doc);
         if (!plan) throw new Error('not a panel set');
         endLoadGrant();
         const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
         const carried = await carry(datasetPath, plan.view);
-        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview });
+        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought });
         if (done.status === 'cancelled') return { ...done, losses: [], pruned: undefined, subset: null };
         host.history.soon();
         const record = requested === undefined ? null : subsetRecord(requested, DataManager.getSubset() || DataManager.getSubsetReply());

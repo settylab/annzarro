@@ -80,7 +80,7 @@ export function acceptProposal(proposal, { auto = false } = {}) {
 export function createProposals(env) {
     const { api, page } = env;
     const documents = new Map();        // id:sha256 -> the checked document
-    let preview = null;                 // {proposal, dataset, position, before, pruned, subset}
+    let preview = null;                 // {proposal, dataset, position, before, brought, pruned, subset}
     let busy = false;
     let leaving = null;                 // the proposal a Discard is taking off the screen: it counts as previewed until that is over
     let stopStep = null;
@@ -116,9 +116,9 @@ export function createProposals(env) {
     async function leave() {
         gaveUp += 1;
         if (!preview) return;           // nothing on screen: a document still loading, or a result still being sent
-        const { position, before } = clear();
+        const { position, before, brought } = clear();
         closePreview();
-        try { await host().back(position, before); } finally { previewSettled(); }
+        try { await host().back(position, before); } finally { gone(brought); }
         say(LEFT_WORDS, 'warning');
     }
 
@@ -173,6 +173,18 @@ export function createProposals(env) {
         return ended;
     }
 
+    /** The view before is back: the panels the proposal brought go for good. One the user had, or made meanwhile, is none of them. */
+    function gone(brought) {
+        host().removeClosed(brought);
+        previewSettled();
+    }
+
+    /** Call `fn` when the Back or Forward under way is on screen, now where there is none. */
+    function onceLanded(fn) {
+        if (!stepUnderWay()) { fn(); return; }
+        const stop = host().onStep((detail) => { if (!stepUnderWay()) { stop(); fn(detail); } });
+    }
+
     /**
      * The view before did not load: the proposal is still on screen and still not the user's view (`previewSettled` is not called). The bar
      * says so and offers Discard, which tries again; a later step that lands, or a switch of dataset, ends it too.
@@ -180,7 +192,7 @@ export function createProposals(env) {
     function stuck(ended) {
         preview = { ...ended, position: null };
         bar.show(from(ended.proposal), [STUCK_WORDS], false);
-        stopStep = host().onStep((detail) => { if (detail && 'said' in detail && !detail.failed) { clear(); previewSettled(); } });
+        stopStep = host().onStep((detail) => { if (detail && 'said' in detail && !detail.failed) gone(clear().brought); });
         env.changed();
     }
 
@@ -201,18 +213,23 @@ export function createProposals(env) {
             if (Config.AUTOSAVE.ENABLED) SessionManager.saveToLocalStorage();      // none is made until the preview is over
             const at = host().position();
             const before = SessionManager.captureView();
+            const brought = [];
             const id = beginPreview();      // from here what is on screen is not the user's view
             let done = null;
             openingOn = host().dataset();
-            try { done = await host().open(got.document, { preview: id }); } catch (error) {
+            try { done = await host().open(got.document, { preview: id, brought }); } catch (error) {
                 console.error('A preview did not open:', error);
-                preview = { proposal, dataset: host().dataset(), position: host().position() > at ? host().position() : null, before };
+                preview = { proposal, dataset: host().dataset(), position: host().position() > at ? host().position() : null, before, brought };
                 busy = false;
                 await discard({ say: `The proposal from ${from(proposal)} could not be opened.`, tell: false });      // part of it may be on screen
                 return;
             }
-            if (done.status !== 'ok') { endPreview(); return; }
-            preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, pruned: done.pruned, subset: done.subset };
+            if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be
+                closePreview();
+                onceLanded(() => gone(host().position() <= at ? brought : []));
+                return;
+            }
+            preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, brought, pruned: done.pruned, subset: done.subset };
             if (mine !== gaveUp) { busy = false; await discard({ tell: false }); return; }      // a lock did not wait for it
             outline(outlineIds(diff));
             bar.show(from(proposal), [...done.losses, done.tooMany ? `It has ${done.tiles} panels, so they are listed closed; reopen the ones you want.` : ''].filter(Boolean));
@@ -233,13 +250,11 @@ export function createProposals(env) {
         if (!over) return;
         const ended = clear({ stay: true });
         closePreview();
-        const gone = (detail) => {
+        const landed = (detail) => {
             ended.removeBar();
-            if (detail && detail.failed && !preview) stuck(ended); else previewSettled();
+            if (detail && detail.failed && !preview) stuck(ended); else gone(ended.brought);
         };
-        if (stepUnderWay()) {
-            const stop = host().onStep((detail) => { if (!stepUnderWay()) { stop(); gone(detail); } });
-        } else gone();
+        onceLanded(landed);
         send(ended.proposal, PHASE.discarded, null, null);
     }
 
@@ -253,7 +268,7 @@ export function createProposals(env) {
             const { proposal, position, before } = ended;
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
             const shown = await host().back(position, before).catch((error) => { console.error('The view before a preview did not load:', error); return false; });
-            if (shown === false) stuck(ended); else previewSettled();
+            if (shown === false) stuck(ended); else gone(ended.brought);
             if (tell) await ask(send(proposal, PHASE.discarded, null, null));
             if (then) send(proposal, then, null, null);      // not waited for: a switch is not held up by the server
             if (sentence) say(sentence);

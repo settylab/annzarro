@@ -397,10 +397,10 @@ comparison, which models that path, is right for it.
 - **Discard.** Returns to the history entry before the preview, however many steps the user has made since (the
   bar remembers the position `_history.begin` returned), removes the bar and the outlines, sends `result` with
   phase `discarded`. The proposal stays pending and its card stays. Discard is not Decline. The panels the
-  proposal added leave the view and stay **closed in Current panels**, as after undoing Open link (integrator's
-  ruling: `main`'s undo model, not changed here; to build: propose-page lane, not in the integration branch at
-  `cdc122ee`); Undo of a kept or accepted proposal does the same. For the
-  operator to confirm (VALIDATION).
+  proposal added are removed once the view before is back, also from Current panels; a panel the user had, or made
+  during the preview, stays. Back past the preview's entry (6.3) does the same. Undo of a kept or accepted proposal
+  leaves them **closed in Current panels**, as after undoing Open link (`main`'s undo model). For the operator to
+  confirm (VALIDATION).
 - **Accept** (on the card, without Preview). Checks the hash, sends `accept` **first**, and only on `200` opens the
   document (`_openProposal`), then writes the intent and sends the result. On `409` nothing is opened and the card
   updates. Accept for `add` (**Add**): `accept`, then the set's panels arrive closed in Current panels through the

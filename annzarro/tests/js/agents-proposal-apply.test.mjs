@@ -27,9 +27,9 @@ const fails = (error) => async () => { throw error; };
 function decisions(t, { api = {}, host = {} } = {}) {
     for (const name of ['warn', 'error']) t.mock.method(console, name, () => {});
     for (const name of ['captureView', 'saveToLocalStorage']) t.mock.method(SessionManager, name, () => ({}));      // they read the panels on screen
-    const seen = { said: [], sent: [], back: 0, kept: 0 };
+    const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
     const page = { dataset: () => 'a.zarr', position: () => 1, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
-        open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, ...host };
+        open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, removeClosed: (ids) => seen.removed.push(ids), ...host };
     const server = { proposal: async () => ({ document: TEXT, status: 'pending' }), acceptProposal: async () => ({ status: 'accepted' }), declineProposal: async () => ({}),
         proposalResult: async (_, body) => { seen.sent.push(body); }, ...api };
     const proposals = createProposals({ api: server, page: 'p', host: () => page, changed() {}, closePanel() {} });
@@ -65,6 +65,21 @@ test('a proposal counts as previewed until its Discard is over: its card takes n
     assert.equal(proposals.previewing(), null);
     await proposals.preview(PROPOSAL);
     assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, true]);
+});
+
+test('the panels a proposal brought go once the view before is back, not while it is awaited or has failed, and never at Keep', async (t) => {
+    const views = [false, true];
+    const { proposals, seen, bar } = decisions(t, { host: { back: async () => views.shift(),
+        open: async (_, { brought }) => { brought.push('cell-plot-P3'); return { status: 'ok', position: 1, losses: [], before: {} }; } } });
+    await proposals.preview(PROPOSAL);
+    await proposals.discard();
+    assert.deepEqual([seen.removed, bar()], [[], true]);
+    await proposals.discard();
+    assert.deepEqual(seen.removed, [['cell-plot-P3']]);
+    await proposals.preview(PROPOSAL);
+    doc.getElementById('agents-preview-bar').querySelectorAll('button').find((b) => b.textContent === 'Keep').click();
+    while (!seen.kept) await new Promise((r) => setTimeout(r));
+    assert.deepEqual(seen.removed, [['cell-plot-P3']]);
 });
 
 test('a Discard whose view does not come back leaves the proposal previewed, and the next Discard ends it', async (t) => {

@@ -966,7 +966,7 @@ const App = (function() {
     function _supersedeViews() { return ++_viewEpoch; }   // ends the views being applied (their `gone()` turns true); the epoch of the one that takes over
     const _superseded = { status: 'cancelled', message: 'Another dataset or view was opened first.' };
 
-    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], keepFilter = true } = {}) {
+    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], keepFilter = true, onBuilt = null } = {}) {
         const gone = () => epoch !== _viewEpoch;
         _adoptViewStyle(view);
         // Where the view's store is here: its path, the path relative to the
@@ -1053,9 +1053,12 @@ const App = (function() {
             //    is set, with layout winning when both were supplied.
             //    The panels that were CLOSED come back first, from their saved settings alone
             //    (utils/closed-restore.js): a plot filtered by a closed table finds it registered.
+            //    From here to `onBuilt` nothing is waited for, so what is new then is the view's and nothing the user made.
+            const there = PanelManager.panelStates();
+            let drawn = null;
             _restoreClosedOf(view, closedPanels);
             if (view.layout) {
-                await PanelManager.restoreLayout(view.layout);
+                drawn = PanelManager.restoreLayout(view.layout);
             } else {
                 const panels = Array.isArray(view.panels) ? view.panels : [];
                 panels.forEach(panel => {
@@ -1065,6 +1068,8 @@ const App = (function() {
                     PanelManager.createPanelInLayout(type, config);
                 });
             }
+            if (onBuilt) onBuilt([...PanelManager.panelStates().keys()].filter((id) => !there.has(id)));
+            await drawn;
         }
         if (gone()) return _superseded;     // overtaken while the panels were built (a history step, another dataset): nothing to say about itself
         _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said);

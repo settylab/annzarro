@@ -690,7 +690,7 @@ def test_forward_after_discard_or_back_never_shows_the_proposal_without_its_bar(
         page.go_forward() if step == "go_forward" else page.keyboard.press("Control+Shift+Z")
         expect_stays(lambda: _tiles(page) == [P1], f"{step}: a discarded preview's entry is no step into the proposal", page=page, seconds=4.0)
         assert page.evaluate(IDX) == at
-    expect_stays(lambda: not _open_in_uploads(mock, P3), "the discarded proposal is not uploaded as the user's view", page=page, seconds=8.0)
+    _never_uploaded(page, mock, P3, "nothing of the discarded proposal is uploaded")
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     page.go_back()
@@ -971,6 +971,130 @@ def test_a_view_before_that_does_not_load_leaves_the_bar_with_a_discard_that_wor
     ctx.close()
 
 
+#: the view the page would save, its share link's view, and all the browser has stored
+EVERYWHERE = """async () => { const { SessionManager } = await import('/static/js/session-manager.js'); const deep = await import('/static/js/utils/deeplink.js');
+    await SessionManager.saveToLocalStorage();
+    const shared = deep.parseDeepLinkLocation(new URL(await window.annzarro.viewUrl(), location.href));
+    return { saved: JSON.stringify(SessionManager.captureView()), shared: JSON.stringify(await deep.decodeViewPayload(shared.payload)),
+        stored: JSON.stringify([{ ...localStorage }, { ...sessionStorage }]) }; }"""
+
+
+def _leave(page, way):
+    """Discard, or Back until the preview's entry is behind."""
+    if way == "Discard":
+        _discard(page)
+    else:
+        page.go_back()
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    _wait(page, lambda: page.evaluate(SETTLED), "the view before is back")
+
+
+@pytest.mark.parametrize("way", ["Back", "Discard"])
+def test_nothing_of_a_proposal_stays_after_discard_or_back(server, browser, way):
+    ctx, page, mock, _ = _previewing(server, browser)
+    at = page.evaluate(IDX) - 1
+    _leave(page, way)
+    left = page.evaluate(EVERYWHERE)
+    assert [where for where, text in left.items() if P1 not in text] == [], "the case: each holds the user's own view"
+    assert [where for where, text in left.items() if P3 in text] == []
+    assert (page.evaluate(IDX), _tiles(page)) == (at, [P1])
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["Back", "Discard"])
+def test_a_panel_of_the_user_stays_whatever_a_left_proposal_did_with_it(server, browser, way):
+    """P1 is changed by the proposal, P2 closed by it, P4 closed by the user before and opened by it; one more is made during the preview."""
+    _, a, _ = server
+    P4 = "cell-plot-P4"
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock, panels={**ONE, P2: plot(P2, pointSize=4, autoPointSize=False), P4: plot(P4, pointSize=5, autoPointSize=False)})
+    page.click(f".tile[data-tile-id='{P4}'] .tile-close")
+    _wait(page, lambda: _tiles(page) == [P1, P2], "the user closed one")
+    page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
+    proposed = {**CHANGED, P4: plot(P4, pointSize=8, autoPointSize=False)}
+    page.click(f"{_card(page, mock.propose(_doc(proposed), dataset=a))} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    _wait(page, lambda: _tiles(page) == sorted([P1, P3, P4]), "the proposal's view")
+    page.evaluate("(id) => { window.PanelManager.registerClosedPanel('cell-plot', { id, title: 'Mine' }); }", "cell-plot-mine")
+    _leave(page, way)
+    _wait(page, lambda: _tiles(page) == [P1, P2], "the user's own view is back")
+    held = page.evaluate(CONFIGS)
+    assert sorted(held) == sorted([P1, P2, P4, "cell-plot-mine"])
+    assert [held[i]["pointSize"] for i in (P1, P2, P4)] == [3, 4, 5]
+    ctx.close()
+
+
+#: the next view's panels are there and draw, but it counts as opened only when `window.drawn()` is called
+SLOW_DRAW = """() => { const real = window.PanelManager.restoreLayout; window.PanelManager.restoreLayout = async (...args) => {
+    window.PanelManager.restoreLayout = real; await real.apply(window.PanelManager, args); await new Promise((r) => { window.drawn = r; }); }; }"""
+
+
+@pytest.mark.parametrize("way", ["Back", "Discard"])
+@pytest.mark.parametrize("early", [True, False], ids=["before its panels are there", "while they draw"])
+def test_a_panel_made_while_a_proposal_opens_stays_after_discard_or_back(server, browser, early, way):
+    """One new, and (before the proposal's are there) one brought back under the very id that the proposal gives to a panel of its own."""
+    _, a, _ = server
+    P4 = "cell-plot-P4"
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    card = _card(page, mock.propose(_doc({**CHANGED, P4: plot(P4)}, subset=FEWER), dataset=a))
+    waiting = []
+    if early:
+        page.route("**/api/v1/data/subset**", lambda route: waiting.append(route))
+    else:
+        page.evaluate(SLOW_DRAW)
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: waiting or page.evaluate("() => !!window.drawn"), "the case: the proposal is opening")
+    assert (P3 in page.evaluate(CONFIGS)) is not early
+    assert not page.query_selector("#agents-preview-bar")
+    made = page.evaluate("""(ids) => ids.map((id) => window.PanelManager.registerClosedPanel('cell-plot', { ...(id ? { id } : {}), title: id || 'New' }).getId())""",
+                         [None, P4] if early else [None])
+    if early:
+        for route in waiting:
+            route.continue_()
+        page.unroute("**/api/v1/data/subset**")
+    else:
+        page.evaluate("() => window.drawn()")
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    _wait(page, lambda: P3 in _tiles(page), "the proposal's view")
+    _leave(page, way)
+    assert sorted(page.evaluate(CONFIGS)) == sorted([P1, *made])
+    ctx.close()
+
+
+def test_the_panels_of_a_flat_list_go_too_though_the_document_gives_them_no_id(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    flat = {k: v for k, v in plot(P3).items() if k != "id"}
+    card = _card(page, mock.propose({"view": {"v": 1, "panels": [{"type": "cell_plot", "title": "Flat", "config": flat}]}}, dataset=a))
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    assert len(_tiles(page)) == 1 and _tiles(page) != [P1], "the proposal's view"
+    _discard(page)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the view before is back")
+    assert list(page.evaluate(CONFIGS)) == [P1]
+    ctx.close()
+
+
+def test_back_while_a_proposal_still_opens_leaves_nothing_of_it(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    card = _card(page, mock.propose(_doc(CHANGED), dataset=a))
+    page.evaluate(SLOW_DRAW)
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: page.evaluate("() => !!window.drawn") and P3 in _tiles(page), "the case: the proposal's panels are there")
+    assert not page.query_selector("#agents-preview-bar")
+    page.go_back()
+    page.evaluate("() => window.drawn()")
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's own view is back")
+    _wait(page, lambda: list(page.evaluate(CONFIGS)) == [P1], "and nothing of the proposal")
+    assert not page.query_selector("#agents-preview-bar")
+    ctx.close()
+
+
 def test_a_later_step_that_lands_ends_a_preview_whose_view_before_did_not_load(server, browser):
     """Forward: the proposal's entry is stepped back out of, and the view before it is applied once more."""
     ctx, page, _ = _stuck(server, browser)
@@ -1059,7 +1183,7 @@ def test_an_accepted_proposal_that_could_not_open_is_said_to_the_user_and_the_ag
 # ------------------------------------------------------- no transition of a preview lets the proposal's view out (review round 2)
 
 def _open_in_uploads(mock, pid, since=0):
-    """The uploads that hold `pid` as an open panel (a closed one stays in Current panels by ruling, and says nothing of the screen)."""
+    """The uploads that hold `pid` as an open panel (a closed one says nothing of the screen)."""
     return [v for v in mock.views[since:] if pid in json.dumps(((v.get("view") or {}).get("layout") or {}).get("hierarchy"))]
 
 
