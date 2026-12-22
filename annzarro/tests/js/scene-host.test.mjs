@@ -85,6 +85,29 @@ test('a drawing laid out for the stored camera takes the labels of the camera on
     assert.deepEqual(angles(gd.layout.scene.annotations), want);
 });
 
+test('a camera set at once: the labels the scene draws from are moved, also where its layout is not the graph\'s own', () => {
+    globalThis.window = { Plotly: { relayout() { assert.fail('only offsets change: no relayout'); } } };
+    try {
+        const upright = { ...spec(), options: { rotation: 'xvertical' } };
+        const from = cameraAt(-45, 25);
+        const to = cameraAt(-20, 25);
+        const gd = fakeGd(from);
+        const scene = gd._fullLayout.scene._scene;
+        const labels = () => S3.sceneLabels(upright, from);
+        gd.layout.scene.annotations = labels();
+        gd._fullLayout.scene.annotations = labels();
+        // Plotly lays the graph out anew for a camera alone and leaves the scene on the layout it last drew
+        scene.fullSceneLayout = { annotations: labels() };
+        let drawn = null;
+        scene.drawAnnotations = (sc) => { drawn = sc.fullSceneLayout.annotations.map((a) => [a.xshift, a.yshift]); };
+        host({ gd }).h.afterDraw({ labels3d: upright });
+        gd.emit('plotly_relayout', { 'scene.camera': to });
+        const want = S3.sceneLabels(upright, to).map((a) => [a.xshift, a.yshift]);
+        assert.notDeepEqual(want, labels().map((a) => [a.xshift, a.yshift]), 'the two cameras ask for other offsets');
+        assert.deepEqual(drawn, want);
+    } finally { delete globalThis.window; }
+});
+
 test('exportOff: a scene exports as an image only, in 3D; nothing is off in 2D', () => {
     assert.equal(host({ three: true }).h.exportOff('svg'), words.svgOff);
     assert.equal(host({ three: true }).h.exportOff('png'), '');
