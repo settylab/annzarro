@@ -211,12 +211,16 @@ def _not_packed(files):
 def test_every_file_the_shell_loads_is_packed():
     """A script or preload missing from `build.files` works from a checkout and fails only in the built app."""
     with open(os.path.join(ELECTRON, "package.json")) as f:
-        files = json.load(f)["build"]["files"]
+        entries = json.load(f)["build"]["files"]
+    named = [p for p in entries if isinstance(p, str)]
+    copied = [(p["from"], name) for p in entries if not isinstance(p, str) for name in p["filter"]]      # {from, to, filter}
+    files = named + [name for _, name in copied]
     assert {"main.js", "preload.js", "settings-preload.js", "loading.html", "error.html"} <= _files_the_shell_loads()
     assert _not_packed(files) == []
     for name in ("preload.js", "settings-preload.js", "tray.js", "server-env.json", "error.html"):
         assert _not_packed([f for f in files if f != name]) == [name], "the check notices a file that is left out"
-    assert [f for f in files if "*" not in f and not os.path.exists(os.path.join(ELECTRON, f))] == []
+    assert [f for f in named if "*" not in f and not os.path.exists(os.path.join(ELECTRON, f))] == []
+    assert [c for c in copied if not os.path.exists(os.path.join(ELECTRON, *c))] == []
 
 
 def test_server_tags_responses_with_the_desktop_instance(monkeypatch, tmp_path):
