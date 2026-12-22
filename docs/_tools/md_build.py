@@ -334,4 +334,4 @@ def setup(app) -> Optional[dict]:
     app.add_config_value("llms_full_docs", [], "html")
     app.connect("doctree-resolved", _on_doctree_resolved)
     app.connect("build-finished", _on_build_finished)
-    return {"parallel_read_safe": False, "parallel_write_safe": False, "version": "1"}
+    return {"parallel_read_safe": True, "parallel_write_safe": True, "version": "1"}

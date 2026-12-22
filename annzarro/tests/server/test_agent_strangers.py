@@ -14,7 +14,7 @@ from waitress.server import create_server
 
 import annzarro
 from annzarro.agent import messages, wire
-from annzarro.server import listeners, request_token
+from annzarro.server import listeners, request_token, static_versions
 from annzarro.server.agent import entrance, owner, store
 from annzarro.server.agent_text import ON
 from annzarro.server.agent_text import ROUTE as TEXT
@@ -244,6 +244,7 @@ def work_of(act):
 def test_without_a_signature_no_answer_and_no_work_says_whether_a_key_is_known(tmp_path, monkeypatch, way):
     """The same answer after the same work, for a key that is awaited, allowed, unknown or removed. What AnnZarro does is compared call by call
     and not by a clock: where nothing is looked up before the signature holds, the time has nothing to tell either."""
+    monkeypatch.setattr(static_versions, "CHECKOUT_REUSE_S", 3600)       # a checkout looks at its static files each second, in whatever request comes then
     app, _ = world(tmp_path, monkeypatch)
     tab, invite = Tab(app, "a"), None
     allowed, _, _ = connected(app, tab, "Allowed")

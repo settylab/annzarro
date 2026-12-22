@@ -40,6 +40,7 @@ def _index(kind, n):
     return pd.Index(np.arange(n) * 3 - 5), ["_index"]
 
 
+@pytest.mark.skipif(not zarr_compat.anndata_shards(), reason="the installed anndata writes no shards by default")
 @pytest.mark.parametrize("n", [1, 3000, 320_000])
 @pytest.mark.parametrize("kind", ["string", "text", "categorical", "nullable", "integer"])
 def test_the_names_of_a_store_as_anndata_writes_it(kind, n, tmp_path):
@@ -350,6 +351,8 @@ def test_a_store_that_goes_away_between_two_of_its_arrays_gives_no_names(tmp_pat
         adata.obs.index = pd.CategoricalIndex(barcodes)
     with anndata.settings.override(zarr_write_format=3, auto_shard_zarr_v3=sharded):
         adata.write_zarr(path)
+    if kind == "default" and not os.path.exists(os.path.join(path, "obs", "_index", "mask")):
+        pytest.skip("the installed anndata keeps a string index in one array")
 
     def fetch(self, *args):
         got = real(self, *args)

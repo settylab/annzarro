@@ -31,7 +31,7 @@ def _first_codecs(path):
     return {json.load(open(f)).get("codecs", [{}])[0].get("name") for f in glob.glob(path + "/var/_index/**/zarr.json", recursive=True)} - {None}
 
 
-@pytest.mark.skipif(not zarr_compat.ZARR_V3, reason="shards need zarr 3")
+@pytest.mark.skipif(not zarr_compat.anndata_shards(), reason="the installed anndata writes no shards by default")
 def test_the_numbers_of_a_store_as_anndata_writes_it(tmp_path):
     import anndata
     data = anndata.read_zarr(str(store.make_store(tmp_path / "src.zarr")))

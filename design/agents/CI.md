@@ -20,10 +20,21 @@ number of files or tests. Since the folder decides a test's job, the two ways to
 in Node or a server test instead, or to move a stage to the other lane in `gate.py` (compare the two `GATE L1` lines, and `.gate/runs/*/durations.jsonl` in the jobs' `gate-l1-*`
 artifacts). Locally, `gate.py L1` still runs both lanes at once.
 
+## The shards of L3 (`full-suite.yml`)
+
+The browser tests run in eight jobs, everything else on Python 3.13 in four, and with the release zarr (Python 3.11) in three.
+A file is never split; the files are dealt out by the seconds in `annzarro/tests/browser/durations.json` and
+`annzarro/tests/durations.json`. A new file counts as the median until it is recorded; `test_browser_shards.py` fails when more
+than a fifth of the files have no time or a shard is over 1.1 times the mean. `annzarro/tests/shards.py` says how to record.
+
+The four Python 3.13 jobs run on the desktop app's kind of Python (`app-python` of `setup-annzarro`), whose OpenSSL has the
+post-quantum key exchange. The Python 3.11 jobs, the browser jobs and L1 run on `setup-python`'s, with the system's older OpenSSL.
+Both are what users have.
+
 ## Permanent jobs (`full-suite.yml`, part of L3)
 
-The L3 verdict needs every one, so they gate the tag. Each fails on a missing precondition, and `ANNZARRO_FAIL_ON_SKIP=1`
-turns a skip into a failure.
+The L3 verdict needs every one but `windows-agents`, so they gate the tag. Each of the first four fails on a missing
+precondition, and `ANNZARRO_FAIL_ON_SKIP=1` turns a skip into a failure.
 
 | Job | Runner | Runs | Precondition switch | Queue item |
 |---|---|---|---|---|
@@ -31,6 +42,9 @@ turns a skip into a failure.
 | `two-users` | Ubuntu | `test_two_real_identities`, the second user's page | `ANNZARRO_REQUIRE_SECOND_USER`, `ANNZARRO_REQUIRE_BROWSER` | LQ11 |
 | `macos-queued` | macOS | rapid settle (large, three plots); the listing signature tests five times | `ANNZARRO_REQUIRE_BROWSER` | LQ2, LQ3 |
 | `stock-zlib` | Ubuntu | the bundle's gzip budget | `ANNZARRO_REQUIRE_STOCK_ZLIB` | LQ1 |
+| `macos-agents` | macOS | the agents' helper and server tests, drawing, the agents' pages in Chromium and WebKit | `ANNZARRO_REQUIRE_BROWSER` | |
+| `windows-agents` | Windows | the same helper and server tests; may fail, blocks nothing | | |
+| `desktop-app` | Linux | the desktop app's own tests (`annzarro/desktop/electron/test/`) and the port test, from the checkout with npm's Electron; `build.yml` runs them on the packaged app for macOS, Windows and Linux, on a tag or by hand | | |
 
 `two-users` uses `sudo` for the second account (`useradd`), its passwordless `sudo -n -u` rule, and, only if that
 account cannot read the checkout, `chmod o+x` on the folders above it. The runner is thrown away afterwards.
