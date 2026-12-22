@@ -3,6 +3,7 @@
  * closure; the Agents modules, loaded only when agents are on, take it from `proposalHost()`. This module draws no interface of its own and
  * does nothing until one of those modules calls it: with agents off nothing here shows or is written.
  */
+import { carried } from '../utils/closed-restore.js';
 import { DataManager } from '../data-manager.js';
 import { SessionManager } from '../session-manager.js';
 import { panelSetToView } from '../utils/deeplink.js';
@@ -103,10 +104,11 @@ export function createProposalHost(page) {
             });
         },
 
-        /** Every panel's id, closed ones included: what an `add` brought is told by the difference. */
-        panelIds: () => page.panels.getAllPanels().map((p) => p.getId()),
+        /** Every panel's id, closed ones and those only kept (utils/closed-restore.js) included: what an `add` brought is told by the difference. */
+        panelIds: () => [...page.panels.getAllPanels().map((p) => p.getId()), ...carried.ids()],
         removePanels(ids) {
-            for (const id of ids) page.panels.deletePanel(id);
+            for (const id of ids) if (page.panels.getPanel(id)) page.panels.deletePanel(id);
+            carried.drop(new Set(carried.ids().filter((id) => !ids.includes(id))));
         },
 
         /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. */
