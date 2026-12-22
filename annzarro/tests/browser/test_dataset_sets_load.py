@@ -262,6 +262,8 @@ def test_after_a_copy_delete_asks_about_the_card_it_is_on_and_deletes_only_that_
     left = _left(page, name)
     assert (len(said), said[0].startswith(question), left) == (1, True, {"dataset": pressed != "dataset", "own": pressed != "own"}), said
     assert other.count() == 1
+    if pressed == "own":
+        _api("", "/delete", {"key": name})
 
 
 def test_delete_takes_the_place_of_an_open_overwrite_question(server, page):

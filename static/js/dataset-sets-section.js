@@ -289,7 +289,6 @@ function deleteButton(card, item, env) {
     setTip(button, currentCardTexts().deleteDataset);
     button.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (card.querySelector('.session-card-ask')) return;
         if (!(await hooks.ask(card, deleteQuestion(item.name || item.key), 'Delete'))) return;
         let result = await client.remove(datasetPath, item.key);
         if (!result.ok && result.reason === 'confirm_needed' && result.confirm) {

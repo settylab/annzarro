@@ -3784,8 +3784,8 @@ const App = (function() {
                 // Asynchronously load panel previews for all sessions
                 _loadAllSessionPreviews(sessions || []);
                 
-                // Add delete button handlers
-                document.querySelectorAll('.session-delete').forEach(btn => {
+                // Add delete button handlers, in this list only: the dataset's sets have buttons of the same class and their own handler
+                sessionGrid.querySelectorAll('.session-delete').forEach(btn => {
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         const card = e.target.closest('.session-card');
@@ -3815,7 +3815,7 @@ const App = (function() {
                 });
                 
                 // Add restore button handlers for autosave sessions
-                document.querySelectorAll('.session-restore').forEach(btn => {
+                sessionGrid.querySelectorAll('.session-restore').forEach(btn => {
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         const card = e.target.closest('.session-card');
