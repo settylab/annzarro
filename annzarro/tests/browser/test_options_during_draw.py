@@ -164,3 +164,42 @@ def test_a_newer_request_still_ends_the_draw_that_waits(server, page):
     page.wait_for_function(numeric, timeout=60000)
     page.wait_for_load_state("networkidle")
     assert page.evaluate(numeric), "the older, categorical draw came back over the newer one"
+
+
+# every point trace's and legend entry's marker, as drawn (the focused cell's trace grows with the point size)
+MARKERS = f"""() => [...new Set({GD}.data.map(t => JSON.stringify([t.meta || t.name, t.marker.size, t.meta === 'az-legend' ? null : t.marker.opacity])))].sort()"""
+
+
+def _point_style(page, name, value):
+    page.fill(f"#point-{name}-input-{A}", value)
+    page.dispatch_event(f"#point-{name}-input-{A}", "change")
+
+
+# set once the large plot's draw itself asks for the stored colors (large-colour-entries.js loadStored): by then it has read its series
+# and sorted them into traces. Other readers of the same colors ask earlier, so a held request alone does not say the draw is there
+WATCH_COLOUR_READ = """document.addEventListener('DOMContentLoaded', async () => { const { DataManager } = await import('/static/js/data-manager.js');
+  const load = DataManager.loadUns;
+  DataManager.loadUns = (o) => { if (/loadStored|createPlot/.test(new Error().stack)) window.__drawReadsColours = true; return load(o); }; });"""
+
+
+@pytest.mark.parametrize("opacities", [["0.4"], ["0.4", "1"]], ids=["changed", "changed and back"])
+@pytest.mark.parametrize("dim", ["2d", "3d"])
+def test_a_point_size_and_opacity_changed_while_the_plot_is_drawn_are_not_lost(server, page, dim, opacities):
+    """Changed while the first draw waits for the stored colors."""
+    page.add_init_script(WATCH_COLOUR_READ)
+    held = _held_palette(page, lambda: page.goto(_url(server, {**_config(dim == "3d"), "pointOpacity": 1})))
+    until(page, "() => window.__drawReadsColours === true")
+    _point_style(page, "size", "11")
+    for value in opacities:
+        _point_style(page, "opacity", value)
+    # the edits' own restyle runs on the next frame: let it pass over the plot not yet drawn, before the draw goes on
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    _release(page, held)
+    page.wait_for_function(DRAWN, timeout=60000)
+    got = page.evaluate(MARKERS)
+    final = {"id": A, **page.evaluate("id => window.PanelManager.getPanel(id).getConfig()", A)}
+    assert final["pointSize"] == 11 and final["pointOpacity"] == float(opacities[-1])
+    page.goto("about:blank")
+    page.goto(_url(server, final))
+    page.wait_for_function(DRAWN, timeout=60000)
+    assert got == page.evaluate(MARKERS)

@@ -55,7 +55,7 @@ import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, 
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { focusMarker } from '../../utils/focus-style.js';
-import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags } from '../../utils/large-3d-look.js';
+import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags, applyPointLook } from '../../utils/large-3d-look.js';
 import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
 import { colourRange } from './color-bound.js';
@@ -370,14 +370,14 @@ function groupByKey(x, y, key, nkeys, drop, pre = null, z = null) {
  * The single-colour scattergl trace of points [a, b), without a legend entry; none when the range is empty. `rank`: its
  * group's legendrank, which a reorder in place restyles on the points and the entry alike (grouping-look.js).
  */
-function pointTraces(X, Y, a, b, name, color, settings, group = name, rank = undefined) {
+function pointTraces(X, Y, a, b, name, color, group = name, rank = undefined) {
   if (!(b > a)) return [];
   return [{
     type: 'scattergl', mode: 'markers', name, legendgroup: group, showlegend: false, meta: LEGEND_POINTS,
     ...(rank === undefined ? {} : { legendrank: rank }),
     x: X.subarray(a, b), y: Y.subarray(a, b),
     hoverinfo: 'skip',
-    marker: { size: settings.pointSize, opacity: settings.pointOpacity, color }
+    marker: { color }      // size and opacity: applyPointLook
   }];
 }
 
@@ -938,11 +938,11 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // How the points are drawn. 2D: scattergl traces, Plotly's own hover off (the point index below does it). 3D: scatter3d on the
   // fork's typed path (Float32 positions, one colour and one size a trace, no outline); hover and click are Plotly's pick, on
   // demand (large-interact.js), so the scene keeps the hover mode buildPlotLayout gave it (false when Hover info is off)
-  const look = threeD ? { uid: `az3d-${generation}-${++_drawSeq}`, size: large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()), opacity: large3dOpacity(settings, n),
+  const look = threeD ? { uid: `az3d-${generation}-${++_drawSeq}`,
     pick: !(Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS) > 0 && n > Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS)) } : null;
   const points = (a, b, name, color, group = name, rank = undefined) => (threeD
     ? pointTraces3d(pts, a, b, name, color, group, rank, look)
-    : pointTraces(pts.X, pts.Y, a, b, name, color, settings, group, rank));
+    : pointTraces(pts.X, pts.Y, a, b, name, color, group, rank));
   const proxy = (name, color, rank, group = name) => (threeD ? legendTrace3d(name, color, settings, rank, group)
     : legendTrace(name, color, settings, rank, group));
   // a point with no position (NaN on any axis) is not drawn
@@ -1106,13 +1106,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   }
   // the focused cell's trace: last in a 3D figure, always present (large-3d-083.md 3.5); on the focused cell when it is known now, so
   // the plot is drawn once
-  if (threeD) {
-    const before = plotContainer.__largeState;
-    const found = await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
-      lastFocus: before && before.lastFocus }, settings).catch(() => null);
-    check(signal);
-    traces.push(focusTrace3d(settings, look, found ? found.at : null));
-  }
+  const found = threeD ? await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
+    lastFocus: plotContainer.__largeState && plotContainer.__largeState.lastFocus }, settings).catch(() => null) : null;
   const t2 = performance.now();
   check(signal);
 
@@ -1141,14 +1136,19 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   const coverage = withSubsetCoverage(parts.length > 1 ? Coverage.merge(parts, 'cells') : drawn);
   await drawReady();
   check(signal);
-  // the regular path's layout, so both modes look the same; read here, after all that is waited for, so an option changed meanwhile is in it
+  // Nothing is waited for from here to the draw: what the traces and the layout take from the settings is read now, so an option
+  // changed meanwhile is in both
+  const marker = applyPointLook(traces, settings, n, Config.DEFAULTS, discCanaryLimit());
+  if (threeD) traces.push(focusTrace3d(settings, look, found ? found.at : null));
+  const sigNow = drawSignature(settings);
+  // the regular path's layout, so both modes look the same
   const layout = buildPlotLayout(settings, null, plotContainer, { x: xs, y: ys });
   if (threeD) {   // no series has an axis kind: a flat axis of the scene is given its range, anchors and aspect here (axis-fit.js)
     applySceneFlat(layout.scene, { x: xs, y: ys, z: zs }, ['x', 'y', 'z'].map(k => isSceneFlipped(settings, k)), !!settings.equalAspect);
     // a legend entry hidden keeps every other trace's positions (large-3d-083.md 1.6)
     layout.scene.datascale = 'all';
     // the rotation preview (the fork's scene.lod): opaque points from LOD3D_MIN_POINTS, translucent ones from the lower minimum
-    const lod3 = lod3dLayout(Config.DEFAULTS, look.opacity < 1);
+    const lod3 = lod3dLayout(Config.DEFAULTS, marker.opacity < 1);
     if (lod3) layout.scene.lod = lod3;
   } else {
     layout.hovermode = false;
@@ -1208,7 +1208,6 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     plotContainer.__indexBuild = null;
     attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color), noteOf(colourTable, cs));
     plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
-    const sigNow = drawSignature(settings);
     plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, style: sigNow.style, looks: sigNow.looks };
     const status = large3dStatus(plotContainer, { peek: true });
     if (status.blocked.length) console.error(`Large 3D plot left the typed path: ${status.blocked.join('; ')}`);
