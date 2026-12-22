@@ -40,6 +40,14 @@ export function createCarried() {
         keep(entries) {
             for (const { id, config } of entries) if (id && config) kept.set(id, JSON.parse(JSON.stringify(config)));
         },
+        ids: () => [...kept.keys()],
+        has: (id) => kept.has(id),
+        /** Clear closed panels: drop all but `spare`. @returns {() => void} its Undo */
+        drop(spare) {
+            const gone = [...kept].filter(([id]) => !spare.has(id));
+            for (const [id] of gone) kept.delete(id);
+            return () => { for (const [id, config] of gone) kept.set(id, config); };
+        },
         /** Add them to a saved layout's `panelConfigs`; an id a panel of the page holds is that panel's from then on. */
         into(panelConfigs) {
             for (const [id, config] of kept) {

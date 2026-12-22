@@ -1666,7 +1666,7 @@ const App = (function() {
             const listing = await DataManager.loadDatasets().catch(() => []);
             if (!current || !sameDatasetPath(plan.datasetPath, current, listing)) other = plan.datasetPath;
         }
-        const added = panelsToAdd(plan, id => !!PanelManager.getPanel(id),
+        const added = panelsToAdd(plan, id => !!PanelManager.getPanel(id) || carried.has(id),
             type => `${type}-${++_addedIdCounter}`);
         // A title the app shows already (table-filter menus, notices) gets the
         // set's name after it: "Cell Plot 1 (walk_three_panels)"
@@ -1678,7 +1678,7 @@ const App = (function() {
         let n = 0;
         added.forEach(p => {
             const panel = PanelManager.registerClosedPanel(p.type, p.config, { keepTitle: true });
-            if (!panel) return carried.keep([p]);
+            if (!panel) return carried.keep([{ id: p.config.id, config: p.config }]);
             panel._addedFrom = { set: name, otherDataset: other };
             n++;
         });
