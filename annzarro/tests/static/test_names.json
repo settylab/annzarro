@@ -6813,6 +6813,7 @@
   "test_x_changed_on_a_table_filtered_plot"
  ],
  "annzarro/tests/browser/test_table_filter_strong_on_top.py": [
+  "test_a_change_while_the_points_are_being_sorted_keeps_each_cells_colour",
   "test_each_point_keeps_its_cells_colour_sorted_unsorted_and_sorted_again"
  ],
  "annzarro/tests/browser/test_table_filter_typed_traces.py": [

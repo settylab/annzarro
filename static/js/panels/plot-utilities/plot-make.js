@@ -1685,8 +1685,10 @@ export async function sortTracesByColor(gd, settings) {
     const order = colorSortOrder(colors, colorSortKey(colors, settings, t));
     if (order.every((v, k) => v === k)) continue;
     try {
-      await Plotly.restyle(gd, _permuted(t, order), [i]);
-      gd.data[i]._azOrder = order;
+      // the arrays are in the new order as soon as restyle returns: marked then, not after the wait
+      const drawn = Plotly.restyle(gd, _permuted(t, order), [i]);
+      t._azOrder = order;
+      await drawn;
     } catch (err) {
       if (/arrays out of step/.test(err && err.message)) { console.error(err.message, `(${gd.id || 'plot'}, colour sort)`); throw err; }
       console.warn('Colour sort skipped:', err && err.message);
@@ -1703,12 +1705,13 @@ export async function unsortTraces(gd) {
     const inverse = new Array(order.length);
     order.forEach((orig, pos) => { inverse[orig] = pos; });
     try {
-      await Plotly.restyle(gd, _permuted(t, inverse), [i]);
+      const drawn = Plotly.restyle(gd, _permuted(t, inverse), [i]);
+      delete t._azOrder;       // the points are back in data order as soon as restyle returns; a restyle that throws keeps the mark
+      await drawn;
     } catch (err) {
       console.error(`Colour unsort failed (${gd.id || 'plot'}): ${err && err.message}`);
       throw err;       // the order is kept (the points are not back in data order) and the update falls back to a redraw
     }
-    delete gd.data[i]._azOrder;       // forgotten only once the points are back in data order
   }
 }
 
