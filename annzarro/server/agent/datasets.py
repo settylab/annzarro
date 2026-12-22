@@ -24,12 +24,6 @@ def restricted(user_name) -> bool:
     return user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name)
 
 
-#: what a refusal adds where two datasets bear the name (it is otherwise the refusal of a dataset that does not exist)
-NAMESAKES_PAGE = "More than one of your datasets has this name, so none of them can be given to an agent. Ask an administrator to rename one of the granted folders."
-NAMESAKES_AGENT = ("More than one of the user's datasets has this name, so none of them is used. Tell the user: an administrator can rename one "
-                   "of the granted folders.")
-
-
 class Refused(NamedTuple):
     """Why an agent may not use a dataset now (:func:`refusal`), in the words of every place that tells it. Its code is ``not_in_scope``."""
     sentence: str                       # what the agent is told that asks
@@ -56,32 +50,14 @@ UNREADABLE = Refused("AnnZarro cannot open that dataset for the user now, so thi
                      "AnnZarro cannot open the dataset for the user now.",
                      'AnnZarro cannot open a dataset for you now, so a proposal of "{agent}" for {dataset} ended.',
                      '"{agent}" asked for a dataset that AnnZarro cannot open for you now.')
-NAMESAKE = Refused("Another of the user's datasets has the same name as that one, so this agent cannot use it.",
-                   "Another of the user's datasets has the same name, so no agent can use either. An administrator can rename one of the granted folders.",
-                   'Two of your datasets have the same name, so a proposal of "{agent}" for {dataset} ended.',
-                   '"{agent}" asked for a dataset that has the same name as another of yours.', NAMESAKES_AGENT, NAMESAKES_PAGE)
-
-
-def _meant(user_name, name) -> dict:
-    """``{real path: path}`` of every dataset that the name ``name``, as a restricted user is shown it, stands for: there, and readable."""
-    found = {}
-    for path in path_display.candidates(user_name, name):
-        real = os.path.realpath(path)
-        if os.path.exists(real) and access.may_read(user_name, real):
-            found.setdefault(real, path)
-    return found
 
 
 def written(user_name, text):
     """The path that ``text`` names: a restricted user is shown a dataset from the granted folder down (``pub/p1.zarr``), and their page
-    sends that name back. None for a name that two datasets bear: never the first of them. Anything else, and everything of any other
-    user, is returned as it came. It decides nothing: :func:`resolve` still asks whether the user may read what comes out."""
+    sends that name back. Anything else, and everything of any other user, is returned as it came. It decides nothing: :func:`resolve` still asks whether the user may read what comes out."""
     if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or "://" in text or not restricted(user_name):
         return text
-    found = list(_meant(user_name, text).values())
-    if len(found) > 1:
-        return None
-    return found[0] if found else path_display.resolve(user_name, text) or text
+    return path_display.resolve(user_name, text) or text
 
 
 def resolve(config, user_name, text):
@@ -89,8 +65,6 @@ def resolve(config, user_name, text):
     if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or is_remote_path(text) or "://" in text:
         return None
     text = written(user_name, text)
-    if text is None:
-        return None
     data_dir = config.get("data_dir")
     from annzarro.utils.paths import default_data_dir
     base = data_dir or str(default_data_dir())
@@ -101,25 +75,7 @@ def resolve(config, user_name, text):
         return None
     if user_name is not None and not access.may_read(user_name, real):
         return None
-    if restricted(user_name) and len(_meant(user_name, access.display_path(user_name, real))) > 1:
-        return None         # however it was written: the page opens a dataset by its shown name, and this one's means another too
     return real
-
-
-def unnumbered(name) -> str:
-    """A name without the number :func:`shown` gives the second dataset of it."""
-    return re.sub(r" \(\d+\)$", "", name)
-
-
-def has_namesake(config, user_name, text) -> bool:
-    """Whether ``text`` (a shown name, numbered or not, or the path of a dataset the user may read) is refused because two datasets bear
-    its name."""
-    if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or "://" in text or not restricted(user_name):
-        return False
-    if len(_meant(user_name, unnumbered(text))) > 1:
-        return True
-    real = os.path.realpath(os.path.join(_data_dir(config), os.path.expanduser(text)))
-    return access.may_read(user_name, real) and len(_meant(user_name, access.display_path(user_name, real))) > 1
 
 
 def _data_dir(config) -> str:
@@ -157,9 +113,9 @@ def _name(config, user_name, stored) -> str:
 
 def names(config, user_name, grant) -> dict:
     """``{the grant's own entry: the agent's name of it}``, each name once (two roots may hold the same relative path). A restricted
-    user's agent is told the names their page shows (:func:`told`)."""
+    user's agent is told the names their page shows (:func:`shown`)."""
     if restricted(user_name):
-        return told(config, user_name, grant["datasets"])
+        return shown(config, user_name, grant["datasets"])
     out, taken = {}, set()
     for stored in grant["datasets"]:
         name = first = _name(config, user_name, stored)
@@ -199,30 +155,17 @@ def shown(config, user_name, paths) -> dict:
     return out
 
 
-def told(config, user_name, paths) -> dict:
-    """:func:`shown`, with a number that does not depend on which datasets were asked for: for a restricted user it counts every dataset
-    of theirs that bears the name. The page and the agents both name by this."""
-    paths, also = list(dict.fromkeys(paths)), []
-    if restricted(user_name):
-        base = _data_dir(config)
-        for path in paths:
-            real = os.path.realpath(os.path.join(base, os.path.expanduser(path)))
-            also += _meant(user_name, access.display_path(user_name, real))
-    names_of = shown(config, user_name, list(dict.fromkeys(paths + also)))
-    return {path: names_of[path] for path in paths}
-
-
 def said(config, user_name, stored):
     """What a record calls the dataset ``stored``: for a restricted user the name they are shown. A sentence shortens what it quotes, and
     a path that was shortened is no longer known for one when the reply leaves the folders above a grant out."""
-    return told(config, user_name, [stored])[stored] if stored and restricted(user_name) else stored
+    return shown(config, user_name, [stored])[stored] if stored and restricted(user_name) else stored
 
 
 def for_page(config, user_name, rows) -> tuple:
     """``(rows, names)``: grants, drawings and proposals as the page of ``user_name`` is told them, and ``{what a row calls a dataset:
     what the page calls it}``. A restricted user's rows name each dataset once, by the name they are shown: two paths cut to one name
     by the reply would be one key twice."""
-    names_of = told(config, user_name, [d for row in rows for d in row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])])
+    names_of = shown(config, user_name, [d for row in rows for d in row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])])
     if not restricted(user_name):
         return rows, names_of
     out = []
@@ -243,8 +186,7 @@ def for_page(config, user_name, rows) -> tuple:
 def named_in_grant(config, user_name, grant, text):
     """The grant's own entry for the dataset ``text`` (the entry, the name an agent was told, or a path) when the user can still read it,
     else None. Records and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""
-    if text not in grant["datasets"]:
-        text = next((stored for stored, name in names(config, user_name, grant).items() if name == text), text)
+    text = _entry(config, user_name, grant, text) or text
     real = resolve(config, user_name, text)
     if real is None:
         return None
@@ -256,13 +198,11 @@ def named_in_grant(config, user_name, grant, text):
 
 def _entry(config, user_name, grant, text):
     """The grant's own entry that ``text`` means, whether or not it can be used now, or None: the entry itself, the name an agent is told
-    (with or without its number) or was told when the user gave it. A dataset that is not in the grant is never looked for."""
+    or was told when the user gave it (a folder granted since can have given it a longer one). A dataset that is not in the grant is never looked for."""
     if text in grant["datasets"]:
         return text
     told_now, before = names(config, user_name, grant), grant.get("called") or {}
-    for means in (lambda stored: told_now[stored] == text,
-                  lambda stored: unnumbered(told_now[stored]) == text and has_namesake(config, user_name, stored),
-                  lambda stored: before.get(stored) == text):
+    for means in (lambda stored: told_now[stored] == text, lambda stored: before.get(stored) == text):
         found = next(filter(means, grant["datasets"]), None)
         if found is not None:
             return found
@@ -270,7 +210,7 @@ def _entry(config, user_name, grant, text):
 
 
 def refusal(config, user_name, grant, text) -> Optional[Refused]:
-    """None when the agent of ``grant`` may use the dataset ``text`` now, else which of the three it is. The one place that decides it:
+    """None when the agent of ``grant`` may use the dataset ``text`` now, else which of the two it is. The one place that decides it:
     every tool, every end of a proposal or a drawing and every page reply takes its words from the answer. With ``grant`` None it is asked
     for the user alone (what they may see of a drawing whose agent is gone), and ``text`` is the name a record keeps."""
     if grant is not None:
@@ -281,7 +221,7 @@ def refusal(config, user_name, grant, text) -> Optional[Refused]:
             return NOT_GIVEN
     elif resolve(config, user_name, text) is not None:
         return None
-    return NAMESAKE if has_namesake(config, user_name, text) else UNREADABLE
+    return UNREADABLE
 
 
 def in_grant(config, user_name, grant, text):

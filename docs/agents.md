@@ -630,9 +630,10 @@ A connected agent calls tools at `/mcp` (`annzarro mcp --connect URL` passes the
 the command line in places: `panel_schema` takes `panel_type` (the command's argument is `TYPE`), and `get_view` takes no
 `dataset`, since it answers with the view the user has open.
 
-A dataset the agent was given can stop being usable: the user can no longer open it, or another of their datasets came to have
-the same name. Every tool then refuses it and says which it is, and `whoami` lists it with the reason. Its waiting proposals and
-drawings end for the same reason, and the user's Activity records the end of a proposal.
+A dataset the agent was given can stop being usable, because the user can no longer open it. Every tool then refuses it and says
+so, and `whoami` lists it with the reason. A dataset can also get a longer name, when the user is given another folder whose
+datasets would be called the same: `whoami` tells the new name, and the one the agent was given keeps working. The waiting proposals
+and drawings of a dataset that is no longer usable end for the same reason, and the user's Activity records the end of a proposal.
 
 (agents-call-limits)=
 ## Call limits

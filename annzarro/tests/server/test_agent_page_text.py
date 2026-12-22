@@ -256,7 +256,7 @@ NAME = "a/pub/d.zarr"
 
 
 def namesakes(tmp_path, *grants):
-    """bob, restricted to ``grants``. With all three, ``x1/a/pub/d.zarr`` and ``y1/a/pub/d.zarr`` are both shown as ``a/pub/d.zarr``."""
+    """bob, restricted to ``grants``. With all three, ``x1/a/pub/d.zarr`` and ``y1/a/pub/d.zarr`` both end in ``a/pub/d.zarr``."""
     app = make_world(tmp_path, auth=True)
     for folder in ("x1/a/pub", "y1/a/pub", "z1/b/pub"):
         make_rich_store(tmp_path / "data" / folder / "d.zarr", zarr2=True)
@@ -266,58 +266,38 @@ def namesakes(tmp_path, *grants):
     return app, Page(app, "bob"), [str(tmp_path / "data" / folder / "d.zarr") for folder in ("x1/a/pub", "y1/a/pub")]
 
 
-def test_a_name_two_datasets_bear_is_refused_wherever_the_page_sends_it(tmp_path):
-    app, page, (x, y) = namesakes(tmp_path)
-    _, waiting = page.pair(name="One")
-    _, gid = page.pair(name="Two")
-    assert page.post(f"grants/{gid}/allow", {"datasets": ["b/pub/d.zarr"], "see_view": True}).status_code == 200
-    before = store.read(app.config)["grants"]
-    for reply, code, error in (
-            (page.post(f"grants/{waiting}/allow", {"datasets": [NAME]}), 400, "bad_datasets"),
-            (page.post(f"grants/{gid}/scope", {"dataset": NAME, "add": True}), 404, "not_found"),
-            (page.post(f"grants/{gid}/scope", {"dataset": NAME, "images": "off"}), 404, "dataset_not_in_grant"),
-            (page.put("view", upload(NAME)), 409, "no_view_grant")):
-        assert (reply.status_code, reply.get_json().get("error")) == (code, error), reply.get_json()
-        assert reply.get_json() == {"error": error, "next": datasets.NAMESAKES_PAGE}
-    for text in (NAME, x, y):
-        with app.app_context():
-            assert datasets.resolve(app.config, "bob", text) is None
-    assert {k: v["datasets"] for k, v in store.read(app.config)["grants"].items()} == {k: v["datasets"] for k, v in before.items()}
-    missing = page.post(f"grants/{gid}/scope", {"dataset": "a/pub/none.zarr", "add": True})
-    assert (missing.status_code, missing.get_json()) == (404, {"error": "not_found"})
-
-
 def test_a_name_is_not_taken_for_another_dataset_that_is_shown_by_a_shorter_one(tmp_path):
-    """x is granted by itself too, so it is shown as ``d.zarr``; ``a/pub/d.zarr`` is what the page calls y, and fits x as well."""
+    """x is granted by itself too; each of the two has a name that fits it alone, and ``a/pub/d.zarr``, which fits both, names neither."""
     app, page, (x, y) = namesakes(tmp_path)
     access.add_grant(app.config, "bob", "store", x, actor="root")
     with app.app_context():
-        assert [access.display_path("bob", path) for path in (x, y)] == ["d.zarr", NAME]
+        shown = [access.display_path("bob", path) for path in (x, y)]
+        assert len(set(shown)) == 2 and NAME not in shown, shown
     _, gid = page.pair()
     assert page.post(f"grants/{gid}/allow", {"datasets": [NAME]}).status_code == 400
-    assert page.post(f"grants/{gid}/allow", {"datasets": ["d.zarr"]}).status_code == 200
+    assert page.post(f"grants/{gid}/allow", {"datasets": [shown[0]]}).status_code == 200
     assert store.read(app.config)["grants"][gid]["datasets"] == [x]
 
 
-def test_a_dataset_that_gets_a_namesake_is_no_longer_drawn_or_proposed(tmp_path):
-    """The page opens a dataset by the name it is shown, so a drawing of the one would be a picture of the other."""
+def test_a_dataset_that_is_shown_by_a_longer_name_stays_the_agents_under_both(tmp_path):
+    """A folder granted later gives y a longer name, which tells the two apart. The agent goes on with the name it was given, as with the
+    new one, and what waits goes on; a name that was never the agent's is refused as before."""
     app, page, (x, y) = namesakes(tmp_path, "y1/a/pub", "z1/b/pub")
     token, gid = page.pair()
     assert page.post(f"grants/{gid}/allow", {"datasets": [NAME]}).status_code == 200
-    assert store.read(app.config)["grants"][gid]["datasets"] == [y]
     assert page.post(f"grants/{gid}/scope", {"dataset": NAME, "images": "on"}).status_code == 200
-    client, args = app.test_client(), {"dataset": NAME, "set": doc()}
-    made, is_error = call(client, token, "render", args)
+    client = app.test_client()
+    made, is_error = call(client, token, "render", {"dataset": NAME, "set": doc()})
     assert not is_error, made
     access.add_grant(app.config, "bob", "dir", str(tmp_path / "data" / "x1" / "a"), actor="root")
-    claim = page.post(f"renders/{made['id']}/claim", {"kind": "same"})
-    assert (claim.status_code, claim.get_json()) == (409, {"error": "not_waiting"}), "it ended as for any dataset the user cannot read"
-    for tool, more in (("describe_dataset", {}), ("render", {"set": doc()}),
-                       ("propose_view", {"set": doc(), "mode": "add", "description": "D", "reason": "R"})):
-        payload, is_error = call(client, token, tool, {"dataset": NAME, **more})
-        assert is_error and (payload["error"], payload.get("next")) == ("not_in_scope", datasets.NAMESAKES_AGENT), payload
-    other, is_error = call(client, token, "describe_dataset", {"dataset": "b/pub/d.zarr"})
-    assert is_error and "next" not in other
+    [now] = call(client, token, "whoami")[0]["datasets"]
+    assert now == "y1/a/pub/d.zarr"
+    for name in (NAME, now):
+        payload, is_error = call(client, token, "describe_dataset", {"dataset": name})
+        assert not is_error, payload
+    assert strict(page.post(f"renders/{made['id']}/claim", {"kind": "same"}))["claim"]
+    payload, is_error = call(client, token, "describe_dataset", {"dataset": "x1/a/pub/d.zarr"})
+    assert is_error and payload["error"] == "not_in_scope", payload
 
 
 def test_a_dataset_the_user_cannot_read_gets_no_word_of_a_namesake(tmp_path):
@@ -340,19 +320,19 @@ def test_an_agent_is_not_told_of_a_name_it_was_not_given(tmp_path):
     assert is_error and payload["error"] == "not_in_scope" and "next" not in payload
 
 
-def test_the_page_and_the_agent_number_two_datasets_of_one_name_alike(tmp_path):
+def test_the_page_and_the_agent_name_two_datasets_alike(tmp_path):
     app, page, (x, y) = namesakes(tmp_path)
     token, gid = make_token(app, "bob", datasets=[y, x])
     only_y, gid_y = make_token(app, "bob", name="Other", datasets=[y])
     state = strict(page.get("state"))
     rows = {row["id"]: row for row in state["grants"]}
-    assert sorted(rows[gid]["datasets"]) == [NAME, f"{NAME} (2)"] and set(rows[gid]["scopes"]) == set(rows[gid]["datasets"])
+    assert sorted(rows[gid]["datasets"]) == ["x1/a/pub/d.zarr", "y1/a/pub/d.zarr"] and set(rows[gid]["scopes"]) == set(rows[gid]["datasets"])
     client = app.test_client()
     for one, row in ((token, rows[gid]), (only_y, rows[gid_y])):
         told = call(client, one, "whoami")[0]
         assert told["datasets"] == row["datasets"] and set(told["scopes"]) == set(row["scopes"])
         assert all(state["dataset_names"][name] == name for name in row["datasets"])
-    assert rows[gid_y]["datasets"] == [rows[gid]["datasets"][0]], "the number is the dataset's, whichever others are beside it"
+    assert rows[gid_y]["datasets"] == [rows[gid]["datasets"][0]], "the name is the dataset's, whichever others are beside it"
 
 
 def test_two_spellings_of_one_dataset_are_one_entry(tmp_path):

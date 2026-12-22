@@ -85,7 +85,7 @@ def paste():
         return guard.refuse(wrong, 400)
     chosen = None if bad == "datasets" else page_routes._clean_datasets(body.get("datasets") or [])
     if bad is None and not chosen or bad == "datasets":
-        return page_routes._no_dataset("bad_datasets", 400, *([] if bad == "datasets" else body["datasets"]))
+        return guard.refuse("bad_datasets", 400)
     if bad is not None:
         return guard.refuse(f"bad_{bad}", 400)
     asked = REQUEST_BODY.clean(body)

@@ -110,12 +110,6 @@ def _records(rows):
     return rows, {row["dataset"]: row["dataset"] for row in rows if row.get("dataset")}
 
 
-def _no_dataset(code, status, *names):
-    """The refusal of a dataset that is not there for this user; where a name means two, it also says what to do."""
-    namesake = any(datasets.has_namesake(_config(), g.agent_user, name) for name in names)
-    return guard.refuse(code, status, **(datasets.NAMESAKE.for_page if namesake else {}))
-
-
 def get_state():
     token, page, load = request.headers.get(owner.HEADER), _asked(), _asked("load")
     if page and load:
@@ -198,7 +192,7 @@ def allow(gid):
     bad = ALLOW_BODY.refusal(body)
     chosen = None if bad == "datasets" else _clean_datasets(body["datasets"])
     if chosen is None:
-        return _no_dataset("bad_datasets", 400, *([] if bad == "datasets" else body["datasets"]))
+        return guard.refuse("bad_datasets", 400)
     if bad is not None:
         return guard.refuse("bad_page" if bad == "page" else "bad_see_view", 400)
     page = body.get("page")
@@ -276,7 +270,7 @@ def _add_dataset(gid, body):
     dataset = datasets.written(g.agent_user, body["dataset"])
     real = datasets.resolve(_config(), g.agent_user, dataset)
     if real is None:
-        return _no_dataset("not_found", 404, body["dataset"])
+        return guard.refuse("not_found", 404)
     cap = settings.setting(_config(), "agent.images")
     called = datasets.names(_config(), g.agent_user, {"datasets": [dataset]})[dataset]
 
@@ -323,7 +317,7 @@ def scope(gid):
     reply = _decide(gid, "scope", run,
                     'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
     if reply.status_code == 404 and reply.get_json()["error"] == "dataset_not_in_grant":
-        return _no_dataset("dataset_not_in_grant", 404, dataset)
+        return guard.refuse("dataset_not_in_grant", 404)
     _stop_drawings()
     return reply
 
@@ -399,7 +393,7 @@ def put_view():
     # a view is kept only for a dataset some grant with the tick holds; a page that moved elsewhere loses its own view, no other's
     if not any(datasets.in_grant(_config(), g.agent_user, x, upload["dataset"]) for x in seeing):
         views.drop_page(_config(), _user(), upload["page"])
-        return _no_dataset("no_view_grant", 409, upload["dataset"])
+        return guard.refuse("no_view_grant", 409)
     with datasets.telling(_config(), g.agent_user, {"datasets": [upload["dataset"]]}):          # what is kept is told to agents
         view, panels = views.normal(upload["view"], upload["panels"])
     if not views.put(_config(), _user(), upload["page"], upload["dataset"], view, panels, upload["dormant"]):

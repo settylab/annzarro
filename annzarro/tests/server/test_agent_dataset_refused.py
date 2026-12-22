@@ -1,5 +1,5 @@
-"""A dataset of an agent's grant that the agent can no longer use: every tool, every ending and every page reply says which of the three
-it is (not given, not to be opened for the user, a name two datasets bear), in the same words (``datasets.refusal``)."""
+"""A dataset of an agent's grant that the agent can no longer use: every tool, every ending and every page reply says which of the two
+it is (not given, not to be opened for the user), in the same words (``datasets.refusal``)."""
 import json
 
 import pytest
@@ -10,17 +10,12 @@ from annzarro.tests.server.test_agent_mcp import call, rpc
 from annzarro.tests.server.test_agent_page_text import NAME, namesakes, strict
 from annzarro.tests.server.test_agent_proposals import doc
 
-ADMIN = "More than one of the user's datasets has this name, so none of them is used. Tell the user: an administrator can rename one of the granted folders."
-PAGE_ADMIN = "More than one of your datasets has this name, so none of them can be given to an agent. Ask an administrator to rename one of the granted folders."
 #: reason -> (what the agent is told, its ``next``, why a proposal and a drawing ended, the start of the Activity record, the page's ``next``)
 WORDS = {
     "not given": ("That dataset is not one this agent was given. whoami lists the datasets it may use.", None, "The agent's access ended.",
                   "An agent no longer has a dataset", None),
     "unreadable": ("AnnZarro cannot open that dataset for the user now, so this agent cannot use it.", None,
                    "AnnZarro cannot open the dataset for the user now.", "AnnZarro cannot open a dataset for you now", None),
-    "namesake": ("Another of the user's datasets has the same name as that one, so this agent cannot use it.", ADMIN,
-                 "Another of the user's datasets has the same name, so no agent can use either. An administrator can rename one of the granted folders.",
-                 "Two of your datasets have the same name", PAGE_ADMIN),
 }
 PROPOSE = {"set": doc(), "mode": "add", "description": "D", "reason": "R"}
 
@@ -56,9 +51,7 @@ class Lane:
 
     def lose(self, reason):
         config = self.app.config
-        if reason == "namesake":
-            access.add_grant(config, "bob", "dir", str(self.data / "x1" / "a"), actor="root")
-        elif reason == "unreadable":
+        if reason == "unreadable":
             access.remove_grant(config, "bob", str(self.data / "y1" / "a" / "pub"))
         else:
             other = str(self.data / "z1" / "b" / "pub" / "d.zarr")
@@ -162,8 +155,7 @@ def test_whoami_says_which_dataset_cannot_be_used_and_why(lane, reason):
 
 @pytest.mark.parametrize("reason", WORDS)
 def test_activity_says_why_a_dataset_the_agent_asked_for_was_refused(lane, reason):
-    asked = {"not given": "a dataset it was not given.", "unreadable": "a dataset that AnnZarro cannot open for you now.",
-             "namesake": "a dataset that has the same name as another of yours."}[reason]
+    asked = {"not given": "a dataset it was not given.", "unreadable": "a dataset that AnnZarro cannot open for you now."}[reason]
     lane.lose(reason)
     lane.tool("describe_dataset", dataset=NAME)
     assert [r["text"] for r in strict(lane.page.get("activity"))["records"] if "asked for" in r["text"]] == [f'"Test agent" asked for {asked}']
@@ -176,21 +168,20 @@ def test_a_dataset_that_is_gone_is_told_as_one_that_cannot_be_opened(lane):
     assert is_error and payload == {"error": "not_in_scope", "message": WORDS["unreadable"][0]}
 
 
-@pytest.mark.parametrize("reason", ["unreadable", "namesake"])
-def test_nothing_is_said_of_a_dataset_the_agent_was_not_given(lane, reason):
+def test_nothing_is_said_of_a_dataset_the_agent_was_not_given(lane):
     """bob has b/pub/d.zarr too, and folders above his grants; the agent was given neither."""
-    lane.lose(reason)
+    lane.lose("unreadable")
     for name in ("b/pub/d.zarr", "y1/a/pub/d.zarr", "x1/a/pub/d.zarr", "pub/d.zarr", "none.zarr", lane.x, f"{lane.y}x"):
         payload, is_error = lane.tool("describe_dataset", dataset=name)
         assert is_error and payload == {"error": "not_in_scope", "message": WORDS["not given"][0]}, name
 
 
 def test_a_dataset_that_can_be_used_again_is_used_again(lane):
-    lane.lose("namesake")
+    lane.lose("unreadable")
     assert lane.tool("get_render", id=lane.drawing)[1]
-    access.remove_grant(lane.app.config, "bob", str(lane.data / "x1" / "a"))
+    access.add_grant(lane.app.config, "bob", "dir", str(lane.data / "y1" / "a" / "pub"), actor="root")
     assert lane.ok("describe_dataset", dataset=NAME)["dataset"] and "unusable" not in lane.ok("whoami")
-    assert lane.ok("get_render", id=lane.drawing)["status_why"] == WORDS["namesake"][2], "what ended stays ended, with its reason"
+    assert lane.ok("get_render", id=lane.drawing)["status_why"] == WORDS["unreadable"][2], "what ended stays ended, with its reason"
 
 
 def test_the_names_an_agent_was_told_stay_out_of_the_page(lane):
