@@ -102,7 +102,7 @@ def browser():
 # ------------------------------------------------------------------ in the page
 
 # every request in flight (fetch and XHR): a plot is not settled while it still loads
-INSTRUMENT = """(() => {
+INFLIGHT = """(() => {
   window.__azInflight = 0;
   const f = window.fetch;
   window.fetch = function (...a) { window.__azInflight++;
@@ -111,6 +111,10 @@ INSTRUMENT = """(() => {
   XMLHttpRequest.prototype.send = function (...a) { window.__azInflight++;
     this.addEventListener('loadend', () => { window.__azInflight--; }, { once: true });
     return send.apply(this, a); };
+})();"""
+
+INSTRUMENT = INFLIGHT + """
+(() => {
   // one size for every plot, in both pages: a figure is laid out in pixels, and the lines above a plot (an Undo
   // label, a message) are not the same after edits as on a fresh page; what is compared is the drawing, not the chrome
   const pin = () => { const st = document.createElement('style');

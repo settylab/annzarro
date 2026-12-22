@@ -23,6 +23,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser import test_plot_options as T  # noqa: E402
+from annzarro.tests.browser import test_render_drift as drift  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
 from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE, OWN_KEY_FOR_WRITE  # noqa: E402
 
@@ -111,8 +112,31 @@ def _base(case):
     return cfg
 
 
-def _tab(browser, scheme):
+def _context(browser, scheme):
+    """A context whose pages count what is still due (drift.DUE), for `_at_rest`."""
     ctx = browser.new_context(viewport={"width": 1500, "height": 1000}, color_scheme=scheme)
+    ctx.add_init_script(drift.INFLIGHT + drift.DUE)
+    return ctx
+
+
+def _at_rest(page, *pids):
+    """The plots are drawn, nothing is loading or due, and what Plotly resolved for them no longer changes."""
+    for pid in pids:
+        drift._at_rest(page, pid, "plot")
+
+
+def _change(page, selector, value):
+    """Type into a number or text box and leave it (the change event)."""
+    page.fill(selector, str(value))
+    page.press(selector, "Tab")
+
+
+def _slide(page, selector, value):
+    page.eval_on_selector(selector, "(e, v) => { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }", value)
+
+
+def _tab(browser, scheme):
+    ctx = _context(browser, scheme)
     ctx.set_default_timeout(60000)
     page = ctx.new_page()
     errors = []
@@ -164,7 +188,7 @@ def _open_cfgs(page, root, cfgs, store=STORE):
     _goto(page, _view_url(root, _layout(cfgs), store))
     for pid in cfgs:
         page.wait_for_function(DRAWN, arg=pid, timeout=60000)
-    page.wait_for_timeout(1200)
+    _at_rest(page, *cfgs)
 
 
 # the control of Plot options (or of the panel) that sets each option: (how, id of the control)
@@ -205,14 +229,14 @@ def _set_control(page, pid, key, value):
     if how == "check":
         page.set_checked(sel, bool(value))
     elif how == "fill":
-        T._change(page, sel, value)
+        _change(page, sel, value)
     elif how == "select":
         page.select_option(sel, str(value))
     elif how == "color":
         page.fill(sel, value)
     elif how == "slide":
-        T._slide(page, sel, value * scale[0])
-    page.wait_for_timeout(500)
+        _slide(page, sel, value * scale[0])
+    _at_rest(page, pid)
 
 
 def _live(page, pid, key, value):
@@ -220,14 +244,15 @@ def _live(page, pid, key, value):
     if key == "margins":
         _set_control(page, pid, "marginsUnlinked", True)
         for side, k in (("left", "l"), ("right", "r"), ("top", "t"), ("bottom", "b")):
-            T._change(page, f"#margin-{side}-{pid}", value[k])
+            _change(page, f"#margin-{side}-{pid}", value[k])
+            _at_rest(page, pid)
     elif key == "equalAspect":
         page.click(f"#equal-aspect-{pid}")
     elif key == "highlightFocusedCell":
         page.click(f"#highlight-focused-cell-{pid}")
     else:
         _set_control(page, pid, key, value)
-    page.wait_for_timeout(800)
+    _at_rest(page, pid)
 
 
 def _case_cfg(case):
@@ -237,7 +262,7 @@ def _case_cfg(case):
     return cfg
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def browser(server):
     with playwright.sync_playwright() as p:
         b = p.chromium.launch()
@@ -379,7 +404,7 @@ def _wait_drawn(page, pids):
         except playwright.TimeoutError:
             page.screenshot(path=os.path.join(os.environ.get("ANNZARRO_DEBUG_DIR", "/tmp"), f"undrawn-{pid}.png"))
             raise
-    page.wait_for_timeout(1500)
+    _at_rest(page, *pids)
 
 
 def _settle_both(page, pids):
@@ -420,13 +445,13 @@ def _route(route, page, ctx, browser, root, store, scheme_to):
         payload = page.evaluate("""async () => { const d = await import('/static/js/utils/deeplink.js');
             return d.encodeViewPayload({v: 1, subset: null, layout: window.PanelManager.saveLayout()}); }""")
         assert payload.startswith("z1."), payload[:8]
-        ctx2 = browser.new_context(viewport={"width": 1500, "height": 1000}, color_scheme=scheme_to)
+        ctx2 = _context(browser, scheme_to)
         page2 = ctx2.new_page()
         _goto(page2, _url(root, store, payload))
         _settle_both(page2, pids)
         return page2, ctx2, {p: p for p in pids}
     if route in ("panel-set", "autosave"):
-        ctx2 = browser.new_context(viewport={"width": 1500, "height": 1000}, color_scheme=scheme_to)
+        ctx2 = _context(browser, scheme_to)
         page2 = ctx2.new_page()
         if route == "panel-set":
             name = f"roundtrip-{scheme_to}"
@@ -457,7 +482,7 @@ def _route(route, page, ctx, browser, root, store, scheme_to):
         mapping[pid] = new
         before = now
         page.wait_for_function(DRAWN, arg=new, timeout=60000)
-    page.wait_for_timeout(1500)
+    _at_rest(page, *mapping.values())
     return page, None, mapping
 
 
@@ -534,7 +559,7 @@ def test_publication_preset_opens_with_its_axes_on_another_machine(own_server, b
         _open_menu(page, A)
         page.click(f"#preset-publication-{A}")
         page.wait_for_function("(id) => (%s)(id)._fullLayout.xaxis.showgrid === false" % T.GD, arg=A)
-        page.wait_for_timeout(1000)
+        _at_rest(page, A)
         original = _publication_look(page, A)
         assert original["xaxis.showline"] is True and original["xaxis.linecolor"] == "#000000" and original["xaxis.linewidth"] == 1.5
         assert original["paper_bgcolor"] == "#ffffff"          # white in either app theme
@@ -542,7 +567,7 @@ def test_publication_preset_opens_with_its_axes_on_another_machine(own_server, b
         # the share link
         payload = page.evaluate("""async () => { const d = await import('/static/js/utils/deeplink.js');
             return d.encodeViewPayload({v: 1, subset: null, layout: window.PanelManager.saveLayout()}); }""")
-        ctx2 = browser.new_context(viewport={"width": 1500, "height": 1000}, color_scheme=dst)
+        ctx2 = _context(browser, dst)
         page2 = ctx2.new_page()
         _goto(page2, _url(root, store, payload))
         _wait_drawn(page2, [A, B])
@@ -553,7 +578,7 @@ def test_publication_preset_opens_with_its_axes_on_another_machine(own_server, b
         page.wait_for_function("(ids) => [...document.querySelectorAll('.tile[data-tile-id]')].some(t => !ids.includes(t.dataset.tileId))", arg=[A, B])
         (copy,) = set(page.evaluate("() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId)")) - {A, B}
         page.wait_for_function(DRAWN, arg=copy, timeout=60000)
-        page.wait_for_timeout(1500)
+        _at_rest(page, copy)
         assert _publication_look(page, copy) == original
         _shot(page, f"publication-{src}-duplicate.png")
         assert not errors, errors
