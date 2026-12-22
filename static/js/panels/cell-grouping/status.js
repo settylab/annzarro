@@ -90,6 +90,7 @@ export function describeStatus(input) {
     if (!snap) return out('estimating', `Grouping ${compactCount(cells)} cells…`);
     if (snap.state === 'off') return out('off', `Cell Grouping is turned off${hw.offSuffix}.`);
     if (snap.state === 'cycle') return cycleStatus(input);
+    if (snap.notStarted && !snap.gate) return out(snap.state, 'The groups are computed when this panel is on screen.');      // nothing runs: nothing to cancel
 
     switch (snap.state) {
         case 'ready': {

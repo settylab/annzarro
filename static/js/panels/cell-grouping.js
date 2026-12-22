@@ -1348,7 +1348,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function paint() { _fail.guard(paintNow); }      // a paint that throws ends "computing": the status says so, the console has the details
         function paintNow() {
             if (!_dom) return;
-            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate;
+            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate && !_snap.notStarted;
             const desc = _fail.say() || currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;
