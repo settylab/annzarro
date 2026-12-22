@@ -38,7 +38,6 @@ const ALLOW = {
   "selection-tile.js :: panel.label": "a label from Config.PANEL_TYPES, constants",
   "selection-tile.js :: panel.icon": "a class from Config.PANEL_TYPES, constants",
   "selection-tile.js :: label": "the button's own earlier innerHTML, put back",
-  "panels/plot-utilities/plot-make.js :: errorDetails": "built above; the names in it go through escapeHtml",
   "panels/plot-utilities/panel-ui-make.js :: scale": "a name from the colour scale list",
   "panels/plot-utilities/panel-ui-make.js :: scaleOptionLabel(scale)": "a label from the colour scale list",
   "panels/plot-utilities/panel-ui-make.js :: id": "a panel id, which is made of letters, digits, _ and - (layoutWithSafeIds, createPanel)",

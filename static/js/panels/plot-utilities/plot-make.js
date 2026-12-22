@@ -1,7 +1,5 @@
-import { hw } from '../../utils/host-words.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
-import { escapeHtml } from '../../utils/escape-html.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
 import { withSubsetCoverage } from './subset-coverage.js';
@@ -1141,57 +1139,6 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       // clear data
       plotContainer.data = [];
       
-      // Create a more detailed error message
-      // `suggestedActions` used to live here too. Its only writer was the
-      // focused-cell arm below, which no longer exists, so it was left always
-      // empty and still concatenated into the hint markup -- an inert branch in
-      // a change whose whole subject is inert branches.
-      let errorDetails = '';
-      
-      // Check if the error is related to a specific axis
-      if (error.message && error.message.includes('Failed to load data for')) {
-        // Extract the axis information
-        const axisInfo = error.message.match(/\((.*?)\)/);
-        if (axisInfo && axisInfo[1]) {
-          const [type, key, column] = axisInfo[1].split('.');
-          
-          // Create a more user-friendly error message
-          if (type && key) {
-            errorDetails = `<br><br><strong>Failed data:</strong> ${escapeHtml(type)} "${escapeHtml(key)}"`;
-            if (column) {
-              errorDetails += `, column "${escapeHtml(column)}"`;
-            }
-            
-            // Add potential solutions based on the error type
-            errorDetails += '<br><br><strong>Possible solutions:</strong><ul>';
-            
-            if (type === 'layer') {
-              errorDetails += '<li>Check if the selected layer exists in the dataset</li>';
-              errorDetails += '<li>Verify that the specified cell/gene is valid</li>';
-            } else if (type === 'obsm' || type === 'varm') {
-              errorDetails += '<li>Check if the embedding or reduction exists</li>';
-              errorDetails += '<li>Verify that the column index or name is valid</li>';
-            } else if (type === 'obsp' || type === 'varp') {
-              // Reaching here now means the MATRIX itself could not be read.
-              // An absent or unfocused cell/gene no longer arrives as an error
-              // at all -- it renders the plot and states itself in the coverage
-              // notice -- so the advice that used to live here ("ensure a
-              // cell/gene is focused", plus a block keyed on the message
-              // "Focused cell not found") described a failure this code no
-              // longer produces, and pointed at a matrix that had loaded fine.
-              // Stale advice on a real failure is worse than none: it sends the
-              // reader to the wrong question.
-              errorDetails += '<li>Check if the connectivity matrix exists in this dataset</li>';
-              errorDetails += `<li>${hw.checkLogFor} a read error on this key</li>`;
-            } else if (type === 'obs' || type === 'var') {
-              errorDetails += '<li>Check if the column name exists in the obs/var table</li>';
-            }
-            
-            errorDetails += '</ul>';
-          }
-        }
-      }
-      
       // Only update the UI for actual errors, not abort errors.
       // The classification carried on the error says WHY; the existing
       // troubleshooting hints are kept underneath it as the "what to do next".
@@ -1212,13 +1159,6 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       drawPlaceholder(plotContainer, coverage, unit);
       // a reload must not draw this again by itself (session-manager.js, the restore marker)
       if (isOutOfMemory(error) || coverage.gaps.some(g => g.kind === 'memory')) noteOutOfMemory(id);
-      // out of memory: the data is there, and the placeholder says what helps
-      if (errorDetails && !coverage.gaps.some(g => g.kind === 'memory')) {
-        const extra = document.createElement('div');
-        extra.className = 'coverage-placeholder__hints';
-        extra.innerHTML = errorDetails;
-        plotContainer.appendChild(extra);
-      }
     }
   } finally {
     // Always hide the loading indicator in the finally block to ensure it happens

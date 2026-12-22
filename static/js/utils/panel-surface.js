@@ -80,6 +80,7 @@ const KIND_ACTIONS = Object.freeze({
     table: [['stop-table', 'Stop filtering']],
     nan: [['show-nan', 'Show NaN']], outliers: [['show-outliers', 'Show outliers']],
     'no-group': [['count-open-grouping', 'Open grouping']],
+    absent: [['choose-missing', 'Choose another']],      // offered where a chooser still holds what the dataset lacks
     memory: [['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']]
 });
 
@@ -232,7 +233,7 @@ function stripHtml(host, s) {
         ? `<tr class="ps-total"><td>Not ${verb}</td><td class="ps-n">${exactCount(b.hidden)}</td><td></td></tr>` : '';
     const notes = b.notes.length
         ? `<ul class="ps-notes">${b.notes.map(n => `<li data-reason="${escapeHtml(n.reason)}">${escapeHtml(n.label)}`
-            + `${n.kind === 'memory' ? ` <span class="ps-do">${actionButtons(KIND_ACTIONS.memory, host)}</span>` : ''}</li>`).join('')}</ul>` : '';
+            + `${n.kind === 'memory' || n.reason === GAP.UNAVAILABLE ? ` <span class="ps-do">${actionButtons(KIND_ACTIONS[n.kind === 'memory' ? 'memory' : 'absent'], host)}</span>` : ''}</li>`).join('')}</ul>` : '';
     const title = b.hidden
         ? `Why ${exactCount(b.hidden)} of ${exactCount(b.total)} ${b.unit} are not ${s.verb}`
         : b.headlineExact;
@@ -928,8 +929,7 @@ export { traceUid };
 export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
     if (!host) return;
     const cov = coerce(coverage, unit);
-    // the browser ran out of memory: offer fewer cells, as the strip does
-    if (!actions && cov.gaps.some(g => g.kind === 'memory')) actions = KIND_ACTIONS.memory;
+    if (!actions) actions = cov.gaps.some(g => g.kind === 'memory') ? KIND_ACTIONS.memory : KIND_ACTIONS.absent;      // out of memory: fewer cells
     // `say`: {severity, headline, lines} for a state that is not a coverage (a load that was cancelled)
     const { severity, headline, lines } = say || cov.describe();
 

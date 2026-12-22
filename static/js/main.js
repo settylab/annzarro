@@ -1907,6 +1907,7 @@ const App = (function() {
      * @param {HTMLElement} host - the panel's plot container
      * @private
      */
+    const _missingChooser = (host) => [...(host?.closest('.tile')?.querySelectorAll('select') || [])].find((s) => s.selectedOptions[0]?.text.endsWith('(not in this dataset)'));
     function _statusActionAvailable(action, host) {
         const id = (host && host.id || '').replace(/^(?:plot|table)-container-/, '');
         const subset = DataManager.getSubset();
@@ -1920,6 +1921,7 @@ const App = (function() {
             case 'subset-half': return !!halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
             case 'focus-part': return DataManager.hasSubsetFeature('locate_parts');
             case 'stop-table': return !!document.getElementById(`remove-non-table-entries-${id}`);
+            case 'choose-missing': return !!_missingChooser(host);
             case 'show-nan': return !!document.getElementById(`hide-nan-${id}`);
             case 'show-outliers': return !!document.getElementById(`hide-outliers-${id}`);
             case 'draw-anyway': case 'redraw': case 'memory-reset': {
@@ -2005,6 +2007,7 @@ const App = (function() {
             case 'next-part': SubsetControl.step(1); break;
             case 'subset': SubsetControl.open(); break;
             case '3d-off': click(`z-axis-toggle-${id}`); break;
+            case 'choose-missing': _missingChooser(host)?.focus(); break;
             case 'subset-half': {
                 // the browser ran out of memory: half the cells, chosen as by hand (the size is kept)
                 const spec = halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
@@ -2333,7 +2336,6 @@ const App = (function() {
         _recentsUser().then(() => { if (DataManager.getCurrentDataset()) SubsetControl.update(); }).catch(() => {});
         registerStatusActions({ available: _statusActionAvailable, run: _runStatusAction });
         // the 3D toggle of a 2D plot above the line a 3D plot is drawn only on request: the click asks (listeners.js)
-        
         // Setup keyboard shortcuts
         _initKeyboardShortcuts();
         

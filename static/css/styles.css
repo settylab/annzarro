@@ -3901,10 +3901,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-purple-text); font-weight: 600;
 }
 
-.coverage-placeholder__hints {
-    margin: 0 12px 12px 12px;
-    font-size: 12px;
-}
 
 /* Who is signed in / "No login" badge under the app title (main.js _loadAuthIndicator) */
 .auth-indicator {
