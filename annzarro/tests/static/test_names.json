@@ -2478,7 +2478,8 @@
   "test_the_add_level_brings_panels_closed_and_undo_removes_just_those",
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so",
   "test_the_menu_asks_first_and_a_cancel_leaves_ask",
-  "test_three_undos_set_the_agent_to_ask"
+  "test_three_undos_set_the_agent_to_ask",
+  "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
  ],
  "annzarro/tests/browser/test_agents_owner_lifetime.py": [
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so"
@@ -3898,7 +3899,8 @@
   "test_a_number_being_typed_is_kept_and_not_stored_when_a_drawing_ends",
   "test_a_signature_is_a_condition_under_layer_and_a_grouping_is_not_listed",
   "test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step",
-  "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings"
+  "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings",
+  "test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands"
  ],
  "annzarro/tests/browser/test_count_set_typing.py": [
   "test_a_new_condition_set_is_added_when_it_is_left_with_the_focus_in_the_field",
@@ -9847,9 +9849,11 @@
   "Accept without an answer does not say that it was not accepted",
   "Keep without an answer leaves the preview up and says that it is not known; a second Keep that hears \"accepted\" keeps it",
   "a Decline that fails is said",
+  "a Discard whose view does not come back leaves the proposal previewed, and the next Discard ends it",
   "a Keep whose answer was lost is kept once the server says that the proposal is accepted",
   "a page locked while a preview ${name} does not stay on it",
   "a preview that fails to open says so, and the view before it comes back",
+  "a proposal counts as previewed until its Discard is over: its card takes no decision that would be passed over",
   "a refusal is said in the words the server gives for what to do next, of Accept and of Decline",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent"
  ],
