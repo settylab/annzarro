@@ -333,12 +333,12 @@ JS_WRAPPER = "annzarro/tests/js/test_js_suites.py::"
 def collect_current_tests(repo):
     """Node ids of every test now: pytest's collection plus the Node suite files (one record per suite)."""
     proc = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
-                           "annzarro/tests"], cwd=repo, capture_output=True, text=True)
+                           "annzarro/tests"], cwd=repo, capture_output=True, text=True, encoding="utf-8")
     ids = {l.strip() for l in proc.stdout.splitlines() if "::" in l and not l.startswith(" ")}
     # test_js_suites.py runs each Node suite once more under pytest ("test_js_suite[x.test.mjs]"); the map knows the suite
     # by its file, so the wrappers are the same tests and would all show as unmapped
     ids = {i for i in ids if not i.startswith(JS_WRAPPER)}
-    js = subprocess.run(["git", "-C", repo, "ls-files", "annzarro/tests/js/*.test.mjs"], capture_output=True, text=True)
+    js = subprocess.run(["git", "-C", repo, "ls-files", "annzarro/tests/js/*.test.mjs"], capture_output=True, text=True, encoding="utf-8")
     return ids | {l.strip() for l in js.stdout.splitlines() if l.strip()}
 
 

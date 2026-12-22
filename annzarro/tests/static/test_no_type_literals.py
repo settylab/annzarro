@@ -54,7 +54,7 @@ def js_literals_of(files):
     """``{name: [(line, value)]}``: each string literal and each template literal's static text, tokenised by espree (js_string_literals.mjs)."""
     node = require_js()
     done = subprocess.run([node, str(Path(__file__).with_name("js_string_literals.mjs"))], input=json.dumps(files), capture_output=True,
-                          text=True, timeout=300, cwd=str(ROOT))
+                          text=True, encoding="utf-8", timeout=300, cwd=str(ROOT))
     assert done.returncode == 0, done.stderr[-2000:]
     return {name: [(line, value) for line, value in found] for name, found in json.loads(done.stdout).items()}
 

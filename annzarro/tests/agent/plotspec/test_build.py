@@ -233,7 +233,7 @@ def test_a_specification_has_the_same_bytes_in_a_process_with_another_salt_of_ha
     """A set walked while the answer is written would give another order of nodes, edges or rules in the next process."""
     seen = []
     for seed in ("0", "1", "12345"):
-        done = subprocess.run([sys.executable, "-c", SAME_BYTES], env=dict(os.environ, PYTHONHASHSEED=seed), capture_output=True, text=True, timeout=60)
+        done = subprocess.run([sys.executable, "-c", SAME_BYTES], env=dict(os.environ, PYTHONHASHSEED=seed), capture_output=True, text=True, encoding="utf-8", timeout=60)
         assert done.returncode == 0, done.stderr[-2000:]
         seen.append(json.loads(done.stdout))
     assert set(seen[0]) == set(CASES)

@@ -712,7 +712,7 @@ def test_the_reply_is_what_the_browsers_reader_takes(store, tmp_path):
               f"const replies = JSON.parse(readFileSync({json.dumps(str(path))}, 'utf8'));\n"
               "console.log(JSON.stringify(replies.map((r) => { const g = readGrid(r); "
               "return { cells: g.cells, counted: g.counted, shown: g.shown, outside: g.outside }; })));\n")
-    result = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+    result = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert result.returncode == 0, result.stderr[-3000:]
     got = json.loads(result.stdout)
     for v, g in zip(replies, got):

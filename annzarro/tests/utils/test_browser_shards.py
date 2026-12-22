@@ -64,7 +64,7 @@ def test_a_malformed_shard_is_refused(text):
 def _collected(*args):
     out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
                           "-p", "no:xdist", *args, "annzarro/tests/browser"],
-                         cwd=REPO, capture_output=True, text=True, timeout=300)
+                         cwd=REPO, capture_output=True, text=True, encoding="utf-8", timeout=300)
     assert out.returncode == 0, out.stdout[-2000:] + out.stderr[-2000:]
     return [line for line in out.stdout.splitlines() if "::" in line]
 

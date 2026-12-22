@@ -889,7 +889,7 @@ def _start(tmp_path, agent):
               "auth_enabled": False, "agent": agent}
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
     env.update(HOME=str(tmp_path), PYTHONPATH=REPO)
-    out = subprocess.run([sys.executable, "-c", _START, json.dumps(config)], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=120)
+    out = subprocess.run([sys.executable, "-c", _START, json.dumps(config)], capture_output=True, text=True, encoding="utf-8", env=env, cwd=tmp_path, timeout=120)
     line = [text for text in out.stdout.splitlines() if text.startswith("FOUND ")]
     assert line, out.stderr[-3000:]
     return json.loads(line[0][6:]), out.stdout + out.stderr, sorted(p.name for p in state.rglob("*"))

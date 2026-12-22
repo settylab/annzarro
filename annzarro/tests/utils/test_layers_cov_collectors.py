@@ -32,7 +32,7 @@ def _inner(root, args, env=None, timeout=240, ok=(0,)):
     full.update(env or {})
     proc = subprocess.run([sys.executable, "-m", "pytest", "-p", "annzarro.tests.layers.cov_plugin",
                            "-p", "no:cacheprovider", "-q", "--rootdir", str(root), "-c", os.devnull] + args,
-                          cwd=str(root), env=full, capture_output=True, text=True, timeout=timeout)
+                          cwd=str(root), env=full, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
     assert proc.returncode in ok, proc.stdout[-3000:] + proc.stderr[-2000:]
     return proc
 

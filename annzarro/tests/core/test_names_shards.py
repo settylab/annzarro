@@ -489,7 +489,7 @@ def test_what_a_shard_that_lies_makes_the_process_hold(case, tmp_path):
     """The memory of the whole process, decoders included: inside the room of a read, whatever the shard says."""
     path = hostile(case, str(tmp_path / "s.zarr"))
     code = f"import json; from annzarro.tests.core import test_names_shards as t; print('RESULT ' + json.dumps(t.measured({case!r}, {path!r})))"
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300, env=dict(os.environ))
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=300, env=dict(os.environ))
     line = next((x for x in done.stdout.splitlines() if x.startswith("RESULT ")), None)
     assert line, done.stderr[-3000:]
     why, held, seconds = json.loads(line[7:])

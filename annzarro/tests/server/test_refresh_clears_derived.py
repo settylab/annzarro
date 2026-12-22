@@ -172,7 +172,7 @@ def test_a_refresh_by_another_worker_reaches_this_one(client, store, tmp_path):
             "print(r['status'], r['refreshed'])\n")
     env = {**os.environ, "ANNZARRO_HOME": str(freshness._generation_dir().parent)}
     done = subprocess.run([sys.executable, "-c", code, store], env={**env, "PYTHONPATH": os.pathsep.join(sys.path)},
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ["partial", "True"]
     assert changed(before, everything(client, store)) == [True, True, True]

@@ -375,7 +375,7 @@ def older(older_python, monkeypatch):      # noqa: F811
     """That Python with the packages of this one: the same minor version is needed for them."""
     packages = os.pathsep.join([prompt_world.REPO, *(p for p in sys.path if p.endswith("site-packages"))])
     look = f"import sys; assert sys.version_info[:2] == {sys.version_info[:2]}; import annzarro.agent.keys, annzarro.cli"
-    tried = subprocess.run([older_python, "-c", look], capture_output=True, text=True, env={**os.environ, "PYTHONPATH": packages}, timeout=100)
+    tried = subprocess.run([older_python, "-c", look], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONPATH": packages}, timeout=100)
     if tried.returncode:
         pytest.skip(f"the Python with the older OpenSSL cannot run annzarro: {tried.stderr.strip().splitlines()[-1]}")
     monkeypatch.setattr(prompt_world, "REPO", packages)

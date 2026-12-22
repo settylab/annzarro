@@ -173,7 +173,7 @@ time.sleep(60)
 @pytest.mark.skipif(not hasattr(signal, "SIGTERM") or os.name == "nt", reason="POSIX signals")
 def test_the_stop_the_app_sends_is_a_clean_one(home):
     """The app stops its server with SIGTERM, which by default ends Python with no exit handler run."""
-    child = subprocess.Popen([sys.executable, "-c", STOPPED, INSTANCE], stdout=subprocess.PIPE, text=True,
+    child = subprocess.Popen([sys.executable, "-c", STOPPED, INSTANCE], stdout=subprocess.PIPE, text=True, encoding="utf-8",
                              env={**os.environ, "HOME": str(home)})
     try:
         assert child.stdout.readline().strip() == "ready" and _endpoint(home).exists()

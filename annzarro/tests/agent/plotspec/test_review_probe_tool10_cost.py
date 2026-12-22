@@ -330,7 +330,7 @@ def test_two_concurrent_cold_calls_on_two_stores(case, tmp_path_factory):
     env["PYTHONPATH"] = nine._root() + os.pathsep + env.get("PYTHONPATH", "")
     code = "import sys; from annzarro.tests.agent.plotspec.test_review_probe_tool10_cost import _two; _two(sys.argv[1])"
     p = subprocess.run([sys.executable, "-c", code, json.dumps({"small": built["small"], "big": bigs, "planted": built["planted"]})],
-                       capture_output=True, text=True, timeout=2400, env=env)
+                       capture_output=True, text=True, encoding="utf-8", timeout=2400, env=env)
     line = next((l for l in p.stdout.splitlines() if l.startswith("RESULT ")), None)
     assert line is not None, f"rc={p.returncode}\n{p.stdout[-3000:]}\n{p.stderr[-6000:]}"
     r = json.loads(line[len("RESULT "):])

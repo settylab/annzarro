@@ -80,7 +80,7 @@ def window_set():
 def cli(args, cwd, env_extra=None):
     env = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), **(env_extra or {}))
     return subprocess.run([sys.executable, "-m", "annzarro.cli", "export", *args], cwd=cwd, env=env, capture_output=True,
-                          text=True, timeout=600)
+                          text=True, encoding="utf-8", timeout=600)
 
 
 def test_a_plot_that_is_drawn_twice_is_announced_and_its_file_is_the_reference(store, tmp_path):

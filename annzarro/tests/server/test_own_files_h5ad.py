@@ -293,7 +293,7 @@ def _read_in_a_fresh_process(path, member, cwd, env):
     code = ("import sys, h5py\nwith h5py.File(sys.argv[1], 'r') as fh:\n"
             "    try:\n        got = bytes(fh[sys.argv[2]][()])\n    except Exception:\n        got = b''\n"
             "print('READ' if sys.argv[3].encode() in got else 'no')\n")
-    run = subprocess.run([sys.executable, "-c", code, str(path), member, MARKER], cwd=str(cwd), capture_output=True, text=True,
+    run = subprocess.run([sys.executable, "-c", code, str(path), member, MARKER], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
                          env={**os.environ, **env}, timeout=120)
     return run.stdout.strip() == "READ"
 

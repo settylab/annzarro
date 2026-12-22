@@ -115,7 +115,7 @@ class Started:
     # ---- the agent's computer ------------------------------------------------------------------------------------------------------------
 
     def helper(self, *args, stdin="", **env):
-        return subprocess.run([self.python, "-m", "annzarro.cli", *args], input=stdin, capture_output=True, text=True, timeout=100,
+        return subprocess.run([self.python, "-m", "annzarro.cli", *args], input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=100,
                               env={**self.env, **env}, cwd=self.folder / "home")
 
     def connect(self, text, name="Agent A", *more):

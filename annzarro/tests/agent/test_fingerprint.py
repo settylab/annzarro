@@ -140,7 +140,7 @@ def test_what_is_no_fingerprint_is_refused_without_repeating_it(text):
 def test_the_agents_side_reads_one_without_loading_cryptography():
     code = ("import sys; from annzarro.agent import fingerprint, keys; fingerprint.of(b'x', 'AZS1'); "
             "print([m for m in sys.modules if m.split('.')[0] == 'cryptography'])")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.stdout.strip() == "[]", out.stderr
 
 

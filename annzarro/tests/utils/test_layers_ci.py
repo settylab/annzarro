@@ -156,7 +156,7 @@ def test_canary_ids_exist_in_the_suite():
     ids = [t["id"] for t in canary()["tests"]]
     files = sorted({i.split("::")[0] for i in ids})
     out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"] + files,
-                         cwd=ROOT, capture_output=True, text=True)
+                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     collected = set(out.stdout.split())
     missing = [i for i in ids if i not in collected]
     assert not missing, missing

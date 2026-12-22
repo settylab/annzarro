@@ -211,7 +211,7 @@ for line in sys.stdin:
 class _Worker:
     def __init__(self, tmp_path):
         self.proc = subprocess.Popen([sys.executable, "-c", WORKER, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True)
+                                     stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
 
     def line(self, start):
         for line in self.proc.stdout:

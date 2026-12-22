@@ -125,7 +125,7 @@ class Cluster:
     def cli(self, *args):
         """Run ``annzarro <args>`` as the server's account, on the server's configuration."""
         done = subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=self.env, cwd=REPO,
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
         assert done.returncode == 0, (args, done.stdout[-500:], done.stderr[-1500:])
         return done
 

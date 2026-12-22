@@ -65,5 +65,5 @@ def test_a_second_sigterm_does_not_cut_the_shutdown_short():
             "def cleanup():\n"
             "    os.kill(os.getpid(), signal.SIGTERM); time.sleep(0.2); print('cleaned', flush=True)\n"
             "atexit.register(cleanup); exit_on_sigterm(); os.kill(os.getpid(), signal.SIGTERM); time.sleep(30)")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert (out.returncode, out.stdout.split()) == (0, ["cleaned"]), out.stderr

@@ -81,7 +81,7 @@ def ask_entrance(port, path):
 
 def check_agents(server, log_path, env, cwd, base):
     def run(*words, stdin=""):
-        done = subprocess.run([server, *words], env=env, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=120)
+        done = subprocess.run([server, *words], env=env, cwd=cwd, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=120)
         return done.returncode, done.stdout.strip(), done.stderr.strip()
 
     def helper(*words):
@@ -121,7 +121,7 @@ def connect_an_agent(server, env, cwd, run, base, unlock_key):
         return run("mcp", "--connect", "--app", "--name", "Smoke", stdin=json.dumps(call) + "\n")
 
     headers["X-AnnZarro-Owner"] = ask("owner", {"key": unlock_key})["token"]
-    waits = subprocess.Popen([server, "agent", "connect", "--app", "--name", "Smoke"], env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    waits = subprocess.Popen([server, "agent", "connect", "--app", "--name", "Smoke"], env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     try:
         asked, end = [], time.time() + 60
         while not asked and waits.poll() is None and time.time() < end:

@@ -31,6 +31,6 @@ def test_eslint_reports_no_errors():
         pytest.skip(missing)
     proc = subprocess.run(
         [node, ESLINT, "--quiet", "static/js", "annzarro/tests/js"],
-        cwd=REPO_ROOT, capture_output=True, text=True, timeout=300,
+        cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=300,
     )
     assert proc.returncode == 0, f"ESLint errors:\n{proc.stdout}\n{proc.stderr}"

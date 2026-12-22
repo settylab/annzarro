@@ -179,6 +179,6 @@ def test_assets_car_is_not_stale_against_its_source():
 @pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("xcrun"), reason="needs macOS with Xcode tools")
 def test_the_catalogue_holds_an_icon_named_annzarro():
     out = subprocess.run(["xcrun", "assetutil", "--info", os.path.join(ICONS, "Assets.car")],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
     icon_groups = [e for e in json.loads(out) if e.get("AssetType") == "IconGroup"]
     assert icon_groups and all(e["Name"].split("/")[0] == "AnnZarro" for e in icon_groups if "/" in e["Name"])

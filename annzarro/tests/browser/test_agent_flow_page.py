@@ -38,7 +38,7 @@ def _unlock_key(state):
     """The key as the user gets it: from ``annzarro agent unlock``, which proves it is the server's own user."""
     out = subprocess.run([sys.executable, "-m", "annzarro.cli", "agent", "unlock", "--state-dir", state["state_dir"]], cwd=REPO,
                          env=dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", "")),
-                         capture_output=True, text=True, timeout=60)
+                         capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     return re.search(r"\b([0-9a-f]{32})\b", out.stdout).group(1)
 
