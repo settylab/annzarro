@@ -1,1 +1,1 @@
-**`annzarro start --detach` says that the server started only when it did.** If the port is taken, or the server ends for another reason, the command says why and exits with code 1; before, it could report a start and `annzarro stop` then found nothing to stop.
+**`annzarro start --detach` says that the server started only when it did.** It waits until the server listens, at most two minutes. If the port is taken, or the server ends for another reason, the command says why and exits with code 1; before, it could report a start and `annzarro stop` then found nothing to stop.

@@ -73,6 +73,14 @@ def open_in_browser(app, config, protocol, port, wait=1.5):
 DETACH_WAIT_S = 120      # chosen: a first start can be slow (compiling, a virus scanner)
 
 
+def _end(proc):
+    proc.terminate()
+    try:
+        proc.wait(5)
+    except Exception:
+        proc.kill()
+
+
 def _wait_until_it_listens(proc, port, limit=None):
     """None once the started process, or a child of it, listens on ``port`` itself; else why not, in words. That something answers
     there says nothing: it can be another server."""
@@ -81,6 +89,7 @@ def _wait_until_it_listens(proc, port, limit=None):
     reader = threading.Thread(target=lambda: last.extend(line.decode("utf-8", "replace").rstrip() for line in proc.stdout), daemon=True)
     reader.start()                                          # a full pipe would stop the server
     end = time.monotonic() + (DETACH_WAIT_S if limit is None else limit)
+    looked = False
     while proc.poll() is None and time.monotonic() < end:
         with contextlib.suppress(psutil.Error):
             own = psutil.Process(proc.pid)
@@ -88,10 +97,14 @@ def _wait_until_it_listens(proc, port, limit=None):
                 sockets = getattr(one, "net_connections", None) or one.connections           # its name before psutil 6
                 if any(c.status == psutil.CONN_LISTEN and int(port) in (0, c.laddr.port) for c in sockets(kind="tcp")):
                     return None
+            looked = True
         time.sleep(0.2)
     if proc.poll() is None:
-        proc.terminate()
-        return f"nothing of it listened on port {port} in time, so it was ended."
+        if not looked:
+            logger.warning("Whether it listens on port %s cannot be seen here.", port)
+            return None
+        _end(proc)
+        return f"nothing of it listened on port {port} in time, so it was ended.\n" + "\n".join(last)
     reader.join(2)
     return f"it ended with exit code {proc.returncode}.\n" + "\n".join(last)
 
@@ -247,7 +260,11 @@ def run_server(
             stderr=subprocess.STDOUT,
             start_new_session=True
         )
-        problem = _wait_until_it_listens(proc, port)
+        try:
+            problem = _wait_until_it_listens(proc, port)
+        except BaseException:                       # Ctrl+C: no server that `annzarro stop` does not know
+            _end(proc)
+            raise
         if problem:
             logger.error(f"The server did not start: {problem}")
             return False

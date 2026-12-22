@@ -1,15 +1,24 @@
 """``annzarro start --detach`` says that the server started only when the process it started listens on the port itself."""
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
+import time
 
 import psutil
+import pytest
+
+from annzarro.server import server
+
+
+def _env(tmp_path):
+    return {**os.environ, "ANNZARRO_HOME": str(tmp_path / "home"), "HOME": str(tmp_path), "PYTHONPATH": os.pathsep.join(sys.path)}
 
 
 def _annzarro(tmp_path, *args):
-    env = {**os.environ, "ANNZARRO_HOME": str(tmp_path / "home"), "HOME": str(tmp_path), "PYTHONPATH": os.pathsep.join(sys.path)}
+    env = _env(tmp_path)
     done = subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=env, capture_output=True, text=True, timeout=150)
     return done.returncode, done.stdout + done.stderr
 
@@ -39,3 +48,38 @@ def test_a_started_server_listens_when_the_command_returns_and_stop_ends_it(tmp_
         for pid in map(int, re.findall(r"PID: (\d+)", said)):
             if psutil.pid_exists(pid):
                 psutil.Process(pid).kill()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="sends SIGINT")
+def test_an_interrupted_wait_leaves_no_server_behind(tmp_path):
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    (tmp_path / "data").mkdir()
+    command = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--detach", "--host", "127.0.0.1", "--port", str(port), "--data-dir",
+                                str(tmp_path / "data"), "--no-browser"], env=_env(tmp_path), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    end, servers = time.monotonic() + 60, []
+    while not servers and command.poll() is None and time.monotonic() < end:
+        servers = [p for p in psutil.Process(command.pid).children() if "annzarro.cli" in p.cmdline()]
+        time.sleep(0.02)
+    assert servers, "the command started no server"
+    command.send_signal(signal.SIGINT)
+    assert command.wait(30) != 0
+    _, alive = psutil.wait_procs(servers, timeout=10)
+    for one in alive:
+        one.kill()
+    assert not alive and not list(tmp_path.rglob("server.pid"))
+
+
+def test_where_nobody_may_look_the_server_is_left_running(monkeypatch):
+    def refuse(self, kind="inet"):
+        raise psutil.AccessDenied(self.pid)
+    monkeypatch.setattr(psutil.Process, "net_connections" if hasattr(psutil.Process, "net_connections") else "connections", refuse)
+    sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        assert server._wait_until_it_listens(sleeper, 1, limit=1) is None
+        assert sleeper.poll() is None
+        monkeypatch.undo()
+        assert "nothing of it listened on port 1 in time" in server._wait_until_it_listens(sleeper, 1, limit=1)
+        assert sleeper.poll() is not None
+    finally:
+        sleeper.kill()
