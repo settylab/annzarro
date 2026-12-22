@@ -10,7 +10,7 @@ import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/panel-kinds.js';
 import * as heldRequests from '../../../static/js/agents/draw-held.js';
-import { createDrawer } from '../../../static/js/agents/draw-run.js';
+import { createDrawer, HEARTBEAT_MS } from '../../../static/js/agents/draw-run.js';
 import { subsetRecord } from '../../../static/js/utils/subset-record.js';
 
 test('a request that waits for consent is never claimed, the oldest other one is', () => {
@@ -369,4 +369,42 @@ test('a plot tile has a floor: a vertical split pane under it takes the floor an
 test('the frame is told to open only the requested plots, staged', async () => {
     const events = await laneRun();
     assert.deepEqual(events.find((e) => e[0] === 'open-set'), ['open-set', ['p1', 'p2', 'p3'], true]);
+});
+
+test('a stop from the server ends a plot that never answers; one answered after the drawing leaves the next frame alone', async (t) => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const warned = t.mock.method(console, 'warn', () => {});
+    const turns = () => new Promise((r) => setImmediate(r));
+    const answers = [];      // the heartbeats not answered yet, after the first of each drawing
+    let first = true;
+    let closed = 0;
+    let cut = null;
+    let hangs = true;
+    const api = { claim: async () => ({ claim: 't', dataset: 'a.zarr', purpose: 'figure', formats: ['png'], limits: { plot_s: 5 }, panels: [{ id: 'p1' }], document: { view: {} } }),
+        heartbeat: () => { if (first) { first = false; return Promise.resolve({ stop: false }); } return new Promise((r) => answers.push(r)); }, upload: async () => {}, done: async () => {} };
+    // as stage-host.js: a close ends the call under way with an error
+    const run = () => (hangs ? new Promise((_, reject) => { cut = reject; }) : new Promise((r) => { cut = r; }));
+    const host = { open: async () => ({ headless: () => ({ open: async () => ({ status: 'success' }) }), run }), close: () => { closed += 1; if (cut) cut(new Error('The drawing frame was closed.')); } };
+    const gate = { whenIdle: async () => true, release() {}, forget() {}, close() {} };
+    const draw = createDrawer({ api, host, gate, guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false, isRefusal: () => false });
+
+    let over = false;
+    draw({ id: 'q1', status: 'queued' }).then(() => { over = true; });
+    await turns();
+    t.mock.timers.tick(HEARTBEAT_MS);
+    answers.shift()({ stop: true });
+    await turns();
+    assert.equal(over, true, 'the lane goes on');
+    assert.equal(warned.mock.callCount(), 0, 'a stop is no fault');
+
+    [first, hangs] = [true, false];
+    const second = draw({ id: 'q2', status: 'queued' });
+    await turns();
+    t.mock.timers.tick(HEARTBEAT_MS);
+    cut();      // the plot is drawn, and the heartbeat is still on its way
+    await second;
+    closed = 0;
+    answers.shift()({ stop: true });
+    await turns();
+    assert.equal(closed, 0, 'the frame is the next request\'s by now');
 });

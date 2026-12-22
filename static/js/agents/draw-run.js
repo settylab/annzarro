@@ -36,11 +36,12 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
         let phase = waiting;
         let current = null;
         let stop = false;
+        const end = () => { if (!stop) host.close(); stop = true; };      // a call that never answers would keep the frame and the lane
         const heartbeat = async () => {
             try {
                 const answer = await api.heartbeat(id, claim, { phase, current });
-                if (answer.stop) stop = true;
-            } catch { stop = true; }          // the lease or the request is gone
+                if (answer.stop) end();
+            } catch { end(); }          // the lease or the request is gone
         };
         const beat = globalThis.setInterval(heartbeat, HEARTBEAT_MS);
         held.hold(id, () => gate.release(id));      // only this page can open its gate, so only this page shows Draw now
@@ -112,8 +113,9 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             }
             if (!stop) await api.done(id, claim);
         } catch (error) {
-            if (error && error.message !== 'stopped') console.warn('Drawing for an agent stopped:', error);
+            if (!stop && error && error.message !== 'stopped') console.warn('Drawing for an agent stopped:', error);
         } finally {
+            stop = true;      // a heartbeat answered later does not close the next request's frame
             globalThis.clearInterval(beat);
             held.drop(id);
             gate.forget(id);
