@@ -324,7 +324,7 @@ def test_a_read_out_of_memory_says_so_and_offers_fewer_cells(stores):
         tile = '.tile[data-tile-id="cell-plot-M"]'
         place = page.wait_for_selector(f"{tile} .coverage-placeholder", timeout=60_000)
         text = place.inner_text()
-        assert re.search(r"obsm\.X_umap\.\d: the browser ran out of memory \(30,000 cells\) -- "
+        assert re.search(r"obsm\.X_umap\.\d: the browser ran out of memory \(30,000 cells\): "
                          r"Close a plot, or show fewer cells \(a smaller subset\), and try again\.", text), text
         assert "allocation" not in text, "the engine's words are not shown"
         assert page.locator(f"{tile} .coverage-placeholder__hints").count() == 0, "no hints about a missing embedding"

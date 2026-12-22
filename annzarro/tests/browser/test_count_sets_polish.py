@@ -209,8 +209,9 @@ def test_an_upset_has_labels_and_a_log_count_axis_and_its_set_bars_carry_numbers
     until(page, "() => window.PanelManager.getPanel('%s').getConfig().labels === undefined" % CC)
     # the log count axis
     assert page.is_visible(f"{S} .ccnt-log")
-    page.check(f"{S} .ccnt-log")
+    page.click(f"{S} .ccnt-log")
     until(page, "() => window.PanelManager.getPanel('%s').getConfig().log === true" % CC)
+    assert page.get_attribute(f"{S} .ccnt-log", "aria-pressed") == "true"
     _drawn(page, "upset")
     types = page.evaluate("(s) => { const l = document.querySelector(s + ' .ccnt-plot').layout; return [l.yaxis.type, l.xaxis2.type]; }", S)
     assert types == ["log", "log"]

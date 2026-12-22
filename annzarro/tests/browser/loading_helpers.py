@@ -124,6 +124,45 @@ def badge_notice(page, root):
     return page.evaluate(BADGE_NOTICE, root)
 
 
+#: a drawn table's column state: no box lies over its rows, so it is the bottom bar's tag and pop-over (and the column's header and card).
+#: `{state, text, actions}`; null when no column says anything
+TABLE_NOTICE = """(root) => {
+    const box = document.querySelector(root);
+    const strip = box && box.parentNode.querySelector('[data-coverage-for$="-for-' + box.id + '"]');      // the strip is the box's sibling
+    const pop = strip && strip.querySelector('.ps-pop[data-pop="score"]');
+    if (!pop || !strip.querySelector('.ps-tag[data-tag="score"]')) return null;
+    return { state: box.dataset.sourceState, text: pop.querySelector('.ps-pop-text').textContent.replace(/\\s+/g, ' ').trim(),
+             actions: [...pop.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) };
+}"""
+
+
+def table_notice(page, root):
+    return page.evaluate(TABLE_NOTICE, root)
+
+
+def wait_table_notice(page, root, state, timeout=30):
+    from annzarro.tests.browser.test_memory_guard import until
+    until(page, "([root, state]) => { const e = (" + TABLE_NOTICE + ")(root); return !!e && e.state === state; }", [root, state], timeout=timeout)
+    return table_notice(page, root)
+
+
+def wait_no_table_notice(page, root):
+    from annzarro.tests.browser.test_memory_guard import until
+    until(page, "(root) => !(" + TABLE_NOTICE + ")(root)", root)
+
+
+def _strip(root):
+    return f"[data-coverage-for$='-for-{root.split()[-1].lstrip('#')}']"
+
+
+def table_action(page, root, name):
+    """Press a button of a drawn table's column state: the bottom bar's tag opens it."""
+    button = f"{_strip(root)} .ps-pop[data-pop='score'] [data-ps-action='{name}']"
+    if not page.locator(button + ":visible").count():
+        page.click(f"{_strip(root)} .ps-tag[data-tag='score']")
+    page.click(button)
+
+
 def badge_action(page, root, name):
     """Press a button of the badge's pop-over (opened first)."""
     if not page.locator(f"{root} .ps-pop[data-pop='wait'] [data-ps-action='{name}']:visible").count():
@@ -162,6 +201,9 @@ def press(page, root, name):
     try:
         page.locator(seen).first.wait_for(state="visible", timeout=1000)
     except PlaywrightTimeout:
+        if page.locator(f"{_strip(root)} .ps-pop[data-pop='score'] [data-ps-action='{name}']").count():
+            table_action(page, root, name)                   # a drawn table's column state: in the bar's pop-over
+            return
         badge.wait_for(state="visible", timeout=30_000)      # the button is in the badge's pop-over
         badge.click()
     page.click(seen)

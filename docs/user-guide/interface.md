@@ -6,6 +6,8 @@ bar with the dataset and its size, and below it a canvas of tiles. Each tile hol
 close them. This page walks through every control on that screen with `bm_aging_annzarro.zarr`
 ({doc}`../data/demo-data`).
 
+Where the window is too narrow for the whole header, the **Focused cell** box narrows first (a long name then shows its end, and hovering gives the whole name), then the panel set buttons keep only their icons, then the **Focused gene** box narrows, and last the buttons move to a row of their own.
+
 ## The header
 
 ```{figure} ../_static/screens/user-guide/ui-header.png
@@ -293,8 +295,8 @@ pan and camera buttons at the top right of a plot, which show when the pointer i
 | Cell Count Plot | **Save as grouping**, **3D**, **Values ▾** · **Undo**, **Plot options**. Save is hidden where it cannot save, 3D outside the modes that have bars, and **Values ▾** when nothing applies |
 | Cell Grouping | **Add factor ▾**, **Methods ▾**, **Settings**, **Undo** |
 | Gene Signature | The status row has **Methods ▾** and **Distribution**; the search row has **Search genes**, **.\*** (regular expression), **Aa** (match case) and **Tick all**; the add row has **Add as** (**Up** or **Down**, with Up/Down on), **+ GENE (focused)**, **Paste or upload**, **Add from ▾** and **Up/Down**; the list bar has **All genes** and **Selected**, **Undo** and **Clear** |
-| Cell Table | **Methods ▾**, **Undo**, **Export CSV**, **Apply changes** |
-| Gene Table | **Undo**, **Export CSV**, **Apply changes**, then a row labelled **Gene score** with **Score methods ▾** and **Distribution** |
+| Cell Table | **Columns**, **Methods ▾**, **Undo**, **Export CSV** |
+| Gene Table | **Columns**, **Undo**, **Export CSV**, then **Score methods ▾** and **Distribution** |
 
 None of them has a Refresh button: a panel draws what a panel opened with the same settings draws; to read values written to the
 store since, use **Refresh dataset** (above).

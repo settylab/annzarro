@@ -145,14 +145,14 @@ def start_server(args: argparse.Namespace) -> int:
     
     # Start the server with the configuration from the config manager
     # Pass config as config_file to handle the special case
-    run_server(
+    started = run_server(
         config_file=flask_config, 
         detach=args.detach,
         no_browser=no_browser,
         detach_args=detach_args
     )
     
-    return 0
+    return 1 if started is False else 0
 
 def _is_annzarro_server(proc) -> bool:
     """Whether ``proc`` (a psutil.Process) is a detached AnnZarro server: run

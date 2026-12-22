@@ -84,6 +84,7 @@ def test_an_ordinary_user_sees_no_admin_link_and_gets_403_at_the_page(browser, s
         response = page.goto(server + "/admin")
         assert response.status == 403
         assert "needs an administrator" in page.inner_text("body")
+        assert page.locator("main a:text('Back to AnnZarro')").count() == 1
     finally:
         s.close()
 

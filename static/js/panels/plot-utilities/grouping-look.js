@@ -114,10 +114,10 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false, sc
                 if (gd.data[at].hovertemplate !== undefined) return false;
                 continue;
             }
-            const was = `<br>${plotlyText(before.names[i])}<extra></extra>`;
+            const was = `${plotlyText(before.names[i])}<extra></extra>`;   // the label's last line ends with the group's name
             const t = gd.data[at].hovertemplate;
             if (typeof t !== 'string' || !t.endsWith(was)) return false;
-            templates.push([at, t.slice(0, t.length - was.length) + `<br>${plotlyText(after.names[i])}<extra></extra>`]);
+            templates.push([at, t.slice(0, t.length - was.length) + `${plotlyText(after.names[i])}<extra></extra>`]);
         }
         for (const at of own.points.concat(own.proxy)) names.push([at, shown(after.names[i])]);
     }

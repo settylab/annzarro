@@ -4,6 +4,7 @@
  */
 import { setStatusTag } from './panel-surface.js';
 import { opaqueColour } from './opaque-colour.js';
+import { proxyMarkerSize } from './legend-options.js';
 import { formatPoints, largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
 
 /** The opacity a large 3D plot of n points draws: the setting, or 1 above the translucency cap (0: no cap). */
@@ -23,6 +24,20 @@ export function large3dPointSize(settings, defaults, limit = Infinity) {
 }
 
 export { opaqueColour };
+
+/**
+ * The point size and opacity of a large plot's traces, 2D and 3D, written after the last wait of its draw (large-plot.js): no redraw
+ * follows a change of them, so what was read earlier would stay. Returns the marker of the point traces.
+ */
+export function applyPointLook(traces, settings, n, defaults, limit = Infinity) {
+  const marker = settings.z ? { size: large3dPointSize(settings, defaults, limit), opacity: large3dOpacity(settings, n, defaults) }
+    : { size: settings.pointSize, opacity: settings.pointOpacity };
+  for (const t of traces) {
+    if (t.meta === 'az-points') Object.assign(t.marker, marker);              // LEGEND_POINTS (plot-make-helper.js)
+    else if (t.meta === 'az-legend') t.marker.size = proxyMarkerSize(settings);   // LEGEND_PROXY
+  }
+  return marker;
+}
 
 /** Whether a 3D plot of n points is drawn opaque whatever its opacity setting says (above the translucency cap). */
 export function aboveTranslucencyCap(n, defaults) {

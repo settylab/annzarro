@@ -1,4 +1,5 @@
 import { previewEdits } from './gesture-lod-host.js';
+import { CLOUD_CAMERA } from '../../utils/scene-3d.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { registerCameraExport, setStatusTag, nudgeStatusTag, exportWithCoverage } from '../../utils/panel-surface.js';
 import { notFinal } from '../../utils/load-scope.js';
@@ -9,12 +10,12 @@ import { restyleMarkers, restyleFocus } from './plot-update.js';
 import { exportFigure, exportRanges } from './export-layout.js';
 import { FOCUS_DEFAULTS } from '../../utils/focus-style.js';
 import {
-  plotColour, isFollowing, modebarColours, THEMED_COLOURS
+  plotColour, isFollowing, modebarColours, THEMED_COLOURS, hoverLabel
 } from '../../utils/plot-theme.js';
 import { THEME_EVENT } from '../../utils/theme.js';
 import {
   normalizePlotOptions, tickKeys, axisPaths, colorbarPosition, colorbarExtras,
-  applyPreset, pickStyle, adoptStyle, exportOptions, STYLE_KEYS
+  applyPreset, pickStyle, adoptStyle, exportOptions, STYLE_KEYS, plotMargins
 } from './plot-options.js';
 import { exportImage, fullImage, snapshotImage, canSnapshot, snapshotSize } from '../../utils/plot-export.js';
 import {
@@ -859,7 +860,8 @@ export function applyThemeColors(plotContainer, settings) {
         'xaxis.tickcolor': plotColour(settings, 'axisColor'),
         'yaxis.tickcolor': plotColour(settings, 'axisColor'),
         'modebar.color': modebarColours(settings).color,
-        'modebar.activecolor': modebarColours(settings).activecolor
+        'modebar.activecolor': modebarColours(settings).activecolor,
+        'hoverlabel': hoverLabel()
     };
     
     // For 3D plots
@@ -910,7 +912,7 @@ function updateMargins(plotContainer, settings) {
     if (!plotContainer) return;
     
     const update = {
-        'margin': { ...settings.margins }
+        'margin': plotMargins(settings)
     };
     
     Plotly.relayout(plotContainer, update);
@@ -1307,7 +1309,7 @@ export function applyAllAestheticSettings(plotContainer, settings) {
     // First, update the basic layout (without legend/colorbar details)
     const update = {
         // Basic layout
-        'margin': { ...settings.margins },
+        'margin': plotMargins(settings),
         'paper_bgcolor': bgColor,
         'plot_bgcolor': bgColor,
         'hovermode': settings.showHoverInfo ? 'closest' : false,
@@ -1406,11 +1408,7 @@ export function applyAllAestheticSettings(plotContainer, settings) {
         
         // 3D interaction settings
         if (!settings.enableZoom && !settings.enablePan) {
-            update['scene.camera'] = {
-                up: { x: 0, y: 0, z: 1 },
-                center: { x: 0, y: 0, z: 0 },
-                eye: { x: 1.25, y: 1.25, z: 1.25 }
-            };
+            update['scene.camera'] = JSON.parse(JSON.stringify(CLOUD_CAMERA));
         }
     }
     

@@ -87,6 +87,7 @@
     <link rel="stylesheet" href="{{ static_url('css/cell-count.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/popover.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/select-filter.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/table-columns.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/range-slider.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/plot-options.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/strip-picker.css') }}">
@@ -134,6 +135,7 @@
                             </div>
                             <div class="col focus-col">
                                 <label for="focused-cell">Focused cell:</label>
+                                <span id="focused-cell-outside" class="badge focus-outside-badge" hidden>not shown</span>
                                 <div class="d-flex">
                                     <div class="btn-group btn-group-sm me-1">
                                         <button id="cell-history-back" class="btn btn-outline-secondary" title="Previous cell" disabled>
@@ -144,7 +146,6 @@
                                         </button>
                                     </div>
                                     <div class="flex-grow-1"><input id="focused-cell" class="form-control" type="text" placeholder="Search cells" aria-label="Focused cell"></div>
-                                    <span id="focused-cell-outside" class="badge focus-outside-badge" hidden>not shown</span>
                                 </div>
                             </div>
                             <div class="col-auto header-actions">
@@ -366,7 +367,7 @@
                         <div class="session-search-container">
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-search"></i></span>
-                                <input type="text" id="session-search" class="form-control" placeholder="Search panel sets…">
+                                <input type="text" id="session-search" class="form-control" placeholder="Search panel sets">
                                 <button id="session-search-clear" class="btn btn-outline-secondary" type="button" style="display: none;">
                                     <i class="fas fa-times"></i>
                                 </button>

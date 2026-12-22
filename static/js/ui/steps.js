@@ -11,7 +11,7 @@
  */
 export function createSteps({ el, steps, label = '', note = '' }) {
     const items = steps.map(({ text, button, run }) => el('li', { data: { done: 'false' } }, el('span', { class: 'az-steps__text', text }), ' ',
-        el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-steps__go', on: { click: () => run() } }, button)));
+        el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-empty-action az-steps__go', on: { click: () => run() } }, button)));
     const list = el('ol', { class: 'az-steps__list', ...(label ? { aria: { label } } : {}) }, ...items);
     const element = el('div', { class: 'az-steps' }, list, ...(note ? [el('p', { class: 'az-steps__note', text: note })] : []));
     return {

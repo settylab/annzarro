@@ -213,7 +213,7 @@ genes only.
    16,285 genes shown"). The S100a9 plot of step 3 likewise leaves out S100a9.
 3. Add a second gene plot with `rho_rank_S100a9`, `rho_fc_S100a9` and the same colour.
 4. Add a gene table with the columns `gene_module_k3`, `rho_fc_H2-Q7`, `rho_fc_S100a9` and
-   `kompot_de_Young_to_Old_mahalanobis` (tab `var`). In **Advanced search**, **Add condition**
+   `kompot_de_Young_to_Old_mahalanobis` (from **var**). In **Advanced search**, **Add condition**
    `gene_module_k3` **Equals** `module 1`, then **Add condition** `rho_fc_H2-Q7` **Less Than**
    `0.2` ({doc}`../user-guide/tables-and-filters`).
 
@@ -323,8 +323,8 @@ Python from the same stored columns and match the paper's `figures/numbers/fig3.
 
 ```{note}
 The `rho_fc_*` and `rho_smoothed_*` columns of the store hold H2-Q7's (and S100a9's,
-H2-Aa's) rows of `varp/…` as fixed columns. A gene table can also show a `varp` row directly: on
-its `varp` tab, the add row (`H2-Q7 (focused)`, `spearman_fold_change`, **Add column**) adds H2-Q7's row, which stays H2-Q7's
+H2-Aa's) rows of `varp/…` as fixed columns. A gene table can also show a `varp` row directly: in
+**Columns**, **varp**, the matrix `spearman_fold_change` and a tick on `H2-Q7` add H2-Q7's row, which stays H2-Q7's
 when you focus another gene ({doc}`gene-groups`). The boolean
 `kompot_de_Young_to_Old_is_de` works as a filter too: **Equals** `Yes` keeps the 190 DE genes.
 ```

@@ -50,7 +50,7 @@ import './utils/group-stat-source.js';
 import { forgetGroupResults } from './utils/group-host.js';
 import './utils/table-stat-source.js';
 import { actions as sourceActions } from './utils/source-actions.js';
-import { TableScores } from './panels/table-utilities/table-scores.js';
+import { TableColumns } from './panels/table-utilities/table-columns.js';
 import { canSnapshot, exportImage, setRecipeProvider } from './utils/plot-export.js';
 import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth,
     grantTry, clearCrashed, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
@@ -75,6 +75,7 @@ import { structureIfKnown } from './app/structure-known.js';
 import { installOpenCancel } from './app/open-cancel.js';
 import { createReadyOpener } from './app/open-when-ready.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
+import { sayCopied } from './utils/copied-mark.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
@@ -633,11 +634,7 @@ const App = (function() {
         try {
             if (!await copyText(link)) throw new Error('copy not allowed');
             fallback.hidden = true;
-            const label = button.querySelector('.btn-share-label');
-            label.textContent = 'Copied!';
-            clearTimeout(_shareLabelTimer);
-            button.classList.add('show-label');   // visible even when the header shows icons only
-            _shareLabelTimer = setTimeout(() => { label.textContent = 'Share link'; button.classList.remove('show-label'); }, 2000);
+            sayCopied(button);
         } catch (error) {
             console.debug('Clipboard unavailable, showing share link inline:', error);
             field.value = link;
@@ -645,7 +642,6 @@ const App = (function() {
             field.focus();   // selects it all, start in view (see _selectShowingStart)
         }
     }
-    let _shareLabelTimer = null;
 
     // ── Open link… (utils/open-link.js; design-next/portable-links.md) ────────
 
@@ -1911,6 +1907,7 @@ const App = (function() {
      * @param {HTMLElement} host - the panel's plot container
      * @private
      */
+    const _missingChooser = (host) => [...(host?.closest('.tile')?.querySelectorAll('select') || [])].find((s) => s.selectedOptions[0]?.text.endsWith('(not in this dataset)'));
     function _statusActionAvailable(action, host) {
         const id = (host && host.id || '').replace(/^(?:plot|table)-container-/, '');
         const subset = DataManager.getSubset();
@@ -1924,6 +1921,7 @@ const App = (function() {
             case 'subset-half': return !!halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
             case 'focus-part': return DataManager.hasSubsetFeature('locate_parts');
             case 'stop-table': return !!document.getElementById(`remove-non-table-entries-${id}`);
+            case 'choose-missing': return !!_missingChooser(host);
             case 'show-nan': return !!document.getElementById(`hide-nan-${id}`);
             case 'show-outliers': return !!document.getElementById(`hide-outliers-${id}`);
             case 'draw-anyway': case 'redraw': case 'memory-reset': {
@@ -2009,6 +2007,7 @@ const App = (function() {
             case 'next-part': SubsetControl.step(1); break;
             case 'subset': SubsetControl.open(); break;
             case '3d-off': click(`z-axis-toggle-${id}`); break;
+            case 'choose-missing': _missingChooser(host)?.focus(); break;
             case 'subset-half': {
                 // the browser ran out of memory: half the cells, chosen as by hand (the size is kept)
                 const spec = halfSubset(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults());
@@ -2081,9 +2080,9 @@ const App = (function() {
                 break;
             }
             case 'table-score-compute': case 'table-score-cancel': case 'table-score-retry': {
-                // the score a table's filter reads, asked of its own handles (panels/table-utilities/table-scores.js)
+                // the score a table's filter reads, asked of its own handles (panels/table-utilities/table-columns.js)
                 const table = _tableFilterOf(id);
-                if (table) TableScores[action === 'table-score-compute' ? 'compute' : action === 'table-score-cancel' ? 'cancel' : 'retry'](table);
+                if (table) TableColumns[action === 'table-score-compute' ? 'compute' : action === 'table-score-cancel' ? 'cancel' : 'retry'](table);
                 break;
             }
             case 'table-filter-off': {
@@ -2337,7 +2336,6 @@ const App = (function() {
         _recentsUser().then(() => { if (DataManager.getCurrentDataset()) SubsetControl.update(); }).catch(() => {});
         registerStatusActions({ available: _statusActionAvailable, run: _runStatusAction });
         // the 3D toggle of a 2D plot above the line a 3D plot is drawn only on request: the click asks (listeners.js)
-        
         // Setup keyboard shortcuts
         _initKeyboardShortcuts();
         
@@ -2351,6 +2349,8 @@ const App = (function() {
             onBack: _goBack
         });
         _datasetButton.update(DatasetState.get());
+        // the same from a panel that has no dataset (utils/no-dataset-screen.js)
+        document.addEventListener('click', (e) => { if (e.target.closest('[data-browse-datasets]')) _opener.request({ browse: true }); });
         _datasetInfo = mountDatasetInfo({ url: Config.API.DATASET_ABOUT, state: () => DatasetState.get() });
         _datasetInfo.update(DatasetState.get());
         DatasetState.onSwitch(_offerBack);

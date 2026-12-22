@@ -2,14 +2,16 @@
  * The area the data box of a 3D scene covers (design-091-auto-opacity.md 2a, "3D").
  *
  * The scene keeps the plot rectangle and draws the data box inside it; with `aspectmode: 'data'` a flat box leaves more of it
- * empty. The share is the area of the box as the default camera projects it (its 8 corners, a perspective view from the
- * default eye towards the middle, z up), clipped to the rectangle; the area is the rectangle times min(1, share / the share of
+ * empty. The share is the area of the box as a new plot's camera projects it (its 8 corners, a perspective view from that
+ * camera's eye towards the middle, z up), clipped to the rectangle; the area is the rectangle times min(1, share / the share of
  * a cube), so a cube-shaped embedding is exactly the rectangle and a flat one a smaller area. Pure arithmetic; the camera
  * the user turns to is not followed (the style is not recomputed while it moves).
  */
 
-// Plotly's default camera: eye (1.25, 1.25, 1.25) looking at the middle of the box, whose sides are the scene's aspect ratio
-const EYE = [1.25, 1.25, 1.25];
+import { CLOUD_CAMERA } from './scene-3d.js';
+
+// a new plot's camera, looking at the middle of the box, whose sides are the scene's aspect ratio
+const EYE = [CLOUD_CAMERA.eye.x, CLOUD_CAMERA.eye.y, CLOUD_CAMERA.eye.z];
 // gl-plot3d's vertical field of view (radians)
 const FOVY = Math.PI / 4;
 
@@ -52,7 +54,7 @@ function hull(points) {
 }
 
 /**
- * The area of the box with sides `ratio` ({x, y, z}), as the default camera projects it to a `w` x `h` px viewport, clipped to it.
+ * The area of the box with sides `ratio` ({x, y, z}), as a new plot's camera projects it to a `w` x `h` px viewport, clipped to it.
  * @returns {number} px^2, 0 when the box cannot be projected
  */
 // export-unused-ok: held by the Node tests

@@ -55,13 +55,13 @@ import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, 
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { focusMarker } from '../../utils/focus-style.js';
-import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags } from '../../utils/large-3d-look.js';
+import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags, applyPointLook } from '../../utils/large-3d-look.js';
 import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
 import { colourRange } from './color-bound.js';
 import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking, isSceneFlipped } from './plot-make-helper.js';
 import { applySceneFlat } from './axis-fit.js';
-import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
+import { drawPlot, drawReady, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
 import { colourKind, DEFAULT_MODEL, normalDrawSeconds } from '../../utils/memory-guard.js';
 import { probeForDraw, niceFloor, probeMessage } from '../../utils/alloc-probe.js';
 import { ledger, threeDAskAbove, noteLost, triedFor, triedRecord } from '../../utils/memory-guard-ui.js';
@@ -370,14 +370,14 @@ function groupByKey(x, y, key, nkeys, drop, pre = null, z = null) {
  * The single-colour scattergl trace of points [a, b), without a legend entry; none when the range is empty. `rank`: its
  * group's legendrank, which a reorder in place restyles on the points and the entry alike (grouping-look.js).
  */
-function pointTraces(X, Y, a, b, name, color, settings, group = name, rank = undefined) {
+function pointTraces(X, Y, a, b, name, color, group = name, rank = undefined) {
   if (!(b > a)) return [];
   return [{
     type: 'scattergl', mode: 'markers', name, legendgroup: group, showlegend: false, meta: LEGEND_POINTS,
     ...(rank === undefined ? {} : { legendrank: rank }),
     x: X.subarray(a, b), y: Y.subarray(a, b),
     hoverinfo: 'skip',
-    marker: { size: settings.pointSize, opacity: settings.pointOpacity, color }
+    marker: { color }      // size and opacity: applyPointLook
   }];
 }
 
@@ -935,33 +935,16 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   const z = threeD ? zs.values : null;
   const traces = [];
   let pts;                       // the drawn points {X, Y, Z, R}: what the point index is built over
-  // the regular path's layout, so both modes look the same
-  const layout = buildPlotLayout(settings, null, plotContainer, { x: xs, y: ys });
-  // the layout is built before any series (no axis kinds): a flat axis of the scene is given its range, anchors and aspect now (axis-fit.js)
-  if (threeD) applySceneFlat(layout.scene, { x: xs, y: ys, z: zs }, ['x', 'y', 'z'].map(k => isSceneFlipped(settings, k)), !!settings.equalAspect);
   // How the points are drawn. 2D: scattergl traces, Plotly's own hover off (the point index below does it). 3D: scatter3d on the
   // fork's typed path (Float32 positions, one colour and one size a trace, no outline); hover and click are Plotly's pick, on
   // demand (large-interact.js), so the scene keeps the hover mode buildPlotLayout gave it (false when Hover info is off)
-  const look = threeD ? { uid: `az3d-${generation}-${++_drawSeq}`, size: large3dPointSize(settings, Config.DEFAULTS, discCanaryLimit()), opacity: large3dOpacity(settings, n),
+  const look = threeD ? { uid: `az3d-${generation}-${++_drawSeq}`,
     pick: !(Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS) > 0 && n > Number(Config.DEFAULTS.LARGE_3D_HOVER_MAX_POINTS)) } : null;
   const points = (a, b, name, color, group = name, rank = undefined) => (threeD
     ? pointTraces3d(pts, a, b, name, color, group, rank, look)
-    : pointTraces(pts.X, pts.Y, a, b, name, color, settings, group, rank));
+    : pointTraces(pts.X, pts.Y, a, b, name, color, group, rank));
   const proxy = (name, color, rank, group = name) => (threeD ? legendTrace3d(name, color, settings, rank, group)
     : legendTrace(name, color, settings, rank, group));
-  if (threeD) {
-    // a legend entry hidden keeps every other trace's positions (large-3d-083.md 1.6)
-    layout.scene.datascale = 'all';
-    // the rotation preview (the fork's scene.lod): opaque points from LOD3D_MIN_POINTS, translucent ones from the lower minimum
-    const lod3 = lod3dLayout(Config.DEFAULTS, look.opacity < 1);
-    if (lod3) layout.scene.lod = lod3;
-  } else {
-    layout.hovermode = false;
-    // the fork's level of detail (utils/gesture-lod.js): above LOD_MIN_POINTS the open, a drag, a zoom and a resize preview every k-th
-    // point and then draw the full picture in GPU-paced parts; an edit of the full picture holds it until the new one lands
-    const lod = lodLayout(Config.DEFAULTS);
-    if (lod) layout.lod = lod;
-  }
   // a point with no position (NaN on any axis) is not drawn
   const noPlace = (i) => x[i] !== x[i] || y[i] !== y[i] || (z !== null && z[i] !== z[i]);
   let filtered;
@@ -1051,13 +1034,6 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     // processCategories). The cells with no value are drawn first, under every group
     groups.sort((p, q) => q.rank - p.rank);
     for (const g of groups) traces.push(...g.traces);
-    layout.showlegend = settings.showLegend !== false;     // Show Legend off: none
-    // legend as the regular path draws it (plot-make.js, categorical branch)
-    const pos = getPositioningByLocation(settings.legendPosition || 'right');
-    layout.legend = { ...(layout.legend || {}), title: { text: colourTitle(settings.color), font: titleFont(settings) },
-      orientation: pos.legendOrientation, x: pos.legendX, y: pos.legendY,
-      xanchor: pos.legendXanchor, yanchor: pos.legendYanchor };
-    legendOptionsIntoLayout(layout, settings);
   } else if (cs && cs.values) {
     // numeric: COLOR_BINS steps over [cmin, cmax]
     let v = cs.values;
@@ -1119,7 +1095,6 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
         marker: { size: 1, opacity: 1, ...barMarker } }
       : { type: 'scattergl', mode: 'markers', x: [X[0]], y: [Y[0]], hoverinfo: 'skip', showlegend: false, meta: COLOUR_BAR,
         marker: { size: 0.1, opacity: 0, ...barMarker } });
-    layout.showlegend = false;
   } else {
     const key = keyBuffer(pre, n);
     for (let i = 0; i < n; i++) key[i] = noPlace(i) ? 1 : 0;
@@ -1128,17 +1103,11 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     filtered = n - kept;
     only.coords = filtered;
     traces.push(...points(start[0], start[1], 'cells', colourGap ? FALLBACK_COLOR : noneColour(settings)));
-    layout.showlegend = false;
   }
   // the focused cell's trace: last in a 3D figure, always present (large-3d-083.md 3.5); on the focused cell when it is known now, so
   // the plot is drawn once
-  if (threeD) {
-    const before = plotContainer.__largeState;
-    const found = await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
-      lastFocus: before && before.lastFocus }, settings).catch(() => null);
-    check(signal);
-    traces.push(focusTrace3d(settings, look, found ? found.at : null));
-  }
+  const found = threeD ? await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
+    lastFocus: plotContainer.__largeState && plotContainer.__largeState.lastFocus }, settings).catch(() => null) : null;
   const t2 = performance.now();
   check(signal);
 
@@ -1165,6 +1134,37 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       { source: seriesSource(settings.color), unit: 'cells' }).asDescribing() : null;
   const parts = [drawn, ...Object.values(axisCoverage), colourGap, haveGap].filter(Boolean);
   const coverage = withSubsetCoverage(parts.length > 1 ? Coverage.merge(parts, 'cells') : drawn);
+  await drawReady();
+  check(signal);
+  // Nothing is waited for from here to the draw: what the traces and the layout take from the settings is read now, so an option
+  // changed meanwhile is in both
+  const marker = applyPointLook(traces, settings, n, Config.DEFAULTS, discCanaryLimit());
+  if (threeD) traces.push(focusTrace3d(settings, look, found ? found.at : null));
+  const sigNow = drawSignature(settings);
+  // the regular path's layout, so both modes look the same
+  const layout = buildPlotLayout(settings, null, plotContainer, { x: xs, y: ys });
+  if (threeD) {   // no series has an axis kind: a flat axis of the scene is given its range, anchors and aspect here (axis-fit.js)
+    applySceneFlat(layout.scene, { x: xs, y: ys, z: zs }, ['x', 'y', 'z'].map(k => isSceneFlipped(settings, k)), !!settings.equalAspect);
+    // a legend entry hidden keeps every other trace's positions (large-3d-083.md 1.6)
+    layout.scene.datascale = 'all';
+    // the rotation preview (the fork's scene.lod): opaque points from LOD3D_MIN_POINTS, translucent ones from the lower minimum
+    const lod3 = lod3dLayout(Config.DEFAULTS, marker.opacity < 1);
+    if (lod3) layout.scene.lod = lod3;
+  } else {
+    layout.hovermode = false;
+    // the fork's level of detail (utils/gesture-lod.js): above LOD_MIN_POINTS the open, a drag, a zoom and a resize preview every k-th
+    // point and then draw the full picture in GPU-paced parts; an edit of the full picture holds it until the new one lands
+    const lod = lodLayout(Config.DEFAULTS);
+    if (lod) layout.lod = lod;
+  }
+  layout.showlegend = !!(cs && cs.codes) && settings.showLegend !== false;     // Show Legend off: none
+  if (cs && cs.codes) {   // legend as the regular path draws it (plot-make.js, categorical branch)
+    const pos = getPositioningByLocation(settings.legendPosition || 'right');
+    layout.legend = { ...(layout.legend || {}), title: { text: colourTitle(settings.color), font: titleFont(settings) },
+      orientation: pos.legendOrientation, x: pos.legendX, y: pos.legendY,
+      xanchor: pos.legendXanchor, yanchor: pos.legendYanchor };
+    legendOptionsIntoLayout(layout, settings);
+  }
   // Drawn from nothing, not into the graph shown: a Plotly.react into the
   // drawn large plot kept the old plot's calc and scene beside the new one
   // for good (1.93 -> 3.46 GB of JS heap at 95.6M points after a recolour,
@@ -1208,7 +1208,6 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     plotContainer.__indexBuild = null;
     attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color), noteOf(colourTable, cs));
     plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
-    const sigNow = drawSignature(settings);
     plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, style: sigNow.style, looks: sigNow.looks };
     const status = large3dStatus(plotContainer, { peek: true });
     if (status.blocked.length) console.error(`Large 3D plot left the typed path: ${status.blocked.join('; ')}`);

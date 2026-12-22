@@ -37,7 +37,7 @@
  * cannot be routed around without the guard going red.
  */
 
-import { tagPopHtml } from './status-tag-pop.js';
+import { tagHtml, tagPopHtml } from './status-tag-pop.js';
 import { copyText } from './clipboard.js';
 import { makeStrip } from './status-strip-element.js';
 import { oitTag } from './oit-status.js';
@@ -46,7 +46,8 @@ import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.j
 import { keepTitlesFitted } from './plot-titles.js';
 import { releasePlot } from './release-plot.js';
 import { forget } from './memory-guard-ui.js';
-import { withShownCamera } from './scene-camera.js';
+import { withShownCamera, withHomeCamera } from './scene-camera.js';
+import { hoverLabel } from './plot-theme.js';
 import { installGlColors } from './scattergl-calc.js';
 import { withLegendInvariant, withLegendState, traceUid } from './legend-entries.js';
 import { watchModebarAnchor } from './modebar-anchor.js';
@@ -79,6 +80,7 @@ const KIND_ACTIONS = Object.freeze({
     table: [['stop-table', 'Stop filtering']],
     nan: [['show-nan', 'Show NaN']], outliers: [['show-outliers', 'Show outliers']],
     'no-group': [['count-open-grouping', 'Open grouping']],
+    absent: [['choose-missing', 'Choose another']],      // offered where a chooser still holds what the dataset lacks
     memory: [['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']]
 });
 
@@ -194,7 +196,7 @@ const NAMES_SEARCH_AT = 50;
  */
 function namesHtml(names) {
     const search = names.length > NAMES_SEARCH_AT
-        ? `<input type="search" class="ps-names-find" placeholder="Find" aria-label="Find a name in the list">` : '';
+        ? `<input type="search" class="ps-names-find" placeholder="Search" aria-label="Find a name in the list">` : '';
     return `<div class="ps-names" data-count="${names.length}">`
         + `<div class="ps-names-tools"><button type="button" class="ps-action" data-ps-copy="1">Copy ${exactCount(names.length)}</button>`
         + `${search}<span class="ps-names-said" role="status"></span></div>`
@@ -218,7 +220,7 @@ function stripHtml(host, s) {
     const headline = escapeHtml(b.headline).replace(` ${unitWord} ${verb}`, ` <span class="ps-unit">${unitWord} </span>${verb}`);
     const chips = [
         ...b.rows.map(r => `${compactCount(r.count)} ${r.chip}`),
-        ...b.notes.map(n => n.label.split(' -- ')[0])
+        ...b.notes.map(n => n.short)
     ];
     const chipHtml = chips.slice(0, MAX_CHIPS)
         .map(c => `<span class="ps-chip">${escapeHtml(c)}</span>`).join('');
@@ -231,7 +233,7 @@ function stripHtml(host, s) {
         ? `<tr class="ps-total"><td>Not ${verb}</td><td class="ps-n">${exactCount(b.hidden)}</td><td></td></tr>` : '';
     const notes = b.notes.length
         ? `<ul class="ps-notes">${b.notes.map(n => `<li data-reason="${escapeHtml(n.reason)}">${escapeHtml(n.label)}`
-            + `${n.kind === 'memory' ? ` <span class="ps-do">${actionButtons(KIND_ACTIONS.memory, host)}</span>` : ''}</li>`).join('')}</ul>` : '';
+            + `${n.kind === 'memory' || n.reason === GAP.UNAVAILABLE ? ` <span class="ps-do">${actionButtons(KIND_ACTIONS[n.kind === 'memory' ? 'memory' : 'absent'], host)}</span>` : ''}</li>`).join('')}</ul>` : '';
     const title = b.hidden
         ? `Why ${exactCount(b.hidden)} of ${exactCount(b.total)} ${b.unit} are not ${s.verb}`
         : b.headlineExact;
@@ -249,8 +251,7 @@ function stripHtml(host, s) {
     // the panel's own tick "Runs without asking" sits first, beside the count
     for (const [kind, tag] of [...s.tags].sort((a, b) => (b[0] === 'unasked') - (a[0] === 'unasked'))) {
         const sev = escapeHtml(tag.severity || 'notice');
-        tags += `<button type="button" class="ps-tag ps-tag--${sev}" data-tag="${escapeHtml(kind)}"`
-            + ` aria-expanded="${s.open === kind}" title="${escapeHtml(tag.title || tag.text)}">${escapeHtml(tag.text)}</button>`;
+        tags += tagHtml({ kind, tag, sev, open: s.open === kind, esc: escapeHtml });
         if (tag.pop) {
             tagPops += tagPopHtml({ kind, tag, open: s.open === kind, esc: escapeHtml, buttons: actionButtons(tag.pop.actions, host),
                 tick: tag.pop.tick ? tickHtml(tag.pop.tick, !!tag.pop.ticked) : '' });
@@ -475,7 +476,7 @@ function wireStrips() {
             _actions.run(action.dataset.psAction, host);
             return;
         }
-        const tag = e.target.closest('.ps-tag');
+        const tag = e.target.closest('button.ps-tag');
         if (tag) { setOpen(host, s.open === tag.dataset.tag ? null : tag.dataset.tag); return; }
         if (e.target.closest('.ps-summary')) setOpen(host, s.open === 'main' ? null : 'main');
     });
@@ -760,6 +761,7 @@ function watchOIT(gd) {
  *
  * @returns {Promise<*>} Whatever `Plotly.react` resolves to.
  */
+export const drawReady = async () => { if (typeof Plotly !== 'undefined' && typeof Plotly.newPlot === 'function') await installGlColors(scatterglModule); };   // once per page
 export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawNow(...args), args[0]);
 async function drawNow(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
     const cov = coerce(coverage, unit);
@@ -769,8 +771,7 @@ async function drawNow(plotContainer, traces, layout, config, coverage, unit, { 
     renderCoverageNotice(plotContainer, cov, unit, { persistent: true });
     // a fresh draw clears a lost-context tag; before the draw, for the same reason
     setStatusTag(plotContainer, 'webgl', null);
-    // per-point colours without Plotly's colour strings (once per page)
-    if (typeof Plotly !== 'undefined' && typeof Plotly.newPlot === 'function') await installGlColors(scatterglModule);
+    await drawReady();
     // a large plot a subset made regular is freed here, after the last await before the draw:
     // released earlier, the panel showed no plot for as long as the new one took to load
     if (plotContainer.__releaseBeforeDraw) {
@@ -786,7 +787,7 @@ async function drawNow(plotContainer, traces, layout, config, coverage, unit, { 
     withLegendColumns(traces, layout);
     // a graph redrawn in place keeps the camera the user turned it to; the
     // camera saved in the settings is for a new graph
-    let drawnLayout = withShownCamera(plotContainer, withCoverageAnnotation(layout, cov));
+    let drawnLayout = withHomeCamera({ ...withShownCamera(plotContainer, withCoverageAnnotation(layout, cov)), hoverlabel: hoverLabel() });
     if (legendFirst && drawnLayout.showlegend !== false) {
         // a large plot: the legend is drawn and placed first, on its own (its column's width and the plot's margin come from
         // the drawn legend: legend-options.js syncLegendColumns), so the points are drawn once, into the settled layout. Placed
@@ -928,8 +929,7 @@ export { traceUid };
 export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
     if (!host) return;
     const cov = coerce(coverage, unit);
-    // the browser ran out of memory: offer fewer cells, as the strip does
-    if (!actions && cov.gaps.some(g => g.kind === 'memory')) actions = KIND_ACTIONS.memory;
+    if (!actions) actions = cov.gaps.some(g => g.kind === 'memory') ? KIND_ACTIONS.memory : KIND_ACTIONS.absent;      // out of memory: fewer cells
     // `say`: {severity, headline, lines} for a state that is not a coverage (a load that was cancelled)
     const { severity, headline, lines } = say || cov.describe();
 

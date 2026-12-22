@@ -165,8 +165,8 @@ Panel set file: {download}`tut-compare-table.json <../_static/panelsets/tutorial
 
 The dark genes are the ones above a cut-off on the colour. A Gene Table makes that cut-off a list.
 
-1. Add a **Gene Table**. On its `varp` tab, the add row reads `[gene] [matrix] [Add column]`: choose `Cd74` and
-   `spearman_fold_change`, press **Add column**, then **Apply changes**.
+1. Add a **Gene Table**. In its **Columns**, choose **varp**, the matrix
+   `spearman_fold_change`, and tick `Cd74`.
 2. **Advanced search**, **Add condition**: `spearman_fold_change: Cd74` **Greater Than** `0.6`.
 
 ```{figure} ../_static/screens/tutorials/compare-table.png

@@ -53,6 +53,17 @@ const isLegacyMargins = (m) => !!m && Object.keys(LEGACY_MARGINS).every((k) => m
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /**
+ * The margins a figure takes: the stored ones, a copy (Plotly writes the legend columns' margin into the layout's).
+ * A 3D scene draws its titles and tick labels inside its own canvas, so the default margins, room for a 2D plot's,
+ * only cut them off there: it keeps the top alone, for the toolbar. Margins the user chose apply in 3D as well.
+ */
+export function plotMargins(settings) {
+  const m = { ...settings.margins };
+  const chosen = Object.keys(DEFAULT_MARGINS).some((k) => k in m && m[k] !== DEFAULT_MARGINS[k]);
+  return settings.z && !chosen ? { ...m, l: 0, r: 0, b: 0 } : m;
+}
+
+/**
  * Fill the options a config may lack and drop values that cannot be used.
  * `showTickMarks` is left undefined unless set: then the marks follow the
  * tick labels, as they did before it existed.

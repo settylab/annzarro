@@ -24,8 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import (T, add_panel, make_signature, agg_button, agg_menu, axis_sel, choose_agg, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
-                    csv_of, hover_table, open_plain, pick_set, plot_colors, plot_data, rename, until)
+from tut_ui import (T, add_panel, make_signature, agg_button, agg_menu, axis_sel, choose_agg, choose_column, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
+                    csv_of, open_tab, press_apply, hover_table, open_plain, pick_set, plot_colors, plot_data, rename, until)
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -132,11 +132,9 @@ def mono_table(page, grouping_title, title, op, value, log):
     pid = add_panel(page, "gene-table")
     t = T(pid)
     page.wait_for_selector(f"{t} .nav-link", timeout=30000)
-    page.locator(f"{t} .nav-link", has_text="var").first.click()
+    choose_column(page, t, "var", "kompot_de_Young_to_Old_is_de")
+    open_tab(page, t, "Cell groupings")
     page.wait_for_timeout(400)
-    page.locator(f"{t} label:text-is('kompot_de_Young_to_Old_is_de')").first.click()
-    page.locator(f"{t} .nav-link", has_text="Cell groupings").first.click()
-    page.wait_for_timeout(800)
     row = page.locator(f"{t} .az-score-group:has(.az-score-group-title[title='{grouping_title}'])").first
     row.locator("select").nth(0).select_option("Monocyte")
     page.wait_for_timeout(400)
@@ -157,7 +155,7 @@ def mono_table(page, grouping_title, title, op, value, log):
     page.wait_for_timeout(600)
     row.locator("button.az-score-add-btn").click()
     page.wait_for_timeout(1000)
-    page.locator(f"{t} button", has_text="Apply changes").click()
+    press_apply(page, t)
     page.wait_for_timeout(5000)
     heads = page.evaluate("(t) => [...document.querySelectorAll(t + ' .dataTables_scrollHead th')].map(e => e.textContent.trim())", t)
     log(f"{title}: headers {heads}")

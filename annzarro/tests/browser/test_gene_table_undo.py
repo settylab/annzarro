@@ -66,10 +66,10 @@ def test_the_rows_per_page_is_a_step_and_undo_returns_the_select(page, served):
     _open_table_link(page, served)
     _wait_coloured(page)
     page.wait_for_selector(UNDO)
-    page.select_option(f"#table-length-{TAB}", "50")
+    page.select_option(f"#table-container-{TAB} .dataTables_length select", "50")
     _enabled(page, "Undo: change the rows per page")
     assert _config(page)["pageLength"] == 50
     page.click(UNDO)
     until(page, "(id) => !PanelManager.getPanel(id).getConfig().pageLength", TAB)
-    assert page.input_value(f"#table-length-{TAB}") == "25"
+    assert page.input_value(f"#table-container-{TAB} .dataTables_length select") == "25"
     _empty(page)

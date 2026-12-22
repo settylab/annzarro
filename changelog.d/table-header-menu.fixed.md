@@ -1,0 +1,1 @@
+- A table's sort arrow stands right after the column's name and its menu, and the header menu is as wide as its words.

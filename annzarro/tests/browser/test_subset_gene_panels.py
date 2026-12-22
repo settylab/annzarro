@@ -184,3 +184,40 @@ def test_a_gene_plot_coloured_by_a_cell_keeps_that_cell_through_part_steps(root)
             assert "cell_0006" in before
         finally:
             browser.close()
+
+
+def test_count_plot_cell_gene_plot_and_grouping_say_what_part_of_the_dataset_they_show(root):
+    """A part of the dataset is never counted as if it were all of it: each names the dataset's cells and the part."""
+    by_type = {"type": "obs", "key": "cell_type"}
+    cfg = {"cell-count-C": {"id": "cell-count-C", "mode": "bar", "x": {"source": dict(by_type, column="")}},
+           "cell-gene-P": {"id": "cell-gene-P", "mode": "dots", "cellAxis": by_type,
+                           "color": {"stat": "mean", "layer": "X"}, "size": {"stat": "fraction_of_cells", "layer": "X"},
+                           "sections": [{"source": "gene-signature-S1", "rows": "genes"}]},
+           "gene-signature-S1": {"id": "gene-signature-S1", "title": "Markers", "genes": ["GENE000", "GENE001"]},
+           "cell-grouping-A": {"id": "cell-grouping-A", "version": 1, "partitionings": [{"source": by_type}]}}
+    def link(*shown):      # the grouping is opened by itself: it is its own strip that is read
+        split = {"type": "split", "direction": "vertical", "panes": [{"percentage": 50}] * 2,
+                 "children": [{"type": "tile", "id": i} for i in shown]}
+        view = {"v": 1, "subset": SPEC, "layout": {
+            "v": 1, "controlState": {i: True for i in shown}, "panelConfigs": cfg,
+            "hierarchy": [split if len(shown) > 1 else {"type": "tile", "id": shown[0]}]}}
+        enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+        return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}"
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            says = """([id, words]) => { const t = document.querySelector(`.tile[data-tile-id="${id}"]`);
+                return !!t && words.every(w => t.innerText.includes(w)); }"""
+            plots = ["of 200 cells shown", "not in part 1 of 4"]
+            for shown, words in ((("cell-count-C", "cell-gene-P"), plots),
+                                 (("cell-grouping-A",), ["50 of 200 cells in a group", "150 not in part 1 of 4"])):
+                page = browser.new_page(viewport={"width": 1500, "height": 1300})
+                page.goto(link(*shown))
+                for tile in shown:
+                    try:
+                        page.wait_for_function(says, arg=[tile, words], timeout=20000)
+                    except playwright.TimeoutError:
+                        pytest.fail(f"{tile}: " + page.inner_text(f'.tile[data-tile-id="{tile}"]')[-600:])
+                page.close()
+        finally:
+            browser.close()

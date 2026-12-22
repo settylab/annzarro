@@ -11,6 +11,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { GROUPING_LIMITS, defaultLabelMaps } from '../../utils/cell-grouping.js';
 import { factorBody } from '../../utils/factor-levels.js';
 import { compactCount } from '../../utils/coverage.js';
+import { outsideDetail } from '../../utils/subset.js';
 import { durationText } from '../../utils/source-notices.js';
 import { factorKind, tooManyLevelsText } from './factors.js';
 import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
@@ -32,13 +33,18 @@ function listText(items) {
     return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-/** The totals of a computed grouping (UX 2.3): "28 groups · 8,012 of 8,090 cells in a group", and the cells in none. */
-function totalsLine(reply) {
+/**
+ * The totals of a computed grouping (UX 2.3): "28 groups · 8,012 of 8,090 cells in a group", and the cells in none. Under a
+ * cell subset the total is the dataset's, and the line says where the rest are, as a plot's strip does.
+ */
+function totalsLine(reply, subset) {
     const groups = Array.isArray(reply.groups) ? reply.groups.length : 0;
     const shown = Number(reply.n_shown) || 0;
     const grouped = typeof reply.n_grouped === 'number' ? reply.n_grouped
         : (reply.groups || []).reduce((sum, g) => sum + (Number(g.n) || 0), 0);
-    return { text: `${VOCABULARY.count(groups, 'group')} · ${fmt(grouped)} of ${fmt(shown)} cells in a ${W.group}`,
+    const outside = subset ? Math.max(0, subset.n_total - subset.n) : 0;
+    const rest = outside ? ` · ${fmt(outside)} ${outsideDetail(subset)}` : '';
+    return { text: `${VOCABULARY.count(groups, 'group')} · ${fmt(grouped)} of ${fmt(shown + outside)} cells in a ${W.group}${rest}`,
         noGroup: Math.max(0, shown - grouped) };
 }
 
@@ -89,7 +95,7 @@ export function describeStatus(input) {
         case 'ready': {
             const reply = snap.values && snap.values.reply;
             if (!reply) return out('ready', '');
-            const totals = totalsLine(reply);
+            const totals = totalsLine(reply, input.subset);
             const under = (input.under || []).map((u) => LEVEL_LIMIT_WORDS.under(nameOf(u.index), u.fixed)).join(' ');      // I4: a factor back under the limit
             return out('ready', under ? `${under} ${totals.text}`.trim() : totals.text, [], { noGroup: totals.noGroup });
         }

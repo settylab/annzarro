@@ -28,14 +28,13 @@ credentials), an ``Origin`` that is this server's own, and a
 ``Sec-Fetch-Site`` of ``same-origin`` when the browser sends one.
 """
 
-import html
 import logging
 import math
 import threading
 import time
 from functools import wraps
 
-from flask import current_app, g, jsonify, make_response, request, session
+from flask import current_app, g, jsonify, make_response, render_template, request, session
 
 from . import audit, rate_per_minute, reauth_minutes
 from ..csrf import CSRF_HEADER, csrf_ok, csrf_token, log_refusal, start_session  # noqa: F401  (re-exported)
@@ -113,16 +112,11 @@ def with_csp(response):
 
 
 def refuse(status, reason, message, **extra):
-    """An error answer: JSON for the API, a small HTML page for ``/admin``."""
+    """An error answer: JSON for the API, the sign-in pages' card for ``/admin``."""
     if _is_api():
         response = jsonify(dict(error=message, reason=reason, **extra))
     else:
-        response = make_response(
-            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"color-scheme\" content=\"light dark\"><title>"
-            f"{status}</title></head><body><h1>{status}</h1><p>{html.escape(message)}</p>"
-            "</body></html>")
-        response.mimetype = "text/html"
+        response = make_response(render_template("refused.html", status=status, message=message))
         with_csp(response)
     response.status_code = status
     return _harden(response)

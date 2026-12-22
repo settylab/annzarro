@@ -1,0 +1,1 @@
+**Small dialog and header fixes.** **Open link** keeps **Open** and **Cancel** on one line, **Share link** no longer shifts the header buttons while it says it copied, the Save dialog with no panel open says why a dataset cannot take the set, and coverage details no longer print `--`.

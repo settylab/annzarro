@@ -17,7 +17,11 @@ export const esc = plotlyText;
 export const fmt = (v) => String(Number(v.toPrecision(4)));
 
 
-/** The camera of a new 3D view (UX 6b). */
+/** The camera of a new 3D point cloud: far enough that the axis titles, which stand outside the box, stay on a short canvas. */
+export const CLOUD_CAMERA = Object.freeze({
+    eye: Object.freeze({ x: 1.55, y: 1.55, z: 1.55 }), center: Object.freeze({ x: 0, y: 0, z: 0 }), up: Object.freeze({ x: 0, y: 0, z: 1 })
+});
+/** The camera of a new 3D view of bars (UX 6b). */
 export const DEFAULT_CAMERA = Object.freeze({
     eye: Object.freeze({ x: 1.6, y: -1.6, z: 1.1 }), center: Object.freeze({ x: 0, y: 0, z: 0 }), up: Object.freeze({ x: 0, y: 0, z: 1 })
 });

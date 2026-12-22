@@ -10,7 +10,7 @@ import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
-import { isProviderType, settingTitle } from '../../utils/source-registry.js';
+import { axisName } from '../../utils/plot-titles.js';
 import { axisOrder } from './grouping-look.js';
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
 export { axisKind };
@@ -131,13 +131,9 @@ export function flipRelayout(settings, fl) {
  * are text, not Plotly's tags (utils/escape-html.js).
  */
 export function axisTitle(settings, axis) {
-  const custom = settings[`${axis}axisTitle`];
-  if (custom) return plotlyText(custom);
-  const a = settings[axis];
-  // a provider's source (a gene score) is named by its entity's title, not by the panel id it is stored under
-  if (isProviderType(a.type)) return plotlyText(settingTitle(a, ' · '));
-  return plotlyText(`${a.type}.${a.key}` + (a.column ? `.${a.column}` : ''));
+  return plotlyText(axisName(settings, axis));
 }
+
 
 
 /**
@@ -328,13 +324,11 @@ export function createLayout(settings) {
     // a flipped axis is fitted to the data and runs backwards, as in 2D (a drawn 3D plot changes through relayout, which keeps the camera)
     for (const axis of ['x', 'y', 'z']) if (isSceneFlipped(settings, axis)) layout.scene[`${axis}axis`].autorange = 'reversed';
     
-    // Restore 3D camera position if available
+    // the camera the user left. A new cloud's is not set here but in the template (scene-camera.js withHomeCamera): with a
+    // camera in the layout Plotly leaves the axis ranges it reports at those of an empty scene
     if (settings.viewport3D) {
-      layout.scene.camera = {
-        eye: settings.viewport3D.eye,
-        up: settings.viewport3D.up,
-        center: settings.viewport3D.center
-      };
+      const { eye, up, center } = settings.viewport3D;
+      layout.scene.camera = { eye, up, center };
     }
     
     // Remove the 2D axis configuration for 3D plots.

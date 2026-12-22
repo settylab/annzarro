@@ -17,10 +17,14 @@ CANARY = os.path.join(ROOT, "annzarro", "tests", "layers", "canary-linux.json")
 L3_CELLS = [
     ("pytest + JS + ESLint (Python 3.11, zarr 2)", "3.11", "-n auto annzarro/tests"),
     ("pytest + JS + ESLint (Python 3.13)", "3.13", "-n auto annzarro/tests --ignore=annzarro/tests/browser"),
-    ("browser tests 1/4 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 1/4"),
-    ("browser tests 2/4 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 2/4"),
-    ("browser tests 3/4 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 3/4"),
-    ("browser tests 4/4 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 4/4"),
+    ("browser tests 1/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 1/8"),
+    ("browser tests 2/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 2/8"),
+    ("browser tests 3/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 3/8"),
+    ("browser tests 4/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 4/8"),
+    ("browser tests 5/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 5/8"),
+    ("browser tests 6/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 6/8"),
+    ("browser tests 7/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 7/8"),
+    ("browser tests 8/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 8/8"),
 ]
 
 

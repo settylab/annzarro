@@ -83,7 +83,7 @@ Add one signature per lineage the same way, now with **Paste or upload**: press 
 | T cell | `Cd3e, Cd8a, Foxp3` |
 
 Each signature is a section: a card of one line with its position, title and genes, and a bracket over its columns in the
-plot. The strip below the plot reads "19 groups × 28 rows".
+plot. The strip below the plot reads "19 groups × 28 genes".
 
 ```{figure} ../_static/screens/tutorials/dotplot-sections.png
 :class: screenshot
@@ -194,8 +194,8 @@ Panel set file: {download}`tut-dotplot-fold-change.json <../_static/panelsets/tu
 (tut-dotplot-fc)=
 ### 7. The called genes, as a table
 
-1. Add a **Gene Table**. On its `var` tab tick `kompot_de_Young_to_Old_is_de`,
-   `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`, then press **Apply changes**.
+1. Add a **Gene Table**. In its **Columns**, choose **var** and tick
+   `kompot_de_Young_to_Old_is_de`, `kompot_de_Young_to_Old_mahalanobis` and `kompot_de_Young_to_Old_mean_lfc`.
 2. In **Advanced search** add the condition `kompot_de_Young_to_Old_is_de` **Equals** `Yes`. The strip reads "Showing
    1 to 25 of 190 entries (filtered from 16,285 total entries)". Rename the panel **Kompot DE genes**.
 

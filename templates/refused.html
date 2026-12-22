@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>{{ status }}</title>
+    <link rel="icon" href="{{ static_url('favicon.ico') }}" type="image/x-icon">
+    <link rel="apple-touch-icon" href="{{ static_url('apple-touch-icon.png') }}">
+    <script src="{{ static_url('js/theme-init.js') }}"></script>
+    <link rel="stylesheet" href="{{ static_url('css/theme.css') }}">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+               background: var(--az-page-bg); color: var(--az-page-text); display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        main { background: var(--az-card-bg); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); padding: 40px; text-align: center; }
+        a { color: var(--az-link); }
+    </style>
+</head>
+<body{# site:begin #}{% if site.footer %} class="has-site-footer site-centered"{% endif %}{# site:end #}>
+    <main>
+        <p>{{ message }}</p>
+        <p><a href="{{ request.script_root }}/">Back to AnnZarro</a></p>
+    </main>{# site:begin #}{% include "_site_footer.html" %}{# site:end #}
+</body>
+</html>

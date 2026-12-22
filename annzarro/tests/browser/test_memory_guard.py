@@ -386,8 +386,8 @@ def test_subset_chips_count_every_open_plot(server, page):
     assert [c["n"] for c in page.evaluate(CHIPS) if c["memory"]] == [None]
     page.click('#subset-presets button[data-n="100"]')
     page.wait_for_function("() => !document.getElementById('subset-apply').disabled", timeout=10000)
-    assert page.inner_text("#subset-memory").startswith("Browser memory: ")
-    assert "with 3 plots open (estimated)" in page.inner_text("#subset-memory")
+    assert page.inner_text("#subset-memory").startswith("Free browser memory with 3 plots open: ")
+    assert page.inner_text("#subset-memory").endswith("(estimated)")
     page.click('#subset-modal [data-bs-dismiss="modal"]')
     page.wait_for_selector("#subset-modal", state="hidden")
 

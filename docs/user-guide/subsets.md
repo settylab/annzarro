@@ -599,7 +599,7 @@ The margin is forgotten after a week, once a plot that large is drawn, and with 
 when its box to clear everything is ticked.
 
 When a read runs out of memory anyway (the estimate was short, or another tab took the memory),
-the panel says so in place of the engine's error: "the browser ran out of memory -- Close a plot,
+the panel says so in place of the engine's error: "the browser ran out of memory: Close a plot,
 or show fewer cells (a smaller subset), and try again", with **Half the cells**, **Subset…** and
 **Close other plots**. A reload then does not draw the same panels again by itself.
 **Half the cells** keeps the subset's seed, balance and filter with half its cells, and that size

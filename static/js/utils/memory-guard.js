@@ -1120,9 +1120,9 @@ export function formatGB(bytes) {
 /** The one-line headroom statement (subset dialog footer, status strip popovers). */
 export function headroomLine(held, limits, { panels = 0, measured = false } = {}) {
     const free = headroom(held, limits);
-    const parts = [`Browser memory: ${formatGB(Math.max(0, free.heap))} of ${formatGB(limits.heap.bytes)} JS memory free`];
-    if (free.total !== null) parts.push(`${formatGB(Math.max(0, free.total))} of ${formatGB(limits.total.bytes)} in total`);
-    return `${parts.join(', ')} with ${panels} plot${panels === 1 ? '' : 's'} open (${measured ? 'measured' : 'estimated'})`;
+    const parts = [`Free browser memory with ${panels || 'no'} plot${panels === 1 ? '' : 's'} open: ${formatGB(Math.max(0, free.heap))} of ${formatGB(limits.heap.bytes)} for scripts`];
+    if (free.total !== null) parts.push(`${formatGB(Math.max(0, free.total))} of ${formatGB(limits.total.bytes)} altogether`);
+    return `${parts.join(', ')} (${measured ? 'measured' : 'estimated'})`;
 }
 
 // -- crash marker ------------------------------------------------------------------

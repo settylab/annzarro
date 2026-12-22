@@ -57,12 +57,12 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
                   <input class="form-check-input" type="checkbox" id="open-link-tick">
                   <label class="form-check-label" for="open-link-tick">Don't ask again in this browser</label>
                 </div>
-              </div>
-              <div class="modal-footer">
-                <div class="form-check small me-auto" id="open-link-settings" hidden>
+                <div class="form-check small mt-2" id="open-link-settings" hidden>
                   <input class="form-check-input" type="checkbox" id="open-link-ask">
                   <label class="form-check-label" for="open-link-ask">Ask before opening a link from the address bar</label>
                 </div>
+              </div>
+              <div class="modal-footer">
                 <button type="button" class="btn btn-primary" id="open-link-open" disabled>Open</button>
                 <button type="button" class="btn btn-outline-primary" id="open-link-sample" hidden></button>
                 <button type="button" class="btn btn-outline-secondary" id="open-link-cancel">Cancel</button>

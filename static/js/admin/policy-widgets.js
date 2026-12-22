@@ -358,13 +358,13 @@ export function renderControl(key, disabled, commit, fail) {
  * @param {Object} handlers
  * @param {function(string, *): Promise<*>} handlers.onChange - called with
  *        (name, value), or (name, null) to reset to the inherited value; a
- *        rejection with `fieldErrors` or a message is shown on the row
+ *        rejection with `fieldErrors` or a message is shown on the row; `handlers.onRefused(name, sentence)` is told what the row's own check refuses
  * @param {string} [handlers.layer] - "admin" (default) or "user": which stored
  *        layer the row edits
  * @param {string} [handlers.frozen] - a reason this whole block cannot be edited
  * @returns {HTMLElement}
  */
-export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', sourceLabels = {}, hostsLabel = 'Browsers may contact', showKeyNames = true, notes = {} } = {}) {
+export function renderPolicyRow(key, { onChange, onRefused = () => {}, layer = 'admin', frozen = '', sourceLabels = {}, hostsLabel = 'Browsers may contact', showKeyNames = true, notes = {} } = {}) {
     const state = keyState(key, { frozen });
     const note = notes[state.note] || state.note;
     const own = layerState(key, layer);
@@ -373,6 +373,7 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', s
         message.textContent = text;
         message.hidden = !text;
     };
+    const refuse = (text) => { fail(text); if (text) onRefused(key.name, text); };
     const run = async (value, revert) => {
         fail('');
         try {
@@ -386,7 +387,7 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', s
         }
     };
     const control = state.editable
-        ? renderControl(key, false, run, fail)
+        ? renderControl(key, false, run, refuse)
         : (typeSpec(key.type).kind === 'bool' || ['hosts', 'paths', 'subset', 'paste_rules'].includes(typeSpec(key.type).kind)
             ? renderControl(key, true, () => {}, () => {})
             : h('code', { class: 'policy-readonly-value', text: formatValue(key.type, key.value) }));
@@ -404,7 +405,7 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', s
     return h('div', { class: 'policy-row', data: { key: key.name, setting: key.name } },
         h('div', { class: 'policy-name d-flex flex-wrap align-items-center gap-1' },
             h('span', { class: 'fw-semibold policy-label', text: key.label || keyLabel(key) }),
-            keyHelp(key, key.label || key.name, { describes: [control] }),
+            h('span', { class: 'text-nowrap' }, ...keyHelp(key, key.label || key.name, { describes: [control] })),      // the mark and its Guide wrap together
             showKeyNames ? h('code', { class: 'small text-muted policy-key', text: key.name }) : null),
         h('div', { class: 'policy-control' }, control, hosts, inherited, capped, shipped, message,
             note ? h('div', { class: 'small text-muted fst-italic', text: note }) : null),
@@ -458,7 +459,7 @@ function renderIssues(policy, onRemove, titles) {
  * @param {Object<string, string>} [view.notes] - replaces the sentence a row gives for why it cannot be edited, by that sentence
  * @param {string} [view.fixedNote] - replaces "read-only, from the config file" beside a fixed limits area
  */
-export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll } = {}, view = {}) {
+export function renderPolicy(el, policy, { onChange, onRefused, onRemoveUnknown, onResetAll } = {}, view = {}) {
     const { areas = null, titles = {}, sourceLabels = {}, intro = null, hostsLabel, showKeyNames = true, masterText = null, masterTitle = null, notes = {},
         fixedNote = 'read-only, from the config file' } = view;
     const keys = (policy.keys || []).filter((k) => !k.section && (!areas || areas.includes(k.area)));     // a key with a `section` has its control on that page
@@ -487,8 +488,8 @@ export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll
         const rows = group.keys.some((k) => k.subgroup)
             ? subgroupsOf(group.keys).map((sub) => h('div', { class: 'policy-subgroup', data: { subgroup: sub.title } },
                 sub.title ? h('h3', { class: 'h6 mt-3', text: sub.title }) : null,
-                sub.keys.map((k) => renderPolicyRow(k, { onChange, ...rowView }))))
-            : group.keys.map((k) => renderPolicyRow(k, { onChange, ...rowView }));
+                sub.keys.map((k) => renderPolicyRow(k, { onChange, onRefused, ...rowView }))))
+            : group.keys.map((k) => renderPolicyRow(k, { onChange, onRefused, ...rowView }));
         blocks.push(h('section', { class: 'policy-group', data: { area: group.area } },
             h('h2', { class: 'h5' }, titles[group.area] || group.title,
                 readOnlyArea && limits ? h('small', { class: 'text-muted ms-2', text: fixedNote }) : null,
@@ -517,7 +518,7 @@ function renderStoreProblems(policy) {
  * @param {Object} policy - GET /admin/users/<u>/policy
  * @param {{onChange: function, onRemoveUnknown: function}} handlers
  */
-export function renderUserPolicy(el, policy, { onChange, onRemoveUnknown } = {}) {
+export function renderUserPolicy(el, policy, { onChange, onRefused, onRemoveUnknown } = {}) {
     const frozen = policy.is_admin ? 'Administrators get no per-user overrides.' : '';
     const groups = groupByArea(policy.keys || []);
     const blocks = [];
@@ -529,7 +530,7 @@ export function renderUserPolicy(el, policy, { onChange, onRemoveUnknown } = {})
     for (const group of groups) {
         blocks.push(h('section', { class: 'policy-group', data: { area: group.area } },
             h('h3', { class: 'h6', text: group.title }),
-            group.keys.map((k) => renderPolicyRow(k, { onChange, layer: 'user', frozen }))));
+            group.keys.map((k) => renderPolicyRow(k, { onChange, onRefused, layer: 'user', frozen }))));
     }
     if (!groups.length) blocks.push(h('p', { class: 'text-muted', text: 'No setting can be overridden per user.' }));
     const issues = renderIssues(policy, onRemoveUnknown, ['Unknown keys in stored overrides', 'Stored overrides that are ignored']);

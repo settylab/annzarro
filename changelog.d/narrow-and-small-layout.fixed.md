@@ -1,0 +1,1 @@
+**Layout fixes.** Method menu headings no longer touch the border; in a narrow window the **Groups** label, a section's gene count and the dataset search field are no longer cut off; the **Load** buttons of panel set cards line up; with one gene, the signature link says it needs two; and a button that is off shows the reason on hover.

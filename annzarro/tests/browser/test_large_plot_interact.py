@@ -168,7 +168,7 @@ def test_hover_click_highlight(page, server):
                 "&& /^cell_\\d+$/.test(t.firstChild.textContent); }")
     tip = page.evaluate(TIP)
     assert tip[0] == f"cell_{a['row']:04d}", tip
-    assert any(l.startswith("x: ") for l in tip) and any(l.startswith("y: ") for l in tip), tip
+    assert tip[1].startswith("obsm.X_umap.0: ") and tip[2].startswith("obsm.X_umap.1: "), tip
     assert any("total_counts" in l or l.startswith("c:") or "counts" in l for l in tip[3:]), tip
     # away from every point the tooltip goes
     page.mouse.move(a["x"] + 25, a["y"] + 25, steps=3)

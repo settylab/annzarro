@@ -257,9 +257,9 @@ def test_a_real_cell_name_is_shown_whole_and_a_too_long_one_ends_visibly(server,
         wait_header_still(page)
         assert page.eval_on_selector("#focused-cell", "e => e.value") == real
         size = page.eval_on_selector("#focused-cell", "e => ({w: e.getBoundingClientRect().width, sw: e.scrollWidth, cw: e.clientWidth, title: e.title})")
-        if width >= 1440:
+        if width >= 1920:
             assert size["sw"] <= size["cw"], f"the cell name is cut: {size}"
-        else:   # a window this narrow shrinks the input toward its minimum: the value is then whole in the tooltip
+        else:   # the cell box narrows before the buttons lose their labels: a cut value is then whole in the tooltip
             assert size["sw"] <= size["cw"] or size["title"] == real, size
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "page scrolls sideways"
         page.evaluate("v => { document.getElementById('focused-cell').value = v; }", long)
@@ -274,10 +274,10 @@ def test_a_real_cell_name_is_shown_whole_and_a_too_long_one_ends_visibly(server,
         s.close()
 
 
-def test_the_header_gives_way_in_steps_and_the_focus_inputs_last(server):
-    """Swept over widths, so it holds for any font: the focused gene and cell inputs give up width (focus-tight)
-    only once the buttons are icons (actions-compact), the Ensembl ID is never cut, the header wraps only when the
-    tightest one-row layout still does not fit, and the page never scrolls sideways."""
+def test_the_header_gives_way_in_steps(server):
+    """Swept over widths, so it holds for any font: the focused cell box narrows first (cell-tight), then the
+    buttons turn to icons (actions-compact), then the gene box narrows (focus-tight), the Ensembl ID is never cut,
+    the header wraps only when the tightest one-row layout still does not fit, and the page never scrolls sideways."""
     base, data = server
     real = "HSPC_Young_1#AAAGATGGTCCGAAGA-1"
     s = Session(base, width=1920, height=1000)
@@ -288,7 +288,9 @@ def test_the_header_gives_way_in_steps_and_the_focus_inputs_last(server):
         page.evaluate("""([g, c]) => { document.getElementById('focused-gene').value = g;
             document.getElementById('focused-cell').value = c; }""", [ENSG, real])
         seen = set()
-        for width in range(1920, 799, -24):
+        # the second sweep holds a gene name longer than the box's minimum, so that the last step has something to give
+        for gene, width in [(g, w) for g in (ENSG, ENSG + "_antisense_transcript") for w in range(1920, 799, -24)]:
+            page.evaluate("g => { document.getElementById('focused-gene').value = g; }", gene)
             page.set_viewport_size({"width": width, "height": 1000})
             wait_header_still(page, 5)
             st = page.evaluate("""() => { const h = document.getElementById('app-header');
@@ -298,21 +300,66 @@ def test_the_header_gives_way_in_steps_and_the_focus_inputs_last(server):
                         gene: gene.getBoundingClientRect().width, geneMin: parseFloat(getComputedStyle(gene).minWidth)}; }""")
             st["width"] = width
             assert st["value"] == real, st
-            assert not st["geneCut"], f"an Ensembl ID always fits: {st}"
+            assert gene != ENSG or not st["geneCut"], f"an Ensembl ID always fits: {st}"
             assert not st["sideways"], st
             classes = set(st["cls"])
             seen.add(" ".join(sorted(classes - {"app-header"})))
+            if "actions-compact" in classes:
+                assert "cell-tight" in classes, f"the labels go before the cell box narrows: {st}"
             if "focus-tight" in classes:
-                assert "actions-compact" in classes, f"the inputs give way before the buttons: {st}"
-                assert st["gene"] <= st["geneMin"] + 1 or "header-wrapped" in classes, f"a tight gene input does not take the cell's width: {st}"
+                assert "actions-compact" in classes, f"the gene box gives way before the buttons: {st}"
             if "header-wrapped" not in classes:
                 assert st["height"] < 100, f"one row is one row: {st}"
             assert not any(c in classes for c in ("dataset-tight", "dataset-stacked")), "the dataset is not a step of the header"
         # the sweep reached every step, whatever the font
+        assert any("cell-tight" in x and "actions-compact" not in x for x in seen), seen
         assert any("actions-compact" in x and "focus-tight" not in x for x in seen), seen
         assert any("focus-tight" in x and "header-wrapped" not in x for x in seen), seen
         assert any("header-wrapped" in x for x in seen), seen
         assert not s.errors, s.errors
+    finally:
+        s.close()
+
+
+# the header refits on the frame after a value is set, and once more on the frame after that
+THREE_FRAMES = "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))"
+HEADER_STATE = """() => { const h = document.getElementById('app-header');
+    const box = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; };
+    const parts = [...h.querySelectorAll('.global-controls > .row > *, #focused-cell-outside:not([hidden])')].filter(e => e.offsetWidth);
+    const inner = [...h.querySelectorAll('.global-controls input, .global-controls button, #focused-cell-outside:not([hidden])')].filter(e => e.offsetWidth);
+    const hit = (a, b) => a[0] < b[1] - 1 && b[0] < a[1] - 1 && a[2] < b[3] - 1 && b[2] < a[3] - 1;
+    const overlaps = []; inner.forEach((a, i) => inner.slice(i + 1).forEach(b => { if (hit(box(a), box(b))) overlaps.push([a.id, b.id]); }));
+    return {labels: getComputedStyle(document.querySelector('#btn-save-session .btn-label')).display !== 'none', overlaps,
+            buttons: [...h.querySelectorAll('.header-actions .btn')].filter(e => e.offsetWidth).map(box),
+            sideways: document.documentElement.scrollWidth > window.innerWidth}; }"""
+
+
+@pytest.mark.parametrize("width", [1000, 1400])
+def test_long_cell_names_keep_the_button_labels_and_never_move_the_buttons(server, width):
+    """A long cell name narrows its own box before the buttons lose their labels (at 1400px they keep them, at
+    1000px they are icons), nothing overlaps, and going from one cell to a shorter or longer name moves nothing."""
+    base, data = server
+    s = Session(base, width=width, height=950)
+    page = s.page
+    try:
+        open_dataset(page, os.path.join(data, "short.zarr"))
+        page.wait_for_function("() => document.getElementById('focused-cell').value !== ''", timeout=60_000)
+        states = []
+        for cell in (BARCODE, "HSPC_Young_1#AAAGAACGTGGAAGTC-1", "HSPC_Young_replicate_3_lane_2_sorted#AAAGATGGTCCGAAGA-1", "c1"):
+            page.evaluate("v => { document.getElementById('focused-cell').value = v; }", cell)
+            page.evaluate(THREE_FRAMES)
+            states.append(page.evaluate(HEADER_STATE))
+            size = page.eval_on_selector("#focused-cell", "e => ({w: e.getBoundingClientRect().width, title: e.title, cw: e.clientWidth, sw: e.scrollWidth, left: e.scrollLeft})")
+            if size["sw"] > size["cw"] + 1:
+                assert size["title"] == cell and size["left"] + size["cw"] >= size["sw"] - 1, f"a cut name is whole in the tooltip and shows its end: {size}"
+        # a cell the subset does not show is tagged on the label's line: the box and the buttons stay
+        page.evaluate("() => { const b = document.getElementById('focused-cell-outside'); b.textContent = 'not in part 2 of 4'; b.hidden = false; }")
+        page.evaluate(THREE_FRAMES)
+        states.append(page.evaluate(HEADER_STATE))
+        for st in states:
+            assert not st["overlaps"] and not st["sideways"], st
+            assert st["labels"] == (width >= 1400), st
+            assert st["buttons"] == states[0]["buttons"], f"the buttons moved: {states}"
     finally:
         s.close()
 

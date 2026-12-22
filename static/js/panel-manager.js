@@ -29,6 +29,7 @@ import { isSafeId, layoutWithSafeIds } from './utils/escape-html.js';
 import { installPanelMove } from './ui/panel-move.js';
 import { applySizes } from './ui/layout-dom.js';
 import { savedLayout, viewVersion } from './utils/layout-tree.js';
+import { CLOUD_CAMERA } from './utils/scene-3d.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -1296,8 +1297,7 @@ const PanelManager = (function() {
         const view = viewOf(config);
         let update;
         if (settings.z) {
-            update = { 'scene.camera': view && view.camera ? view.camera
-                : { up: { x: 0, y: 0, z: 1 }, center: { x: 0, y: 0, z: 0 }, eye: { x: 1.25, y: 1.25, z: 1.25 } } };
+            update = { 'scene.camera': (view && view.camera) || JSON.parse(JSON.stringify(CLOUD_CAMERA)) };
         } else if (view && (view.x || view.y)) {
             update = {};
             if (view.x) update['xaxis.range'] = orientRange(view.x, isFlipped(settings, 'x'));
@@ -1476,10 +1476,8 @@ const PanelManager = (function() {
     }
 
     /**
-     * Register the closed panels a view lists, from their saved configuration
-     * only (utils/closed-restore.js). Called BEFORE the open panels are built,
-     * so a plot filtered by a closed table finds it. A panel of the same id
-     * that is closed is replaced by the saved one; an OPEN one is left alone.
+     * Register the closed panels a view lists (utils/closed-restore.js), BEFORE the open ones are built, so a plot filtered by a closed
+     * table finds it. A closed panel of the same id is replaced (a table's readers are then told); an OPEN one is left alone.
      * @param {Array<{id: string, type: string, config: Object}>} entries
      * @returns {string[]} the ids registered
      */
@@ -1492,6 +1490,7 @@ const PanelManager = (function() {
             if (have) removePanel(id);
             const panel = registerClosedPanel(type, JSON.parse(JSON.stringify(config)), { keepTitle: true });
             if (panel) done.push(panel.getId());
+            if (panel && have && type.endsWith('-table')) notifyPanels('tableFiltered', { id, type: type === 'cell-table' ? 'cells' : 'genes' }).catch(() => {});       // another table stands here
         }
         if (done.length) updateSourcePanelSelection();
         return done;

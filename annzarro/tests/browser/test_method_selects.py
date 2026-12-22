@@ -97,6 +97,7 @@ def test_the_count_plots_height_is_a_menu_in_two_groups_that_keeps_its_width_whe
     assert [e["v"] for e in entries][:1] == ["count"] and "share:x" in [e["v"] for e in entries] and "stat" in [e["v"] for e in entries]
     value.click()
     page.locator(MENU).wait_for(state="visible")
+    assert page.eval_on_selector_all(f"{MENU} .axis-agg-heading", "hs => hs.filter(h => getComputedStyle(h).paddingLeft === '0px').length") == 0
     headings = page.eval_on_selector_all(f"{MENU} .axis-agg-heading", "hs => hs.map(h => h.textContent)")
     page.keyboard.press("Escape")
     assert headings == ["Fraction", "Statistic"], headings

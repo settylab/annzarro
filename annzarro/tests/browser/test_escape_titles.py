@@ -162,6 +162,7 @@ def test_panel_titles_in_the_chooser_are_text(server, browser):
     page, seen = _open(browser, _link(server, {"cell-plot-a": plot, "cell-table-b": table}),
                        ".tile[data-tile-id='cell-table-b'] table")
     try:
+        page.wait_for_function("() => document.querySelectorAll('.source-panel-option .tile-type-label').length === 2", timeout=30000)
         labels = page.evaluate("[...document.querySelectorAll('.source-panel-option .tile-type-label')]"
                                ".map(e => e.textContent)")
         assert sorted(labels) == sorted([PAY1, PAY2]), labels
@@ -201,6 +202,8 @@ def test_table_names_and_values_are_text(server, browser):
                        ".tile[data-tile-id='cell-table-b'] table tbody tr")
     try:
         page.wait_for_selector(".tile[data-tile-id='gene-table-c'] table tbody tr", timeout=30000)
+        # the table is drawn before its columns are read: its values are looked at once they are there
+        page.wait_for_function("() => document.querySelectorAll(\".tile[data-tile-id='cell-table-b'] .dataTables_scrollHead th[data-score-state=ready]\").length === 2", timeout=30000)
         # the header and the body of a DataTables table are separate tables: read the whole tile
         text = "id => document.querySelector(`.tile[data-tile-id='${id}'] .dt-container, .tile[data-tile-id='${id}'] .dataTables_wrapper`).textContent"
         shown = page.evaluate(text, "cell-table-b")

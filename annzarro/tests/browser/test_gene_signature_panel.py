@@ -245,6 +245,8 @@ def test_f1_add_a_signature_type_a_gene_and_use_it(page, served):
     assert "2,000" not in page.inner_text(f"{tile} .gsig-summary"), "there is no limit to state"
     assert page.get_attribute(f"{tile} [data-methods]", "data-nondefault") == "false", "every method at its default settings"
     assert page.locator(f"{tile} [data-distribution]").count() == 1
+    assert page.is_disabled(f"{tile} [data-distribution]"), "no gene, no score to show"
+    assert page.get_attribute(f"{tile} [data-distribution]", "title") == "A score needs genes. Tick at least one first."
     assert page.get_attribute(f"{tile} .gsig-grid", "aria-rowcount") == "3000"
     assert page.inner_text(f"{tile} .gsig-viewswitch .active") == "All genes 3,000"
     assert page.locator(f"{tile} .gsig-usein").count() == 0, "no Use in menu: consumers choose the signature in their own source menus"
@@ -258,6 +260,7 @@ def test_f1_add_a_signature_type_a_gene_and_use_it(page, served):
     assert page.input_value(f"{tile} .gsig-search") == ""
     assert page.evaluate("() => document.activeElement.classList.contains('gsig-search')")
     assert page.inner_text(f"{tile} .gsig-panel > .plot-status .ps-headline") == "1 of 3,000 genes selected"
+    assert page.is_enabled(f"{tile} [data-distribution]")
     # and a second one, in a row
     page.type(f"{tile} .gsig-search", "GENE0042")
     page.press(f"{tile} .gsig-search", "Enter")

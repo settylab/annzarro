@@ -27,12 +27,14 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_columns import SURFACE, listed, open_line  # noqa: E402
 from annzarro.tests.browser.method_menu import method_entries, method_value, pick_method  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import served, GENES  # noqa: E402,F401
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser import axis_sets  # noqa: E402
 from annzarro.tests.browser import test_gene_score_tables as T  # noqa: E402
+from annzarro.tests.browser.table_columns import apply_columns  # noqa: E402
 
 SIG = "gene-signature-S1"
 PLOT = "cell-plot-C"
@@ -173,22 +175,19 @@ def test_a_cell_table_adds_mean_logged_without_the_chooser_listing_pairs(page, s
     table = {"id": TABLE, "title": "Cell Table 1", "columns": [{"type": "obs", "key": "cell_type", "column": ""}]}
     page.goto(_url(served, [TABLE], {TABLE: table, SIG: _sig()}))
     page.wait_for_selector(f"#table-container-{TABLE} .dataTables_scrollBody", state="attached", timeout=30000)
-    page.click(f"#gene-score-tab-{TABLE}")
-    group = f"#gene-score-content-{TABLE} .az-score-group[data-entity='{SIG}']"
-    page.wait_for_selector(f"{group} .az-score-add", timeout=10000)
-    assert page.locator(f"{group} input.column-checkbox").count() == 0, "nothing ticked: no method x layer pair is listed"
+    group = open_line(page, TABLE, "gene-score", SIG)
+    page.wait_for_selector(f"{group} .az-score-add-agg", timeout=10000)
+    assert listed(page, TABLE, "gene-score") == [], "nothing ticked: no method x layer pair is listed"
     methods = [o["v"] for o in T.add_row_entries(page, group)]
     layers = page.evaluate("(s) => [...document.querySelector(s).options].map(o => o.value)", f"{group} .az-score-add-layer")
     assert len(methods) == 6 and layers == ["X", "counts", "logged"]
-    assert page.locator(f"#gene-score-content-{TABLE} .az-score-offer-more").count() == 0
     T.pick_add_method(page, group, "mean")
     page.select_option(f"{group} .az-score-add-layer", "logged")
     page.click(f"{group} .az-score-add-btn")
-    box = f"#checkbox-gene-score-{SIG}-mean-of-logged-{TABLE}"
-    assert page.is_checked(box)
-    assert page.locator(f"{group} input.column-checkbox").count() == 1, "only the column added is listed"
+    until(page, "(s) => document.querySelectorAll(s + ' [role=option]').length === 1", SURFACE)
+    assert [on for _, on in listed(page, TABLE, "gene-score")] == [True], "only the column added is listed"
     _shot(page.locator(group), "cell-table-add-row.png")
-    page.click(f"#apply-columns-{TABLE}")
+    apply_columns(page, TABLE)
     until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(c => c.type === 'gene-score')", TABLE)
     cols = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", TABLE)
     score = [c for c in cols if c["type"] == "gene-score"]

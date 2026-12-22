@@ -168,7 +168,7 @@ def test_c_copies_hover(page, server):
         page.screenshot(path=os.environ["HOVER_COPY_SHOT"])
     lines = _clipboard(page).split("\n")
     assert lines[0].startswith("cell_"), lines
-    assert any(l.startswith("x: ") for l in lines) and any(l.startswith("y: ") for l in lines), lines
+    assert any(l.startswith("obsm.X_umap.0: ") for l in lines) and any(l.startswith("obsm.X_umap.1: ") for l in lines), lines
     assert any("total_counts" in l or l.startswith("c:") for l in lines), lines
     if kind == "regular":
         assert any(l.startswith("cell_type: ") for l in lines), lines    # the Hover picker's column
@@ -245,7 +245,7 @@ def test_c_in_3d(page, server):
     page.keyboard.press("c")
     page.wait_for_function("() => /Copied hover info/.test((document.querySelector('.notification') || {}).textContent || '')")
     lines = _clipboard(page).split("\n")
-    assert lines[0].startswith("cell_") and any(l.startswith("z: ") for l in lines), lines
+    assert lines[0].startswith("cell_") and len([l for l in lines if l.startswith("obsm.X_umap.")]) == 3, lines
     assert any("total_counts" in l or l.startswith("c:") for l in lines), lines
     # the label goes (plotly_unhover): C copies the view alone, as a line of text
     page.evaluate("g => document.querySelector(g).emit('plotly_unhover', {})", GRAPH)

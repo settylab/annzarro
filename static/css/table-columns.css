@@ -1,0 +1,99 @@
+/* The tick list (static/js/ui/tick-list.js) borrows the filterable menu's look (css/select-filter.css); these are its own parts. */
+.az-tl-foot { padding: 5px 8px 4px; border-top: 1px solid var(--az-border); color: var(--az-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-popover="tick-list"] .az-sf-row .az-menu-check { color: var(--az-link); }
+
+/* A table's toolbar: Columns at the left, the table's own buttons and Export CSV at the right. One row at every width it fits in;
+   no state is written in it, so reading columns never changes its height. */
+.az-table-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; width: 100%; }
+.table-controls .az-table-bar .action-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 0 0 auto; }
+.table-controls .az-table-bar .action-buttons .btn { min-width: 0; }
+.az-columns-btn { white-space: nowrap; }
+.az-bar-short { display: none; }
+@container table-controls (max-width: 479px) {
+    .az-bar-long, .az-table-bar .az-score-options__label { display: none; }
+    .az-bar-short { display: inline-block; }
+}
+
+/* The foot of a table: what is shown, the rows per page, the pager. */
+.table-container .az-foot-row > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.table-container .az-foot-row .dataTables_info, .table-container .az-foot-row .dataTables_length { margin: 0; padding: 0; }
+.table-container .az-foot-row .az-foot-info { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: 8px; }
+.table-container .az-foot-info .dataTables_info + .plot-status { flex: 0 0 auto; width: max-content; height: auto; margin: 0 0 0 auto; padding: 0; container-type: normal; }
+.table-container .az-foot-row .dataTables_info { white-space: normal; }
+.table-container .az-foot-row .dataTables_length label { margin: 0; }
+.table-container .az-foot-row .dataTables_length select { width: auto; display: inline-block; }
+.table-container .az-foot-row .dataTables_paginate { margin: 0 0 0 auto; }
+.table-container .az-foot-row .pagination { margin: 0; flex-wrap: wrap; }
+
+/* The column's menu in its header: a small target after the name and its state. */
+.az-col-more { margin-left: 4px; padding: 0; min-width: 24px; min-height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--az-muted); font: inherit; line-height: 1; cursor: pointer; vertical-align: middle; }
+.az-col-more:hover, .az-col-more[aria-expanded="true"] { background: var(--az-surface-3); color: var(--az-text); }
+.az-col-more::before { content: "\22ef"; }
+.dataTables_sizing .az-col-more { visibility: hidden; }
+
+/* The Columns surface (columns-surface.js): the source chips and line under the field, the tick list, the cards under it. */
+/* What can be added stays on top; the cards scroll under it. */
+.az-popover[data-popover="columns"] .az-popover-body { padding: 8px 0 4px; display: flex; flex-direction: column; }
+.az-col-surface .az-col-add.az-sf-body { padding: 0; overflow: visible; flex: 0 0 auto; }
+.az-col-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
+.az-col-chip { padding: 0 8px; min-height: 24px; border: 1px solid var(--az-control-border); border-radius: 12px; background: transparent; color: var(--az-text); font-size: 0.8125rem; }
+.az-col-chip[aria-checked="true"] { background: var(--az-accent-bg); border-color: var(--az-link); color: var(--az-link); font-weight: 600; }
+.az-col-source:empty { display: none; }
+.az-col-source { padding: 0 8px 6px; }
+.az-col-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; }
+.az-col-line .form-select { width: auto; flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 0.8125rem; }
+.az-col-line > .az-score-add-agg { flex: 0 0 auto; align-self: stretch; min-width: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; line-height: 1; color: var(--az-text); border-color: var(--az-control-border); opacity: 1; }
+.az-col-line__note { flex: 0 0 100%; color: var(--az-muted); font-size: 0.75rem; }
+.az-col-line .az-score-add-note { flex: 0 0 100%; margin: 0; font-size: 0.75rem; }
+.az-col-line .az-score-add-note:empty { display: none; }
+.az-cards.az-col-cards { border-top: 1px solid var(--az-border); padding: 6px 8px; flex: 0 1 auto; min-height: 7rem; overflow-y: auto; }
+.az-col-cards > .az-card { flex: 0 0 auto; }
+.az-col-cards:empty { display: none; }
+.az-col-cards .az-col-op { flex: 0 0 auto; margin: 0 2px; padding: 0 8px; font-size: 0.75rem; }
+.az-col-progress { border-bottom: 2px solid transparent; border-image: linear-gradient(to right, var(--az-link) var(--az-col-done), var(--az-border) var(--az-col-done)) 1; }
+
+/* The formula editor, in place of the list while the source is Formula */
+.az-col-formula > :not(.az-col-chips):not(.az-col-source) { display: none !important; }
+.az-fx { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.az-fx-text { font-family: var(--bs-font-monospace); resize: vertical; }
+.az-fx-said { min-height: 1.4em; font-size: 0.8rem; color: var(--bs-secondary-color); }
+.az-fx-said.is-wrong { color: var(--bs-danger); }
+.az-fx-foot { display: flex; gap: 8px; justify-content: space-between; }
+.az-fx-foot .form-select { max-width: 60%; }
+
+/* The condition builder folded to its title line */
+.dtsb-searchBuilder .dtsb-title[role="button"] { cursor: pointer; flex: 0 0 auto; }
+.dtsb-searchBuilder .dtsb-title[role="button"]::before { content: "\25be\00a0"; }
+.az-filter-folded .dtsb-title[role="button"]::before { content: "\25b8\00a0"; }
+.az-filter-folded > .dtsb-group { display: none !important; }
+.az-filter-summary { flex: 1 1 auto; min-width: 0; margin: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bs-secondary-color); }
+
+/* The sort arrow stands right after a header's name and its menu, not at the far edge of a wide column: with every inset
+   left at auto it sits where the text ends and takes no width or height of its own, and the cell keeps room for it. */
+.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc) { padding-right: 1.5rem !important; }
+.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::before { content: none !important; }
+.table-container table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::after {
+    display: inline; inset: auto !important; margin: 3px 0 0 4px; line-height: inherit; }   /* inline: its static place is in the line */
+.table-container .dataTables_scrollBody table.dataTable > thead > tr > th:is(.sorting, .sorting_asc, .sorting_desc)::after { content: none !important; }
+.table-container table.dataTable > thead > tr > th.sorting::after { content: "\2195" !important; opacity: 0.3 !important; }
+.table-container table.dataTable > thead > tr > th.sorting_asc::after { content: "\25b2" !important; opacity: 0.6 !important; }
+.table-container table.dataTable > thead > tr > th.sorting_desc::after { content: "\25bc" !important; opacity: 0.6 !important; }
+
+.table-container table.dataTable > thead > tr > th.az-sort-off:is(.sorting, .sorting_asc, .sorting_desc)::after { opacity: 0.12 !important; }
+
+/* A header's column menu is as wide as its words */
+[data-popover="column-menu"] { width: max-content !important; min-width: 9rem; max-width: min(22rem, calc(100vw - 16px)); }
+.az-card__why { display: block; max-width: 22rem; padding: 4px 8px; color: var(--az-muted); font-size: 0.8rem; white-space: normal; overflow-wrap: anywhere; }
+
+/* The condition builder's controls are the app's small outline ones; its row wraps in a narrow table */
+.table-container div.dtsb-searchBuilder button.dtsb-button,
+.table-container div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton {
+    background: transparent; border: 1px solid var(--az-border-strong); border-radius: 0.25rem; color: var(--az-text); font-size: 0.75rem; }
+.table-container div.dtsb-searchBuilder button.dtsb-button:hover,
+.table-container div.dtsb-searchBuilder .dtsb-logicContainer .dtsb-logicButton:hover { background: var(--az-surface-3); }
+.table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-delete:hover,
+.table-container div.dtsb-searchBuilder button.dtsb-button.dtsb-clear:hover { color: var(--az-danger-text); }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria :is(select.dtsb-data, select.dtsb-condition, select.dtsb-value, input.dtsb-input) { border-color: var(--az-border-strong); }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria { display: flex; flex-flow: row wrap; align-items: center; gap: 4px; padding: 0.5rem; }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria > :is(select, div.dtsb-inputCont) { flex: 0 1 auto; width: auto; max-width: 100%; margin: 0; }
+.table-container div.dtsb-searchBuilder div.dtsb-group div.dtsb-criteria div.dtsb-buttonContainer { position: static; width: auto; display: flex; margin-left: auto; }

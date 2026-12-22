@@ -19,10 +19,13 @@ export function meter(usedMb, limitMb) {
         h('span', { class: 'small text-muted', text: `${Math.round(usedMb)}/${Math.round(limitMb)} MB` }));
 }
 
-/** "read_busy 3, quota 1" for a worker's refusals map, "-" when none. */
+/** A refusal's code in words: "http_404" is "HTTP 404", "read_busy" is "read busy". */
+const reasonWords = (code) => code.replace(/^http_/, 'HTTP ').replace(/_/g, ' ');
+
+/** "read busy 3, quota 1" for a worker's refusals map, "-" when none. */
 export function refusalText(refusals) {
     const entries = Object.entries(refusals || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-    return entries.length ? entries.map(([reason, n]) => `${reason} ${n}`).join(', ') : '-';
+    return entries.length ? entries.map(([reason, n]) => `${reasonWords(reason)} ${n}`).join(', ') : '-';
 }
 
 /** Sum the workers' {reason: n} maps. */

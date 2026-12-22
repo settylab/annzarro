@@ -158,6 +158,15 @@
     max-width: 32rem;
 }
 
+/* the card the sign-in and sign-out pages have */
+main.account-card {
+    margin-top: 4rem;
+    padding-inline: 2.5rem;
+    background: var(--az-card-bg);
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
 /* Public site (static/js/admin/site-settings.js) */
 .site-card .card-body,
 .site-checklist .card-body {

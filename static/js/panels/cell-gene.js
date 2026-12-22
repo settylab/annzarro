@@ -37,7 +37,6 @@
  * It touches no DOM until init(): a closed plot restored from a link or a panel set is constructed and never
  * initialised, and computes nothing (PER-5).
  */
-import { hw } from '../utils/host-words.js';
 import { makeEmptyGrouping, announceMade, settleMade } from '../utils/new-grouping.js';
 import { legacyFont } from '../utils/fonts.js';
 import { PanelManager } from '../panel-manager.js';
@@ -91,7 +90,6 @@ import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from './plot-utilities/plot-style.js';
 import { drawPlot, fitToContainer } from '../utils/panel-surface.js';
 import { duringWork } from '../utils/settle-bus.js';
-import { Coverage } from '../utils/coverage.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import {
@@ -104,8 +102,9 @@ import {
 } from './cell-gene/controls.js';
 import { createSectionList, sectionsModelOf, entryOps, planEntriesOf } from './cell-gene/entry-list.js';
 import {
-    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes
+    gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes, NOTICE_WORDS, chooserOf
 } from './cell-gene/states.js';
+import { noGenes, drawNoGenes } from './cell-gene/no-genes.js';
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
@@ -131,20 +130,12 @@ registerReferences(TYPE, cellGeneReferences);
  */
 const PARTS = Object.freeze({ options: OPTIONS_PART, clicks: CLICKS_PART });
 
-const W = VOCABULARY.word;
 const STATES = VOCABULARY.cellGene.states;
 const W3 = VOCABULARY.cellGene.view3d;
 /** What a section's source is, in its card's summary. */
 const CGV = VOCABULARY.cellGene;
 
 /** What a notice calls things (utils/source-notices.js): the plot waits on its groups. */
-const NOTICE_WORDS = Object.freeze({
-    thing: W.grouping, source: W.grouping, result: 'plot', Computing: 'Computing',
-    progressUnit: 'values', found: 'cells', act: { to: 'group', ing: W.grouping },
-    tags: { computing: 'Computing…' }, cycleKind: W.grouping,
-    off: `Cell Grouping is turned off${hw.offSuffix}.`
-});
-
 // ================================================================================================ the page's records
 
 /** The panel of a plot host, for the binding's hooks. */
@@ -187,7 +178,8 @@ actions.register({
         'score-retry': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.retry(); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec && typeOf(panelOf(rec.axisId)) === GROUPING_TYPE ? rec : null; },
             run: (rec, host) => { openPanel(rec.axisId, host.__azPanelId); } },
-        'score-choose': { target: (host) => (host.__azChooser ? host.__azChooser : null), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'score-choose': { target: (host) => chooserOf(host, binding.shownRecord(host)), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'cgene-choose-genes': { target: (host) => panelOfHost(host), run: (panel) => { panel.chooseGenes(); } },
         // Asks first (UX 3.5): Fewer genes opens the section list
         'fewer-genes': { target: (host) => (binding.shownRecord(host) ? panelOfHost(host) : null), run: (panel) => { panel.fewerGenes(); } },
         // the ways out of a matrix over its limit: each one edit of the plot, offered only when it would draw (matrixWaysOut)
@@ -874,8 +866,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const message = el('div', { class: 'cgene-message', role: 'status', aria: { live: 'polite' } });
             _checklist = createChecklist({ D, on: {
                 groups: () => { revealControls(); _dom.controls.querySelector('.cgene-axis-type').focus(); },
-                // opened after this click has finished bubbling: the pop-over's click-away would take it for a click outside
-                genes: () => { revealControls(); setTimeout(() => { if (_dom && _addGenes) _addGenes.open(); }, 0); }
+                genes: chooseGenes
             } });
             const checklist = _checklist.element;
             // One cell per group (CXG-27): the size can only be 0 or 100, so a heatmap says more
@@ -1297,6 +1288,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _dom.root.dataset.state = _state;
         }
 
+        // opened after this click has finished bubbling: the pop-over's click-away would take it for a click outside
+        function chooseGenes() { revealControls(); setTimeout(() => { if (_dom && _addGenes) _addGenes.open(); }, 0); }
+
         function paint() { _fail.guard(paintNow); }
 
         function paintNow() {
@@ -1350,6 +1344,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const token = ++_drawToken;
             const rec = record();
             const snap = rec ? rec.handle.read() : null;
+            const none = noGenes(_config.sections, resolveSource, hasGene);
+            if (none) { clearPlot(); drawNoGenes(_dom.plot, none); paint(); return; }
             if (snap && snap.state === 'ready' && snap.values && !_planOf.has(snap.values)) _planOf.set(snap.values, rec.plan || currentPlan());
             if (overCells()) { await redrawCells(token, rec, snap); return; }
             if (perGroup()) { await redrawCells(token, rec, snap, 'groups'); return; }
@@ -1418,7 +1414,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // every group the reply has is drawn: the cells shown are covered; the matrix's own count is a tag of the strip
             try {
                 // the zoom the user made on these groups and genes stays through every redraw (utils/plane-zoom.js)
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, Coverage.complete(values.reply.n_shown || 0, 'cells'), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf({}, values.reply.n_shown || 0), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 // Plotly threw part-way: the div holds half a figure, and the next Plotly.react, diffed against it,
@@ -1439,7 +1435,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 _drawFailed = null;
                 setStatusTag(_dom.plot, 'cgene-notdrawn', null);
             }
-            setStatusTag(_dom.plot, 'cgene-matrix', matrixTag(figure.groups, figure.rows, figure.missing));
+            setStatusTag(_dom.plot, 'cgene-matrix', matrixTag(figure.groups, figure.rows, figure.missing, model.rows.filter((r) => r.own).length));
             // Mean difference vs. rest: the counts of each side, said as the strip's tags (A5 P1)
             const vsRecipe = shownRecipe() || {};
             const vsGroup = axisGrouping();
@@ -1768,7 +1764,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             /** The cell axis's snapshot as this plot reads it, or null: another plot names this one as the job ahead. */
             axisSnapshot: () => { const rec = record(); return rec ? rec.handle.read() : null; },
             plotFacts, missingInFigure: kindMissing,
-            fewerGenes,
+            fewerGenes, chooseGenes,
             matrixWays,
             chooseLevels: () => { if (_levels) setTimeout(() => _levels.open(), 0); },      // after the click that asked has finished: the pop-over's click-away would take it for a click outside
             takeMatrixWay,

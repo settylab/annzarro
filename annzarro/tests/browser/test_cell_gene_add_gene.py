@@ -47,7 +47,7 @@ def test_the_first_item_names_the_focused_gene_and_a_click_adds_it_closes_the_me
     page.wait_for_selector(".az-popover-menu", state="detached")
     assert page.locator(f"{TP} .cgene-chip").count() == 1
     until(page, "(s) => document.querySelector(s + ' .cgene-message').textContent.includes('Added')", TP)
-    assert f"Added {GENES[5]} as row 2." in page.inner_text(f"{TP} .cgene-message")
+    assert f"Added {GENES[5]}." in page.inner_text(f"{TP} .cgene-message")
     assert page.evaluate("() => document.activeElement && document.activeElement.classList.contains('cgene-add')")
     _state_rows = _state(page)["rows"]
     assert _state_rows == 3 + 1

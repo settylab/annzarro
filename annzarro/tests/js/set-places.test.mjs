@@ -84,7 +84,7 @@ test('the chip row follows the destination', () => {
 
 test('the disabled dataset row says why', () => {
     assert.equal(P.datasetRowReason('policy_off'), 'Saving into datasets is turned off on this server.');
-    assert.equal(P.datasetRowReason('style_only'), 'A style alone is not tied to a dataset.');
+    assert.equal(P.datasetRowReason('style_only'), 'No panels are open, so there is nothing to store in the dataset.');
     assert.equal(P.datasetRowReason('read_only', 'This dataset is read-only for AnnZarro.'), 'This dataset is read-only for AnnZarro.');
     assert.equal(P.datasetRowReason('in_use'), null);
     assert.equal(P.datasetRowReason(null), null);

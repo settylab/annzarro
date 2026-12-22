@@ -1,0 +1,1 @@
+**Cell-Gene legend titles keep their words.** Where the legend column has room to spare, a color bar or size legend that was short of a line for its title gets it, so the color title keeps its layer name; and a title that still has to be cut no longer ends in a lone dot.

@@ -97,7 +97,7 @@ export function createSectionList({ D, model, on }) {
     function row(s, i, n) {
         if (s.gene !== undefined) return chip(s, i, n);
         const made = createEntityCard({ el, index: i, kind: s.rows, className: 'cgene-section', dragType: 'text/x-cgene-section',
-            title: s.title, summary: s.summary, preview: s.preview, note: s.note,
+            title: s.title, summary: s.summary, preview: s.preview, note: s.note, quietNote: s.quietNote,
             headLabel: `Open ${s.title}`, headTitle: s.rule || undefined, description: ENTRY_WORDS.describe.section(i, n, s.summary || s.title, s.rows === 'both'),
             controls: s.rows === 'both' ? [] : [rowsToggle(i, s.rows, s.title, s.rule), splitButton(i, s.title)],
             rename: { label: 'Section title', onSave: (text) => on.title(i, text),
@@ -106,6 +106,11 @@ export function createSectionList({ D, model, on }) {
             onOpen: () => on.op(i, 'open'), onMove: (from, to) => on.move(from, to),
             menu: { label: `More for ${s.title}`, onOp: (op) => on.op(i, op),
                 items: SECTION_OPS.map(({ op, label }) => ({ op, label, disabled: (op === 'up' && i === 0) || (op === 'down' && i === n - 1) })) } });
+        if (s.word) {
+            const summary = made.element.querySelector('.az-card__summary');      // the kind's word is a part a narrow card drops
+            summary.textContent = '';
+            summary.append(el('span', { class: 'cgene-kind', text: `${s.word} ` }), s.summary.slice(s.word.length + 1));
+        }
         if (s.way) {
             // the note's way out: one undoable edit (Genes / One row), shown only when the section would then draw
             const note = made.element.querySelector('.az-card__note');
@@ -212,11 +217,13 @@ export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThresho
             const r = resolveSource(section.source);
             const title = sectionTitle(section, () => r.title);
             return {
-                title, rows: section.rows,
+                title, rows: section.rows, word: r.kind && title === r.title ? KIND_WORD[r.kind] || r.kind : '',
                 // `signature · 8 genes`, or `signature Source · 8 genes` when the title is the user's own; the first genes after it
-                summary: r.kind ? `${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''} · ${sectionLine(r)}` : r.empty,
+                // a source that cannot be read yet has no count to give (the note says what is waited for)
+                summary: r.kind ? [`${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''}`, r.recipe && sectionLine(r)].filter(Boolean).join(' · ') : r.empty,
                 preview: r.genes && r.genes.length ? `${r.genes.slice(0, 6).join(', ')}${r.genes.length > 6 ? ', \u2026' : ''}` : '',
                 note: r.kind && r.empty ? r.empty : oneRowNote(config, section, r, title),
+                quietNote: !!r.blank,
                 // a section over the genes a section draws, whose channels need no gene one by one: one row is a way out
                 way: r.over && section.rows !== 'set' && oneRowFits(r) ? { rows: 'set', label: 'Show as one row' } : null,
                 rule: section.rows === 'genes' ? null : ruleOf(config, section, r, { baseThreshold, sizeDrawn })
@@ -267,7 +274,7 @@ export function entryOps({ config, commit, titleOf, openSource, focus, focusGene
         /** Add genes ▾ ▸ the focused gene: one undo step, said as "Added CD3E as row 4." */
         addFocused(gene = focusedGene()) {
             const next = addGene(config(), gene);
-            if (next !== config()) commit(next, `add gene ${gene}`, { said: `Added ${gene} as row ${next.sections.length}.` });
+            if (next !== config()) commit(next, `add gene ${gene}`, { said: `Added ${gene}.` });
         },
         addFrom: (id) => commit(addSection(config(), id), `add genes of ${titleOf(id)}`),
         op(i, op) {

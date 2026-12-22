@@ -18,7 +18,7 @@ export function listEditor(values, commit, { disabled, placeholder }) {
             onclick: () => commit(current.filter((_, j) => j !== i)),
         }, h('i', { class: 'fas fa-times', 'aria-hidden': 'true' })))));
     if (disabled) return h('div', null, current.length ? list : h('span', { class: 'text-muted', text: 'none' }));
-    const input = h('input', { type: 'text', class: 'form-control form-control-sm', placeholder, 'aria-label': 'Add an entry' });
+    const input = h('input', { type: 'text', class: 'form-control form-control-sm', placeholder, 'aria-label': 'Add an entry', oninput: () => input.toggleAttribute('data-unsaved', input.value.trim() !== '') });
     const add = () => {
         const v = input.value.trim();
         if (v && !current.includes(v)) commit([...current, v]);

@@ -255,3 +255,18 @@ test('title alignment follows the legend position unless it is set', () => {
     const text = (a) => legendTitleText({ color: colour, legendTitleAlign: a });
     assert.ok(!text('centre').startsWith('\u00a0') && !text('right').startsWith('\u00a0'));
 });
+
+test('the drawn title moves only as far as the legend has room: a title as wide as the legend keeps its end', async () => {
+    const { shiftLegendTitles } = await import('../../../static/js/utils/legend-options.js');
+    const drawn = (legendWidth, titleWidth) => {
+        let transform = null;
+        const el = { getBBox: () => ({ x: 2, width: titleWidth }), setAttribute: (_, v) => { transform = v; }, removeAttribute: () => { transform = null; } };
+        const bg = { getAttribute: () => String(legendWidth) };
+        shiftLegendTitles({ layout: { meta: { azTitleShift: 12, azTitleAlign: 'markers' } }, querySelectorAll: () => [],
+            querySelector: (s) => (s.endsWith('rect.bg') ? bg : el) });
+        return transform;
+    };
+    assert.equal(drawn(150, 60), 'translate(12,0)');
+    assert.equal(drawn(101, 94), 'translate(5,0)');
+    assert.equal(drawn(101, 100), null);
+});

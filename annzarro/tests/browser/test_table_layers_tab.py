@@ -1,14 +1,8 @@
-"""The Layers tab of the Cell Table and the Gene Table: the ticked columns and one add row (table-chooser-080.md 4).
+"""The layers source of a table's Columns surface (amendment-adding.md A3): a layer select and one list of the genes (in a Cell
+Table) or cells (in a Gene Table), each once: the focused one first, those fixed in plots and in this table with a note, then every
+name the browser holds. Never the cross product of names and layers. A column is stored as `{type, key: <layer>, column: <name>}`.
 
-The tab never lists the cross product. It shows the table's own layer columns grouped under their layer, then
-`[item ▾] [layer ▾] Add column`: the item select lists the focused one, those fixed in plots and those the table
-holds, each once; the layer select every layer. A column is stored as before, `{type, key: <layer>, column: <name>}`.
-
-The store has six layers (X, counts, logged, scaled, spliced, unspliced), 60 cells c0 to c59 and 30 genes GENE000 to
-GENE029. A table that holds two layer columns and has the focus on a third item: the old tab listed the focused item on
-every layer, one checkbox each, beside the held ones. On the code before this change (run on 19f21a8e) the Layers tab
-had 8 checkboxes in the Cell Table and 8 in the Gene Table (6 layers + the 2 held columns, 2 of them ticked); with
-every plot-locked item and every layer it grows by a block of six per item (24 and 48 rows in the design's examples).
+The store has six layers (X, counts, logged, scaled, spliced, unspliced), 60 cells c0 to c59 and 30 genes GENE000 to GENE029.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -30,6 +24,7 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
 from annzarro.tests.server.test_focus_rows import _array, _dataframe  # noqa: E402
 from annzarro.tests.zarr_compat import open_group  # noqa: E402
+from annzarro.tests.browser.table_columns import SURFACE, apply_columns, open_columns  # noqa: E402
 
 N_OBS = 60
 GENES = [f"GENE{i:03d}" for i in range(30)]
@@ -103,125 +98,113 @@ def _open(page, served, kind, columns, focus=None):
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
     page.goto(f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
     page.wait_for_selector(f"#table-container-{k['tid']} .dataTables_scrollBody", state="attached", timeout=30000)
-    page.click(f"#layer-tab-{k['tid']}")
-    page.wait_for_selector(f"#layer-content-{k['tid']}", state="visible")
+    open_columns(page, k["tid"], "layer")
     return k
-
-
-def _pane(k):
-    return f"#layer-content-{k['tid']}"
 
 
 def _columns(page, k):
     return page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", k["tid"])
 
 
+# the rows of the list's top, as drawn: [name, note, ticked]
+ROWS = """(s) => [...document.querySelectorAll(s + ' [role=option]')].slice(0, 4).map(o => [o.querySelector('.az-sf-text').textContent,
+    (o.querySelector('.az-sf-alt') || {}).textContent || '', o.getAttribute('aria-selected') === 'true'])"""
+LAYER = f"{SURFACE} .az-col-matrix"
+
+
+def _enter(page):
+    page.press(f"{SURFACE} .az-sf-field", "Enter")
+
+
+def _held(page, k, column):
+    until(page, "([id, c]) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(x => x.type === 'layer' && x.column === c)", [k["tid"], column])
+
+
 @BOTH
 def test_no_cross_product(page, served, kind):
-    """Two held layer columns and the focus on a third item: the tab lists the two ticked rows and one add row, not
-    one checkbox per layer for the focused item (8 checkboxes on the code before this change, see the module doc)."""
+    """Two held layer columns and the focus on a third name: every name is one row, whatever the layers, and the layer is one select."""
     k = KINDS[kind]
     a, b, c = k["items"]
     _open(page, served, kind, [_layer("logged", a), _layer("counts", b)], focus=c)
-    page.wait_for_selector(f"{_pane(k)} .az-score-add")
-    boxes = page.locator(f"{_pane(k)} input.column-checkbox")
-    assert boxes.count() <= 5, boxes.count()
-    assert boxes.count() == 2 and page.locator(f"{_pane(k)} input.column-checkbox:checked").count() == 2
-    heads = page.evaluate("(p) => [...document.querySelectorAll(p + ' .az-entity-group .az-score-group-title')].map(e => e.textContent)", _pane(k))
-    layers = page.evaluate("(p) => [...document.querySelector(p + ' .az-entity-key').options].map(o => o.value)", _pane(k))
+    total = len(GENES) if kind == "cell" else N_OBS
+    assert page.inner_text(f"{SURFACE} .az-sf-count") == str(total), "each name once"
+    layers = page.eval_on_selector(LAYER, "(s) => [...s.options].map(o => o.value)")
     assert sorted(layers) == sorted(["X", *LAYERS]) and layers[0] == "X", "every layer, X first"
-    assert heads == [x for x in layers if x in ("counts", "logged")], "the layers that hold a column, in the dataset's order"
+    assert page.evaluate("(s) => document.querySelectorAll(s + ' select').length", SURFACE) == 1
 
 
 @BOTH
-def test_add_focused_on_layer_stores_the_old_form(page, served, kind):
-    """The add row starts on the focused item and X; one click on Add column, then Apply, stores {type, key, column}."""
+def test_enter_adds_the_focused_name_on_the_layer_chosen(page, served, kind):
+    """The list starts on the focused name and X; Enter adds it, and the column is stored as {type, key, column}."""
     k = KINDS[kind]
     c = k["items"][2]
     _open(page, served, kind, [], focus=c)
-    row = f"{_pane(k)} .az-score-add"
-    assert page.input_value(f"{row} .az-entity-item") == c
-    assert page.input_value(f"{row} .az-entity-key") == "X"
-    page.select_option(f"{row} .az-entity-key", "logged")
-    page.click(f"{row} .az-entity-add-btn")
-    assert page.is_checked(f"#checkbox-layer-logged-{c}-{k['tid']}")
-    page.click(f"#apply-columns-{k['tid']}")
-    until(page, "([id, c]) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(x => x.type === 'layer' && x.column === c)", [k["tid"], c])
+    assert page.input_value(LAYER) == "X"
+    page.select_option(LAYER, "logged")
+    assert page.evaluate(ROWS, SURFACE)[0][0] == c
+    page.focus(f"{SURFACE} .az-sf-field")
+    _enter(page)
+    _held(page, k, c)
     assert [x for x in _columns(page, k) if x["type"] == "layer"] == [{"type": "layer", "key": "logged", "column": c}]
+    apply_columns(page, k["tid"])
 
 
 @BOTH
-def test_old_link_columns_are_ticked(page, served, kind):
-    """A link made before this change: its layer columns are listed as ticked rows, X first (a placeholder column is
-    pinned to a name when the panel is made, and an unpinned one is listed as such: tests/js/table-entity-choices)."""
+def test_old_link_columns_are_listed_and_ticked(page, served, kind):
+    """A link made before this change: its layer columns are cards, and the row of each is ticked on its own layer."""
     k = KINDS[kind]
     a, b, _ = k["items"]
     _open(page, served, kind, [_layer("logged", a), _layer("X", b)])
-    assert page.is_checked(f"#checkbox-layer-logged-{a}-{k['tid']}")
-    assert page.is_checked(f"#checkbox-layer-X-{b}-{k['tid']}")
-    texts = page.evaluate("(p) => [...document.querySelectorAll(p + ' .form-check label')].map(l => l.textContent)", _pane(k))
-    assert texts == [b, a], "X first, then the layers in the dataset's order"
-    # the old form is read as it was: the same columns come back after Apply
-    page.click(f"#apply-columns-{k['tid']}")
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().columns.length === 3", k["tid"])
+    titles = page.locator(f"{SURFACE} .az-card__title").all_inner_texts()
+    assert len(titles) == 3 and a in titles[1] and b in titles[2], titles
+    on_x = {r[0]: r[2] for r in page.evaluate(ROWS, SURFACE)}
+    assert on_x[b] is True and on_x[a] is False, on_x
+    page.select_option(LAYER, "logged")
+    logged = {r[0]: r[2] for r in page.evaluate(ROWS, SURFACE)}
+    assert logged[a] is True and logged[b] is False, logged
     assert sorted(x["key"] + x["column"] for x in _columns(page, k) if x["type"] == "layer") == sorted([f"logged{a}", f"X{b}"])
 
 
 @BOTH
 def test_item_listed_once_with_its_origin(page, served, kind):
-    """An item that is focused and held on two layers is one entry of the item select, named by where it comes from."""
+    """A name that is focused and held on two layers is one row, noted by where it comes from."""
     k = KINDS[kind]
     a, b, _ = k["items"]
     _open(page, served, kind, [_layer("logged", a), _layer("counts", a), _layer("counts", b)], focus=a)
-    options = page.evaluate("(p) => [...document.querySelector(p + ' .az-entity-item').options].map(o => o.textContent)", _pane(k))
-    assert options == [f"{a} (focused)", f"{b} (in this table)"], options
+    rows = page.evaluate(ROWS, SURFACE)
+    assert [r[:2] for r in rows[:2]] == [[a, "focused"], [b, "in this table"]], rows
+    assert [r[0] for r in rows].count(a) == 1
 
 
 @BOTH
-def test_layers_tab_has_no_search_field(page, served, kind):
-    """The layers tab lists ticked columns and one add row: a search field has nothing to find (the operator dropped it).
-    obs and var, whose lists are long, keep theirs."""
-    k = KINDS[kind]
-    _open(page, served, kind, [_layer("logged", k["items"][0])], focus=k["items"][2])
-    assert page.locator(f"#layer-content-{k['tid']} .column-search").count() == 0
-    assert page.locator(f"#layer-content-{k['tid']} input[type=text], #layer-content-{k['tid']} input[type=search]").count() == 0
-
-
-@BOTH
-def test_layers_add_row_keeps_its_choice_when_the_chooser_is_rebuilt(page, served, kind):
-    """The focus moving rebuilds the tab; the item and layer picked in the add row stay."""
-    k = KINDS[kind]
-    a, b, c = k["items"]
-    _open(page, served, kind, [_layer("logged", a), _layer("counts", b)], focus=c)
-    pane = _pane(k)
-    page.select_option(f"{pane} .az-entity-item", b)
-    page.select_option(f"{pane} .az-entity-key", "counts")
-    page.evaluate("""async ([id, rows]) => { const T = await import('/static/js/panels/table-utilities/table-data.js');
-        await T.refreshColumnChooser(window.PanelManager.getPanel(id).getConfig(), rows); }""", [k["tid"], "cells" if kind == "cell" else "genes"])
-    kept = page.evaluate("(p) => [document.querySelector(p + ' .az-entity-item').value, document.querySelector(p + ' .az-entity-key').value]", pane)
-    assert kept == [b, "counts"], kept
-
-
-@BOTH
-def test_the_focused_entry_of_the_add_row_follows_the_focus_after_a_column_was_added_from_it(page, served, kind):
-    """Operator, 0.9.5: add a column from a layer with the focused gene, then the focus moves: the add row still offered the
-    old gene (the rebuild kept the value the select happened to show, though the user had picked nothing). The first entry
-    is "the focused one": it names the new focus, and the old item, now a column of the table, is listed after it."""
+def test_the_layer_and_the_source_are_remembered(page, served, kind):
+    """Closing and opening the surface, and a focus change that lists the names again, keep the source and the layer."""
     k = KINDS[kind]
     a, b, _ = k["items"]
     _open(page, served, kind, [], focus=a)
-    pane = _pane(k)
-    row = f"{pane} .az-score-add"
-    assert page.input_value(f"{row} .az-entity-item") == a
-    page.select_option(f"{row} .az-entity-key", "logged")
-    page.click(f"{row} .az-entity-add-btn")
-    page.click(f"#apply-columns-{k['tid']}")
-    until(page, "([id, c]) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(x => x.type === 'layer' && x.column === c)", [k["tid"], a])
+    page.select_option(LAYER, "counts")
+    apply_columns(page, k["tid"])
+    open_columns(page, k["tid"])
+    assert page.input_value(LAYER) == "counts"
     setter = "setFocusedGene" if kind == "cell" else "setFocusedCell"
     page.evaluate("async ([f, n]) => { const { DataManager } = await import('/static/js/data-manager.js'); DataManager[f](n); }", [setter, b])
-    until(page, "([p, n]) => { const s = document.querySelector(p + ' .az-entity-item'); return !!s && s.options[0] && s.options[0].value === n; }", [pane, b])
-    options = page.evaluate("(p) => [...document.querySelector(p + ' .az-entity-item').options].map(o => o.textContent)", pane)
-    assert options == [f"{b} (focused)", f"{a} (in this table)"], options
-    assert page.input_value(f"{row} .az-entity-item") == b, "the add row offers the new focused item"
-    # a column already added keeps its own item
+    until(page, "([s, n]) => document.querySelector(s + ' [role=option] .az-sf-text').textContent === n", [SURFACE, b])
+    assert page.input_value(LAYER) == "counts"
+
+
+@BOTH
+def test_the_focused_row_follows_the_focus_after_a_column_was_added_from_it(page, served, kind):
+    """Operator, 0.9.5: add a column with the focused gene, then the focus moves: the first row names the new focus, and the old
+    name, now a column of the table, is listed after it."""
+    k = KINDS[kind]
+    a, b, _ = k["items"]
+    _open(page, served, kind, [], focus=a)
+    page.focus(f"{SURFACE} .az-sf-field")
+    _enter(page)
+    _held(page, k, a)
+    setter = "setFocusedGene" if kind == "cell" else "setFocusedCell"
+    page.evaluate("async ([f, n]) => { const { DataManager } = await import('/static/js/data-manager.js'); DataManager[f](n); }", [setter, b])
+    until(page, "([s, n]) => document.querySelector(s + ' [role=option] .az-sf-text').textContent === n", [SURFACE, b])
+    rows = page.evaluate(ROWS, SURFACE)
+    assert [r[:2] for r in rows[:2]] == [[b, "focused"], [a, "in this table"]], rows
     assert [x["column"] for x in _columns(page, k) if x["type"] == "layer"] == [a]

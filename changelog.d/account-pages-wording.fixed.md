@@ -1,0 +1,1 @@
+**Small wording and layout on the account and administrator pages.** The sign-out page asks **Sign out of AnnZarro?** and offers **Cancel**; the change-password form sits in a card like the sign-in page; a setting's help mark and **Guide** link stay on one line; and server health names refusals in words (`HTTP 404`, `read busy`) in place of codes.

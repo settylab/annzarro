@@ -230,7 +230,7 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, destin
         const noPanels = !PanelManager.getAllPanels().length;
         const reason = noPanels ? 'style_only' : (refusal ? refusal.reason : null);
         const why = datasetRowReason(reason, refusal ? refusal.message : '');
-        if (why) { destination.setDatasetRow({ visible: true, disabled: true, reason: why }); return; }
+        if (why) { destination.setDatasetRow({ visible: true, disabled: true, reason: why, plain: noPanels }); return; }
         state = { path, label: storeName(path) || path, list: reply.body, check: null };
         destination.setDatasetRow({ visible: true, disabled: false });
         drawChips();

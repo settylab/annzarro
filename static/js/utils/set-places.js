@@ -143,7 +143,7 @@ export function chipsHeading(texts, destination) {
 export function datasetRowReason(reason, message = '') {
     if (!reason || reason === 'in_use') return null;           // selectable: the lock line and the disabled button say the rest
     if (reason === 'policy_off') return `Saving into datasets is turned off${hw.offSuffix}.`;
-    if (reason === 'style_only') return 'A style alone is not tied to a dataset.';
+    if (reason === 'style_only') return 'No panels are open, so there is nothing to store in the dataset.';
     return message || 'This dataset cannot be saved into.';
 }
 
