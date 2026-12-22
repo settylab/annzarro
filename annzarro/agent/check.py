@@ -1080,8 +1080,8 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
     the set opens on the default."""
     if not isinstance(subset, dict):
         return False
-    read = filter_intent.stored_subset(subset)
-    where, balance = read["where"], read["balance"]
+    where = subset.get("where") if isinstance(subset.get("where"), list) else []      # the document's own words: the findings point into it
+    balance = filter_intent.stored_subset(subset)["balance"]
     if where or balance:
         add(finding("note", "subset_sets_filter", "This set carries a filter: opening it changes which cells every panel shows, and the filter "
                     "the user carries to other datasets.", path=pointer("view", "subset"),
@@ -1106,19 +1106,17 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
 
     def walk(items: Any, where_path: Tuple[Any, ...]) -> None:
         for i, c in enumerate(items):
-            if "refused" in c:
-                continue
             if filter_intent.is_group(c):
-                logic = "any" if "any" in c else "all"
+                logic = "any" if isinstance(c.get("any"), list) else "all"      # of two keys the page reads `any`
                 walk(c[logic], where_path + (i, logic))
-            elif not has(c.get("col")):
+            elif isinstance(c, dict) and c.get("col") and isinstance(c["col"], str) and not has(c["col"]):      # no name at all: `bad_subset`
                 missing(where_path + (i,), c.get("col"))
 
     if balance is not None and not has(balance):
         missing(("balance",), balance)
     walk(where, ("where",))
     for i, c in enumerate(where):
-        if "refused" in c or filter_intent.is_group(c) or not has(c.get("col")):
+        if not isinstance(c, dict) or filter_intent.is_group(c) or not has(c.get("col")):
             continue
         for part in filter_intent.dormant_of([c], has, levels):
             gone = part.get("values") or []

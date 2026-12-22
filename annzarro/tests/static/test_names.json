@@ -1863,6 +1863,7 @@
   "test_negative_set_gives_its_finding",
   "test_normal_form_writes_the_hierarchy_in_normal_form_and_stamps_the_version",
   "test_only_ascii_digits_are_a_position",
+  "test_only_the_key_of_a_group_that_the_page_reads_is_looked_up",
   "test_render_records_are_cleaned_and_cut_and_stems_are_unique",
   "test_subset_findings",
   "test_subset_findings_never_error_and_carry_the_column_and_a_hint",

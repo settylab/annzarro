@@ -384,6 +384,13 @@ def test_gone_values_are_listed_at_most_20_and_cleaned(facts):
     assert value.startswith("v0, v1,") and "v19" in value and "v20" not in value
 
 
+def test_only_the_key_of_a_group_that_the_page_reads_is_looked_up(facts):
+    here, ghost = {"col": "cell_type", "op": "not_empty"}, {"col": "ghost", "op": "not_empty"}
+    paths = {name: [f["path"] for f in _subset_codes({"where": [group]}, facts) if f["code"] == "subset_not_in_dataset"]
+             for name, group in (("ignored", {"any": [here], "all": [ghost]}), ("read", {"any": [here, ghost], "all": [here]}))}
+    assert paths["ignored"] == [] and len(paths["read"]) == 1 and paths["read"][0].endswith("/subset/where/0/any/1"), paths
+
+
 def test_a_subset_the_page_would_not_apply_is_counted_as_the_default(facts):
     """2,000,000 cells, `n: 1,500,000` on a missing column: the page shows the default, so 100,000 cells open and nothing is large."""
     big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)

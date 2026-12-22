@@ -217,8 +217,8 @@ def same_subset(requested: Any, applied: Any) -> bool:
     """Whether ``applied`` (the server's canonical spec) is what the document's ``requested`` subset asked for: ``sameSubset`` of
     ``static/js/utils/subset-carry.js``, held to it by annzarro/tests/data/subset_match_vectors.json. The spec goes through
     :func:`stored_subset` and the server's own ``parse_spec(...).canonical()`` and is compared on the keys the document wrote; a spec the server
-    would refuse was not applied; a document that asks for nothing (no object) is satisfied by anything. The one place the two sides of a subset are compared (``check --render`` and the
-    drawing lane's stage)."""
+    would refuse was not applied; a document that asks for nothing (no object) is satisfied by anything. The one place the two sides of a
+    subset are compared (``check --render`` and the drawing lane's stage)."""
     from annzarro.core.subset import SubsetError, parse_spec
     if not isinstance(requested, dict):
         return True
