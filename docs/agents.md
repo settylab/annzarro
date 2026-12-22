@@ -295,11 +295,10 @@ The answer holds, in this order of importance:
   elements that depend on each other.
 
 `panel` narrows the answer to one panel's id and every element it is computed from. A panel id that the set does not have is refused
-with `no_such_panel`. The answer is at most {limit}`plotspec.answer.MAX_ANSWER_BYTES|/1024` KiB. Over that, the elements are left out,
-`truncated` is true and `panels` has one line for each panel; ask again for one panel at a time with `panel`. If that is still too large (very long names), the graph, the order and the
-lines of the panels are left out in turn and `left_out` names them, so the bound always holds. Numbers that were left out with the elements
-are not given: `numbers.status` is then `partial` with `why` `size`. Text of the dataset or the set (ids and names included) is cut and
-cleaned to one line wherever it stands. A locked cell name in a source is left out without the Values permission, as the check does.
+with `no_such_panel`. The answer is at most {limit}`plotspec.answer.MAX_ANSWER_BYTES|/1024` KiB. A larger one comes without its elements:
+`truncated` is true, `panels` has one line for each panel, and you ask again for one panel at a time. `left_out` names anything else that
+had to go. Text of the dataset or the set is cut and cleaned to one line. A locked cell name in a source is left out without the Values
+permission, as the check does.
 
 **Numbers.** What the data decides (a colour range, a count of cells or genes) stands in the `numbers` of the element, under the
 rule that gives it. A number that is not given is `null` and says `why`: `needs_page` where only the open page knows it (the size of a point on
@@ -600,23 +599,6 @@ restarted may now lead to another program on the old port, which could read the 
 anything; then it is locked again and takes a new key. The panel's foot says until when. **Lock** ends it at once, for every page.
 A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
 `agent.owner_idle_h`, in whole hours.
-
-(agents-new-key)=
-### AnnZarro's key
-
-Agents know AnnZarro by its key, which lies in the state directory's `agent-identity/` folder. `annzarro agent fingerprint` prints
-how agents recognise it, as the start does. Two commands change it, both on the machine where AnnZarro runs and without a restart:
-
-- `annzarro agent new-key` announces a new key that takes over in {limit}`identity.ANNOUNCED_S|/86400` days. An agent that connects in that time learns it by itself, and
-  no agent has to be connected again.
-- `annzarro agent new-key --now` is for when somebody may have copied AnnZarro's files. The new key holds at once, every agent has to
-  be connected again, a pairing code made before it no longer works, and open pages lock. Where it stops in the middle, run it again: it
-  is completed then.
-
-Make a new backup of the folder after either. An older one that is put back while AnnZarro runs is refused, and agents stay off until you
-restore the newer folder or run `annzarro agent new-key --now`; a restart takes the key that is there, so an older one brings the old key
-back then. Where the folder is lost, AnnZarro makes no new key by itself while agents were allowed with the old one: restore the folder, or
-run `annzarro agent new-key --now`.
 
 **The limit.** An agent that runs as the user who started AnnZarro can read the run file, unlock a page for itself and allow
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
