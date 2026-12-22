@@ -34,7 +34,8 @@ export const NOTICE_WORDS = Object.freeze({
     thing: W.grouping, source: W.grouping, result: 'plot', Computing: 'Computing',
     progressUnit: 'values', found: 'cells', act: { to: 'group', ing: W.grouping },
     tags: { computing: 'Computing…' }, cycleKind: W.grouping,
-    off: `Cell Grouping is turned off${hw.offSuffix}.`
+    off: `Cell Grouping is turned off${hw.offSuffix}.`,
+    subject: (snap) => (snap.title ? `The summary of ${snap.title}` : null)
 });
 const SRC = VOCABULARY.cellGene.sources;
 const P = VOCABULARY.progress;

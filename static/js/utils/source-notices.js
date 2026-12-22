@@ -251,6 +251,8 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
     });
     const choose = ['score-choose', 'Choose another'];
     const open = ['score-open', `Open ${thing}`];
+    // a canceled or failed request is named by what was computed, where the panel can say it
+    const what = (vocabulary.subject && vocabulary.subject(snap)) || t;
     const frame = { out, t, T, none, cancelLabel, choose, open, thing, result, Result, tagOf };
     const act = vocabulary.act || { to: 'compute', ing: 'computing' };
     const found = vocabulary.found || 'values';
@@ -290,11 +292,11 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
                 return out('refused', 'warning', tagOf('refused', `${Result} refused`), `${t} was not computed.`, said.text, [open, choose]);
             }
             if (said) {
-                return out('failed', 'error', tagOf('failed', `${Result} failed`), `${t} could not be computed.`, said.text,
+                return out('failed', 'error', tagOf('failed', `${Result} failed`), `${what} could not be computed.`, said.text,
                     [['score-retry', 'Retry'], open]);
             }
             return out('failed', 'error', tagOf('failed', `${Result} failed`),
-                `${t} could not be computed${snap.message ? `: ${trimStop(snap.message)}` : ''}.`, '', [['score-retry', 'Retry'], open]);
+                `${what} could not be computed${snap.message ? `: ${trimStop(snap.message)}` : ''}.`, '', [['score-retry', 'Retry'], open]);
         }
         case 'refused': {
             // Which limit refused it decides the sentence (operator 2026-11-25: a grouping over the groups limit said "would take
@@ -348,7 +350,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
                 [['score-compute', 'Try again'], open, choose]);
         }
         case 'cancelled':
-            return out('cancelled', 'notice', tagOf('cancelled', `${Result} canceled`), `${t} was canceled.${none}`, '',
+            return out('cancelled', 'notice', tagOf('cancelled', `${Result} canceled`), `${what} was canceled.${none}`, '',
                 [['score-compute', 'Compute'], choose]);
         case 'noscore':
             return out('noscore', 'warning', tagOf('noscore', `No ${result}`), snap.message || `${t} has no ${result}.`, '', [open, choose]);

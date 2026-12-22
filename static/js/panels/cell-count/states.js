@@ -215,6 +215,7 @@ function noticeWords(cells, facts = null) {
     return {
         thing: N.thing, source: N.source, result: N.result, Computing: N.Computing, found: N.found,
         act: N.act, tags: { computing: N.computing }, cycleKind: N.thing, off: N.off,
+        subject: () => (facts && facts.inputs.length ? `The count of ${facts.inputs.map((f) => facts.nameOf(f)).join(' and ')}` : null),
         states: {
             // "Counting 8,090 cells…" (UX 4.7) from the moment it is asked; a place in the server's line keeps the shared
             // sentence
