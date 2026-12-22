@@ -39,10 +39,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-try:
-    import fcntl
-except ImportError:  # Windows: the desktop app is single-process
-    fcntl = None
+from annzarro.utils import file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -95,24 +92,23 @@ def locked(path, timeout=None):
         raise LockTimeout(f"{path} is locked by another thread (waited {timeout:g} s)")
     fd = None
     try:
-        if fcntl is not None:
-            # O_NOFOLLOW: the lock file is ours; a planted link is an error, not a redirect
-            fd = os.open(key + ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-            while True:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    if time.monotonic() >= deadline:
-                        raise LockTimeout(f"{path} is locked by another process (waited {timeout:g} s)")
-                    time.sleep(0.01)
+        # O_NOFOLLOW: the lock file is ours; a planted link is an error, not a redirect
+        fd = os.open(key + ".lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        while True:
+            try:
+                file_lock.take(fd)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise LockTimeout(f"{path} is locked by another process (waited {timeout:g} s)")
+                time.sleep(0.01)
         held.add(key)
         yield
     finally:
         held.discard(key)
         try:
             if fd is not None:
-                os.close(fd)        # closing releases the flock
+                file_lock.close(fd)
         finally:
             thread_lock.release()
 

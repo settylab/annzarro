@@ -23,14 +23,9 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 
 from annzarro.agent import fingerprint, keys, wire
-from annzarro.utils import private_files
+from annzarro.utils import file_lock, private_files
 
 from . import local
-
-try:
-    import fcntl
-except ImportError:                 # Windows
-    fcntl = None
 
 HOME = "~/.annzarro-agent"
 LOCK_S = 120                        # chosen: another run may hold it for a ``collect`` that waits, and its questions before that
@@ -110,6 +105,8 @@ class Files:
             return path.read_bytes()
         except FileNotFoundError:
             return None
+        except local.NotClosed as error:
+            raise RecordError(str(error)) from None
         except PermissionError:
             raise RecordError(f"{path} or its folder is not private to you; it holds a secret, so it is not used. Make the folder "
                               f"yours with mode 0700 and the file 0600, or move them away.") from None
@@ -201,28 +198,27 @@ class Files:
             private_files.makedirs(self.folder)
             private_files.tighten(self.folder)
             local._private(self.folder, True)
+        except local.NotClosed as error:
+            raise RecordError(str(error)) from None
         except OSError:
             raise RecordError(f"The folder {self.folder} cannot be used: it must be yours and open to nobody else (mode 0700).") from None
-        fd = None
+        fd = _locked(self.path("lock"), timeout)
         try:
-            if fcntl is not None:
-                fd = _locked(self.path("lock"), timeout)
             yield self
         finally:
-            if fd is not None:
-                os.close(fd)                # which ends the lock
+            file_lock.close(fd)
 
 
 def _locked(path: Path, timeout: float) -> int:
     end = time.monotonic() + timeout
     try:
-        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
     except OSError as error:
         raise RecordError(f"{path} cannot be opened ({type(error).__name__}).") from None
     try:
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                file_lock.take(fd)
                 return fd
             except BlockingIOError:
                 if time.monotonic() >= end:

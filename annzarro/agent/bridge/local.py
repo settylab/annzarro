@@ -20,7 +20,7 @@ from typing import Optional
 
 from annzarro.agent.bridge import transport
 from annzarro.agent.bridge.transport import Connection, StepError
-from annzarro.utils import process, server_record
+from annzarro.utils import process, server_record, windows_access
 from annzarro.agent import fingerprint, wire
 from annzarro.utils.loopback import is_loopback
 
@@ -43,6 +43,10 @@ class LocalError(Exception):
 
 class NotTheServer(LocalError):
     """Something else than the run file's AnnZarro answered: its key, its instance or its proof is another one."""
+
+
+class NotClosed(LocalError):
+    """On Windows: others can open what holds a secret, or it cannot be seen that they cannot. The sentence says what to do."""
 
 
 NOT_TRUSTED = "The run file names an address this command does not trust (`{url}`). Nothing was sent."
@@ -85,10 +89,18 @@ def proof(key: bytes, *fields: str) -> str:
     return hmac.new(key, wire.FIELD_SEP.encode("ascii").join(f.encode("utf-8") for f in fields), hashlib.sha256).hexdigest()
 
 
+def _closed_on_windows(path: Path, writing: bool = False) -> None:
+    found = windows_access.problem(path, writing)
+    if found:
+        raise NotClosed(f"{found[0]}. " + (f"Run `{found[1]}`, then try again." if found[1] else "Move it away, then try again."))
+
+
 def _private(path: Path, directory: bool) -> None:
     st = path.stat()
+    if not hasattr(os, "getuid"):
+        return _closed_on_windows(path)
     # a folder on a shared disk may have the setgid bit of the one above it (2700), which gives nobody access
-    if hasattr(os, "getuid") and (st.st_uid != os.getuid() or st.st_mode & (0o077 if directory else 0o177)):
+    if st.st_uid != os.getuid() or st.st_mode & (0o077 if directory else 0o177):
         raise PermissionError(str(path))
 
 

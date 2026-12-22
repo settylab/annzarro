@@ -45,7 +45,7 @@ from annzarro.utils.loopback import is_loopback
 from . import versions
 from .files import cached
 from .instance import state_dir
-from annzarro.utils import private_files
+from annzarro.utils import private_files, windows_access
 
 logger = logging.getLogger(__name__)
 
@@ -111,18 +111,22 @@ def _remove_link(run, reason) -> Problem:
     return Problem(reason, f"rm {shlex.quote(str(run))}", "AnnZarro makes a directory of its own at its next start")
 
 
+def problem_on_windows(path, writing=False, advice=None):
+    """The same from the access list, which is all Windows has. Nothing is changed there: the user runs the command."""
+    found = windows_access.problem(path, writing)
+    return found and Problem(*found, advice if found[1] else "Move it away: AnnZarro makes a new one at its next start")
+
+
 def permission_problem(config):
     """Why the state directory or ``run/`` cannot be trusted, or None. Both must belong to the server's user. The state directory must
     not be writable by group or others (0755 is fine) and the server never changes its mode; ``run/``, which holds the secrets, is
     closed to them by :func:`prepare_run_dir`. Reads only."""
-    if not hasattr(os, "getuid"):
-        return None   # Windows has no such modes; the desktop app is single-user
     state, run = state_dir(config), run_dir(config)
     for path in (state, run):
         try:
             st = os.stat(path)
             linked = path == run and os.path.islink(path)
-            if linked and st.st_mode & 0o077 and _is_mine(st):
+            if hasattr(os, "getuid") and linked and st.st_mode & 0o077 and _is_mine(st):
                 # never changed through a link: what it points to may be a directory with another purpose
                 return _remove_link(path, f"{path} is a link to a directory open to group or others (mode {st.st_mode & 0o7777:04o})")
         except (FileNotFoundError, NotADirectoryError):
@@ -130,6 +134,11 @@ def permission_problem(config):
         except OSError as error:
             logger.warning("Agents: %s cannot be looked at: %s", path, error)
             return Problem(f"AnnZarro cannot look at {path}", advice="AnnZarro's log says why")
+        if not hasattr(os, "getuid"):
+            found = problem_on_windows(path, writing=path == state)
+            if found:
+                return found
+            continue
         if not _is_mine(st):
             if path == state:
                 return _foreign_state(state, st)

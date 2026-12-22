@@ -21,7 +21,9 @@ NOT_RUNNING = "The AnnZarro app is not running, or it was started by another use
 def _not_writable_by_others(directory: Path) -> None:
     """``~/.annzarro`` must be the user's and not writable by group or others (0755 is fine; the server's rule)."""
     st = directory.stat()
-    if hasattr(os, "getuid") and (st.st_uid != os.getuid() or st.st_mode & 0o022):
+    if not hasattr(os, "getuid"):
+        return local._closed_on_windows(directory, writing=True)
+    if st.st_uid != os.getuid() or st.st_mode & 0o022:
         raise PermissionError(str(directory))
 
 
@@ -42,6 +44,8 @@ def read_endpoint(instance: Optional[str] = None) -> local.RunFile:
         raise local.LocalError(ok and local.elsewhere(data.get("host")) or NOT_RUNNING)
     try:
         return local.read_run_file(state, found)
+    except local.NotClosed:
+        raise
     except local.LocalError as error:
         if str(error).startswith(local.NOT_TRUSTED[:40]):
             raise                                    # the file is there: it names an address this command does not dial

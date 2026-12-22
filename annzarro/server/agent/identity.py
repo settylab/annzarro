@@ -61,6 +61,7 @@ ISSUER_S = 30 * 86400       # the longest life of a certificate
 KNOWN_FILE = "known-keys.json"
 
 NEW_KEY = "run `annzarro agent new-key --now`: every agent must then connect again"
+COPIED = f"If somebody may have copied AnnZarro's key, {NEW_KEY}"
 
 
 class IdentityError(Exception):
@@ -459,7 +460,11 @@ def _there(path, kind=stat.S_ISREG) -> bool:
         if st.st_mode & 0o077:
             raise _untrusted(path, f"other users can reach it, mode {stat.S_IMODE(st.st_mode):04o}",
                              fix=f"chmod -R go-rwx {shlex.quote(str(path if stat.S_ISDIR(st.st_mode) else path.parent))}",
-                             advice=f"If somebody may have copied AnnZarro's key, {NEW_KEY}")
+                             advice=COPIED)
+    else:
+        problem = owner.problem_on_windows(path, advice=COPIED)
+        if problem:
+            raise IdentityError(problem)
     return True
 
 
