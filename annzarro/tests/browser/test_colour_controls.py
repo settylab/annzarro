@@ -41,6 +41,9 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import test_render_drift as drift  # noqa: E402
+from annzarro.tests.browser.test_render_drift import browser  # noqa: E402,F401 (the fixture)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
@@ -111,9 +114,10 @@ def _open(browser, url):
     page = browser.new_page(viewport={"width": 1400, "height": 1100})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    drift.count_due(page)
     page.goto(url)
     page.wait_for_selector(TILE + ".js-plotly-plot", timeout=30000)
-    page.wait_for_timeout(800)
+    drift.quiet(page)
     return page, errors
 
 
@@ -134,8 +138,8 @@ ENDS = """async (names) => {
 }"""
 
 
-def test_map_picker_labels_the_direction(server):
-    with playwright.sync_playwright() as p:
+def test_map_picker_labels_the_direction(browser, server):
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, colorScale="Blues"))
@@ -171,7 +175,7 @@ def test_map_picker_labels_the_direction(server):
 
             # a categorical colour has no map: no swatch
             page.select_option(TILE + 'select.axis-key-select[data-axis="color"]', "leiden")
-            page.wait_for_timeout(1500)
+            drift.quiet(page)
             assert not page.locator(swatch).is_visible()
             assert not errors, errors
             page.close()
@@ -193,7 +197,7 @@ BAR = f"""() => {{
 def _type(page, sel, value):
     page.fill(sel, str(value))
     page.locator(sel).dispatch_event("change")
-    page.wait_for_timeout(600)
+    drift.quiet(page)
 
 
 def _notices(page):
@@ -206,8 +210,8 @@ def _saved(page):
     return page.evaluate("() => window.PanelManager.saveLayout().panelConfigs['%s']" % PID)
 
 
-def test_log_limits_are_data_values(server):
-    with playwright.sync_playwright() as p:
+def test_log_limits_are_data_values(browser, server):
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=LOG))
@@ -244,12 +248,12 @@ def test_log_limits_are_data_values(server):
             # a locked range keeps its data values when Log goes off and on again
             page.click(f"#lock-range-{PID}")
             page.click(f"#log-color-{PID}")
-            page.wait_for_timeout(1000)
+            drift.quiet(page)
             bar = page.evaluate(BAR)
             assert (bar["cmin"], bar["cmax"]) == (pytest.approx(102.97683205853679), pytest.approx(5000))
             assert page.input_value(f"#color-max-{PID}") == "5000"
             page.click(f"#log-color-{PID}")
-            page.wait_for_timeout(1000)
+            drift.quiet(page)
             assert page.evaluate(BAR)["cmax"] == pytest.approx(math.log10(5000))
             assert page.input_value(f"#color-max-{PID}") == "5000"
             assert not errors, errors
@@ -259,10 +263,10 @@ def test_log_limits_are_data_values(server):
 
 
 @pytest.mark.parametrize("mode", ["regular", "large"])
-def test_log_limits_in_old_and_new_links(request, mode):
+def test_log_limits_in_old_and_new_links(browser, request, mode):
     """A link saved before 0.4 stored log10 bounds under Log; it opens with the range it had."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             old = dict(color=LOG, colorMin=2.5, colorMax=3.5, lockColorRange=True)            # no marker: log10
@@ -295,10 +299,10 @@ LEGEND = f"""() => {{
 
 
 @pytest.mark.parametrize("slow", ["column", "category colours"])
-def test_slow_recolour_shows_busy(server, slow):
+def test_slow_recolour_shows_busy(browser, server, slow):
     """A remote store answers in seconds; until the new colours are drawn the panel says it is busy."""
     delay_ms = 3000
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1400, "height": 1100})
@@ -325,7 +329,7 @@ def test_slow_recolour_shows_busy(server, slow):
             page.goto(_link(server, color={"type": "obs", "key": "cell_type", "column": ""}))
             page.wait_for_selector(TILE + ".js-plotly-plot", timeout=30000)
             page.wait_for_function(f"() => document.querySelector('.tile[data-tile-id=\"{PID}\"] .js-plotly-plot').getAttribute('aria-busy') !== 'true'")
-            page.wait_for_timeout(500)
+            drift.quiet(page)
             before = page.evaluate(LEGEND)
             assert before["title"] == "cell_type" and not before["busy"], before
 
@@ -355,15 +359,15 @@ LO, HI = 102.97683205853679, 9949.681746793087   # total_counts, the data range
 
 def _toggle_log(page):
     page.click(f"#log-color-{PID}")
-    page.wait_for_timeout(1200)
+    drift.quiet(page)
 
 
 @pytest.mark.parametrize("mode", ["regular", "large"])
-def test_log_toggle_redraws_without_refresh(request, mode):
+def test_log_toggle_redraws_without_refresh(browser, request, mode):
     """Clicking Log rescales the colours and the colour bar at once (range, 1-2-5 ticks, Min/Max boxes),
     on and off, unlocked: it used to keep the previous units' cmin/cmax until the panel's Refresh."""
     server = request.getfixturevalue("server" if mode == "regular" else "large_server")
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=LINEAR))
@@ -425,11 +429,11 @@ def test_log_toggle_redraws_without_refresh(request, mode):
 
 
 @pytest.mark.parametrize("mode", ["regular", "large"])
-def test_log_untick_redraws_without_refresh(request, mode):
+def test_log_untick_redraws_without_refresh(browser, request, mode):
     """The other direction on its own: a panel opened WITH Log, Log unticked, no Refresh. The colour
     bar goes back to the linear data range with Plotly's own ticks, and the boxes follow."""
     server = request.getfixturevalue("server" if mode == "regular" else "large_server")
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=LOG))
@@ -469,11 +473,11 @@ ORDER = f"""() => {{
 
 
 @pytest.mark.parametrize("mode", ["regular", "large"])
-def test_strong_on_top_follows_a_sequential_map(request, mode):
+def test_strong_on_top_follows_a_sequential_map(browser, request, mode):
     """Blues with Reverse (pale = low), Min 0.3 locked: values far below 0.3 are clamped to the pale end
     and are drawn underneath; the strong blue ones (high) are on top. |value| put them over the blue."""
     server = request.getfixturevalue("server" if mode == "regular" else "large_server")
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             # large-plot mode bins over [Min, Max]: a Min below 0 puts pale bins on both sides of 0,
@@ -498,16 +502,16 @@ def test_strong_on_top_follows_a_sequential_map(request, mode):
             browser.close()
 
 
-def test_strong_on_top_centred_is_unchanged(server):
+def test_strong_on_top_centred_is_unchanged(browser, server):
     """Center at 0: still |value| ascending (the strongest of either sign on top)."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=SIGNED, colorScale="RdBu", centeringActive=True))
             v = [x for x in page.evaluate(ORDER)["values"] if x is not None]
             assert [abs(x) for x in v] == sorted(abs(x) for x in v)
             pick_map(page, PID, "Blues")                         # a sequential map, still centred: |value|
-            page.wait_for_timeout(1000)
+            drift.quiet(page)
             v = [x for x in page.evaluate(ORDER)["values"] if x is not None]
             assert [abs(x) for x in v] == sorted(abs(x) for x in v)
             assert not errors, errors
@@ -543,7 +547,7 @@ def volcano_server(tmp_path_factory):
     proc.wait(10)
 
 
-def test_strong_on_top_volcano_blues_reverse_min_locked(volcano_server):
+def test_strong_on_top_volcano_blues_reverse_min_locked(browser, volcano_server):
     """The issue's setup: a volcano coloured by a gene's spearman_fold_change row, Blues with Reverse
     (pale = low), Min 0.3 and Lock range. The strongly positive partners (the bar's top end) are drawn
     last; the strongly anti-correlated ones, clamped to the pale bottom of the bar, stay underneath.
@@ -559,7 +563,7 @@ def test_strong_on_top_volcano_blues_reverse_min_locked(volcano_server):
                        "panelConfigs": {gid: plot}}}
     payload = base64.urlsafe_b64encode(json.dumps(view, separators=(",", ":")).encode()).decode().rstrip("=")
     url = f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={payload}"
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1400, "height": 1100})
@@ -567,7 +571,7 @@ def test_strong_on_top_volcano_blues_reverse_min_locked(volcano_server):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(url)
             page.wait_for_selector(f'.tile[data-tile-id="{gid}"] .js-plotly-plot', timeout=30000)
-            page.wait_for_timeout(1000)
+            drift.quiet(page)
             got = page.evaluate("""(gid) => { const gd = document.querySelector('.tile[data-tile-id="' + gid + '"] .js-plotly-plot');
                 const t = gd.data.find(t => t.marker && Array.isArray(t.marker.color) && t.marker.colorscale !== undefined);
                 return { type: t.type, values: t.marker.color, reversed: !!t.marker.reversescale, cmin: t.marker.cmin }; }""", gid)
@@ -598,13 +602,13 @@ DRAWN_SCALE = f"""() => {{
 
 def _pick_map(page, name):
     pick_map(page, PID, name)
-    page.wait_for_timeout(700)
+    drift.quiet(page)
 
 
-def test_every_map_draws_its_own_colours(server):
+def test_every_map_draws_its_own_colours(browser, server):
     """Each map the picker offers reaches Plotly as itself. Inferno, Magma and Plasma are not Plotly
     names: passed by name they silently drew Plotly's default (RdBu's stops)."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=COUNTS))
@@ -628,15 +632,15 @@ def test_every_map_draws_its_own_colours(server):
             browser.close()
 
 
-def test_large_plot_maps_draw_their_own_colours(large_server):
+def test_large_plot_maps_draw_their_own_colours(browser, large_server):
     """Large-plot mode colours its steps from the resolved stops: Inferno's are not RdBu's."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(large_server, color=COUNTS, colorScale="RdBu"))
             rdbu = page.evaluate(DRAWN_SCALE)["steps"]
             _pick_map(page, "Inferno")
-            page.wait_for_timeout(800)
+            drift.quiet(page)
             inferno = page.evaluate(DRAWN_SCALE)["steps"]
             assert rdbu and inferno and set(rdbu) != set(inferno)
             # Inferno runs black -> pale yellow: its darkest step is near black
@@ -655,7 +659,7 @@ CENTER = f"""() => {{ const b = document.querySelector('#center-colormap-{PID}')
 
 def _click(page, what):
     page.click(f"#{what}-{PID}")
-    page.wait_for_timeout(1000)
+    drift.quiet(page)
 
 
 def _range(page):
@@ -665,12 +669,12 @@ def _range(page):
 
 @pytest.mark.parametrize("mode,lo,hi,m", [("regular", -1, 2, 2), ("regular", 0.5, 2, 2), ("regular", -3, -1, 3),
                                           ("large", -1, 2, 2)])
-def test_center_on_a_locked_range(request, mode, lo, hi, m):
+def test_center_on_a_locked_range(browser, request, mode, lo, hi, m):
     """Center at 0 with Lock range on draws [-m, m], m the larger |locked limit|; the boxes show it, the
     button names the locked range, and Center off draws the limits again: they stay as set. It used to keep
     the locked limits with Center lit: [0.5, 2] "centred" was drawn 0.5 to 2."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(root, color=SIGNED, colorScale="RdBu",
@@ -704,10 +708,10 @@ def test_center_on_a_locked_range(request, mode, lo, hi, m):
             browser.close()
 
 
-def test_center_on_a_locked_range_old_link(server):
+def test_center_on_a_locked_range_old_link(browser, server):
     """A link saved before (Center at 0 and Lock range on, limits 0.5 to 2, no kept limits) opens centred
     on +-2 and keeps 0.5 to 2 for when Center goes off."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=SIGNED, colorMin=0.5, colorMax=2,
@@ -721,10 +725,10 @@ def test_center_on_a_locked_range_old_link(server):
             browser.close()
 
 
-def test_center_then_lock_and_unlock(server):
+def test_center_then_lock_and_unlock(browser, server):
     """Centred first, then locked: the symmetric range is the locked one (Center off keeps it). Unlocking
     leaves the limits as they are: Lock range only keeps them when another colour is picked."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=SIGNED))
@@ -749,9 +753,9 @@ def test_center_then_lock_and_unlock(server):
             browser.close()
 
 
-def test_center_disabled_on_a_zero_locked_range(server):
+def test_center_disabled_on_a_zero_locked_range(browser, server):
     """A locked range of 0 to 0 has nothing to centre: the button is disabled and says why."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=SIGNED, colorMin=0, colorMax=0, lockColorRange=True))
@@ -769,12 +773,12 @@ def test_center_disabled_on_a_zero_locked_range(server):
 
 
 @pytest.mark.parametrize("mode,lo", [("regular", 500), ("regular", 0), ("regular", -5), ("large", -5)])
-def test_log_on_a_locked_range(request, mode, lo):
+def test_log_on_a_locked_range(browser, request, mode, lo):
     """Log with Lock range on: a locked Min above 0 is the same data value; at or below 0 (no log) it follows
     the data, which starts at the floor, the smallest positive value, and it says so. Log off: a Min above 0
     is drawn as typed, one at or below 0 still follows the data."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(root, color=LINEAR, colorMin=lo, colorMax=5000, lockColorRange=True))
@@ -796,10 +800,10 @@ def test_log_on_a_locked_range(request, mode, lo):
             browser.close()
 
 
-def test_log_on_a_locked_negative_range(server):
+def test_log_on_a_locked_negative_range(browser, server):
     """Locked -5 to -1 on a positive column: under Log neither has a log10, so both follow the data (the floor
     and the top) and both are said; they still follow it with Log off."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=LINEAR, colorMin=-5, colorMax=-1, lockColorRange=True))
@@ -815,10 +819,10 @@ def test_log_on_a_locked_negative_range(server):
             browser.close()
 
 
-def test_log_then_lock_then_center(server):
+def test_log_then_lock_then_center(browser, server):
     """Log on, then locked: Lock keeps what is drawn; Center at 0 under Log centres log10 values (decades
     around 1) and says so; with the locked limits kept for Center off."""
-    with playwright.sync_playwright() as p:
+    with drift.borrowed(browser) as p:
         browser = p.chromium.launch()
         try:
             page, errors = _open(browser, _link(server, color=dict(LINEAR, log=True)))

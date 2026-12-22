@@ -105,6 +105,7 @@ def browser():
 
 # every request in flight (fetch and XHR): a plot is not settled while it still loads
 INFLIGHT = """(() => {
+  if (window.__azInflight !== undefined) return;
   window.__azInflight = 0;
   const f = window.fetch;
   window.fetch = function (...a) { window.__azInflight++;
@@ -268,6 +269,7 @@ def _snap(page, pid):
 TIMER_LIMIT_MS = 1000
 QUIET_MS = 150
 DUE = """(() => {
+  if (window.__azDue) return;
   const due = new Set();
   const set = window.setTimeout, clear = window.clearTimeout;
   window.setTimeout = function (fn, ms, ...rest) {
@@ -358,6 +360,24 @@ def wait_state(page, state, ready="(s) => true", timeout=60000):
     key = json.dumps(ready)
     js = STATE_AT_REST % (state, key, key, ready, QUIET_MS)
     return page.wait_for_function(js, timeout=timeout, polling=50).json_value()["s"]
+
+
+# everything on the page a check can read: each plot as SNAP records it, the words shown and what the controls hold
+PAGE = """() => {
+  const snap = (%s);
+  return [[...document.querySelectorAll('.tile[data-tile-id]')].map((t) => snap(`.tile[data-tile-id="${t.dataset.tileId}"]`)),
+    document.body.innerText, [...document.querySelectorAll('input, select')].map((e) => [e.value, e.checked, e.disabled])];
+}""" % SNAP
+
+
+def count_due(page):
+    """Give a page what `wait_state` and `quiet` need; before its first goto."""
+    page.add_init_script(INFLIGHT + DUE)
+
+
+def quiet(page):
+    """Nothing loading or due, and nothing a check reads (PAGE) still changing."""
+    wait_state(page, PAGE)
 
 
 @contextlib.contextmanager
