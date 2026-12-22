@@ -210,12 +210,11 @@ export function watchSceneCamera(gd, { labelsFor, store, key = '__azCameraWatch'
     if (!live) return;
     let frame = null;
     let latest = null;
-    const moveInPlace = (camera) => {
+    const placeLabels = (camera) => {
         const fl = gd._fullLayout;
-        if (!gd.layout || !gd.layout.scene || !fl || !fl.scene) return;
+        if (!gd.layout || !gd.layout.scene || !fl || !fl.scene) return false;
         const next = labelsFor(camera);
-        if (labelSig(next) === labelSig(fl.scene.annotations || [])) return;
-        if (writeLabels(gd, next, LABEL_FIELDS)) gd[movedKey] = true;
+        return labelSig(next) !== labelSig(fl.scene.annotations || []) && writeLabels(gd, next, LABEL_FIELDS);
     };
     // Plotly sends plotly_relayouting per mouse move, but the scene's camera is damped and goes on turning for some frames
     // after the last one. So the labels follow the scene's own camera, frame by frame, until it has rested.
@@ -224,6 +223,9 @@ export function watchSceneCamera(gd, { labelsFor, store, key = '__azCameraWatch'
         const scene = fl && fl.scene && fl.scene._scene;
         return scene && typeof scene.getCamera === 'function' ? scene.getCamera() : null;
     };
+    // a camera is stored only once it has rested, so a drawing made before that was laid out for an earlier one
+    const drawn = shownCamera();
+    if (drawn) placeLabels(drawn);
     const REST_FRAMES = 3;
     let previous = null;
     let still = 0;
@@ -231,7 +233,7 @@ export function watchSceneCamera(gd, { labelsFor, store, key = '__azCameraWatch'
         frame = null;
         const camera = shownCamera() || latest;
         if (!camera) return;
-        moveInPlace(camera);
+        if (placeLabels(camera)) gd[movedKey] = true;
         still = previous && sameCamera(previous, camera) ? still + 1 : 0;
         previous = { eye: { ...camera.eye }, center: { ...camera.center }, up: { ...camera.up } };
         if (still < REST_FRAMES) frame = requestAnimationFrame(tick);
