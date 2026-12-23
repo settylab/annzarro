@@ -157,7 +157,7 @@ def test_the_agents_on_windows_block_nothing():
         assert "-p annzarro.tests.failures_at_once " in command and "--tb=short" in command, "a step that runs out of time has said what failed"
     assert sum(step["timeout-minutes"] for step in job["steps"][2:]) < job["timeout-minutes"], "a hang fails its step; the job does not run out of time"
     assert all(step["if"] == "${{ !cancelled() }}" for step in job["steps"][3:]), "one step that fails does not keep the others from running"
-    assert commands[0].split()[-1] == "annzarro/tests/server/test_access_windows.py", "alone, and first"
+    assert commands[0].split()[-2:] == ["annzarro/tests/server/test_access_windows.py", "annzarro/tests/server/test_paths_windows.py"], "apart, and first"
     parts = {}
     for command in commands[1:]:
         tests, shard = command.split(" --shard ")

@@ -16,7 +16,7 @@ BROWSER = sorted(os.path.relpath(p, REPO).replace(os.sep, "/")
                  for p in glob.glob(os.path.join(REPO, "annzarro", "tests", "browser", "test_*.py")))
 SHARDS = 8                  # .github/workflows/full-suite.yml: the browser tests
 SERVER_SHARDS = 4           # the same: everything else on Python 3.13
-RELEASE_ZARR_SHARDS = 3     # the same: everything but the page's tests, with the release zarr
+RELEASE_ZARR_SHARDS = 4     # the same: everything but the page's tests, with the release zarr
 SERVER = sorted(p.relative_to(REPO).as_posix() for p in Path(REPO, "annzarro", "tests").rglob("test_*.py") if p.parent.name != "browser")
 
 

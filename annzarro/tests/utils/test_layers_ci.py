@@ -41,6 +41,7 @@ def test_full_suite_shard_count_matches_the_shard_test():
     release = jobs["release-zarr"]
     assert release["strategy"]["matrix"]["shard"] == [f"{i}/{RELEASE_ZARR_SHARDS}" for i in range(1, RELEASE_ZARR_SHARDS + 1)]
     assert "--shard ${{ matrix.shard }}" in release["steps"][-1]["run"]
+    assert release["timeout-minutes"] == 90, "the slowest of three parts took more than 60"
 
 
 def test_l3_is_not_triggered_by_ordinary_pull_requests_alone():
