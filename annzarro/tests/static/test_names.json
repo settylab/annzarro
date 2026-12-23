@@ -6304,6 +6304,7 @@
   "test_a_button_stays_under_the_pointer_while_the_text_over_it_grows",
   "test_a_button_that_became_another_one_is_not_pressed",
   "test_a_button_whose_words_changed_is_not_pressed",
+  "test_a_press_itself_wraps_no_line_of_the_pop_over",
   "test_a_press_on_a_notices_button_holds_while_its_words_change",
   "test_a_press_on_another_tags_button_holds_too",
   "test_cancel_stops_the_score_and_the_read_the_pop_over_names",

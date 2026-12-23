@@ -48,7 +48,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     document.addEventListener('pointerdown', (e) => {
         letGo();
         held = e.target.closest ? e.target.closest('.plot-status .ps-pop')?.parentElement : null;
-        if (held) held.style.setProperty('--ps-held', `${e.target.closest('.ps-pop').offsetWidth}px`);
+        if (held) held.style.setProperty('--ps-held', `${Math.ceil(e.target.closest('.ps-pop').getBoundingClientRect().width)}px`);
     }, true);
     for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => { ends = setTimeout(letGo, 50); }, true);      // after the click, also a touch's
 }

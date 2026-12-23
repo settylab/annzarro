@@ -119,6 +119,26 @@ def test_a_button_stays_under_the_pointer_while_the_text_over_it_grows(page, ser
     page.wait_for_function("([s, x]) => document.querySelector(s).getBoundingClientRect().x < x - 20", arg=[button, before["x"]], timeout=5000)      # let go: as wide as its words again
 
 
+def test_a_press_itself_wraps_no_line_of_the_pop_over(page, served):  # noqa: F811
+    """The width held is not a fraction of a pixel less than the words need. Tried with 60 texts: their widths end in all sorts of fractions."""
+    _computing(page, served)
+    tag = {"text": "One", "pop": {"text": "Why", "actions": [["probe", "Do it", True]]}}
+    page.evaluate(SURFACE, [C, "setStatusTag", "probe", tag])
+    page.click(f"{C} .ps-tag[data-tag='probe']")
+    grown = page.evaluate("""async (tile) => { const m = await import('/static/js/utils/panel-surface.js'), plot = document.querySelector(tile + ' .js-plotly-plot'), grown = [];
+        const pop = () => document.querySelector(tile + " .ps-pop[data-pop='probe']");
+        for (let n = 1; n <= 60; n++) {
+            m.setStatusTag(plot, 'probe', { text: 'One', pop: { text: 'Reading ' + 'il1m'.repeat(9).slice(0, 1 + n % 30) + n, actions: [['probe', 'Do it', true]] } });
+            const before = pop().getBoundingClientRect().height, button = pop().querySelector('[data-ps-action]');
+            button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            if (pop().getBoundingClientRect().height > before + 1) grown.push(n);
+            button.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+            await new Promise((done) => setTimeout(done, 60));
+        }
+        return grown; }""", C)
+    assert grown == []
+
+
 def test_a_button_that_became_another_one_is_not_pressed(page, served):  # noqa: F811
     """The press began on a button that is gone: the one in its place is not what the user chose."""
     _computing(page, served)
