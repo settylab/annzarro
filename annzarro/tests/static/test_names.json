@@ -2105,6 +2105,9 @@
   "test_same_subset_matches_the_page",
   "test_the_pages_canonical_form_is_the_servers"
  ],
+ "annzarro/tests/agent/test_filter_left_out.py": [
+  "test_a_set_that_lost_the_filter_of_a_table_is_refused"
+ ],
  "annzarro/tests/agent/test_fingerprint.py": [
   "test_a_connect_string_is_made_only_from_a_key_an_invitation_and_a_port",
   "test_a_connect_string_is_no_key",
@@ -18425,6 +18428,7 @@
   "test_without_a_list_an_agent_has_the_version_it_uses"
  ],
  "annzarro/tests/server/test_agent_view_form.py": [
+  "test_a_filter_that_is_not_kept_is_never_told_as_no_filter",
   "test_a_list_given_as_one_value_of_a_filter_is_cut_and_labelled_too",
   "test_a_panel_id_is_a_plain_token_of_a_known_type",
   "test_a_saved_view_of_the_app_keeps_its_panels_and_what_they_show",
@@ -18433,6 +18437,7 @@
   "test_an_unknown_key_is_dropped_at_any_depth_under_constants_and_session_styles",
   "test_at_most_300_panels_are_kept",
   "test_nothing_unknown_long_or_invisible_survives_the_normal_form",
+  "test_the_other_open_settings_that_are_not_kept_are_named",
   "test_the_server_keeps_the_normal_form_never_the_upload",
   "test_the_view_keys_are_the_ones_the_page_knows",
   "test_where_the_store_is_is_never_kept_whatever_shape_it_has"

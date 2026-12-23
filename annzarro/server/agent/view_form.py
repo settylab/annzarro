@@ -8,6 +8,7 @@ The page's view can hold anything: it is made from addresses, panel sets and dat
   lists of row names the app writes into a table's configuration (they are data values, not the view);
 * **every string as a label** (``describe.label``: 100 characters, cleaned), AnnZarro's own sentences cut at 300, and only a value of
   the vocabulary where the schema gives one;
+* **a filter is never told as none**: the conditions of a table's filter are not kept, so their number and a sentence stand in their place;
 * **bounded**: at most 300 panels, lists of values at most 20 with their count beside them (``<key>_total``).
 
 The lists come from ``panel-schema.json``; nothing about a panel type is written a second time here.
@@ -18,7 +19,7 @@ import math
 import re
 
 from annzarro.agent.describe import label
-from annzarro.agent.check import panel_type_of
+from annzarro.agent.check import FILTER_WITHHELD, filter_conditions, panel_type_of
 from annzarro.agent.schema import keys_holding, panel_schema, user_owned_keys
 from annzarro.core.dataset_panel_sets import VIEW_KEYS
 
@@ -75,6 +76,7 @@ def panel_type(panel_id):
 class _Form:
     def __init__(self):
         self.schema = panel_schema()
+        self.left = set()                            # the open settings of the panel being read that are not kept: ``config`` names them
         self.owned = user_owned_keys() | keys_holding("holds", "names")      # never kept, by name, wherever a key has it
         where = self.schema["document"]["view"]["keys"]["subset"]["keys"]["where"]["items"]["keys"]
         self.leaf = where["any"]["items"]["keys"]    # a filter condition's keys
@@ -131,7 +133,11 @@ class _Form:
         for key, spec in specs.items():
             if key not in value or key in self.owned or key in NEVER_KEPT or spec.get("owner") == "user":
                 continue
-            self.put(out, key, self.value(spec, value[key], depth + 1), value[key], spec)
+            made = self.value(spec, value[key], depth + 1)
+            free = spec if spec.get("kind") == "object" else spec.get("items") or {}
+            if value[key] and (made is _DROP or not made) and free.get("kind") == "object" and not free.get("keys"):
+                self.left.add(key)
+            self.put(out, key, made, value[key], spec)
         return out
 
     @staticmethod
@@ -170,7 +176,14 @@ class _Form:
         if not isinstance(cfg, dict):
             return {}
         specs = dict(self.schema["commonKeys"], **self.schema["panelTypes"][ptype]["keys"])
+        self.left = set()
         out = self.keys(specs, cfg, 0)
+        others = sorted(self.left - {"criteria"})
+        if others:
+            out["not_shown"] = f"Not shown here, and lost if this view is sent back: {', '.join(others)}."
+        left = filter_conditions(cfg.get("searchBuilderConfig"))
+        if left and isinstance(out.get("searchBuilderConfig"), dict):
+            out["searchBuilderConfig"].update(criteria_total=left, withheld=FILTER_WITHHELD)
         options = self.options(ptype)
         tops = {k.split(".")[0] for k in options}
         for key, value in cfg.items():

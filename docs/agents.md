@@ -670,6 +670,8 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 - The set is checked first. An error refuses the proposal and nothing is kept; warnings and notes come back and are shown to the user.
 - Write panels under `view.layout`; a proposal with the flat `view.panels` list, or with `panelConfigs` or `panels` and no `view`, is refused.
 - Leave `subset` out unless changing the cells shown is the point.
+- `get_view` does not tell the conditions of a table's filter: `criteria_total` says how many there are. A set that sends such a table back without
+  them is refused (`filter_left_out`), because it would delete the user's filter. Write the whole filter, propose new panels with `add`, or ask the user.
 - To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
 - A proposal waits {limit}`proposal_form.EXPIRES_S|/60` minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
 - What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.

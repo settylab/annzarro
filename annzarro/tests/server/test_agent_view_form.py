@@ -193,3 +193,30 @@ def test_a_list_given_as_one_value_of_a_filter_is_cut_and_labelled_too():
 def test_an_integer_too_large_for_a_float_is_dropped_not_an_error(raw):
     view, _ = view_form.normal(raw, {})
     assert str(10 ** 400) not in json.dumps(view)
+
+
+def _criterion(*value):
+    return {"condition": "=", "data": "grp", "origData": "obs_grp_main", "type": "string", "value": list(value)}
+
+
+def _told(ptype, **config):
+    pid = f"{ptype}-1"
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": pid}], "panelConfigs": {pid: {"id": pid, **config}}}}
+    return view_form.normal(view, None)[0]["layout"]["panelConfigs"][pid]
+
+
+def test_a_filter_that_is_not_kept_is_never_told_as_no_filter():
+    nested = {"logic": "AND", "criteria": [_criterion("TYPED"), {"logic": "OR", "criteria": [_criterion("TYPED"), _criterion("TYPED")]}]}
+    told = _told("cell-table", searchBuilderConfig=nested)["searchBuilderConfig"]
+    assert told["criteria"] == [] and told["criteria_total"] == 3, "the conditions of a group count too"
+    assert "may show fewer rows" in told["withheld"] and "delete the filter" in told["withheld"]
+    assert "TYPED" not in json.dumps(told)
+    for none in ({"logic": "AND", "criteria": []}, {}):
+        assert not {"criteria_total", "withheld"} & set(_told("cell-table", searchBuilderConfig=none)["searchBuilderConfig"]), "no filter, no word"
+
+
+def test_the_other_open_settings_that_are_not_kept_are_named():
+    source = {"source": {"type": "obs", "key": "grp"}, "labels": {"c:a": "MINE"}}
+    told = _told("cell-grouping", version=1, partitionings=[source])
+    assert told["not_shown"] == "Not shown here, and lost if this view is sent back: labels." and "MINE" not in json.dumps(told)
+    assert "not_shown" not in _told("cell-grouping", version=1, partitionings=[{**source, "labels": {}}])

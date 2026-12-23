@@ -51,3 +51,4 @@ needs_page | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate
 not_computed | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)
 refused | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)
 table_column_type | the `reason` of a number that is refused, annzarro/agent/plotspec/evaluators/cellplot.py
+criteria_total | how many conditions of a table filter get_view left out (annzarro/server/agent/view_form.py; FILTER_MARKS of annzarro/agent/check.py)

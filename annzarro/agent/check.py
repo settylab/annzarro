@@ -79,6 +79,25 @@ class Row(NamedTuple):
     todo: str
 
 
+#: What ``get_view`` writes into a table's filter in place of its conditions (``server/agent/view_form.py``). A set that still holds a mark without the
+#: conditions is refused: opened, it would take the user's filter away.
+FILTER_MARKS = ("criteria_total", "withheld")
+FILTER_WITHHELD = ("This table has a filter, and its conditions are withheld: it may show fewer rows than the dataset has. A view sent back without them "
+                   "would delete the filter.")
+
+
+def filter_conditions(node: Any) -> int:
+    """How many conditions a saved filter holds, those of its groups at any depth included."""
+    count, stack = 0, [node.get("criteria") if isinstance(node, dict) else None]
+    while stack:
+        for entry in stack.pop() or ():
+            if isinstance(entry, dict) and isinstance(entry.get("criteria"), list):
+                stack.append(entry["criteria"])
+            else:
+                count += 1
+    return count
+
+
 #: Every code this module raises, the ones the agents page lists as its rows (in the page's order). A test reads the raise sites and
 #: fails when a code raised is not here, when a level differs, or when a code here is raised nowhere.
 FINDING_ROWS: Tuple[Row, ...] = (
@@ -125,6 +144,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
     Row(("free_text_withheld",), ("note",), "without Values, the check could not read the cell names (`message` gives the reason), so no text the set holds "
         "is repeated: it is written as `<free text N>`", "ask again when `message` says so; else say so when you report; with Values the text is shown"),
+    Row(("filter_left_out",), ("error",), "the set holds a table whose filter `get_view` left out (`criteria_total`, `withheld`): opened like this it would lose the filter",
+        "write the whole filter and delete the two marks, propose new panels with `add`, or ask the user"),
     Row(("typed_text_withheld",), ("note",), "without Values, the text typed into the filter or search of a table is not repeated", "the table may show fewer rows than the dataset has: "
         "do not read it as unfiltered, and say so when you report"),
     Row(("names_not_checked",), ("note",), f"the cell or gene names of the dataset were not read (`message` gives the reason; the check reads no more than "
@@ -771,6 +792,12 @@ class _Walker:
         if not isinstance(value, dict):
             self.wrong(spec, value, parts, "an object")
             return
+        if parts == ("searchBuilderConfig",) and any(mark in value for mark in FILTER_MARKS):
+            total, written = value.get("criteria_total"), filter_conditions(value)
+            if written < total if isinstance(total, (int, float)) else not written:
+                self.say("error", "filter_left_out", "This table has a filter whose conditions `get_view` left out: opened like this, the view would lose the filter.", *parts,
+                         hint="Write the whole filter and delete `criteria_total` and `withheld`, propose new panels with `add`, or ask the user.")
+            value = {k: v for k, v in value.items() if k not in FILTER_MARKS}
         keys = spec.get("keys") or {}
         for rule in spec.get("requires") or []:
             if all(value.get(k) == v for k, v in rule["when"].items()) and value.get(rule["key"]) is None:
