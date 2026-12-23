@@ -38,3 +38,11 @@ def expect_stays(check, reason, *, page=None, seconds=0.5, interval=0.05):
             page.wait_for_timeout(pause * 1000)
         else:
             time.sleep(pause)
+
+
+def dialog_open(page, timeout=30000):
+    """Until the question of the Agents interface is fully open. ``.show`` stands from the first moment of the fade, and until its end no
+    answer counts (static/js/agents/modal.js): a click that comes sooner does nothing, as it should."""
+    page.wait_for_function("""() => {
+        const el = document.querySelector('.agents-dialog.show'), modal = el && window.bootstrap.Modal.getInstance(el);
+        return !!modal && modal._isShown && !modal._isTransitioning; }""", timeout=timeout)

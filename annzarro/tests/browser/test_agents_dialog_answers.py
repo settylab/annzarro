@@ -4,6 +4,7 @@ import pytest
 
 from annzarro.tests.browser import test_opener_panel_entries as op
 from annzarro.tests.browser.test_opener_panel_entries import browser, server  # noqa: F401
+from annzarro.tests.browser.waits import dialog_open
 
 DEFER = """() => { const P = window.bootstrap.Modal.prototype, hide = P.hide;
   P.hide = function () { if (this._isTransitioning) this._element.addEventListener('shown.bs.modal', () => hide.call(this), { once: true }); else hide.call(this); }; }"""
@@ -60,3 +61,18 @@ def test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing(page, wh
     assert run(["Cancel", "opening"], [yes, "open"]) == {"gone": True, "answer": given}, "a Cancel that did nothing does not linger"
     if what == "unlock":
         assert run(["Cancel", "open"], ["Enter", "closing"]) == {"gone": True, "answer": none}, "Enter in the key field, after Cancel"
+
+
+def test_the_other_tests_wait_until_the_dialog_takes_an_answer(page):
+    """``.show`` stands from the first moment of a fade, here one of a second: a click then does nothing, one after ``dialog_open`` counts."""
+    page.add_style_tag(content=".modal.fade .modal-dialog { transition-duration: 1s !important; }")
+    page.evaluate("""async () => { const { askAllow } = await import(new URL('static/js/agents/allow-dialog.js', document.baseURI).href);
+        askAllow({ grant: { id: 'g', name: 'Agent' }, datasets: [{ path: '/d/a.zarr', label: 'a' }], policy: {} }).then((a) => { window.__answer = a; }); }""")
+    allow = "() => [...document.querySelectorAll('.agents-dialog.show button')].find((b) => b.textContent.trim() === 'Allow').click()"
+    page.wait_for_selector(".agents-dialog.show")
+    page.evaluate(allow)
+    dialog_open(page)
+    assert page.evaluate("() => window.__answer === undefined"), "the early click counted"
+    page.evaluate(allow)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    assert page.evaluate("() => window.__answer.datasets") == ["/d/a.zarr"]

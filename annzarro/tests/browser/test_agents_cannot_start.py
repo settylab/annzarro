@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port, browser  # noqa: F401  (fixture)
+from annzarro.tests.browser.waits import dialog_open
 
 pytestmark = pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX permissions")
 
@@ -77,6 +78,7 @@ def test_the_button_says_agents_could_not_start_and_its_dialog_gives_the_command
     assert "Agents are switched on but could not start." in dialog.inner_text()
     assert str(home) in dialog.inner_text()
     assert dialog.locator("code").inner_text() == f"chmod go-w {home}"
+    dialog_open(page)
     dialog.locator(".btn-close").click()
     dialog.wait_for(state="detached")
     # File > Agents... of the desktop app asks the page with this event

@@ -6,6 +6,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import OWNER_KEY, AgentMock, grant
 from annzarro.tests.browser.test_agents_page import DATA_DIR, _open, _panel, _ready, browser, on_server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.waits import dialog_open
 
 LONG = "/fh/fast/lab/user/somebody/projects/aging/atlas/data/bm_aging_annzarro.zarr"
 
@@ -88,14 +89,14 @@ def test_the_focus_stays_in_the_panel_after_each_decision_and_escape_closes_it(v
     _panel(page)
     review = ".agents-card[data-grant=g3] button:has-text('Review…')"
     page.click(review)
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     page.wait_for_function("() => document.querySelector('.agents-dialog').contains(document.activeElement)")
     page.keyboard.press("Escape")
     page.wait_for_function("() => !document.querySelector('.agents-dialog')")
     assert _focused(page)[2] == "review-g3", _focused(page)
     assert page.is_visible("#agents-panel"), "the Escape that closed the dialog leaves the panel"
     page.click(review)
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     box = page.locator(".agents-dialog input[id^=agents-allow-ds-]").first
     if not box.is_checked():
         box.check()
@@ -128,7 +129,7 @@ def test_the_locked_button_is_agents_with_a_lock_and_unlocking_opens_the_panel(v
     assert button.locator(".btn-label").text_content() == "Agents"
     assert button.get_attribute("aria-controls") == "agents-panel" and button.get_attribute("aria-haspopup") is None
     button.click()
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     assert page.inner_text(".agents-dialog code") == "annzarro agent unlock"
     assert page.locator(".agents-dialog summary").inner_text() == "Using an SSH tunnel?"
     assert not page.locator(".agents-dialog details p").is_visible()

@@ -16,6 +16,7 @@ from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import CONFIG  # noqa: E402
 from annzarro.tests.browser.test_agents_request_code import CLIPBOARD, DATASET, OPEN, ROWS, World, engine  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
+from annzarro.tests.browser.waits import dialog_open  # noqa: E402
 
 expect = playwright.expect
 
@@ -38,7 +39,7 @@ class Browser(World):
     def visitor(self):
         page = self.locked()
         page.click("#btn-agents")
-        page.wait_for_selector(".agents-dialog.show")
+        dialog_open(page)
         page.click(".agents-dialog button:text-is('Go on as a visitor')")
         page.wait_for_selector(".agents-dialog", state="detached")
         page.wait_for_selector("#agents-panel:not([hidden])")
@@ -84,7 +85,7 @@ def test_two_visitors_and_the_owner_each_have_agents_of_their_own(engine, served
     assert owner.prepare_run_dir(state) is None
     key = owner.make_unlock_key(state)[0]
     one.click("#agents-panel button:text-is('Unlock\u2026')")
-    one.wait_for_selector(".agents-dialog.show")
+    dialog_open(one)
     one.fill("#agents-unlock-key", key)
     one.click(".agents-dialog button:text-is('Unlock')")
     one.wait_for_selector(".agents-dialog", state="detached")

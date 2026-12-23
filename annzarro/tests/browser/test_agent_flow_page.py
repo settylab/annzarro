@@ -30,6 +30,7 @@ from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_headless_api import _doc  # noqa: E402
+from annzarro.tests.browser.waits import dialog_open  # noqa: E402
 
 DATASET = os.path.join(DATA_DIR, "fixture_small.zarr")
 
@@ -85,7 +86,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         assert "locked" in page.get_attribute("#btn-agents", "aria-label").lower()
         assert page.query_selector("#agents-panel:not([hidden])") is None
         page.click("#btn-agents")
-        page.wait_for_selector(".agents-dialog.show")
+        dialog_open(page)
         text = page.inner_text(".agents-dialog")
         assert "Agents are locked on this page." in text and "annzarro agent unlock" in text
         for n in range(12):
@@ -115,7 +116,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
 
         _open_panel(page)
         page.click("button:has-text('Review…')")
-        page.wait_for_selector(".agents-dialog.show")
+        dialog_open(page)
         assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
         assert "Open a dataset first" in page.inner_text(".agents-dialog")
         assert [r for r in sent if _path(r).endswith("/allow")] == []
@@ -126,7 +127,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         page.wait_for_selector("#btn-agents:not([hidden])")
         _open_panel(page)
         page.click("button:has-text('Review…')")
-        page.wait_for_selector(".agents-dialog.show")
+        dialog_open(page)
         dialog = page.inner_text(".agents-dialog")
         assert "Let this agent see my current view" in dialog and "never the values" in dialog
         assert page.is_checked("#agents-allow-view") is False

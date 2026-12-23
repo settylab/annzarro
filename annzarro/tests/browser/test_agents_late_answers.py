@@ -15,6 +15,7 @@ from annzarro.tests.browser.agents_order import MOVED, note
 from annzarro.tests.browser.test_agents_levels import owner_server, playwright  # noqa: F401
 from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
 from annzarro.tests.browser.test_agents_slow_answers import CANCEL, LOCKED, UNLOCK, _dialog, _facts, _hold, _release, asked, open_page, panel  # noqa: F401
+from annzarro.tests.browser.waits import dialog_open
 
 ENGINES = os.environ.get("ANNZARRO_BROWSERS", "chromium").split(",")
 
@@ -283,11 +284,11 @@ def test_the_answer_to_one_agent_is_not_the_answer_to_the_next(panel):  # noqa: 
     mock = AgentMock()
     page = panel(mock, [grant(f"g{i}", name=f"Agent {i}", status="pending", datasets=[], scopes={}) for i in (1, 2)])
     page.click("[data-focus-key='review-g1']")
-    page.wait_for_function("() => { const d = document.querySelector('.agents-dialog.show'); return d && d.contains(document.activeElement); }")
+    dialog_open(page)
     _hold(page, "/allow", lambda: page.click(".agents-dialog [data-focus-key='allow-confirm']"))
     page.wait_for_selector(".agents-dialog", state="detached")
     page.click("[data-focus-key='review-g2']")
-    page.wait_for_function("() => { const d = document.querySelector('.agents-dialog.show'); return d && d.contains(document.activeElement); }")
+    dialog_open(page)
     page.click(CANCEL)
     page.wait_for_selector(".agents-dialog", state="detached")
     _release(page)

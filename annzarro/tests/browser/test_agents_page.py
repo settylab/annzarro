@@ -27,7 +27,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import dialog_open, expect_stays
 from annzarro.tests.browser.agents_mock import INSTANCE, OWNER_KEY, OWNER_TOKEN, AgentMock, grant
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -242,7 +242,7 @@ def test_locked_page_shows_only_a_lock_and_unlocks_with_a_pasted_key(on_server, 
     assert "locked" in page.get_attribute("#btn-agents", "aria-label").lower()
     assert page.query_selector("#agents-panel:not([hidden])") is None
     page.click("#btn-agents")
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     text = page.inner_text(".agents-dialog")
     assert "Agents are locked on this page." in text and "annzarro agent unlock" in text
     page.fill("#agents-unlock-key", "f" * 32)
@@ -266,7 +266,7 @@ def test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_r
     ctx, page = _open(browser, root, mock)
     _ready(page)
     page.click("#btn-agents")
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     for n in range(12):
         page.fill("#agents-unlock-key", f"{n:032x}")
         with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/owner")) as answered:
@@ -385,7 +385,7 @@ def test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_da
     assert page.query_selector(".agents-panel img, .agents-panel b, .agents-panel a[href*=evil]") is None, "an agent's name is text, never markup"
     assert "<img" in page.inner_text(".agents-panel")
     page.click("button:has-text('Review…')")
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     dialog = page.inner_text(".agents-dialog")
     assert "Let this agent see my current view" in dialog and "never the values" in dialog
     assert page.is_checked("#agents-allow-view") is False, "nothing is ticked by default beyond the open dataset"
@@ -404,7 +404,7 @@ def test_allow_needs_a_dataset_the_user_has_open(on_server, browser):
     ctx, page = _open(browser, root, mock)
     _panel(page)
     page.click("button:has-text('Review…')")
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
     assert "Open a dataset first" in page.inner_text(".agents-dialog")
     assert mock.count("POST", "grants/g2/allow") == []
@@ -547,7 +547,7 @@ def test_a_lock_far_from_the_unlocks_end_does_not_say_that_it_ran_out(on_server,
     page.click(".agents-panel-head button:has-text('Lock')")
     _wait_state(page, "locked")
     page.click("#btn-agents")
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     assert "reached its end" not in page.inner_text(".agents-dialog")
     ctx.close()
 
@@ -562,7 +562,7 @@ def test_lock_without_an_answer_still_locks_and_says_so(on_server, browser):
     _wait_state(page, "locked")
     assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
     page.click("#btn-agents")
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     assert "AnnZarro did not answer. The key this page held is no longer kept in this browser; it ends when AnnZarro stops." in page.inner_text(".agents-dialog")
     ctx.close()
 
@@ -600,7 +600,7 @@ def test_lock_locks_an_unlocked_page_of_another_browser_too(on_server, browser):
     second.goto(root)
     _ready(second)
     second.click("#btn-agents")
-    second.wait_for_selector(".agents-dialog.show")
+    dialog_open(second)
     second.fill("#agents-unlock-key", OWNER_KEY)
     second.click(".agents-dialog .btn-primary")
     _wait_state(second, "idle")
@@ -666,7 +666,7 @@ def test_unlocking_removes_the_tokens_of_other_instances(on_server, browser):
     page.goto(root)
     _ready(page)
     page.click("#btn-agents")
-    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
     page.fill("#agents-unlock-key", OWNER_KEY)
     page.click(".agents-dialog .btn-primary")
     page.wait_for_function(f"() => localStorage.getItem({json.dumps(STORAGE_KEY)}) !== null")

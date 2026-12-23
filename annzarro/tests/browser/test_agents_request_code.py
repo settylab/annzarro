@@ -24,7 +24,7 @@ from annzarro.tests.browser.test_agent_stage import _owner, agents  # noqa: E402
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
-from annzarro.tests.browser.waits import expect_stays  # noqa: E402
+from annzarro.tests.browser.waits import dialog_open, expect_stays  # noqa: E402
 
 expect = playwright.expect
 ENGINES = os.environ.get("ANNZARRO_BROWSERS", "chromium").split(",")
@@ -93,7 +93,7 @@ class World:
         page.press("#agents-paste", "Enter")
 
     def allow(self, page):
-        page.wait_for_selector(".agents-dialog.show")
+        dialog_open(page)
         page.click(".agents-dialog button:text-is('Allow')")
         page.wait_for_selector(".agents-dialog", state="detached")
 
@@ -428,7 +428,7 @@ def test_a_lock_in_another_tab_closes_the_open_question(world):
     first, second = world.page(), world.page()
     agent = StandIn(world.prompt(first), world.folder)
     world.paste(first, agent.code)
-    first.wait_for_selector(".agents-dialog.show")
+    dialog_open(first)
     world.panel(second).click("#agents-panel button:text-is('Lock')")
     expect(first.locator(".agents-dialog")).to_have_count(0)
     expect(first.locator("#agents-panel")).to_be_hidden()
@@ -469,7 +469,7 @@ def test_a_code_allowed_again_after_its_agent_came_does_not_wait(world):
     for page in (first, second):
         world.panel(page)
         world.paste(page, agent.code)
-        page.wait_for_selector(".agents-dialog.show")
+        dialog_open(page)
     world.allow(first)
     expect(first.locator("#agents-panel")).to_contain_text(WAITING)
     assert agent.collect()["status"] == "allowed"
