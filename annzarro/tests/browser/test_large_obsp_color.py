@@ -345,7 +345,7 @@ def test_a_focus_change_reads_only_the_obsp_row(page, server):
     _status_is(page, "3 of 200 cells shown")
     page.wait_for_function(READY, timeout=30000)
     api = []
-    page.on("request", lambda r: api.append(r.url) if "/api/v1/data/" in r.url else None)
+    page.on("request", lambda r: api.append(r.url) if "/api/v1/data/" in r.url and "/data/fingerprint" not in r.url else None)      # that one is the page's own, 5 s after a load
     for n in ("cell_0030", "cell_0070"):
         with page.expect_request(lambda r: "format=sparse" in r.url, timeout=30000):
             page.evaluate(FOCUS, n)

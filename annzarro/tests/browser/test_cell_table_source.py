@@ -117,7 +117,7 @@ def _search(page, text):
 
 def test_the_two_traces_follow_the_tables_filter_with_no_request(page, served):
     requests = []
-    page.on("request", lambda r: requests.append(r.url) if "/api/v1/data/" in r.url else None)
+    page.on("request", lambda r: requests.append(r.url) if "/api/v1/data/" in r.url and "/data/fingerprint" not in r.url else None)      # that one is the page's own, 5 s after a load
     _open(page, served, {P: _plot_over_table(), TA: TABLE}, open_ids=(P, TA))
     _wait_legend(page, ["in Table 1", "not in Table 1"])
     n_in = _count(page, "in Table 1")
