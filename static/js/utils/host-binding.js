@@ -77,7 +77,8 @@ const SAY = 'painter';
 function sayOf(host, notice, snap, policy) {
     const work = isWork(notice);
     if (!work && !isQuestion(notice)) return null;
-    const say = notice.wait || { text: notice.headline };
+    // a table's build is every panel's that reads the table: one panel's Cancel leaves it while that panel has a wait of its own (utils/wait.js)
+    const say = { ...(notice.wait || { text: notice.headline }), ...(notice.state === 'building' ? { apart: true } : {}) };
     const ways = (notice.actions || []).filter(([name]) => actions.available(name, host));
     const go = ([name]) => () => actions.run(name, host);
     const tick = !work && notice.tick ? { tick: { id: notice.tick, ticked: policy.covers(panelIdOf(host), notice.tick) } } : {};

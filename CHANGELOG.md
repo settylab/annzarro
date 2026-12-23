@@ -23,6 +23,10 @@ with the release after it. Older releases are listed on
   genes are the same; it opens on one press, and where its cells or genes differ, AnnZarro asks once more. Links copied before this version cannot
   say so: check the dataset's path, or copy the link again. The card of a link no longer says **available here** of a dataset with other cells or
   genes than the link was made for.
+- **Cancel in the "Updating…" badge no longer stops a table that other panels may wait for.** A cell or gene table that is being built
+  goes on while the panel has work of its own to stop, and stays in the badge with its own Cancel. The buttons of a notice over a plot
+  now also take a press while the words around them change, and those of a panel's status line take one by key; the keyboard focus stays
+  on the button. So do the buttons of **Gene Set** and of the status row of **Cell Grouping**.
 
 ## 0.9.9 (2026-12-23)
 
