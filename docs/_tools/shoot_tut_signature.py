@@ -36,7 +36,7 @@ FC = "kompot_de_Young_to_Old_fold_change"
 
 
 def shot_tile(page, pid, name):
-    page.add_style_tag(content="#notification-container, .notification, .hoverlayer { display: none !important; }")
+    page.add_style_tag(content="#notification-container, .notification, .hoverlayer, .az-info-tip { display: none !important; }")
     page.evaluate("(t) => document.querySelector(t).scrollIntoView({block: 'start'})", T(pid))
     page.evaluate("() => { const a = document.activeElement; if (a && a.blur) a.blur(); }")
     page.mouse.move(2, 2)
@@ -330,6 +330,7 @@ def shoot(sh, page, log):
     log("aggregation list with down genes: " + json.dumps([(r["v"], r["off"], r["why"] or r["title"]) for r in rows]))
     page.locator(f"{st} button", has_text="Methods").first.click()
     page.wait_for_timeout(600)
+    page.wait_for_function("(s) => !/Waiting for/.test(document.querySelector(s).innerText)", arg=st, timeout=120000)
     shot_tile(page, sigUD, "sig-methods")
     page.keyboard.press("Escape")
     g_age = add_grouping(page, "Cell type by age", ["midres_celltype", "Age"])

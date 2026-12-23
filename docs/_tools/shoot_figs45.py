@@ -395,8 +395,9 @@ def shoot_5abc(s, views) -> None:
     # The colour controls of panel b, open, in a tall window so the plot keeps its size.
     page = s.open(views["cells-and-genes-abc"], dataset=DATASET, viewport={"width": 1600, "height": 1300})
     toggle_controls(s, page, "cell-plot-5b")
-    page.locator('.tile[data-tile-id="cell-plot-5b"] .color-range-controls').screenshot(
-        path=str(OUT / "fig5b-range-controls.png"))
+    box = page.locator('.tile[data-tile-id="cell-plot-5b"] .color-range-controls').bounding_box()
+    page.screenshot(path=str(OUT / "fig5b-range-controls.png"),     # a margin, so no button touches the edge
+                    clip={"x": box["x"] - 8, "y": box["y"] - 8, "width": box["width"] + 16, "height": box["height"] + 16})
     page.context.close()
 
 

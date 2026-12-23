@@ -51,7 +51,7 @@ LINEAGES = [
 
 def shot_tile(page, pid, name, pad=0):
     """The tile with whatever is open over it."""
-    page.add_style_tag(content="#notification-container, .notification, .hoverlayer { display: none !important; }")
+    page.add_style_tag(content="#notification-container, .notification, .hoverlayer, .az-info-tip { display: none !important; }")
     # the tile's top to the top of the scrolling area, so a tile lower in the stack is in the frame
     page.evaluate("""(t) => { const e = document.querySelector(t); e.scrollIntoView({block: 'start'}); }""", T(pid))
     page.evaluate("() => { const a = document.activeElement; if (a && a.blur) a.blur(); }")
@@ -82,7 +82,7 @@ def save_view(page, name, tiles, closed, title):
     (PANELSETS / f"tut-dotplot-{name}.url.txt").write_text(start_link(STORE, view) + "\n")
 
 
-def side_by_side(a, b, out, names=(0.0, 0.085), body=(0.33, 0.46), rows=(0.46, 0.97)):
+def side_by_side(a, b, out, names=(0.0, 0.085), body=(0.33, 0.46), rows=(0.433, 0.97)):
     """The group names and the myeloid section of two tile shots next to each other, the two pieces removed."""
     from PIL import Image
 

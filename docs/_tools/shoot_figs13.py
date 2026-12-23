@@ -544,6 +544,8 @@ def shoot_fig2_sets(s) -> None:
     page.set_viewport_size({"width": vp["width"], "height": 1800})
     tall = page.add_style_tag(content="#session-list-container { max-height: none !important; }")
     time.sleep(0.6)
+    page.mouse.move(2, 2)                    # no button's tooltip over the cards
+    page.wait_for_selector(".tooltip", state="detached")
     crop(page, "#session-modal .modal-content", OUT / "fig2-upload-panel-set.png")
     tall.evaluate("e => e.remove()")
     page.set_viewport_size(vp)

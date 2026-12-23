@@ -416,7 +416,9 @@ def shoot(s, only):
         page.locator(T(PLOT)).scroll_into_view_if_needed()       # the edit happened in a tile further down
         page.wait_for_timeout(500)
         fits(page, f"{T(PLOT)} .tile-content", "gstat-group-changed")
-        page.locator(f"{T(PLOT)} .tile-content").screenshot(path=str(OUT / "gstat-group-changed.png"))
+        box = page.locator(f"{T(PLOT)} .tile-content").bounding_box()      # down to the notice: the plot under it is empty
+        link = page.locator(T(PLOT)).get_by_text("Choose another").bounding_box()
+        page.screenshot(path=str(OUT / "gstat-group-changed.png"), clip={**box, "height": link["y"] + link["height"] + 32 - box["y"]})
         # the grouping's Undo brings the group and the axis back
         page.locator(f"{T(STAGE)} button.cgrp-undo").click()
         page.wait_for_function("(s) => !/no longer a group/i.test(document.querySelector(s).textContent)", arg=T(PLOT), timeout=30000)
