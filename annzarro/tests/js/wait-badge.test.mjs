@@ -283,3 +283,22 @@ test('a question keeps its own buttons beside a wait that can be stopped', () =>
         assert.deepEqual(ran, ['compute']);
     } finally { mock.timers.reset(); }
 });
+
+for (const last of ['read', 'table']) {
+    test(`Cancel leaves a wait that other panels share while the panel has one of its own, and then stops it (the ${last} said last)`, () => {
+        mock.timers.enable({ apis: ['setTimeout'] });
+        try {
+            const ran = [];
+            const end = (key) => () => { ran.push(key); wait(host, null, key); };
+            const says = [['table', { text: 'Building…', apart: true, cancel: end('table'), cancelLabel: 'Cancel for 2 plots' }], ['read', { text: 'Reading…', cancel: end('read') }]];
+            const { host, strip, tag } = waiting(...(last === 'read' ? says : says.reverse()));
+            assert.match(strip()._body.innerHTML, />Cancel</, 'it stops this panel\'s own only, and says so');
+            press(strip, 'cancel');
+            assert.deepEqual(ran, ['read']);
+            assert.match(strip()._body.innerHTML, /Building….*>Cancel for 2 plots</, 'the build is still said, with its own Cancel');
+            press(strip, 'cancel');
+            assert.deepEqual(ran, ['read', 'table']);
+            assert.equal(tag(), null);
+        } finally { mock.timers.reset(); }
+    });
+}

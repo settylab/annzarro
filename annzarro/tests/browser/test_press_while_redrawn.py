@@ -107,6 +107,32 @@ def test_a_button_that_became_another_one_is_not_pressed(page, served):  # noqa:
 
 
 @pytest.mark.parametrize("how", ["mouse", "key"])
+def test_a_button_whose_words_changed_is_not_pressed(page, served, how):  # noqa: F811
+    """"Cancel" became "Cancel for 2 plots" before the button was let go: the user chose the first."""
+    _computing(page, served)
+    tag = {"text": "One", "pop": {"text": "Why", "actions": [["probe", "Cancel", True]]}}
+    page.evaluate(SURFACE, [C, "setStatusTag", "probe", tag])
+    page.click(f"{C} .ps-tag[data-tag='probe']")
+    page.evaluate("""() => { window.__ran = 0; document.addEventListener('click', (e) => { if (e.target.closest('[data-ps-action="probe"]')) window.__ran++; }); }""")
+    button = f"{C} [data-ps-action='probe']"
+    more = {**tag, "pop": {"text": "Why", "actions": [["probe", "Cancel for 2 plots", True]]}}
+    if how == "key":
+        page.focus(button)
+        page.keyboard.down("Space")
+    else:
+        box = page.locator(button).bounding_box()
+        page.mouse.move(box["x"] + 8, box["y"] + box["height"] / 2)
+        page.mouse.down()
+    page.evaluate(SURFACE, [C, "setStatusTag", "probe", more])
+    assert page.inner_text(button) == "Cancel for 2 plots"
+    if how == "key":
+        page.keyboard.up("Space")
+    else:
+        page.mouse.up()
+    assert page.evaluate("() => window.__ran") == 0
+
+
+@pytest.mark.parametrize("how", ["mouse", "key"])
 def test_a_press_on_a_notices_button_holds_while_its_words_change(page, served, how):  # noqa: F811
     gs._slow(page, "refused", 840, tried={"allowed": True, "max_s": 1800, "why": None})
     gs._open(page, served, wait=False)

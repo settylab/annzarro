@@ -4,11 +4,11 @@
  * (utils/panel-surface.js: a panel's strip, a notice over its plot).
  */
 
-/** What tells an element from its siblings: its first class, and a tag, a pop-over or a button by its name (an unnamed way, `wait-0`, by its words), a list of names by the names. */
+/** What tells an element from its siblings: its first class, and a tag or a pop-over by its name, a button by its name and its words (another word is another button), a list of names by the names. */
 function keyOf(node) {
     if (node.nodeType !== 1) return node.nodeType;
     const { tag, pop, psAction } = node.dataset;
-    const words = /^wait-\d/.test(psAction || '') ? node.textContent : isNames(node) ? node.querySelector('ul').textContent : '';
+    const words = psAction ? node.textContent : isNames(node) ? node.querySelector('ul').textContent : '';
     return [node.tagName, node.classList[0], tag, pop, psAction, words].join('|');
 }
 

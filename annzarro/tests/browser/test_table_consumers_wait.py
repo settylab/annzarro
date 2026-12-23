@@ -9,7 +9,8 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     pytest.importorskip("playwright.sync_api")
 
-from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser import axis_sets, waits  # noqa: E402
+from annzarro.tests.browser import test_gene_score_plots as gs  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import GENES, P, _plot, _url, page, served  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
@@ -58,6 +59,10 @@ SEEN = """([cp, gp, gs, cg, cgene]) => {
              grid: (document.querySelector(`.tile[data-tile-id="${cg}"] .cgg`) || {}).innerText || '',
              matrix: [matrix.state, matrix.features, matrix.rows && matrix.rows.length] };
 }"""
+
+
+#: whether the badge's pop-over of a tile says these words
+SAYS = """([t, words]) => ((document.querySelector(t + ' .ps-pop[data-pop="wait"]') || {}).textContent || '').includes(words)"""
 
 
 def _seen(page):
@@ -128,3 +133,38 @@ def test_no_reader_takes_rows_before_the_filters_column_is_there(page, served):
     whole = _seen(page), _add_from(page)
     assert late == whole, "each shows what it shows beside a table loaded whole"
     assert whole[0]["analysis"] == ["open", 13] and whole[0]["matrix"][1] == 13 and len(whole[0]["cells"]) == 3, whole
+
+
+@pytest.mark.parametrize("last", ["read", "table"])
+def test_cancel_ends_the_plots_own_read_and_leaves_the_table_another_plot_waits_for(page, served, last):  # noqa: F811
+    """Two plots are coloured by a closed table that is being built, and one of them reads a new axis: its Cancel ends that read. The build
+    goes on for both, stays in the badge, and the next Cancel stops it."""
+    a, b = "cell-plot-A", "cell-plot-B"
+    configs = {TC: CONFIGS[TC], **{pid: {"id": pid, "title": pid, "x": UMAP[0], "y": UMAP[1],
+                                         "color": {"type": "table", "key": TC, "column": "", "label": "Shallow cells"}} for pid in (a, b)}}
+    held, ended = [], []
+    page.route("**/api/v1/data/obs?*", lambda r: held.append(r))
+    page.goto(_url(served, [a, b], configs))
+    for pid in (a, b):
+        until(page, "(t) => !!((document.querySelector(t + ' .js-plotly-plot') || {}).data || []).length", _tile(pid), timeout=60)
+        until(page, SAYS, [_tile(pid), "Building 'Shallow cells'"])
+    page.on("requestfailed", lambda r: ended.append(r.url) if "/data/obs" in r.url else None)
+    page.select_option(axis_sets.sel(_tile(a), "x", "type"), "obs")
+    until(page, SAYS, [_tile(a), "Reading"])
+    if last == "table":
+        page.evaluate("""async (t) => { const { painter } = await import('/static/js/utils/host-binding.js');
+            painter.paint(document.querySelector(t + ' .js-plotly-plot')); }""", _tile(a))
+    said = gs._notice(page, _tile(a))["text"]
+    assert said.startswith("Building" if last == "table" else "Reading") and "Building" in said and "Reading" in said, said
+
+    gs._action(page, "cancel", _tile(a))
+    page.wait_for_selector(f"{_tile(a)} .ps-tag[data-tag='cancelled']", timeout=5000)
+    page.wait_for_timeout(1000)
+    assert len(ended) == 1, "the read ended"
+    for pid in (a, b):
+        now = gs._notice(page, _tile(pid))
+        assert now["state"] == "working" and now["text"].startswith("Building") and "Reading" not in now["text"], (pid, now)
+        assert now["actions"] == ["cancel|Cancel"], (pid, now)
+
+    gs._action(page, "cancel", _tile(a))
+    until(page, "(t) => { const e = document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]'); return !!e && e.textContent === 'Out of date'; }", _tile(b))

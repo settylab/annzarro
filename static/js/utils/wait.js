@@ -13,7 +13,7 @@
  * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). `line`
  * is a place in the flow (the track stands still and the host is not busy). `under`: an edit that has waited long enough already, so its
  * badge is put at once; whatever else is said is said before it. `early`: such an edit before its time: it puts no badge and only keeps one that
- * is on. One display per host; each caller (an operation, the
+ * is on. `apart`: work that other panels wait for too (a table's build). One display per host; each caller (an operation, the
  * painter) is a `key`, the last one said is shown, and the display goes when none is left. Returns, for what this call said, 'badge' when the badge says
  * it (the painter then leaves its own tag out), 'line' for the line, else null.
  */
@@ -81,11 +81,15 @@ function anchorOf(host, make) {
 /** The buttons of what is said: the question's, or Cancel; then any other way (`also`). */
 const waysOf = (now) => [...(now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : [])), ...(now.also || [])];
 
-/** The badge's buttons. Its pop-over says every wait of the panel (`named`), so its Cancel stops each of them that can be stopped; a question keeps its own. */
+/**
+ * The badge's buttons. Its pop-over says every wait of the panel (`named`), so its Cancel stops each of them that can be stopped, except one that is
+ * `apart` while the panel has its own: that one stays in the badge, and the next Cancel is its. A question keeps its own buttons.
+ */
 function badgeWays(host, now, named) {
-    const keys = [...SAID.get(host)].filter(([, one]) => one.cancel && named.includes(one)).map(([key]) => key);
+    const all = [...SAID.get(host)].filter(([, one]) => one.cancel && named.includes(one)), own = all.filter(([, one]) => !one.apart);
+    const stops = own.length ? own : all, keys = stops.map(([key]) => key);
     if (now.ask || !keys.length) return waysOf(now);
-    const label = named.map((one) => one.cancel && one.cancelLabel).find((words) => words && words !== 'Cancel');      // "Cancel for 3 plots"
+    const label = stops.map(([, one]) => one.cancelLabel).find((words) => words && words !== 'Cancel');      // "Cancel for 3 plots"
     // by key: a wait that ended with the one before it (two steps of one load) is not stopped again
     const cancel = () => { for (const key of keys) SAID.get(host).get(key)?.cancel?.(); };
     return waysOf({ ...now, cancel, cancelLabel: label });
