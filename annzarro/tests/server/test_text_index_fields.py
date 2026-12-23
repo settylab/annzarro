@@ -429,7 +429,7 @@ def test_a_search_looks_at_the_clock_a_few_times_not_once_per_entry(monkeypatch)
             return time.monotonic()
     loaded = synthetic_index(20_000)
     monkeypatch.setattr(text_index, "time", Counting())
-    hits, more, partial = text_index.search(loaded, ["highly_variable"], lambda e: True)
+    hits, more, partial = text_index.search(loaded, ["highly_variable"], lambda e: True, seconds=60)       # the looks are counted, not the time
     assert partial is False and len(hits) == 50
     assert len(calls) <= 2 * 20_000 // text_index.CLOCK_EVERY + 4, len(calls)
 
