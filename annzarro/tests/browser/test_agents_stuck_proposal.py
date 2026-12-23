@@ -286,6 +286,62 @@ def test_a_view_that_does_not_open_over_a_stuck_proposal_leaves_it_its_bar(serve
     ctx.close()
 
 
+@pytest.mark.parametrize("where", ["same dataset", "another dataset"])
+@pytest.mark.parametrize("how", ["link", "panel set"])
+def test_the_retry_of_a_view_that_did_not_open_over_a_stuck_proposal_opens_it_as_the_users(server, browser, how, where):
+    _, a, b = server
+    store = b if where == "another dataset" else a
+    ctx, page, _, _ = _without_the_users_cells(server, browser)
+    page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
+    page.route("**/api/v1/data/subset*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "test"}'))
+    _open_mine(page, how, store, subset={"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["x"]}]})
+    retry = "#notification-container button:has-text('Retry')"
+    page.wait_for_selector(retry, timeout=30000)
+    page.wait_for_selector(STUCK)
+    page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
+    page.unroute("**/api/v1/data/subset*")          # the server is well again
+    page.click(retry)
+    _stands(page, store, [P4], "it opens")
+    _again(page)
+    _stands(page, store, [P4], "the same after a reload")
+    page.go_back()
+    page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
+    page.go_forward()
+    _stands(page, store, [P4], "Forward reaches it again")
+    assert not page.seen_errors
+    ctx.close()
+
+
+@pytest.mark.parametrize("how", ["link", "panel set"])
+def test_a_retry_pressed_during_a_later_preview_opens_the_users_view_as_theirs(server, browser, how):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock, subset=ZS)
+    mine = page.evaluate(CELLS)
+    page.click("#btn-agents")          # before the notice lies over the button
+    page.wait_for_selector("#agents-panel:not([hidden])")
+    _refuse_cells(page)
+    _open_mine(page, how, a, subset={"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["x"]}]})
+    retry = "#notification-container button:has-text('Retry')"
+    page.wait_for_selector(retry, timeout=30000)
+    page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
+    page.unroute("**/api/v1/data/subset*")
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.evaluate("(s) => [...document.querySelectorAll(s + ' button')].find((b) => b.textContent.trim() === 'Preview').click()", _card(page, row))
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    page.click(retry)
+    _stands(page, a, [P4], "it opens")
+    _wait(page, lambda: _results(mock)[-1:] == ["discarded"], "the proposal ends as after a switch")
+    assert row["status"] == "pending", "and can be previewed again"
+    _again(page)
+    _stands(page, a, [P4], "the same after a reload")
+    page.go_back()
+    _is_mine(page, mine, "Back brings the user's own view", at=0)
+    page.go_forward()
+    _stands(page, a, [P4], "Forward reaches it again")
+    ctx.close()
+
+
 @pytest.mark.parametrize("then", ["Back", "a second link"])
 def test_while_a_view_opens_slowly_the_users_own_is_on_screen_and_they_can_go_on(server, browser, then):
     _, a, b = server

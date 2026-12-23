@@ -2689,6 +2689,7 @@
   "test_two_clicks_on_agents_open_one_unlock_dialog"
  ],
  "annzarro/tests/browser/test_agents_stuck_proposal.py": [
+  "test_a_retry_pressed_during_a_later_preview_opens_the_users_view_as_theirs",
   "test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded",
   "test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar",
   "test_a_view_that_does_not_open_during_a_preview_leaves_the_users_own",
@@ -2696,6 +2697,7 @@
   "test_a_view_the_user_opens_during_a_preview_is_theirs",
   "test_the_other_ways_to_open_something_over_a_stuck_proposal",
   "test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed",
+  "test_the_retry_of_a_view_that_did_not_open_over_a_stuck_proposal_opens_it_as_the_users",
   "test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals",
   "test_while_a_view_opens_slowly_the_users_own_is_on_screen_and_they_can_go_on"
  ],

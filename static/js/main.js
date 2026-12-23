@@ -1612,7 +1612,7 @@ const App = (function() {
 
         // keep the open store's own path when the set names it differently
         if (current && located.path && sameDatasetPath(located.path, current, listing)) located.path = current;
-        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => { SessionManager.makeRoom(incoming); if (stuck) stuck.over(incoming); }, what: 'panel set', retry: () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) });
+        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => { SessionManager.makeRoom(incoming); if (stuck) stuck.over(incoming); }, what: 'panel set', retry: async () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck: await leaveForView() }) });
         if (applied && applied.failed) _history.takeBack(pushed);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
