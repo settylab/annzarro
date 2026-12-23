@@ -16826,6 +16826,25 @@
   "test_a_revoke_a_restriction_and_a_repair_reach_every_worker_at_once",
   "test_promoting_and_removing_a_user_reach_every_worker_at_once"
  ],
+ "annzarro/tests/server/test_access_windows.py": [
+  "test_a_dataset_is_shown_from_the_granted_folder_down",
+  "test_a_grant_of_a_real_folder_and_of_a_real_dataset_is_accepted",
+  "test_a_granted_folder_is_read_and_its_neighbours_are_not",
+  "test_a_link_is_judged_by_where_it_leads",
+  "test_a_real_link_to_the_outside_is_refused",
+  "test_a_real_share_is_a_place_of_its_own",
+  "test_a_whole_drive_or_share_can_be_the_granted_folder",
+  "test_an_admin_can_only_grant_what_is_in_the_data_directory",
+  "test_another_drive_and_a_form_that_is_not_the_folder_for_sure_are_refused",
+  "test_another_share_or_server_is_refused_also_a_name_in_another_case",
+  "test_the_letter_of_the_drive_may_be_in_either_case",
+  "test_the_long_form_names_the_same_folder",
+  "test_the_long_form_of_a_name_that_only_it_can_reach_is_another_folder",
+  "test_the_real_long_form_is_the_granted_folder_and_no_other",
+  "test_the_server_answers_for_the_granted_datasets_only",
+  "test_upper_and_lower_case_follow_the_real_folder",
+  "test_without_a_grant_no_spelling_is_read"
+ ],
  "annzarro/tests/server/test_account_password.py": [
   "test_a_copy_of_that_logins_cookie_does_not_either",
   "test_a_login_of_a_removed_account_does_not_open_a_later_one_of_the_name",

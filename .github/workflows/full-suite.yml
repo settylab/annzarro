@@ -536,6 +536,7 @@ jobs:
         shell: bash
         run: >
           python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short --continue-on-collection-errors
+          annzarro/tests/server/test_access_windows.py
           annzarro/tests/server/test_agent*.py
           annzarro/tests/server/test_desktop*.py
           annzarro/tests/server/test_admin_atomic_store.py
