@@ -23,6 +23,7 @@ import gzip
 import json
 import os
 import random
+import struct
 import warnings
 
 import pytest
@@ -78,18 +79,26 @@ _orig_strings = t10._strings
 
 
 def _strings12(group, name, values, chunks, spec, fmt):
-    if spec == "zstd_v2":
-        import numcodecs
-        import numpy as np
-        from annzarro.tests import zarr_compat
-        codec = numcodecs.Zstd(level=3)
-        if not zarr_compat.ZARR_V3:
-            return zarr_compat.write_strings(group, name, values, chunks=chunks, compressor=codec)
-        arr = np.asarray(values, dtype=object)
-        out = group.create_array(name, shape=arr.shape, dtype=str, compressors=codec, chunks=(chunks,))
-        out[...] = arr.astype(str)
-        return out
-    return _orig_strings(group, name, values, chunks, spec, fmt)
+    import numcodecs
+    from annzarro.tests import zarr_compat
+    codec, given = (numcodecs.Zstd(level=3), True) if spec == "zstd_v2" else t10._codec(spec, fmt)
+    if not zarr_compat.ZARR_V3:
+        return zarr_compat.write_strings(group, name, values, chunks=chunks, **({"compressor": codec} if given else {}))
+    if fmt != 2 or chunks != len(values):
+        return _orig_strings(group, name, values, chunks, spec, fmt)
+    # One chunk of format 2, as zarr writes it, without zarr's copies of all names at once.
+    out = group.create_array(name, shape=(len(values),), dtype=str, chunks=(chunks,), **({"compressors": codec} if given else {}))
+    folder = os.path.join(str(group.store.root), out.path)
+    raw = bytearray(struct.pack("<I", len(values)))
+    for value in values:
+        item = value.encode("utf-8")
+        raw += struct.pack("<I", len(item)) + item
+    if name == "_index":                                             # the caller needs the names of a group's member again
+        values.clear()
+    packer = json.load(open(os.path.join(folder, ".zarray")))["compressor"]
+    with open(os.path.join(folder, "0"), "wb") as fh:
+        fh.write(numcodecs.get_codec(packer).encode(raw) if packer else raw)
+    return out
 
 
 def _post(big, post):
@@ -100,7 +109,7 @@ def _post(big, post):
         raw = gzip.decompress(open(chunk, "rb").read())
         with open(chunk, "wb") as fh:
             fh.write(gzip.compress(raw[:1024], 1))
-            fh.write(gzip.compress(raw[1024:], 6))
+            fh.write(gzip.compress(memoryview(raw)[1024:], 6))
         return {"members": 2, "decoded": len(raw), "stored": os.path.getsize(chunk)}
     if post == "zstd2":
         import numcodecs
@@ -108,7 +117,7 @@ def _post(big, post):
         raw = bytes(z.decode(open(chunk, "rb").read()))
         with open(chunk, "wb") as fh:
             fh.write(bytes(z.encode(raw[:1024])))
-            fh.write(bytes(z.encode(raw[1024:])))
+            fh.write(z.encode(memoryview(raw)[1024:]))
         return {"frames": 2, "decoded": len(raw), "stored": os.path.getsize(chunk)}
     if post == "zarray_lie":
         path = os.path.join(idx, ".zarray")
