@@ -195,7 +195,8 @@ def test_it_takes_the_width_its_conditions_need_and_does_not_shrink_while_open(p
     page.select_option(f"{pop} select.dtsb-data", label=LONG)
     page.select_option(f"{pop} select.dtsb-condition", value="between")
     page.wait_for_selector(f"{pop} input.dtsb-value >> nth=1")
-    page.wait_for_function(f"() => parseFloat(document.querySelector('{pop}').style.minWidth) > 440")     # the growth is kept
+    # the growth is over and kept: while the builder changes its fields the width moves, and what is kept follows it
+    page.wait_for_function(f"() => {{ const s = document.querySelector('{pop}'), kept = parseFloat(s.style.minWidth); return kept > 440 && kept === s.offsetWidth; }}")
     wide = page.evaluate(width)
     line = page.evaluate("(s) => document.querySelector(s + ' .dtsb-criteria').offsetHeight", pop)
     assert line <= 48, ("the condition is one line", line, wide)

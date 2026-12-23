@@ -140,11 +140,12 @@ test('a Decline that fails is said', async (t) => {
 
 for (const [name, wait] of [['is opening', 'open'], ['has a Keep that is never answered', 'acceptProposal']]) {
     test(`a page locked while a preview ${name} does not stay on it`, async (t) => {
-        let go = null;
+        let go = null, begun = null;
+        const opening = new Promise((resolve) => { begun = resolve; });
         const held = new Promise((resolve, reject) => { go = wait === 'open' ? () => resolve({ status: 'ok', position: 1, losses: [], before: {} }) : () => reject(LOST); });
-        const { proposals, seen, bar } = decisions(t, wait === 'open' ? { host: { open: () => held } } : { api: { acceptProposal: () => held } });
+        const { proposals, seen, bar } = decisions(t, wait === 'open' ? { host: { open: () => { begun(); return held; } } } : { api: { acceptProposal: () => held } });
         let step = proposals.preview(PROPOSAL);
-        if (wait === 'open') await new Promise((r) => setTimeout(r, 20));
+        if (wait === 'open') await opening;
         else { await step; step = proposals.keep(); }
         await proposals.discard({ tell: false });      // what a lock does (controller.js `forget`)
         go();
