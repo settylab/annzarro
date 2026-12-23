@@ -104,6 +104,8 @@ Authentication
 Cross-origin requests
 : No `Access-Control-Allow-Origin` header is sent unless `server.cors_enabled` is set; then it
   applies to `/api/*` for the origins in `server.cors_origins` ({doc}`configuration`).
+  Without it, a data request that names a web address (`https://`, `s3://`, `gs://`) and comes from a page of another site is answered
+  `403` with `"reason": "other_site"`. AnnZarro's own page, a link to it and programs are not concerned.
 
 ## Data slices
 

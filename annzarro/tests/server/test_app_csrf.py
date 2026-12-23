@@ -7,6 +7,7 @@ later is covered without touching this file. These tests use a plain Flask clien
 conftest's one that behaves like the page.
 """
 import re
+import sys
 
 import pytest
 from flask.testing import FlaskClient
@@ -373,3 +374,58 @@ def test_auth_me_hands_a_signed_in_page_its_current_token(app):
 def test_the_logout_page_sends_a_content_security_policy(app):
     response = sign_in(app, USER).get("/logout")
     assert "form-action 'self'" in response.headers["Content-Security-Policy"]
+
+
+# --- data requests that name a web address: what a browser says of where they come from ---
+
+STORE = "https://data.example.org/atlas.zarr"
+
+
+@pytest.fixture
+def reached(monkeypatch):
+    """The addresses the server went to (none is really asked)."""
+    from annzarro.core import ZarrReader, remote
+    asked = []
+
+    def ask(url, *args, **kwargs):
+        asked.append(url)
+        raise FileNotFoundError(url)
+    for module in (remote, sys.modules[ZarrReader.__module__]):
+        monkeypatch.setattr(module, "open_remote_group", ask)
+    return asked
+
+
+def local_app(tmp_path, **config):
+    from annzarro.server.core import create_app
+    return create_app({"TESTING": True, "host": "127.0.0.1", "data_dir": str(tmp_path), "log_file": str(tmp_path / "server.log"), **config})
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+@pytest.mark.parametrize("path", ["data/info?dataset_path=", "data/cells?dataset_path=", "datasets/details?path=",
+                                  "zarr/url?url="])
+def test_a_page_elsewhere_gets_no_data_of_a_web_address(tmp_path, reached, path, site):
+    client = local_app(tmp_path).test_client()
+    response = client.get(f"/api/v1/{path}{STORE}", headers={"Sec-Fetch-Site": site})
+    assert reached == []
+    assert (response.status_code, response.get_json()["reason"]) == (403, "other_site")
+
+
+@pytest.mark.parametrize("headers", [
+    {}, {"Sec-Fetch-Site": "none"}, {"Sec-Fetch-Site": "same-origin"},
+    # behind a proxy the browser knows the proxy's name, the server its own
+    {"Sec-Fetch-Site": "same-origin", "Referer": "https://lab.example.org/annzarro/"},
+], ids=["program", "address-bar", "own-page", "behind-a-proxy"])
+def test_the_own_page_and_programs_get_it(tmp_path, reached, headers):
+    local_app(tmp_path).test_client().get(f"/api/v1/data/info?dataset_path={STORE}", headers=headers)
+    assert reached and set(reached) == {STORE}
+
+
+def test_other_requests_of_a_page_elsewhere_are_answered_as_before(tmp_path, reached):
+    client = local_app(tmp_path).test_client()
+    elsewhere = {"Sec-Fetch-Site": "cross-site"}
+    assert client.get(f"/?dataset_path={STORE}", headers=elsewhere).status_code == 200
+    assert client.get("/api/v1/datasets", headers=elsewhere).status_code == 200
+    assert client.get("/api/v1/data/info?dataset_path=none.zarr", headers=elsewhere).get_json()["reason"] != "other_site"
+    # the site's own choice: other origins may use the API
+    local_app(tmp_path, cors_enabled=True).test_client().get(f"/api/v1/data/info?dataset_path={STORE}", headers=elsewhere)
+    assert reached
