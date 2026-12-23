@@ -4348,8 +4348,8 @@ mark.dsi-mark { background: rgba(255, 200, 0, 0.5); color: inherit; padding: 0 0
 
 .az-line-select-btn { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 
-/* lines in effect, the tool left */
-.az-line-select-btn.is-on:not(.active) { background-color: var(--az-accent-bg); }
+/* lines in effect, the tool left. Not under the pointer or the keyboard's focus: there the button is solid and its word white. */
+.az-line-select-btn.is-on:not(.active):not(:hover):not(:focus-visible) { background-color: var(--az-accent-bg); }
 
 .az-line-select-btn.active {
     background-color: #dc3545;
