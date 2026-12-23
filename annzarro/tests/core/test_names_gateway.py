@@ -540,6 +540,24 @@ def _old_categorical(tmp_path):
     return reader, reader._get_root(dataset_path=path)["obs"]["old"]
 
 
+def test_categories_of_an_old_column_that_cannot_be_read_are_named_and_a_stall_stays_a_stall(tmp_path, monkeypatch):
+    from annzarro.core import string_chunks
+    from annzarro.core.remote import RemoteTimeout
+    reader, column = _old_categorical(tmp_path)
+    assert reader._legacy_categories(column).tolist() == ["lo", "hi"], "the case: it reads"
+
+    def failing(error):
+        def as_text(values):
+            raise error
+        return as_text
+    monkeypatch.setattr(string_chunks, "as_text", failing(OSError("a broken chunk")))
+    with pytest.raises(KeyError, match="categories of column 'old'.*are not in the store"):
+        reader._legacy_categories(column)
+    monkeypatch.setattr(string_chunks, "as_text", failing(TimeoutError("quiet")))
+    with pytest.raises(RemoteTimeout):
+        reader._legacy_categories(column)
+
+
 def test_a_store_that_does_not_open_is_said_in_our_own_words(tmp_path, monkeypatch):
     from annzarro.core.user_error import is_own
     reader, _ = _old_categorical(tmp_path)

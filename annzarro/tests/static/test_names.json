@@ -8528,6 +8528,7 @@
   "test_an_axis_without_an_index_is_named_by_position",
   "test_an_h5ad_heap_collection_far_larger_than_the_names_in_it",
   "test_an_h5ad_layout_with_no_bounded_decoder",
+  "test_categories_of_an_old_column_that_cannot_be_read_are_named_and_a_stall_stays_a_stall",
   "test_h5ad_as_anndata_writes_it",
   "test_h5ad_behind_a_user_block_and_with_chunks_left_out",
   "test_h5ad_filters_left_out_for_one_chunk",

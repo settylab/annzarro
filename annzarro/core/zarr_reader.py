@@ -2072,7 +2072,13 @@ class ZarrReader(CacheSettings):
     def _legacy_categories(self, column):
         """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one."""
         found = self._legacy_node(column)
-        return None if found is None else np.asarray(string_chunks.as_text(found[0][:]), dtype=object)
+        if found is None:
+            return None
+        try:
+            return np.asarray(string_chunks.as_text(found[0][:]), dtype=object)
+        except Exception as exc:
+            raise_if_timeout(exc)
+            raise MissingKeyError(f"The categories of column '{column.basename}' ('{found[1]}') are not in the store") from exc
 
     def _get_categorical_values(self, group, indices=None, return_categories=False):
         """
