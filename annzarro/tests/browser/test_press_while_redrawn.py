@@ -120,22 +120,27 @@ def test_a_button_stays_under_the_pointer_while_the_text_over_it_grows(page, ser
 
 
 def test_a_press_itself_wraps_no_line_of_the_pop_over(page, served):  # noqa: F811
-    """The width held is not a fraction of a pixel less than the words need. Tried with 60 texts: their widths end in all sorts of fractions."""
+    """The width held is not a fraction of a pixel less than the words need. Tried with 60 texts; the letter spacing
+    gives them the widths with fractions that some screens have (without it they are whole here)."""
     _computing(page, served)
+    page.add_style_tag(content=".ps-pop-text { letter-spacing: 0.013px; }")
     tag = {"text": "One", "pop": {"text": "Why", "actions": [["probe", "Do it", True]]}}
     page.evaluate(SURFACE, [C, "setStatusTag", "probe", tag])
     page.click(f"{C} .ps-tag[data-tag='probe']")
-    grown = page.evaluate("""async (tile) => { const m = await import('/static/js/utils/panel-surface.js'), plot = document.querySelector(tile + ' .js-plotly-plot'), grown = [];
+    grown, below = page.evaluate("""async (tile) => { const m = await import('/static/js/utils/panel-surface.js'), plot = document.querySelector(tile + ' .js-plotly-plot'), grown = [];
+        let below = 0;      // widths that rounding to the nearest makes smaller
         const pop = () => document.querySelector(tile + " .ps-pop[data-pop='probe']");
         for (let n = 1; n <= 60; n++) {
             m.setStatusTag(plot, 'probe', { text: 'One', pop: { text: 'Reading ' + 'il1m'.repeat(9).slice(0, 1 + n % 30) + n, actions: [['probe', 'Do it', true]] } });
-            const before = pop().getBoundingClientRect().height, button = pop().querySelector('[data-ps-action]');
+            const { height: before, width } = pop().getBoundingClientRect(), button = pop().querySelector('[data-ps-action]');
+            if (Math.round(width) < width) below++;
             button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
             if (pop().getBoundingClientRect().height > before + 1) grown.push(n);
             button.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
             await new Promise((done) => setTimeout(done, 60));
         }
-        return grown; }""", C)
+        return [grown, below]; }""", C)
+    assert below > 10, "the case: there are such widths"
     assert grown == []
 
 
