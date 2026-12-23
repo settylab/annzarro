@@ -8,27 +8,6 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-### Fixed
-- **A dataset opened by its address (http, s3, gs) opens on every server.** With `server.follow_symlinks_outside: false`, and on every
-  server with zarr 3.0 to 3.3, the page's first question about the dataset, its fingerprint, was answered with "Dataset not found".
-- **A dataset that is not where a link says is never replaced by another one.** A link, a panel set or a step back to a dataset that had gone, was
-  mistyped or whose address answered that it is not there or not allowed opened another dataset of the server with the same name, or with the same names of cells and genes, with
-  a notice that went away: its numbers then stood under a link to a different dataset. Now nothing else is opened by itself. The page and the
-  **Open this link?** card say which dataset could not be opened and why, and name the ones that may be meant with their whole paths. One opens when
-  you press **Open that dataset**; an address has **Retry**; the link in the address bar stays as it was until then. This also asks once for a
-  dataset that was only moved. Two rare cases remain, both with a dataset in the folder AnnZarro was started in, outside its data folders: a link
-  copied for it carries no mark, and a link that holds only a name is still looked for there when the data folder has none of that name.
-- **The link copied for a dataset outside the data folder asks before it opens one of that name.** Such a link holds the file name alone, never the
-  folder, so a dataset of the same name in the data folder opened in its place without a word. New links say whether their dataset lay in the
-  data folder or outside, where it is known. For one from outside, the page names the dataset it found, with its whole path and whether its cells and
-  genes are the same; it opens on one press, and where its cells or genes differ, AnnZarro asks once more. Links copied before this version cannot
-  say so: check the dataset's path, or copy the link again. The card of a link no longer says **available here** of a dataset with other cells or
-  genes than the link was made for.
-- **Cancel in the "Updating…" badge no longer stops a table that other panels may wait for.** A cell or gene table that is being built
-  goes on while the panel has work of its own to stop, and stays in the badge with its own Cancel. The buttons of a notice over a plot
-  now also take a press while the words around them change, and those of a panel's status line take one by key; the keyboard focus stays
-  on the button. So do the buttons of **Gene Set** and of the status row of **Cell Grouping**.
-
 ## 0.9.9 (2026-12-23)
 
 ### Added
