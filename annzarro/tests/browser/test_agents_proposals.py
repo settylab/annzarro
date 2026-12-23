@@ -385,7 +385,8 @@ def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(
     mock.end(row["id"], "withdrawn", "The agent withdrew it.")
     page.wait_for_selector("#agents-preview-bar", state="detached")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
-    assert "The agent withdrew this proposal, so the preview was closed." in page.inner_text("#notification-container")
+    withdrawn = "The agent withdrew this proposal, so the preview was closed."
+    _wait(page, lambda: withdrawn in page.inner_text("#notification-container"), "the notice comes after the view before is back")
     page.click(f"{_card(page, other)} button:has-text('Preview')")
     page.wait_for_selector(f".tile[data-tile-id='{P2}']")
     page.go_back()
@@ -519,8 +520,7 @@ def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_u
     page.click(f"{card} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     assert "No column 'D' here." in page.inner_text("#agents-preview-bar")
-    page.wait_for_function("(before) => document.getElementById('cell-count').textContent !== before", arg=cells)
-    assert page.evaluate(CELLS).startswith("50"), page.evaluate(CELLS)
+    _wait(page, lambda: page.evaluate(CELLS).startswith("50"), "the proposal's 50 cells")      # not "another text": it is "-" while the cells load
     assert page.evaluate(INTENT) == kept, "a preview writes no intent"
     page.click("#agents-preview-bar button:has-text('Discard')")
     page.wait_for_function("(want) => document.getElementById('cell-count').textContent === want", arg=cells, timeout=30000)

@@ -12,9 +12,13 @@ import shutil
 import numpy as np
 import pytest
 
-import playwright.sync_api as playwright
-from annzarro.tests.browser import test_gene_set_panel as gsp
-from annzarro.tests.browser.test_memory_guard import DATA_DIR, _serve
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser import test_gene_set_panel as gsp  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import DATA_DIR, _serve  # noqa: E402
 
 NAMES = {"GENE003": "F2", "GENE004": "SET", "GENE005": "1234", "GENE006": "WAS"}
 
