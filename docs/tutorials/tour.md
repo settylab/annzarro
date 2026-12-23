@@ -378,7 +378,7 @@ needs no new data from the server, because the plot already holds every cell.
 
     ```{figure} ../_static/screens/paper/fig2-table-controls.png
     :class: screenshot
-    :alt: Cell table with its controls open: the Columns 3 button, Methods, Undo and Export CSV; Advanced search (2) with highres_celltype Equals HSC AND kompot_da_Young_to_Old_lfc_zscore Greater than 2; the columns Cell ID, highres_celltype, kompot_da_Young_to_Old_lfc_zscore and Age; 290 of 8,090 entries.
+    :alt: Cell table with its controls open (Columns 3, Filter 2, Line filter, Methods, Undo, Export CSV) and the Filter pop-over hanging over the rows: the search field, then Advanced search (2) with highres_celltype Equals HSC AND kompot_da_Young_to_Old_lfc_zscore Greater than 2, and 290 of 8,090 cells.
     :width: 80%
 
     The table with its controls open and the two conditions.
@@ -412,10 +412,10 @@ The search field at the top of the table's **Filter** narrows the rows further, 
 
     ```{figure} ../_static/screens/tutorials/we5-regex.png
     :class: screenshot
-    :alt: The table's search box holding (Mid|Old) with the regular-expression and smart-search options switched on; rows of Mid HSCs with z-scores near 10; the footer "Showing 1 to 25 of 286 entries (filtered from 8,090 total entries)".
+    :alt: The Filter pop-over with (Mid|Old) in its search field, regular expression switched on and the two conditions under it; rows of Mid HSCs with their z-scores; the footer "Showing 1 to 25 of 286 entries (filtered from 8,090 total entries)".
     :width: 70%
 
-    A regular expression in the search box, combined with the two conditions.
+    A regular expression in the search field of **Filter**, combined with the two conditions.
     ```
 
     Keep the parentheses. With smart search on (the wand, the default), `Mid|Old` without them

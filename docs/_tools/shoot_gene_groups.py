@@ -31,7 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import SURFACE, add_entity_column, close_columns, open_columns  # noqa: E402
+from tut_ui import SURFACE, add_entity_column, close_columns, close_filter, open_columns, open_filter  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -159,7 +159,7 @@ SETTLED = f"""() => {{ const s = window.PanelManager.getPanel('{GS}')._debugStat
 
 
 def criterion(page, n, col, cond, val):
-    c = page.locator(f"{T(TBL)} .dtsb-criteria").nth(n)
+    c = page.locator(f"{open_filter(page, T(TBL))} .dtsb-criteria").nth(n)
     c.locator(".dtsb-data").select_option(label=col)
     page.wait_for_timeout(600)
     c.locator(".dtsb-condition").select_option(label=cond)
@@ -170,7 +170,7 @@ def criterion(page, n, col, cond, val):
 
 
 def set_value(page, n, val):
-    box = page.locator(f"{T(TBL)} .dtsb-criteria").nth(n).locator("input.dtsb-value").first
+    box = page.locator(f"{open_filter(page, T(TBL))} .dtsb-criteria").nth(n).locator("input.dtsb-value").first
     box.fill(str(val))
     box.press("Tab")
     page.wait_for_timeout(1500)
@@ -189,7 +189,8 @@ def focus_cell(sh, page, name):
 
 
 def clip(page, path, selectors, pad=6):
-    page.evaluate("window.scrollTo(0, 0)")
+    page.evaluate("""() => { for (const e of document.querySelectorAll('#tile-container, #tile-container *'))
+        if (e.scrollTop) e.scrollTop = 0; window.scrollTo(0, 0); }""")
     page.wait_for_timeout(300)
     boxes = [page.locator(s).first.bounding_box() for s in selectors]
     boxes = [b for b in boxes if b]
@@ -259,12 +260,14 @@ def shoot(sh, store: str) -> None:
             fail(f"header '{want}' missing: {h}")
 
     # 2. Conditions on those columns
-    page.locator(f"{t} button", has_text="Add condition").first.click()
+    pop = open_filter(page, t)
+    page.locator(f"{pop} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
     criterion(page, 0, RHO_LABEL, "Greater than", 0.3)
-    page.locator(f"{t} button", has_text="Add condition").first.click()
+    page.locator(f"{pop} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
     criterion(page, 1, FC_LABEL, "Greater than", 0.1)
+    close_filter(page, t)
     sh.ready(page)
     n_rows, n_plot = rows_passing(page), plot_in_table(page)
     log(f"filter rho > 0.3 AND fc(monocyte) > 0.1: {info(page)}; rows passing {n_rows}; volcano colours {n_plot}")
@@ -314,6 +317,7 @@ def shoot(sh, store: str) -> None:
 
     # 4. Tighten a threshold: the table, the volcano and the gene set panel follow
     set_value(page, 0, 0.4)
+    close_filter(page, t)
     sh.ready(page)
     n_rows2, n_plot2 = rows_passing(page), plot_in_table(page)
     log(f"filter rho > 0.4: {info(page)}; rows {n_rows2}; volcano colours {n_plot2}")
@@ -358,8 +362,11 @@ def shoot(sh, store: str) -> None:
     if gs_state(page)["stale"]:
         fail("the gene set panel went stale on a cell focus change")
     clean(page)
-    clip(page, OUT / "gene-groups-refocused-header.png", ["#focused-cell", f"{T(TBL)} .dataTables_scrollHead",
-                                                           f"{T(TBL)} .dataTables_info"])
+    # the last column, the monocyte's, scrolled into view; the line above the table says how many genes pass
+    page.evaluate(f"() => {{ const b = document.querySelector('{T(TBL)} .dataTables_scrollBody'); b.scrollLeft = b.scrollWidth; }}")
+    page.wait_for_timeout(500)
+    clip(page, OUT / "gene-groups-refocused-header.png", ["#app-header", f"{T(TBL)} .dataTables_scrollHead",
+                                                           f"{T(TBL)} .dataTables_scrollBody table"])
     # the list now offers the LMPP (the focused cell), beside the monocyte column the table already holds
     toggle_controls(sh, page, TBL)
     open_columns(page, t, "layers")

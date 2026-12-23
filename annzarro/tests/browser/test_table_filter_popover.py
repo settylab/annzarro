@@ -155,6 +155,25 @@ def test_clear_on_the_line_takes_the_filter_off_with_the_controls_hidden(page, s
     page.wait_for_selector(f"{TAB} .az-filter-line", state="hidden")
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_line_filter_button_with_lines_in_effect_is_legible_under_the_pointer_and_the_focus(page, server, theme):
+    _open(page, server, [KIND])
+    button = page.locator(f"{TAB} .az-line-select-btn")
+    # the state the bar gives it when a drawn line is among the conditions
+    button.evaluate("(b, t) => { document.documentElement.dataset.theme = t; b.style.transition = 'none'; b.classList.add('is-on'); }", theme)
+    contrast = """(b) => { const lum = (c) => { const [r, g, bl] = c.match(/[\\d.]+/g).slice(0, 3).map(Number).map(v => v / 255)
+            .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+        const s = getComputedStyle(b); const [hi, lo] = [lum(s.color), lum(s.backgroundColor)].sort((x, y) => y - x);
+        return (hi + 0.05) / (lo + 0.05); }"""
+    button.hover()
+    assert button.evaluate(contrast) >= 3, "under the pointer"
+    page.mouse.move(0, 0)
+    page.focus(f"{TAB} .az-filter-btn")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.classList.contains('az-line-select-btn')")
+    assert button.evaluate(contrast) >= 3, "with the keyboard's focus"
+
+
 @pytest.mark.parametrize("width", [400, 1400])
 def test_a_nested_filter_never_scrolls_sideways_and_every_select_says_its_choice(page, server, width):
     page.set_viewport_size({"width": 1400, "height": 1000})

@@ -33,6 +33,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, DSF, Session  # noqa: E402
+from tut_ui import open_filter, show_controls  # noqa: E402
 
 OUT = HERE.parent / "_static" / "screens" / "tutorials"
 PANELSETS = HERE.parent / "_static" / "panelsets" / "paper"
@@ -234,10 +235,6 @@ def fade(sh, data):
 def rows(sh, data):
     v, ds = view_of("cells-and-genes-d")
     page = sh.open(v, dataset=str(data / ds))
-    # The view's table carries a five-condition filter. Tiles grow with their content (the page scrolls), so its open
-    # Advanced search makes the split taller than the window and stretches the plot beside it: this shot is of the plot,
-    # so the table's filter builder is folded away for the capture only.
-    page.add_style_tag(content=".tile[data-tile-id^='gene-table'] .dtsb-searchBuilder { display: none !important; }")
     sh.ready(page)
     G = next(k for k in v["layout"]["panelConfigs"] if k.startswith("gene-plot"))
     toggle_controls(sh, page, G)
@@ -258,40 +255,38 @@ def rows(sh, data):
 
 def table(sh, data):
     v, ds = view_of("interface-table-filter")
-    page = sh.open(v, dataset=str(data / ds))
+    page = sh.open(v, dataset=str(data / ds), viewport={"width": 2000, "height": 1000})     # wide enough for the pop-over to hang inside the table's tile
     tab = next(k for k in v["layout"]["panelConfigs"] if k.startswith("cell-table"))
     t = T(tab)
     info = lambda: page.locator(f"{t} .dataTables_info").first.inner_text()  # noqa: E731
     sh.log.append(f"WE5 start: {info()}")
-    box = page.locator(f"{t} .dataTables_filter input, {t} .dt-search input").first
-    box.fill("Mid|Old")
-    box.press("Enter")
-    sh.ready(page)
+    def search(text: str):          # Enter keeps the search and closes the pop-over, so each search opens it again
+        field = page.locator(f"{open_filter(page, t)} .az-filter-search input")
+        field.fill(text)
+        field.press("Enter")
+        sh.ready(page)
+
+    search("Mid|Old")
     sh.log.append(f"WE5 step 29: 'Mid|Old' without regex: {info()}")
-    page.locator(f"{t} .dt-search-option[title='Regular expression mode']").first.click()
+    page.locator(f"{open_filter(page, t)} [id^=btnRegex_]").click()
     sh.ready(page)
     sh.log.append(f"WE5 step 29: 'Mid|Old' with regex: {info()}")
     # With smart search on (the default) DataTables wraps the term as ^(?=.*?TERM).*$, so a
     # bare alternation binds Old to the start of the row; parentheses keep it whole.
-    box.fill("(Mid|Old)")
-    box.press("Enter")
-    sh.ready(page)
+    search("(Mid|Old)")
     sh.log.append(f"WE5 step 29: '(Mid|Old)' with regex: {info()}")
     sh.log.append("WE5 step 29: plot = " + json.dumps(page.evaluate("""() => {
         const g = document.querySelector('.tile[data-tile-id^="cell-plot"] .js-plotly-plot');
         return g._fullData.map(t => [t.name, (t.x || []).length]); }""")))
-    crop(page, "we5-regex", [f"{t} .dt-search-container", f"{t} .dataTables_info"], pad=8)
+    pop = open_filter(page, t)
+    crop(page, "we5-regex", [f"{t} .az-table-bar", pop, f"{t} .dataTables_info"], pad=4)
 
-    box.fill("Old")
-    box.press("Enter")
-    sh.ready(page)
+    search("Old")
     sh.log.append(f"WE5 step 29: 'Old' with regex: {info()}")
-    box.fill("(Mid|Old)")
-    box.press("Enter")
-    sh.ready(page)
+    search("(Mid|Old)")
 
     # Step 31: Export CSV writes the rows that pass
-    toggle_controls(sh, page, tab)
+    show_controls(page, t)          # shown already after the searches: opening the pop-over shows them
     with page.expect_download() as dl:
         page.locator(f"{t} button", has_text="Export CSV").click()
     path = Path(tempfile.mkdtemp()) / dl.value.suggested_filename

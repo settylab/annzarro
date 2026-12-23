@@ -80,13 +80,14 @@ def pop(page, name):
 
 
 def shoot_signature(sh, data_dir):
-    page = sh.open(view([SIG1], name="signature"), dataset=ds(D, data_dir), viewport={"width": 1200, "height": 560})
+    page = sh.open(view([SIG1], name="signature"), dataset=ds(D, data_dir), viewport={"width": 1200, "height": 600})
     settle(page, sh, 2.0)
     t = T(SIG1)
     capture(sh, page, "signature-panel", t, marks=[
         (1, f"{t} [data-methods]"), (2, f"{t} button:has-text('Distribution')"), (3, f"{t} input[placeholder*='Search']"),
         (4, f"{t} button:has-text('Paste or upload')"), (5, f"{t} button:has-text('Add from')"), (6, f"{t} button:has-text('Up/Down')"),
         (7, f"{t} button:has-text('Undo')")])
+    page.set_viewport_size({"width": 1200, "height": 1500})     # the whole pop-over, not cut inside a line
     page.locator(f"{t} [data-methods]").click()
     page.wait_for_selector(pop(page, "methods"))
     time.sleep(0.6)

@@ -131,7 +131,7 @@ def gene_table(tid, title, columns, criteria=None):
 
 
 def cell_table(tid, title, age):
-    return {"id": tid, "title": title, "pageLength": 5,
+    return {"id": tid, "title": title, "pageLength": 10,
             "columns": [{"type": "obs", "key": "midres_celltype", "column": ""}, {"type": "obs", "key": "Age", "column": ""}],
             "searchBuilderEnabled": True,
             "searchBuilderConfig": {"criteria": [obs_eq("midres_celltype", "Monocyte"), obs_eq("Age", age)], "logic": "AND"}}
@@ -144,10 +144,11 @@ def view(layout, configs, controls=None, focus="Chil3"):
                        "panelConfigs": configs}}
 
 
-def plot_and(pid, plot, *extra, controls=None, focus="Chil3", below=False):
+def plot_and(pid, plot, *extra, controls=None, focus="Chil3", below=False, heights=None):
     """The Gene Plot over the full width with its controls open (its axis row needs the width to show the grouping and
     the group by name); the panels it reads are closed (`below=False`: a closed grouping or table still serves its
-    cells), or side by side under the plot (`below=True`)."""
+    cells), or side by side under the plot (`below=True`). `heights` (px of the plot's row and of the row under it)
+    makes them two rows of the page, for a plot short enough that the panels under it are in the window."""
     cfgs = {pid: plot}
     for cfg in extra:
         cfgs[cfg["id"]] = cfg
@@ -158,6 +159,10 @@ def plot_and(pid, plot, *extra, controls=None, focus="Chil3", below=False):
     under = tile(extra[0]["id"])
     for cfg in extra[1:]:
         under = split("horizontal", under, tile(cfg["id"]))
+    if heights:
+        v = view(None, cfgs, controls or {pid: True}, focus)
+        v["layout"]["hierarchy"] = [{**tile(pid), "height": heights[0]}, {**under, "height": heights[1]}]
+        return v
     return view(split("vertical", tile(pid), under, 78), cfgs, controls or {pid: True}, focus)
 
 
@@ -204,7 +209,7 @@ def stage_heatmap(controls=False):
 CELL_TABLES = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean of logged_counts: young (x) against old monocytes (y)",  # noqa: E731
                                                table_stat(CT_YOUNG), table_stat(CT_OLD), table=TABLE),
                                cell_table(CT_YOUNG, "Young monocytes", "Young"), cell_table(CT_OLD, "Old monocytes", "Old"),
-                               monocyte_table(), CT(), focus="Chil3", below=True)
+                               monocyte_table(), CT(), focus="Chil3", below=True, heights=(420, 480))
 AGG = lambda: plot_and(PLOT, gene_plot(PLOT, "Mean of logged_counts in monocytes", stat("Monocyte", layer=LOG), stat("Neutrophil", layer=LOG)), CT())  # noqa: E731
 VARM_CHECK = lambda: plot_and(PLOT, gene_plot(PLOT, "Stored monocyte mean (x) against the live monocyte mean (y)",  # noqa: E731
                                               {"type": "varm", "key": "mean_by_celltype", "column": "Monocyte"},
@@ -352,7 +357,7 @@ def shoot(s, only):
         page.context.close()
 
     if want("columns"):
-        page = s.open(COLUMNS_VIEW(), viewport={"width": 2400, "height": 2200})
+        page = s.open(COLUMNS_VIEW(), viewport={"width": 3200, "height": 2200})     # wide enough for all six columns
         wait_rows(page, TABLE2)
         info_t = info(page, TABLE2)
         print("NUMBER columns table:", info_t)
@@ -411,7 +416,9 @@ def shoot(s, only):
         page.locator(T(PLOT)).scroll_into_view_if_needed()       # the edit happened in a tile further down
         page.wait_for_timeout(500)
         fits(page, f"{T(PLOT)} .tile-content", "gstat-group-changed")
-        page.locator(f"{T(PLOT)} .tile-content").screenshot(path=str(OUT / "gstat-group-changed.png"))
+        box = page.locator(f"{T(PLOT)} .tile-content").bounding_box()      # down to the notice: the plot under it is empty
+        link = page.locator(T(PLOT)).get_by_text("Choose another").bounding_box()
+        page.screenshot(path=str(OUT / "gstat-group-changed.png"), clip={**box, "height": link["y"] + link["height"] + 32 - box["y"]})
         # the grouping's Undo brings the group and the axis back
         page.locator(f"{T(STAGE)} button.cgrp-undo").click()
         page.wait_for_function("(s) => !/no longer a group/i.test(document.querySelector(s).textContent)", arg=T(PLOT), timeout=30000)
@@ -452,6 +459,10 @@ def shoot(s, only):
         say("young x old monocytes", pts, ["Chil3", "Apoe", "Prtn3", "Fosb", "Fkbp5", "H2-Q7"])
         n, r = corr(pts)
         print(f"NUMBER r over {n} genes {r:.3f}")
+        page.click(f"{T(PLOT)} .tile-toggle-controls")      # the plot's controls closed: the panels under it are in view
+        s.ready(page)
+        page.evaluate("window.dispatchEvent(new Event('resize'))")
+        s.ready(page)
         s.shot(page, "gstat-cell-tables")
         page.context.close()
 

@@ -28,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import T, add_panel, pick_color_map, make_gene_table, controls_dump, data_dir_with, fail, make_signature, open_plain, plot_data, rename, until  # noqa: E402
+from tut_ui import T, add_panel, close_filter, open_filter, pick_color_map, make_gene_table, controls_dump, data_dir_with, fail, make_signature, open_plain, plot_data, rename, until  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -82,7 +82,7 @@ def save_view(page, name, tiles, closed, title):
     (PANELSETS / f"tut-dotplot-{name}.url.txt").write_text(start_link(STORE, view) + "\n")
 
 
-def side_by_side(a, b, out, names=(0.0, 0.085), body=(0.33, 0.46), rows=(0.46, 0.97)):
+def side_by_side(a, b, out, names=(0.0, 0.085), body=(0.33, 0.46), rows=(0.433, 0.97)):
     """The group names and the myeloid section of two tile shots next to each other, the two pieces removed."""
     from PIL import Image
 
@@ -427,9 +427,10 @@ def sections(sh, page, log, de, grp):
                               [("kompot_de_Young_to_Old_is_de", "Equals", "Yes")] + ([(MLFC, cond, val)] if cond != "Between" else []), log)
         if cond == "Between":
             tt = T(pid)
-            page.locator(f"{tt} button", has_text="Add condition").first.click()
+            pop = open_filter(page, tt)
+            page.locator(f"{pop} button", has_text="Add condition").first.click()
             page.wait_for_timeout(800)
-            c = page.locator(f"{tt} .dtsb-criteria").nth(1)
+            c = page.locator(f"{pop} .dtsb-criteria").nth(1)
             c.locator(".dtsb-data").select_option(label=MLFC)
             page.wait_for_timeout(600)
             c.locator(".dtsb-condition").select_option(label="Between")
@@ -440,6 +441,7 @@ def sections(sh, page, log, de, grp):
             ins.nth(1).fill(val[1])
             ins.nth(1).press("Tab")
             page.wait_for_timeout(1500)
+            close_filter(page, tt)
         n = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.length", pid)
         expect(log, f"{title} genes", n, want)
         tabs.append(pid)

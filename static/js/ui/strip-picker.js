@@ -405,6 +405,7 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
     }
 
     function onListClick(e) {
+        e.preventDefault();          // a host <label> would pass the click on to the button, which opens the list again
         const head = e.target.closest && e.target.closest('[data-az-toggle]');
         const o = e.target.closest && e.target.closest('[role=option]');
         const read = pressed.get(head || o);
