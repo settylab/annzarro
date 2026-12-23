@@ -6,15 +6,20 @@ Lock range then held the boxes' numbers; Hide outliers took its range from cells
 plots where a large plot has the feature. The steps and readings follow the review trials of the lean colour limits.
 """
 import math
+import os
 
 import numpy as np
-import playwright.sync_api as playwright
 import pytest
 
-from annzarro.tests.browser.test_memory_guard import until
-from annzarro.tests.browser.test_plot_points_and_range import BASE, IN_TABLE, NO_PLACE, SIGNED, TEXT_DATES, TEXT_NUMBERS, Plot, served  # noqa: F401
-from annzarro.tests.browser.test_render_drift import CP, CT_TABLE, OBS, TILE, _new_page, _settle
-from annzarro.tests.browser.waits import expect_stays
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_plot_points_and_range import BASE, IN_TABLE, NO_PLACE, SIGNED, TEXT_DATES, TEXT_NUMBERS, Plot, served  # noqa: E402,F401
+from annzarro.tests.browser.test_render_drift import CP, CT_TABLE, OBS, TILE, _new_page, _settle  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 SCORE = BASE.obs["score"].to_numpy()
 DEPTH = BASE.obs["depth"].to_numpy()
