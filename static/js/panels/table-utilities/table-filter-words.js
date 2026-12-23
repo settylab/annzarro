@@ -3,18 +3,19 @@
  */
 import { isDerived } from '../../utils/line-select.js';
 import { getColumnKey } from '../../utils/column-key.js';
-import { emptyEntryCondition } from '../../utils/search-builder.js';
+import { emptyEntryCondition, typedDay } from '../../utils/search-builder.js';
 
 const SIGNS = { '<=': '\u2264', '>=': '\u2265', '!=': '\u2260' };
 const WORDS = { null: 'is empty', '!null': 'is not empty', '!between': 'not between', '!contains': 'does not contain',
     starts: 'starts with', '!starts': 'does not start with', ends: 'ends with', '!ends': 'does not end with' };
 
-const filled = (v) => v !== '' && v !== null && v !== undefined;
+/** Whether a typed value counts: a date only once it is a whole, real day, as the table asks (plainDateConditions). */
+const given = (node) => (v) => (node.type === 'date' ? typedDay(v) !== null : v !== '' && v !== null && v !== undefined);
 /** "Between" filters nothing until both its ends are typed. */
-const bothEnds = (node) => !node.condition.includes('between') || ((node.value || []).length > 1 && node.value.every(filled));
+const bothEnds = (node) => !node.condition.includes('between') || ((node.value || []).length > 1 && node.value.every(given(node)));
 
 const written = (node) => !!(node.data && node.condition)
-    && (node.condition === 'null' || node.condition === '!null' || emptyEntryCondition(node) || bothEnds(node) && (node.value || []).some(filled));
+    && (node.condition === 'null' || node.condition === '!null' || emptyEntryCondition(node) || bothEnds(node) && (node.value || []).some(given(node)));
 
 /**
  * The conditions in words, "pct_mito ≤ 5 and (cluster = A or cluster = B)", and how many are written.

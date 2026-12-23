@@ -47,6 +47,16 @@ test('"Between" with one end typed filters nothing and is not said', () => {
     assert.equal(text(all(c('a', 'between', '0', '5'))), 'a between 0 and 5');
 });
 
+test('a date that is not a whole, real day filters nothing and is not said', () => {
+    const day = (condition, ...value) => ({ ...c('day', condition, ...value), type: 'date' });
+    for (const node of [day('<', '2024-02'), day('=', '10/02/2024'), day('>', '2024-02-30'), day('!=', ' '), day('between', '2024-02-10', '2024-02')]) {
+        assert.deepEqual(filterSummary(all(node, c('b', '>', '1'))), { text: 'b > 1', count: 1, drawn: 0 });
+    }
+    assert.equal(text(all(day('<', '2024-02-10'))), 'day < 2024-02-10');
+    assert.equal(text(all(day('between', '2024-02-10', '2024-03-01'))), 'day between 2024-02-10 and 2024-03-01');
+    assert.equal(text(all(day('null'))), 'day is empty');
+});
+
 test('an unfinished condition is neither said nor counted, and a group of them leaves no brackets', () => {
     const got = filterSummary(all(c('a', '=', '1'), { data: 'b' }, c('d', '='), c('e', '<', ''), any({ ...c('f', '=', ''), type: 'az-text' })));
     assert.deepEqual(got, { text: 'a = 1', count: 1, drawn: 0 });
