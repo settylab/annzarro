@@ -771,10 +771,7 @@ const GeneSignaturePanel = (function() {
             }
         }
 
-        /**
-         * What the score of this signature is doing, when plots or tables show it: computing with Cancel,
-         * a score that asks first, a failure. Nothing when nothing needs it.
-         */
+        /** What the score of this signature is doing, when plots or tables show it. */
         function paintScore() {
             if (!_dom || !_dom.scoreLine) return;
             const st = sourceStatus(_id);
@@ -784,7 +781,9 @@ const GeneSignaturePanel = (function() {
                 data: { scoreCommand: command }, on: { click: () => scoreCommand(_id, command) } }, label);
             let text = '';
             let action = null;
-            if (st.dependants && ['estimating', 'computing', 'updating'].includes(st.state)) {
+            if (st.dependants && !st.onScreen && !st.started) {
+                text = 'Not computed yet. It starts when a plot or table that shows it is on screen.';
+            } else if (st.dependants && ['estimating', 'computing', 'updating'].includes(st.state)) {
                 const p = st.progress;
                 text = p && p.total > 0 ? `Computing: ${fmtCount(p.done)} of ${fmtCount(p.total)} genes.` : 'Computing.';
                 action = btn('Cancel', 'cancel');

@@ -332,9 +332,15 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             state: probe ? probe.state : null, progress: probe ? probe.progress || null : null,
             header: probe ? probe.header || null : null, sharers: mine.length ? mine[0].sharers() : 0,
             estimate: probe ? probe.estimate || null : null, message: probe ? probe.message || null : null,
-            key: probe ? probe.key : null
+            key: probe ? probe.key : null,
+            // whether anything that reads it can be seen, and whether its job has begun: nothing begins for readers out of view
+            onScreen: onScreen(id),
+            started: !(probe && probe.key && ['idle', 'estimating', 'queued'].includes(store.snapshot(probe.key).state))
         };
     }
+
+    const onScreen = (id) => handlesOf(id).some(h => h.visible());
+    const seenOnScreen = new Map();      // source id -> what its listeners were last told of `onScreen`
 
     function apply(id) {
         const src = sources.get(id);
@@ -522,6 +528,12 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         /** A consumer came on screen, or left it. */
         visibilityChanged() {
             store.poke();
+            for (const id of [...sourceListeners.keys()]) {
+                const now = onScreen(id);
+                if (seenOnScreen.get(id) === now) continue;
+                seenOnScreen.set(id, now);
+                notifyListeners(id);
+            }
         },
 
         status,

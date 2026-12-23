@@ -328,9 +328,11 @@ def shoot(sh, page, log):
     page.wait_for_timeout(3500)
     rows = agg_menu(page, ct, "color")
     log("aggregation list with down genes: " + json.dumps([(r["v"], r["off"], r["why"] or r["title"]) for r in rows]))
+    # a score is computed once a plot that shows it is on screen: the Cell Plot coloured by this one comes into view first
+    page.locator(ct).first.scroll_into_view_if_needed()
+    page.wait_for_function("(s) => /Score ready/.test(document.querySelector(s).innerText)", arg=st, timeout=120000)
     page.locator(f"{st} button", has_text="Methods").first.click()
     page.wait_for_timeout(600)
-    page.wait_for_function("(s) => !/Waiting for/.test(document.querySelector(s).innerText)", arg=st, timeout=120000)
     shot_tile(page, sigUD, "sig-methods")
     page.keyboard.press("Escape")
     g_age = add_grouping(page, "Cell type by age", ["midres_celltype", "Age"])
