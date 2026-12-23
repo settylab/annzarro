@@ -157,10 +157,10 @@ def test_cancel_ends_the_plots_own_read_and_leaves_the_table_another_plot_waits_
     said = gs._notice(page, _tile(a))["text"]
     assert said.startswith("Building" if last == "table" else "Reading") and "Building" in said and "Reading" in said, said
 
-    gs._action(page, "cancel", _tile(a))
+    with page.expect_event("requestfailed", lambda r: "/data/obs" in r.url, timeout=10000):      # the read ends
+        gs._action(page, "cancel", _tile(a))
     page.wait_for_selector(f"{_tile(a)} .ps-tag[data-tag='cancelled']", timeout=5000)
-    page.wait_for_timeout(1000)
-    assert len(ended) == 1, "the read ended"
+    waits.expect_stays(lambda: len(ended) == 1, "only the one read ends: a request that Cancel leaves alone sends no event", page=page, seconds=1)
     for pid in (a, b):
         now = gs._notice(page, _tile(pid))
         assert now["state"] == "working" and now["text"].startswith("Building") and "Reading" not in now["text"], (pid, now)

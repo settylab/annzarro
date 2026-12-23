@@ -32,6 +32,7 @@ from annzarro.agent.plotspec.reference import page as page_rules, stats  # noqa:
 from annzarro.core import cell_grid, cell_groups, gene_score, get_reader, group_features  # noqa: E402
 from annzarro.tests.agent.plotspec import cases as cs, store as st  # noqa: E402
 from annzarro.tests.agent.plotspec.numbers_helpers import DATASET  # noqa: E402
+from annzarro.tests.browser import table_filter  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 
 SUBSET = {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}
@@ -580,7 +581,7 @@ def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_comput
         assert page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [["cell-count-d"], {"timeoutMs": 60000}])["ok"] is True
         page.route("**/api/v1/data/cell_groups*", lambda route: None if counts(route.request) else route.continue_())
         with page.expect_request(counts, timeout=20000):
-            page.fill('.tile[data-tile-id="cell-table-a"] input[type="search"]', "cell_00")
+            table_filter.search(page, "cell-table-a", "cell_00")
         done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [["cell-count-d"], {"timeoutMs": 5000}])
     finally:
         page.unroute_all(behavior="ignoreErrors")
