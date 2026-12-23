@@ -23,6 +23,7 @@ import { largeThreshold, textObsColumns, limitTextAxisOptions, limitSetOptions }
 import { scaleDirection } from '../../utils/color-scales.js';
 import { keyList, positionalColumn, firstKey, defaultAxisType, settlePlotSource } from './dataset-fill.js';
 export { defaultAxisType };
+import { carried } from '../../utils/closed-restore.js';
 
 /** What a cell's label adds when the subset does not show it. */
 export const NOT_SHOWN = ' (not shown)';
@@ -1067,6 +1068,8 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
       $tableFilterSelect.append($option);
     });
     
+    if (carried.has(currentValue) && !$tableFilterSelect.find(`option[value="${currentValue}"]`).length) $tableFilterSelect.append(new Option(carried.get(currentValue)?.title || `Not in this view (${currentValue})`, currentValue));      // a table that cannot be built here, or that the view came without, stays chosen
+    
     // Check if the current table filter is still available
     const isCurrentTableAvailable = settlePlotSource(currentValue, tablePanels.map(p => p.getId())) !== 'none';
     
@@ -1091,8 +1094,6 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
         panel.onDataUpdate('tableChanged', {});
       }
     }
-    
-    console.log(`Updated table filter dropdown for panel ${id} with ${tablePanels.length} table options`);
   } else {
     // If dropdown not found but we have panel data, try to update settings directly
     const panel = window.PanelManager ? window.PanelManager.getPanel(id) : null;
@@ -1107,10 +1108,9 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
           currentTableFilter !== 'none' && 
           tableIds.includes(currentTableFilter);
         
-        if (!isCurrentTableAvailable && currentTableFilter && currentTableFilter !== 'none') {
+        if (!isCurrentTableAvailable && currentTableFilter && currentTableFilter !== 'none' && !carried.has(currentTableFilter)) {
           // Reset to 'none' since the table is no longer available
           settings.tableFilter = 'none';
-          console.log(`Reset table filter for panel ${id} to 'none'`);
           
           // Call onDataUpdate with tableChanged event if available
           if (panel.onDataUpdate) {

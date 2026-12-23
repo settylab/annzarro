@@ -19,6 +19,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search, search_text  # noqa: E402
 from annzarro.tests.browser.test_closed_table_filter import A, B, PASS, _link, _state, server, page  # noqa: E402,F401
 
 STRIP_100 = f"() => /^100 of 200 cells shown/.test(document.querySelector('{B} .plot-status')?.getAttribute('data-summary') || '')"
@@ -27,12 +28,12 @@ STRIP_100 = f"() => /^100 of 200 cells shown/.test(document.querySelector('{B} .
 def test_reopen_restores_the_search_and_the_plot(page, server):
     page.goto(_link(server, None))
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
-    page.fill(f'{A} input[type="search"]', "cell_01")
+    search(page, A, "cell_01")
     page.wait_for_function(STRIP_100, timeout=20000)
     page.evaluate("() => window.PanelManager.closePanel('cell-table-A')")
     page.click('.panel-closed-btn[data-id="cell-table-A"]')
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
-    assert page.input_value(f'{A} input[type="search"]') == "cell_01"
+    assert search_text(page, A) == "cell_01"
     assert "of 100 entries (filtered from 200 total entries)" in page.inner_text(f"{A} .dataTables_info")
     page.wait_for_function(STRIP_100, timeout=20000)
     s = _state(page)
@@ -42,7 +43,7 @@ def test_reopen_restores_the_search_and_the_plot(page, server):
 def test_panel_set_and_link_carry_the_search(page, server):
     page.goto(_link(server, None))
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
-    page.fill(f'{A} input[type="search"]', "cell_01")
+    search(page, A, "cell_01")
     page.wait_for_function(STRIP_100, timeout=20000)
     saved = page.evaluate("() => window.PanelManager.saveLayout()")
     assert saved["panelConfigs"]["cell-table-A"]["searchText"] == "cell_01"
@@ -55,5 +56,5 @@ def test_panel_set_and_link_carry_the_search(page, server):
     page.goto("about:blank")
     page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}")
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
-    assert page.input_value(f'{A} input[type="search"]') == "cell_01"
+    assert search_text(page, A) == "cell_01"
     page.wait_for_function(STRIP_100, timeout=20000)

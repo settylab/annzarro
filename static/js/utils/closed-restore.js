@@ -15,6 +15,7 @@
  */
 import { collectTileIds, panelTypeFromTileId, DERIVED_CONFIG_KEYS } from './deeplink.js';
 import { DatasetState } from './dataset-state.js';
+import { hw } from './host-words.js';
 
 /** Keys of a saved config that are about the page, not the panel. */
 const NOT_CONFIGURATION = ['_closed', 'active'];
@@ -35,21 +36,26 @@ function cleanConfig(id, config) {
  * kept so that saving the view again writes them back as they came. They are no panels: nothing lists or draws them.
  * They are those of the view shown: an arriving view and a step of the history start anew, another dataset empties them,
  * Add to current panels adds, Clear closed panels drops.
+ *
+ * Beside them, the ids its panels filter by that the view holds no panel for (`miss`): `has` knows them, there is no
+ * configuration to get and none to write back, the panel naming one carries it.
  */
 export function createCarried() {
     const kept = new Map();
+    const missing = new Set();
     let dataset = null;      // the open one, as DatasetState last said
     return {
         /** Empty, for the panels of the view that arrives. */
         anew() {
             kept.clear();
+            missing.clear();
             return this;
         },
         /** The dataset state changed: another dataset, or none for the view, is not theirs. The same one again is. */
         follow({ status, path }) {
-            if (status === 'nodata') { kept.clear(); dataset = null; }
+            if (status === 'nodata') { kept.clear(); missing.clear(); dataset = null; }
             if (status !== 'open') return;
-            if (dataset !== null && dataset !== path) kept.clear();
+            if (dataset !== null && dataset !== path) { kept.clear(); missing.clear(); }
             dataset = path;
         },
         /** @param {Array<{id: string, config: Object}>} entries */
@@ -57,7 +63,9 @@ export function createCarried() {
             for (const { id, config } of entries) if (id && config) kept.set(id, JSON.parse(JSON.stringify(config)));
         },
         ids: () => [...kept.keys()],
-        has: (id) => kept.has(id),
+        has: (id) => kept.has(id) || missing.has(id),
+        miss: (id) => missing.add(id),
+        get: (id) => kept.get(id),
         /** Clear closed panels: drop all but `spare`. @returns {() => void} its Undo */
         drop(spare) {
             const gone = [...kept].filter(([id]) => !spare.has(id));
@@ -77,6 +85,25 @@ export function createCarried() {
 
 /** The page's own. */
 export const carried = createCarried();
+
+const sourcesSeen = new WeakMap();      // a panel's settings -> the source that was there
+
+/**
+ * The sources a panel may choose: `real`, and a stand-in for the one its settings name that was never among them (its type
+ * cannot be built here, or the view came without it), so that it stays the choice until the user makes another. One that
+ * was there and is removed gets none.
+ * @param {Array<{getId: () => string}>} real
+ * @param {{tableFilter: ?string}} settings
+ */
+export function withStandIn(real, settings) {
+    const id = settings.tableFilter;
+    if (real.some((table) => table.getId() === id)) sourcesSeen.set(settings, id);
+    if (!id || id === 'none' || sourcesSeen.get(settings) === id) return real;
+    const off = carried.get(id);
+    const title = off ? off.title || id : `Not in this view (${id})`;
+    const why = off ? `'${title}' is a type of table that is switched off or not available${hw.offSuffix}.` : 'The source of this analysis is not in this view.';
+    return [...real, { getId: () => id, getTitle: () => title, selectionIsLive: true, why }];
+}
 DatasetState.subscribe((state) => carried.follow(state));
 
 /**
@@ -103,6 +130,10 @@ export function closedPanelsOfView(view, canRestore = () => true, carry = null) 
             continue;
         }
         closed.push({ id, type, config: cleanConfig(id, config) });
+    }
+    for (const config of Object.values(all)) {
+        const source = config && config.tableFilter;
+        if (source && source !== 'none' && !Object.hasOwn(all, source)) carry?.miss?.(source);
     }
     return { closed, skipped };
 }

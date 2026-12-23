@@ -29,6 +29,7 @@ import pytest
 import zarr
 
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
+from annzarro.tests.browser.table_filter import open_filter, popover  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -163,23 +164,24 @@ def test_numeric_column_offers_greater_than_and_filters(server, tile, column):
                 f" && jQuery(t).DataTable().column(2).data().length > 0"
                 f" && [...document.querySelectorAll('{tab} th[data-score-state]')].every(h => h.dataset.scoreState === 'ready'); }}", timeout=90000)
             title = f"{column['key']}: {column['column']}"
-            page.click(f"{tab} .dtsb-add")
-            page.select_option(f"{tab} select.dtsb-data", label=title)
-            conditions = page.eval_on_selector(f"{tab} select.dtsb-condition",
+            open_filter(page, tile)
+            page.click(f"{popover(tile)} .dtsb-add")
+            page.select_option(f"{popover(tile)} select.dtsb-data", label=title)
+            conditions = page.eval_on_selector(f"{popover(tile)} select.dtsb-condition",
                                                "s => [...s.options].map(o => o.value)")
             assert ">" in conditions and "between" in conditions, conditions
             assert "contains" not in conditions, conditions
 
             values = _expected(tile, column)
             threshold = float(np.round(np.median(values), 3))
-            page.select_option(f"{tab} select.dtsb-condition", value=">")
+            page.select_option(f"{popover(tile)} select.dtsb-condition", value=">")
             # SearchBuilder replaces the value box after the condition change;
             # type into the box it ends up with
             details = (f"() => jQuery(document.querySelector('{tab} table[id^=DataTables_Table]'))"
                        f".DataTable().searchBuilder.getDetails()")
             for _ in range(50):
-                page.wait_for_selector(f"{tab} input.dtsb-value", state="visible")
-                page.fill(f"{tab} input.dtsb-value", str(threshold))
+                page.wait_for_selector(f"{popover(tile)} input.dtsb-value", state="visible")
+                page.fill(f"{popover(tile)} input.dtsb-value", str(threshold))
                 if (page.evaluate(details).get("criteria") or [{}])[0].get("value") == [str(threshold)]:
                     break
                 time.sleep(0.2)

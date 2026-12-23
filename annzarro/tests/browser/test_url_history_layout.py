@@ -14,6 +14,7 @@ import urllib.parse
 
 import pytest
 
+from annzarro.tests.browser.table_filter import search, search_text  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401
     A, B, _cfgs, _change, _menu, _settings, page, server)
@@ -171,8 +172,7 @@ def test_a_step_rebuilds_a_gene_plot_and_a_table_in_place(page, server):
     page.wait_for_timeout(SETTLE_MS)
     assert page.evaluate(LENGTH) == base + 1
     # the table: its search box
-    search = page.locator(f".tile[data-tile-id='{T}'] input[type=search]").first
-    search.fill("T cell")
+    search(page, T, "T cell")
     page.wait_for_timeout(SETTLE_MS)
     assert page.evaluate(LENGTH) == base + 2
     assert _settings(page, T).get("searchText") == "T cell"
@@ -180,7 +180,7 @@ def test_a_step_rebuilds_a_gene_plot_and_a_table_in_place(page, server):
     page.wait_for_function(
         "([id]) => { const s = window.PanelManager.saveLayout().panelConfigs[id]; return s && !s.searchText; }", arg=[T], timeout=30000)
     page.wait_for_selector(f".tile[data-tile-id='{T}'] table", timeout=30000)
-    assert page.locator(f".tile[data-tile-id='{T}'] input[type=search]").first.input_value() == ""
+    assert search_text(page, T) == ""
     assert _settings(page, G).get("fontSize") == 15
     page.go_back()
     page.wait_for_function(

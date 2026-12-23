@@ -34,6 +34,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
@@ -291,7 +292,7 @@ def test_job1_a_table_factor_follows_its_tables_filter(page, served):
     _ready(page, text=f"1 group · {N:,} of {N:,} cells in a group")
     assert _cards(page)[0]["title"] == "in Table 1"
     assert _cards(page)[0]["summary"] == "table · 2 levels"
-    page.fill(f'{T} input[type="search"]', "Monocyte")
+    search(page, T, "Monocyte")
     st = _ready(page, text=f"2 groups · {N:,} of {N:,} cells in a group")
     assert _cards(page)[0]["preview"] == "in Table 1 150 · not in Table 1 1,050"
     # keep only "in": the rest are in no group, and say so

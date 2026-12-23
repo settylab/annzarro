@@ -54,6 +54,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -558,7 +559,7 @@ def test_closing_frees_only_what_is_private(server, page):
     page.wait_for_selector('.tile[data-tile-id="cell-table-A"] .dataTables_scrollBody tbody tr', timeout=30000)
     page.select_option('.tile[data-tile-id="cell-plot-B"] select.table-filter-select', "cell-table-A")
     page.click("#remove-non-table-entries-cell-plot-B")
-    page.fill('.tile[data-tile-id="cell-table-A"] input[type="search"]', "cell_01")
+    search(page, "cell-table-A", "cell_01")
     strip = '.tile[data-tile-id="cell-plot-B"] .plot-status'
     page.wait_for_function(f"""() => /^100 of 200 cells shown/.test(
         document.querySelector('{strip}')?.getAttribute('data-summary') || '')""", timeout=15000)

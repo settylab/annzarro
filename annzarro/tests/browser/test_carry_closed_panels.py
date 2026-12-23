@@ -23,7 +23,7 @@ else:
 
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_restore_closed_panels import (  # noqa: E402,F401  (fixtures and helpers)
-    CLOSED, _link, _view, _wait_plot, page, server)
+    B, CLOSED, SHOWN, _link, _plot_cfg as _link_plot, _url, _view, _wait_plot, page, server)
 from annzarro.tests.browser.test_panel_set_loads_closed import _on, server as two_stores  # noqa: E402,F401
 from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
 
@@ -189,6 +189,7 @@ def view_a(page, two_stores):
     assert page.evaluate("(n) => window.sessionManager.saveSession(n)", name)["status"] == "success"
     page.goto(two_stores.split("?")[0])
     page.goto(_on_store(two_stores, "fixture_small.zarr", {NEWER: KEPT[NEWER]}, "cell-table-900"))
+    _arrive(page, "cell-table-900")      # a reload while the view is drawn holds it back, as after a tab that died
     page.reload()
     _arrive(page, "cell-table-900")
     assert _unlisted(page) == [NEWER]
@@ -257,3 +258,78 @@ def test_a_link_overtaken_while_its_dataset_loads_has_replaced_nothing(view_a):
     configs = page.evaluate("() => Object.keys(window.sessionManager.captureView().layout.panelConfigs)")
     assert "cell-table-950" not in configs, "the link built nothing"
     assert _unlisted(page) == [NEWER]
+
+
+def test_a_plot_filtered_by_a_table_switched_off_keeps_its_filter_and_says_why(page, server):
+    """It was drawn whole, its filter rewritten to None without a word, and saved like that."""
+    page.route("**/api/v1/policy/effective*", lambda route: route.fulfill(
+        status=200, body=json.dumps({"version": "v1", "values": {"panel.cell-table.enabled": False}}),
+        headers={"Content-Type": "application/json", "X-AnnZarro-Policy": "v1"}))
+    page.goto(_link(server))
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('switched off')")
+    shown = page.evaluate(SHOWN)
+    assert (shown["filter"], shown["xs"], shown["notice"]) == ("cell-table-A", 0, True), shown
+    saved = _save_and_read(page, server, f"off-{uuid.uuid4().hex[:8]}")["view"]["layout"]["panelConfigs"]
+    assert saved["cell-plot-B"]["tableFilter"] == "cell-table-A"
+    assert saved["cell-table-A"]["searchText"] == CLOSED["cell-table-A"]["searchText"]
+    page.select_option(f"{B} select.table-filter-select", "none")
+    until(page, f"() => ({SHOWN})().xs > 0")
+    assert page.evaluate("() => window.sessionManager.captureView().layout.panelConfigs['cell-plot-B'].tableFilter") == "none"
+
+
+def test_an_analysis_keeps_its_source_table_of_a_type_not_available_here(page, server):
+    """It took another table by itself, showed that table's genes as its own, and saved it so."""
+    gs, other = "gene-set-G", "gene-table-H"
+    cfgs = {gs: {"id": gs, "tableFilter": NEWER}, other: {"id": other, "title": "Another table"}, NEWER: KEPT[NEWER]}
+    page.goto(_url(server.split("?")[0].rstrip("/"), _view([gs, other], cfgs)))
+    chosen = f".tile[data-tile-id=\"{gs}\"] select[id^=gs-source-]"
+    said = f"() => (document.querySelector('.tile[data-tile-id=\"{gs}\"]')?.innerText || '').includes('switched off or not available')"
+    until(page, said)
+    until(page, "() => (window.sessionManager.restoreMarker()?.hold || 0) === 0")
+    saved = "() => window.sessionManager.captureView().layout.panelConfigs['gene-set-G'].tableFilter"
+    assert page.evaluate(saved) == NEWER
+    assert page.eval_on_selector(chosen, "s => [s.value, s.selectedOptions[0].textContent]") == [NEWER, KEPT[NEWER]["title"]]
+    page.select_option(chosen, other)
+    assert page.evaluate(saved) == other
+    assert not page.evaluate(said)
+
+
+def test_an_analysis_keeps_a_source_the_view_came_without(page, server):
+    """A view naming a table it does not hold: analyzing the first table there is would answer for other genes."""
+    gs, other, gone = "gene-set-G", "gene-table-H", "gene-table-999"
+    cfgs = {gs: {"id": gs, "tableFilter": gone}, other: {"id": other, "title": "Another table"}}
+    page.goto(_url(server.split("?")[0].rstrip("/"), _view([gs, other], cfgs)))
+    tile = f".tile[data-tile-id=\"{gs}\"]"
+    said = f"() => (document.querySelector('{tile}')?.innerText || '').includes('is not in this view')"
+    until(page, said)
+    until(page, "async () => (await window.annzarroHeadless.settled([], {timeoutMs: 30000})).ok")
+    saved = "() => window.sessionManager.captureView().layout.panelConfigs['gene-set-G'].tableFilter"
+    assert page.evaluate(saved) == gone and page.evaluate(said)
+    chosen = f"{tile} select[id^=gs-source-]"
+    assert page.eval_on_selector(chosen, "s => s.value") == gone
+    page.select_option(chosen, other)
+    assert page.evaluate(saved) == other and not page.evaluate(said)
+    # one that was there and is removed: the next one is followed, and said
+    page.select_option(chosen, other)
+    page.evaluate("() => { window.PanelManager.createPanelNextTo('gene-table', 'gene-set-G'); }")
+    until(page, f"() => document.querySelectorAll('{chosen.replace(chr(39), '')} option').length === 2")
+    page.evaluate("(id) => window.PanelManager.deletePanel(id) && null", other)      # as Close and delete does
+    until(page, f"() => (document.querySelector('{tile}')?.innerText || '').includes('following the next one')")
+    assert page.evaluate(saved) not in (other, gone)
+
+
+def test_back_to_a_view_without_its_filtering_table_draws_no_cell_again(page, server):
+    """The same view by a link opened in the page and by a step of the history."""
+    page.goto(_link(server))
+    _wait_plot(page)
+    alone = _view(["cell-plot-B"], {"cell-plot-B": {**_link_plot(), "tableFilter": "cell-table-77"}})
+    _paste_link(page, _url(server.split("?")[0].rstrip("/"), alone))
+    page.click("#open-link-open")
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('not in this view')")
+    assert (page.evaluate(SHOWN)["filter"], page.evaluate(SHOWN)["xs"]) == ("cell-table-77", 0)
+    page.click("#view-undo")
+    # its table is in that view (closed, so the plot may still wait for it to be built)
+    until(page, f"() => {{ const s = ({SHOWN})(); return s?.filter === 'cell-table-A' && !(s.unresolved || '').includes('not in this view'); }}")
+    page.click("#view-redo")
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('not in this view')")
+    assert (page.evaluate(SHOWN)["filter"], page.evaluate(SHOWN)["xs"]) == ("cell-table-77", 0)

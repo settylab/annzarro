@@ -57,7 +57,7 @@ differentially expressed, and that also rise in one chosen monocyte.
    choose `kompot_de_Young_to_Old_fold_change` and tick `Mature_Young_2#TCAATTCAGTGAGGCT-1`, listed as `(focused)`.
    The new column is named after the cell and keeps it when you focus
    another one ({doc}`gene-groups`).
-4. In **Advanced search**, add four conditions, one with each **Add condition**:
+4. In **Advanced search** (in the table's **Filter**), add four conditions, one with each **Add condition**:
 
 | Column | Condition | Value | Genes left |
 |---|---|---|---|

@@ -42,6 +42,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
@@ -295,7 +296,7 @@ def test_f3_add_the_genes_of_a_gene_table_and_undo(page, served):
     assert got == sorted(got) and len(got) == 101 and "KLF1" in got, "a copy: sorted, with what was there"
 
     # a table add is a copy: the table changing later does not change the signature
-    page.fill(f'{T} input[type="search"]', "GENE001")
+    search(page, T, "GENE001")
     # time for the table's change to reach the signature, were it going to; it must not
     page.wait_for_timeout(500)
     assert len(_genes(page)) == 101

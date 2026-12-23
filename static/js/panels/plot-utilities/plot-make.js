@@ -2,7 +2,7 @@ import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
-import { withSubsetCoverage } from './subset-coverage.js';
+import { withSubsetCoverage, emptySubsetCoverage } from './subset-coverage.js';
 export { withSubsetCoverage };
 import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
@@ -35,6 +35,8 @@ import { RemoteNames } from '../../utils/remote-names.js';
 import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_ADVICE, DRAW_ANYWAY_RISK } from '../../utils/memory-guard.js';
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
+import { carried } from '../../utils/closed-restore.js';
+import { hw } from '../../utils/host-words.js';
 import { colourTitle } from '../../utils/plot-titles.js';
 import { formatHoverValue, hoverTemplateFor, hoverColourName, hoverSaysIt } from './hover-template.js';
 export { formatHoverValue, hoverTemplateFor };
@@ -705,7 +707,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       // Validate that cells exist for cell plots
       const cells = DataManager.getCells();
       if (!cells || !cells.length) {
-        drawPlaceholder(plotContainer, Coverage.missing(GAP.UNAVAILABLE,
+        drawPlaceholder(plotContainer, emptySubsetCoverage() || Coverage.missing(GAP.UNAVAILABLE,
           'this dataset reported no cell names, so there is nothing to plot against',
           { source: 'obs names', unit: 'cells' }), 'cells');
         return;
@@ -2027,7 +2029,7 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
     const shown = data.tableFilterUnresolved;
     if (!plotContainer) return;
     // what the resolver says of the filter: waiting, building, Build filter, refused, failed, a cycle
-    const said = shown ? describeUnresolved(shown.status || { state: 'idle' }, shown.name, titleOf) : null;
+    const said = shown ? shown.status?.said || describeUnresolved(shown.status || { state: 'idle' }, shown.name, titleOf) : null;
     setStatusTag(plotContainer, 'table-unresolved', said
       ? { text: said.tag, severity: 'warning', title: said.text, pop: { text: said.text, actions: said.actions } } : null);
     setFilterNotice(plotContainer, said
@@ -2055,6 +2057,20 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
   
   // Try to get the table panel from PanelManager
   const tablePanel = window.PanelManager && window.PanelManager.getPanel(settings.tableFilter);
+  if (!tablePanel && carried.has(settings.tableFilter)) {
+    // the view's table cannot be built here, or the view came without it: the plot keeps its filter, draws no cell and says why
+    stale(null);
+    noCellPasses(plotContainer, data, settings, null);
+    data.tableEntities = new Set();
+    data.tableFilterMask = (data[data.entities] || []).map(() => false);
+    const off = carried.get(settings.tableFilter);
+    const name = off ? off.title || settings.tableFilter : `Not in this view (${settings.tableFilter})`;
+    unresolved({ table: settings.tableFilter, name, status: { state: 'off', said: { tag: 'Filter not applied', headline: 'Filter not applied',
+      text: off ? `'${name}' is a type of table that is switched off or not available${hw.offSuffix}. No cells are drawn.`
+        : `The table that filters this plot is not in this view. No ${data.entities} are drawn.`,
+      actions: [['table-filter-off', 'Stop filtering']] } } });
+    return !wasUnresolved || !!(currentTableEntities && currentTableEntities.size);
+  }
   if (!tablePanel) {
     console.warn(`Table panel ${settings.tableFilter} not found`);
     unresolved(null);
@@ -2681,7 +2697,7 @@ export async function createPlot(container, plotContainer, settings, data, id, s
     return;
   }
   if (!entities || entities.length === 0) {
-    drawPlaceholder(plotContainer, loadCoverage.withGap(GAP.UNAVAILABLE,
+    drawPlaceholder(plotContainer, emptySubsetCoverage(unit) || loadCoverage.withGap(GAP.UNAVAILABLE,
       `this dataset supplied no ${unit} names, so points cannot be identified`,
       `${unit} names`), unit);
     return;

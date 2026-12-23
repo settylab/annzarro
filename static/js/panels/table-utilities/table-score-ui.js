@@ -12,6 +12,7 @@
 import { actions } from '../../utils/source-actions.js';
 import { painter } from '../../utils/host-binding.js';
 import { describeHeldRows, dropConditions, usedColumns, isScoreColumn } from '../../utils/score-column.js';
+import { createWidths, nameTexts, widestTexts } from './table-widths.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { wait } from '../../utils/wait.js';
 import { WAIT } from '../../utils/wait-words.js';
@@ -21,6 +22,7 @@ import { referencedKeys } from '../../utils/line-select.js';
 import { tableHalfOf } from '../../utils/table-source.js';
 import { getColumnDisplayName } from './column-read.js';
 import { TableColumns } from './table-columns.js';
+import { filterBarOf } from './table-filter-bar.js';
 
 /** The class of a header whose column a new condition cannot name in this table (a loop: operator decision 15). */
 const FILTER_OFF = 'az-filter-off';
@@ -35,26 +37,7 @@ const NOTICE_MS = 120;
 const PAUSE_MS = 5000;
 /** Milliseconds after an edit in which the filter library may not have passed the typed text on (it waits 100). */
 const PASSED_MS = 250;
-/** The fields of a table's filter: its conditions and the search box. */
-const FILTER_FIELDS = '.dtsb-searchBuilder input, .dtsb-searchBuilder select, .dataTables_filter input';
-/** container -> the field that had the focus when the table was built again, and its caret */
-const FOCUSED = new WeakMap();
-
-/** The field of the filter the user is in, or -1. */
-const fieldAt = (container) => [...container.querySelectorAll(FILTER_FIELDS)].indexOf(document.activeElement);
-
-/** The focus goes into the same field of the table built again. A list keeps its keys, as the text field did: the page has shortcuts on letters. */
-function giveFocusBack(container) {
-    const was = FOCUSED.get(container);
-    FOCUSED.delete(container);
-    const field = was && document.activeElement === document.body && container.querySelectorAll(FILTER_FIELDS)[was.at];
-    if (!field) return;
-    field.focus({ preventScroll: true });
-    if (field.tagName === 'INPUT') { field.setSelectionRange(...was.caret); return; }
-    const keep = (e) => e.stopPropagation();
-    field.addEventListener('keydown', keep);
-    field.addEventListener('blur', () => field.removeEventListener('keydown', keep), { once: true });
-}
+const EDITING = 'Rows appear when you stop editing the filter.';
 
 /** The tables' provider: its notices on the page's painter and its actions in the registry. */
 const TABLE_PROVIDER = 'table-score';
@@ -125,6 +108,12 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             const following = Math.min(body.scrollLeft, head.scrollWidth - head.clientWidth);       // the header following the rows
             if (Math.abs(head.scrollLeft - following) > 1) body.scrollLeft = head.scrollLeft;
         });
+        // a sideways wheel moves the rows, and the header follows them: were the header to glide first, following the rows would stop it
+        listen(head, 'wheel', (e) => {
+            if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+            e.preventDefault();
+            body.scrollLeft += e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
+        });
     }
 
     const adjust = () => {
@@ -133,6 +122,11 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             try { if (container.isConnected) dataTable.columns.adjust(); } catch { /* destroyed meanwhile */ }
         }, 40);
     };
+
+    // one width per column, set once its values are in (table-widths.js): the first column's names, then each column's
+    const setWidth = createWidths(dataTable, container);
+    const fitNames = () => { if (setWidth(0, () => nameTexts(dataTable), 'name')) adjust(); };
+    st._azFitNames = fitNames;          // names read for the page on screen arrive after the draw (table-data.js)
 
     /** The header cell: the name, then the state in brackets (none while the column is being read). */
     const decorate = (entry) => {
@@ -167,6 +161,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             span.remove();
             adjust();
         }
+        if ((entry.reader.vec || entry.reader.codes) && setWidth(idx, () => widestTexts(entry.reader), entry.reader.codes ? 'text' : 'number')) adjust();
         th.dataset.exportTitle = TableColumns.fullLabelOf(entry);
         th.classList.toggle('az-sort-off', !view.sortable);
         th.setAttribute('aria-disabled', view.sortable ? 'false' : 'true');
@@ -244,7 +239,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 note = document.createElement('div');
                 note.className = 'az-score-held-note alert alert-secondary';
                 note.setAttribute('role', 'status');
-                const after = wrapper.querySelector('.az-search-row');
+                const after = wrapper.querySelector('.az-sb-row');      // above the table
                 if (after) after.after(note); else wrapper.appendChild(note);
             }
             if (note) {
@@ -252,7 +247,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 note.innerHTML = '';
                 const strong = document.createElement('strong');
                 strong.textContent = words.headline;
-                note.append(strong, ' ', owed && fieldAt(container) >= 0 ? 'Rows appear when you stop editing the filter.' : words.text);
+                note.append(strong, ' ', owed && edited && filterBarOf(id)?.editing() ? EDITING : words.text);
             }
         } else if (note) {
             note.remove();
@@ -309,7 +304,9 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         }
     };
     // before SearchBuilder's own handler makes the condition (and lists the columns it can name)
-    listen(container, 'click', (e) => {
+    // (the builder's own box: it is in the Filter pop-over while that is open)
+    const builderBox = dataTable.searchBuilder?.container?.();
+    listen(builderBox ? builderBox[0] || builderBox : container, 'click', (e) => {
         if (e.target && e.target.closest && e.target.closest('.dtsb-add')) markFilterable();
     });
 
@@ -327,23 +324,27 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     };
 
     /**
-     * The table is built again from its settings, once, when every column the filter waited for has arrived. A field being edited is not
-     * taken from under the user: the build waits until the focus leaves the filter, or for a pause, and gives the focus back.
+     * The table is built again from its settings, once, when every column the filter waited for has arrived. A field being
+     * edited is not taken from under the user: the build waits until the focus leaves the fields, or for a pause.
      */
     const askRebuild = () => {
         if (!owed || !rebuild) return;
         clearTimeout(rebuildTimer);
-        rebuildTimer = setTimeout(() => {
-            owed = false;
-            const at = fieldAt(container), field = document.activeElement;
-            if (at >= 0) FOCUSED.set(container, { at, caret: [field.selectionStart, field.selectionEnd] });
-            rebuild();
-        }, fieldAt(container) >= 0 ? PAUSE_MS : edited ? PASSED_MS : 0);
+        const editing = edited && !!filterBarOf(id)?.editing();
+        rebuildTimer = setTimeout(() => { owed = false; filterBarOf(id)?.keepFocus(); rebuild(); }, editing ? PAUSE_MS : edited ? PASSED_MS : 0);
+        filterBarOf(id)?.note(editing ? EDITING : '');
         hold();
     };
-    listen(container, 'input', () => { edited = true; askRebuild(); });
-    listen(container, 'focusin', askRebuild);
-    listen(container, 'focusout', askRebuild);
+    // the filter's fields are in its pop-over, which is outside the tile
+    const inFilter = (e) => !!e.target.closest?.(`[data-popover="table-filter"][data-table="${CSS.escape(id)}"]`);
+    listen(document, 'input', (e) => { if (inFilter(e)) { edited = true; askRebuild(); } });
+    listen(document, 'focusin', askRebuild);
+    listen(document, 'focusout', () => queueMicrotask(askRebuild));          // once the focus has arrived where it goes
+
+    /** Whether the order or the set of the rows can depend on this column: it is sorted on, searched or in a condition. And the
+     * first arrivals after a draw that left the conditions unrun (`_azHeld`: set by a draw, for the next one) draw to clear that. */
+    const takesPart = (entry) => !!st._azHeld || !!dataTable.search() || dataTable.order().some(([i]) => i === indexOf(entry))
+        || usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName).some((c) => getColumnKey(c) === entry.key);
 
     const sink = (entry, changed) => {
         if (!container.isConnected) return;
@@ -358,11 +359,15 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 askRebuild();
                 return;
             }
-            invalidate(entry);
+            invalidate(entry);           // its cells on the page are written, and what a sort or a search reads of it
             markFilterable();            // the builder lists it from now on
-            // sorts and filters again where the user is: 'page' alone would draw the old order
             st._azFilling = true;          // a column filling in is not the user's change of the filter (watchDerivedColumns)
-            try { dataTable.draw(false); } catch { /* destroyed meanwhile */ } finally { st._azFilling = false; }
+            try {
+                // the rows are sorted and filtered again (every one of them) only when the column takes part in either; else the
+                // header is set to the cells and the rows stand as the filter's, as a draw would record them
+                if (takesPart(entry)) dataTable.draw(false);       // false: where the user is; 'page' alone would draw the old order
+                else { keepKey(); dataTable.columns.adjust(); }
+            } catch { /* destroyed meanwhile */ } finally { st._azFilling = false; }
             hold();
             exportState();
             sayColumns();
@@ -401,6 +406,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         if (hold()) tellPanels(id, entityType);
     });
     const syncAll = () => {
+        fitNames();
         for (const entry of TableColumns.entries(id)) decorate(entry);
         markFilterable();
         keepKey();
@@ -412,7 +418,6 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     };
     st._azScoreSync = syncAll;
     syncAll();
-    giveFocusBack(container);
 }
 
 // ---------------------------------------------------------------------------

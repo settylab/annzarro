@@ -490,7 +490,7 @@ export class Coverage {
         if (this.isComplete) return '';
         if (typeof this.shown === 'number' && typeof this.total === 'number'
             && this.shown < this.total) {
-            if (this.shown === 0) return `No ${this.unit} shown (of ${fmt(this.total)})`;
+            if (this.shown === 0 && !(this.gaps.length === 1 && this.gaps[0].reason === GAP.OUTSIDE)) return `No ${this.unit} shown (of ${fmt(this.total)})`;
             return `${fmt(this.shown)} of ${fmt(this.total)} ${this.unit} shown`;
         }
         // Every entity is on screen, but something about them is missing.
@@ -513,7 +513,7 @@ export class Coverage {
             const count = typeof g.count === 'number' && g.count > 0
                 ? ` (${countNoun(g.count, this.unit)})` : '';
             const why = g.detail && !own ? `: ${g.detail}` : '';
-            return `${where}${label}${count}${why}`;
+            return this.shown === 0 && this.gaps.length === 1 && g.reason === GAP.OUTSIDE ? `${fmt(g.count)} ${g.detail}` : `${where}${label}${count}${why}`;      // the strip's words
         });
     }
 

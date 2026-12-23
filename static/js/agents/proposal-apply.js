@@ -359,7 +359,7 @@ export function createProposals(env) {
                 return { status: PHASE.accepted, position: null };
             }
             if (done.status !== 'ok') {
-                await notOpened(proposal, got.document);
+                await notOpened(proposal, got.document, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);
                 return { status: 'cancelled' };
             }
             await host().keep(done.position, done.pruned);

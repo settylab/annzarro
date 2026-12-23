@@ -382,6 +382,7 @@ shortcut says **Ctrl**, use **Cmd** on a Mac.
 | **Ctrl+R** | Refresh the dataset (the desktop app only; a web browser keeps it for reloading the page) |
 | **N** | Go to the empty panel selector, or add one |
 | **T** | Show or hide the controls of the panel under the mouse |
+| **F** | Open the filter of the table under the mouse (or the one with the focus), showing its controls if they are hidden ({doc}`tables-and-filters`) |
 | **H** | Split the panel under the mouse side by side: a new pane to its right |
 | **V** | Split the panel under the mouse top and bottom: a new pane below it |
 | **M** | Pick up the panel under the mouse to move it ({ref}`more <move-a-panel>`) |

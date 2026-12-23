@@ -91,7 +91,7 @@ What each step buys:
   the direction you use most, or store the layer dense if it fits. Since 0.8.0 the direction matters more:
   gene scores, the Cell-Gene Plot and **Z-score mean** of a cell group read gene columns, so on a CSR layer
   they are estimated far slower and may ask first or be refused ({doc}`../user-guide/cell-gene-plot`), and
-  **Z-score mean** of a cell group is greyed out on a layer stored by cell. Store the layers you score or
+  **Z-score mean** of a cell group reads such a layer once in full first. Store the layers you score or
   group by as CSC.
 
 **Format 2 or 3.**

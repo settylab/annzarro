@@ -1,1 +1,0 @@
-**Settings pages keep what you are typing.** The message for a refused number could be lost, a button pressed right after typing could do nothing, and text not yet added or saved could go away when the page was drawn again.

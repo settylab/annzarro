@@ -488,3 +488,26 @@ test('what was edited while its input was not known counts as soon as the input 
     assert.notEqual(handle.read().state, 'ready');
     assert.deepEqual(w.calls.estimate.at(-1).items, ['x', 'y']);
 });
+
+test('status says whether a reader is on screen and whether the job began; listeners hear only a change of the former', async () => {
+    const w = world();
+    w.add('G1', 'Groups', ['x']);
+    let seen = false;
+    const handle = w.sources.watch('G1', { consumer: { kind: 'plot', panelId: 'p' }, option: {}, visible: () => seen, onChange: () => {} });
+    const told = [];
+    w.sources.onSource('G1', (s) => told.push([s.onScreen, s.started]));
+    handle.read();
+    await settle();
+    assert.equal(w.sources.status('G1').onScreen, false);
+    assert.equal(w.sources.status('G1').started, false, 'nothing is asked for a reader out of view');
+    told.length = 0;
+    w.sources.visibilityChanged();
+    w.sources.visibilityChanged();
+    assert.equal(told.length, 1, 'told once, not at every scroll report');
+    seen = true;
+    w.sources.visibilityChanged();
+    await settle();
+    assert.equal(w.sources.status('G1').onScreen, true);
+    assert.equal(w.sources.status('G1').started, true);
+    assert.ok(told.some(([on]) => on));
+});

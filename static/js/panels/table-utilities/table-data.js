@@ -1,7 +1,7 @@
 /**
  * Utilities for loading and processing table data
  */
-import { bindFilterFold } from './table-filter-fold.js';
+import { filterBarOf } from './table-filter-bar.js';
 import { CONDITION_NAMES } from './condition-names.js';
 import { notify } from '../../utils/notify.js';
 import { refuseFile } from '../../utils/load-scope.js';
@@ -17,13 +17,13 @@ import { forget as forgetMemory } from '../../utils/memory-guard-ui.js';
 export { keptSelection };
 import { getColumnKey } from '../../utils/column-key.js';
 import { TableResolver } from '../../utils/table-resolver.js';
-import { lineSelectButton } from './line-select-ui.js';
 import { bindNameFocus } from './name-focus.js';
 import { TableColumns } from './table-columns.js';
 import { bindColumns, FILTER_COLUMNS } from './table-score-ui.js';
 import { columnDefinition, escapeAttr, heldAsSaved, heldPending } from './table-definitions.js';
 import { FOCUSED_CELL_COLUMNS, FOCUSED_GENE_COLUMNS, getColumnDisplayName } from './column-read.js';
 import { Coverage, GAP } from '../../utils/coverage.js';
+import { emptySubsetCoverage } from '../plot-utilities/subset-coverage.js';
 
 /**
  * The table's data: the rows (the names of the cells or genes) and a DataTables column for each of the table's columns, made at once
@@ -50,7 +50,7 @@ export async function loadTableData(settings, entityType, signal = null) {
             const err = new Error(`No ${entityType} found in dataset`);
             // This one genuinely RESTRICTS: with no entity names there are no
             // rows at all, so "nothing shown" is the truth rather than a lie.
-            err.coverage = Coverage.missing(GAP.UNAVAILABLE,
+            err.coverage = emptySubsetCoverage(entityType) || Coverage.missing(GAP.UNAVAILABLE,
                 `this dataset supplied no ${entityType} names`,
                 { source: `${entityType} names`, unit: entityType });
             throw err;
@@ -377,13 +377,14 @@ export function releaseTable(dataTable, settings, opts = {}) {
  * or its column changed, a group deleted, Clear all) on its container; each time, the derived
  * columns still named by the filter are worked out, and any other is removed from the table's
  * columns, with ONE rebuild of the table. Nothing else changes: a table with no derived column, or none
- * orphaned, does nothing here. Ordinary columns, the axes a line added included, always stay.
+ * orphaned, does nothing here. Ordinary columns, the one a horizontal or vertical line added included, always stay.
  * @param {HTMLElement} tableContainer
  * @param {Object} dataTable - DataTables API instance
  * @param {Object} settings - the panel's settings (columns, id)
  */
 function watchDerivedColumns(tableContainer, dataTable, settings) {
-    const $box = $(tableContainer);
+    // the builder's own box: it is in the Filter pop-over while that is open
+    const $box = $(dataTable.searchBuilder?.container?.() || tableContainer);
     $box.off('.azDerived');
     const check = () => {
         if (!Array.isArray(settings.columns) || !settings.columns.some(isDerived) || dataTable.settings()[0]._azFilling) return;
@@ -481,11 +482,9 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             smart:          searchSmart(useRegex, useSmart),
             caseInsensitive: useCaseInsensitive
         },
-        // SearchBuilder on its own full-width row, the text search on a slim
-        // full-width row below it. Side by side (9/3 columns by VIEWPORT
-        // width), a table in a split panel squeezed both, and the search box
-        // and its label overflowed onto the builder.
-        dom: '<"row az-sb-row"<"col-12"Q>><"row az-search-row"<"col-12"f>>' +
+        // SearchBuilder's row is hidden: the builder is shown in the Filter pop-over, which keeps it there while open
+        // (table-filter-bar.js). The search box is the pop-over's own, so DataTables makes none.
+        dom: '<"row az-sb-row"<"col-12"Q>>' +
              '<"row az-table-row"<"col-sm-12"tr>>' +
              '<"row az-foot-row"<"col-12"<"az-foot-info"i>lp>>',
         responsive: false, // Never use responsive mode
@@ -499,7 +498,11 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         select: true, // Enable row selection
         hover: true,
         stripe: true,
-        autoWidth: true, // essential for column name alignment with content
+        // Off: DataTables' own widths render every row of every column to find the longest (seconds at a million rows).
+        // table-widths.js gives each column one width from its values. The header and the rows stay in step without it:
+        // scrollX sets the header cells to the body's at every draw and columns.adjust(), and the rows follow the header's
+        // own scroll (table-score-ui.js).
+        autoWidth: false,
         // Use Bootstrap 5 styling
         language: {
             lengthMenu: '_MENU_ rows',
@@ -522,7 +525,8 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     // numbers to 4 decimals and wraps ids in HTML. The column
                     // renders return the raw value for any type but 'display'.
                     // a score column's header names its method and layer, always (the header cell carries it)
-                    exportOptions: { orthogonal: 'export', format: { header: (data, idx, node) => (node && node.dataset && node.dataset.exportTitle) || data } },
+                    // a header's text, not its markup
+                    exportOptions: { orthogonal: 'export', format: { header: (data, idx, node) => (node ? node.dataset.exportTitle || node.textContent : data) } },
                     filename: function() {
                         // 'this' here refers to the DataTable API instance.
                         // Return the dynamically set property or fallback to a default name.
@@ -563,7 +567,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     clearAll: 'Clear all',
                     condition: 'Condition',
                     data: 'Column',
-                    "delete": 'Delete',
                     deleteTitle: 'Delete filtering rule',
                     left: '<i class="fas fa-angle-left"></i>',
                     logicAnd: 'AND',
@@ -584,122 +587,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
 
             // a row's name sets the focused cell or gene, by mouse and by keyboard
             bindNameFocus(api, entityType);
-            
-            // Access the search container - find it relative to the table container
-            const tableContainer = this.api().table().container();
-
-            // For Bootstrap 5 integration, the search input is in a different location
-            const $searchInput = $(tableContainer).find('div.dataTables_filter input');
-            
-            // If search input found, create a wrapper and add buttons
-            if ($searchInput.length) {
-                console.log('Found search input for custom buttons');
-                
-                // Find the search container in Bootstrap 5 integration
-                const $searchParent = $(tableContainer).find('div.dataTables_filter');
-                
-                // Create the search options container 
-                const $searchOptions = $('<div class="dt-search-options"></div>');
-                
-                // Generate unique IDs for buttons based on table ID or a random number
-                const tableId = this.api().table().node().id || Math.floor(Math.random() * 10000);
-                const btnRegexId = `btnRegex_${tableId}`;
-                const btnSmartId = `btnSmart_${tableId}`;
-                const btnCaseId = `btnCase_${tableId}`;
-                
-                // Add the search control buttons with tooltips - initial state matching our variables
-                // Using more intuitive symbols that match the functionality
-                $searchOptions.append(`
-                    <button id="${btnRegexId}" class="dt-search-option btn btn-sm${useRegex ? ' active' : ''}" 
-                            title="Regular expression mode">
-                        .*
-                    </button>
-                    <button id="${btnSmartId}" class="dt-search-option btn btn-sm${useSmart ? ' active' : ''}"${useRegex ? ' disabled' : ''}
-                            title="${useRegex ? 'Smart search does not apply to a regular expression' : 'Smart search (default)'}">
-                        <i class="fas fa-magic"></i>
-                    </button>
-                    <button id="${btnCaseId}" class="dt-search-option btn btn-sm${!useCaseInsensitive ? ' active' : ''}" 
-                            title="Case sensitive">
-                        Aa
-                    </button>
-                `);
-                
-                // the line-selection tool (line-select-ui.js), before the search box
-                const lineButton = settings.id ? lineSelectButton(settings.id, entityType) : null;
-
-                // For Bootstrap 5 integration, we need to create a container
-                // that works with the Bootstrap layout
-                const $container = $('<div class="dt-search-container d-flex align-items-center mb-2"></div>');
-                
-                // In Bootstrap 5 integration, we need to restructure the search area
-                const $label = $searchParent.find('label');
-                
-                if ($label.length) {
-                    // Save the label text
-                    const labelText = $label.text();
-                    
-                    // Create a new label with proper Bootstrap 5 styling
-                    const $newLabel = $('<label class="form-label me-2 dt-search-label"></label>').text(labelText);
-                    
-                    // Clear the parent and build our new structure
-                    $searchParent.empty();
-                    
-                    // One slim row: label, input (takes the width), options
-                    $container.removeClass('mb-2').addClass('az-search-line');
-                    const $inputGroup = $('<div class="input-group input-group-sm flex-grow-1"></div>');
-                    $inputGroup.append($searchInput);
-                    $searchOptions.attr('aria-label', 'Search options');
-                    if (lineButton) $container.append(lineButton);
-                    $container.append($newLabel, $inputGroup, $searchOptions);
-                    
-                    // Add the container to the search parent
-                    $searchParent.append($container);
-                } else {
-                    // Just append the search options after the input
-                    $searchOptions.insertAfter($searchInput);
-                    if (lineButton) $(lineButton).insertBefore($searchInput);
-                }
-                
-                // 5) A small helper to re-draw with current flags. Smart
-                // search does not apply to a regular expression: DataTables
-                // would split it at spaces and put each word in a lookahead,
-                // ^(?=.*?Mid|Old).*$, where `Old` then matches only at the
-                // start, so `Mid|Old` found only Mid.
-                function applySearch() {
-                    const term = $searchInput.val();
-                    api.search(term, useRegex, searchSmart(useRegex, useSmart), useCaseInsensitive).draw();
-                    $(`#${btnSmartId}`).prop('disabled', useRegex)
-                        .attr('title', useRegex ? 'Smart search does not apply to a regular expression' : 'Smart search (default)');
-                }
-    
-                // 6) Wire up clicks
-                $(`#${btnRegexId}`).on('click', function() {
-                    useRegex = !useRegex;
-                    keepToggles();
-                    $(this).toggleClass('active', useRegex);
-                    applySearch();
-                });
-                
-                $(`#${btnSmartId}`).on('click', function() {
-                    useSmart = !useSmart;
-                    keepToggles();
-                    $(this).toggleClass('active', useSmart);
-                    applySearch();
-                });
-                
-                $(`#${btnCaseId}`).on('click', function() {
-                    useCaseInsensitive = !useCaseInsensitive;
-                    keepToggles();
-                    // Treating button as "Case sensitive" - active when useCaseInsensitive is false
-                    $(this).toggleClass('active', !useCaseInsensitive);
-                    applySearch();
-                });
-
-                $searchInput.on('input', function() {
-                    applySearch();
-                });
-                
-            }
         }
     };
     
@@ -714,7 +601,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         tableOptions.scrollX = false;
         tableOptions.scrollY = false;
         tableOptions.scrollCollapse = false;
-        tableOptions.autoWidth = false;
         delete tableOptions.buttons;
         delete tableOptions.initComplete;
     }
@@ -744,7 +630,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         
         // Ensure DOM includes SearchBuilder (Q) before filter (f)
         if (!tableOptions.dom.includes('Q')) {
-            tableOptions.dom = '<"row az-sb-row"<"col-12"Q>><"row az-search-row"<"col-12"f>>' +
+            tableOptions.dom = '<"row az-sb-row"<"col-12"Q>>' +
                                '<"row az-table-row"<"col-sm-12"tr>>' +
                                '<"row az-foot-row"<"col-12"<"az-foot-info"i>lp>>';
         }
@@ -763,7 +649,9 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         dataTable.settings()[0]._azOptions = tableOptions;
         dataTable.settings()[0]._azBox = tableContainer;
         
-        if (!headless) setTimeout(() => markLogicButtons($, tableContainer), 100);
+        // the builder's box, which the Filter pop-over may hold by then
+        const builderBox = dataTable.searchBuilder?.container?.();
+        if (!headless) setTimeout(() => markLogicButtons($, builderBox || tableContainer), 100);
         
     } catch (error) {
         console.error('Error initializing DataTable with SearchBuilder criteria:', error);
@@ -834,7 +722,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             showCellNames(dataTable);
             if (needsAllNames(dataTable)) loadAllCellNames(dataTable);
         });
-        showCellNames(dataTable);
+        showCellNames(dataTable).then(() => dataTable.settings()[0]?._azFitNames?.());
     }
 
     // Initialize previousEntries with a deep copy
@@ -842,7 +730,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
 
     // The columns say what state they are in, and fill in place from here on
     bindColumns(dataTable, settings, tableContainer, { rebuild, entityType });
-    dataTable.one('destroy.dt', bindFilterFold(dataTable.table().container(), dataTable, settings));
+    filterBarOf(settings.id)?.adopt(dataTable, settings, searchSmart);
 
     // Add event listeners for data redraw (after search/filter changes). Registered after the columns' own draw listener, so a
     // panel told of the new rows finds them recorded as this filter's (table-columns.js setShown) and does not wait for more
@@ -1027,32 +915,29 @@ export function replaceRowsInPlace(dataTable, tableData) {
 
 /**
  * Put a drawn line into a table's settings (the line-selection tool,
- * utils/line-select.js): the columns it needs, and its condition on the
+ * utils/line-select.js): the column its condition is on, and the condition on the
  * filter, joined to the conditions already there by an outer AND. The table
  * is rebuilt from the settings by the caller (refreshTable).
  *
- * A slanted line adds its two axes' columns and the derived column y - m*x
- * (an identical one already in the table is reused); a horizontal line only
- * the y column, a vertical one only the x column, with the condition on
- * that column itself.
+ * A slanted line adds only the derived column y - m*x (an identical one
+ * already in the table is reused), which reads its two sources itself
+ * (column-read.js); a horizontal line the y column, a vertical one the x
+ * column, with the condition on that column itself.
  *
  * @param {Object} settings - the table panel's settings
  * @param {{x: Object, y: Object, cond: Object}} line - the axes' columns
  *     ({type, key, column}) and lineCondition() of the line
- * @returns {{columns: Object[], column: Object}} the columns added or found, and the one
- *     the condition is on
+ * @returns {Object} the column the condition is on, added or found
  */
 export function applyLineToSettings(settings, { x, y, cond }) {
     // the filter as values (the DataTable's live view goes with the rebuild)
     freezeTableState(settings);
     const columns = Array.isArray(settings.columns) ? settings.columns.slice() : [];
-    const found = [];
     const ensure = (ref) => {
         const have = columns.find(c => sameColumn(c, ref));
-        if (have) { found.push(have); return have; }
+        if (have) return have;
         const added = { type: ref.type, key: ref.key, column: ref.column };
         columns.push(added);
-        found.push(added);
         return added;
     };
     let target;
@@ -1061,8 +946,6 @@ export function applyLineToSettings(settings, { x, y, cond }) {
     } else if (cond.kind === 'vertical') {
         target = ensure(x);
     } else {
-        ensure(x);
-        ensure(y);
         let derived = derivedColumn(y, x, cond.m, getColumnDisplayName);
         const same = columns.find(c => sameExpr(c, derived));
         if (same) {
@@ -1075,14 +958,13 @@ export function applyLineToSettings(settings, { x, y, cond }) {
             }
             columns.push(derived);
         }
-        found.push(derived);
         target = derived;
     }
     const value = cond.kind === 'slope' ? cond.b : cond.value;
     settings.columns = columns;
     settings.searchBuilderConfig = addCriterion(settings.searchBuilderConfig,
         numberCriterion(getColumnDisplayName(target), getColumnKey(target), cond.op, value));
-    return { columns: found, column: target };
+    return target;
 }
 
 /**

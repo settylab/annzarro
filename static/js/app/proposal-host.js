@@ -93,7 +93,7 @@ export function createProposalHost(page) {
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
         back(at, before) {
             const by = at ? at - 1 - position() : 0;
-            if (!at) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false });
+            if (!at) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => !(applied && applied.failed));
             if (!by) return Promise.resolve();
             return new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });

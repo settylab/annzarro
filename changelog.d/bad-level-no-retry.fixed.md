@@ -1,1 +1,0 @@
-**A set naming a level its column does not have offers the levels.** A Venn or UpSet from an old or hand-made link showed the server's message with a **Retry** that could not help; it now offers **Choose levels**, and picking one repairs the set.

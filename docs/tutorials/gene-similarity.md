@@ -213,7 +213,7 @@ genes only.
    16,285 genes shown"). The S100a9 plot of step 3 likewise leaves out S100a9.
 3. Add a second gene plot with `rho_rank_S100a9`, `rho_fc_S100a9` and the same colour.
 4. Add a gene table with the columns `gene_module_k3`, `rho_fc_H2-Q7`, `rho_fc_S100a9` and
-   `kompot_de_Young_to_Old_mahalanobis` (from **var**). In **Advanced search**, **Add condition**
+   `kompot_de_Young_to_Old_mahalanobis` (from **var**). In **Advanced search** (in the table's **Filter**), **Add condition**
    `gene_module_k3` **Equals** `module 1`, then **Add condition** `rho_fc_H2-Q7` **Less than**
    `0.2` ({doc}`../user-guide/tables-and-filters`).
 

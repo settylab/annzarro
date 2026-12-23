@@ -27,6 +27,7 @@ else:
 
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
+from annzarro.tests.browser.table_filter import open_filter  # noqa: E402
 
 N_CELLS = 200
 TABLE = "cell-table-C"
@@ -228,11 +229,12 @@ def test_while_held_the_search_box_takes_text_and_clear_all_can_be_pressed(app):
     app.open([KIND, COUNTS], [CRIT["number"]])
     app.wait_held("total_counts")
     assert app.page.locator(HELD).count() == 1
-    box = app.page.locator(f"{BOX} .dataTables_filter input")
+    pop = open_filter(app.page, TABLE)
+    box = app.page.locator(f"{pop} .az-filter-search input")
     box.fill("Kup")
     assert box.input_value() == "Kup"
-    assert app.page.locator(f"{BOX} .dtsb-clearAll").is_enabled()
-    app.page.locator(f"{BOX} .dtsb-clearAll").click()
+    assert app.page.locator(f"{pop} .dtsb-clearAll").is_enabled()
+    app.page.locator(f"{pop} .dtsb-clearAll").click()
     assert not json.loads(app.eval(FILTER, TABLE)).get("criteria"), "Clear All emptied the filter"
     assert app.page.locator(HELD).count() == 1, "the search text spans the column still being read: the rows stay held"
     app.release()
@@ -253,6 +255,27 @@ def test_export_is_off_until_every_column_is_there_and_a_failed_read_can_be_retr
     lh.table_action(app.page, BOX, "score-retry")
     app.until("(id) => [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th[data-score-state]`)].every(th => th.dataset.scoreState === 'ready')", TABLE)
     assert app.page.locator(f"#export-csv-{TABLE}").is_enabled()
+
+
+def test_a_column_that_takes_no_part_in_the_order_is_painted_without_sorting_the_rows_again(app):
+    app.rules["total_counts"] = "hold"
+    app.open([KIND, COUNTS])
+    app.wait_held("total_counts")
+    app.eval("""(box) => { window.__draws = 0; const t = jQuery(document.querySelector(box + ' .dataTables_scrollBody table'));
+        t.on('draw.dt', () => window.__draws++); t.DataTable().row(1).select(); }""", BOX)
+    info = app.page.inner_text(f"{BOX} .dataTables_info")
+    assert "1 row selected" in info, info
+    app.release()
+    app.until("(id) => [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th[data-score-state]`)].every(th => th.dataset.scoreState === 'ready')", TABLE)
+    cells = app.eval(CELLS, [TABLE, 2])
+    assert cells and all(float(c) >= 0 for c in cells), cells
+    assert app.eval("() => window.__draws") == 0, "the rows were sorted and filtered again for a column that has no say in them"
+    assert app.page.locator(f"#export-csv-{TABLE}").is_enabled()
+    assert app.page.inner_text(f"{BOX} .dataTables_info") == info                       # the count and the selection stand
+    assert app.page.locator(f"{BOX} .dataTables_scrollBody tbody tr").nth(1).get_attribute("class").count("selected") == 1
+    app.page.locator(f"{BOX} .dataTables_scrollHead th").nth(2).click(position={"x": 8, "y": 8})
+    app.until("""([id]) => { const v = [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollBody tbody tr`)].map(tr => Number(tr.children[2].textContent));
+        return v.every((x, i) => !i || v[i - 1] <= x); }""", [TABLE])
 
 
 def test_stop_ends_one_column_and_leaves_the_others_reading(app):
@@ -279,6 +302,9 @@ def test_a_sorted_column_shows_its_arrow_and_the_table_stands_in_from_the_panels
         return [s.content, Number(s.opacity)]; }"""
     content, opacity = app.eval(arrow, BOX)
     assert content.startswith('"\u25b2"') and opacity > 0.5, (content, opacity)      # one arrow, after the name
+    button = app.page.locator(".az-line-select-btn")
+    if not button.is_visible():
+        app.page.click(f'.tile[data-tile-id="{TABLE}"] .tile-toggle-controls')
     insets = app.eval("""(box) => { const c = document.querySelector(box).getBoundingClientRect();
-        return ['.dataTables_info', '.dataTables_scroll', '.az-search-line button'].map((s) => document.querySelector(`${box} ${s}`).getBoundingClientRect().x - c.x); }""", BOX)
+        return [`${box} .dataTables_info`, `${box} .dataTables_scroll`, '.az-line-select-btn'].map((s) => document.querySelector(s).getBoundingClientRect().x - c.x); }""", BOX)
     assert all(x >= 8 for x in insets), insets

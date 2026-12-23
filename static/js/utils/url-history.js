@@ -142,6 +142,15 @@ export function viewJson(view) {
   return JSON.stringify(view, (key, value) => (zoom.includes(key) && value === null ? undefined : value));
 }
 
+/** Whether two keys of a view (`path\nviewJson`) differ in the store record only, which is filled in as its fingerprint arrives. */
+export function sameButStore(a, b) {
+  const without = (key) => {
+    const [path, json] = key.split('\n');
+    return `${path}\n${json ? JSON.stringify({ ...JSON.parse(json), store: undefined }) : ''}`;
+  };
+  return without(a) === without(b);
+}
+
 /** JSON with the keys of every object sorted: equal values give equal text. */
 export function stableStringify(value) {
     return JSON.stringify(value, (key, v) => {

@@ -153,8 +153,11 @@ def lineage_view():
         cfg.update({"y": row(cell, True), "equalAspect": True, "showLegend": False})
         cfgs[pid] = cfg
     t = [tile(p) for p in LINEAGE]
-    layout = split("vertical", split("horizontal", t[0], t[1], 50), split("horizontal", t[2], t[3], 50), 50)
-    return view(layout, cfgs, {}, "Chil3", MONO)
+    # two page rows with a height each: a vertical split at the root would give every tile a window of its own
+    rows_ = [{**split("horizontal", t[0], t[1], 50), "height": 445}, {**split("horizontal", t[2], t[3], 50), "height": 445}]
+    v = view(rows_[0], cfgs, {}, "Chil3", MONO)
+    v["layout"]["hierarchy"] = rows_
+    return v
 
 
 VIEWS_ALL = {"start": lambda: three("H2-Q7"), "partners": lambda: three("Cd74"), "table": table_view}

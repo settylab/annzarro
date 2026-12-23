@@ -933,7 +933,7 @@ export { traceUid };
 export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
     if (!host) return;
     const cov = coerce(coverage, unit);
-    if (!actions) actions = cov.gaps.some(g => g.kind === 'memory') ? KIND_ACTIONS.memory : KIND_ACTIONS.absent;      // out of memory: fewer cells
+    if (!actions) actions = cov.gaps.some(g => g.kind === 'memory') ? KIND_ACTIONS.memory : cov.gaps[0]?.kind === 'outside' ? KIND_ACTIONS.outside : KIND_ACTIONS.absent;      // out of memory: fewer cells
     // `say`: {severity, headline, lines} for a state that is not a coverage (a load that was cancelled)
     const { severity, headline, lines } = say || cov.describe();
 

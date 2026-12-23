@@ -145,7 +145,7 @@ follows the focus.
    lock button to the right of the axis (title "Lock (keep current selection)"). It turns blue: the
    x axis now stays on this monocyte.
 3. Set **Y** to the same layer, "Focused cell …", and leave its lock open.
-4. Set **Color** to `var`, `kompot_de_Young_to_Old_is_de`: the genes Kompot calls are cyan, the others red.
+4. Set **Color** to `var`, `kompot_de_Young_to_Old_is_de`: the genes Kompot calls are orange, the others blue.
 5. Set **Focused cell** to the LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1` (type `ACTCTCGCAAACCGGA`, or click it in a UMAP).
    The y axis reloads with the LMPP's row; the x axis stays on the monocyte.
 
@@ -162,7 +162,7 @@ HSPC_Old_2#…".
 
 ```{figure} ../_static/screens/tutorials/cg-rows-plot.png
 :class: screenshot
-:alt: Scatter of every gene's fold change in the locked monocyte (x) against the focused LMPP (y), coloured by whether Kompot calls the gene; the ring marks Chil3 at the far left.
+:alt: Scatter of every gene's fold change in the locked monocyte (x) against the focused LMPP (y), called genes orange and the rest blue; the ring marks Chil3 at the far left.
 
 The marked gene is Chil3: −0.37 in the monocyte, +0.01 in the LMPP.
 ```
@@ -188,7 +188,7 @@ A gene table counts the directions from the two rows themselves, for any pair of
 
 1. Add a gene table with the column `kompot_de_Young_to_Old_is_de` (**var**) and, from
    **layers** in **Columns**, the fold-change columns for the locked monocyte and for the focused cell (one tick each).
-2. Build this filter in **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
+2. Build this filter in **Advanced search** (in the table's **Filter**): `kompot_de_Young_to_Old_is_de` **Equals** `Yes` AND a group joined by OR, which
    holds two AND groups: (monocyte column **Greater than** `0` AND focused-cell column **Less than** `0`) and
    (monocyte column **Less than** `0` AND focused-cell column **Greater than** `0`). To nest a group, use
    the arrow button next to a condition.
@@ -196,7 +196,7 @@ A gene table counts the directions from the two rows themselves, for any pair of
 
 ```{figure} ../_static/screens/tutorials/cg-rows-table.png
 :class: screenshot
-:alt: Gene table with a nested AND/OR filter, 75 entries.
+:alt: The Filter pop-over of a gene table with is_de Equals Yes AND two AND groups joined by OR, over the table's rows; 75 of 16,285 genes.
 
 Called AND ((monocyte up AND LMPP down) OR (monocyte down AND LMPP up)): 75 genes.
 ```

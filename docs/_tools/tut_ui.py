@@ -207,9 +207,51 @@ def add_provider_column(page, t: str, source: str, entity: str, layer: str, meth
     page.wait_for_timeout(600)
 
 
+# ---- a table's Filter pop-over: the search of every column and the condition builder are in it. The one place
+# that knows how to open it. `t` is the tile's selector, T(id).
+def filter_pop(t: str) -> str:
+    """The selector of the table's Filter pop-over, the prefix for the builder's controls while it is open."""
+    tid = re.search(r'data-tile-id="([^"]+)"', t).group(1)
+    return f'[data-popover="table-filter"][data-table="{tid}"]'
+
+
+def show_controls(page, t: str) -> bool:
+    """Show the table's controls (Columns, Filter and Line filter are in that bar) if hidden; True if they were."""
+    page.locator(f"{t} .az-filter-btn").wait_for(state="attached", timeout=60000)
+    if page.locator(f"{t} .az-filter-btn").is_visible():
+        return False
+    page.click(f"{t} .tile-toggle-controls")
+    page.wait_for_timeout(600)
+    return True
+
+
+def open_filter(page, t: str) -> str:
+    """Open the pop-over (once; it stays open) and give its selector. The panel's controls are shown for it if needed."""
+    pop = filter_pop(t)
+    if not page.locator(pop).count():
+        shown = show_controls(page, t)
+        page.click(f"{t} .az-filter-btn")
+        page.locator(pop).wait_for(state="visible")
+        page.locator(pop).evaluate("(e, s) => { e.dataset.shownControls = s; }", "1" if shown else "")
+        page.wait_for_timeout(600)
+    return pop
+
+
+def close_filter(page, t: str) -> None:
+    """Close the pop-over, and hide the controls again if opening it showed them."""
+    pop = filter_pop(t)
+    if page.locator(pop).count():
+        shown = page.locator(pop).get_attribute("data-shown-controls")
+        page.click(f"{t} .az-filter-btn")
+        page.locator(pop).wait_for(state="detached")
+        if shown:
+            page.click(f"{t} .tile-toggle-controls")
+        page.wait_for_timeout(600)
+
+
 def make_gene_table(page, title: str, columns: list[tuple[str, str]], conditions: list[tuple[str, str, str]] | None = None, log=print) -> str:
     """A Gene Table with the columns (source, name) and filter conditions (column label, condition, value), built through
-    the Columns list and Advanced search; returns its id and logs how many genes pass."""
+    the Columns list and the Filter pop-over; returns its id and logs how many genes pass."""
     pid = add_panel(page, "gene-table")
     t = T(pid)
     page.locator(f"{t} [id^=columns-btn-]").wait_for(state="visible", timeout=30000)
@@ -220,16 +262,18 @@ def make_gene_table(page, title: str, columns: list[tuple[str, str]], conditions
     rename(page, pid, title)
     for i, (col, cond, val) in enumerate(conditions or []):
         add_condition(page, t, i, col, cond, val)
+    close_filter(page, t)
     n = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.length", pid)
     log(f"{title}: {n} genes pass")
     return pid
 
 
 def add_condition(page, t: str, n: int, col: str, cond: str, val) -> None:
-    """Press Add condition and fill the n-th one (operators in the words the builder shows)."""
-    page.locator(f"{t} button", has_text="Add condition").first.click()
+    """Open the Filter pop-over, press Add condition and fill the n-th one (operators in the words the builder shows)."""
+    pop = open_filter(page, t)
+    page.locator(f"{pop} button", has_text="Add condition").first.click()
     page.wait_for_timeout(800)
-    c = page.locator(f"{t} .dtsb-criteria").nth(n)
+    c = page.locator(f"{pop} .dtsb-criteria").nth(n)
     c.locator(".dtsb-data").select_option(label=col)
     page.wait_for_timeout(600)
     c.locator(".dtsb-condition").select_option(label=cond)

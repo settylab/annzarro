@@ -33,6 +33,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
+from annzarro.tests.browser.table_filter import close_filter, open_filter  # noqa: E402
 
 CT = '.tile[data-tile-id="cell-table-C"]'
 GT = '.tile[data-tile-id="gene-table-G"]'
@@ -90,13 +91,16 @@ ROWS = """(sel) => { const t = document.querySelector(sel + ' .dataTables_scroll
 def _search(page, tile, term, regex):
     """Type `term` with the regular-expression button on or off; the Smart
     search button stays as it is (on, the default)."""
-    regex_btn = page.locator(f"{tile} button[id^=btnRegex_]")
+    tid = tile.split('"')[1]
+    pop = open_filter(page, tid)
+    regex_btn = page.locator(f"{pop} button[id^=btnRegex_]")
     if ("active" in (regex_btn.get_attribute("class") or "")) != regex:
         regex_btn.click()
-    box = page.locator(f"{tile} div.dataTables_filter input")
+    box = page.locator(f"{pop} .az-filter-search input")
     box.fill(term)
     box.dispatch_event("input")
     page.wait_for_timeout(400)
+    close_filter(page, tid)
     return page.evaluate(ROWS, tile)
 
 
@@ -124,8 +128,9 @@ def test_a_regex_alternation_finds_every_alternative(browser, server):
         alt = _search(page, CT, "0001|0199", regex=True)
         grouped = _search(page, CT, "(0001|0199)", regex=True)
         assert sorted(alt) == sorted(grouped) == ["cell_0001", "cell_0199"], (alt, grouped)
-        assert page.locator(f"{CT} button[id^=btnSmart_]").is_disabled(), \
+        assert page.locator(open_filter(page, "cell-table-C") + " button[id^=btnSmart_]").is_disabled(), \
             "Smart search does not apply to a regular expression, and says so"
+        close_filter(page, "cell-table-C")
 
         # the plot linked to the table draws the same two cells
         _search(page, CT, "0001|0199", regex=True)
@@ -152,7 +157,8 @@ def test_a_regex_alternation_finds_every_alternative(browser, server):
         # without the regex, smart search is as before: words, any order
         words = _search(page, CT, "cell 0001", regex=False)
         assert words == ["cell_0001"], words
-        assert page.locator(f"{CT} button[id^=btnSmart_]").is_enabled()
+        assert page.locator(open_filter(page, "cell-table-C") + " button[id^=btnSmart_]").is_enabled()
+        close_filter(page, "cell-table-C")
     finally:
         context.close()
 

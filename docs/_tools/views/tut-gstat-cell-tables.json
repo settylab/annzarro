@@ -8,24 +8,25 @@
   "v": 1,
   "hierarchy": [
    {
+    "type": "tile",
+    "id": "gene-plot-gs",
+    "controlsVisible": false,
+    "height": 420
+   },
+   {
     "type": "split",
-    "direction": "vertical",
+    "direction": "horizontal",
     "panes": [
      {
-      "percentage": 78,
+      "percentage": 50,
       "controlsVisible": false
      },
      {
-      "percentage": 22,
+      "percentage": 50,
       "controlsVisible": false
      }
     ],
     "children": [
-     {
-      "type": "tile",
-      "id": "gene-plot-gs",
-      "controlsVisible": false
-     },
      {
       "type": "split",
       "direction": "horizontal",
@@ -55,46 +56,31 @@
         ],
         "children": [
          {
-          "type": "split",
-          "direction": "horizontal",
-          "panes": [
-           {
-            "percentage": 50,
-            "controlsVisible": false
-           },
-           {
-            "percentage": 50,
-            "controlsVisible": false
-           }
-          ],
-          "children": [
-           {
-            "type": "tile",
-            "id": "cell-table-young",
-            "controlsVisible": false
-           },
-           {
-            "type": "tile",
-            "id": "cell-table-old",
-            "controlsVisible": false
-           }
-          ]
+          "type": "tile",
+          "id": "cell-table-young",
+          "controlsVisible": false
          },
          {
           "type": "tile",
-          "id": "gene-table-gs",
+          "id": "cell-table-old",
           "controlsVisible": false
          }
         ]
        },
        {
         "type": "tile",
-        "id": "cell-grouping-ct",
+        "id": "gene-table-gs",
         "controlsVisible": false
        }
       ]
+     },
+     {
+      "type": "tile",
+      "id": "cell-grouping-ct",
+      "controlsVisible": false
      }
-    ]
+    ],
+    "height": 480
    }
   ],
   "controlState": {
@@ -141,7 +127,7 @@
    "cell-table-young": {
     "id": "cell-table-young",
     "title": "Young monocytes",
-    "pageLength": 5,
+    "pageLength": 10,
     "columns": [
      {
       "type": "obs",
@@ -182,7 +168,7 @@
    "cell-table-old": {
     "id": "cell-table-old",
     "title": "Old monocytes",
-    "pageLength": 5,
+    "pageLength": 10,
     "columns": [
      {
       "type": "obs",

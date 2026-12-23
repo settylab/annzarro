@@ -30,7 +30,7 @@ import {
 import { PAGE_ID } from './utils/page-id.js';
 import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone, windowIsLive } from './utils/window-slots.js';
 import { autosaveDocument } from './utils/autosave-document.js';
-import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore } from './utils/session-marker.js';
+import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore, viewOnItsWay } from './utils/session-marker.js';
 import { onUndecidedPreview } from './app/preview-entry.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
@@ -794,7 +794,7 @@ const SessionManager = (function() {
      * @returns {Promise<Object>} - Save result
      */
     async function saveToLocalStorage() {
-        if (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0)) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way, none of its panels there yet: the empty page is not the user's
+        if (viewOnItsWay() || (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0))) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way (its dataset being read, or none of its panels there yet): what is on screen is not to be kept
         if (onUndecidedPreview()) return { status: 'skipped', message: 'A proposal is being previewed' };
         try {
             // Only autosave if we have panels to save
@@ -1194,7 +1194,7 @@ const SessionManager = (function() {
     ledger.onChange(_scheduleSettle);
     // a step back, and a preview nobody decided, are no draw to hold back: their reload opens a view the tab has shown before
     dropMarkerWhenQuiet(window, { quiet: () => !!_marker && !outOfMemoryPanels().length
-        && (!!_marker.known || onUndecidedPreview() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });
+        && (!!_marker.known || viewOnItsWay() || onUndecidedPreview() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });      // on its way: nothing of it is drawn yet
 
     /** The page is back from the back/forward cache: where it goes on restoring or drawing, the marker it left without (`left`) stands again. */
     function _takeMarkerBack(left) {

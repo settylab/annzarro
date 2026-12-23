@@ -47,6 +47,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 from annzarro.tests.zarr_compat import consolidate, store_format  # noqa: E402
 
@@ -246,7 +247,7 @@ def _run_and_send(page):
 
 
 def _search(page, text):
-    page.fill(f'{TABLE} input[type="search"]', text)
+    search(page, TABLE, text)
 
 
 def test_opening_makes_no_request_and_links_are_safe(env):

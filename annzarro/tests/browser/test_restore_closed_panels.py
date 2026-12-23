@@ -36,6 +36,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_filter import close_filter, open_filter, search  # noqa: E402
 from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve, until  # noqa: E402
 from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
@@ -247,8 +248,9 @@ def test_a_regex_table_selects_the_same_rows_after_restore(page, server):
         "cell-plot-B": _plot_cfg(),
         "cell-table-A": {"id": "cell-table-A", "title": "Table 1", "columns": [CT]}})))
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
-    page.fill(f'{A} input[type="search"]', "cell_010[0-4]")
-    page.click(f'{A} button[id^="btnRegex_"]')
+    search(page, A, "cell_010[0-4]")
+    page.click(f'{open_filter(page, A)} button[id^="btnRegex_"]')
+    close_filter(page, A)
     until(page, "() => window.PanelManager.getPanel('cell-table-A').getConfig().currentEntries.length === 5")
     cfg = page.evaluate("() => { const c = window.PanelManager.getPanel('cell-table-A').getConfig(); return {r: c.searchRegex, s: c.searchSmart, c: c.searchCaseInsensitive, t: c.searchText}; }")
     assert cfg == {"r": True, "s": True, "c": True, "t": "cell_010[0-4]"}
@@ -261,7 +263,7 @@ def test_a_regex_table_selects_the_same_rows_after_restore(page, server):
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
     until(page, "() => window.PanelManager.getPanel('cell-table-A').getConfig().currentEntries.length > 0")
     assert page.evaluate("() => Array.from(window.PanelManager.getPanel('cell-table-A').getConfig().currentEntries)") == open_rows
-    assert page.locator(f'{A} button[id^="btnRegex_"].active').count() == 1
+    assert page.locator(f'{open_filter(page, A)} button[id^="btnRegex_"].active').count() == 1
 
     # closed, then opened: the same rows
     page.evaluate("() => window.PanelManager.closePanel('cell-table-A')")
@@ -274,7 +276,7 @@ def test_a_regex_table_selects_the_same_rows_after_restore(page, server):
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
     until(page, "() => window.PanelManager.getPanel('cell-table-A').getConfig().currentEntries.length > 0")
     assert page.evaluate("() => Array.from(window.PanelManager.getPanel('cell-table-A').getConfig().currentEntries)") == open_rows
-    assert page.locator(f'{A} button[id^="btnRegex_"].active').count() == 1
+    assert page.locator(f'{open_filter(page, A)} button[id^="btnRegex_"].active').count() == 1
 
 
 def test_case_and_smart_toggles_are_saved(page, server):
@@ -283,22 +285,38 @@ def test_case_and_smart_toggles_are_saved(page, server):
         "cell-table-A": {"id": "cell-table-A", "title": "Table 1", "columns": [CT],
                          "searchRegex": False, "searchSmart": False, "searchCaseInsensitive": False}})))
     page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
-    assert page.locator(f'{A} button[id^="btnCase_"].active').count() == 1       # case sensitive
-    assert page.locator(f'{A} button[id^="btnSmart_"].active').count() == 0      # smart off
-    page.click(f'{A} button[id^="btnSmart_"]')
+    pop = open_filter(page, A)
+    assert page.locator(f'{pop} button[id^="btnCase_"].active').count() == 1       # case sensitive
+    assert page.locator(f'{pop} button[id^="btnSmart_"].active').count() == 0      # smart off
+    page.click(f'{pop} button[id^="btnSmart_"]')
     cfg = page.evaluate("() => window.PanelManager.getPanel('cell-table-A').getConfig()")
     assert cfg["searchSmart"] is True and cfg["searchCaseInsensitive"] is False and cfg["searchRegex"] is False
 
 
 # --------------------------------------------------------- old links and sets
 
-def test_an_old_link_with_a_filter_on_a_missing_table_still_opens(page, server):
-    # as a v0.4 link: the plot names a table that no panelConfig carries
+def test_a_link_with_a_filter_on_a_table_it_does_not_hold_keeps_the_filter_and_draws_no_cell(page, server):
+    """It was drawn whole under the sender's title, the filter rewritten to None without a word."""
     page.goto(_url(server, _view(["cell-plot-B"], {"cell-plot-B": _plot_cfg()})))
-    page.wait_for_selector(f"{B} .js-plotly-plot", timeout=30000)
-    until(page, f"() => document.querySelector('{B} .js-plotly-plot')?.data?.length > 0")
+    until(page, f"() => (({SHOWN})()?.unresolved || '').includes('not in this view')")
     s = _state(page)
-    assert s["notice"] is False and s["unresolved"] is None
+    assert (s["filter"], s["xs"], s["notice"]) == ("cell-table-A", 0, True), s
+    captured = "() => window.sessionManager.captureView().layout.panelConfigs"
+    configs = page.evaluate(captured)
+    assert configs["cell-plot-B"]["tableFilter"] == "cell-table-A" and "cell-table-A" not in configs, "saved as it came"
+    page.select_option(f"{B} select.table-filter-select", "none")
+    until(page, f"() => ({SHOWN})().xs > 0")
+    assert page.evaluate(captured)["cell-plot-B"]["tableFilter"] == "none"
+
+
+def test_removing_the_filtering_table_while_the_plot_is_open_ends_the_filter(page, server):
+    page.goto(_url(server, _view(["cell-plot-B", "cell-table-A"], {
+        "cell-plot-B": _plot_cfg(), "cell-table-A": {"id": "cell-table-A", "title": "Table 1", "columns": [CT]}})))
+    page.wait_for_selector(f"{A} .dataTables_scrollBody tbody tr", timeout=30000)
+    until(page, f"() => ({SHOWN})()?.filter === 'cell-table-A' && ({SHOWN})().xs > 0")
+    page.evaluate("() => window.PanelManager.deletePanel('cell-table-A')")
+    until(page, f"() => ({SHOWN})().filter === 'none' && ({SHOWN})().xs > 0")
+    assert _state(page)["notice"] is False
 
 
 def test_an_old_link_without_closed_panels_has_no_closed_panels(page, server):

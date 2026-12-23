@@ -1,1 +1,0 @@
-**No genes, no empty plot.** A Cell-Gene Plot whose sections hold no gene of the dataset shows a card that says why, with **Choose genes**, in place of a figure with the message written along its axis.

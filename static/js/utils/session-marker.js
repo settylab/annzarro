@@ -52,6 +52,11 @@ export function markerStore(target, page, own) {
     return { read, write, clear };
 }
 
+/** Whether another view's dataset is being read (app/view-arrival.js holds the page meanwhile): what is on screen is the view left. */
+export function viewOnItsWay(doc = globalThis.document) {
+    return !!doc?.getElementById('tile-container')?.inert;
+}
+
 const DRAWING_KEY = 'annzarro_drawing';
 
 /**

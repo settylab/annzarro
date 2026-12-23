@@ -1,1 +1,0 @@
-**The panel set buttons keep their text longer.** In a window too narrow for the whole header, the **Focused cell** box now narrows before the buttons turn to icons; a long cell name shows its end and is whole in the tooltip. The **not shown** tag of a cell outside the subset stands beside the box's label, so going from cell to cell moves nothing.

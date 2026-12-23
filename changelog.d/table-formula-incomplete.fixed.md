@@ -1,1 +1,0 @@
-- A formula over a column that came back incomplete now fails and names that column, instead of showing empty cells as missing values or reading without end.

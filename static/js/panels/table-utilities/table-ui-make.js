@@ -2,6 +2,7 @@
  * The DOM of a table panel: the toolbar (Columns, the table's own buttons, Export CSV) over the table.
  */
 import { DataManager } from '../../data-manager.js';
+import { createFilterBar } from './table-filter-bar.js';
 import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
 import { nameDefaultSub } from '../../utils/score-column.js';
 import { getColumnKey } from '../../utils/column-key.js';
@@ -23,9 +24,10 @@ export function shortColumnName(name, maxChars = 34) {
  * @param {HTMLElement} container - The DOM element into which the panel will be rendered.
  * @param {string} id - A unique identifier for the panel instance.
  * @param {Object} settings - Optional settings object with controlsVisible property
+ * @param {'cells'|'genes'} rows - what the table's rows are
  * @returns {{ tableContainer: HTMLElement, controlsContainer: HTMLElement, columnsButton: HTMLElement, loadingScreen: HTMLElement }}
  */
-export function createTablePanelStructure(container, id, settings = {}) {
+export function createTablePanelStructure(container, id, settings = {}, rows = 'cells') {
     // Determine if controls should be visible (default to true if not specified)
     const controlsDisplay = settings.controlsVisible !== false ? 'flex' : 'none';
 
@@ -40,12 +42,15 @@ export function createTablePanelStructure(container, id, settings = {}) {
                     </div>
                 </div>
             </div>
+            <div class="az-filter-line" hidden></div>
             <div class="table-container" id="table-container-${id}"></div>
         </div>
     `;
     container.querySelector(`#export-csv-${CSS.escape(id)}`)?.addEventListener('click', () => {
         document.dispatchEvent(new CustomEvent('exportTableToCsv', { detail: { id } }));
     });
+
+    createFilterBar(id, rows, { after: container.querySelector(`#columns-btn-${CSS.escape(id)}`), line: container.querySelector('.az-filter-line') });
 
     // Don't check dataset loading status here - we'll do it in the init method
     // to avoid any DOM-related errors during initialization

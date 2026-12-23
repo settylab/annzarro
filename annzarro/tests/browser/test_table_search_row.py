@@ -1,18 +1,7 @@
-"""A table's text search sits on its own row below the SearchBuilder.
+"""The bar of a table and the line under it: one row of controls at the widths a panel is given, the header right below,
+and a saved search shown in the Filter pop-over's field and in the line.
 
-v0.4.1 operator report: the search box clipped the advanced search builder.
-The two sat side by side (DataTables dom columns sized by the VIEWPORT), so a
-table in a split panel squeezed both and the search box and its label ran onto
-the builder. Now the builder has a full-width row and the search a slim
-full-width row directly below it, with the table header right under that.
-
-Checked at a panel half the window wide (split) and a narrow window, with the
-builder empty and with two conditions, in a cell and a gene table: the search
-row and the builder do not overlap, the search row is below the builder,
-typing still filters, and a saved searchText comes back in the box.
-
-Needs Playwright with Chromium; skipped otherwise, unless
-ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
 import json
@@ -30,6 +19,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+from annzarro.tests.browser.table_filter import close_filter, open_filter  # noqa: E402
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 N_CELLS, N_GENES = 200, 20
@@ -86,7 +76,7 @@ TWO_CONDITIONS = {
 }
 
 
-def _link(root, store, conditions, search_text):
+def _link(root, store, conditions, search_text, only=None):
     configs = {
         "cell-table-C": {"id": "cell-table-C", "title": "cells",
                          "columns": [{"type": "obs", "key": "cell_type", "column": ""},
@@ -99,9 +89,10 @@ def _link(root, store, conditions, search_text):
             cfg["searchBuilderConfig"] = TWO_CONDITIONS[tid]
         if search_text:
             cfg["searchText"] = search_text[tid]
+    configs = {tid: cfg for tid, cfg in configs.items() if only in (None, tid)}
     tiles = [{"type": "tile", "id": tid, "controlsVisible": False} for tid in configs]
     hierarchy = [{"type": "split", "direction": "horizontal",
-                  "panes": [{"percentage": 50}, {"percentage": 50}], "children": tiles}]
+                  "panes": [{"percentage": 100 // len(tiles)} for _ in tiles], "children": tiles}]
     view = {"v": 1, "layout": {"v": 1, "hierarchy": hierarchy,
                                "controlState": {t["id"]: False for t in tiles}, "panelConfigs": configs}}
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
@@ -110,82 +101,98 @@ def _link(root, store, conditions, search_text):
 
 GEOM = """(tab) => {
   const t = document.querySelector(`.tile[data-tile-id="${tab}"]`);
-  const box = e => { const b = e.getBoundingClientRect(); return {l: b.left, t: b.top, r: b.right, b: b.bottom}; };
-  const builder = box(t.querySelector('.dtsb-searchBuilder'));
-  const row = box(t.querySelector('.dt-search-container'));
-  const searchRow = box(t.querySelector('.az-search-row'));
-  const header = box(t.querySelector('.dataTables_scrollHead'));
-  const parts = [...t.querySelectorAll('.dt-search-container label, .dt-search-container input, .dt-search-option')]
-      .map(box);
-  const tile = box(t);
+  const box = e => e.getBoundingClientRect();
+  const bar = t.querySelector('.az-table-bar'), line = t.querySelector('.az-filter-line');
+  const buttons = [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null).map(box);
   const dt = jQuery(t.querySelector('table[id^=DataTables_Table]')).DataTable();
-  return { builder, row, searchRow, header, parts, tile, rows: dt.rows({search: 'applied'}).count(),
-           total: dt.rows().count(), value: t.querySelector('.dataTables_filter input').value };
+  return { tile: box(t).width, barHeight: box(bar).height, tops: [...new Set(buttons.map(b => Math.round(b.top)))],
+           right: Math.max(...buttons.map(b => b.right)) - box(t).right,
+           above: box(t.querySelector('.dataTables_scrollHead')).top - box(line.hidden ? bar : line).bottom,
+           line: line.hidden ? null : { text: line.querySelector('.az-filter-line__text').title, height: box(line).height },
+           count: t.querySelector('.az-filter-count').textContent,
+           rows: dt.rows({search: 'applied'}).count(), total: dt.rows().count() };
 }"""
 
 
-def _overlap(a, b):
-    return not (a["r"] <= b["l"] or b["r"] <= a["l"] or a["b"] <= b["t"] or b["b"] <= a["t"])
-
-
-@pytest.mark.parametrize("width", [1400, 560], ids=["split", "narrow"])
-@pytest.mark.parametrize("conditions", [False, True], ids=["empty-builder", "two-conditions"])
-def test_search_row_is_below_the_builder_and_filters(server, width, conditions):
+@pytest.mark.parametrize("conditions", [False, True], ids=["no-filter", "two-conditions"])
+@pytest.mark.parametrize("tab, width", [("cell-table-C", 401), ("cell-table-C", 1400), ("gene-table-G", 539), ("gene-table-G", 600), ("gene-table-G", 626), ("gene-table-G", 708), ("gene-table-G", 812), ("gene-table-G", 1400), ("cell-table-C", 489), ("cell-table-C", 526), ("cell-table-C", 592)])
+def test_the_bar_is_one_row_and_the_header_follows_it(server, tab, width, conditions):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": width, "height": 1600})
+        page = browser.new_page(viewport={"width": width, "height": 900})
         try:
-            page.goto(_link(root, store, conditions, None))
-            for tab, n in (("cell-table-C", N_CELLS), ("gene-table-G", N_GENES)):
-                sel = f'.tile[data-tile-id="{tab}"]'
-                page.wait_for_selector(f"{sel} .dataTables_scrollBody tbody tr", timeout=60000)
-                g = page.evaluate(GEOM, tab)
-                assert not _overlap(g["builder"], g["row"]), g
-                assert g["row"]["t"] >= g["builder"]["b"] - 1, g
-                for part in g["parts"]:
-                    assert not _overlap(g["builder"], part), (part, g)
-                    assert part["r"] <= g["tile"]["r"] + 1, ("search row runs out of the panel", part, g)
-                assert g["row"]["b"] - g["row"]["t"] <= 40, ("the search row is one slim line", g)
-                # the header follows the search row: no band between them (a
-                # flex rule meant for the table row stretched the search row)
-                assert g["searchRow"]["b"] - g["searchRow"]["t"] <= 40, ("the search row holds no band", g)
-                assert g["header"]["t"] - g["row"]["b"] < 16, ("gap above the table header", g)
-                before = g["rows"]
-                if conditions:
-                    assert before < n if tab == "cell-table-C" else before == n
-                # typing filters, on top of the builder
-                name = "cell_0007" if tab == "cell-table-C" else "GENE007"
-                page.fill(f"{sel} .dataTables_filter input", name)
-                page.wait_for_function(
-                    f"() => jQuery(document.querySelector('{sel} table[id^=DataTables_Table]'))"
-                    f".DataTable().rows({{search: 'applied'}}).count() <= 1", timeout=20000)
-                page.fill(f"{sel} .dataTables_filter input", "")
-                page.wait_for_function(
-                    f"n => jQuery(document.querySelector('{sel} table[id^=DataTables_Table]'))"
-                    f".DataTable().rows({{search: 'applied'}}).count() === n", arg=before, timeout=20000)
-                if os.environ.get("AZ_SHOT_DIR"):
-                    page.query_selector(sel).screenshot(path=os.path.join(
-                        os.environ["AZ_SHOT_DIR"], f"test_{width}_{int(conditions)}_{tab}.png"))
+            page.goto(_link(root, store, conditions, None, only=tab))
+            sel = f'.tile[data-tile-id="{tab}"]'
+            page.wait_for_selector(f"{sel} .dataTables_scrollBody tbody tr", timeout=60000)
+            page.click(f"{sel} .tile-toggle-controls")
+            page.wait_for_selector(f"{sel} .az-filter-btn", state="visible")
+            g = page.evaluate(GEOM, tab)
+            assert max(g["tops"]) - min(g["tops"]) < 12 and g["barHeight"] <= 40, ("the bar is one row", g)
+            assert g["right"] <= 0, ("the bar stays inside the panel", g)
+            assert 0 <= g["above"] < 16, ("the header follows the bar, and the line under it", g)
+            if conditions:
+                assert g["line"] and g["line"]["height"] <= 30 and g["count"] == "2" and g["rows"] <= g["total"], g
+            else:
+                assert g["line"] is None and g["count"] == "" and g["rows"] == g["total"], g
         finally:
             browser.close()
 
 
-def test_saved_search_text_comes_back_in_the_row(server):
+# the bar at every width from `first` on: the page's own font, and Open Sans (wider letters, as a Linux browser may show)
+SWEEP = """async ([tab, first]) => {
+  const frame = () => new Promise(r => requestAnimationFrame(r));
+  const tile = document.querySelector(`.tile[data-tile-id="${tab}"]`), bar = tile.querySelector('.az-table-bar');
+  const box = tile.querySelector('.table-controls'), outer = tile.clientWidth - box.clientWidth;
+  tile.querySelector('.az-filter-count').textContent = '12';
+  await document.fonts.load('14px "Open Sans"');
+  const wrapped = [];
+  for (const font of ['', '"Open Sans"']) {
+    for (const b of bar.querySelectorAll('button')) b.style.fontFamily = font;
+    for (let w = first; w <= 1000; w += 3) {
+      box.style.width = `${w - outer}px`;
+      await frame();
+      if (bar.getBoundingClientRect().height > 40) wrapped.push([font || 'own', w]);
+    }
+  }
+  return wrapped;
+}"""
+
+
+@pytest.mark.parametrize("tab, first", [("cell-table-C", 401), ("gene-table-G", 539)])
+def test_the_bar_is_one_row_at_every_width_in_two_fonts(server, tab, first):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": 1400, "height": 1600})
+        page = browser.new_page(viewport={"width": 1100, "height": 900})
+        try:
+            page.goto(_link(root, store, True, None, only=tab))
+            sel = f'.tile[data-tile-id="{tab}"]'
+            page.wait_for_selector(f"{sel} .dataTables_scrollBody tbody tr", timeout=60000)
+            page.click(f"{sel} .tile-toggle-controls")
+            page.wait_for_selector(f"{sel} .az-filter-btn", state="visible")
+            assert page.evaluate(SWEEP, [tab, first]) == [], "the bar takes two rows"
+        finally:
+            browser.close()
+
+
+def test_saved_search_text_comes_back_in_the_field_and_in_the_line(server):
+    root, store = server
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 1400, "height": 900})
         try:
             page.goto(_link(root, store, True, {"cell-table-C": "cell_01", "gene-table-G": "GENE01"}))
             for tab, text, want in (("cell-table-C", "cell_01", None), ("gene-table-G", "GENE01", 10)):
                 sel = f'.tile[data-tile-id="{tab}"]'
                 page.wait_for_selector(f"{sel} .dataTables_scrollBody tbody tr", timeout=60000)
+                page.click(f"{sel} .tile-toggle-controls")
                 g = page.evaluate(GEOM, tab)
-                assert g["value"] == text
+                assert f'search "{text}"' in g["line"]["text"] and g["count"] == "3", g
                 assert 0 < g["rows"] < g["total"]
                 if want is not None:
                     assert g["rows"] == want
-                assert g["row"]["t"] >= g["builder"]["b"] - 1, g
+                assert page.input_value(f"{open_filter(page, tab)} .az-filter-search input") == text
+                close_filter(page, tab)
         finally:
             browser.close()

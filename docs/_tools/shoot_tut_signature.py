@@ -24,7 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import (T, add_panel, pick_color_map, make_signature, agg_button, agg_menu, axis_sel, choose_agg, choose_column, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
+from tut_ui import (T, add_condition, add_panel, close_filter, pick_color_map, make_signature, agg_button, agg_menu, axis_sel, choose_agg, choose_column, controls_dump, data_dir_with, fail, make_gene_table,  # noqa: E402
                     csv_of, add_provider_column, close_columns, hover_table, open_plain, pick_set, plot_colors, plot_data, rename, until)
 
 DOCS = HERE.parent
@@ -143,22 +143,10 @@ def mono_table(page, grouping_title, title, op, value, log):
     fc_col = [h for h in heads if h.startswith("Monocyte") and "fold_change" in h][0]
     fr_col = [h for h in heads if h.startswith("Monocyte") and "logged_counts" in h][0]
     for i, (col, cond, val) in enumerate([("kompot_de_Young_to_Old_is_de", "Equals", "Yes"), (fc_col, op, value), (fr_col, "Greater than", "0.1")]):
-        page.locator(f"{t} button", has_text="Add condition").first.click()
-        page.wait_for_timeout(800)
-        c = page.locator(f"{t} .dtsb-criteria").nth(i)
-        c.locator(".dtsb-data").select_option(label=col)
-        page.wait_for_timeout(600)
-        c.locator(".dtsb-condition").select_option(label=cond)
-        page.wait_for_timeout(600)
-        sel = c.locator("select.dtsb-value")
-        if sel.count():
-            sel.first.select_option(label=str(val))
-        else:
-            c.locator("input.dtsb-value").first.fill(str(val))
-            c.locator("input.dtsb-value").first.press("Tab")
-        page.wait_for_timeout(1500)
+        add_condition(page, t, i, col, cond, val)
         n = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.length", pid)
         log(f"{title}: after condition {i + 1} ({col} {cond} {val}): {n} genes")
+    close_filter(page, t)
     names = page.evaluate("(i) => window.PanelManager.getPanel(i).getConfig().currentEntries.map(e => e.name || e.gene || e.id || JSON.stringify(e).slice(0, 60))", pid)
     rows = page.evaluate("(t) => [...document.querySelectorAll(t + ' tbody tr')].map(r => [...r.children].map(c => c.textContent.trim()).join(' | '))", t)
     log(f"{title}: rows (gene | called | mean fold change | fraction): " + " ;; ".join(rows))
@@ -340,6 +328,9 @@ def shoot(sh, page, log):
     page.wait_for_timeout(3500)
     rows = agg_menu(page, ct, "color")
     log("aggregation list with down genes: " + json.dumps([(r["v"], r["off"], r["why"] or r["title"]) for r in rows]))
+    # a score is computed once a plot that shows it is on screen: the Cell Plot coloured by this one comes into view first
+    page.locator(ct).first.scroll_into_view_if_needed()
+    page.wait_for_function("(s) => /Score ready/.test(document.querySelector(s).innerText)", arg=st, timeout=120000)
     page.locator(f"{st} button", has_text="Methods").first.click()
     page.wait_for_timeout(600)
     shot_tile(page, sigUD, "sig-methods")

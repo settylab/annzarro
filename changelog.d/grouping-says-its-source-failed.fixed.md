@@ -1,1 +1,0 @@
-**A Cell Grouping made of another grouping says when that one failed.** It went on saying "Grouping 200 cells…" with a **Cancel** button. Now it names the grouping that could not be computed and why, and its **Retry** computes that one again.

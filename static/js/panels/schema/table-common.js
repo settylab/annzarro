@@ -38,7 +38,7 @@ export function tableKeys(columnSlots) {
             logic: string('How the criteria join: AND or OR.'),
             criteria: list('The conditions and groups.', object('One condition or group.', {}, { open: true }))
         }, { spellings: true, default: () => ({ criteria: [] }), defaultNote: 'no filter', plots: 'data', rule: 'table.filter', param: 'conditions', label: 'Filter' }),
-        filterFolded: boolean('Whether the filter\'s conditions are folded to one line; absent: they are not.', { plots: 'none', why: 'the rows that pass are the same', label: 'Fold the filter' }),
+        filterFolded: boolean('Whether the filter\'s conditions were folded to one line; not used: they open from the table\'s filter button.', { plots: 'none', why: 'the page no longer folds the filter; it changes nothing', label: 'Fold the filter' }),
         searchText: string('The search box\'s text.', { default: '', plots: 'data', rule: 'table.filter', param: 'search', label: 'Search text' }),
         searchRegex: boolean('The search box reads its text as a regular expression.', { default: false, plots: 'data', rule: 'table.filter', param: 'regex', label: 'Regex search' }),
         searchSmart: boolean('The search box matches words in any order.', { default: true, plots: 'data', rule: 'table.filter', param: 'smart', label: 'Smart search' }),

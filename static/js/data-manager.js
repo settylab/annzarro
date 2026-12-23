@@ -8,6 +8,7 @@ import { Config } from './config.js';
 import { subsetParam } from './utils/subset.js';
 import { columnsParam } from './utils/column-param.js';
 import { notify } from './utils/notify.js';
+import { askForSubset } from './utils/subset-ask.js';
 import { noteDuplicates } from './utils/duplicate-names.js';
 import { plotlyTexts } from './utils/escape-html.js';
 import { csrfFetch } from './utils/csrf.js';
@@ -634,27 +635,8 @@ const DataManager = (function() {
         if (request === 'auto' && previous && previous.datasetPath === datasetPath) {
             request = previous.subset;   // a reload keeps the subset it had
         }
-        let info;
-        try {
-            const param = request === 'auto' ? 'auto' : subsetParam(request);
-            info = await _fetchWithCache(Config.API.SUBSET,
-                { dataset_path: datasetPath, subset: param, client: _clientId }, signal);
-        } catch (error) {
-            if (error && error.name === 'AbortError') throw error;
-            if (request === 'auto') {
-                // A server that cannot say (an older one without the route)
-                // serves every cell, as before subsets existed.
-                console.warn('No cell subset information; showing every cell:', error);
-                if (_currentDataset === datasetPath) _subsetReply = null;
-                return null;
-            }
-            // A link or panel set whose subset this dataset cannot apply (a
-            // column it lacks) still opens, on the default, and says so.
-            notify('Cell subset not applied',
-                `${error.message || error}\nShowing the default for this dataset instead.`, 'warning');
-            info = await _fetchWithCache(Config.API.SUBSET,
-                { dataset_path: datasetPath, subset: 'auto', client: _clientId }, signal);
-        }
+        const info = await askForSubset(subset => _fetchWithCache(Config.API.SUBSET,
+            { dataset_path: datasetPath, subset, client: _clientId }, signal), request);
         if (_currentDataset === datasetPath) _subsetReply = info ? { ...info, datasetPath } : null;      // not the reply of a dataset that is gone
         if (info && info.defaults) _subsetDefaults = { ...info.defaults };
         return info && info.subset ? { ...info, datasetPath } : null;

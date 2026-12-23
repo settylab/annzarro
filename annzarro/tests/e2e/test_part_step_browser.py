@@ -35,6 +35,7 @@ import urllib.request
 import pytest
 
 from annzarro.tests.ui_helpers import button_state, button_text, dataset_path
+from annzarro.tests.browser.table_filter import search  # noqa: E402
 from .test_subset_parts_browser import (  # noqa: F401
     FIXTURE, HERE, _free_port, _skip_or_fail, sync_api)
 
@@ -309,7 +310,7 @@ def test_a_cell_table_names_the_rows_it_shows_and_loads_all_names_only_to_search
 
             # searching the names needs them all: one download, then the match
             target = names2[33]
-            s.page.fill('.tile[data-tile-id="cell-table-A"] div.dataTables_filter input', target)
+            search(s.page, "cell-table-A", target)
             s.page.wait_for_function(
                 "([sel, name]) => { const e = [...document.querySelectorAll(sel)]; return e.length === 1 && e[0].textContent.trim() === name; }",
                 arg=[sel, target], timeout=20_000)

@@ -28,6 +28,7 @@ import urllib.request
 import numpy as np
 import pytest
 import zarr
+from annzarro.tests.browser.table_filter import open_filter  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -249,7 +250,7 @@ def test_a_search_builder_condition_on_an_odd_name(server, kind):
         try:
             for name in ("orig.ident", "a[0]", "f(x)", "x.y.z"):
                 page.evaluate(f"{_table_js(tile)}.searchBuilder.rebuild()")
-                base = f'.tile[data-tile-id="{tile}"] '
+                base = open_filter(page, tile) + " "
                 page.click(base + ".dtsb-add")
                 page.select_option(base + "select.dtsb-data", label=name)
                 if name == "orig.ident":

@@ -67,7 +67,7 @@ The X and Y rows: the layer, the grouping, the group, and the statistic's button
 
 ```{figure} ../_static/screens/tutorials/gstat-two-types-plot.png
 :class: screenshot
-:alt: A scatter of 16,285 genes, the mean fold change in monocytes on x from about -0.35 to 0.4, in neutrophils on y from about -0.2 to 0.3. Called genes are cyan, the rest red. Chil3, circled, sits at the left, below the x axis.
+:alt: A scatter of 16,285 genes, the mean fold change in monocytes on x from about -0.35 to 0.4, in neutrophils on y from about -0.2 to 0.3. Called genes are orange, the rest blue. Chil3, circled, sits at the left, below the x axis.
 
 Mean fold change in monocytes (x) against neutrophils (y). Chil3, the focused gene, is circled at the left, near the x axis.
 ```
@@ -93,14 +93,14 @@ Panel set file: {download}`tut-gstat-monocytes.json <../_static/panelsets/tutori
 7. Add a **Gene Table** with `kompot_de_Young_to_Old_is_de` from **var** and, from **Cell groupings** in **Columns**, the
    columns `Monocyte` and `Neutrophil` on `kompot_de_Young_to_Old_fold_change` with **x̄** (section 3 shows it).
    Rename the table "Moves in monocytes".
-8. **Advanced search**: `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
+8. **Advanced search** (in the table's **Filter**): `kompot_de_Young_to_Old_is_de` **Equals** **Yes**, and a group of two conditions joined by
    **OR**: `Monocyte: mean · kompot_de_Young_to_Old_fold_change` **Greater than** `0.25`, or the same **Less than**
    `-0.25`. The table keeps 9 genes.
 9. In the plot, set **Table** to "Moves in monocytes": the 9 genes keep their colour and the others turn grey.
 
 ```{figure} ../_static/screens/tutorials/gstat-monocytes-plot.png
 :class: screenshot
-:alt: The monocyte against neutrophil plot with all genes grey but nine cyan ones: six at the right, with a monocyte mean between 0.25 and 0.37; three at the left, near -0.32. AW112010 is circled at the right.
+:alt: The monocyte against neutrophil plot with all genes grey but nine orange ones: six at the right, with a monocyte mean between 0.25 and 0.37; three at the left, near -0.32. AW112010 is circled at the right.
 
 The 9 called genes whose mean fold change in monocytes is beyond ±0.25, highlighted by the table.
 ```
@@ -167,7 +167,7 @@ Panel set file: {download}`tut-gstat-columns.json <../_static/panelsets/tutorial
 
 ```{figure} ../_static/screens/tutorials/gstat-columns-table.png
 :class: screenshot
-:alt: A gene table with the three conditions of Advanced search and 6 rows: Apoe, AW112010, Chil3, Pbx1, Pim1 and Prtn3, each with its mean_lfc and the Monocyte, Mono P and Neutrophil means.
+:alt: A gene table with its three conditions stated in the line above the rows, and 6 rows: Apoe, AW112010, Chil3, Pbx1, Pim1 and Prtn3, each with its mean_lfc and the Monocyte, Mono P and Neutrophil means.
 
 The 6 called genes that move by more than 0.25 in monocytes and stay within 0.1 of zero in neutrophils.
 ```
@@ -211,7 +211,7 @@ An axis on `cMoP` after the group was unticked in **Stage**.
 
 ```{figure} ../_static/screens/tutorials/gstat-stages-plot.png
 :class: screenshot
-:alt: Mean fold change in cMoP on x against monocytes on y. Most genes lie along a rising diagonal; Chil3 is circled, cyan, at the lower left.
+:alt: Mean fold change in cMoP on x against monocytes on y. Most genes lie along a rising diagonal; Chil3 is circled, orange, at the lower left.
 
 The stage before (x) against the monocyte (y). Chil3 is circled on the diagonal at the lower left.
 ```
@@ -269,7 +269,7 @@ measured expression.
 
 ```{figure} ../_static/screens/tutorials/gstat-cell-tables.png
 :class: screenshot
-:alt: A gene plot of the mean of logged_counts in young monocytes on x against old monocytes on y, a narrow band along the diagonal from 0 to about 3.4, with nine cyan genes among the grey ones; Chil3 is circled slightly below the diagonal near x = 2. Below it two cell tables, Young monocytes and Old monocytes, the gene table Moves in monocytes and the Cell types grouping.
+:alt: A gene plot of the mean of logged_counts in young monocytes on x against old monocytes on y, a narrow band along the diagonal from 0 to about 3.4, with nine orange genes among the grey ones; Chil3 is circled slightly below the diagonal near x = 2. Below it two cell tables, Young monocytes and Old monocytes, the gene table Moves in monocytes and the Cell types grouping.
 
 Mean `logged_counts` in young (x) against old monocytes (y). Each axis follows its table: change a condition and the
 axis is asked again.
@@ -283,20 +283,21 @@ question.
 Edit a condition, for example `Age` **Equals** `Mid`: the axis follows the table and asks again.
 
 (tut-gstat-layout)=
-## 7. Where the store's layout sets a limit
+## 7. Where the store's layout costs time
 
 Open the statistic's button (**x̄**) on an axis that reads `logged_counts`:
 
 ```{figure} ../_static/screens/tutorials/gstat-agg-greyed.png
 :class: screenshot
-:alt: The open list of a gene plot axis's statistic button over logged_counts: Z-score mean greyed out with a two-line reason under it, then Mean (ticked), Fraction of cells, Mean of expressing cells, Sum and SD.
+:alt: The open list of a gene plot axis's statistic button over logged_counts: Z-score mean, Mean (ticked), Mean difference vs. rest, Fraction of cells, Mean of expressing cells, Sum and SD.
 
-The statistics of a group on `logged_counts`. **Z-score mean** is greyed out, with the reason under it.
+The statistics of a group on `logged_counts`. All of them are offered.
 ```
 
 **Z-score mean** scales each gene over all cells before averaging over the group, so it needs a read of the whole
-layer. `logged_counts` is stored by cell (CSR) in the demonstration store, so it is greyed out here; on a layer stored
-by gene (CSC), such as `X` in this store, it is offered. {doc}`../data/preparing-a-store` explains the two layouts.
+layer. `logged_counts` is stored by cell (CSR) in the demonstration store, so the first such plot reads the whole layer
+once, asks first when that takes long, and keeps each gene's mean and SD for later plots. On a layer stored by gene (CSC),
+such as `X` in this store, they come with the read of the group. {doc}`../data/preparing-a-store` explains the two layouts.
 
 ## Check the numbers
 

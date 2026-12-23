@@ -120,8 +120,8 @@ and each gene gets the same number. A column is named *group*: *statistic* · *l
 - The column follows the cells shown, so a change of the cell subset recomputes it, and its header says `(computing)`
   until the numbers arrive. It can be sorted and exported like any other.
 - A second statistic of the same group and layer is read from the numbers already held and asks the server for nothing.
-  Z-score mean is a request of its own. It is available when the layer is stored by columns (CSC) and greyed out, with the
-  reason, otherwise.
+  Z-score mean is a request of its own. On a CSR or dense layer the first one reads the whole layer once, and asks first
+  when that takes long.
 - Renaming the grouping updates the heading and the export name. If the group has changed since you added the column it
   still draws, and a notice offers **Keep**; if the group or the grouping is gone the notice offers **Remove column**.
 - A grouping that is built from the table can be shown in it but not filtered on, and its heading says so.
@@ -130,7 +130,7 @@ and each gene gets the same number. A column is named *group*: *statistic* · *l
 
 **Undo** in the table's controls takes back the last change to the table's
 settings: the columns, the filter, the search and its options, the rows per page, **Methods ▾** (a Cell Table), and **Score
-methods ▾** (a Gene Table). A Cell Table's controls read **Columns**, **Methods ▾**, **Undo**, **Export CSV**; a Gene Table's read **Columns**, **Undo**, **Export CSV**, then **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
+methods ▾** (a Gene Table). A Cell Table's controls read **Columns**, **Filter**, **Line filter**, **Methods ▾**, **Undo**, **Export CSV**; a Gene Table's read **Columns**, **Filter**, **Line filter**, **Undo**, **Export CSV**, then **Score methods ▾** and **Distribution**. Its title says what it undoes ("Undo: change the filter"), and it is disabled when there is
 nothing to undo. Changes of one kind made close together, such as typing in the search box, are one step, and a table keeps
 its last 50 steps. The table is built again from the settings it had, as a link would build it.
 
@@ -144,7 +144,8 @@ which also starts its steps afresh, and an undo is recorded in the address like 
 
 - Click a column header to sort ascending; click again for descending. Here, two clicks on
   `kompot_de_Young_to_Old_mahalanobis` put H2-Q7 (15.2217) first.
-- The search box above the table filters rows by text in any column. The buttons next to it
+- **Filter**, in the table's controls, opens the table's filter: a field that filters rows by text in any column, and the
+  conditions of **Advanced search** under it. The buttons next to the field
   switch on regular expressions (`.*`), smart search (the wand; on by default) and case
   sensitivity (`Aa`). Smart search finds rows holding every word typed, in any order; it does not
   apply to a regular expression, which is searched as written: `Mid|Old` finds rows with either
@@ -155,12 +156,15 @@ which also starts its steps afresh, and an undo is recorded in the address like 
 
 ## Filter with AND, OR and nested groups
 
-The conditions are under **Advanced search**. Click that title to fold them to one line that says what they are; the
-fold is kept in links and panel sets.
+**Advanced search**, in the pop-over that **Filter** opens, builds conditions on any column. Press **F** to open the filter of
+the table under the pointer. The pop-over stays open while you click into the table or a plot; **Esc**, **Enter** in the
+search field, its **×** or the **Filter** button close it. It grows as wide as its conditions need.
 
-The **Advanced search** box above the table builds conditions on any column.
+While a filter is in effect, a line under the table's controls says what it is and how many rows pass, with **Clear** to
+take it all off (one step of **Undo**). The line stays when the controls are hidden, and clicking its text opens the filter.
+The **Filter** button carries the number of conditions, the search text counting as one.
 
-1. Click **Add condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
+1. Click **Filter**, then **Add condition**. Choose the column `kompot_de_Young_to_Old_mahalanobis`, the condition
    **Greater than** and type `5`. The table shows 369 of 16,285 genes.
 2. Click **Add condition** again: `kompot_de_Young_to_Old_mean_lfc`, **Greater than**, `0.05`.
    Both conditions are joined by **AND**: 109 genes.
@@ -175,7 +179,7 @@ shows 159 of 16,285 genes.
 
 ```{figure} ../_static/screens/user-guide/tables-searchbuilder.png
 :class: screenshot
-:alt: The Advanced search box: a condition mahalanobis greater than 5 (1), and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the info line "Showing 1 to 25 of 159 entries (filtered from 16,285 total entries)" (4).
+:alt: The Filter pop-over with the search field and, under Advanced search, a condition mahalanobis greater than 5 (1) and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the count 159 of 16,285 genes at the foot (4).
 
 A condition (1), a nested OR group (3) with the button that moves a condition out of it again (2),
 and the resulting count (4).
@@ -186,7 +190,7 @@ condition, and the AND/OR bar then decides whether the lines keep the area or cu
 ({doc}`../tutorials/line-select`, {ref}`tut-ls-area`).
 
 Groups nest further: the **>** of a condition inside a group makes a group inside that group.
-**<** moves a condition one level out, **Delete** removes it, the **×** at the lower left of a group
+**<** moves a condition one level out, its **×** removes it, the **×** at the lower left of a group
 removes that group and **Clear all** removes every condition. Numeric columns offer Equals, Not,
 Less than, Less than or equal to, Greater than or equal to, Greater than, Between, Not between, Empty and
 Not empty; text columns offer the text conditions (Equals, Contains, Starts with, …).
@@ -211,7 +215,7 @@ print(((m > 5) & ((l > 0.05) | (l < -0.05))).sum())   # 159
 
 ## Filter with a line drawn on a plot
 
-The **Line filter** button before the table's search box (icon only on a narrow table) lets you draw a line on a
+The **Line filter** button next to **Filter** (icon only on a narrow table) lets you draw a line on a
 plot of its own rows (a cell table: plots of cells; a gene table: plots of genes). The side to the
 **right** of the line, looking from where you press the mouse towards where you release it, is
 filtered out of the table. The tutorial {doc}`../tutorials/line-select` shows it on a UMAP.
@@ -220,18 +224,19 @@ filtered out of the table. The tutorial {doc}`../tutorials/line-select` shows it
 - While you drag, the line and the shaded side that will be filtered out are drawn. **Shift** snaps
   the line to multiples of 45°. **Esc** stops: a line being drawn is dropped, and the tool is left.
   The tool stays armed after a line, so several lines make an area. Click the button again to leave it.
-- On release the table gets the columns of the plot's x and y axes (if it has none of them yet), a
-  derived column `y − m·x` named after them, such as `X_umap:1 − 0.1875·X_umap:0`, and one
+- On release the table gets one derived column `y − m·x` named after the plot's axes, such as
+  `X_umap:1 − 0.1875·X_umap:0` (the axes themselves are not added as columns), and one
   condition on that column, joined to the filter by an outer AND. The slope and the intercept are rounded
   to six significant digits, before the preview is drawn and the condition made, so the condition is
   the line you saw. A condition keeps the points on the line.
-- A horizontal or vertical line needs no derived column: the condition is on the y or the x column.
+- A horizontal or vertical line needs no derived column: the condition is on the y or the x column, which the table
+  adds if it has not got it.
 - A plot that is not yet linked to a table is linked to this one.
 - The side is the one you see on the screen, also when an axis is reversed.
 - The columns and conditions are fixed expressions of the original variables: changing the plot's axes
-  afterwards changes nothing in the table, and a new line on the plot adds the columns of its new axes.
+  afterwards changes nothing in the table, and a new line on the plot adds the column of its own condition.
   A derived column is a column like any other: it can be renamed, moved, removed, and its formula edited. An identical one is
-  reused. Delete a line by deleting its condition: a derived column that no condition uses any more is removed from the table with it (the axis columns stay), unless you renamed it or edited its formula.
+  reused. Delete a line by deleting its condition: a derived column that no condition uses any more is removed from the table with it, unless you renamed it or edited its formula. Other columns stay.
 - The tool leaves 3D plots, plots in large-plot mode (a table cannot list so many cells) and plots of
   the other kind alone: they get no layer and the mouse works as usual. A plot with a text, date or
   logarithmic axis, or one whose axis is not something the table has columns of, shows a small tooltip

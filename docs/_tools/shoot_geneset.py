@@ -28,6 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, split, tile  # noqa: E402
+from tut_ui import open_filter  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "user-guide"
@@ -123,7 +124,7 @@ def shoot(sh, out: Path, store: str) -> None:
     page.wait_for_selector(f"{GS} .gs-links__table tbody tr")
     section(page, "links", "geneset-links", out)
     # the table filtered differently: the results are stale, and say so
-    page.fill(f'{TABLE} input[type="search"]', "H2-")
+    page.fill(f'{open_filter(page, TABLE)} .az-filter-search input', "H2-")
     until(page, f"() => /Selection changed/.test(document.querySelector('{GS} .gs-bar__text').textContent)", 60)
     page.wait_for_timeout(800)
     page.locator(f"{GS} .gs-bar").screenshot(path=str(out / "geneset-stale-bar.png"))

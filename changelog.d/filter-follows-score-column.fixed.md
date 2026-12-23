@@ -1,1 +1,0 @@
-**The filter of a table knows a gene score column that does not name its method.** A link or a panel set written by hand may leave the method out (`"column": ""`). The page then filled it in for the column but not for the filter, so panels read the table while its score was still missing, and showed no cell of it.

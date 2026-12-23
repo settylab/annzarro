@@ -475,7 +475,7 @@ NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-b
                "annzarro.core.binning:METHODS",   # the server's lists of the page's methods (utils/definitions.js FAMILY_LINKS): Python names, never storage
                "annzarro-stage", "annzarro-agents"}   # meta marks: the stage frame (M2-CONTRACT 3c) and agents on (admin page)
 #: the only source files that touch localStorage or sessionStorage; a new one needs a look at what it keeps
-STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
+STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/app/view-arrival.js", "static/js/main.js",
                  "static/js/panels/gene-set.js", "static/js/utils/memory-guard-ui.js", "static/js/utils/theme.js",
                  "static/js/utils/site-storage.js", "static/js/utils/convenience-storage.js",
                  "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js", "static/js/utils/session-marker.js",

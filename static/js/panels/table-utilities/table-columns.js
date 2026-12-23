@@ -128,7 +128,7 @@ function escapeText(text) {
 }
 
 /** The text of a number in a cell, as the other numeric columns show it. */
-function displayNumber(v) {
+export function displayNumber(v) {
     return v.toFixed(4).replace(/\.?0+$/, '');
 }
 

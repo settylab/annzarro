@@ -9,7 +9,7 @@
  *     line and the side that will be filtered out (right of the way from the
  *     down point to the release point) are drawn while the mouse moves, Shift
  *     snaps the line to multiples of 45 degrees, and the release hands the
- *     line to the table (applyLine of the table panel: columns, a condition
+ *     line to the table (applyLine of the table panel: a column, a condition
  *     joined to the filter by an outer AND);
  *   - a plot it does not apply to (3D, large-plot mode) gets nothing, and the
  *     mouse is its own there; a 2D plot it cannot use (a text or date axis)
@@ -95,11 +95,11 @@ function syncButtons() {
     }
 }
 
-/** The Line button for a table (its search-options row). */
+/** The Line button for a table (in its bar). */
 export function lineSelectButton(tableId, rows) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn btn-sm az-line-select-btn';
+    btn.className = 'btn btn-sm btn-outline-primary az-line-select-btn';
     btn.setAttribute('data-table', tableId);
     btn.setAttribute('aria-label', 'Line selection');
     btn.title = `Line filter: draw a line on a plot of ${rows}. The side to the right of the line is filtered out of this table.`;
@@ -495,9 +495,9 @@ async function commit(state, plot, cond) {
     const table = PanelManager.getPanel(state.tableId);
     if (!table || !table.applyLine) return;
     const cfg = plot.getConfig();
-    const added = await table.applyLine({ x: columnRef(cfg.x), y: columnRef(cfg.y), cond });
+    const column = await table.applyLine({ x: columnRef(cfg.x), y: columnRef(cfg.y), cond });
     if (!cfg.tableFilter || cfg.tableFilter === 'none') linkPlot(plot, state.tableId);
-    notify('Line added to ' + table.getTitle(), `Kept: ${describe(cond, added.column)}`, 'info');
+    notify('Line added to ' + table.getTitle(), `Kept: ${describe(cond, column)}`, 'info');
 }
 
 /** Select the table in the plot's table filter, as the user would. */

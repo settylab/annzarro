@@ -1438,6 +1438,61 @@ def test_a_discard_after_the_store_is_gone_shows_nothing_of_the_proposal(server,
     ctx.close()
 
 
+def _refuse_cells(page):
+    """From here the server does not say which cells a subset shows: not that they cannot be made, only that it failed."""
+    page.route("**/api/v1/data/subset*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "test"}'))
+
+
+def _notices(page):
+    return page.inner_text("#notification-container")
+
+
+@pytest.mark.parametrize("button", ["Preview", "Accept"])
+def test_a_proposal_whose_cells_cannot_be_loaded_leaves_the_users_view_and_its_place_in_the_history(server, browser, button):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    mine, at = page.evaluate(CELLS), page.evaluate(IDX)
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js');
+        DataManager.previewSubset = async (path, subset) => ({ subset }); }""")      # the filter passes, the cells do not come
+    _refuse_cells(page)
+    page.click(f"{card} button:has-text('{button}')")
+    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('Proposal not opened')", timeout=30000)
+    page.wait_for_function(SETTLED, timeout=20000)
+    _lands(page, at)
+    assert _tiles(page) == [P1] and page.evaluate(CELLS) == mine and page.evaluate(CONFIGS)[P1]["pointSize"] == 3
+    assert not page.query_selector("#agents-preview-bar")
+    assert not page.query_selector("#notification-container button:has-text('Retry')"), "a proposal opens by its own buttons only"
+    if button == "Accept":
+        assert "its data could not be loaded. Your view is unchanged." in _notices(page)
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["Back", "Discard"])
+def test_when_the_cells_of_the_view_before_cannot_be_loaded_the_proposal_keeps_its_bar(server, browser, way):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock, subset={"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["z"]}]})
+    mine = page.evaluate(CELLS)
+    page.click(f"{_card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
+    page.wait_for_function(f"(mine) => ({CELLS})() !== mine", arg=mine)
+    _refuse_cells(page)
+    page.go_back() if way == "Back" else _discard(page)
+    page.wait_for_selector(STUCK, timeout=20000)
+    assert P3 in _tiles(page) and page.evaluate(SETTLED) is False
+    _discard(page)      # still refused: the same again, not the bar gone
+    expect_stays(lambda: P3 in _tiles(page) and page.evaluate(SETTLED) is False, "the proposal is not taken for the user's view", page=page, seconds=2.0)
+    page.wait_for_selector(STUCK)
+    page.unroute("**/api/v1/data/subset*")
+    _discard(page)
+    page.wait_for_selector("#agents-preview-bar", state="detached", timeout=40000)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(CELLS) == mine, "the user's own view is back")
+    page.wait_for_function(SETTLED)
+    ctx.close()
+
+
 @pytest.mark.parametrize("closed", ["by hand", "by a link", "by hand, then a reload"])
 def test_a_panel_the_user_had_closed_keeps_its_settings_when_the_discard_needs_a_second_try(server, browser, closed):
     """The proposal opens the closed panel with settings of its own."""

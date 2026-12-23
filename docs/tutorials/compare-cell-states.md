@@ -68,10 +68,10 @@ Click cells further back along the lineage: a monocyte progenitor (`HSPC_Old_2#A
 
 ```{figure} ../_static/screens/tutorials/compare-lineage.png
 :class: screenshot
-:alt: Four Gene Plots on equal axes, each with the locked monocyte on x: against a second monocyte a thin diagonal line; against a monocyte progenitor, a GMP and an LMPP a widening cloud, called genes in cyan.
+:alt: Four Gene Plots on equal axes, each with the locked monocyte on x: against a second monocyte a thin diagonal line; against a monocyte progenitor, a GMP and an LMPP a widening cloud, called genes in orange and the rest in blue.
 
 The locked monocyte (x) against a second monocyte, a monocyte progenitor, a GMP and an LMPP (y), with **Equal aspect** on.
-Colour: the 190 genes the store calls (cyan).
+Colour: the 190 genes the store calls (orange) against the rest (blue).
 ```
 
 The diagonal opens into a cloud. Over the 16,285 genes, r falls from 0.996 for the second monocyte to 0.56 for the progenitor
@@ -167,11 +167,11 @@ The dark genes are the ones above a cut-off on the colour. A Gene Table makes th
 
 1. Add a **Gene Table**. In its **Columns**, choose **varp**, the matrix
    `spearman_fold_change`, and tick `Cd74`.
-2. **Advanced search**, **Add condition**: `spearman_fold_change: Cd74` **Greater than** `0.6`.
+2. **Advanced search** (in the table's **Filter**), **Add condition**: `spearman_fold_change: Cd74` **Greater than** `0.6`.
 
 ```{figure} ../_static/screens/tutorials/compare-table.png
 :class: screenshot
-:alt: A Gene Table with the columns kompot_de_Young_to_Old_is_de and spearman_fold_change: Cd74, the condition spearman_fold_change: Cd74 Greater than 0.6, and the footer Showing 1 to 17 of 17 entries.
+:alt: A Gene Table with the columns kompot_de_Young_to_Old_is_de and spearman_fold_change: Cd74, the line above the rows reading spearman_fold_change · Cd74 > 0.6, and 17 of 16,285 genes.
 
 Cd74's partners above 0.6: 17 rows, Cd74 itself (1) and 16 others.
 ```

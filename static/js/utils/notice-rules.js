@@ -25,6 +25,12 @@ export function mayReplace(shown, incoming) {
     return severityRank(incoming) >= severityRank(shown);
 }
 
+/** An error's message without a leading exception class name ("ValueError: ..."), so that a notice reads as a message and not as a traceback fragment. */
+export function errorWords(error) {
+    const raw = error.message || 'Unknown error';
+    return raw.replace(/^[A-Za-z]+Error:\s*/i, '') || raw;
+}
+
 /** Reading time: about 200 ms a word. */
 export const MS_PER_WORD = 200;
 /** A success confirms something the user did: short. */
@@ -62,7 +68,7 @@ export function noticeDuration(type, title, message, explicit = undefined) {
 export function planReplacement(shown, incoming) {
     const replace = [];
     const keep = [];
-    for (const t of shown) (mayReplace(t.type, incoming) ? replace : keep).push(t.id);
+    for (const t of shown) (!t.stays && mayReplace(t.type, incoming) ? replace : keep).push(t.id);
     return { replace, keep };
 }
 

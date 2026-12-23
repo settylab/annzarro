@@ -23,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, split, tile  # noqa: E402
+from tut_ui import close_filter, open_filter, show_controls  # noqa: E402
 import shoot_userguide as su  # noqa: E402  (its capture() draws the red box: outline and number disc)
 
 OUT = HERE.parent / "_static" / "screens" / "tutorials"
@@ -97,11 +98,21 @@ def wait_rows(page, before):
     page.wait_for_timeout(2500)
 
 
+def builder_shot(page, name):
+    """The table's Filter pop-over, where the conditions are."""
+    pop = open_filter(page, T(TBL))
+    page.mouse.move(2, 2)
+    page.wait_for_timeout(500)
+    page.locator(pop).screenshot(path=str(OUT / f"{name}.png"))
+    close_filter(page, T(TBL))
+
+
 def clean(page):
     page.add_style_tag(content="#notification-container, .notification, .hoverlayer { display: none !important; }")
 
 
 def arm(page):
+    show_controls(page, T(TBL))          # the Line filter button is in the table's controls bar
     page.click(f"{T(TBL)} .az-line-select-btn")
     page.wait_for_selector(f'.az-line-overlay[data-plot="{PLOT}"]')
     page.wait_for_timeout(500)
@@ -123,6 +134,7 @@ def mark(page, name, region=None):
     """A screenshot with the Line filter button in a red box (the highlight helper of the other
     guides: shoot_userguide.capture, outline and number disc in the one accent colour)."""
     su.OUT = OUT
+    page.evaluate("document.activeElement && document.activeElement.blur()")     # no focus ring in the picture
     su.capture(SH, page, name, region, marks=[(1, f"{T(TBL)} .az-line-select-btn")])
 
 
@@ -185,7 +197,7 @@ def shoot(sh):
     page.wait_for_timeout(500)
     page.mouse.move(2, 2)
     mark(page, "line-select-two")
-    page.locator(f"{T(TBL)} .dtsb-searchBuilder").screenshot(path=str(OUT / "line-select-conditions.png"))
+    builder_shot(page, "line-select-conditions")
     page.context.close()
 
     # an area: four lines, counter-clockwise on the screen from the bottom left, the area on the left of each
@@ -201,7 +213,7 @@ def shoot(sh):
     page.wait_for_timeout(500)
     page.mouse.move(2, 2)
     mark(page, "line-select-area")
-    page.locator(f"{T(TBL)} .dtsb-searchBuilder").screenshot(path=str(OUT / "line-select-table.png"))
+    builder_shot(page, "line-select-table")
     page.context.close()
 
     # the other way round: lines drawn clockwise, outer AND switched to OR, filters the area out
@@ -217,13 +229,14 @@ def shoot(sh):
         log(f"clockwise: {rows(page)} of {total}")
     page.keyboard.press("Escape")
     page.wait_for_timeout(500)
-    page.locator(f"{T(TBL)} .dtsb-group > .dtsb-logicContainer button").first.click()
+    page.locator(f"{open_filter(page, T(TBL))} .dtsb-group > .dtsb-logicContainer button").first.click()
     page.wait_for_timeout(3000)
+    close_filter(page, T(TBL))
     n_out = rows(page)
     log(f"clockwise lines, outer OR: {n_out} of {total} (area {n_area}; sum {n_out + n_area})")
     page.mouse.move(2, 2)
     mark(page, "line-select-or")
-    page.locator(f"{T(TBL)} .dtsb-searchBuilder").screenshot(path=str(OUT / "line-select-or-conditions.png"))
+    builder_shot(page, "line-select-or-conditions")
     page.context.close()
 
     # a plot with a text axis says why

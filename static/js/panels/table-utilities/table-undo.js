@@ -93,6 +93,8 @@ export function changesTableState(config) {
  * @returns {Object} the helper (createPanelUndo's), with `dispose()` that stops listening
  */
 export function createTableUndo({ root, settings, extra = () => ({}), restore, busy = () => false, settleMs = 250 }) {
+    // the Filter pop-over is the table's too, though it is mounted outside the tile
+    const ours = (el) => root.contains(el) || !!el.closest?.(`[data-popover="table-filter"][data-table="${CSS.escape(settings().id || '')}"]`);
     const undo = createPanelUndo({
         snapshot: () => tableSnapshot(settings(), extra()),
         restore,
@@ -101,7 +103,7 @@ export function createTableUndo({ root, settings, extra = () => ({}), restore, b
     let timer = null;
     const events = ['click', 'keyup', 'input', 'change', 'pointerup'];
     const onEvent = (event) => {
-        if (!root.isConnected || !root.contains(event.target)) return;
+        if (!root.isConnected || !ours(event.target)) return;
         clearTimeout(timer);
         timer = setTimeout(() => { if (!busy() && !undo.restoring) undo.observe(); }, settleMs);
     };

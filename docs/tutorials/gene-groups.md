@@ -88,7 +88,7 @@ fold change.
 (tut-gg-filter)=
 ## 3. Put a threshold on each column
 
-1. In **Advanced search** above the table, press **Add condition**. Pick the column
+1. Open the table's **Filter** and, under **Advanced search**, press **Add condition**. Pick the column
    `spearman_fold_change: H2-Q7`, the condition **Greater than**, and type `0.3`.
 2. **Add condition** again: `kompot_de_Young_to_Old_fold_change: Mature_Young_2#…`,
    **Greater than**, `0.1`. The two conditions combine with AND.
@@ -192,7 +192,7 @@ Nothing in the table changes. The column is still
 
 ```{figure} ../_static/screens/tutorials/gene-groups-refocused-header.png
 :class: screenshot
-:alt: Focused cell now reads HSPC_Old_2#ACTC…; the table header still names Mature_Young_2#TCAATTCAGTGAGGCT-1 and the table shows 15 of 16,285 entries.
+:alt: Focused cell now reads HSPC_Old_2#ACTC…; the header of the table's last column still names Mature_Young_2#TCAATTCAGTGAGGCT-1 and the line above the rows reads 15 of 16,285 genes.
 
 The focused cell is the LMPP; the column header still names the monocyte.
 ```
