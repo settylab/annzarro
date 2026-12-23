@@ -115,7 +115,7 @@ jobs:
           APP_PYTHON: '3.13.18'
           UV_VERSION: '0.13.7'
         run: |
-          # the page's vendored files, which the wheel takes in: on a Mac uv's Python finds no root certificates to download them
+          # the page's vendored files, which the wheel takes in: on macOS 26, as seen, uv's Python finds no root certificates to download them
           python scripts/vendor_assets.py
           python -m pip install "uv==$UV_VERSION"
           python -m uv python install "$APP_PYTHON"

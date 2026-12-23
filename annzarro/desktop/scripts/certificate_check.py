@@ -5,7 +5,7 @@
 and nothing after it, so the site gets no request and no word of AnnZarro. Two controls on a server of this script, whose certificate
 nobody knows: it must be refused, and accepted where ``--ca`` names it.
 
-    python annzarro/desktop/scripts/certificate_check.py PATH/TO/annzarro-server [--site github.com]
+    python annzarro/desktop/scripts/certificate_check.py PATH/TO/annzarro-server [--site github.com] [--this-python]
 """
 import argparse
 import os
@@ -93,7 +93,7 @@ def own_site(folder):
     conf = os.path.join(folder, "openssl.cnf")
     with open(conf, "w") as f:
         f.write(f"[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN={OWN}\n[e]\nsubjectAltName=DNS:{OWN}\n"
-                "basicConstraints=critical,CA:TRUE\nsubjectKeyIdentifier=hash\n")
+                "basicConstraints=critical,CA:TRUE\nsubjectKeyIdentifier=hash\nextendedKeyUsage=serverAuth\n")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config", conf, "-keyout", key, "-out", pem],
                    check=True, capture_output=True, timeout=60)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -128,11 +128,30 @@ def look(program, name, address, *more):
     return (ACCEPTED if relay.answered and relay.went_on else UNKNOWN), said
 
 
+def this_python(site):
+    """Where the Python that runs this looks for root certificates, what is there, and whether its own check takes the site."""
+    paths = ssl.get_default_verify_paths()
+    print(f"{platform.platform()}, Python {platform.python_version()}, {ssl.OPENSSL_VERSION}\n    {sys.executable}\n    {paths}")
+    for path in (paths.openssl_cafile, paths.openssl_capath):
+        there = f"a folder with {len(os.listdir(path))} entries" if os.path.isdir(path) else f"a file of {os.path.getsize(path)} bytes" if os.path.exists(path) else "not there"
+        print(f"    {path}: {there}")
+    context = ssl.create_default_context()
+    try:
+        with socket.create_connection((site, 443), timeout=30) as sock, context.wrap_socket(sock, server_hostname=site):
+            said = "ACCEPTED"
+    except OSError as error:
+        said = f"NOT TRUSTED ({error})" if isinstance(error, ssl.SSLCertVerificationError) else f"NOT KNOWN ({error!r})"
+    print(f"{platform.system()} {platform.machine()}: {site} by Python's own check, {context.cert_store_stats()['x509_ca']} authorities loaded: {said}", flush=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("program")
     parser.add_argument("--site", default="github.com", help="a public https site that is no AnnZarro; empty: the controls alone")
+    parser.add_argument("--this-python", action="store_true", help="say too what the Python that runs this finds")
     args = parser.parse_args(argv)
+    if args.this_python:
+        this_python(args.site)
     system = f"{platform.system()} {platform.machine()}"
     lines = []
     with tempfile.TemporaryDirectory() as folder:

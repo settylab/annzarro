@@ -132,6 +132,22 @@ def test_the_agents_run_on_macos_and_the_verdict_waits_for_them():
     assert all(step["if"] == "${{ !cancelled() }}" for step in steps[1:]), "one step that fails does not keep the others from running"
 
 
+def test_a_web_sites_certificate_is_judged_on_every_system_and_a_red_counts():
+    jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
+    job = jobs["site-certificates"]
+    assert "site-certificates" in jobs["verdict"]["needs"] and job["if"] == jobs["test"]["if"]
+    assert set(job["strategy"]["matrix"]["os"]) == {"ubuntu-24.04", "windows-latest", "macos-latest", "macos-15"} and job["strategy"]["fail-fast"] is False
+    assert job["runs-on"] == "${{ matrix.os }}" and job["timeout-minutes"] == 15 and "continue-on-error" not in job
+    setup = next(s["with"] for s in job["steps"] if s.get("uses") == "./.github/actions/setup-annzarro")
+    assert setup["app-python"] == "true" and setup["browser"] == "false"
+    refused, others = [s for s in job["steps"] if "pytest" in s.get("run", "")]
+    assert "test_site_certificates_refused.py" in refused["run"] and "/test_site_certificates.py" in others["run"]
+    assert refused["env"] == {"ANNZARRO_FAIL_ON_SKIP": "1"} and "env" not in others, "nothing of the first may be skipped"
+    assert not any("continue-on-error" in s for s in (refused, others)) and "if" not in refused and others["if"] == "${{ !cancelled() }}"
+    records = [s for s in job["steps"] if "certificate_check.py" in s.get("run", "")]
+    assert records and all(s["continue-on-error"] is True and "recorded" in s["name"] for s in records), "what is only recorded fails nothing, and says so"
+
+
 def test_every_test_of_the_desktop_app_runs_from_the_checkout_and_on_the_packaged_app():
     tests = sorted(p.name for p in (ROOT / "annzarro" / "desktop" / "electron" / "test").glob("*.js"))
     assert "settings-window.js" in tests
@@ -178,7 +194,7 @@ def test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_a
 
 
 def test_the_pages_vendored_files_are_there_before_uvs_python_and_a_failed_download_fails_the_step():
-    """On a Mac uv's Python finds no root certificates and can download none of them; without them the page does not start."""
+    """On macOS 26, as seen, uv's Python finds no root certificates and can download none of them; without them the page does not start."""
     fetch = "python scripts/vendor_assets.py"
     steps = load(GITHUB / "actions" / "setup-annzarro" / "action.yml")["runs"]["steps"]
     [python] = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/setup-python@")]

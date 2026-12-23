@@ -21611,6 +21611,7 @@
   "test_a_new_job_runs_with_l3_and_fails_on_a_skip",
   "test_a_repeated_section_makes_every_run_and_fails_if_one_failed",
   "test_a_run_that_is_stopped_has_already_printed_its_failures",
+  "test_a_web_sites_certificate_is_judged_on_every_system_and_a_red_counts",
   "test_an_empty_list_fails_the_plan_step",
   "test_an_id_is_matched_against_a_strict_pattern",
   "test_every_job_that_sets_up_annzarro_has_the_same_node",

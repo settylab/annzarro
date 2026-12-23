@@ -520,6 +520,66 @@ jobs:
           annzarro/tests/browser/test_agents_real_routes.py
           annzarro/tests/browser/test_agents_request_code.py
 
+  # A web site's certificate is judged by the system (utils/site_certificates.py), so on each of them: a foreign one, an expired one and
+  # one of another name are refused. With the app's kind of Python, which on macOS 26 finds no root certificates of its own.
+  site-certificates:
+    name: Certificates of web sites (${{ matrix.os }})
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read                # the app of a build, for the last step
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: 'false'
+          browser: 'false'
+          app-python: 'true'
+
+      - name: Refused (nothing may be skipped)
+        env:
+          ANNZARRO_FAIL_ON_SKIP: '1'
+        run: python -m pytest -v -rsxfE -p no:cacheprovider --tb=short annzarro/tests/utils/test_site_certificates_refused.py
+
+      - name: Who judges, and what is said
+        if: ${{ !cancelled() }}
+        run: python -m pytest -v -s -rsxfE -p no:cacheprovider --tb=short annzarro/tests/utils/test_site_certificates.py
+
+      - name: Where Python looks, and a public site (recorded)
+        # a green step is no proof: it prints what this system does, and fails nothing
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python annzarro/desktop/scripts/certificate_check.py --this-python annzarro
+
+      - name: The app of one build on this macOS (recorded, once)
+        # it was built on macOS 15, before AnnZarro asked the system; this step goes when its answer is known
+        if: ${{ !cancelled() && matrix.os == 'macos-latest' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51453824844 --name AnnZarro-0.9.9-macos-arm64 --dir "$RUNNER_TEMP/built"
+          ditto -x -k "$RUNNER_TEMP"/built/*.zip "$RUNNER_TEMP/app"
+          python annzarro/desktop/scripts/certificate_check.py "$(find "$RUNNER_TEMP/app" -type f -name annzarro-server | head -1)"
+
   # The agents on Windows: the same helper and server tests as on macOS. Not in the verdict, and a failure does not fail the
   # run (continue-on-error): whether agents are offered on Windows is not decided. Each part has its own time limit, and a
   # failure is printed when it happens, so that a part that runs out of time has still said what failed.
@@ -630,7 +690,7 @@ jobs:
     # The single job the tag guard reads. It exists only when the whole matrix was
     # meant to run, and passes only if every cell did.
     name: L3 verdict
-    needs: [plan, test, release-zarr, macos-listeners, two-users, macos-queued, macos-agents, desktop-app, stock-zlib]
+    needs: [plan, test, release-zarr, macos-listeners, two-users, macos-queued, macos-agents, site-certificates, desktop-app, stock-zlib]
     if: always() && needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-latest
     steps:
