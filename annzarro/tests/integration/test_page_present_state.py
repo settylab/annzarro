@@ -389,7 +389,8 @@ class Visits:
                 pass
             else:
                 try:
-                    result = Visit(server, self.work / ("wide.zarr" if case in ps.SLOW else "cells.zarr"), name, case, rules, **options)
+                    store = self.work / ("wide.zarr" if case in ps.SLOW else "cells.zarr")
+                    result = ps.beside_pytest(lambda: Visit(server, store, name, case, rules, **options))     # Playwright copies the environment
                 except NoBrowser as error:
                     result = error
                 except Exception as error:  # noqa: BLE001 - the worker that waits for this page must hear of it
