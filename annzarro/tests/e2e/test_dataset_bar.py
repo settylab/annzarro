@@ -461,7 +461,8 @@ def test_a_second_refresh_press_while_one_runs_does_not_reopen_anything_else(ser
         open_dataset(page, os.path.join(data, "short.zarr"))
         page.click("#refresh-dataset")
         page.click("#refresh-dataset")
-        page.wait_for_timeout(2500)
+        page.wait_for_function("() => document.getElementById('cell-count').textContent.trim() !== '-'")      # "-" from the press until the dataset is read again
+        page.wait_for_function("() => !document.body.innerText.includes('Opening short.zarr')")
         assert dataset_path(page) == os.path.join(data, "short.zarr")
         assert button_text(page) == "short.zarr"
     finally:
