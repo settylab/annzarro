@@ -59,6 +59,11 @@ def _again(page):
     page.wait_for_function("() => !window.beforeTheReload && window.annzarro && window.annzarro.ready", timeout=60000)
 
 
+#: the dataset and the view the address holds. Without `_closed`: some seconds after a step the page writes that mark on a panel that was closed already
+ADDRESS = """async () => { const deep = await import('/static/js/utils/deeplink.js'); const link = deep.parseDeepLinkLocation(new URL(location.href));
+    return [link.datasetPath, JSON.stringify(await deep.decodeViewPayload(link.payload), (key, value) => (key === '_closed' ? undefined : value))]; }"""
+
+
 def _close_p1(page):
     page.evaluate("(id) => document.querySelector(`.tile[data-tile-id='${id}'] .tile-close`).click()", P1)      # the notice lies over the button
 
@@ -143,7 +148,7 @@ MEANWHILE = {
 @pytest.mark.parametrize("act, later", [*((act, False) for act in MEANWHILE), ("a panel closed", True)], ids=[*MEANWHILE, "a panel closed, on a later entry"])
 def test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals(server, browser, act, later, then):
     ctx, page, mock, mine = _without_the_users_cells(server, browser, later=later)
-    at, before = int(later), page.evaluate("() => location.href")
+    at, before = int(later), page.evaluate(ADDRESS)
     MEANWHILE[act](page)
     if act != "nothing":
         page.wait_for_function(f"() => ({IDX})() > {at}", timeout=20000)      # an entry of its own: the user's is not written over
@@ -162,10 +167,11 @@ def test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals(server, br
         else:
             page.go_back()
     _is_mine(page, mine, f"{act}, {then}", at=at)
-    assert page.evaluate("() => location.href") == before, "the user's own entry is as it was"
+    assert page.evaluate(ADDRESS) == before, "the user's own entry is as it was"
     page.go_forward()
     _nothing_of_it(page, f"{act}, {then}: Forward shows nothing of the proposal")
     _is_mine(page, mine, "stepped back out", at=at)
+    assert page.evaluate(ADDRESS) == before, "nor is it changed by what the page writes some seconds later"
     _close_p1(page)          # from here the address follows the user again
     page.wait_for_function(f"() => ({IDX})() === {at + 1} && !history.state.azPreview", timeout=20000)
     page.go_back()
@@ -270,7 +276,7 @@ def test_a_view_that_does_not_open_during_a_preview_leaves_the_users_own(server,
 def test_a_view_that_does_not_open_over_a_stuck_proposal_leaves_it_its_bar(server, browser, how, where):
     _, a, b = server
     ctx, page, _, mine = _without_the_users_cells(server, browser)
-    before = page.evaluate("() => location.href")
+    before = page.evaluate(ADDRESS)
     page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
     page.route(NAMES, lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "test"}'))
     _open_mine(page, how, b if where == "another dataset" else a, subset={"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["x"]}]})
@@ -278,7 +284,7 @@ def test_a_view_that_does_not_open_over_a_stuck_proposal_leaves_it_its_bar(serve
     page.wait_for_selector(STUCK)
     page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
     expect_stays(lambda: P3 in _tiles(page) and page.query_selector(STUCK) is not None, "the proposal is still there and so is its bar", page=page, seconds=3.0)
-    assert page.evaluate("() => location.href") == before, "the user's own entry"
+    assert page.evaluate(ADDRESS) == before, "the user's own entry"
     page.unroute(NAMES)
     page.unroute("**/api/v1/data/subset*")
     _discard(page)
