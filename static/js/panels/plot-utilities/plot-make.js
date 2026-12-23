@@ -2,7 +2,7 @@ import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
-import { withSubsetCoverage } from './subset-coverage.js';
+import { withSubsetCoverage, emptySubsetCoverage } from './subset-coverage.js';
 export { withSubsetCoverage };
 import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
@@ -707,7 +707,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       // Validate that cells exist for cell plots
       const cells = DataManager.getCells();
       if (!cells || !cells.length) {
-        drawPlaceholder(plotContainer, Coverage.missing(GAP.UNAVAILABLE,
+        drawPlaceholder(plotContainer, emptySubsetCoverage() || Coverage.missing(GAP.UNAVAILABLE,
           'this dataset reported no cell names, so there is nothing to plot against',
           { source: 'obs names', unit: 'cells' }), 'cells');
         return;
@@ -2694,7 +2694,7 @@ export async function createPlot(container, plotContainer, settings, data, id, s
     return;
   }
   if (!entities || entities.length === 0) {
-    drawPlaceholder(plotContainer, loadCoverage.withGap(GAP.UNAVAILABLE,
+    drawPlaceholder(plotContainer, emptySubsetCoverage(unit) || loadCoverage.withGap(GAP.UNAVAILABLE,
       `this dataset supplied no ${unit} names, so points cannot be identified`,
       `${unit} names`), unit);
     return;

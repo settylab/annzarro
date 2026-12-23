@@ -1,0 +1,1 @@
+**A cell subset that holds no cell is no longer reported as missing cell names.** The Cell Plot and Cell Table now say how many cells are shown and how many are not in the cell subset, as the count plots do.

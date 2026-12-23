@@ -23,6 +23,7 @@ import { bindColumns, FILTER_COLUMNS } from './table-score-ui.js';
 import { columnDefinition, escapeAttr, heldAsSaved, heldPending } from './table-definitions.js';
 import { FOCUSED_CELL_COLUMNS, FOCUSED_GENE_COLUMNS, getColumnDisplayName } from './column-read.js';
 import { Coverage, GAP } from '../../utils/coverage.js';
+import { emptySubsetCoverage } from '../plot-utilities/subset-coverage.js';
 
 /**
  * The table's data: the rows (the names of the cells or genes) and a DataTables column for each of the table's columns, made at once
@@ -49,7 +50,7 @@ export async function loadTableData(settings, entityType, signal = null) {
             const err = new Error(`No ${entityType} found in dataset`);
             // This one genuinely RESTRICTS: with no entity names there are no
             // rows at all, so "nothing shown" is the truth rather than a lie.
-            err.coverage = Coverage.missing(GAP.UNAVAILABLE,
+            err.coverage = emptySubsetCoverage(entityType) || Coverage.missing(GAP.UNAVAILABLE,
                 `this dataset supplied no ${entityType} names`,
                 { source: `${entityType} names`, unit: entityType });
             throw err;

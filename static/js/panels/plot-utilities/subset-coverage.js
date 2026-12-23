@@ -3,6 +3,7 @@
  */
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
+import { Coverage } from '../../utils/coverage.js';
 
 /**
  * A cell panel's coverage with the cells the subset (or its part) does not
@@ -15,4 +16,14 @@ import { outsideDetail } from '../../utils/subset.js';
 export function withSubsetCoverage(coverage, unit = 'cells') {
   if (unit !== 'cells') return coverage;
   return coverage.withOutside(DataManager.getCellsNotInSubset(), outsideDetail(DataManager.getSubset()));
+}
+
+/**
+ * A cell panel with nothing to show because the subset holds no cell: "0 of 200 cells shown, 200 not in the cell subset", as
+ * the count plots say it. Null when the subset holds cells, or there is none: a dataset without cell names is another matter.
+ * @returns {Coverage|null}
+ */
+export function emptySubsetCoverage(unit = 'cells') {
+  const subset = DataManager.getSubset();
+  return unit === 'cells' && subset && subset.n === 0 ? withSubsetCoverage(Coverage.complete(0, unit)) : null;
 }
