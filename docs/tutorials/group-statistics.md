@@ -67,7 +67,7 @@ The X and Y rows: the layer, the grouping, the group, and the statistic's button
 
 ```{figure} ../_static/screens/tutorials/gstat-two-types-plot.png
 :class: screenshot
-:alt: A scatter of 16,285 genes, the mean fold change in monocytes on x from about -0.35 to 0.4, in neutrophils on y from about -0.2 to 0.3. Called genes are cyan, the rest red. Chil3, circled, sits at the left, below the x axis.
+:alt: A scatter of 16,285 genes, the mean fold change in monocytes on x from about -0.35 to 0.4, in neutrophils on y from about -0.2 to 0.3. Called genes are orange, the rest blue. Chil3, circled, sits at the left, below the x axis.
 
 Mean fold change in monocytes (x) against neutrophils (y). Chil3, the focused gene, is circled at the left, near the x axis.
 ```
@@ -100,7 +100,7 @@ Panel set file: {download}`tut-gstat-monocytes.json <../_static/panelsets/tutori
 
 ```{figure} ../_static/screens/tutorials/gstat-monocytes-plot.png
 :class: screenshot
-:alt: The monocyte against neutrophil plot with all genes grey but nine cyan ones: six at the right, with a monocyte mean between 0.25 and 0.37; three at the left, near -0.32. AW112010 is circled at the right.
+:alt: The monocyte against neutrophil plot with all genes grey but nine orange ones: six at the right, with a monocyte mean between 0.25 and 0.37; three at the left, near -0.32. AW112010 is circled at the right.
 
 The 9 called genes whose mean fold change in monocytes is beyond ±0.25, highlighted by the table.
 ```
@@ -211,7 +211,7 @@ An axis on `cMoP` after the group was unticked in **Stage**.
 
 ```{figure} ../_static/screens/tutorials/gstat-stages-plot.png
 :class: screenshot
-:alt: Mean fold change in cMoP on x against monocytes on y. Most genes lie along a rising diagonal; Chil3 is circled, cyan, at the lower left.
+:alt: Mean fold change in cMoP on x against monocytes on y. Most genes lie along a rising diagonal; Chil3 is circled, orange, at the lower left.
 
 The stage before (x) against the monocyte (y). Chil3 is circled on the diagonal at the lower left.
 ```
@@ -269,7 +269,7 @@ measured expression.
 
 ```{figure} ../_static/screens/tutorials/gstat-cell-tables.png
 :class: screenshot
-:alt: A gene plot of the mean of logged_counts in young monocytes on x against old monocytes on y, a narrow band along the diagonal from 0 to about 3.4, with nine cyan genes among the grey ones; Chil3 is circled slightly below the diagonal near x = 2. Below it two cell tables, Young monocytes and Old monocytes, the gene table Moves in monocytes and the Cell types grouping.
+:alt: A gene plot of the mean of logged_counts in young monocytes on x against old monocytes on y, a narrow band along the diagonal from 0 to about 3.4, with nine orange genes among the grey ones; Chil3 is circled slightly below the diagonal near x = 2. Below it two cell tables, Young monocytes and Old monocytes, the gene table Moves in monocytes and the Cell types grouping.
 
 Mean `logged_counts` in young (x) against old monocytes (y). Each axis follows its table: change a condition and the
 axis is asked again.

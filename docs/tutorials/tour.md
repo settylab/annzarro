@@ -412,7 +412,7 @@ The search field at the top of the table's **Filter** narrows the rows further, 
 
     ```{figure} ../_static/screens/tutorials/we5-regex.png
     :class: screenshot
-    :alt: The Filter pop-over with (Mid|Old) in its search field, regular expression switched on and the two conditions under it; rows of Mid HSCs with z-scores near 10; the footer "Showing 1 to 25 of 286 entries (filtered from 8,090 total entries)".
+    :alt: The Filter pop-over with (Mid|Old) in its search field, regular expression switched on and the two conditions under it; rows of Mid HSCs with their z-scores; the footer "Showing 1 to 25 of 286 entries (filtered from 8,090 total entries)".
     :width: 70%
 
     A regular expression in the search field of **Filter**, combined with the two conditions.
