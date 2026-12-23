@@ -42,11 +42,12 @@ _RUNNING_LOCK = threading.Lock()
 
 
 class Refused(Exception):
-    """The product would refuse this (a cost limit, a source it cannot read); ``reason`` is the product's own word, ``limit`` its limit if any."""
+    """The product would refuse this (a cost limit, a source it cannot read); ``reason`` is the product's own word, ``limit`` its limit if any,
+    ``hint`` what the agent can do instead (a fixed sentence: it stands in the answer, ``message`` does not)."""
 
-    def __init__(self, reason, message=None, limit=None):
+    def __init__(self, reason, message=None, limit=None, hint=None):
         super().__init__(message or reason)
-        self.reason, self.limit = reason, limit
+        self.reason, self.limit, self.hint = reason, limit, hint
 
 
 class Column(NamedTuple):
@@ -318,7 +319,7 @@ def _node(ctx, answer, registry, node_id, page_numbers, strict, shown):
             try:
                 mine = _run_step(ctx, registry, node_id, node, step, rule, page_numbers)
             except Refused as e:
-                mine = _why(registry, rule_at, "refused", reason=e.reason, **({"limit": e.limit} if e.limit is not None else {}))
+                mine = _why(registry, rule_at, "refused", reason=e.reason, **{k: v for k, v in (("limit", e.limit), ("hint", e.hint)) if v is not None})
                 refused = True
             except names_gateway.NotRead:                                      # names too large, or stored in a way that is not read (core/names_gateway.py)
                 mine = _why(registry, rule_at, "refused", reason="names_not_read")

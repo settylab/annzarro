@@ -139,7 +139,8 @@ def _table_column(ctx, node_id):
     cells, kind = _cells_of(_read(ctx, node))
     kind = _table_columns.column_type(node["source"]["slot"], cells, kind)
     if kind is None:
-        raise Refused("table_column_type", f"The type the page gives the table column {node_id!r} is not known (formatted numbers, hex, odd spaces, impossible days or cells of mixed kinds).")
+        raise Refused("table_column_type", f"The type the page gives the table column {node_id!r} is not known (formatted numbers, hex, odd spaces, impossible days or cells of mixed kinds).",
+                      hint="The page filters by this column all the same. Read the number of rows under the table on the page or in a drawing of it, if you can, or ask the user.")
     return cells, kind
 
 

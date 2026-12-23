@@ -50,3 +50,4 @@ why | a field of numbers in the plot_spec answer (annzarro/agent/plotspec/answer
 needs_page | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)
 not_computed | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)
 refused | why a number of plot_spec is null (annzarro/agent/plotspec/evaluate.py)
+table_column_type | the `reason` of a number that is refused, annzarro/agent/plotspec/evaluators/cellplot.py

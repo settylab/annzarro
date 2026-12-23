@@ -303,6 +303,8 @@ permission, as the check does.
 **Numbers.** What the data decides (a colour range, a count of cells or genes) stands in the `numbers` of the element, under the
 rule that gives it. A number that is not given is `null` and says `why`: `needs_page` where only the open page knows it (the size of a point on
 the screen), `not_computed` where this version leaves it to you, `refused` with a reason where it makes no sense for this plot.
+A filter on a table column of formatted numbers ("12%", "1,200") or of numbers with "-" for a missing one is `refused` too (`table_column_type`), and
+so is everything that reads its rows: the page still filters by it, so read the number of rows under the table there, if you can, or ask the user.
 
 `numbers.status` at the top says what you got: `ok`, `partial`, `not_allowed`, `off` (not asked for), `busy` or `unavailable`. On your own
 computer the command gives the numbers. Over a connection you get them only with the Values permission for that dataset: the site

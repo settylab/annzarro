@@ -250,7 +250,9 @@ def test_a_column_of_an_unknown_type_is_refused_everywhere_it_is_read(store_path
     for element, rule, output in (("cell-table-a#filter", "table.filter", "passing"), ("cell-plot-b#mask", "points.drop", "drawn"), ("cell-count-d#counts", "grid.counts", "counts")):
         made = nh.number(answer, element, rule, output)
         assert made.get("value") is None and made.get("why") == "refused", (element, made)
-    assert nh.number(answer, "cell-table-a#filter", "table.filter", "passing").get("reason") == "table_column_type"
+    said = nh.number(answer, "cell-table-a#filter", "table.filter", "passing")
+    assert said.get("reason") == "table_column_type"
+    assert "number of rows under the table" in said["hint"] and "ask the user" in said["hint"], "the agent is told what it can do"
     groups = nh.number(answer, "cell-grouping-b#groups", "groups.build", "sizes")
     assert groups.get("value") is None and groups.get("why") == "refused", groups
 

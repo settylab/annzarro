@@ -73,7 +73,8 @@ says so and has **Use here**. A code whose tab is closed before the agent came h
 
 A request without a code appears under **Waiting for you**. Press **Review…**, check the name, where it came from
 and when, and allow it only after your agent says it is waiting for you. Select the datasets it may
-read. **Let this agent see my current view** is off unless you select it. **Deny** ends the request.
+read. **Let this agent see my current view** is off unless you select it. It also shows the agent the text you typed into a
+table's search. **Deny** ends the request.
 
 An agent stays connected for {limit}`grants.TOKEN_DAYS` days, or {limit}`grants.IDLE_DAYS` days without a call. After that it needs a new prompt.
 

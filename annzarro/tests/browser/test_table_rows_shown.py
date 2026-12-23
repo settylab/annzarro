@@ -37,7 +37,7 @@ def _obs():
     i = np.arange(st.N_OBS)
     gaps = np.where(i % 7 == 0, np.nan, (i % 10) - 4.0)
     texts = {"percent": ["12%", "-3%", "5.5%", "100%", None], "thousands": ["1,200", "950", "12,000", "-1,500"], "exponents": ["1e-5", "2E3", "-4.5e2", "0.5"],
-             "missing_words": ["1", "2", "NA", "nan", "-"], "gap_text": [None, "a<b", "Mid Old", "mid"], "gap_day": [None, "2024-01-05", "2024-02-02", "2024-06-01", "2024-11-20"]}
+             "dashes": ["1", "2", "NA", "nan", "-"], "words": ["1", "2", "NA", "nan"], "gap_text": [None, "a<b", "Mid Old", "mid"], "gap_day": [None, "2024-01-05", "2024-02-02", "2024-06-01", "2024-11-20"]}
     return base, {**{k: pd.Categorical(v) for k, v in _extra().items()}, **{k: pd.Categorical([v[j % len(v)] for j in i]) for k, v in texts.items()},
                   "ends": np.array([np.inf, -np.inf, np.nan, 1.0, -2.0, 7.0])[i % 6], "tiny": np.array([1e-12, -3.5e-7, 2.5e10, 0.0, 1.5])[i % 5], "gaps": gaps, "flag": i % 3 == 0}
 
@@ -95,7 +95,9 @@ CASES = {
     "thousands-greater": both("AND", crit("thousands", ">", "1000", kind="num")),
     "thousands-less": both("AND", crit("thousands", "<", "0", kind="num")),
     "exponents-less": both("AND", crit("exponents", "<", "1e-4", kind="num")),
-    "words-of-missing": both("AND", crit("missing_words", "=", "NA")),
+    "dashes-for-missing": both("AND", crit("dashes", "=", "NA")),
+    "words-for-missing": both("AND", crit("words", "=", "NA")),
+    "words-for-missing-not": both("AND", crit("words", "!=", "2")),
     "missing-text-not": both("AND", crit("gap_text", "!=", "mid")),
     "missing-text-does-not-contain": both("AND", crit("gap_text", "!contains", "mid")),
     "missing-text-empty": both("AND", crit("gap_text", "null")),
@@ -107,8 +109,8 @@ CASES = {
 }
 
 
-#: the page reads these columns as formatted numbers, or as numbers among words of missing: the specification computes no rows for them and says why
-NOT_COMPUTED = tuple(n for n in CASES if n.startswith(("percent-", "thousands-"))) + ("words-of-missing",)
+#: the page reads these columns as formatted numbers, or as numbers with "-" for a missing one: the specification computes no rows for them and says why
+NOT_COMPUTED = tuple(n for n in CASES if n.startswith(("percent-", "thousands-"))) + ("dashes-for-missing",)
 
 
 def _configs(config):
