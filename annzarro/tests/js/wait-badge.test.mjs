@@ -70,6 +70,36 @@ function setup({ drawn }) {
     return { panel, host, tag, strip };
 }
 
+test('an edit before its time puts no badge, keeps one that is on when the other wait ends, and takes it away when it ends itself', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const { host, tag } = setup({ drawn: true });
+        const early = { text: 'Updating…', under: true, early: true };
+        wait(host, early, 'edit');
+        mock.timers.tick(1000);
+        assert.equal(tag(), null, 'it puts none');
+        assert.equal(host.hasAttribute('aria-busy'), false);
+        wait(host, { ...early, early: false }, 'edit');
+        assert.equal(tag(), 'Updating…', 'its time has come: at once');
+        wait(host, null, 'edit');
+        wait(host, early, 'edit');
+        wait(host, { text: "Updating 'T'…" }, 'painter');
+        wait(host, null, 'painter');
+        mock.timers.tick(1000);
+        assert.equal(tag(), null, 'a wait that ended before its badge leaves none');
+        wait(host, { text: "Updating 'T'…" }, 'painter');
+        mock.timers.tick(250);
+        assert.equal(tag(), 'Updating…');
+        wait(host, null, 'painter');
+        assert.equal(tag(), 'Updating…', 'the edit is still on its way');
+        wait(host, { ...early, early: false }, 'edit');
+        assert.equal(tag(), 'Updating…');
+        wait(host, early, 'edit');
+        wait(host, null, 'edit');
+        assert.equal(tag(), null, 'the end of the edit ends it, before its time too');
+    } finally { mock.timers.reset(); }
+});
+
 test('a drawn host gets no line: after 250 ms the bar says "Updating…" with the count, and it goes at once', () => {
     mock.timers.enable({ apis: ['setTimeout'] });
     try {

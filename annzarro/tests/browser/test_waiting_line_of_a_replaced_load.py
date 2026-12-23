@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import re
+import time
 import urllib.parse
 
 import pytest
@@ -76,7 +77,9 @@ def opened(root):
             view = base64.urlsafe_b64encode(json.dumps(VIEWS[case]).encode()).decode().rstrip("=")
             page.goto(f"{root[0]}/?dataset_path={urllib.parse.quote(str(root[1]), safe='/')}#view={view}")
             page.wait_for_function("() => document.querySelector('.az-wait')")
+            until = time.monotonic() + 30
             while not held:
+                assert time.monotonic() < until, f"the page did not ask for what this test holds ({hold.pattern}) in 30 s"
                 page.evaluate("() => new Promise(requestAnimationFrame)")      # the held request is told to this test meanwhile
             return page, let_go
         try:

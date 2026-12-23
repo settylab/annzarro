@@ -12,7 +12,8 @@
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
  * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). `line`
  * is a place in the flow (the track stands still and the host is not busy). `under`: an edit that has waited long enough already, so its
- * badge is put at once; whatever else is said is said before it. One display per host; each caller (an operation, the
+ * badge is put at once; whatever else is said is said before it. `early`: such an edit before its time: it puts no badge and only keeps one that
+ * is on. One display per host; each caller (an operation, the
  * painter) is a `key`, the last one said is shown, and the display goes when none is left. Returns, for what this call said, 'badge' when the badge says
  * it (the painter then leaves its own tag out), 'line' for the line, else null.
  */
@@ -165,14 +166,15 @@ export function wait(host, say, key = '') {
     if (!said) SAID.set(host, said = new Map());
     said.delete(key);
     if (say) said.set(key, say);
-    const all = [...said.values()];
-    const now = all.filter((one) => !one.under).pop() || all.pop() || null;
+    const on = (BADGES.get(host) || {}).shown;
+    const all = [...said.values()].filter((one) => on || !one.early);
+    const now = all.filter((one) => !one.under).pop() || all.at(-1) || null;
     let el = elementOf(host);
     const set = (name, on, value = '') => (on ? host.setAttribute(name, value || 'true') : host.removeAttribute(name));
     set('aria-busy', !!now && !now.ask);
     const asBadge = !!now && !now.line && drawn(host);
     set('data-wait', !!now && !now.line && !asBadge, 'over');
-    badge(host, asBadge ? now : null, [...said.values()].filter((one) => one !== now && !one.under).reverse(), [...said.values()].some((one) => one.under));
+    badge(host, asBadge ? now : null, all.filter((one) => one !== now && !one.under).reverse(), all.some((one) => one.under));
     if (!now || asBadge) {
         if (el) host.removeChild(el);
         return asBadge && now === say ? 'badge' : null;

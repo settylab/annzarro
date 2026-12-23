@@ -9303,7 +9303,9 @@
   "test_the_server_exits_with_the_process_named_in_exit_with_parent"
  ],
  "annzarro/tests/integration/test_edit_badge.py": [
-  "test_a_plot_says_updating_before_it_is_drawn_again"
+  "test_a_plot_says_updating_before_it_is_drawn_again",
+  "test_the_badge_goes_when_the_edit_is_undone",
+  "test_the_badge_goes_when_the_plot_is_never_drawn_again"
  ],
  "annzarro/tests/integration/test_export_asks_first.py": [
   "test_a_source_that_only_the_hover_reads_holds_no_figure_back",
@@ -16473,6 +16475,7 @@
   "a short wait of the panel does not hide the long one: the pop-over says each",
   "a strip tag is a button only when it has something to open",
   "a tile and what is drawn in it share one badge: the one that ends first leaves it to the other",
+  "an edit before its time puts no badge, keeps one that is on when the other wait ends, and takes it away when it ends itself",
   "progress frames do not postpone the badge",
   "where nothing is drawn the line is as built, and the badge never shows"
  ],
