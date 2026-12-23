@@ -94,6 +94,31 @@ def test_a_press_on_another_tags_button_holds_too(page, served):  # noqa: F811
     assert not page.locator(f"{C} .ps-pop[data-pop='probe']").is_visible(), "a button closes its pop-over"
 
 
+@pytest.mark.parametrize("how", ["mouse", "touch"])
+def test_a_button_stays_under_the_pointer_while_the_text_over_it_grows(page, served, how):  # noqa: F811
+    """The pop-over hangs at its right edge and is as wide as its words: a longer sentence must not carry the button away."""
+    _computing(page, served)
+    tag = {"text": "One", "pop": {"text": "Why", "actions": [["probe", "Do it", True]]}}
+    page.evaluate(SURFACE, [C, "setStatusTag", "probe", tag])
+    page.click(f"{C} .ps-tag[data-tag='probe']")
+    page.evaluate("""() => { window.__ran = 0; document.addEventListener('click', (e) => { if (e.target.closest('[data-ps-action="probe"]')) window.__ran++; }); }""")
+    more = {**tag, "pop": {**tag["pop"], "text": "Reading the values of 60 cells, and computing the score of nine genes for every one of them. " * 2}}
+    button = f"{C} [data-ps-action='probe']"
+    before = page.locator(button).bounding_box()
+    during = []
+
+    def longer():
+        page.evaluate(SURFACE, [C, "setStatusTag", "probe", more])
+        assert page.inner_text(f"{C} .ps-pop[data-pop='probe'] .ps-pop-text").startswith("Reading"), "the new words are said at once"
+        during.append(page.locator(button).bounding_box())
+
+    _press(page, button, how, longer)
+    page.wait_for_function("() => window.__ran === 1", timeout=5000)
+    assert abs(during[0]["x"] - before["x"]) < 1 and abs(during[0]["y"] - before["y"]) < 1, (before, during)
+    page.click(f"{C} .ps-tag[data-tag='probe']")
+    page.wait_for_function("([s, x]) => document.querySelector(s).getBoundingClientRect().x < x - 20", arg=[button, before["x"]], timeout=5000)      # let go: as wide as its words again
+
+
 def test_a_button_that_became_another_one_is_not_pressed(page, served):  # noqa: F811
     """The press began on a button that is gone: the one in its place is not what the user chose."""
     _computing(page, served)

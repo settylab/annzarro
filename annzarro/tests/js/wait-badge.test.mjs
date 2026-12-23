@@ -323,3 +323,17 @@ test('Cancel in the badge stops every wait its text names, once, and keeps the l
         assert.deepEqual(stopped, ['read', 'score']);
     } finally { mock.timers.reset(); }
 });
+
+test('the buttons of a wait that ended are let go: they hold on to its panel', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const ran = [];
+        const { host } = waiting(['score', { text: 'Will take 2 minutes.', ask: [['Compute', () => ran.push('compute'), true, 'score-compute']] }]);
+        const button = () => { const b = { dataset: { psAction: 'score-compute' }, closest: (s) => (s === '.plot-status' ? { _host: host } : b) }; return b; };
+        pressed({ target: button() });
+        assert.deepEqual(ran, ['compute'], 'the case: the button is known');
+        wait(host, null, 'score');
+        pressed({ target: button() });
+        assert.deepEqual(ran, ['compute']);
+    } finally { mock.timers.reset(); }
+});

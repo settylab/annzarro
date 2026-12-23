@@ -6301,6 +6301,7 @@
   "test_the_same_link_on_the_same_store_says_nothing"
  ],
  "annzarro/tests/browser/test_press_while_redrawn.py": [
+  "test_a_button_stays_under_the_pointer_while_the_text_over_it_grows",
   "test_a_button_that_became_another_one_is_not_pressed",
   "test_a_button_whose_words_changed_is_not_pressed",
   "test_a_press_on_a_notices_button_holds_while_its_words_change",
@@ -16630,6 +16631,7 @@
   "a wait that ended with the one before it is not canceled again, nor is one said since",
   "an edit before its time puts no badge, keeps one that is on when the other wait ends, and takes it away when it ends itself",
   "progress frames do not postpone the badge",
+  "the buttons of a wait that ended are let go: they hold on to its panel",
   "where nothing is drawn the line is as built, and the badge never shows"
  ],
  "annzarro/tests/js/wait.test.mjs": [

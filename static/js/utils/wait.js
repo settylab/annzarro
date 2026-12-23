@@ -38,7 +38,9 @@ function leave(state) {
     const on = ON.get(state.anchor);
     if (on) on.delete(state);
     const other = on && [...on].pop();
-    if (other) other.put(); else setStatusTag(state.anchor, 'wait', null);
+    if (other) { other.put(); return; }
+    setStatusTag(state.anchor, 'wait', null);
+    TAGWAYS.delete(state.anchor);      // its buttons hold on to the panel
 }
 /** The anchors (a table's info line, a corner) already set up to carry tags with no count of their own. */
 const PREPARED = new WeakSet();
