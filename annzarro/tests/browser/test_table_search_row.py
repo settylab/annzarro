@@ -139,6 +139,43 @@ def test_the_bar_is_one_row_and_the_header_follows_it(server, tab, width, condit
             browser.close()
 
 
+# the bar at every width from `first` on: the page's own font, and Open Sans (wider letters, as a Linux browser may show)
+SWEEP = """async ([tab, first]) => {
+  const frame = () => new Promise(r => requestAnimationFrame(r));
+  const tile = document.querySelector(`.tile[data-tile-id="${tab}"]`), bar = tile.querySelector('.az-table-bar');
+  const box = tile.querySelector('.table-controls'), outer = tile.clientWidth - box.clientWidth;
+  tile.querySelector('.az-filter-count').textContent = '12';
+  await document.fonts.load('14px "Open Sans"');
+  const wrapped = [];
+  for (const font of ['', '"Open Sans"']) {
+    for (const b of bar.querySelectorAll('button')) b.style.fontFamily = font;
+    for (let w = first; w <= 1000; w += 3) {
+      box.style.width = `${w - outer}px`;
+      await frame();
+      if (bar.getBoundingClientRect().height > 40) wrapped.push([font || 'own', w]);
+    }
+  }
+  return wrapped;
+}"""
+
+
+@pytest.mark.parametrize("tab, first", [("cell-table-C", 401), ("gene-table-G", 539)])
+def test_the_bar_is_one_row_at_every_width_in_two_fonts(server, tab, first):
+    root, store = server
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 900})
+        try:
+            page.goto(_link(root, store, True, None, only=tab))
+            sel = f'.tile[data-tile-id="{tab}"]'
+            page.wait_for_selector(f"{sel} .dataTables_scrollBody tbody tr", timeout=60000)
+            page.click(f"{sel} .tile-toggle-controls")
+            page.wait_for_selector(f"{sel} .az-filter-btn", state="visible")
+            assert page.evaluate(SWEEP, [tab, first]) == [], "the bar takes two rows"
+        finally:
+            browser.close()
+
+
 def test_saved_search_text_comes_back_in_the_field_and_in_the_line(server):
     root, store = server
     with playwright.sync_playwright() as pw:

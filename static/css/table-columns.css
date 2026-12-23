@@ -13,13 +13,13 @@
 @container table-controls (max-width: 590px) { .az-line-select-text { display: none; } }
 @container table-controls (max-width: 524px) { .az-filter-word { display: none; } }
 @container table-controls (max-width: 810px) { .az-table-bar:has(.az-score-options) .az-line-select-text { display: none; } }
-@container table-controls (max-width: 707px) { .az-table-bar:has(.az-score-options) .az-filter-word { display: none; } }
+@container table-controls (max-width: 748px) { .az-table-bar:has(.az-score-options) .az-filter-word { display: none; } }
 @container table-controls (max-width: 487px) {
     .az-bar-long, .az-table-bar .az-score-options__label { display: none; }
     .az-bar-short { display: inline-block; }
 }
 /* a gene table also carries the score's buttons: it takes the short forms, and drops their label, sooner */
-@container table-controls (max-width: 610px) {
+@container table-controls (max-width: 712px) {
     .az-table-bar:has(.az-score-options) :is(.az-bar-long, .az-score-options__label) { display: none; }
     .az-table-bar:has(.az-score-options) .az-bar-short { display: inline-block; }
 }
