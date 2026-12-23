@@ -51,13 +51,13 @@ def test_mutated_chunks_1500_new_seeds(window, seed, monkeypatch):
                 i = r.randrange(len(b) + 1)
                 b[i:i] = bytes(r.randint(1, 4))
             try:
-                ref, err = CODEC.decode(bytes(b)).tolist(), None
-            except Exception as exc:
-                ref, err = None, exc
-            try:
                 got = _parse(bytes(b), valid or n)
             except (ng.NotRead, UnicodeDecodeError):
                 continue
+            try:
+                ref, err = CODEC.decode(bytes(b)).tolist(), None
+            except Exception as exc:
+                ref, err = None, exc
             assert ref is not None, f"accepted a chunk numcodecs refuses ({err!r}): {bytes(b)[:200]!r}"
             assert valid is None or len(ref) >= valid, f"accepted a chunk of {len(ref)} items for {valid} rows"
             assert got == ref[:valid], f"accepted parse differs from numcodecs: {bytes(b)[:200]!r}"

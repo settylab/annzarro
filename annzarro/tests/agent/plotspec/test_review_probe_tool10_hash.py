@@ -77,13 +77,13 @@ def test_vlen_names_of_mutated_chunks_are_refused_or_exactly_numcodecs(window, m
                 i = r.randrange(len(b) + 1)
                 b[i:i] = bytes(r.randint(1, 4))
             try:
-                ref, err = CODEC.decode(bytes(b)).tolist(), None
-            except Exception as exc:
-                ref, err = None, exc
-            try:
                 got = _parse(bytes(b), n, valid)
             except (ng.NotRead, UnicodeDecodeError):
                 continue
+            try:
+                ref, err = CODEC.decode(bytes(b)).tolist(), None
+            except Exception as exc:
+                ref, err = None, exc
             assert ref is not None, f"accepted a chunk numcodecs refuses ({err!r}): {bytes(b)!r} -> {got!r}"
             assert got == ref[:valid], f"accepted parse differs from numcodecs: {bytes(b)!r} got={got!r} want={ref[:valid]!r}"
 
@@ -113,13 +113,13 @@ ADVERSARIAL = {
 def test_an_adversarial_chunk_is_refused_or_exactly_numcodecs(case):
     data = ADVERSARIAL[case]
     try:
-        ref = CODEC.decode(data).tolist()
-    except Exception:
-        ref = None
-    try:
         got = _parse(data, struct.unpack_from("<I", data)[0])
     except (ng.NotRead, UnicodeDecodeError):
         return
+    try:
+        ref = CODEC.decode(data).tolist()
+    except Exception:
+        ref = None
     assert ref is not None and got == ref, f"{case}: accepted {got!r}, numcodecs {ref!r}"
 
 
