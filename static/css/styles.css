@@ -3459,7 +3459,7 @@ button.dtsb-button {
 }
 
 .plot-status .ps-pop {
-    width: var(--ps-held, auto);      /* held while it is pressed on (panel-surface.js) */
+    width: var(--ps-held, auto);      /* held while it is pressed on (repaint.js) */
     position: absolute;
     bottom: calc(100% + var(--ps-u));
     left: calc(2 * var(--ps-u));

@@ -444,19 +444,12 @@ function wireStrips() {
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function'
         || document.__plotStatusWired) return;
     document.__plotStatusWired = true;
-    let held = null, ends = null;
-    const letGo = () => { clearTimeout(ends); if (held) held.style.removeProperty('--ps-held'); held = null; };
     // A press outside a strip closes its popovers: a press, not a click, so
     // the click a nudge opens a popover with (nudgeStatusTag) keeps it open
     document.addEventListener('pointerdown', (e) => {
         const strip = e.target.closest && e.target.closest(`.${STRIP_CLASS}`);
         closeAll(strip && strip._host ? strip : null);
-        // a pop-over pressed on keeps its width until the press ends: it hangs at its right edge, and a longer text would carry the button away
-        letGo();
-        const pop = strip && e.target.closest('.ps-pop');
-        if (pop) { held = strip; strip.style.setProperty('--ps-held', `${pop.offsetWidth}px`); }
     }, true);
-    for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => { ends = setTimeout(letGo, 50); }, true);      // after the click, also a touch's
     document.addEventListener('click', (e) => {
         // an action offered by a placeholder (drawPlaceholder's actions)
         const placeholder = e.target.closest && (e.target.closest('.filter-notice') || e.target.closest('.coverage-placeholder'));
