@@ -40,6 +40,7 @@
 import { tagHtml, tagPopHtml } from './status-tag-pop.js';
 import { copyText } from './clipboard.js';
 import { makeStrip } from './status-strip-element.js';
+import { isPressed, watchPresses } from './strip-press.js';
 import { oitTag } from './oit-status.js';
 import { plotlyColorscale } from './color-scales.js';
 import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.js';
@@ -309,7 +310,7 @@ function paint(host) {
     // compared with what was written, not with innerHTML, which the browser
     // normalises
     const html = stripHtml(host, s);
-    if (el._html !== html) {
+    if (el._html !== html && !isPressed(el)) {
         el._body.innerHTML = html;
         el._html = html;
     }
@@ -442,12 +443,7 @@ function wireStrips() {
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function'
         || document.__plotStatusWired) return;
     document.__plotStatusWired = true;
-    // A press outside a strip closes its popovers: a press, not a click, so
-    // the click a nudge opens a popover with (nudgeStatusTag) keeps it open
-    document.addEventListener('pointerdown', (e) => {
-        const strip = e.target.closest && e.target.closest(`.${STRIP_CLASS}`);
-        closeAll(strip && strip._host ? strip : null);
-    }, true);
+    watchPresses(`.${STRIP_CLASS}`, closeAll, paint);
     document.addEventListener('click', (e) => {
         // an action offered by a placeholder (drawPlaceholder's actions)
         const placeholder = e.target.closest && (e.target.closest('.filter-notice') || e.target.closest('.coverage-placeholder'));

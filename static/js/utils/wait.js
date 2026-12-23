@@ -70,6 +70,13 @@ function anchorOf(host, make) {
 /** The buttons of what is said: the question's, or Cancel; then any other way (`also`). */
 const waysOf = (now) => [...(now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : [])), ...(now.also || [])];
 
+/** What the badge's pop-over names it also stops: one Cancel for every wait it says, not for the last one alone. */
+function allOf(waits) {
+    const stops = waits.filter((one) => one.cancel);
+    const cancelLabel = stops.map((one) => one.cancelLabel).find((label) => label && label !== 'Cancel');      // "Cancel for 3 plots"
+    return { ...waits[0], cancel: stops.length ? () => stops.forEach((one) => one.cancel()) : null, cancelLabel };
+}
+
 /** The badge: put (after 250 ms) or taken away at once. */
 function badge(host, now, rest = [], due = false) {
     const state = BADGES.get(host) || { anchor: null, timer: null, shown: false, now: null };
@@ -87,7 +94,7 @@ function badge(host, now, rest = [], due = false) {
             renderCoverageNotice(anchor, Coverage.complete(0, 'rows'), 'rows');
             clearCoverageNotice(anchor);
         }
-        const ways = waysOf(now);
+        const ways = waysOf(now.ask ? now : allOf([now, ...(state.rest || [])]));
         state.shown = true;
         TAGWAYS.set(anchor, ways.map(([label, fn, , name], i) => [name || `wait-${i}`, label, fn]));
         setStatusTag(anchor, 'wait', { text: now.ask ? 'Out of date' : `Updating…${now.count ? ` ${now.count}` : ''}`,
@@ -99,7 +106,7 @@ function badge(host, now, rest = [], due = false) {
     if (!now) {
         if (state.timer) clearTimeout(state.timer);
         state.timer = null;
-        if (state.shown && state.anchor) setStatusTag(state.anchor, 'wait', null);
+        if (state.shown && state.anchor) { setStatusTag(state.anchor, 'wait', null); TAGWAYS.delete(state.anchor); }
         state.shown = false;
         state.now = null;            // the last wait is not kept: its Cancel closes over the panel
         state.rest = null;

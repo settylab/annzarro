@@ -46,6 +46,9 @@ class El {
     hasAttribute(k) { return k in this.attributes; }
 }
 
+const onClick = [];
+globalThis.document = { addEventListener: (type, fn) => { if (type === 'click') onClick.push(fn); }, querySelectorAll: () => [] };
+const pressed = (e) => onClick.at(-1)(e);      // wait.js's own listener: it is loaded after the strip's
 const { wait } = await import('../../../static/js/utils/wait.js');
 const { renderCoverageNotice, setStatusTag } = await import('../../../static/js/utils/panel-surface.js');
 const { Coverage } = await import('../../../static/js/utils/coverage.js');
@@ -163,5 +166,24 @@ test('a short wait of the panel does not hide the long one: the pop-over says ea
         assert.ok(tag(), 'the badge is on');
         const html = strip()._body.innerHTML;
         assert.ok(html.includes('Reading 60 cells…') && html.includes('Stops by itself after 30 minutes.'), html);
+    } finally { mock.timers.reset(); }
+});
+
+test('Cancel in the badge stops every wait its text names, once, and keeps the label that counts the plots', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const { host, strip } = setup({ drawn: true });
+        const stopped = [];
+        wait(host, { text: 'Computing the score…', cancel: () => { stopped.push('score'); wait(host, null, 'score'); }, cancelLabel: 'Cancel for 2 plots' }, 'score');
+        wait(host, { text: 'Drawing 60 cells…' }, 'draw');
+        wait(host, { text: 'Reading 60 cells…', cancel: () => { stopped.push('read'); wait(host, null, 'read'); } }, 'read');
+        mock.timers.tick(250);
+        const html = strip()._body.innerHTML;
+        assert.equal(html.match(/data-ps-action="cancel"/g).length, 1);
+        assert.match(html, />Cancel for 2 plots</);
+        const button = { dataset: { psAction: 'cancel' }, closest: (s) => (s === '.plot-status' ? { _host: host } : button) };
+        pressed({ target: button });
+        pressed({ target: button });
+        assert.deepEqual(stopped, ['read', 'score']);
     } finally { mock.timers.reset(); }
 });

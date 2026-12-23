@@ -8,7 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-## 0.9.9 (2026-12-22)
+## 0.9.9 (2026-12-23)
 
 ### Added
 - **The server log names slow requests.** A request the server works on for 10 seconds or longer writes one warning with the kind of
@@ -379,6 +379,9 @@ with the release after it. Older releases are listed on
   whether the dataset is the same; save the link again to stop it.
 - **A Count Plot with typed thresholds and the zero bin now counts that bin towards the limit.** With exactly as many bins as a bar plot
   takes, plus the zero bin, the plot asked the server and showed its refusal. It now says at once that there are too many bins.
+- **One press on Cancel in a panel's "Updating…" badge is enough.** A press was lost when the progress moved on between pressing and
+  releasing the mouse button. And where the panel waited for several things at once, such as reading the cells and computing a gene
+  score, Cancel stopped only one of them; it now stops everything the badge names.
 
 ## 0.9.8 (2026-12-18)
 
