@@ -14,7 +14,7 @@ import urllib.parse
 
 import pytest
 
-from annzarro.tests.browser.loading_helpers import OPEN_TILES, make_link, start_server
+from annzarro.tests.browser.loading_helpers import OPEN_TILES, make_link, start_server, view_shown
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import wait_for_open
 
@@ -131,8 +131,7 @@ def _step_back_during_load(page, errors, park, trigger, back_view, forward_view)
 
 
 def _three_tiles_again(page):
-    page.wait_for_function(TILE_COUNT, arg=3, timeout=60_000)
-    assert sorted(page.evaluate(OPEN_TILES)) == sorted(IDS)
+    view_shown(page, IDS)
 
 
 def test_back_during_an_open_link_returns_the_earlier_view_and_forward_opens_the_link(server):
@@ -211,7 +210,7 @@ def test_back_during_a_subset_apply_returns_the_earlier_cells(server):
         park.release()
         page.wait_for_function("(n) => ((history.state && history.state.azIdx) || 0) === n", arg=before, timeout=60_000)
         page.wait_for_function("(t) => document.getElementById('cell-count').textContent === t", arg=total, timeout=60_000)
-        page.wait_for_function(TILE_COUNT, arg=3, timeout=60_000)
+        _three_tiles_again(page)
         expect_stays(lambda: page.evaluate("() => document.getElementById('cell-count').textContent") == total,
                      "the cells of the step back stay: the aborted apply must not draw its cells", page=page, seconds=2)
         assert sorted(page.evaluate(OPEN_TILES)) == sorted(IDS)
@@ -235,6 +234,7 @@ def test_back_while_the_panels_of_a_link_to_the_open_dataset_draw_returns_the_ea
         page.wait_for_function("(n) => ((history.state && history.state.azIdx) || 0) > n", arg=before, timeout=60_000)
         page.go_back()
         park.release()
+        page.wait_for_function("(n) => ((history.state && history.state.azIdx) || 0) === n", arg=before, timeout=60_000)
         _three_tiles_again(page)
         expect_stays(lambda: sorted(page.evaluate(OPEN_TILES)) == sorted(IDS), "the link's panels must not come back after Back",
                      page=page, seconds=2.5)

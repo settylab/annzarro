@@ -108,6 +108,14 @@ def hold(page, keys=("/data/obs", "/data/obsm", "/data/X")):
 OPEN_TILES = "() => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map(t => t.dataset.tileId)"
 
 
+def view_shown(page, ids=None, timeout=60_000):
+    """After a step of the history: its view is applied (and holds just the panels ``ids``). The view before the step stands for a moment, then
+    the page is empty, then the view is there: a count of panels is right at once where both views have as many, and a read after it finds none."""
+    page.wait_for_function("""async (ids) => (await import('/static/js/app/preview-entry.js')).viewSettled()
+        && (!ids || JSON.stringify([...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map(t => t.dataset.tileId).sort()) === JSON.stringify(ids))""",
+                           arg=sorted(ids) if ids else None, timeout=timeout)
+
+
 #: Where something is drawn, the loading display is the badge in the bottom bar (utils/wait.js), not a line: this is it as a notice,
 #: `{state: working|ask, badge, text, actions}` (text: the pop-over's sentence and detail; actions: `name|label`), or null.
 BADGE_NOTICE = """(root) => {

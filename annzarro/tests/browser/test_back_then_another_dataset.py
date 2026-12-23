@@ -5,7 +5,7 @@ Chromium and WebKit. Needs Playwright; skipped otherwise, unless ANNZARRO_REQUIR
 """
 import pytest
 
-from annzarro.tests.browser.loading_helpers import OPEN_TILES
+from annzarro.tests.browser.loading_helpers import OPEN_TILES, view_shown
 from annzarro.tests.browser.test_back_ends_the_load import COUNT, MINE, STATUS, _Held, _start, page  # noqa: F401  (page: a fixture)
 from annzarro.tests.browser.test_back_past_an_ended_load import _hold_other, server  # noqa: F401  (server: a fixture)
 from annzarro.tests.browser.waits import expect_stays
@@ -49,7 +49,7 @@ def test_a_dataset_chosen_while_back_is_on_its_way_opens_with_the_panels(page, s
     page.wait_for_function("() => location.search.includes('goes_small') && location.hash.startsWith('#view=z1.')", timeout=30000)
     page.evaluate("() => history.back()")
     page.wait_for_function(ON, arg="fixture_small.zarr", timeout=30000)
-    page.wait_for_function(f"() => ({OPEN_TILES})().length === 3", timeout=30000)
+    view_shown(page, MINE)
 
 
 def test_two_datasets_chosen_one_after_the_other_while_back_is_on_its_way(page, server):  # noqa: F811
