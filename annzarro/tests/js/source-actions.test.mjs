@@ -133,8 +133,8 @@ test('decision 31: no notice offers an option again, since nothing is offered', 
     assert.equal(A.actions.known.includes('score-offer'), false);
 });
 
-test('the page registers the plot provider and the table provider, once each', () => {
-    assert.deepEqual(A.actions.providerIds().sort(), ['plot-group', 'plot-score', 'table-score']);
+test('the page registers the providers of the plots and of the tables, once each', () => {
+    assert.deepEqual(A.actions.providerIds().sort(), ['plot-group', 'plot-group-stat', 'plot-score', 'plot-table-stat', 'table-score']);
     // the contract also holds over the registry the page uses, for a host nobody owns
     const spy = { calls: 0 };
     assert.equal(checkContract(A.actions, [{ name: 'a stray element' }], [spy]), A.actions.known.length);
