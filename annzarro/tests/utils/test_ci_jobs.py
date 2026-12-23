@@ -194,7 +194,7 @@ def test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_a
 
 
 def test_the_pages_vendored_files_are_there_before_uvs_python_and_a_failed_download_fails_the_step():
-    """On macOS 26, as seen, uv's Python finds no root certificates and can download none of them; without them the page does not start."""
+    """On macOS 26 uv's Python refused the certificate of code.jquery.com, the first download; without them the page does not start."""
     fetch = "python scripts/vendor_assets.py"
     steps = load(GITHUB / "actions" / "setup-annzarro" / "action.yml")["runs"]["steps"]
     [python] = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/setup-python@")]

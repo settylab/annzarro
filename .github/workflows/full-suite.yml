@@ -521,7 +521,7 @@ jobs:
           annzarro/tests/browser/test_agents_request_code.py
 
   # A web site's certificate is judged by the system (utils/site_certificates.py), so on each of them: a foreign one, an expired one and
-  # one of another name are refused. With the app's kind of Python, which on macOS 26 finds no root certificates of its own.
+  # one of another name are refused. With the app's kind of Python, whose own check refused one good site on macOS 26 (code.jquery.com).
   site-certificates:
     name: Certificates of web sites (${{ matrix.os }})
     needs: plan
@@ -534,7 +534,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read                # the app of a build, for the last step
     defaults:
       run:
         shell: bash
@@ -562,23 +561,13 @@ jobs:
         run: python -m pytest -v -s -rsxfE -p no:cacheprovider --tb=short annzarro/tests/utils/test_site_certificates.py
 
       - name: Where Python looks, and a public site (recorded)
-        # a green step is no proof: it prints what this system does, and fails nothing
+        # a green step is no proof: it prints what this system does, and fails nothing. The second site is the one Python's own check refused
         if: ${{ !cancelled() }}
         continue-on-error: true
-        timeout-minutes: 3
-        run: python annzarro/desktop/scripts/certificate_check.py --this-python annzarro
-
-      - name: The app of one build on this macOS (recorded, once)
-        # it was built on macOS 15, before AnnZarro asked the system; this step goes when its answer is known
-        if: ${{ !cancelled() && matrix.os == 'macos-latest' }}
-        continue-on-error: true
         timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 51453824844 --name AnnZarro-0.9.9-macos-arm64 --dir "$RUNNER_TEMP/built"
-          ditto -x -k "$RUNNER_TEMP"/built/*.zip "$RUNNER_TEMP/app"
-          python annzarro/desktop/scripts/certificate_check.py "$(find "$RUNNER_TEMP/app" -type f -name annzarro-server | head -1)"
+          python annzarro/desktop/scripts/certificate_check.py --this-python annzarro
+          python annzarro/desktop/scripts/certificate_check.py --this-python --site code.jquery.com annzarro
 
   # The agents on Windows: the same helper and server tests as on macOS. Not in the verdict, and a failure does not fail the
   # run (continue-on-error): whether agents are offered on Windows is not decided. Each part has its own time limit, and a

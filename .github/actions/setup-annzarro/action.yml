@@ -57,7 +57,7 @@ runs:
           constraints/test-toolchain.txt
 
     - name: Provision vendor assets
-      # The page does not start without them. Before the app's kind of Python: on macOS 26, as seen, uv's finds no root certificates.
+      # The page does not start without them. Before the app's kind of Python: on macOS 26 uv's refused the certificate of code.jquery.com.
       shell: bash
       run: |
         python scripts/vendor_assets.py
