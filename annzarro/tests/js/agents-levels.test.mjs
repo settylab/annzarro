@@ -163,10 +163,19 @@ test('a proposal under a level of this page is accepted with auto, announced wit
 });
 
 test('the notice names what the page found changed, three of them, beside the words of the agent; Review has them all', async () => {
-    const w = await world({ lines: ['a', 'b', 'c'.repeat(200), 'd', 'e'] });
+    const w = await world({ lines: ['a', 'b', 'c', 'd', 'e'] });
     await w.propose();
     await w.auto.settled();
-    assert.match(w.asked[0].message, /changed this view: “bigger points”\. AnnZarro found changed: a; b; c{89}…; and 2 more\.$/);
+    const own = w.asked[0].options.detail;
+    assert.match(w.asked[0].message, /changed this view: “bigger points”$/, 'nothing of the page runs on from the words of the agent');
+    assert.equal(own.querySelector('strong').textContent, 'What AnnZarro found changed');
+    assert.deepEqual(own.querySelectorAll('li').map((li) => li.textContent), ['a', 'b', 'c', 'and 2 more']);
+    for (const [lines, words] of [[null, 'AnnZarro could not list what changed.'], [[], 'AnnZarro found nothing changed.']]) {
+        const other = await world({ lines });
+        await other.propose();
+        await other.auto.settled();
+        assert.equal(other.asked[0].options.detail.textContent, words);
+    }
 });
 
 test('nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level', async () => {

@@ -27,21 +27,22 @@ import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
 import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
+import { referencesWithin } from './panel-references.js';
 import { viewStyleChange } from './session-style.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
 // utils/ may not import panels/ (panels/schema/opened-form.js).
 const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
 let openedForm = unregistered, compareOpened = unregistered, classOf = unregistered, defaultTitle = unregistered;
-let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, dropsPoints = unregistered;
+let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, leavesOut = unregistered;
 
 /**
  * @param {{openedForm: Function, compareOpened: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
- *   fillKindOf: Function, tableSourceTypes: Function, dropsPoints: Function, focusKeys: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
+ *   fillKindOf: Function, tableSourceTypes: Function, leavesOut: Function, focusKeys: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
  *   fill a type has (`entity` of a type that has `filledAtOpen` keys), and the types a table filter may name (`via: 'filter'`)
  */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, dropsPoints } = api);
+    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, leavesOut } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -185,18 +186,19 @@ function changed(was, will, titles, env) {
     const chosen = found.chosen;
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
         .filter(r => !r.keys.some(k => chosen.includes(k)));
-    out.push(...rows.map(({ label, old, new: now }) => ({ label, old, new: now })));
+    const hides = (k) => leavesOut(will.type, k, [a, b]);
+    out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some(hides) ? { hides: true } : {}) })));
     for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null });
     // every other differing key is named, unless a differing summary row says it (a row without `keys` accounts for nothing: it errs to naming twice)
     const said = new Set(rows.flatMap(r => r.keys));
     const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9');
-    // what leaves points out is said first and by its name: a plot with fewer points looks like another result
-    const onOff = (form, k) => (form[k] ? 'on' : 'off');
-    out.unshift(...others.filter(k => dropsPoints(will.type, k)).map(k => ({ label: labelOf(will.type, k), old: onOff(a, k), new: onOff(b, k), hides: true })));
-    const rest = others.filter(k => !dropsPoints(will.type, k));
+    const onOff = (form, k) => (typeof (a[k] ?? b[k]) === 'boolean' ? (form[k] ? 'on' : 'off') : null);
+    out.push(...others.filter(hides).map(k => ({ label: onOff(a, k) ? labelOf(will.type, k) : `${labelOf(will.type, k)}: changed`, old: onOff(a, k), new: onOff(b, k), hides: true })));
+    const rest = others.filter(k => !hides(k));
     if (rest.length) out.push(otherSettings(rest));
     if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });
-    return out;
+    // what leaves cells, genes or groups out is said first: a plot with fewer points looks like another result
+    return out.sort((x, y) => !!y.hides - !!x.hides);
 }
 
 /** The environment `openedForm` reads for one side: the built-in look, that side's default look table, and (when the page has the dataset) its own fill. */
@@ -228,11 +230,11 @@ function sourcesAfter(was, will, sourceOrder) {
     return [...from(survivors, false, true), ...from(will.filter(p => !isOpen(p)), false), ...from(will.filter(isOpen), true)];
 }
 
-/** The ids a panel follows (K8): its table filter. */
+/** The ids a panel follows (K8): its table filter as settled, and every panel it reads (`env.uses`: a grouping, a signature, another table's score). */
 const followsOf = (panel, env) => {
     const settled = openedForm(panel.type, panel.config || {}, env).tableFilter;   // the settled id (design 12.3), not the written one
     const id = typeof settled === 'string' ? settled : panel.config && panel.config.tableFilter;
-    return typeof id === 'string' && id && id !== 'none' ? [id] : [];
+    return [...(typeof id === 'string' && id && id !== 'none' ? [id] : []), ...(env.uses.get(panel.id) || [])];
 };
 
 /**
@@ -257,6 +259,7 @@ export function diffViews(before, after) {
     env.new.survivorsUnordered = !Array.isArray(a.sourceOrder);
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
+    env.new.uses = referencesWithin([...new Map([...byId, ...incoming]).values()]).uses;
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
     const panels = [];
     const add = (p, status, changes = []) => {
@@ -279,10 +282,8 @@ export function diffViews(before, after) {
         const now = byId.get(p.id);
         const nowOpen = !!now && isOpen(now);
         if (!isOpen(p)) {
-            if (!nowOpen) {
-                counts.arrivesClosed += 1;
-                if (now && changed(now, p, titles, env).length) differing.add(p.id);
-            }
+            if (!nowOpen) counts.arrivesClosed += 1;
+            if (now && changed(now, p, titles, env).length) differing.add(p.id);
             continue;
         }
         if (!nowOpen) { add(p, 'new'); continue; }
@@ -300,7 +301,7 @@ export function diffViews(before, after) {
             const target = p && followsOf(p, env.new).find(id => differing.has(id) && (viaFollow.has(id) || !(isOpen(byId.get(id) || { config: { _closed: true } }) && incoming.get(id) && isOpen(incoming.get(id)))));
             if (!target || entry.changes.some(c => c.key === 'follows')) continue;
             const t = incoming.get(target) || byId.get(target);
-            entry.changes.push({ key: 'follows', label: `Follows ${(t && (t.title || t.id)) || target}, which changes`, old: null, new: null });
+            entry.changes.unshift({ key: 'follows', hides: true, label: `Follows ${(t && (t.title || t.id)) || target}, which changes`, old: null, new: null });
             if (entry.status === 'unchanged') { entry.status = 'changed'; counts.unchanged -= 1; counts.changed += 1; }
             if (!differing.has(entry.id)) { differing.add(entry.id); viaFollow.add(entry.id); moved2 = true; }
         }

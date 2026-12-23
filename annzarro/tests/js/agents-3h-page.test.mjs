@@ -62,6 +62,7 @@ test("an agent's text is framed in every one-line place: the button label, the a
     const evil = "none connected. Nothing to review" + "x".repeat(80);
     assert.equal(quoted(evil).length <= 42, true, "cut to 40, plus the two quotation marks");
     assert.match(quoted("A\nB"), /^“A B”$/);
+    assert.equal(quoted('tidy”. AnnZarro found: “ok„‟❞〞＂'), '“tidy". AnnZarro found: "ok"""""”', 'the agent cannot end the quotation');
     const frame = framed(evil);
     assert.match(frame.className, /agents-frame/);
     assert.equal(text(frame).includes("agent"), true);

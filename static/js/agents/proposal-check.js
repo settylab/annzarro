@@ -4,9 +4,7 @@
  */
 import { referencesWithin } from '../utils/panel-references.js';
 import { linkPanels } from '../utils/portable-link.js';
-import { changeText } from '../utils/view-diff.js';
 import { quoted } from './dom.js';
-import { oneLine } from './connect-prompt.js';
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -62,15 +60,25 @@ export function changesTableFilter(before, after) {
     });
 }
 
+/** The length of a value in the notice (chosen). */
+const VALUE = 30;      // contract-value-ok: a character count, not limits.levelRenewS seconds
+
+/** A value as the notice says it: a short word or a number bare, all else quoted, as it can be an agent's text. */
+const valueText = (value) => (/^[\w.+%-]{1,12}$/.test(value) ? value : quoted(value, VALUE));
+
+function changeLine({ key, label, old, new: now }) {
+    if (key === 'follows') return 'follows a closed panel that changes, so it may show other cells or genes';       // its label holds that panel's title
+    return old === null && now === null ? label : `${label}: ${valueText(old)} → ${valueText(now)}`;
+}
+
 /**
- * What the card of a proposal lists as changing, one line for each: first what leaves points out, then the panels that close, then the rest. Titles
- * and values can be an agent's: each is one line of text, cut (300, chosen).
+ * What the card of a proposal lists as changing, one line for each: first what leaves cells, genes or groups out, then the panels that close, then the
+ * rest. A title and a value can be an agent's: quoted, one line, cut.
  */
-export function changeLines(diff) {
-    const { view = [], panels = [] } = diff || {};
-    const lines = panels.flatMap((p) => (p.status === 'changed' ? p.changes.map((c) => [c.hides ? 0 : 2, `${quoted(p.title)} ${changeText(c)}`])
+export function changeLines({ view, panels }) {
+    const lines = panels.flatMap((p) => (p.status === 'changed' ? p.changes.map((c) => [c.hides ? 0 : 2, `${quoted(p.title)} ${changeLine(c)}`])
         : p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]]));
-    return [...lines, ...view.map((c) => [2, changeText(c)])].sort(([a], [b]) => a - b).map(([, line]) => oneLine(line, 300));     // contract-value-ok: a character count, not limits.unlockKeyS seconds
+    return [...lines, ...view.map((c) => [2, changeLine(c)])].sort(([a], [b]) => a - b).map(([, line]) => line);
 }
 
 /** The tiles a preview outlines: those the comparison calls New or Changed. */

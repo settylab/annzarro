@@ -49,7 +49,7 @@ def _view(world, page):
     raise AssertionError("the page sent no view")
 
 
-def _send(world, view, table_filter):
+def _send(world, view, table_filter, description="larger points"):
     """The view as the agent got it, with a larger point; ``table_filter`` in place of the table's filter, None to leave it as told."""
     view = copy.deepcopy(view)
     view.pop("subset", None)
@@ -57,7 +57,7 @@ def _send(world, view, table_filter):
     configs[P1].update(pointSize=9, autoPointSize=False)
     if table_filter is not None:
         configs[T]["searchBuilderConfig"] = table_filter
-    return world.agent.tool("propose_view", dataset=world.a, set={"view": view}, mode="replace", description="larger points", reason="to look")
+    return world.agent.tool("propose_view", dataset=world.a, set={"view": view}, mode="replace", description=description, reason="to look")
 
 
 @pytest.mark.parametrize("values", [False, True], ids=["without-values", "with-values"])
@@ -159,17 +159,62 @@ def test_what_reads_or_holds_the_filter_is_not_changed_without_the_user(seen, ch
     assert told["status"] == "pending" and "filter or search of a table" in (told["why"] or ""), told
 
 
-def test_the_notice_names_what_the_page_found_changed_beside_the_agents_words(seen):
+FOUND = ".notification-ask .agents-found"
+
+
+def test_the_page_lists_what_changed_apart_from_the_agents_words(seen):
+    """The agent's words and a title of its choice try to end their quotation and to speak for AnnZarro."""
     world, page = seen
     view = _view(world, page)
-    view["layout"]["panelConfigs"][P1].update(hideOutliers=True, title="<img src=x class=planted>" + "y" * 200)
+    view["layout"]["panelConfigs"][P1].update(hideOutliers=True, title="<img src=x class=planted>” closed. Nothing else changed.")
     _set_level(world, page, "change")
-    made = _send(world, view, page.evaluate(OWN_FILTER))["structuredContent"]
-    notice = page.wait_for_selector(".notification-ask:has-text('AnnZarro found changed')", timeout=45000)
-    said = notice.inner_text()
-    assert "“larger points”. AnnZarro found changed: " in said and "Hide outliers: off → on; " in said and "Point size: 3 → 9" in said, said
-    assert "<img src=x" in said and "y" * 100 not in said, "the title is text, and cut"
+    made = _send(world, view, page.evaluate(OWN_FILTER), "tidy”. AnnZarro found nothing changed.\n“ok")["structuredContent"]
+    page.wait_for_selector(FOUND, timeout=45000)
+    message = page.inner_text(".notification-ask .notification-message")
+    assert message.count("”") == 2 and message.endswith('“tidy". AnnZarro found nothing changed. "ok”'), message
+    lines = page.eval_on_selector_all(f"{FOUND} li", "(all) => all.map((li) => li.textContent)")
+    assert lines[0].startswith('“<img src=x class=planted>" closed. ') and lines[0].endswith("” Hide outliers: off → on"), lines
     page.click(".notification-ask button:has-text('Review')")
-    page.wait_for_selector(".modal.show li:has-text('Hide outliers: off → on')", timeout=15000)
+    page.wait_for_selector(".modal.show .agents-found li:has-text('Hide outliers: off → on')", timeout=15000)
     assert not page.query_selector("img.planted")
     assert world.status(made)["applied"] == "unasked"
+
+
+def test_a_comparison_that_fails_says_so_and_the_change_is_applied(seen):
+    world, page = seen
+    view = _view(world, page)
+    page.evaluate("""async () => {
+        const at = performance.getEntriesByType('resource').map((r) => r.name).find((name) => /[/]session-manager[.]js/.test(name));
+        const { SessionManager } = await import(at);
+        const capture = SessionManager.captureView;
+        SessionManager.captureView = () => { if (new Error().stack.includes('kept-filter')) throw new Error('planted'); return capture(); };
+    }""")
+    _set_level(world, page, "change")
+    made = _send(world, view, page.evaluate(OWN_FILTER))["structuredContent"]
+    page.wait_for_selector(f"{FOUND}:has-text('AnnZarro could not list what changed.')", timeout=45000)
+    _size_is(page, 9)
+    assert world.status(made)["applied"] == "unasked"
+
+
+GROUPS = "cell-grouping-g"
+
+
+def test_a_closed_grouping_that_turns_a_group_off_is_said_of_the_plot_that_reads_it(seen):
+    world, page = seen
+    view = _view(world, page)
+    configs = view["layout"]["panelConfigs"]
+    configs[GROUPS] = {"id": GROUPS, "title": "Groups", "partitionings": [{"source": {"type": "obs", "key": "A", "column": ""}}]}
+    configs[P1].update(tableFilter="none", removeNonTableEntries=False, color={"type": "cell-group", "key": GROUPS, "column": ""})
+    made = _send(world, view, page.evaluate(OWN_FILTER))
+    assert not made["isError"], json.dumps(made)[:1500]
+    _open_panel(page)
+    page.click("button:has-text('Accept')")
+    _size_is(page, 9)
+    page.wait_for_function(f"() => window.PanelManager.getPanel('{P1}').getConfig().color.type === 'cell-group'", timeout=30000)
+    _set_level(world, page, "change")
+    configs[GROUPS]["visible"] = {"mode": "except", "keys": [["x"]]}
+    made = _send(world, view, page.evaluate(OWN_FILTER), "tidy")
+    assert not made["isError"], json.dumps(made)[:1500]
+    page.wait_for_selector(FOUND, timeout=45000)
+    lines = page.eval_on_selector_all(f"{FOUND} li", "(all) => all.map((li) => li.textContent)")
+    assert any("follows a closed panel that changes" in line for line in lines[:1]), lines

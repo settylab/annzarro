@@ -63,8 +63,17 @@ export const keySpec = (type, key) => {
 /** The words of a key as a card or a table names it: its `label`, else the key. */
 export const labelOf = (type, key) => (keySpec(type, key) || {}).label || key;
 
-/** Whether a setting is a switch that leaves points out of a plot (Hide NaN, Hide outliers): its rule is that and nothing else. */
-export const dropsPoints = (type, key) => (keySpec(type, key) || {}).rule === 'points.drop';
+/**
+ * Whether a setting leaves cells, genes or groups out of what is drawn: Hide NaN and Hide outliers, a table's filter and search and which table a panel
+ * follows, the groups a grouping shows, its small groups while a side hides them, and the colour range while a side hides outliers (`forms`: both sides).
+ */
+export function leavesOut(type, key, forms = []) {
+    const { rule, via, param } = keySpec(type, key) || {};
+    const rules = [].concat(rule || []);
+    return rule === 'points.drop' || rules.includes('table.filter') || via === 'filter' || (type === 'cell-grouping' && param === 'visible')
+        || (type === 'cell-grouping' && param === 'small' && forms.some((form) => form.small && form.small.mode === 'hide'))
+        || (rules.includes('points.drop') && forms.some((form) => form.hideOutliers));
+}
 
 /** The top-level keys of a type whose spec carries the attribute (`holds`, `zoom`, `filledAtOpen`, ...), in declaration order. */
 export function keysWith(type, attribute) {

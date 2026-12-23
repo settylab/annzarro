@@ -226,6 +226,7 @@ test('a filter is also changed where what reads the table loses it: the rows of 
 });
 
 test('the lines of a change: what leaves points out first, then what closes, each with its panel', async () => {
+    await load('utils/cell-group-source.js');
     const { changeLines } = await load('agents/proposal-check.js');
     await load('panels/registrations.js');
     const { diffViews } = await load('utils/view-diff.js');
@@ -235,9 +236,25 @@ test('the lines of a change: what leaves points out first, then what closes, eac
     assert.deepEqual(changeLines(diffViews(was, was)), []);
     const lines = changeLines(diffViews(was, view({ [P]: { ...xy, title: 'One', pointSize: 9, autoPointSize: false, hideOutliers: true } })));
     assert.deepEqual(lines, ['“One” Hide outliers: off → on', '“Two” closed', '“One” Point size: 3 → 9']);
-    assert.deepEqual(changeLines(null), []);
-    const [renamed] = changeLines(diffViews(was, view({ [P]: { ...xy, title: `<b>x</b>\n\u202e${'y'.repeat(900)}`, pointSize: 3, autoPointSize: false }, [Q]: { ...xy, title: 'Two' } })));
-    assert.ok(renamed.length <= 300 && !/[\n\u202e]/.test(renamed) && renamed.includes('<b>x</b>'), renamed);
+    const own = { ...xy, title: 'One', pointSize: 3, autoPointSize: false, colorMin: 0, colorMax: 9 };
+    const T = 'cell-table-t', G = 'cell-grouping-g';
+    const from = view({ [P]: { ...own, hideOutliers: true }, [T]: { title: 'T' }, [G]: { title: 'G', partitionings: [] } });
+    const to = (more) => changeLines(diffViews(from, view({ [P]: { ...own, hideOutliers: true, pointSize: 9, ...more[P] }, [T]: { title: 'T', ...more[T] }, [G]: { title: 'G', partitionings: [], ...more[G] } })));
+    // each of these takes cells or groups out: it comes before the larger points
+    assert.match(to({ [T]: { searchBuilderConfig: { criteria: [{ origData: 'obs_a_main', condition: '=', value: ['x'] }] } } })[0], /^“T” Filters: default → “1 condition”$/);
+    assert.match(to({ [T]: { searchText: 'x' } })[0], /^“T” Search: default → /);
+    assert.match(to({ [G]: { visible: { mode: 'except', keys: [['x']] } } })[0], /^“G” Shown: default → “all but 1”$/);
+    assert.match(to({ [P]: { colorMax: 1 } })[0], /^“One” Color range/, 'while outliers are hidden');
+    assert.match(to({ [P]: { tableFilter: T } })[0], /^“One” .*(table|Table|Filter)/);
+    // a grouping that is closed, or closes with the change, and the plot coloured by it
+    const coloured = { ...own, color: { type: 'cell-group', key: G } }, off = { title: 'G', visible: { mode: 'except', keys: [['x']] } };
+    const closed = (open, config) => ({ view: { layout: { hierarchy: [{ type: 'tile', id: P }, ...(open ? [{ type: 'tile', id: G }] : [])], panelConfigs: { [P]: coloured, [G]: config } } } });
+    for (const open of [false, true]) {
+        assert.match(changeLines(diffViews(closed(open, { title: 'G' }), closed(false, off)))[0], /^“One” follows a closed panel that changes/, `open before: ${open}`);
+        assert.ok(!changeLines(diffViews(closed(open, off), closed(false, off))).some((line) => line.includes('follows')));
+    }
+    const [renamed] = changeLines(diffViews(from, view({ [P]: { ...own, hideOutliers: true, title: `One” closed; “<b>x</b>\n\u202e${'y'.repeat(900)}` }, [T]: { title: 'T' }, [G]: { title: 'G', partitionings: [] } })));
+    assert.match(renamed, /^“One" closed; "<b>x<\/b> y+…” Title: One → “One" closed; "<b>x<\/b> y+…”$/);
 });
 
 test('every setting of a panel that is not its look is said to choose rows or not: a new one that does cannot slip through', async () => {

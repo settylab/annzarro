@@ -225,10 +225,11 @@ test("transient state and values at their default are not a change", () => {
 });
 
 test("what leaves points out comes first by its name; more than five other settings are named five, then 'and n more'", () => {
-  const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo", "centeringActive"];
+  const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo", "showLegend", "styleDefault"];
   const at = (value) => side(view({ open: { "cell-plot-1": plot(Object.fromEntries(keys.map(k => [k, value]))) } }));
   const change = diffViews(at(true), at(false)).panels[0].changes;
-  assert.deepEqual(change.map(c => c.label), ["Hide NaN", "Hide outliers", "Other settings: centeringActive, enablePan, enableZoom, removeNonTableEntries, showHoverInfo and 1 more"]);
+  assert.deepEqual(change.slice(0, 3).map(c => c.label), ["Hide NaN", "Hide outliers", "Remove filtered cells"]);
+  assert.deepEqual(change.map(c => c.label).filter(l => l.startsWith("Other settings")), ["Other settings: enablePan, enableZoom, fontFamily, showHoverInfo, showLegend and 2 more"]);
 });
 
 test("a different arrangement of the same panels is a layout row", () => {
@@ -288,7 +289,7 @@ test("an omitted setting the open panel has changed reads Other settings: <key>,
     const d = rowsFor(plot({ [key]: away }), sparse());
     assert.equal(d.same, false, key);
     const labels = d.panels[0].changes.map(c => c.label);
-    assert.deepEqual(labels, [{ hideNaN: "Hide NaN", hideOutliers: "Hide outliers" }[key] || `Other settings: ${key}`]);
+    assert.deepEqual(labels, [{ hideNaN: "Hide NaN", hideOutliers: "Hide outliers", removeNonTableEntries: "Remove filtered cells" }[key] || `Other settings: ${key}`]);
   }
   const hide = rowsFor(plot({ hideNaN: true }), sparse());
   assert.deepEqual(hide.panels[0].changes.map(c => c.label), ["Hide NaN"]);
@@ -315,7 +316,7 @@ test("a table's filter that keeps its number of conditions is still a change (re
   for (const [live, incoming] of [[crit("3"), crit("5")], [crit("3", "OR"), crit("3", "AND")]]) {
     const d = tableDiff({ searchBuilderConfig: live }, { searchBuilderConfig: incoming });
     assert.equal(d.same, false);
-    assert.deepEqual(d.panels[0].changes.map(c => c.label), ["Other settings: searchBuilderConfig"]);
+    assert.deepEqual(d.panels[0].changes.map(c => c.label), ["Filter: changed"]);
   }
   assert.equal(tableDiff({ searchBuilderConfig: crit("3") }, { searchBuilderConfig: crit("3") }).same, true);
 });

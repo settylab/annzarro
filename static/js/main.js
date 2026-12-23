@@ -2164,7 +2164,7 @@ const App = (function() {
      * @returns {Promise<string|null>} the chosen key, null if dismissed
      * @private
      */
-    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null, focus = undefined, into = null } = {}) {
+    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null, focus = undefined, into = null, detail = null } = {}) {
         return new Promise(resolve => {
             const id = _showNotification(title, message, type, 24 * 3600 * 1000);
             const el = document.getElementById(id);
@@ -2198,6 +2198,8 @@ const App = (function() {
                 btn.addEventListener('click', () => finish(action.key));
                 bar.appendChild(btn);
             });
+            // an element of the caller's own between the message and the buttons
+            if (detail) el.appendChild(detail);
             el.appendChild(bar);
             const close = el.querySelector('.notification-close');
             if (close) close.addEventListener('click', () => finish(null));
