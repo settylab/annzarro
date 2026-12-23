@@ -137,7 +137,8 @@ export function openedForm(type, config, env = {}) {
 
 /**
  * A reference to a panel is settled against the panels there are once the view is open (design 12.3): `env.sources` is `[{id, type, open, survivor?}]` in the
- * page's registration order. A Gene Set takes the first open gene table (else signature) when its own is missing; a plot's table that does not exist is `none`.
+ * page's registration order. A Gene Set that names no source takes the first open gene table (else signature). A table the view names and does not hold stays
+ * named, by a plot and by a Gene Set: the panel opens with that filter, draws nothing and says so (utils/closed-restore.js `carried`, `withStandIn`).
  * When the survivors' order is unknown (`env.survivorsUnordered`) and the pick would fall on one of several, the answer is the mark CHOSEN.
  */
 function settleTable(type, form, env) {
@@ -148,12 +149,11 @@ function settleTable(type, form, env) {
     if (!names) return;
     if (!PLOT_TYPES.includes(type)) {
         const sources = names.flatMap(t => of([t]));
-        const pick = settleSource(form.tableFilter, sources);
+        const written = form.tableFilter;
+        const pick = written && written !== 'none' ? written : settleSource(written, sources);
         const entry = sources.find(s => s.id === pick);
         form.tableFilter = entry && entry.survivor && env.survivorsUnordered && sources.filter(s => s.survivor).length > 1 && pick !== form.tableFilter ? CHOSEN : pick;
-    } else {
-        form.tableFilter = settlePlotSource(form.tableFilter, of(names).map(s => s.id));
-    }
+    } else if (!form.tableFilter || env.sources.some(s => s.id === form.tableFilter)) form.tableFilter = settlePlotSource(form.tableFilter, of(names).map(s => s.id));
 }
 
 /**

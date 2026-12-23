@@ -125,10 +125,19 @@ test("12.3 pair 15: a table the open has just closed is picked when the link bri
   assert.equal(open.panels.find(p => p.id === "gene-set-H").status, "unchanged", "T1 survives, closed, and is picked again");
 });
 
-test("12.3 pair 16: a plot that writes a table id nothing has, live none: Unchanged", () => {
+test("12.3: a Gene Set that names a source the view does not hold keeps it, though another table is open", () => {
+  const live = viewOf(["gene-set-H", "gene-table-T1"], { "gene-set-H": geneSet({ tableFilter: "gene-table-T1" }), "gene-table-T1": {} });
+  const incoming = viewOf(["gene-set-H", "gene-table-T1"], { "gene-set-H": geneSet({ tableFilter: "gene-table-nothing" }), "gene-table-T1": {} });
+  assert.deepEqual(row(card(live, incoming), "gene-set-H").filter(c => c.label === "Input table").map(c => c.new), ["gene-table-nothing"]);
+});
+
+test("12.3 pair 16: a plot that writes a table id nothing has keeps it, draws no cell and says so: Changed", () => {
   const live = viewOf(["cell-plot-P"], { "cell-plot-P": { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" }, color: { type: "obs", key: "g" }, tableFilter: "none" } });
   const incoming = viewOf(["cell-plot-P"], { "cell-plot-P": { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" }, color: { type: "obs", key: "g" }, tableFilter: "cell-table-nothing" } });
-  assert.equal(card(live, incoming).panels[0].status, "unchanged");
+  const [missing] = card(live, incoming).panels;
+  assert.equal(missing.status, "changed");
+  assert.deepEqual(missing.changes.filter(c => c.label === "Table filter").map(c => [c.new, c.hides]), [["cell-table-nothing", true]], JSON.stringify(missing.changes));
+  assert.equal(card(incoming, incoming).panels[0].status, "unchanged", "the same view again changes nothing");
   // and a table that exists is kept
   const withTable = viewOf(["cell-plot-P", "cell-table-T"], { "cell-plot-P": { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" }, color: { type: "obs", key: "g" }, tableFilter: "cell-table-T" }, "cell-table-T": {} });
   assert.equal(card(live, withTable).panels.find(p => p.id === "cell-plot-P").status, "changed");

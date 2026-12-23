@@ -139,7 +139,7 @@ PAIRS = [
     ("probe 4a: a tile with no settings entry, live differs from a {}-built panel", {P1: plot(P1, title="Mine", hideNaN=True, pointSize=9, autoPointSize=False)}, ([P1], {}), "changed"),
     ("probe 4b: a tile with no settings entry, live is itself {}-built", None, ([P1], {}), "unchanged"),
     ("probe 8: a zoomed plot, incoming has no viewport", {P1: plot(P1, viewport2D={"xrange": [0, 1], "yrange": [0, 1]})}, ([P1], {P1: plot(P1)}), "changed"),
-    ("pair 16: a plot writes a table that nothing has, live none", {P1: plot(P1, tableFilter="none")}, ([P1], {P1: plot(P1, tableFilter="cell-table-nothing")}), "unchanged"),
+    ("pair 16: a plot writes a table that nothing has, live none", {P1: plot(P1, tableFilter="none")}, ([P1], {P1: plot(P1, tableFilter="cell-table-nothing")}), "changed"),
     ("pair 10: hideNaN on, incoming omits it", {P1: plot(P1, hideNaN=True)}, ([P1], {P1: plot(P1)}), "changed"),
 ]
 

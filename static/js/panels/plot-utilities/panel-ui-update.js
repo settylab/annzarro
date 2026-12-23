@@ -1071,7 +1071,7 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
     if (carried.has(currentValue) && !$tableFilterSelect.find(`option[value="${currentValue}"]`).length) $tableFilterSelect.append(new Option(carried.get(currentValue)?.title || `Not in this view (${currentValue})`, currentValue));      // a table that cannot be built here, or that the view came without, stays chosen
     
     // Check if the current table filter is still available
-    const isCurrentTableAvailable = settlePlotSource(currentValue, tablePanels.map(p => p.getId())) !== 'none';
+    const isCurrentTableAvailable = carried.has(currentValue) || settlePlotSource(currentValue, tablePanels.map(p => p.getId())) !== 'none';
     
     if (isCurrentTableAvailable) {
       // Keep the same table selected if still available
