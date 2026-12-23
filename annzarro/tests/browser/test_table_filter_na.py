@@ -152,7 +152,8 @@ def _copied_to_a_subset(page):
         if not page.is_checked(box):
             page.check(box)
     page.click("#subset-import")
-    page.wait_for_function("() => /cells will be shown|Not copied|no filter/.test(document.getElementById('subset-preview').textContent)", timeout=30000)
+    # not "cells will be shown" alone: the count of all cells, asked for when the box was ticked, stands until the filter's own is in
+    page.wait_for_function("() => /pass the filter|Not copied|no filter/.test(document.getElementById('subset-preview').textContent)", timeout=30000)
     return page.inner_text("#subset-preview")
 
 
