@@ -2,7 +2,6 @@ r"""Paths of a Windows server in the texts for an agent and for the page: a fold
 long form (``\\?\``). The rules of ``ntpath`` on a volume written down in ``test_access_windows``, so this runs everywhere."""
 import json
 import pathlib
-import time
 import types
 
 import pytest
@@ -11,6 +10,7 @@ from annzarro.server import access, confinement, path_display
 from annzarro.server.agent import datasets
 from annzarro.tests.server.test_access_windows import Volume
 from annzarro.tests.server.test_path_display_json import LONG as LONG_TEXTS
+from annzarro.tests.server.test_path_display_json import holds_to_the_length
 
 DRIVE, SHARE = "C:\\lab\\Data", "\\\\server\\share\\Data"
 LONG = {DRIVE: "\\\\?\\C:\\lab\\Data", SHARE: "\\\\?\\UNC\\server\\share\\Data"}
@@ -160,20 +160,7 @@ def test_the_time_grows_with_the_length_of_the_text_not_with_its_square(windows,
     def text(n):
         return RUNS[kind](n).replace("/srv/data", data.replace("\\", "/")) + " share private_study Data"
 
-    def seconds(n, rounds):
-        took = []
-        for _ in range(rounds):
-            start = time.perf_counter()
-            cut(text(n))
-            took.append(time.perf_counter() - start)
-        return min(took)
-
-    floor, n = 0.1, 2000                        # chosen, as there; a shorter start, so a slow pattern is found soon
-    while (took := seconds(n, 2)) < floor and n < 128_000:
-        n *= 4
-    grown = seconds(4 * n, 1 if took > 1 else 2) / max(took, floor)
-    allowed = 8 * max(1, len(text(4 * n)) / len(text(n)) / 4)
-    assert grown < allowed, f"{n} to {4 * n} characters: {grown:.1f} times as long"
+    holds_to_the_length(cut, text, 2000)        # chosen: a shorter start than there, so a slow pattern is found soon
 
 
 @pytest.mark.parametrize("data", ["C:\\", "C:\\Data"])
