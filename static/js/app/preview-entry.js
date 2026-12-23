@@ -64,7 +64,7 @@ export const previewEnding = () => !!ending;
 let takeBack = null;
 export function beforeSwitch(fn) { takeBack = fn; }
 
-/** A promise of the Discard a switch to `path` waits for, or null when there is nothing to take back. */
+/** A promise of the Discard a switch to `path` waits for, or null when there is nothing to take back; it gives the user's view where that did not load. */
 export const leaveForSwitch = (path) => (takeBack ? takeBack(path) : null);
 
 /** The preview never got on screen, or is over with nothing to take back. */

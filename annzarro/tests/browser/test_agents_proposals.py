@@ -5,6 +5,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1544,6 +1545,52 @@ def _close_p1(page):
 
 def _nothing_of_it(page, why, seconds=3.0):
     expect_stays(lambda: P3 not in _tiles(page), why, page=page, seconds=seconds)
+
+
+@pytest.mark.parametrize("left", [None, "Discard", "the server does not answer"])
+def test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded(server, browser, left):
+    _, a, b = server
+    ctx, page, mock, mine = _without_the_users_cells(server, browser, left="Discard" if left == "Discard" else None)
+    if left == "the server does not answer":
+        mock.hold = True
+        page.click("#agents-preview-bar button:has-text('Keep')")
+        _wait(page, lambda: mock.held is not None, "the accept is sent")
+    start_open_dataset(page, b)
+    _wait(page, lambda: dataset_path(page) == b, "the switch goes on")
+    wait_for_open(page, b)
+    _wait(page, lambda: _tiles(page) == [P1] and not page.query_selector("#agents-preview-bar") and page.evaluate(SETTLED), "the user's own panels, on the new dataset")
+    assert list(page.evaluate(CONFIGS)) == [P1] and page.evaluate(CONFIGS)[P1]["pointSize"] == 3
+    page.wait_for_function("() => location.href.includes('b.zarr') && !(history.state || {}).azPreview", timeout=20000)
+    assert page.evaluate(IDX) == 1, "one step from the user's own view"
+    _again(page)
+    _wait(page, lambda: dataset_path(page) == b and _tiles(page) == [P1] and page.evaluate(SETTLED), "the same after a reload")
+    page.go_back()
+    _wait(page, lambda: dataset_path(page) == a, "Back returns to the dataset before")
+    _is_mine(page, mine, "with the user's own view", at=0)
+    page.go_forward()
+    _nothing_of_it(page, "Forward shows nothing of the proposal")
+    assert not page.seen_errors
+    ctx.close()
+
+
+@pytest.mark.parametrize("why", ["not there", "not readable"])
+def test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar(server, browser, why):
+    _, _, b = server
+    ctx, page, _, mine = _without_the_users_cells(server, browser)
+    page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
+    asked = []
+    refuse = re.compile(r"/api/v1/data/(cells|names)\?.*b\.zarr")
+    page.route(refuse, lambda route: (asked.append(1), route.fulfill(status=500, content_type="application/json", body='{"error": "test"}')))
+    page.evaluate("(path) => { window.switched = 0; window.annzarro.openDataset(path).finally(() => { window.switched = 1; }); }",
+                  b if why == "not readable" else os.path.join(os.path.dirname(b), "none.zarr"))
+    page.wait_for_function("() => window.switched", timeout=30000)
+    expect_stays(lambda: P3 not in _tiles(page) or page.query_selector(STUCK) is not None, "never the proposal without its bar", page=page, seconds=4.0)
+    assert asked or why == "not there", "the case: the dataset was found and could not be read"
+    page.unroute(refuse)
+    page.unroute("**/api/v1/data/subset*")
+    _discard(page)
+    _is_mine(page, mine, "Discard still brings the user's view")
+    ctx.close()
 
 
 def _other_cells(page):

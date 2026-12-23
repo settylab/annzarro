@@ -2723,8 +2723,15 @@ const App = (function() {
     function _openDataset(datasetPath, { source = 'user', tookBack = false } = {}) {
         if (!datasetPath) return Promise.resolve();
         // a switch during a preview is a Discard first: the new dataset opens on the user's own layout
-        const leaving = tookBack ? null : leaveForSwitch(datasetPath);      // asked once per switch
-        if (leaving) return leaving.then(() => _openDataset(datasetPath, { source, tookBack: true }));
+        const leaving = tookBack || (_returning && source === 'view') ? null : leaveForSwitch(datasetPath);      // asked once per switch
+        if (leaving) {
+            return leaving.then((view) => {
+                // the user's own layout did not come back on the dataset left: the new one opens with it, as in a Back under way
+                const mine = view && isUserSource(source) ? { datasetPath: DataManager.getCurrentDataset(), view, stuck: true } : null;
+                if (mine) _returning = mine;
+                return _openDataset(datasetPath, { source, tookBack: true }).finally(() => { if (mine && _returning === mine) _returning = null; });
+            });
+        }
         const seq = _supersedeOpen();
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
@@ -2931,7 +2938,12 @@ const App = (function() {
     function _openDatasetMarked(datasetPath, source, carried) {
         const chosen = isUserSource(source);
         if (chosen) { _markUserChoice(datasetPath); _supersedeViews(); }
-        if (chosen && _returning && _returning.view) return _openReturning(datasetPath, carried);
+        if (chosen && _returning && _returning.view) {
+            // a view a step brings back has its entry; one that a proposal could not be left for needs one on the new dataset
+            const pushed = _returning.stuck && _history.isSwitch(datasetPath) ? _history.beginSwitch(datasetPath, _returning.view) : null;
+            const opened = _openReturning(datasetPath, carried);
+            return pushed ? opened.then(async (applied) => { if (applied && applied.failed) _history.takeBack(await pushed); return applied; }) : opened;
+        }
         // a view open without data opens on the chosen dataset
         if (chosen && _noDataView) {
             return _applyView({ datasetPath, view: _noDataView.view }, { exact: true })

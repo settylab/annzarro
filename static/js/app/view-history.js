@@ -526,10 +526,10 @@ export function createViewHistory(host) {
     /**
      * `begin` for a switch of dataset: the panels on screen, retargeted (not the store or the cells of the dataset it leaves). The caller does
      * not wait for it: the pending change and the view on screen are taken in the synchronous part, before the load touches anything, and the
-     * dataset is opening from the click as it always was; the entry follows within a few milliseconds.
+     * dataset is opening from the click as it always was; the entry follows within a few milliseconds. `own`: the user's view, where another is shown.
      */
-    function beginSwitch(datasetPath) {
-        const view = { ...SessionManager.captureView() };
+    function beginSwitch(datasetPath, own = SessionManager.captureView()) {
+        const view = { ...own };
         delete view.store;
         delete view.subset;
         return begin({ path: host.labelOf(datasetPath), view });

@@ -101,7 +101,8 @@ export function createProposals(env) {
         const under = preview ? preview.dataset : openingOn;
         if (switching || !under || sameDatasetPath(path, under)) return null;
         switching = true;       // the step back may open datasets of its own: those are not the user's switch
-        return settled().then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded }))).finally(() => { switching = false; });
+        return settled().then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded })))
+            .then(() => (preview ? preview.before : null)).finally(() => { switching = false; });      // still there: its view before did not load
     });
 
     /** Resolves false once the step under way has ended, true where it waits on the server for longer than a switch does. */
@@ -116,9 +117,9 @@ export function createProposals(env) {
     async function leave() {
         gaveUp += 1;
         if (!preview) return;           // nothing on screen: a document still loading, or a result still being sent
-        const { position, before, brought } = clear();
+        const ended = clear();
         closePreview();
-        try { await host().back(position, before); } finally { gone(brought); }
+        if (await cameBack(ended)) gone(ended.brought); else stuck(ended);
         say(LEFT_WORDS, 'warning');
     }
 
@@ -190,7 +191,7 @@ export function createProposals(env) {
      * says so and offers Discard, which tries again; a later step that lands, or a switch of dataset, ends it too.
      */
     function stuck(ended) {
-        preview = { ...ended, position: null };
+        preview = { ...ended, position: null, stuck: true };
         bar.show(from(ended.proposal), [STUCK_WORDS], false);
         stopStep = host().onStep((detail) => { if (detail && 'said' in detail && !detail.failed) gone(clear().brought); });
         env.changed();
@@ -245,7 +246,7 @@ export function createProposals(env) {
 
     /** The user went Back past the preview's entry, or to another dataset: the bar goes, the proposal stays pending. */
     function left() {
-        if (!preview || busy) return;
+        if (!preview || (busy && !preview.stuck)) return;      // stuck and busy: a Keep the switch did not wait for
         const over = (preview.position && host().position() < preview.position) || host().dataset() !== preview.dataset;
         if (!over) return;
         const ended = clear({ stay: true });
@@ -258,6 +259,10 @@ export function createProposals(env) {
         send(ended.proposal, PHASE.discarded, null, null);
     }
 
+    /** Go back to the view before a preview; resolves to whether it is on screen. */
+    const cameBack = ({ position, before }) => host().back(position, before).then((shown) => shown !== false,
+        (error) => { console.error('The view before a preview did not load:', error); return false; });
+
     async function discard({ say: sentence = null, tell = true, then = null } = {}) {
         if (busy) { gaveUp += 1; return; }      // the step under way asks
         if (!preview) return;
@@ -265,10 +270,9 @@ export function createProposals(env) {
         leaving = preview.proposal.id;
         try {
             const ended = clear();
-            const { proposal, position, before } = ended;
+            const { proposal } = ended;
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
-            const shown = await host().back(position, before).catch((error) => { console.error('The view before a preview did not load:', error); return false; });
-            if (shown === false) stuck(ended); else gone(ended.brought);
+            if (await cameBack(ended)) gone(ended.brought); else stuck(ended);
             if (tell) await ask(send(proposal, PHASE.discarded, null, null));
             if (then) send(proposal, then, null, null);      // not waited for: a switch is not held up by the server
             if (sentence) say(sentence);

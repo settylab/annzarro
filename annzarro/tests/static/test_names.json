@@ -2608,6 +2608,8 @@
   "test_a_reload_while_undo_is_applied_opens_the_view_undo_returns_to",
   "test_a_state_lost_again_before_the_step_out_has_landed_still_leaves_the_preview",
   "test_a_switch_does_not_wait_for_a_keep_the_server_has_not_answered",
+  "test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded",
+  "test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar",
   "test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up",
   "test_a_tab_that_ends_without_leaving_during_a_step_back_is_still_held_back",
   "test_a_view_before_that_does_not_load_leaves_the_bar_with_a_discard_that_works",
