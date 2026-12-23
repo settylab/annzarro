@@ -108,6 +108,12 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             const following = Math.min(body.scrollLeft, head.scrollWidth - head.clientWidth);       // the header following the rows
             if (Math.abs(head.scrollLeft - following) > 1) body.scrollLeft = head.scrollLeft;
         });
+        // a sideways wheel moves the rows, and the header follows them: were the header to glide first, following the rows would stop it
+        listen(head, 'wheel', (e) => {
+            if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+            e.preventDefault();
+            body.scrollLeft += e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
+        });
     }
 
     const adjust = () => {
