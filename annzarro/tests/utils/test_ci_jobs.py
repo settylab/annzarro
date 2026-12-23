@@ -177,6 +177,18 @@ def test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_a
     assert step["env"] == freeze["env"], "the Python the desktop app is built with"
 
 
+def test_the_pages_vendored_files_are_there_before_uvs_python_and_a_failed_download_fails_the_step():
+    """On a Mac uv's Python finds no root certificates and can download none of them; without them the page does not start."""
+    fetch = "python scripts/vendor_assets.py"
+    steps = load(GITHUB / "actions" / "setup-annzarro" / "action.yml")["runs"]["steps"]
+    [python] = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/setup-python@")]
+    [uvs] = [i for i, s in enumerate(steps) if s.get("if") == "inputs.app-python == 'true'"]
+    assert [i for i, s in enumerate(steps) if fetch in s.get("run", "").splitlines()] == [python + 1] and python + 1 < uvs
+    freeze = next(s for s in load(WORKFLOWS / "build.yml")["jobs"]["build"]["steps"] if s.get("name") == "Freeze the server")
+    lines = freeze["run"].splitlines()
+    assert fetch in lines and lines.index(fetch) < next(i for i, line in enumerate(lines) if "build_server.py" in line)
+
+
 def test_every_job_that_sets_up_annzarro_has_the_same_node():
     """A runner's own Node is another version: V8's last digits differ, and the reference vectors are exact."""
     steps = load(GITHUB / "actions" / "setup-annzarro" / "action.yml")["runs"]["steps"]

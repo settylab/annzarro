@@ -18,7 +18,7 @@ name: Desktop apps
 #              APPLE_API_KEY_ID, APPLE_API_ISSUER  its key id and issuer id
 #            Without a tag (workflow_dispatch) the macOS app is ad-hoc signed and not notarized.
 #            Setup and checks: annzarro/desktop/README.md, "Code signing".
-#   Windows: WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD (Authenticode .pfx, base64); read only if present.
+#   Windows: WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD (Authenticode .pfx, base64); read on a v* tag only, if present.
 
 on:
   push:
@@ -115,6 +115,8 @@ jobs:
           APP_PYTHON: '3.13.18'
           UV_VERSION: '0.13.7'
         run: |
+          # the page's vendored files, which the wheel takes in: on a Mac uv's Python finds no root certificates to download them
+          python scripts/vendor_assets.py
           python -m pip install "uv==$UV_VERSION"
           python -m uv python install "$APP_PYTHON"
           py=$(python -m uv python find --managed-python "$APP_PYTHON")
@@ -164,8 +166,8 @@ jobs:
       - name: Build the app
         working-directory: annzarro/desktop/electron
         env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: |
           args=(${{ matrix.target }} ${{ matrix.arch }})
           if [[ "$RUNNER_OS" == macOS ]]; then

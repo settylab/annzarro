@@ -21633,6 +21633,7 @@
   "test_the_list_is_capped",
   "test_the_macos_job_runs_without_the_alias_first_then_with_it",
   "test_the_nightly_runs_no_branch_unless_the_repository_names_one",
+  "test_the_pages_vendored_files_are_there_before_uvs_python_and_a_failed_download_fails_the_step",
   "test_the_queued_jobs_name_their_tests",
   "test_the_suites_own_conftest_has_the_fail_on_skip_hooks",
   "test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
@@ -22118,6 +22119,7 @@
   "test_this_interpreter_matches_the_pins_when_it_is_the_gate_venv"
  ],
  "annzarro/tests/utils/test_update_metadata.py": [
+  "test_a_build_by_hand_is_given_no_signing_secret",
   "test_a_yml_that_is_not_an_update_file_is_refused",
   "test_builder_publishes_nothing_but_writes_the_update_files",
   "test_merge_keeps_each_entrys_blockmap_size",
@@ -22132,6 +22134,8 @@
   "test_workflow_ships_the_update_files"
  ],
  "annzarro/tests/utils/test_vendor_provisioning.py": [
+  "test_a_download_that_fails_ends_the_command_with_an_error",
+  "test_a_wheel_without_the_pages_files_is_not_built",
   "test_every_referenced_vendor_file_is_in_install_manifest",
   "test_manifest_entries_are_pinned_and_licensed",
   "test_manifest_ships_nothing_the_ui_does_not_load",

@@ -56,6 +56,12 @@ runs:
           pyproject.toml
           constraints/test-toolchain.txt
 
+    - name: Provision vendor assets
+      # The page does not start without them. Before the app's kind of Python: on a Mac uv's Python finds no root certificates.
+      shell: bash
+      run: |
+        python scripts/vendor_assets.py
+
     - name: The app's kind of Python
       if: inputs.app-python == 'true'
       shell: bash
@@ -78,18 +84,6 @@ runs:
         python -m pip install --upgrade pip
         # -c: the test toolchain (pytest, xdist, playwright...) at the versions the local gate uses
         pip install -c constraints/test-toolchain.txt -e ".[${{ inputs.extras }}]"
-
-    - name: Provision vendor assets
-      # Mirrors run-supervised.sh: the deep-link and vendor smoke tests check
-      # that the page's vendor bundles are actually served.
-      shell: bash
-      run: |
-        python - <<'PY'
-        import importlib.util, types
-        spec = importlib.util.spec_from_file_location("annzarro_install", "annzarro-install.py")
-        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        mod.download_external_resources(".", types.SimpleNamespace(no_electron_resources=False))
-        PY
 
     - name: Install Playwright
       if: inputs.browser == 'true'
