@@ -443,9 +443,9 @@ def test_a_page_whose_old_key_is_refused_after_a_new_one_was_stored_goes_on_with
     old = next(iter(world.headers.values()))
     first.on("response", lambda r: states.append(r.status) if "/api/v1/agent/state" in r.url else None)
     first.route("**/api/v1/agent/state*", lambda route: route.continue_() if waiting else waiting.append(route))
-    with first.expect_request("**/api/v1/agent/state*"):
+    with first.expect_request("**/api/v1/agent/state*") as asked:
         first.evaluate("() => document.getElementById('btn-agents').click()")        # the panel asks at once
-    assert waiting[0].request.headers["x-annzarro-owner"] == old
+    assert asked.value.headers["x-annzarro-owner"] == old           # not from ``waiting``: the route's handler may run a moment later
     _http(world.root, "DELETE", "/api/v1/agent/owner", None, world.headers)          # as after a restart: the server knows the old key no more
     world.headers = _owner(world.state)              # after it: a lock ends every key there is
     key = next(iter(world.headers.values()))
