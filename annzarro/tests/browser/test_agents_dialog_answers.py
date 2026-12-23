@@ -76,3 +76,14 @@ def test_the_other_tests_wait_until_the_dialog_takes_an_answer(page):
     page.evaluate(allow)
     page.wait_for_selector(".agents-dialog", state="detached")
     assert page.evaluate("() => window.__answer.datasets") == ["/d/a.zarr"]
+
+
+def test_a_dialog_that_never_opens_is_described(page):
+    page.add_style_tag(content=".modal.fade .modal-dialog { transition-duration: 60s !important; }")
+    page.evaluate("""async () => { const { askAllow } = await import(new URL('static/js/agents/allow-dialog.js', document.baseURI).href);
+        askAllow({ grant: { id: 'g', name: 'Agent' }, datasets: [], policy: {} }); }""")
+    page.wait_for_selector(".agents-dialog.show")
+    with pytest.raises(AssertionError, match="not fully open after 500 ms") as said:
+        dialog_open(page, timeout=500)
+    for word in ("'isShown': True", "'isTransitioning': True", "'reducedMotion': False", "'visibility': 'visible'", "'opacity'", "'transform'", "'msSinceShow': "):
+        assert word in str(said.value), said.value

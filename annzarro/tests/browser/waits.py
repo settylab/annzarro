@@ -42,7 +42,18 @@ def expect_stays(check, reason, *, page=None, seconds=0.5, interval=0.05):
 
 def dialog_open(page, timeout=30000):
     """Until the question of the Agents interface is fully open. ``.show`` stands from the first moment of the fade, and until its end no
-    answer counts (static/js/agents/modal.js): a click that comes sooner does nothing, as it should."""
-    page.wait_for_function("""() => {
-        const el = document.querySelector('.agents-dialog.show'), modal = el && window.bootstrap.Modal.getInstance(el);
-        return !!modal && modal._isShown && !modal._isTransitioning; }""", timeout=timeout)
+    answer counts (static/js/agents/modal.js): a click that comes sooner does nothing, as it should. Says what it saw where it gives up."""
+    try:
+        page.wait_for_function("""() => {
+            const el = document.querySelector('.agents-dialog.show'), modal = el && window.bootstrap.Modal.getInstance(el);
+            if (el && !el.__shownSince) el.__shownSince = performance.now();
+            return !!modal && modal._isShown && !modal._isTransitioning; }""", timeout=timeout)
+    except Exception as error:
+        raise AssertionError(f"the question is not fully open after {timeout} ms: {page.evaluate(DIALOG_STATE)}") from error
+
+
+DIALOG_STATE = """() => [...document.querySelectorAll('.agents-dialog')].map((el) => {
+    const modal = window.bootstrap.Modal.getInstance(el), of = (e) => { const c = getComputedStyle(e); return { opacity: c.opacity, transform: c.transform, transition: c.transition }; };
+    return { classes: el.className, isShown: modal && modal._isShown, isTransitioning: modal && modal._isTransitioning, dialog: of(el), box: of(el.querySelector('.modal-dialog')),
+        reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, visibility: document.visibilityState, focus: document.hasFocus(),
+        msSinceShow: el.__shownSince ? Math.round(performance.now() - el.__shownSince) : null }; })"""

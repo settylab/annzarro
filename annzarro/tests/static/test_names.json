@@ -2487,6 +2487,7 @@
   "test_no_order_of_the_answers_gives_an_agent_more_than_the_last_one"
  ],
  "annzarro/tests/browser/test_agents_dialog_answers.py": [
+  "test_a_dialog_that_never_opens_is_described",
   "test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing",
   "test_the_other_tests_wait_until_the_dialog_takes_an_answer"
  ],
