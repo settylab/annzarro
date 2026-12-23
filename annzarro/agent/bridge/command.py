@@ -47,7 +47,7 @@ def _server_config(args) -> dict:
 
 def _tls_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--proxy", help="Proxy to reach the server through, e.g. socks5h://127.0.0.1:1080. " + EXTRA_HELP)
-    parser.add_argument("--ca", metavar="FILE", help="Certificate authority file that signed the site's certificate")
+    parser.add_argument("--ca", metavar="FILE", help="File of the certificate authority that signed the site's certificate, where this computer does not trust it")
 
 
 def _where_args(parser: argparse.ArgumentParser) -> None:

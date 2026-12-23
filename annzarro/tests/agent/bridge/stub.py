@@ -26,12 +26,13 @@ SECRET = bytes(range(32))
 PAGE_PORT = 41523          # where the run file says the page is: nothing of the helper dials it
 
 
-def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=True):
-    """A test CA and a server certificate it signed. Returns (ca_pem, cert_pem, key_pem)."""
+def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=True, lasts=datetime.timedelta(days=1), asks=None, says_server=True):
+    """A test CA and a server certificate it signed, good for ``lasts`` from now. ``asks``: the http address it names for its issuer and for
+    whether it was revoked. ``says_server``: it carries the mark of a server's certificate. Returns (ca_pem, cert_pem, key_pem)."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import NameOID
+    from cryptography.x509.oid import AuthorityInformationAccessOID, ExtendedKeyUsageOID, NameOID
 
     now = datetime.datetime.now(datetime.timezone.utc)
 
@@ -50,10 +51,16 @@ def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=Tr
     sans = [x509.DNSName(n) for n in names] + ([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))] if with_ip else [])
     cert = (x509.CertificateBuilder().subject_name(subject(names[0])).issuer_name(ca_cert.subject)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=1))
+            .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + lasts)
             .add_extension(x509.SubjectAlternativeName(sans), critical=False)
-            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False)
-            .sign(ca_key, hashes.SHA256()))
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False))
+    if says_server:          # a Mac's own check takes no other
+        cert = cert.add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+    if asks:
+        where = x509.UniformResourceIdentifier(asks)
+        cert = cert.add_extension(x509.AuthorityInformationAccess([x509.AccessDescription(kind, where) for kind in (
+            AuthorityInformationAccessOID.OCSP, AuthorityInformationAccessOID.CA_ISSUERS)]), critical=False)
+    cert = cert.sign(ca_key, hashes.SHA256())
     paths = []
     for stem, data in (("ca", ca_cert.public_bytes(serialization.Encoding.PEM)),
                        ("cert", cert.public_bytes(serialization.Encoding.PEM)),

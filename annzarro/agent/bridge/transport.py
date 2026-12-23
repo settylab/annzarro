@@ -23,6 +23,7 @@ from annzarro.agent import fingerprint as fingerprints, keys, version1, wire
 from annzarro.agent.wait import REPLY_TIMEOUT_S
 from annzarro.core.user_error import UserFacingError
 from annzarro.utils.loopback import is_loopback
+from annzarro.utils.site_certificates import site_context
 
 logger = logging.getLogger(__name__)
 
@@ -211,10 +212,14 @@ _FAILURES = ((socket.timeout, "timed out"), (TimeoutError, "timed out"), (Connec
              (ConnectionResetError, "connection reset"), (ConnectionAbortedError, "connection aborted"), (BrokenPipeError, "connection closed"),
              (socket.gaierror, "the name does not resolve"), (FileNotFoundError, "no such file"), (PermissionError, "permission denied"),
              (ssl.SSLError, "TLS error"))
-#: OpenSSL's verification results a user can act on
+#: The verification results a user can act on: OpenSSL's, then a Mac's (Security framework), then Windows' (CryptoAPI)
 _VERIFY = {9: "certificate not yet valid", 10: "certificate has expired", 18: "self-signed certificate",
-           19: "self-signed certificate in the chain", 20: "its issuer is not known here", 21: "its issuer is not known here",
-           62: "the certificate names another host", 64: "the certificate names another address"}
+           19: "self-signed certificate in the chain", 23: "certificate has been revoked", 20: "its issuer is not known here", 21: "its issuer is not known here",
+           62: "the certificate names another host", 64: "the certificate names another address",
+           -67843: "its issuer is not known here", -67818: "certificate has expired", -67602: "the certificate names another host",
+           -67819: "certificate not yet valid", -67820: "certificate has been revoked", 0x800B010C: "certificate has been revoked",
+           0x800B0109: "its issuer is not known here", 0x800B010A: "its issuer is not known here", 0x800B0101: "certificate has expired or is not yet valid",
+           0x800B010F: "the certificate names another host"}
 
 
 def _reason(e: Optional[BaseException]) -> str:
@@ -308,14 +313,11 @@ def connect_socket(target: Target, proxy: Optional[Proxy], timeout: float = TIME
 
 
 def make_context(ca_file: Optional[str]) -> ssl.SSLContext:
-    """Verification is always on: the system store, or the given authority file. Nothing weakens it."""
-    ctx = ssl.create_default_context()
-    if ca_file:
-        try:
-            ctx.load_verify_locations(cafile=ca_file)
-        except (OSError, ssl.SSLError) as e:
-            raise TlsFailed(f"The certificate authority file `{ca_file}` cannot be read ({_reason(e)}).") from None
-    return ctx
+    """Verification is always on: what this computer trusts, and the given authority file. Nothing weakens it."""
+    try:
+        return site_context(ca_file)
+    except OSError as e:
+        raise TlsFailed(f"The certificate authority file `{ca_file}` cannot be read ({_reason(e)}).") from None
 
 
 def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str]) -> ssl.SSLSocket:
@@ -327,9 +329,9 @@ def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str]) -> ssl
         sock.close()
         logger.warning("Certificate of %s: %s", target.host, e)
         why = _VERIFY.get(getattr(e, "verify_code", None), "verification failed")
-        raise TlsFailed(
-            f"The certificate of `{target.host}` is not trusted here ({why}). "
-            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`).") from None
+        ask = ("Tell the user: no option helps with that." if why.startswith(("certificate not yet", "certificate has", "the certificate names"))
+               else "Ask the user for the certificate authority file (`--ca FILE`).")
+        raise TlsFailed(f"The certificate of `{target.host}` is not trusted here ({why}). Do not turn verification off. {ask}") from None
     except (ssl.SSLError, OSError) as e:
         sock.close()
         raise TlsFailed(_handshake_failure(target, e)) from None

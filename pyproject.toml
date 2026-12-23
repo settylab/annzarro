@@ -41,6 +41,9 @@ dependencies = [
     "h5py>=3.0.0",
     "scipy>=1.7.0",
     "cryptography>=46",  # makes the keys and certificates of agent connections (from 49 on there is no wheel for Intel Macs)
+    # A site's certificate is judged as the system does. NEVER LOWER: before 0.10.5 a Mac and Windows can take any certificate when threads share a
+    # context. GHSA-pmqj-r2x2-vx88 and GHSA-8v28-6h89-pmvr at https://github.com/sethmlarson/truststore/security/advisories
+    "truststore>=0.10.5",
     "regex>=2023.10.3",  # user regular expressions run under a per-match timeout (the stdlib re cannot be interrupted)
 ]
 

@@ -23,6 +23,7 @@ from flask import Flask, current_app
 from .core import create_app, DEFAULT_CONFIG, load_config_from_file
 from annzarro.utils.paths import default_data_dir
 from annzarro.utils import private_files
+from annzarro.utils.site_certificates import who_checks
 
 __all__ = [
     "run_server",
@@ -223,6 +224,7 @@ def run_server(
     
     logger.info(f"Starting Annzarro server on {host}:{port}")
     logger.info(f"Data directory: {data_dir}")
+    logger.info("Certificates of web sites: %s", who_checks())
     logger.info(f"Static directory: {final_config.get('static_dir') or 'frontend static/'}")
     logger.info(f"Debug mode: {debug}")
     

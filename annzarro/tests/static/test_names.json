@@ -21736,6 +21736,7 @@
   "test_server_does_not_import_the_excluded_packages",
   "test_server_tags_responses_with_the_desktop_instance",
   "test_static_lgpl_is_accepted_only_in_the_electron_executable",
+  "test_the_app_holds_one_exact_truststore_by_its_hash",
   "test_the_app_is_built_with_an_openssl_that_has_the_post_quantum_key_exchange",
   "test_the_library_for_keys_is_in_the_bundle_and_berkeley_db_is_not",
   "test_the_library_for_keys_without_lists_of_its_components_stops_the_build",
@@ -22068,6 +22069,24 @@
   "test_a_link_planted_at_the_old_temporary_name_is_never_followed",
   "test_an_unwritable_state_directory_gives_none_and_no_leftovers",
   "test_the_record_is_mode_0600_and_leaves_no_temporary_file"
+ ],
+ "annzarro/tests/utils/test_site_certificates.py": [
+  "test_a_folder_named_for_openssl_is_followed_where_it_holds_something",
+  "test_a_good_truststore_is_used_with_the_options_of_pythons_own",
+  "test_a_name_is_handed_to_the_judge_in_ascii",
+  "test_a_site_of_another_authority_is_refused",
+  "test_a_site_the_system_trusts_is_trusted_where_python_finds_no_certificates",
+  "test_a_trusted_authority_does_not_make_up_for_a_date_or_a_name",
+  "test_ssl_stays_as_it_is_for_everybody_else_and_for_an_annzarro_known_by_its_key",
+  "test_the_judgement_does_not_wait_long_for_an_address_that_never_answers",
+  "test_what_a_mac_and_windows_find_is_said_in_the_same_words",
+  "test_whatever_is_odd_about_truststore_pythons_own_check_refuses",
+  "test_who_gives_the_authoritys_file_is_not_bound_to_the_systems_rules"
+ ],
+ "annzarro/tests/utils/test_site_certificates_refused.py": [
+  "test_many_event_loops_on_one_context",
+  "test_many_threads_on_one_context",
+  "test_one_connection"
  ],
  "annzarro/tests/utils/test_state_paths.py": [
   "test_annzarro_home_is_an_alias",
