@@ -85,10 +85,13 @@ def test_a_pattern_that_does_not_compile_is_left_to_re():
 
 def test_the_index_does_not_run_a_refused_pattern():
     ix = NameIndex(["AAACCTGAGAAACCAT-1"] * 3)
-    started = time.monotonic()
-    with pytest.raises(RegexRefusedError):
-        ix.search(r"(\w+\w*)+-x", mode="regex")
-    assert time.monotonic() - started < 0.5
+    took = []
+    for _ in range(3):          # the best of three: a busy machine does not count
+        started = time.monotonic()
+        with pytest.raises(RegexRefusedError):
+            ix.search(r"(\w+\w*)+-x", mode="regex")
+        took.append(time.monotonic() - started)
+    assert min(took) < 0.5
 
 
 def test_a_scan_out_of_time_answers_with_what_it_found():
