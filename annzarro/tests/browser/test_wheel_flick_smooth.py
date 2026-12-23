@@ -95,7 +95,7 @@ def check(r):
 
 
 def _case(server, browser, name):
-    page = _open(browser, server, 25, 1400)
+    page = _open(browser, server, 32, 1400)      # as many rows as leave the table more to scroll than IN_TABLE
     try:
         maxes = page.evaluate(MAXES)
         assert maxes["table"] > sum(IN_TABLE) and maxes["page"] > sum(FLICK), maxes
