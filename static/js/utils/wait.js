@@ -81,6 +81,16 @@ function anchorOf(host, make) {
 /** The buttons of what is said: the question's, or Cancel; then any other way (`also`). */
 const waysOf = (now) => [...(now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : [])), ...(now.also || [])];
 
+/** The badge's buttons. Its pop-over says every wait of the panel (`named`), so its Cancel stops each of them that can be stopped; a question keeps its own. */
+function badgeWays(host, now, named) {
+    const keys = [...SAID.get(host)].filter(([, one]) => one.cancel && named.includes(one)).map(([key]) => key);
+    if (now.ask || !keys.length) return waysOf(now);
+    const label = named.map((one) => one.cancel && one.cancelLabel).find((words) => words && words !== 'Cancel');      // "Cancel for 3 plots"
+    // by key: a wait that ended with the one before it (two steps of one load) is not stopped again
+    const cancel = () => { for (const key of keys) SAID.get(host).get(key)?.cancel?.(); };
+    return waysOf({ ...now, cancel, cancelLabel: label });
+}
+
 /** The badge: put (after 250 ms) or taken away at once. */
 function badge(host, now, rest = [], due = false) {
     const state = BADGES.get(host) || { anchor: null, timer: null, shown: false, now: null };
@@ -101,12 +111,13 @@ function badge(host, now, rest = [], due = false) {
             renderCoverageNotice(anchor, Coverage.complete(0, 'rows'), 'rows');
             clearCoverageNotice(anchor);
         }
-        const ways = waysOf(now);
+        const named = [now, ...(state.rest || [])];
+        const ways = badgeWays(host, now, named);
         state.shown = true;
         TAGWAYS.set(anchor, ways.map(([label, fn, , name], i) => [name || `wait-${i}`, label, fn]));
         setStatusTag(anchor, 'wait', { text: now.ask ? 'Out of date' : `Updating…${now.count ? ` ${now.count}` : ''}`,
             severity: now.ask ? 'warning' : 'notice', title: now.text,
-            pop: { text: [now, ...(state.rest || [])].flatMap((one) => [one.text, one.detail]).filter(Boolean).join(' '),      // each wait of the panel is said
+            pop: { text: named.flatMap((one) => [one.text, one.detail]).filter(Boolean).join(' '),      // each wait of the panel is said
                 actions: TAGWAYS.get(anchor),
                 tick: now.tick && now.tick.id, ticked: !!(now.tick && now.tick.ticked) } });
     };
