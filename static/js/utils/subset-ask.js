@@ -54,7 +54,7 @@ export async function askForSubset(ask, request) {
             return null;
         }
         if (view && !cannotBeMadeHere(error)) {
-            latestRetry = view.retry;
+            if (view.retry) latestRetry = view.retry;
             // the failure is told by whoever handles the load that did not happen (main.js): in these words
             error.say = (_title, message) => notify(`${view.what[0].toUpperCase()}${view.what.slice(1)} not opened`,
                 `The ${view.what}'s cell subset could not be loaded.\n${message}`, 'error', undefined, view.retry ? { label: 'Retry', run: () => latestRetry() } : undefined);

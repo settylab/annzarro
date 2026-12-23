@@ -1657,6 +1657,19 @@ def test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals(server, br
     ctx.close()
 
 
+def test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed(server, browser):
+    ctx, page, _, mine = _without_the_users_cells(server, browser, left="Back")
+    page.wait_for_selector("#notification-container button:has-text('Retry')")
+    with page.expect_response("**/api/v1/data/subset*"):
+        _discard(page)
+    page.wait_for_selector(STUCK, timeout=20000)
+    page.unroute("**/api/v1/data/subset*")
+    page.click("#notification-container button:has-text('Retry')")
+    page.wait_for_timeout(3000)
+    assert not page.seen_errors
+    ctx.close()
+
+
 @pytest.mark.parametrize("closed", ["by hand", "by a link", "by hand, then a reload"])
 def test_a_panel_the_user_had_closed_keeps_its_settings_when_the_discard_needs_a_second_try(server, browser, closed):
     """The proposal opens the closed panel with settings of its own."""
