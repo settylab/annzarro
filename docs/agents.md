@@ -695,7 +695,7 @@ The **Values (exact coordinates and the numbers of plots)** tick of a dataset in
 
 A level is held by the tab it was set in: it applies only there, only while that tab is visible and the user is not at work in it,
 and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. Another tab of the same
-user shows it, with **Stop**. Each change says what happened and offers **Undo**; three Undos within an hour set that agent back to
+user shows it, with **Stop**. Each change says what happened, in your words and with what the page itself found changed, and offers **Undo**; three Undos within an hour set that agent back to
 asking.
 
 Whatever the level, these always wait for the user: another dataset, a question of the page (such as "Load all?"), consent to an

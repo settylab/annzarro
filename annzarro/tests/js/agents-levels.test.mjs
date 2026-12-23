@@ -135,7 +135,7 @@ async function world(over = {}) {
             if (w.result) return w.result;
             if (proposal.mode === 'add') { w.ids.push('cell-plot-new'); return { status: 'accepted', position: null }; }
             w.position += 1;
-            return { status: 'accepted', position: w.position };
+            return { status: 'accepted', position: w.position, lines: w.lines };
         },
     });
     Object.assign(w, over);
@@ -160,6 +160,13 @@ test('a proposal under a level of this page is accepted with auto, announced wit
     assert.equal(w.auto.acting(), 'Claude');
     w.now += 3001;
     assert.equal(w.auto.acting(), null);
+});
+
+test('the notice names what the page found changed, three of them, beside the words of the agent; Review has them all', async () => {
+    const w = await world({ lines: ['a', 'b', 'c'.repeat(200), 'd', 'e'] });
+    await w.propose();
+    await w.auto.settled();
+    assert.match(w.asked[0].message, /changed this view: “bigger points”\. AnnZarro found changed: a; b; c{89}…; and 2 more\.$/);
 });
 
 test('nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level', async () => {

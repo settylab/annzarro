@@ -157,3 +157,19 @@ def test_what_reads_or_holds_the_filter_is_not_changed_without_the_user(seen, ch
     expect_stays(lambda: _size(page) == 3 and PASSING in page.evaluate(ROWS), "the proposal is not applied without the user", page=page, seconds=6.0)
     told = world.status(made)
     assert told["status"] == "pending" and "filter or search of a table" in (told["why"] or ""), told
+
+
+def test_the_notice_names_what_the_page_found_changed_beside_the_agents_words(seen):
+    world, page = seen
+    view = _view(world, page)
+    view["layout"]["panelConfigs"][P1].update(hideOutliers=True, title="<img src=x class=planted>" + "y" * 200)
+    _set_level(world, page, "change")
+    made = _send(world, view, page.evaluate(OWN_FILTER))["structuredContent"]
+    notice = page.wait_for_selector(".notification-ask:has-text('AnnZarro found changed')", timeout=45000)
+    said = notice.inner_text()
+    assert "“larger points”. AnnZarro found changed: " in said and "Hide outliers: off → on; " in said and "Point size: 3 → 9" in said, said
+    assert "<img src=x" in said and "y" * 100 not in said, "the title is text, and cut"
+    page.click(".notification-ask button:has-text('Review')")
+    page.wait_for_selector(".modal.show li:has-text('Hide outliers: off → on')", timeout=15000)
+    assert not page.query_selector("img.planted")
+    assert world.status(made)["applied"] == "unasked"

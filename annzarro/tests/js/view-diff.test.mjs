@@ -224,11 +224,11 @@ test("transient state and values at their default are not a change", () => {
   assert.equal(diffViews(only({ lockColorRange: false }), only({})).same, true, "false is the default and is not saved");
 });
 
-test("more than five other settings are named five, then 'and n more'", () => {
-  const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo"];
+test("what leaves points out comes first by its name; more than five other settings are named five, then 'and n more'", () => {
+  const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo", "centeringActive"];
   const at = (value) => side(view({ open: { "cell-plot-1": plot(Object.fromEntries(keys.map(k => [k, value]))) } }));
   const change = diffViews(at(true), at(false)).panels[0].changes;
-  assert.deepEqual(change.map(c => c.label), ["Other settings: enablePan, enableZoom, hideNaN, hideOutliers, removeNonTableEntries and 2 more"]);
+  assert.deepEqual(change.map(c => c.label), ["Hide NaN", "Hide outliers", "Other settings: centeringActive, enablePan, enableZoom, removeNonTableEntries, showHoverInfo and 1 more"]);
 });
 
 test("a different arrangement of the same panels is a layout row", () => {
@@ -282,16 +282,16 @@ test("Layout: arrangement changed names only the same panels arranged otherwise,
 const sparse = () => ({ x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } });
 const rowsFor = (livePlot, incoming) => diffViews(side(view({ open: { "cell-plot-1": livePlot } })), side(view({ open: { "cell-plot-1": incoming } })));
 
-test("an omitted setting the open panel has changed reads Other settings: <key>, for every kind of setting", () => {
+test("an omitted setting the open panel has changed reads Other settings: <key>, or its own name where it leaves points out, for every kind of setting", () => {
   for (const key of ["hideNaN", "hideOutliers", "enableZoom", "showHoverInfo", "sortByColor", "centeringActive", "removeNonTableEntries"]) {
     const away = { hideNaN: true, hideOutliers: true, enableZoom: false, showHoverInfo: false, sortByColor: false, centeringActive: true, removeNonTableEntries: true }[key];
     const d = rowsFor(plot({ [key]: away }), sparse());
     assert.equal(d.same, false, key);
     const labels = d.panels[0].changes.map(c => c.label);
-    assert.deepEqual(labels, [`Other settings: ${key}`]);
+    assert.deepEqual(labels, [{ hideNaN: "Hide NaN", hideOutliers: "Hide outliers" }[key] || `Other settings: ${key}`]);
   }
   const hide = rowsFor(plot({ hideNaN: true }), sparse());
-  assert.deepEqual(hide.panels[0].changes.map(c => c.label), ["Other settings: hideNaN"]);
+  assert.deepEqual(hide.panels[0].changes.map(c => c.label), ["Hide NaN"]);
 });
 
 test("the log scale of a data reference that the incoming panel omits is a change", () => {

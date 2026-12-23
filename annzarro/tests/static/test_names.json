@@ -2690,6 +2690,7 @@
   "test_a_change_of_the_filter_waits_for_the_user_who_can_undo_it",
   "test_a_view_that_writes_the_same_filter_as_on_screen_is_still_applied_without_asking",
   "test_the_agent_is_told_of_the_filter_and_cannot_send_the_view_back_without_it",
+  "test_the_notice_names_what_the_page_found_changed_beside_the_agents_words",
   "test_what_reads_or_holds_the_filter_is_not_changed_without_the_user"
  ],
  "annzarro/tests/browser/test_agents_ux.py": [
@@ -9892,6 +9893,7 @@
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
   "one at a time: the second waits for the first",
   "the button says which agent changed the view, over waiting and paused, and nothing when none did",
+  "the notice names what the page found changed, three of them, beside the words of the agent; Review has them all",
   "the notice’s Undo of a change steps back to before it, and not further once the user has gone there",
   "the notice’s Undo of added panels removes exactly the ids that arrived",
   "the page holds what the last answer shown says it has, and nothing of another page",
@@ -9960,6 +9962,7 @@
   "the button counts proposals: its own word when only proposals wait, \"requests\" when the kinds are mixed, paused or not",
   "the card compares nothing itself: changesOnScreen and framedBlock, no view-diff.js and no opened-form.js",
   "the document is hashed before it is parsed: another hash is never parsed, a page without SHA-256 fetches nothing",
+  "the lines of a change: what leaves points out first, then what closes, each with its panel",
   "the outlines are exactly the panels the comparison calls New or Changed",
   "the page asks every 2 seconds while it previews a proposal",
   "the remembered entries: the last 10, and a new push drops what it overwrote",
@@ -16391,14 +16394,13 @@
   "a table's filter that keeps its number of conditions is still a change (review M1-fim1-3 H1)",
   "a view silent about focus or subset claims nothing",
   "an empty table filter is the default in every spelling",
-  "an omitted setting the open panel has changed reads Other settings: <key>, for every kind of setting",
+  "an omitted setting the open panel has changed reads Other settings: <key>, or its own name where it leaves points out, for every kind of setting",
   "an unrelated view: every panel New, every open one Closed by this",
   "every setting a data reference declares is compared, less its labels and memory (K5)",
   "focus and subset changes come first, in their own list, as old and new",
   "hidden levels, which the summary shows as a count, are Changed when the levels differ",
   "kept parts: a view's filter replaces them, a proposal's leaves them, and the card says which",
   "key order and the closed marker do not make a change",
-  "more than five other settings are named five, then 'and n more'",
   "no kept row without dormant parts, or when the incoming view is silent, null or sets no filter",
   "nothing on either side is no change and does not throw",
   "panels given directly (a set with only panelConfigs) compare like a view's",
@@ -16411,7 +16413,8 @@
   "the settings of a data reference that the incoming panel omits are changes: log scale and its floor, layer, locked",
   "the view on screen against the link to itself is unchanged: computed sizes, the history inside a source, the page's own tile selector",
   "transient state and values at their default are not a change",
-  "two filters with the same words and the same count say so on the new side"
+  "two filters with the same words and the same count say so on the new side",
+  "what leaves points out comes first by its name; more than five other settings are named five, then 'and n more'"
  ],
  "annzarro/tests/js/view-motion.test.mjs": [
   "auto uses view transitions where the browser has them and basic where it does not",

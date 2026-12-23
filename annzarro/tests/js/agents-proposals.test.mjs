@@ -225,6 +225,21 @@ test('a filter is also changed where what reads the table loses it: the rows of 
     assert.equal(changesTableFilter(view({ [S]: { columns: [A] }, [P]: { tableFilter: S } }), view({ [S]: { columns: [A] }, [P]: {} })), false, 'a table with no filter holds nothing back');
 });
 
+test('the lines of a change: what leaves points out first, then what closes, each with its panel', async () => {
+    const { changeLines } = await load('agents/proposal-check.js');
+    await load('panels/registrations.js');
+    const { diffViews } = await load('utils/view-diff.js');
+    const [P, Q] = ['cell-plot-p', 'cell-plot-q'], xy = { x: { type: 'obs', key: 'a' }, y: { type: 'obs', key: 'b' }, color: { type: 'obs', key: 'c' } };
+    const view = (configs) => ({ view: { layout: { hierarchy: Object.keys(configs).map((id) => ({ type: 'tile', id })), panelConfigs: configs } } });
+    const was = view({ [P]: { ...xy, title: 'One', pointSize: 3, autoPointSize: false }, [Q]: { ...xy, title: 'Two' } });
+    assert.deepEqual(changeLines(diffViews(was, was)), []);
+    const lines = changeLines(diffViews(was, view({ [P]: { ...xy, title: 'One', pointSize: 9, autoPointSize: false, hideOutliers: true } })));
+    assert.deepEqual(lines, ['“One” Hide outliers: off → on', '“Two” closed', '“One” Point size: 3 → 9']);
+    assert.deepEqual(changeLines(null), []);
+    const [renamed] = changeLines(diffViews(was, view({ [P]: { ...xy, title: `<b>x</b>\n\u202e${'y'.repeat(900)}`, pointSize: 3, autoPointSize: false }, [Q]: { ...xy, title: 'Two' } })));
+    assert.ok(renamed.length <= 300 && !/[\n\u202e]/.test(renamed) && renamed.includes('<b>x</b>'), renamed);
+});
+
 test('every setting of a panel that is not its look is said to choose rows or not: a new one that does cannot slip through', async () => {
     const { ROW_SETTINGS } = await load('agents/proposal-check.js');
     const { DESCRIPTORS } = await load('panels/schema/index.js');

@@ -182,7 +182,7 @@ def test_a_setting_the_incoming_view_omits_is_reset_and_the_card_says_so(server,
         paste(page, link(server, DATA["store"], {P1: plot(P1)}))
         changed = page.locator(f"{CARD} .change-card li[data-status='changed']")
         assert changed.count() == 1 and changed.get_attribute("data-panel-id") == P1
-        assert "Other settings: hideNaN" in changed.inner_text(), changed.inner_text()
+        assert "Hide NaN: on → off" in changed.inner_text(), changed.inner_text()
         nothing_ran(page, seen)
     finally:
         page.close()

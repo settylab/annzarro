@@ -4,6 +4,9 @@
  */
 import { referencesWithin } from '../utils/panel-references.js';
 import { linkPanels } from '../utils/portable-link.js';
+import { changeText } from '../utils/view-diff.js';
+import { quoted } from './dom.js';
+import { oneLine } from './connect-prompt.js';
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -57,6 +60,17 @@ export function changesTableFilter(before, after) {
         const rows = readBy(id, old);
         return [...rows.values()].some(isFiltered) && (!will.has(id) || asText(rows) !== asText(readBy(id, now)));
     });
+}
+
+/**
+ * What the card of a proposal lists as changing, one line for each: first what leaves points out, then the panels that close, then the rest. Titles
+ * and values can be an agent's: each is one line of text, cut (300, chosen).
+ */
+export function changeLines(diff) {
+    const { view = [], panels = [] } = diff || {};
+    const lines = panels.flatMap((p) => (p.status === 'changed' ? p.changes.map((c) => [c.hides ? 0 : 2, `${quoted(p.title)} ${changeText(c)}`])
+        : p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]]));
+    return [...lines, ...view.map((c) => [2, changeText(c)])].sort(([a], [b]) => a - b).map(([, line]) => oneLine(line, 300));     // contract-value-ok: a character count, not limits.unlockKeyS seconds
 }
 
 /** The tiles a preview outlines: those the comparison calls New or Changed. */

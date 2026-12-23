@@ -33,15 +33,15 @@ import { viewStyleChange } from './session-style.js';
 // utils/ may not import panels/ (panels/schema/opened-form.js).
 const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
 let openedForm = unregistered, compareOpened = unregistered, classOf = unregistered, defaultTitle = unregistered;
-let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered;
+let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, dropsPoints = unregistered;
 
 /**
  * @param {{openedForm: Function, compareOpened: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
- *   fillKindOf: Function, tableSourceTypes: Function, focusKeys: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
+ *   fillKindOf: Function, tableSourceTypes: Function, dropsPoints: Function, focusKeys: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
  *   fill a type has (`entity` of a type that has `filledAtOpen` keys), and the types a table filter may name (`via: 'filter'`)
  */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes } = api);
+    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, dropsPoints } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -190,7 +190,11 @@ function changed(was, will, titles, env) {
     // every other differing key is named, unless a differing summary row says it (a row without `keys` accounts for nothing: it errs to naming twice)
     const said = new Set(rows.flatMap(r => r.keys));
     const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9');
-    if (others.length) out.push(otherSettings(others));
+    // what leaves points out is said first and by its name: a plot with fewer points looks like another result
+    const onOff = (form, k) => (form[k] ? 'on' : 'off');
+    out.unshift(...others.filter(k => dropsPoints(will.type, k)).map(k => ({ label: labelOf(will.type, k), old: onOff(a, k), new: onOff(b, k), hides: true })));
+    const rest = others.filter(k => !dropsPoints(will.type, k));
+    if (rest.length) out.push(otherSettings(rest));
     if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });
     return out;
 }

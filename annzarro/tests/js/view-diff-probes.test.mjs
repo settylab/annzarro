@@ -42,7 +42,7 @@ test("probe 4 (design 12.1): a tile with no settings entry is the entry {}: the 
   // a live panel that differs from a {}-built one: Changed, whatever it writes
   const changed = diffViews(side(view({ open: { "cell-plot-1": { ...chooser, title: "Mine", hideNaN: true } } }), { fill }), side(link));
   assert.equal(changed.panels[0].status, "changed");
-  assert.deepEqual(labels(changed).sort(), ["Other settings: hideNaN", "Title"]);
+  assert.deepEqual(labels(changed).sort(), ["Hide NaN", "Title"]);
   // a live panel that is itself {}-built (the dataset's fill, the default title): Unchanged
   const built = diffViews(side(view({ open: { "cell-plot-1": { ...chooser } } }), { fill }), side(link));
   assert.equal(built.panels[0].status, "unchanged", JSON.stringify(built.panels[0].changes));
@@ -111,7 +111,7 @@ test("pair 12: a plot on Default and one with its own look, the incoming view ca
 });
 
 test("pair 10: a plot with hideNaN on, the incoming one omits it: Changed, and the row names it", () => {
-  assert.deepEqual(labels(one({ ...chooser, hideNaN: true }, { ...chooser })), ["Other settings: hideNaN"]);
+  assert.deepEqual(labels(one({ ...chooser, hideNaN: true }, { ...chooser })), ["Hide NaN"]);
 });
 
 test("pair 11: the same panels in another arrangement and with other tile shares: one layout row, every panel Unchanged", () => {

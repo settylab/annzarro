@@ -2,9 +2,9 @@
 import './summaries/index.js';
 import { registerOpenedForm } from '../utils/view-diff.js';
 import { openedForm, compareOpened, classOf, defaultTitle } from './schema/opened-form.js';
-import { labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, keyNamesWith, followsOfAll } from './schema/index.js';
+import { labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, dropsPoints, keyNamesWith, followsOfAll } from './schema/index.js';
 import { registerKeyFacts } from '../utils/url-history.js';
 
-registerOpenedForm({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes });
+registerOpenedForm({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, dropsPoints });
 // the keys a step compares apart (a zoom, a size that follows its switch): the descriptors' attributes, asked at each use
 registerKeyFacts({ zoomKeys: () => keyNamesWith('zoom'), follows: followsOfAll });

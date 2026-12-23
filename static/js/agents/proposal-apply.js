@@ -7,7 +7,7 @@ import { quoted } from './dom.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
-import { checkedDocument, outlineIds, changesTableFilter } from './proposal-check.js';
+import { checkedDocument, outlineIds, changesTableFilter, changeLines } from './proposal-check.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
 import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
@@ -330,7 +330,10 @@ export function createProposals(env) {
             if (!got.document) return { status: got.problem };
             if (!onItsDataset(proposal)) return { status: 'other_dataset' };
             // the server first: nothing on screen is touched until it has said yes
-            const filters = auto && proposal.mode === MODE.replace && changesTableFilter({ view: SessionManager.captureView() }, panelSetToView(got.document));
+            const plan = auto && proposal.mode === MODE.replace ? panelSetToView(got.document) : null;
+            const filters = !!plan && changesTableFilter({ view: SessionManager.captureView() }, plan);
+            // read before the open, as for a preview; an answer that fails leaves the notice with the agent's words
+            const diff = plan && !filters ? await diffOnScreen(host().dataset(), plan.view, undefined, host().keptWhere(), SessionManager, 'proposal').catch(() => null) : null;
             try {
                 await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, ...(auto ? { auto: true } : {}), ...(filters ? { table_filter: true } : {}) });
             } catch (error) {
@@ -361,7 +364,7 @@ export function createProposals(env) {
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);
             sendSettled(proposal, PHASE.accepted, done.subset);
-            return { status: PHASE.accepted, position: done.position };
+            return { status: PHASE.accepted, position: done.position, lines: changeLines(diff) };
         } finally {
             busy = false;
             env.changed();

@@ -63,6 +63,9 @@ export const keySpec = (type, key) => {
 /** The words of a key as a card or a table names it: its `label`, else the key. */
 export const labelOf = (type, key) => (keySpec(type, key) || {}).label || key;
 
+/** Whether a setting is a switch that leaves points out of a plot (Hide NaN, Hide outliers): its rule is that and nothing else. */
+export const dropsPoints = (type, key) => (keySpec(type, key) || {}).rule === 'points.drop';
+
 /** The top-level keys of a type whose spec carries the attribute (`holds`, `zoom`, `filledAtOpen`, ...), in declaration order. */
 export function keysWith(type, attribute) {
     const d = descriptorOf(type);

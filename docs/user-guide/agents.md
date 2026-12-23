@@ -109,6 +109,7 @@ A proposal appears as a card under **Waiting for you**. It shows who proposed it
 
 An agent asks every time. In its row you can choose **Add panels without asking** or **Change this view without asking**, if your
 site offers them. That holds only in this tab, while you see it and are not at work in it. Each change can be undone, and closing the tab ends it.
+The notice of a change names the first three things AnnZarro found changed, with what hides points first; **Review** lists them all. A change of a table's filter or search always asks.
 
 ## Plots it draws
 
