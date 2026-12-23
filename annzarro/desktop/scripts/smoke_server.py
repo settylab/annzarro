@@ -5,11 +5,15 @@ Uses only the standard library, so it runs on a bare CI runner. Checks:
 
 * ``GET /api/v1/datasets`` answers with JSON when it carries the per-run token, and 403 without it;
 * ``GET /`` serves the UI page, and its vendored Plotly bundle is served;
+* it checks the certificates of web sites with the version of truststore that
+  ``app-pins.txt`` names;
 * with ``--dataset``, the store is opened by path (as the app's dataset
   browser does), one gene's expression column is read, and a regular-expression
   name search runs with a pattern the quick engine does not take (three optional
   characters), so it needs the ``regex`` package, a compiled extension that must
   be in the bundle;
+* with ``--agents`` and ``--dataset``, the bundle trusts the certificate of a public site (this
+  asks github.com) and refuses one that nobody vouches for;
 * with ``--agents``, agents are on, as a user can switch them on in the app: the
   encrypted address for them answers a program without a certificate with
   ``hello`` and nothing else, its OpenSSL has the post-quantum key exchange, and
@@ -38,6 +42,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+
+#: Its certificate is one every system trusts. It has no panel set.
+PUBLIC_SITE = "https://github.com"
+
+
+PINS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app-pins.txt")
 
 
 def free_port(start):
@@ -79,7 +90,28 @@ def ask_entrance(port, path):
         return int(head.split()[1]), body, protocol
 
 
-def check_agents(server, log_path, env, cwd, base):
+def check_certificates(run, dataset, port):
+    """A panel set asked for by its https address: the certificate of a public site is trusted as this computer trusts it, and the one that
+    AnnZarro made for its own address for agents is not. Neither address has a panel set."""
+    def ask(address):
+        began = time.time()
+        code, out, err = run("panel-sets", "check", dataset, address)
+        return code, out + err, time.time() - began
+
+    start = ask("https://127.0.0.1:9/set.json")[2]          # nothing listens there: the time of the command itself
+    for _ in range(3):          # a site can be out of reach for a moment; a certificate that is not trusted stays so
+        code, said, took = ask(PUBLIC_SITE)
+        if "could not be fetched" not in said:
+            break
+        time.sleep(5)
+    check(code != 0 and PUBLIC_SITE in said and "could not be fetched" not in said, f"the certificate of {PUBLIC_SITE} is trusted: {said[-300:]!r}")
+    check(took - start < 10, f"with the site's answer that took {took - start:.1f} s (at most 10, what a web dataset has to connect)")
+    code, said, took = ask(f"https://127.0.0.1:{port}/set.json")
+    check(code != 0 and "could not be fetched" in said and "certificate" in said.lower(), f"a certificate nobody vouches for is refused: {said[-300:]!r}")
+    check(took - start < 10, f"that took {took - start:.1f} s")
+
+
+def check_agents(server, log_path, env, cwd, base, dataset):
     def run(*words, stdin=""):
         done = subprocess.run([server, *words], env=env, cwd=cwd, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=120)
         return done.returncode, done.stdout.strip(), done.stderr.strip()
@@ -100,6 +132,8 @@ def check_agents(server, log_path, env, cwd, base):
     for path in ("/", "/api/v1/datasets", "/api/v1/config"):
         status, body, _ = ask_entrance(port, path)
         check(status in (403, 404), f"{path} is not there without an agent's certificate ({status})")
+    if dataset:
+        check_certificates(run, dataset, port)
     code, out, err = helper("unlock")
     check(code == 0 and out.startswith("Unlock key"), f"`agent unlock` gets a key over it {err}")
     connect_an_agent(server, env, cwd, run, base, re.search(r"Unlock key[^:]*: (\S+)", out).group(1))
@@ -200,6 +234,12 @@ def main(argv=None):
               f"/api/v1/datasets answered after {time.time() - started:.1f}s: {body[:200]!r}")
         json.loads(body)
 
+        with open(PINS) as f, open(log_path, errors="replace") as said:
+            pinned = re.search(r"^truststore==(\S+)", f.read(), re.M).group(1)
+            line = re.search(r"Certificates of web sites: (.*)", said.read())
+        check(line is not None and f"(truststore {pinned})" in line.group(1),
+              f"the bundle checks web sites with truststore {pinned}, and says: {line and line.group(1)}")
+
         try:
             get(base + "/api/v1/datasets", token=False)
             refused = False
@@ -239,7 +279,7 @@ def main(argv=None):
                   f"regular-expression name search answered: {body[:120]!r}")
 
         if args.agents:
-            check_agents(os.path.abspath(args.server), log_path, env, tmp, base)
+            check_agents(os.path.abspath(args.server), log_path, env, tmp, base, args.dataset and os.path.abspath(args.dataset))
         ok = True
     finally:
         proc.terminate()

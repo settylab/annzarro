@@ -294,6 +294,29 @@ def test_the_record_of_certificates_tells_a_refused_one_from_an_accepted_one(tmp
     assert "an unknown certificate: NOT TRUSTED (as it must be)" in said and "with --ca: ACCEPTED (as it must be)" in said, said
 
 
+def test_the_app_holds_one_exact_truststore_by_its_hash(monkeypatch):
+    from annzarro.utils.site_certificates import OLDEST
+    build, ran = _build_server(), []
+    pins = [line for line in build.PINS.read_text().splitlines() if not line.startswith("#")]
+    pin = re.fullmatch(r"truststore==(\d+)\.(\d+)\.(\d+)( --hash=sha256:[0-9a-f]{64}){1,2}", "\n".join(pins))
+    assert pin and tuple(map(int, pin.groups()[:3])) >= OLDEST
+
+    class Enough(Exception):
+        pass
+
+    def run(cmd, **how):
+        ran.append([str(part) for part in cmd])
+        if str(build.REPO) in ran[-1]:
+            raise Enough
+    monkeypatch.setattr(build, "run", run)
+    monkeypatch.setattr(build, "openssl_problem", lambda *a: None)
+    monkeypatch.setattr(build.shutil, "rmtree", lambda *a, **k: None)
+    monkeypatch.setattr(build.venv, "create", lambda *a, **k: None)
+    with pytest.raises(Enough):
+        build.main([])
+    assert ran[-2][-4:] == ["--no-deps", "--require-hashes", "-r", str(build.PINS)] and "--upgrade" not in ran[-1]
+
+
 def test_only_the_intel_mac_build_holds_the_library_for_keys_back():
     build = _build_server()
     plain = [str(build.REPO), "pyinstaller>=6.10"]

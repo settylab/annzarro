@@ -37,6 +37,7 @@ BUILD = DESKTOP / "build"
 DIST = DESKTOP / "electron" / "server"
 NAME = "annzarro-server"
 OLDEST_OPENSSL = (3, 5)
+PINS = Path(__file__).with_name("app-pins.txt")
 
 
 def openssl_problem(version, text):
@@ -107,6 +108,7 @@ def main(argv=None):
         venv.create(env_dir, with_pip=True, symlinks=os.name != "nt")
     py = venv_python(env_dir)
     run([py, "-m", "pip", "install", "--upgrade", "pip"])
+    run([py, "-m", "pip", "install", "--no-deps", "--require-hashes", "-r", PINS])          # first: what follows keeps a version that fits
     # Not editable: the frozen server must see the installed layout. cryptography only as its wheel: built here it would link this
     # machine's OpenSSL, and the notices would be wrong.
     run([py, "-m", "pip", "install", "--only-binary", "cryptography", *requirements()])
