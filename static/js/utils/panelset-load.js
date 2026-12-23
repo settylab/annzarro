@@ -16,7 +16,7 @@
 
 import { isRemote } from './dataset-browser-model.js';
 import { hw } from './host-words.js';
-import { offerWords } from './view-store.js';
+import { offerWords, outsideWords } from './view-store.js';
 export const MODES = ['full', 'current', 'add', 'choose'];
 
 /** The icons (Font Awesome) each mode wears, here so the help popover shows the same. */
@@ -73,6 +73,7 @@ export function describeStatus(status) {
             title: 'This set names no dataset: it loads onto the open one.' };
     }
     if (status.found) {
+        if (status.differs) return { state: 'missing', text: 'other cells or genes', title: `The dataset at ${named} has other cells or genes than the view was saved on. It asks before it opens.` };
         // an address is not on this server: it was asked, and answered
         if (isRemote(named)) return { state: 'ok', text: '\u2713 available', title: `The set's dataset, ${named}, can be opened.` };
         return { state: 'ok', text: '\u2713 available here', title: `The set's dataset, ${named}, is ${hw.onHere}.` };
@@ -82,11 +83,13 @@ export function describeStatus(status) {
         why = `${named} is outside ${hw.dataFolder}, so it cannot be opened here.`;
     } else if (status.failed) {
         why = `${named} could not be read: ${status.failed.error || 'unknown error'}.`;
+    } else if (status.outside) {
+        why = `${outsideWords(named, status.outside)}.`;
     } else {
         why = `${named} is not ${hw.onHere}.`;
     }
     if (status.offers && status.offers.length) why += ` ${offerWords(status.offers)}`;
-    return { state: 'missing', text: status.failed ? 'cannot be opened' : 'not found here',
+    return { state: 'missing', text: status.failed ? 'cannot be opened' : status.outside ? 'asks which one' : 'not found here',
         title: `${why} Load uses the open dataset instead, or choose another.` };
 }
 

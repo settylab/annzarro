@@ -28,6 +28,7 @@ from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_back_past_an_ended_load import INDEX  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_open_link import _share  # noqa: E402
 from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
 
 
@@ -370,3 +371,115 @@ def test_a_step_back_to_a_dataset_that_is_gone_takes_no_other(tmp_path_factory, 
     finally:
         proc.terminate()
         proc.wait(10)
+
+
+@pytest.mark.parametrize("fits", [True, False], ids=["same names", "other cells"])
+def test_a_copied_link_of_a_dataset_outside_the_data_folder_asks_before_it_opens_one_of_the_name(local, chromium, tmp_path, fits):
+    """The copy names the dataset by its file name alone, which the data folder has too, with the same cells and genes or with others."""
+    root, data = local
+    outside = tmp_path / "fixture_small.zarr"
+    shutil.copytree(lh.FIXTURE, outside)
+    w = Watched(chromium)
+    w.page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
+    w.page.goto(lh.make_link(root, outside))
+    w.drawn(outside)
+    link = _share(w.page)
+    assert "dataset_path=fixture_small.zarr" in link and str(tmp_path) not in urllib.parse.unquote(link)
+    if not fits:
+        link = w.page.evaluate("""async (link) => {
+            const { decodeViewPayload, encodeViewPayload } = await import('/static/js/utils/deeplink.js');
+            const [head, payload] = link.split('#view=');
+            const view = await decodeViewPayload(payload);
+            view.store.fp = { ...view.store.fp, data: 'other', cells: 'other' };
+            return head + '#view=' + await encodeViewPayload(view);
+        }""", link)
+    reader = Watched(chromium)         # another reader: nothing in their Recent list
+    reader.page.goto(link)
+    here = data / "fixture_small.zarr"
+    reader.not_opened("holds only its name, fixture_small.zarr", f"{here} has the same {'cells and genes; the numbers can differ' if fits else 'name, but other cells or genes'}")
+    assert reader.page.url == link and reader.actions() == ["offer", "change", "later"]
+    reader.press("offer")
+    if not fits:        # known to have other cells: the page asks once more, as for any such dataset
+        until(reader.page, "() => /This store differs/.test(document.querySelector('.notification-ask')?.innerText || '')", timeout=60)
+        assert reader.page.locator(".js-plotly-plot").count() == 0
+        reader.press("open")
+    reader.drawn("fixture_small.zarr")
+
+    card = Watched(chromium)
+    card.page.goto(root + "/")
+    card.page.evaluate("async (link) => { await window.annzarro.ready; window.annzarro.openLink(link); }", link)
+    until(card.page, "() => !document.querySelector('#open-link-open').disabled", timeout=60)
+    said = card.page.inner_text(".modal.show")
+    assert "holds only its name" in said and str(here) in said and "available here" not in said and "On this server." not in said, said
+
+
+def test_a_copied_link_offers_the_dataset_outside_that_is_in_the_readers_recent_list_too(local, chromium, tmp_path):
+    root, data = local
+    outside = tmp_path / "fixture_small.zarr"
+    shutil.copytree(lh.FIXTURE, outside)
+    w = Watched(chromium)
+    w.page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
+    w.page.goto(root + "/")
+    w.page.evaluate("async (p) => { await window.annzarro.ready; await window.annzarro.openDataset(p); }", str(outside))
+    w.named(outside)
+    link = _share(w.page)
+    w.page.goto("about:blank")
+    w.read.clear()
+    w.page.goto(link)
+    w.not_opened("holds only its name, fixture_small.zarr", data / "fixture_small.zarr", outside)
+    assert w.actions() == ["change", "later"]
+
+
+def _marked(link, **store):
+    """``link`` with ``store`` in its view."""
+    head, payload = link.split("#view=")
+    view = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    view["store"] = store
+    return head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+
+
+def test_a_link_of_a_data_folder_takes_no_dataset_of_the_folder_the_server_was_started_in(local, chromium):
+    root, data = local
+    name = os.path.relpath(lh.FIXTURE, lh.REPO).replace(os.sep, "/")      # the server runs in REPO
+    link = _marked(lh.make_link(root, name), path=name, name="fixture_small.zarr", outside=False)
+    w = Watched(chromium)
+    w.page.goto(link)
+    w.not_opened(f"The link was made for {name} in a data folder")
+    assert w.page.url == link and "offer" in w.actions()
+    old = Watched(chromium)
+    old.page.goto(lh.make_link(root, name))      # a link that does not say it opens as it did
+    until(old.page, PLOTS, timeout=60)
+
+
+def test_the_link_of_a_dataset_of_the_start_folder_says_nothing_of_a_data_folder_and_opens(local, chromium):
+    root, data = local
+    name = os.path.relpath(lh.FIXTURE, lh.REPO).replace(os.sep, "/")
+    w = Watched(chromium)
+    w.page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
+    w.page.goto(lh.make_link(root, name))
+    until(w.page, PLOTS, timeout=60)
+    link = _share(w.page)
+    again = Watched(chromium)
+    again.page.goto(link)
+    until(again.page, f"() => ({PLOTS})() || !!document.querySelector('.notification-ask')", timeout=60)
+    assert again.page.locator(".notification-ask").count() == 0, again.page.inner_text(".notification-ask")
+    assert set(again.read) == {name}, again.read
+
+
+def test_a_new_link_of_the_data_folder_opens_and_the_card_tells_other_cells(local, chromium):
+    root, data = local
+    w = Watched(chromium)
+    w.page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
+    w.page.goto(lh.make_link(root, "fixture_small.zarr"))
+    w.drawn("fixture_small.zarr")
+    link = _share(w.page)
+    reader = Watched(chromium)
+    reader.page.goto(link)
+    reader.drawn("fixture_small.zarr")
+    assert reader.page.locator(".notification-ask").count() == 0
+    fp = json.loads(urllib.request.urlopen(f"{root}/api/v1/data/fingerprint?wait=10&dataset_path=fixture_small.zarr").read())["fingerprint"]
+    other = _marked(lh.make_link(root, "fixture_small.zarr"), path="fixture_small.zarr", name="fixture_small.zarr", fp={**fp, "data": "other", "cells": "other"})
+    reader.page.evaluate("(link) => { window.annzarro.openLink(link); }", other)
+    until(reader.page, "() => !document.querySelector('#open-link-open').disabled", timeout=60)
+    said = reader.page.inner_text(".modal.show")
+    assert "available here" not in said and "with other cells or genes than the link was made for" in said, said

@@ -63,7 +63,7 @@ import { carriedRequest, intentAfterChoice, intentAfterView, loadSubsetIntent, s
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
-    compareStores, describeComparison, versionNotice, orderCandidates, offeredCandidates, offerWords, listedAs,
+    compareStores, describeComparison, versionNotice, orderCandidates, offeredCandidates, offerWords, outsideWords, listedAs,
     savedStoreOf, storeName, hasDataTier
 } from './utils/view-store.js';
 import { probeStore, prewarmStore, appVersion, knownStore } from './utils/store-identity.js';
@@ -93,7 +93,7 @@ import { createViewHistory } from './app/view-history.js';
 import { installWheelHandover } from './utils/wheel-handover.js';
 import { installDatasetHeaderFit } from './utils/header-fit.js';
 import { datasetLabel, truncateDatasetLabel } from './utils/dataset-label.js';
-import { parseLinkText, LINK_MESSAGES, portableLink, recentsNamed, linkPanels } from './utils/portable-link.js';
+import { parseLinkText, LINK_MESSAGES, portableLink, recentsNamed, linkPanels, isAbsoluteLocalPath } from './utils/portable-link.js';
 import { createOpenLinkDialog } from './utils/open-link.js';
 import { pasteSettings, matchRules, resolveDataset, resolveDatasetPath, isTextTarget, storeBase } from './utils/paste-focus.js';
 import { mountThemeToggle } from './utils/theme-toggle.js';
@@ -698,8 +698,8 @@ const App = (function() {
         return {
             ok: true,
             line,
-            where: located.path ? (isRemote(target) ? 'The address answers.' : `On ${here}.`)
-                : [located.failed ? `${target} could not be opened: ${located.failed.error}` : `Not on ${here}: you will choose a dataset.`,
+            where: located.path ? `${isRemote(target) ? 'The address answers' : `On ${here}`}${_differs(located) ? ', with other cells or genes than the link was made for' : ''}.`
+                : [located.failed ? `${target} could not be opened: ${located.failed.error}` : located.outside ? `${outsideWords(target, located.outside)}: you will choose the dataset.` : `Not on ${here}: you will choose a dataset.`,
                     located.offers && located.offers.length ? offerWords(located.offers) : ''].filter(Boolean).join('\n'),
             handle: { datasetPath: target, view, host, tiles },
             details: (card) => fillLinkCard(card, { datasetPath: target, view, host, name, stored }, { panelSetStatus: _panelSetStatus, locateForCard: _locateForCard, linkAssess: _linkAssess })
@@ -1160,19 +1160,28 @@ const App = (function() {
         // compete with the first data requests; it is compared later too.
         const wait = savedHasData(saved) && !(saved.fp.n_obs > 2e6) ? 1 : 0;
         const probe = await probeStore(missing, { wait });
-        if (probe.ok) return { path: probe.path || missing, probe, saved };
+        // A copied link names a store outside the data directory by its file name alone (utils/portable-link.js): the one of that name
+        // here is offered like any other, whatever its fingerprint
+        const mark = probe.ok && !exact && !address && saved ? saved.outside : undefined;
+        const outside = mark === true ? 'outside'
+            : mark === false && !probe.relPath && !isAbsoluteLocalPath(missing) && !await _isRestricted() ? 'start' : null;
+        if (probe.ok && !outside) return { path: probe.path || missing, probe, saved };
         const at = { path: missing, ...probe };
         const refused = !address && probe.httpStatus === 403 ? at : null;
-        const failed = !refused && (address || probe.reason !== 'not_found') ? at : null;
+        const failed = !probe.ok && !refused && (address || probe.reason !== 'not_found') ? at : null;
         if (!saved || exact || (failed && !address)) return { path: null, saved, missing, refused, failed };
 
-        const candidates = await _storeCandidates(saved);
+        const candidates = outside ? [] : await _storeCandidates(saved);
         const listed = address ? null : listedAs(candidates, missing);
         if (listed) {
             const here = await probeStore(listed.path, { wait });
             if (here.ok) return { path: here.path || listed.path, probe: here, saved };
         }
         const offers = offeredCandidates(candidates).filter(e => e !== listed).map(e => ({ path: e.path, rel: e.rel_path, match: e.match === 'same' || e.match === 'fields' ? 'cells' : 'name' }));
+        if (outside) {
+            const cmp = compareStores(saved.fp, probe.fingerprint);
+            offers.push({ path: probe.path || missing, rel: probe.relPath, match: cmp.level === 'different' ? 'different' : cmp.dataKnown ? 'cells' : 'name' });
+        }
         // A store outside the data directory is named by its file name in a copied link: it is looked for in the opener's own
         // Recent list, where a store they opened by hand is
         await _recentsUser();
@@ -1185,7 +1194,7 @@ const App = (function() {
             const cmp = compareStores(saved.fp, other.fingerprint);
             if (cmp.level !== 'different' && !offers.some(o => o.path === to || (o.rel && o.rel === other.relPath))) offers.push({ path: to, match: cmp.dataKnown ? 'cells' : 'name' });
         }
-        return { path: null, saved, missing, refused, failed, offers };
+        return { path: null, saved, missing, refused, failed, outside, offers };
     }
 
     /**
@@ -1254,10 +1263,12 @@ const App = (function() {
         // For a user who sees only what they are granted, "not on this server"
         // would be a guess: the server answers a store they may not read exactly
         // as one that is not there. Say what is true of both.
-        const unavailable = !located.differs && !located.refused && !located.failed && await _isRestricted();
+        const unavailable = !located.differs && !located.outside && !located.refused && !located.failed && await _isRestricted();
         if (unavailable) markDatasetUnavailable(missing);
         const message = located.differs
             ? `The store at ${missing} differs from the one this view was saved on. Its settings are kept.`
+            : located.outside
+                ? `${outsideWords(missing, located.outside)}. Its settings are kept.`
             : unavailable
                 ? `This view's dataset, ${missing}, ${notAvailableWords(located.missing || (saved && saved.path))}. Its settings are kept.`
                 : `This view's dataset, ${missing}, is not ${hw.onHere}. Its settings are kept.`;
@@ -1273,6 +1284,8 @@ const App = (function() {
             ? `${located.refused.path} is outside ${hw.dataFolder}, so it cannot be opened here.`
             : located.failed
                 ? `${located.failed.path} could not be ${address ? 'opened' : 'read'}: ${located.failed.error}`
+                : located.outside
+                    ? `${outsideWords(missing, located.outside)}.`
                 : unavailable
                     ? `${missing} ${notAvailableWords(located.missing || (saved && saved.path))}.`
                     : `${missing} is not ${hw.onHere}${offers.length ? '.' : ', and no store in its data directory matches it.'}`;
@@ -1287,7 +1300,7 @@ const App = (function() {
         }
         const one = offers.length === 1 ? offers[0] : null;
         // not awaited: the view is open, the answer can come any time
-        _askNotification(unavailable ? UNAVAILABLE_TITLE : address ? 'Dataset not opened' : 'Dataset not found',
+        _askNotification(unavailable ? UNAVAILABLE_TITLE : located.outside ? 'Is this the dataset of the link?' : address ? 'Dataset not opened' : 'Dataset not found',
             `${why}\n\n${offers.length ? `${offerWords(offers)}\n\n` : ''}The layout is open without data, every panel keeping its settings. ` +
             'Choose a dataset to open the view on.',
             [...(address && again ? [{ key: 'again', label: 'Retry' }] : []),
@@ -1305,6 +1318,7 @@ const App = (function() {
     // store of the same size), kept for half a minute.
     const _locateCache = new Map();
 
+    const _differs = (located) => !!located.path && compareStores(located.saved && located.saved.fp, located.probe.fingerprint).level === 'different';
     function _locateForCard(plan) {
         const saved = savedStoreOf(plan.view, plan.datasetPath);
         const key = JSON.stringify([plan.datasetPath, saved && saved.path, saved && saved.fp && saved.fp.data]);
@@ -1340,6 +1354,8 @@ const App = (function() {
             status.found = !!located.path;
             status.foundPath = located.path || null;
             status.offers = located.offers || null;
+            status.outside = located.outside || null;
+            status.differs = _differs(located);
             status.refused = located.refused || null;
             status.failed = located.failed || null;
         }

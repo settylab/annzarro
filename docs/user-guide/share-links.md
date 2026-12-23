@@ -35,7 +35,8 @@ http://<server>/?dataset_path=<path on the server>#view=z1.<compressed view>
 - `dataset_path` (query) is the dataset: its name in the server's data directory, such as
   `bm_aging_annzarro.zarr`, when it is inside it (links made before v0.4.1 hold the absolute path), the
   store's file name for a store outside it (the link you copy holds no directory of your computer; the address bar
-  keeps the whole path), or a remote URL ({doc}`remote-datasets`). A name relative
+  keeps the whole path; such a link says that its
+  store lay outside, and always asks before it opens one of that name), or a remote URL ({doc}`remote-datasets`). A name relative
   to the data directory works on any server that has that store there (the tutorials' links are
   written this way, {ref}`tut-start-links`).
 - `#view=` (fragment) holds the view: the focused cell, focused gene and taxonomy, the cell subset

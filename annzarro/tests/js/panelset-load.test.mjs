@@ -86,6 +86,10 @@ test('the badge: available, missing (with the reason) or none', () => {
     const down = describeStatus({ named: 'https://h/a.zarr', found: false, failed: { error: 'boom' }, offers: [{ path: '/data/a.zarr', match: 'name' }] });
     assert.equal(down.text, 'cannot be opened');
     assert.match(down.title, /https:\/\/h\/a\.zarr could not be read: boom\. Not opened: \/data\/a\.zarr has the same name/);
+    const outside = describeStatus({ named: 'a.zarr', found: false, outside: 'outside', offers: [{ path: '/data/a.zarr', match: 'different' }] });
+    assert.equal(outside.text, 'asks which one');
+    assert.match(outside.title, /holds only its name, a\.zarr\. Not opened: \/data\/a\.zarr has the same name, but other cells or genes\./);
+    assert.equal(describeStatus({ named: 'a.zarr', found: true, differs: true }).text, 'other cells or genes');
     assert.equal(describeStatus({ named: 'https://h/a.zarr', found: true }).text, '✓ available', 'an address is not here: it answered');
     assert.equal(describeStatus({ named: null, found: null }).text, '');
     assert.equal(describeStatus(null).state, 'pending');

@@ -57,7 +57,7 @@ export async function fillLinkCard(host, { datasetPath, view, host: from, name, 
     host.appendChild(meta);
     // how many cells it would show, before anything is loaded: from the link, else from the store when it is here
     const located = await locateForCard({ datasetPath, view }).catch(() => null);
-    const assessed = linkAssess(view, located && located.probe && located.probe.fingerprint ? located.probe.fingerprint : null);
+    const assessed = linkAssess(view, located && located.probe && located.probe.fingerprint && !(status && status.differs) ? located.probe.fingerprint : null);
     const size = document.createElement('div');
     size.className = 'open-link-size small';
     size.textContent = sizeText(assessed.size);

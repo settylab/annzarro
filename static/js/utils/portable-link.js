@@ -116,7 +116,8 @@ export function isAbsoluteLocalPath(path) {
 /**
  * The link Share link copies, without the sender's local paths: `view.store.abs` is dropped, and a store outside the data directory
  * (its path is absolute) is named by its file name in `dataset_path` and in `view.store.path`; a remote URL and a path relative to the
- * data directory are kept. The address bar keeps the full view (a refresh depends on it): only the copy is cleaned. Pure; the input is
+ * data directory are kept. `view.store.outside` says whether this was done, where it is known (never in a link copied before v0.9.10), so
+ * that a store of that name elsewhere is not taken for it. The address bar keeps the full view (a refresh depends on it): only the copy is cleaned. Pure; the input is
  * not changed.
  * @param {Object} view - SessionManager.captureView()
  * @param {string} datasetPath
@@ -127,7 +128,9 @@ export function portableLink(view, datasetPath) {
     let path = datasetPath;
     if (isAbsoluteLocalPath(path)) path = _fileName(path);
     if (!view || typeof view !== 'object' || !view.store || typeof view.store !== 'object') return { view, datasetPath: path };
-    const { abs, ...store } = view.store;       // eslint-disable-line no-unused-vars
+    const { abs, ...store } = view.store;
+    const outside = isAbsoluteLocalPath(store.path) ? true : abs || REMOTE.test(store.path) ? false : store.outside;
+    if (outside !== undefined) store.outside = outside;       // a relative path without `abs`: not known
     if (isAbsoluteLocalPath(store.path)) store.path = _fileName(store.path);
     return { view: { ...view, store }, datasetPath: path };
 }

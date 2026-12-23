@@ -11,6 +11,7 @@
  *                //   directory holds it); absolute otherwise
  *     abs?,      // the absolute path it had where it was saved: a hint
  *     name,      // the store's file name, for finding it by name
+ *     outside?,  // in a copied link, where it is known: whether its store was outside the data directory; `path` is then its file name alone
  *     fp?        // the fingerprint (annzarro/core/fingerprint.py)
  *   }
  *   view.annzarro = '<version that saved it>'
@@ -255,13 +256,24 @@ export function offeredCandidates(ordered) {
 
 /**
  * What is said of the stores offered in place of one that is not here.
- * @param {Array<{path: string, match: string}>} offers - match: 'cells' (the same cells and genes) or 'name'
+ * @param {Array<{path: string, match: string}>} offers - match: 'cells' (the same cells and genes), 'name', or 'different' (known to have others)
  * @returns {string}
  */
 export function offerWords(offers) {
-    const how = (o) => (o.match === 'cells' ? 'has the same cells and genes; the numbers can differ' : 'has the same name; it can be another dataset');
+    const how = (o) => (o.match === 'different' ? 'has the same name, but other cells or genes' : o.match === 'cells' ? 'has the same cells and genes; the numbers can differ' : 'has the same name; it can be another dataset');
     if (offers.length === 1) return `Not opened: ${offers[0].path} ${how(offers[0])}.`;
     return `Not opened, any of these may be meant:\n${offers.map(o => `${o.path} ${how(o)}`).join('\n')}`;
+}
+
+/**
+ * Why a copied link opens nothing by itself, though there is a store of its name.
+ * @param {string} name
+ * @param {string} doubt - 'outside': the store lay outside the data directory where the link was copied; 'start': it lay inside, and here
+ *   the name is one of the folder the server was started in
+ */
+export function outsideWords(name, doubt) {
+    if (doubt === 'start') return `The link was made for ${name} in a data folder, and here that name is found only outside it`;
+    return `The link was made for a dataset outside a data folder and holds only its name, ${name}`;
 }
 
 /**
