@@ -65,7 +65,8 @@ runs:
       run: |
         echo "ANNZARRO_OLDER_OPENSSL_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
         python -m pip install "uv==$UV_VERSION"
-        python -m uv venv --seed --managed-python --python "$APP_PYTHON" "$RUNNER_TEMP/app-python"
+        # the program itself: `python -m uv` takes the Python that calls it when its version fits, --managed-python or not
+        "$(python -c 'import uv; print(uv.find_uv_bin())')" venv --seed --managed-python --python "$APP_PYTHON" "$RUNNER_TEMP/app-python"
         bin="$RUNNER_TEMP/app-python/bin"
         [ "$RUNNER_OS" != Windows ] || bin="$RUNNER_TEMP/app-python/Scripts"
         "$bin/python" -c "import ssl, sys; print(sys.version, ssl.OPENSSL_VERSION); assert ssl.OPENSSL_VERSION_INFO >= (3, 5)"
