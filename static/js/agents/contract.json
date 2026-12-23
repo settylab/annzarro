@@ -455,6 +455,10 @@
           "auto": {
             "type": "boolean",
             "default": false
+          },
+          "table_filter": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
@@ -462,7 +466,7 @@
           "page"
         ],
         "additionalProperties": false,
-        "about": "the digest of the document the page compared, this page's id, and whether it was applied unasked"
+        "about": "the digest of the document the page compared, this page's id, whether it was applied unasked, and whether it changes the filter of a table on screen"
       }
     },
     "proposal_decline": {

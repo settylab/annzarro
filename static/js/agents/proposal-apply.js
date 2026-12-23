@@ -7,7 +7,7 @@ import { quoted } from './dom.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
-import { checkedDocument, outlineIds } from './proposal-check.js';
+import { checkedDocument, outlineIds, changesTableFilter } from './proposal-check.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
 import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
@@ -330,8 +330,9 @@ export function createProposals(env) {
             if (!got.document) return { status: got.problem };
             if (!onItsDataset(proposal)) return { status: 'other_dataset' };
             // the server first: nothing on screen is touched until it has said yes
+            const filters = auto && proposal.mode === MODE.replace && changesTableFilter({ view: SessionManager.captureView() }, panelSetToView(got.document));
             try {
-                await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, ...(auto ? { auto: true } : {}) });
+                await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, ...(auto ? { auto: true } : {}), ...(filters ? { table_filter: true } : {}) });
             } catch (error) {
                 if (!auto) say(refusedWords(error, 'Not accepted'), 'warning');
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };

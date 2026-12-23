@@ -94,7 +94,7 @@ def get_image(pid):
 def accept(pid):
     def run():
         upload = _body(form.accept_body, MAX_DECISION)
-        row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"])
+        row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"], table_filter=upload["table_filter"])
         _event(row, 'A proposal of "{agent}" for {dataset} was applied without asking.' if upload["auto"]
                else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"],
                unasked=upload["auto"])

@@ -2686,6 +2686,12 @@
   "test_two_choices_one_after_the_other_are_both_taken",
   "test_two_clicks_on_agents_open_one_unlock_dialog"
  ],
+ "annzarro/tests/browser/test_agents_table_filter.py": [
+  "test_a_change_of_the_filter_waits_for_the_user_who_can_undo_it",
+  "test_a_view_that_writes_the_same_filter_as_on_screen_is_still_applied_without_asking",
+  "test_the_agent_is_told_of_the_filter_and_cannot_send_the_view_back_without_it",
+  "test_what_reads_or_holds_the_filter_is_not_changed_without_the_user"
+ ],
  "annzarro/tests/browser/test_agents_ux.py": [
   "test_a_dataset_is_named_not_pathed",
   "test_a_pending_agent_is_asked_about_in_one_place",
@@ -9938,9 +9944,12 @@
   "without the proposal modules the console has an error and each proposal a card that says so"
  ],
  "annzarro/tests/js/agents-proposals.test.mjs": [
+  "a filter is also changed where what reads the table loses it: the rows of every panel are compared, not the ids",
   "a step down over the entry with the filter still its own gives the intent from before the proposal",
   "a step down with another filter is main\\'s",
   "a step up from the entry to one of the user\\'s own is main\\'s",
+  "any change to a filter or search of a table on screen is seen, and nothing else is",
+  "every setting of a panel that is not its look is said to choose rows or not: a new one that does cannot slip through",
   "framedBlock: a 2,000-character text is kept whole (never a silent cut)",
   "framedBlock: agent text is text in the agent frame, its attribution outside it, line breaks kept, no bidi or tag characters",
   "intentAfterProposal over the shared vectors",
@@ -17927,6 +17936,7 @@
  "annzarro/tests/server/test_agent_proposals.py": [
   "test_2000_characters_and_20_lines_are_the_most_that_is_taken_whole",
   "test_a_body_that_is_not_the_shape_is_refused",
+  "test_a_change_to_a_table_filter_waits_for_the_user_and_the_agent_is_told",
   "test_a_check_error_refuses_and_stores_nothing",
   "test_a_dataset_taken_from_the_user_refuses_the_accept_and_withdraws",
   "test_a_document_that_names_a_server_path_reaches_a_restricted_user_as_it_was_hashed",
@@ -18097,7 +18107,7 @@
   "test_accept_auto_true_at_level_ask_is_refused_by_the_level",
   "test_accept_body_over_4_kib_is_too_large",
   "test_accept_body_refuses_with_none",
-  "test_accept_body_returns_the_three_keys_with_auto_defaulting_to_false",
+  "test_accept_body_returns_its_four_keys_with_the_two_marks_defaulting_to_false",
   "test_accept_checks_the_body_before_the_state_of_the_proposal",
   "test_accept_of_an_unknown_proposal_after_a_good_body_is_not_found",
   "test_accept_refuses_a_malformed_body_as_bad_body",

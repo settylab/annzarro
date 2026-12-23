@@ -498,15 +498,16 @@ def test_put_view_checks_the_body_before_the_grants(app_page):
 
 # ---- proposals: the validators ------------------------------------------------------------------------------------------------------
 
-def test_accept_body_returns_the_three_keys_with_auto_defaulting_to_false():
-    assert form.accept_body({"sha256": SHA, "page": PAGE}) == {"sha256": SHA, "page": PAGE, "auto": False}
-    assert form.accept_body({"sha256": SHA, "page": PAGE, "auto": True}) == {"sha256": SHA, "page": PAGE, "auto": True}
-    assert form.accept_body({"sha256": SHA, "page": PAGE, "auto": False}) == {"sha256": SHA, "page": PAGE, "auto": False}
+def test_accept_body_returns_its_four_keys_with_the_two_marks_defaulting_to_false():
+    base = {"sha256": SHA, "page": PAGE}
+    assert form.accept_body(base) == {**base, "auto": False, "table_filter": False}
+    for given in ({"auto": True}, {"auto": False}, {"table_filter": True}, {"auto": True, "table_filter": True}):
+        assert form.accept_body({**base, **given}) == {**base, "auto": False, "table_filter": False, **given}
 
 
 ACCEPT_REFUSED = [
     None, [], "text", 5, {}, {"sha256": SHA}, {"page": PAGE},
-    {"sha256": SHA, "page": PAGE, "zzz": 1}, {"sha256": SHA, "page": PAGE, "phase": "preview"},
+    {"sha256": SHA, "page": PAGE, "zzz": 1}, {"sha256": SHA, "page": PAGE, "phase": "preview"}, {"sha256": SHA, "page": PAGE, "table_filter": 1},
     {"sha256": SHA.upper(), "page": PAGE}, {"sha256": SHA[:63], "page": PAGE}, {"sha256": SHA + "0", "page": PAGE},
     {"sha256": "g" * 64, "page": PAGE}, {"sha256": 1234567, "page": PAGE}, {"sha256": None, "page": PAGE}, {"sha256": [SHA], "page": PAGE},
     {"sha256": SHA, "page": PAGE[:15]}, {"sha256": SHA, "page": PAGE + "0"}, {"sha256": SHA, "page": PAGE.upper()},

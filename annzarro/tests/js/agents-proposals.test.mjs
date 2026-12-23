@@ -158,6 +158,89 @@ test('the outlines are exactly the panels the comparison calls New or Changed', 
     assert.deepEqual(outlineIds(null), []);
 });
 
+test('any change to a filter or search of a table on screen is seen, and nothing else is', async () => {
+    const { changesTableFilter } = await load('agents/proposal-check.js');
+    const one = { condition: '=', data: 'A', value: ['x'] };
+    const plan = (config, id = 'cell-table-t') => ({ view: { layout: { panelConfigs: { [id]: config } } } });
+    const filter = (...criteria) => ({ searchBuilderConfig: { logic: 'AND', criteria } });
+    const was = plan({ title: 'T', ...filter(one, { logic: 'OR', criteria: [one] }) });
+    assert.equal(changesTableFilter(was, plan({ title: 'Other', ...filter(one, { logic: 'OR', criteria: [one] }) })), false);
+    for (const lost of [filter(), {}, filter(one), filter(one, { logic: 'AND', criteria: [one] }), { searchBuilderConfig: { ...was.view.layout.panelConfigs['cell-table-t'].searchBuilderConfig, logic: 'OR' } }]) {
+        assert.equal(changesTableFilter(was, plan(lost)), true, JSON.stringify(lost));
+    }
+    assert.equal(changesTableFilter(was, { view: null, closedPanels: [{ id: 'cell-table-t', config: {} }] }), true, 'also where the table comes closed');
+    assert.equal(changesTableFilter(was, plan({}, 'cell-plot-p')), false, 'a closed table the view does not name stays as it is');
+    assert.equal(changesTableFilter(plan(filter()), plan(filter(one))), false, 'a first filter takes none away');
+    assert.equal(changesTableFilter(plan({ searchText: 'a' }), plan({ searchText: '' })), true);
+});
+
+test('a filter is also changed where what reads the table loses it: the rows of every panel are compared, not the ids', async () => {
+    const { changesTableFilter } = await load('agents/proposal-check.js');
+    const [T, T2, P, P2, S] = ['cell-table-t', 'cell-table-u', 'cell-plot-p', 'cell-plot-q', 'cell-table-s'];
+    const A = { type: 'obs', key: 'A', column: '' }, B = { type: 'obs', key: 'B', column: '' };
+    const filter = { logic: 'AND', criteria: [{ condition: '=', data: 'A', origData: 'obs_A_main', type: 'string', value: ['x'] }] };
+    const table = { columns: [A, B], searchBuilderConfig: filter }, plot = { tableFilter: T, removeNonTableEntries: true };
+    const view = (open, closed = {}) => ({ view: { layout: { hierarchy: [{ type: 'split', direction: 'row', children: Object.keys(open).map((id) => ({ type: 'tile', id })) }],
+        panelConfigs: Object.fromEntries(Object.entries({ ...open, ...closed }).filter(([, config]) => config)) } } });
+    const was = view({ [T]: table, [P]: plot });
+    const sorted = (value) => JSON.parse(JSON.stringify(value), (key, v) => (v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+    const waits = {
+        'the plot no longer follows the table': { [T]: table, [P]: { pointSize: 9 } },
+        'the plot draws the cells the table leaves out': { [T]: table, [P]: { tableFilter: T } },
+        'the table under a new id without its filter': { [T2]: { columns: [A, B] }, [P]: { ...plot, tableFilter: T2 } },
+        'the plot follows a table that is not there': { [T]: table, [P]: { ...plot, tableFilter: 'cell-table-none' } },
+        'a tile of the table with no entry': { [T]: null, [P]: plot },
+        'the column the condition reads is taken out': { [T]: { ...table, columns: [B] }, [P]: plot },
+        'both under new ids, without the filter': { [T2]: { columns: [A, B] }, [P2]: { ...plot, tableFilter: T2 } },
+        'a new plot of every cell in place of the filtered one': { [T]: table, [P2]: {} },
+        'the table off the screen': { [P]: plot }
+    };
+    for (const [name, open] of Object.entries(waits)) assert.equal(changesTableFilter(was, view(open)), true, name);
+    const applied = {
+        'the same rows': { [T]: { ...table, title: 'Other' }, [P]: { ...plot, pointSize: 9 } },
+        'as the server gives every document back, with sorted keys': sorted({ [T]: table, [P]: { ...plot, pointSize: 9 } }),
+        'one more plot of every cell beside it': { [T]: table, [P]: plot, [P2]: {} }
+    };
+    for (const [name, open] of Object.entries(applied)) assert.equal(changesTableFilter(was, view(open)), false, name);
+    assert.equal(changesTableFilter(view({ [P]: plot }, { [T]: table }), view({ [P]: {} })), true, 'the plot followed a closed table');
+    // through a grouping made from the table, and a plot that only shows the table's values
+    await load('utils/cell-table-source.js');
+    await load('utils/cell-group-source.js');
+    const { registerReferences } = await load('utils/panel-references.js');
+    registerReferences('cell-grouping', (await load('panels/cell-grouping/factors.js')).groupingReferences);
+    registerReferences('cell-count', (await load('panels/cell-count/controls-model.js')).countReferences);
+    registerReferences('cell-gene', (await load('panels/cell-gene/sections.js')).cellGeneReferences);
+    const fixed = { [T]: table, 'cell-grouping-g': { partitionings: [{ source: { type: 'table', key: T } }] } };
+    const group = { type: 'cell-group', key: 'cell-grouping-g' };
+    for (const [id, reads, other] of [['cell-count-c', { x: { source: group } }, { x: { source: A } }], ['cell-gene-g', { cellAxis: group }, { cellAxis: A }],
+        ['cell-plot-c', { color: { type: 'table', key: T } }, { color: A }]]) {
+        const old = view({ ...fixed, [id]: reads });
+        assert.equal(changesTableFilter(old, view({ ...fixed, [id]: { ...reads, title: 'Other' } })), false, `${id}: the same groups`);
+        assert.equal(changesTableFilter(old, view({ ...fixed, [id]: other })), true, `${id}: another source`);
+        assert.equal(changesTableFilter(old, view(fixed)), true, `${id}: off the screen`);
+    }
+    const both = view({ [T]: { ...table, searchBuilderConfig: { criteria: [] }, searchText: 'x' } });
+    assert.equal(changesTableFilter(both, view({ [T]: { columns: [A], searchText: 'x' } })), true, 'the search box reads every column');
+    assert.equal(changesTableFilter(view({ [S]: { columns: [A] }, [P]: { tableFilter: S } }), view({ [S]: { columns: [A] }, [P]: {} })), false, 'a table with no filter holds nothing back');
+});
+
+test('every setting of a panel that is not its look is said to choose rows or not: a new one that does cannot slip through', async () => {
+    const { ROW_SETTINGS } = await load('agents/proposal-check.js');
+    const { DESCRIPTORS } = await load('panels/schema/index.js');
+    const others = `
+        adjust arrangement autoUpdate bare boxes camera cellAxis cells center centeringActive closedSelection cluster color
+        colorLockedLimits colorMax colorMin colorRangeUnits colourModel consent controlsVisible currentEntries directions dotMax dotMin
+        filterFolded filteredCells filteredGenes fixedHeader fontModel height heightLimits hideNaN hideNonSubset hideOutliers hoverInfo id
+        idColumn idType limits links lockColorRange measure minSize mode order responsive reverse scale searchBuilderEnabled sectionOrder
+        sections setOrder sets signedColourDefault size sort sortByColor sortGroups sortReverse split styleDefault subsettedCells
+        subsettedGenes tickDensity title top value vennArea version viewport2D viewport3D visible x y z`.trim().split(/\s+/);
+    const all = new Set(Object.values(DESCRIPTORS).flatMap(({ keys }) => Object.keys(keys).filter((key) => keys[key].plots !== 'look')));
+    assert.deepEqual([...all].filter((key) => !ROW_SETTINGS.includes(key) && !others.includes(key)), [], 'does it choose the rows a panel gets? Then ROW_SETTINGS of agents/proposal-check.js, else here');
+    assert.deepEqual([...ROW_SETTINGS, ...others].filter((key) => !all.has(key)), [], 'listed, and no setting any more');
+    assert.deepEqual(ROW_SETTINGS.filter((key) => others.includes(key)), []);
+});
+
 test('the result body the page builds passes the server\'s own validator (proposal_form.result_body)', async () => {
     const { panelRecords } = await load('agents/view-upload.js');
     const records = { 'cell-plot-a': { panel: 'cell-plot-a', state: 'ready', message: '', coverage: null, notices: [], rect: [0, 0, 1, 1], drawn: {} } };

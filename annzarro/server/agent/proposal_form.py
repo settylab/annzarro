@@ -31,6 +31,7 @@ EXPIRES_S = 30 * 60
 REVIEW_S = 30 * 60           # chosen (contract 4.3)
 
 #: why a proposal ended, in AnnZarro's words
+WHY_TABLE_FILTER = "It waits for the user, whatever this agent may do without asking: it would change or take away the filter or search of a table in their view."
 WHY_EXPIRED = "Nobody decided in time."
 WHY_SUPERSEDED = "The agent proposed something newer."
 WHY_WITHDRAWN = "The agent withdrew it."
@@ -249,8 +250,8 @@ def own_result(record, upload, pairs=None) -> dict:
 # ---- the page's bodies -------------------------------------------------------------------------------------------------------------
 
 ACCEPT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
-                    "auto": {"type": "boolean", "default": False}},
-                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, and whether it was applied unasked")
+                    "auto": {"type": "boolean", "default": False}, "table_filter": {"type": "boolean", "default": False}},
+                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, and whether it changes the filter of a table on screen")
 DECLINE_BODY = Shape({}, about="nothing travels from the user to the agent")
 RESULT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
                      "phase": {"type": "string", "enum": list(PHASES)}, "panels": {"type": ["object", "null"], "default": None},

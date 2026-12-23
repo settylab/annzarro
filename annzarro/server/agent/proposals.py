@@ -267,7 +267,7 @@ def stop_ended(config, user) -> None:
 
 # ---- decisions --------------------------------------------------------------------------------------------------------------------
 
-def accept(config, user, pid, sha256, page, auto=False) -> dict:
+def accept(config, user, pid, sha256, page, auto=False, table_filter=False) -> dict:
     """One locked step: pending, the same document, the grant and the dataset still the agent's, and, unasked, the level. Returns
     the accepted row; ``ProposalError`` otherwise."""
     def run(data):
@@ -287,11 +287,16 @@ def accept(config, user, pid, sha256, page, auto=False) -> dict:
             may, why = levels.may_apply(config, grant, dict(row), page)
             if not may:
                 raise ProposalError("level", 403, why=why)
+            if table_filter:                              # the page saw it: only the user takes a filter of theirs away
+                row["why"] = form.WHY_TABLE_FILTER
+                return dict(row), "table_filter"
         _finish(row, "accepted", None, clock(), applied="unasked" if auto else "by_user")
         return dict(row), None
     row, lost = update(config, run)
     if lost == "grant":
         raise ProposalError("not_pending", 409, status="withdrawn")
+    if lost == "table_filter":
+        raise ProposalError("level", 403, why=lost)
     if lost:
         _record_lost(config, row, lost)
         raise ProposalError("not_in_scope", 409, **lost.for_page)

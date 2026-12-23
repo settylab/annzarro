@@ -421,6 +421,19 @@ def test_accept_asks_the_levels_and_records_unasked(world, monkeypatch):
     assert asked == [(world.gid, pid, PAGE)] and world.get(pid)["applied"] == "unasked"
 
 
+def test_a_change_to_a_table_filter_waits_for_the_user_and_the_agent_is_told(world, monkeypatch):
+    from annzarro.server.agent import levels
+    monkeypatch.setattr(levels, "may_apply", lambda *given: (True, None))
+    pid = world.ok()["proposal"]
+    reply = world.accept(pid, auto=True, table_filter=True)
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "level", "why": "table_filter"})
+    told = world.get(pid)
+    assert told["status"] == "pending" and told["applied"] is None and "filter or search of a table" in told["why"]
+    assert world.accept(pid).status_code == 200
+    told = world.get(pid)
+    assert (told["status"], told["applied"], told["why"]) == ("accepted", "by_user", None)
+
+
 def test_another_users_proposal_is_not_found(tmp_path):
     world = World(tmp_path, auth=True)
     pid = world.ok()["proposal"]

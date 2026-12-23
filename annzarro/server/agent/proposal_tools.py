@@ -177,7 +177,7 @@ def get_proposal(ctx, args):
 
 
 def _moved(answer):
-    return answer["status"], answer["reviewing"], answer["result"]
+    return answer["status"], answer["reviewing"], answer["result"], answer["why"]
 
 
 def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
@@ -231,7 +231,7 @@ _PROPOSED = {
     "status": "`pending`, `accepted`, `declined`, `expired`, `superseded` or `withdrawn`.", "created": "When it was made.",
     "expires": "When it lapses if nobody decides.", "sha256": "The hash of the document the user sees.",
     "reviewing": "Whether the user is looking at it now.", "decided": "When the user decided, if they did.",
-    "applied": "What the page applied, once it did.", "why": "AnnZarro's words for how it ended, if it did.",
+    "applied": "What the page applied, once it did.", "why": "AnnZarro's words for how it ended, or why it waits for the user.",
     "result": "What the page reported of the panels and the filter, as far as this agent may be told.",
     "next": "What to call next."}
 TEXT = {"type": "string", "minLength": 1, "on": {"minLength": ("text_required", "{key} is required: say what you propose and why.")}}
