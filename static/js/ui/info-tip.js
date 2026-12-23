@@ -6,7 +6,7 @@
  * `content` is `{name, lines}`; a line is `{text, kind?}` with kind `muted`, `code` or `warn`. The flyout is one
  * `div.az-info-tip[role=tooltip]` in the document body with the id the caller gives (the caller owns the `aria-describedby`
  * that points at a hidden copy of the text), and it never takes the pointer. A target's native `title` is set aside while
- * the flyout shows, so there is one tooltip, and put back when it goes.
+ * the flyout shows, so there is one tooltip, and put back when it goes. It goes with its element: removed or hidden, too.
  *
  * When it shows (`bind`): 300 ms after the pointer rests on the target; at once when the target takes the focus (if the
  * caller's `focusShows()` says so); after a 500 ms press on touch, which also sets a flag that the target's click handler
@@ -34,12 +34,15 @@ export function createInfoTip({ id, timers = defaultTimers(), now = () => Date.n
     let tipFor = null;              // the element it describes
     let timer = null;
     let heldTitle = null;           // [element, title]
+    let watch = null;               // while shown: tells when the element it describes is removed or hidden
     let hiddenAt = -Infinity;       // when the flyout last went: a warm one carries over from it
 
+    const gone = (el) => !!el.getClientRects && el.getClientRects().length === 0;      // removed, or not displayed
     const stopTimer = () => { if (timer !== null) { timers.clear(timer); timer = null; } };
 
     function hide() {
         stopTimer();
+        if (watch) { watch.disconnect(); watch = null; }
         if (tip) { tip.remove(); tip = null; hiddenAt = now(); }
         if (heldTitle) { heldTitle[0].setAttribute('title', heldTitle[1]); heldTitle = null; }
         tipFor = null;
@@ -88,7 +91,7 @@ export function createInfoTip({ id, timers = defaultTimers(), now = () => Date.n
     }
 
     function show(target, content, beside = null) {
-        if (!content) return;
+        if (!content || gone(target)) return;
         if (tipFor === target && tip) return;
         if (heldTitle) { heldTitle[0].setAttribute('title', heldTitle[1]); heldTitle = null; }
         if (!tip) {
@@ -104,6 +107,12 @@ export function createInfoTip({ id, timers = defaultTimers(), now = () => Date.n
         const title = target.getAttribute('title');
         if (title) { heldTitle = [target, title]; target.removeAttribute('title'); }
         place(target, beside);
+        // A list or pop-over closed under a resting pointer sends no `mouseleave` and no `blur`: the element's box does tell
+        if (watch) watch.disconnect();
+        if (globalThis.ResizeObserver) {
+            watch = new globalThis.ResizeObserver(() => { if (gone(target)) hide(); });
+            watch.observe(target);
+        }
     }
 
     /** `show` after the hover delay (at once inside the warm window of a warm flyout). */

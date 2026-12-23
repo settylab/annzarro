@@ -36,7 +36,7 @@ FC = "kompot_de_Young_to_Old_fold_change"
 
 
 def shot_tile(page, pid, name):
-    page.add_style_tag(content="#notification-container, .notification, .hoverlayer, .az-info-tip { display: none !important; }")
+    page.add_style_tag(content="#notification-container, .notification, .hoverlayer { display: none !important; }")
     page.evaluate("(t) => document.querySelector(t).scrollIntoView({block: 'start'})", T(pid))
     page.evaluate("() => { const a = document.activeElement; if (a && a.blur) a.blur(); }")
     page.mouse.move(2, 2)

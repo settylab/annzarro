@@ -1,0 +1,1 @@
+**Choosing a color map with the mouse closes the list.** In the **Values** pop-over of the Cell-Gene Plot the list opened again after the choice. A description shown beside a row of a color map or palette list also goes when the list or its pop-over closes under a resting pointer; it stayed over the plot.
