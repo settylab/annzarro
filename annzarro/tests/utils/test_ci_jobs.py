@@ -126,6 +126,10 @@ def test_the_agents_run_on_macos_and_the_verdict_waits_for_them():
              if folder == "agent/bridge" or p.name.startswith("test_agent")}
     assert every <= _tests_of(job) | _tests_of(jobs["macos-listeners"]), "every test of the helper and of the agents' server"
     assert not _tests_of(job) & _tests_of(jobs["macos-listeners"]), "nothing twice"
+    steps = job["steps"][2:]
+    assert all("-p annzarro.tests.failures_at_once " in _spelled(job, step["run"]) for step in steps), "a step that runs out of time has said what failed"
+    assert sum(step["timeout-minutes"] for step in steps) < job["timeout-minutes"], "a hang fails its step; the job does not run out of time"
+    assert all(step["if"] == "${{ !cancelled() }}" for step in steps[1:]), "one step that fails does not keep the others from running"
 
 
 def test_every_test_of_the_desktop_app_runs_from_the_checkout_and_on_the_packaged_app():

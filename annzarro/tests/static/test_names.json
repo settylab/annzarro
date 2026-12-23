@@ -17974,6 +17974,7 @@
   "test_a_name_is_not_taken_for_another_dataset_that_is_shown_by_a_shorter_one",
   "test_a_path_before_a_key_never_makes_it_the_users_own_key",
   "test_a_path_before_a_key_never_makes_it_the_users_own_key_in_a_drawing",
+  "test_a_path_that_is_one_again_loses_the_home_folder_above_it_too",
   "test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused",
   "test_a_text_that_is_a_path_again_once_one_is_cut_is_refused",
   "test_a_text_that_is_only_a_path_is_refused",

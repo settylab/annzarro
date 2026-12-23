@@ -340,7 +340,8 @@ else:
 @pytest.fixture(scope="module")
 def older_python():
     """A Python of 3.8 or later whose OpenSSL has TLS 1.3 and is older than 3.5: ``ANNZARRO_OLDER_OPENSSL_PYTHON``, or the system's."""
-    look = "import ssl, sys; sys.exit(not (sys.version_info >= (3, 8) and (1, 1, 1) <= ssl.OPENSSL_VERSION_INFO[:3] < (3, 5)))"
+    # macOS's own is built with LibreSSL, which calls itself 2.0 and has no TLS 1.3
+    look = "import ssl, sys; sys.exit(not (sys.version_info >= (3, 8) and ssl.HAS_TLSv1_3 and (1, 1, 1) <= ssl.OPENSSL_VERSION_INFO[:3] < (3, 5)))"
     for python in (os.environ.get("ANNZARRO_OLDER_OPENSSL_PYTHON"), "/usr/bin/python3"):
         if python and shutil.which(python) and subprocess.run([python, "-I", "-c", look], capture_output=True, timeout=60).returncode == 0:
             return python

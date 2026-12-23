@@ -49,16 +49,17 @@ class Door:
             self.contexts.append(context)
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.port = self.listener.getsockname()[1]
-        self.tries = 0
+        self.listener.settimeout(0.1)              # macOS refuses to shut a listening socket down: the thread looks for its end itself
+        self.tries, self.ended = 0, False
         self.thread = threading.Thread(target=self._serve, daemon=True)
         self.thread.start()
 
     def _serve(self):
-        while True:
+        while not self.ended:
             try:
                 raw, _ = self.listener.accept()
-            except OSError:
-                return
+            except TimeoutError:
+                continue
             self.tries += 1
             if not self.contexts:
                 raw.close()
@@ -82,11 +83,9 @@ class Door:
                 pass
 
     def close(self):
-        if self.listener.fileno() == -1:
-            return
-        self.listener.shutdown(socket.SHUT_RDWR)
-        self.listener.close()
+        self.ended = True
         self.thread.join(15)
+        self.listener.close()
 
 
 @pytest.fixture
@@ -151,8 +150,9 @@ def test_unlock_goes_to_the_entrance_and_its_key_opens_a_page(serve):      # noq
 
 
 def test_a_relay_that_passes_the_bytes_on_reads_nothing(serve):      # noqa: F811
-    served, seen = serve(), []
+    served, seen, ended = serve(), [], threading.Event()
     listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(0.1)              # as in Door
 
     def pump(source, sink):
         try:
@@ -164,18 +164,20 @@ def test_a_relay_that_passes_the_bytes_on_reads_nothing(serve):      # noqa: F81
             pass
 
     def relay():
-        while True:
+        while not ended.is_set():
             try:
                 near, _ = listener.accept()
-            except OSError:
-                return
+            except TimeoutError:
+                continue
             far = socket.create_connection(("127.0.0.1", served.port))
             for pair in ((near, far), (far, near)):
                 threading.Thread(target=pump, args=pair, daemon=True).start()
-    threading.Thread(target=relay, daemon=True).start()
+    relaying = threading.Thread(target=relay, daemon=True)
+    relaying.start()
     _change(served, entrance=f"https://127.0.0.1:{listener.getsockname()[1]}")
     data = local.unlock(str(state_dir_of_served(served)))
-    listener.shutdown(socket.SHUT_RDWR)
+    ended.set()
+    relaying.join(15)
     listener.close()
     passed = b"".join(seen)
     assert len(passed) > 1000

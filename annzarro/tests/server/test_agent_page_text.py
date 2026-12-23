@@ -2,11 +2,12 @@
 checked, hashed or kept (``page_text.as_shown``), and a name that two datasets bear is never taken for the first of them."""
 import hashlib
 import json
+import os
 import sys
 
 import pytest
 
-from annzarro.server import access
+from annzarro.server import access, path_display
 from annzarro.server.agent import activity, datasets, limits, proposals, renders, store
 from annzarro.tests.server.agent_helpers import Page, make_token, make_world, upload
 from annzarro.tests.server.rich_store import make_rich_store
@@ -100,7 +101,13 @@ def test_a_path_before_a_key_never_makes_it_the_users_own_key_in_a_drawing(world
     assert strict(world.page.get("state"))["renders"] == []
 
 
-def test_a_text_that_is_a_path_again_once_one_is_cut_is_refused(world):
+@pytest.fixture
+def far_home(monkeypatch, tmp_path):
+    """No home folder above this Python's: on a Mac both are the user's, and what is left of a path loses the home in the same pass."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+
+def test_a_text_that_is_a_path_again_once_one_is_cut_is_refused(world, far_home):
     root = sys.prefix
     first = root.index("/", 1)
     title = f"{root[:first]}/{root}/{root[first + 1:]}/b.zarr"          # the inner path goes, and its two ends are the path again
@@ -109,7 +116,17 @@ def test_a_text_that_is_a_path_again_once_one_is_cut_is_refused(world):
     assert [(f["code"], f["path"]) for f in payload["findings"]] == [("path_left", f"set.view.layout.panelConfigs.{TILE}.title")]
 
 
-def test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused(world):
+def test_a_path_that_is_one_again_loses_the_home_folder_above_it_too(world, monkeypatch):
+    root, home = sys.prefix, os.path.dirname(sys.prefix)
+    monkeypatch.setenv("HOME", home)
+    first = root.index("/", 1)
+    title = f"{root[:first]}/{root}/{root[first + 1:]}/b.zarr"
+    with world.app.app_context():
+        assert path_display.hide(title, "alice") == f"{os.path.basename(root)}/b.zarr"
+    world.ok(set=titled(title))
+
+
+def test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused(world, far_home):
     """The texts beside the set are held to the same end as the set: hiding them once more must change nothing."""
     root = sys.prefix
     first = root.index("/", 1)

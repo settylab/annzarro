@@ -456,7 +456,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 180           # more than the steps' limits together, as for Windows below
+    env:
+      PYTHONUNBUFFERED: '1'
+      PYTEST_ARGS: >-
+        -v -rsxfE -p no:cacheprovider -p annzarro.tests.failures_at_once --tb=short --durations=15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -472,8 +476,9 @@ jobs:
           app-python: 'true'
 
       - name: Helper and server
+        timeout-minutes: 40
         run: >
-          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --durations=15
+          python -m pytest $PYTEST_ARGS -n auto
           annzarro/tests/agent/bridge
           annzarro/tests/server/test_agent*.py
           annzarro/tests/server/test_desktop*.py
@@ -486,15 +491,30 @@ jobs:
           --deselect annzarro/tests/server/test_agent_guards.py
           --deselect annzarro/tests/server/test_agent_owner.py
 
-      - name: Drawing and pages
+      - name: Headless
         if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+        run: python -m pytest $PYTEST_ARGS annzarro/tests/headless
+
+      - name: Drawing
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
         env:
           ANNZARRO_REQUIRE_BROWSER: '1'
         run: >
-          python -m pytest -q -rsxfE -p no:cacheprovider --durations=15
-          annzarro/tests/headless
-          annzarro/tests/integration/test_check_render.py
+          python -m pytest $PYTEST_ARGS
           annzarro/tests/browser/test_agent_lane.py
+          annzarro/tests/integration/test_check_render.py
+
+      - name: Pages
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+        run: >
+          python -m pytest $PYTEST_ARGS
           annzarro/tests/browser/test_agents_late_answers.py
           annzarro/tests/browser/test_agents_prompt_helper.py
           annzarro/tests/browser/test_agents_real_routes.py
