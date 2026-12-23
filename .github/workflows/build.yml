@@ -133,6 +133,17 @@ jobs:
           python annzarro/desktop/scripts/smoke_server.py "$exe" --dataset annzarro/tests/data/fixture_small.zarr
           python annzarro/desktop/scripts/smoke_server.py "$exe" --dataset annzarro/tests/data/fixture_small_v3.zarr --agents
 
+      - name: Certificates (recorded; must pass once the repair is in)
+        # A green step is no proof: it prints whether the frozen program accepts a public site's certificate, and fails nothing.
+        # The site gets a TLS handshake and no request.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          exe=annzarro/desktop/electron/server/annzarro-server/annzarro-server
+          [[ "$RUNNER_OS" == Windows ]] && exe="$exe.exe"
+          python annzarro/desktop/scripts/certificate_check.py "$exe"
+
       - name: Install Electron toolchain
         working-directory: annzarro/desktop/electron
         run: npm ci

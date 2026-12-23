@@ -10,6 +10,7 @@ binary (.github/workflows/build.yml).
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -280,6 +281,17 @@ def test_a_build_with_an_old_openssl_stops_before_it_makes_anything(monkeypatch)
     monkeypatch.setattr(build.venv, "create", lambda *a, **k: pytest.fail("an environment was made"))
     with pytest.raises(SystemExit, match="OpenSSL 3.0.2"):
         build.main([])
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("openssl"), reason="needs a shell and the openssl program")
+def test_the_record_of_certificates_tells_a_refused_one_from_an_accepted_one(tmp_path, capfd):
+    """The two controls, with this checkout in place of the frozen program; no site outside is asked."""
+    program = tmp_path / "annzarro-server"
+    program.write_text(f'#!/bin/sh\nPYTHONPATH="{ROOT}" exec "{sys.executable}" -m annzarro.cli "$@"\n')
+    program.chmod(0o700)
+    assert _script("certificate_check").main([str(program), "--site", ""]) == 0
+    said = capfd.readouterr().out
+    assert "an unknown certificate: NOT TRUSTED (as it must be)" in said and "with --ca: ACCEPTED (as it must be)" in said, said
 
 
 def test_only_the_intel_mac_build_holds_the_library_for_keys_back():
