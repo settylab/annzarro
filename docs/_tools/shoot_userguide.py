@@ -130,10 +130,10 @@ def annotate(path: Path, marks, badge="tl"):
     d = ImageDraw.Draw(im)
     r = int(11 * DSF)
     font = _font(int(13 * DSF))
-    for label, (x0, y0, x1, y1) in marks:
+    for label, (x0, y0, x1, y1), *own in marks:          # own: this mark's badge place, instead of the picture's
         pad = int(2 * DSF)
         d.rectangle([x0 - pad, y0 - pad, x1 + pad, y1 + pad], outline=ACCENT, width=int(2 * DSF))
-        if badge == "tr":
+        if (own[0] if own else badge) == "tr":
             cx = max(r, min(im.width - r, x1 + pad + int(0.5 * r)))
             cy = max(r, min(im.height - r, y0 - pad - int(0.3 * r)))
         else:
@@ -172,13 +172,13 @@ def capture(sh, page, name, region=None, marks=(), hide_modebar=True, hover=Fals
         ox = oy = 0
     if marks:
         boxes = []
-        for label, sel in marks:
+        for label, sel, *own in marks:
             b = page.locator(sel).first.bounding_box()
             if b is None:
                 sh.log.append(f"{name}: mark {label} {sel} not visible")
                 continue
             boxes.append((label, ((b["x"] - ox) * DSF, (b["y"] - oy) * DSF,
-                                  (b["x"] - ox + b["width"]) * DSF, (b["y"] - oy + b["height"]) * DSF)))
+                                  (b["x"] - ox + b["width"]) * DSF, (b["y"] - oy + b["height"]) * DSF), *own))
         annotate(path, boxes)
     for st in (style, nohover):
         if st:
@@ -639,9 +639,10 @@ def shoot_tables(sh, data_dir):
     sh.ready(page)
     info = page.locator(f"{t} .dataTables_info").inner_text()
     sh.log.append(f"tables: searchbuilder info = {info}")
+    page.add_style_tag(content=".az-filter-foot { width: fit-content; min-width: 14em; }")   # the box of mark 4 ends after the count
     capture(sh, page, "tables-searchbuilder", pop, marks=[
         (1, f"{pop} .dtsb-criteria >> nth=0"), (2, f"{pop} .dtsb-criteria >> nth=1 >> .dtsb-left"),
-        (3, f"{pop} .dtsb-group .dtsb-group .dtsb-logic"), (4, f"{pop} .az-filter-foot")])
+        (3, f"{pop} .dtsb-group .dtsb-group .dtsb-logic"), (4, f"{pop} .az-filter-foot", "tr")])
     close_filter(page, t)
 
     # Link the gene plot to the table
