@@ -100,7 +100,7 @@ def test_a_plot_that_loads_again_for_its_table_says_it_waits_until_it_is_drawn(o
     page, let_go = opened(case)
     # the table has its rows, and the plot has begun again with them
     page.wait_for_function("(id) => /of [\\d,]+/.test(document.querySelector(`.tile[data-tile-id=\"${id}\"] .dataTables_info`)?.textContent || '')", arg=ps.T)
-    page.wait_for_function(f"(id) => !/Table 1/.test(({WORDS})(id))", arg=ps.CELLS)
+    page.wait_for_function(f"(id) => {{ const said = ({WORDS})(id); return said && !/Table 1/.test(said); }}", arg=ps.CELLS)      # one frame can pass between the two lines
     says_it_waits(page, ps.CELLS)
     drawn_and_over(page, let_go, ps.CELLS)
 
