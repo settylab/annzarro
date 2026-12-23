@@ -17317,6 +17317,7 @@
   "test_the_apps_server_refuses_a_foreign_host_on_every_kind_of_agent_route"
  ],
  "annzarro/tests/server/test_agent_entrance.py": [
+  "test_48_that_never_send_a_byte_give_their_places_back_at_the_deadline",
   "test_64_that_drip_48_are_let_in_each_for_its_time_and_16_are_closed_at_once",
   "test_a_body_that_is_too_large_or_of_no_known_length_is_refused_unread",
   "test_a_browser_is_refused",
@@ -18667,6 +18668,7 @@
   "test_what_a_visitor_left_behind_is_removed_and_nobody_elses"
  ],
  "annzarro/tests/server/test_agent_way_a.py": [
+  "test_a_connection_without_a_byte_may_go_unnoted_on_windows_and_one_with_a_byte_never",
   "test_a_door_that_closes_at_once_is_tried_three_times",
   "test_a_door_with_another_key_gets_no_byte_of_a_request",
   "test_a_door_with_another_suite_gets_nothing",

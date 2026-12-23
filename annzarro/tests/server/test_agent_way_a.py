@@ -88,9 +88,22 @@ class Door:
         self.listener.close()
 
 
+def came(other, *sent, hard_end=os.name == "nt"):
+    """Whether each connection in turn sent a request (True) or not a byte of one (False). On Windows a client that ends hard can leave no
+    connection noted: there one of which nothing is expected may be missing. A byte that came is always noted, and is wrong there too."""
+    got = [bool(data) for data in other.got]
+    return got == list(sent) or (hard_end and got == [one for one in sent if one])
+
+
 def nothing_came(other):
-    """A connection was there and not a byte of a request came. On Windows a client that ends hard can leave no connection noted: an empty list is right there too."""
-    return other.got == [b""] or (os.name == "nt" and other.got == [])
+    return came(other, False)
+
+
+@pytest.mark.parametrize("got,here,on_windows", [
+    ([b"a", b"b", b"", b"c"], True, True), ([b"a", b"b", b"c"], False, True), ([b"a", b"b", b"x", b"c"], False, False), ([b"a", b"b"], False, False)])
+def test_a_connection_without_a_byte_may_go_unnoted_on_windows_and_one_with_a_byte_never(got, here, on_windows):
+    other = SimpleNamespace(got=got)
+    assert [came(other, True, True, False, True, hard_end=hard) for hard in (False, True)] == [here, on_windows]
 
 
 @pytest.fixture
@@ -219,7 +232,7 @@ def test_the_second_connection_is_to_the_same_key_or_gets_nothing(door, tmp_path
     with pytest.raises(local.LocalError, match="not the AnnZarro that wrote the file"):
         local.unlock(_run_to(tmp_path, other.port, _key_of(ours)))
     other.close()
-    assert len(other.got) == 2 and b"local/hello" in other.got[0] and other.got[1] == b""
+    assert came(other, True, False) and b"local/hello" in other.got[0], other.got
 
 
 def test_the_right_key_without_the_run_secret_gets_no_proof(door, tmp_path):

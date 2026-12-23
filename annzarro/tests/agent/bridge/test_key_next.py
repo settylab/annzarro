@@ -12,7 +12,7 @@ from annzarro.agent.bridge import door, key_connect, key_local, local, records, 
 from annzarro.server.agent import identity, instance, key_change, tools
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
 from annzarro.tests.server.test_agent_entrance import certificate
-from annzarro.tests.server.test_agent_way_a import _key_of, door as listener      # noqa: F401  (a fixture)
+from annzarro.tests.server.test_agent_way_a import _key_of, came, door as listener      # noqa: F401  (a fixture)
 
 DAY = 86400
 WAYS = pytest.mark.parametrize("way", ["entrance", "page"])
@@ -464,7 +464,7 @@ def test_the_door_takes_both_keys_before_and_the_old_one_no_more_after(listener,
     assert isinstance(refused.value.__cause__, transport.AnotherKey)
     _call(side)
     far.close()
-    assert [bool(sent) for sent in far.got] == [True, True, False, True], "nothing was sent to the old key"
+    assert came(far, True, True, False, True), ("nothing was sent to the old key", far.got)
 
 
 def test_a_request_that_took_longer_does_not_bring_the_old_key_back(listener, two, monkeypatch):      # noqa: F811

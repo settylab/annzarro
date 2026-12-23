@@ -502,6 +502,17 @@ class _Drips(threading.Thread):
                 return
 
 
+def ask_when_a_place_is_free(served, until):
+    """The far end sees its connection end a moment before the thread that served it gives the place back."""
+    while True:
+        try:
+            return served.ask("GET", HELLO)
+        except OSError:
+            if time.monotonic() >= until:
+                raise
+            time.sleep(0.05)
+
+
 def test_64_that_drip_48_are_let_in_each_for_its_time_and_16_are_closed_at_once(serve, quick):
     """One byte every 0.25 s, so a limit on silence would never end one."""
     served = serve()
@@ -526,8 +537,7 @@ def test_64_that_drip_48_are_let_in_each_for_its_time_and_16_are_closed_at_once(
         assert len(at) == 64, "every one was ended"
         early = [n for n, when in at.items() if when < DEADLINE / 2]
         assert len(early) == 16 and all(DEADLINE - 0.1 <= when <= DEADLINE + 2 for n, when in at.items() if n not in early), sorted(at.values())
-        assert served.ask("GET", HELLO).status == 200
-        assert time.monotonic() - began < DEADLINE + 4, "an agent is answered soon after"
+        assert ask_when_a_place_is_free(served, began + DEADLINE + 4).status == 200, "an agent is answered soon after"
     finally:
         drips.over.set()
         for sock in socks:
@@ -556,6 +566,25 @@ def test_a_request_that_arrives_byte_by_byte_is_ended_at_the_deadline(serve, qui
 
 def served_empty(served):
     return not served.entrance._servers[0].places._held
+
+
+def test_48_that_never_send_a_byte_give_their_places_back_at_the_deadline(serve, quick):
+    """As those that drip do."""
+    served = serve()
+    began = time.monotonic()
+    silent = [socket.create_connection(("127.0.0.1", served.port)) for _ in range(48)]
+    try:
+        while len(served.entrance._servers[0].places._held) < 48 and time.monotonic() - began < DEADLINE / 2:
+            time.sleep(0.02)
+        assert len(served.entrance._servers[0].places._held) == 48
+        assert ask_when_a_place_is_free(served, began + DEADLINE + 4).status == 200
+        assert time.monotonic() - began >= DEADLINE - 0.1, "until then there was none"
+        while not served_empty(served) and time.monotonic() - began < DEADLINE + 4:
+            time.sleep(0.02)
+        assert served_empty(served)
+    finally:
+        for sock in silent:
+            sock.close()
 
 
 def test_one_that_goes_on_sending_after_its_answer_is_not_listened_to(serve, quick):
