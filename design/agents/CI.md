@@ -43,7 +43,7 @@ precondition, and `ANNZARRO_FAIL_ON_SKIP=1` turns a skip into a failure.
 | `macos-queued` | macOS | rapid settle (large, three plots); the listing signature tests five times | `ANNZARRO_REQUIRE_BROWSER` | LQ2, LQ3 |
 | `stock-zlib` | Ubuntu | the bundle's gzip budget | `ANNZARRO_REQUIRE_STOCK_ZLIB` | LQ1 |
 | `macos-agents` | macOS | the agents' helper and server tests, drawing, the agents' pages in Chromium and WebKit | `ANNZARRO_REQUIRE_BROWSER` | |
-| `windows-agents` | Windows | the same helper and server tests; may fail, blocks nothing | | |
+| `windows-agents` | Windows | `test_access_windows.py`, then the same helper and server tests in parts with a time limit each, every failure printed at once (`annzarro/tests/failures_at_once.py`); may fail, blocks nothing | | |
 | `desktop-app` | Linux | the desktop app's own tests (`annzarro/desktop/electron/test/`) and the port test, from the checkout with npm's Electron; `build.yml` runs them on the packaged app for macOS, Windows and Linux, on a tag or by hand | | |
 
 `two-users` uses `sudo` for the second account (`useradd`), its passwordless `sudo -n -u` rule, and, only if that

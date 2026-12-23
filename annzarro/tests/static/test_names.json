@@ -205,6 +205,9 @@
   "test_where_plain_http_is_closed_the_door_is_named",
   "test_with_the_door_in_reach_the_pages_port_is_never_used"
  ],
+ "annzarro/tests/agent/bridge/test_key_world.py": [
+  "test_the_site_stops_where_a_closed_port_takes_two_seconds_to_refuse"
+ ],
  "annzarro/tests/agent/bridge/test_local.py": [
   "test_a_file_left_by_a_crash_is_dead",
   "test_a_malformed_run_file_is_refused",
@@ -21580,6 +21583,7 @@
   "test_a_malformed_list_is_refused",
   "test_a_new_job_runs_with_l3_and_fails_on_a_skip",
   "test_a_repeated_section_makes_every_run_and_fails_if_one_failed",
+  "test_a_run_that_is_stopped_has_already_printed_its_failures",
   "test_an_empty_list_fails_the_plan_step",
   "test_an_id_is_matched_against_a_strict_pattern",
   "test_every_job_that_sets_up_annzarro_has_the_same_node",

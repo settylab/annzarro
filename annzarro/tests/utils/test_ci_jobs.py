@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import zlib
 from pathlib import Path
 
@@ -96,9 +97,15 @@ def test_the_two_user_job_runs_the_test_after_the_second_user_action():
         assert part in action
 
 
+def _spelled(job, command):
+    """``command`` with the job's ``env`` put in, as its shell does."""
+    return re.sub(r"\$([A-Z_]+)\b", lambda m: str(job.get("env", {}).get(m.group(1), m.group())), command)
+
+
 def _tests_of(job):
-    """The files a job's pytest commands run, with globs and folders resolved. ``--ignore`` leaves out no file that is named, by a glob too."""
-    named = re.findall(r"(--deselect (?=\S+\.py(?:\s|$)))?(annzarro/tests/[\w/*]+(?:\.py)?)", runs(job))
+    """The files a job's pytest commands run, with globs, folders and the lists in the job's ``env`` resolved. ``--ignore`` leaves out no file that
+    is named, by a glob too."""
+    named = re.findall(r"(--deselect (?=\S+\.py(?:\s|$)))?(annzarro/tests/[\w/*]+(?:\.py)?)", _spelled(job, runs(job)))
     files = {out: {f.relative_to(ROOT).as_posix() for ignore, name in named if bool(ignore) is out for p in ROOT.glob(name)
                    for f in ([p] if p.is_file() else p.rglob("test_*.py"))} for out in (True, False)}
     assert all(list(ROOT.glob(name)) for _, name in named), named
@@ -140,9 +147,18 @@ def test_the_agents_on_windows_block_nothing():
     assert {"annzarro/tests/agent/bridge/test_key_connect.py", "annzarro/tests/server/test_agent_entrance.py",
             "annzarro/tests/server/test_access_windows.py"} <= _tests_of(job)
     assert all(step["shell"] == "bash" for step in job["steps"] if "run" in step), "the globs are the shell's"
-    for step in job["steps"][2:]:
-        assert "--continue-on-collection-errors" in step["run"], "one file that Windows cannot import does not keep the others from running"
-        assert step["timeout-minutes"] < job["timeout-minutes"], "a test that hangs fails its step, and the job does not run out of time"
+    commands = [_spelled(job, step["run"]) for step in job["steps"][2:]]
+    for command in commands:
+        assert "--continue-on-collection-errors" in command, "one file that Windows cannot import does not keep the others from running"
+        assert "-p annzarro.tests.failures_at_once " in command and "--tb=short" in command, "a step that runs out of time has said what failed"
+    assert sum(step["timeout-minutes"] for step in job["steps"][2:]) < job["timeout-minutes"], "a hang fails its step; the job does not run out of time"
+    assert all(step["if"] == "${{ !cancelled() }}" for step in job["steps"][3:]), "one step that fails does not keep the others from running"
+    assert commands[0].split()[-1] == "annzarro/tests/server/test_access_windows.py", "alone, and first"
+    parts = {}
+    for command in commands[1:]:
+        tests, shard = command.split(" --shard ")
+        parts.setdefault(tests, []).append(shard)
+    assert sorted(parts.values()) == [["1/2", "2/2"], ["1/3", "2/3", "3/3"]], "every part of each list"
 
 
 def test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_and_with_one_that_has_not():
@@ -496,3 +512,29 @@ def test_a_listed_test_belongs_to_the_job_its_folder_says():
     in_page = ("annzarro/tests/browser/", "annzarro/tests/e2e/")
     assert [t["id"] for t in lanes["browser"]["tests"] if not t["id"].startswith(in_page)] == []
     assert [t["id"] for t in lanes["python"]["tests"] if t["id"].startswith(in_page)] == []
+
+
+def test_a_run_that_is_stopped_has_already_printed_its_failures(tmp_path):
+    (tmp_path / "test_planted.py").write_text(
+        "import time\nimport pytest\n\n"
+        "@pytest.fixture\ndef broken_end():\n    yield\n    raise OSError('from the teardown')\n\n"
+        "def test_one():\n    assert 'planted' == 'failure'\n\n"
+        "def test_two(broken_end):\n    pass\n\n"
+        "def test_three():\n    time.sleep(30)\n")
+    said = tmp_path / "said.txt"
+    with open(said, "w") as out:
+        run = subprocess.Popen([sys.executable, "-m", "pytest", "-v", "-n", "1", "-p", "no:cacheprovider", "-p", "annzarro.tests.failures_at_once", "--tb=short",
+                                "--rootdir", str(tmp_path), "-c", os.devnull, str(tmp_path / "test_planted.py")],
+                               cwd=str(ROOT), stdout=out, stderr=subprocess.STDOUT)
+    try:
+        end = time.monotonic() + 60
+        while "ERROR" not in said.read_text() and run.poll() is None and time.monotonic() < end:
+            time.sleep(0.1)
+        time.sleep(1)
+    finally:
+        run.kill()
+        run.wait(30)
+    text = said.read_text()
+    assert "short test summary" not in text, "stopped before its end"
+    assert "--- failed: test_planted.py::test_one" in text and "assert 'planted' == 'failure'" in text, text
+    assert "--- error at teardown: test_planted.py::test_two" in text and "OSError: from the teardown" in text, text

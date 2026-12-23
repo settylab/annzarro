@@ -501,14 +501,32 @@ jobs:
           annzarro/tests/browser/test_agents_request_code.py
 
   # The agents on Windows: the same helper and server tests as on macOS. Not in the verdict, and a failure does not fail the
-  # run (continue-on-error): whether agents are offered on Windows is not decided.
+  # run (continue-on-error): whether agents are offered on Windows is not decided. Each part has its own time limit, and a
+  # failure is printed when it happens, so that a part that runs out of time has still said what failed.
   windows-agents:
     name: Windows agents (helper, server; may fail)
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 170           # more than the steps' limits together: a job that runs out of time is cancelled
     continue-on-error: true
+    env:
+      PYTHONUNBUFFERED: '1'
+      # logical: `auto` counts physical cores, half of what the runner has
+      PYTEST_ARGS: >-
+        -v -rsxfE -n logical -p no:cacheprovider -p annzarro.tests.failures_at_once --tb=short --continue-on-collection-errors
+      HELPER: annzarro/tests/agent/bridge
+      SERVER: >-
+        annzarro/tests/server/test_agent*.py
+        annzarro/tests/server/test_desktop*.py
+        annzarro/tests/server/test_admin_atomic_store.py
+        annzarro/tests/server/test_own_files.py
+        annzarro/tests/server/test_secret_key.py
+        annzarro/tests/utils/test_loopback.py
+        annzarro/tests/utils/test_server_record.py
+        annzarro/tests/utils/test_windows_access.py
+        annzarro/tests/headless/test_cdp_windows.py
+        annzarro/tests/server/test_start_detach.py
     steps:
       - uses: actions/checkout@v7
         with:
@@ -523,30 +541,40 @@ jobs:
           browser: 'false'
           app-python: 'true'
 
-      - name: Helper
-        timeout-minutes: 20            # a step that hangs fails the job, which may fail; a job that runs out of time is cancelled
+      - name: Who can be given a local folder
+        timeout-minutes: 10
         shell: bash
-        run: >
-          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short --continue-on-collection-errors
-          annzarro/tests/agent/bridge
+        run: python -m pytest $PYTEST_ARGS annzarro/tests/server/test_access_windows.py
 
-      - name: Server
+      - name: Helper 1/2
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        shell: bash
+        run: python -m pytest $PYTEST_ARGS $HELPER --shard 1/2
+
+      - name: Helper 2/2
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        shell: bash
+        run: python -m pytest $PYTEST_ARGS $HELPER --shard 2/2
+
+      - name: Server 1/3
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         shell: bash
-        run: >
-          python -m pytest -q -rsxfE -n auto -p no:cacheprovider --tb=short --continue-on-collection-errors
-          annzarro/tests/server/test_access_windows.py
-          annzarro/tests/server/test_agent*.py
-          annzarro/tests/server/test_desktop*.py
-          annzarro/tests/server/test_admin_atomic_store.py
-          annzarro/tests/server/test_own_files.py
-          annzarro/tests/server/test_secret_key.py
-          annzarro/tests/utils/test_loopback.py
-          annzarro/tests/utils/test_server_record.py
-          annzarro/tests/utils/test_windows_access.py
-          annzarro/tests/headless/test_cdp_windows.py
-          annzarro/tests/server/test_start_detach.py
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 1/3
+
+      - name: Server 2/3
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        shell: bash
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 2/3
+
+      - name: Server 3/3
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        shell: bash
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 3/3
 
   # LQ1: the gzip budget of the Plotly bundle under stock zlib.
   stock-zlib:

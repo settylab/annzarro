@@ -45,7 +45,7 @@ class Site:
         end = time.monotonic() + 10             # a thread that still waits on the closed port lets one more connection in, and resets it
         while time.monotonic() < end:
             try:
-                socket.create_connection(("127.0.0.1", self.port), 1).close()
+                socket.create_connection(("127.0.0.1", self.port), 5).close()      # Windows refuses after 2 s
             except ConnectionRefusedError:
                 return
             except OSError:
