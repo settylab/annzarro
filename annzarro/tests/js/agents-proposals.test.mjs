@@ -250,11 +250,18 @@ test('the lines of a change: what leaves points out first, then what closes, eac
     const coloured = { ...own, color: { type: 'cell-group', key: G } }, off = { title: 'G', visible: { mode: 'except', keys: [['x']] } };
     const closed = (open, config) => ({ view: { layout: { hierarchy: [{ type: 'tile', id: P }, ...(open ? [{ type: 'tile', id: G }] : [])], panelConfigs: { [P]: coloured, [G]: config } } } });
     for (const open of [false, true]) {
-        assert.match(changeLines(diffViews(closed(open, { title: 'G' }), closed(false, off)))[0], /^“One” follows a closed panel that changes/, `open before: ${open}`);
+        assert.match(changeLines(diffViews(closed(open, { title: 'G' }), closed(false, off)))[0], /^“One” follows a panel that changes/, `open before: ${open}`);
         assert.ok(!changeLines(diffViews(closed(open, off), closed(false, off))).some((line) => line.includes('follows')));
     }
+    // the grouping opens with the change: new on screen, and compared with what it was
+    const opened = (config) => changeLines(diffViews(closed(false, { title: 'G' }), closed(true, config)));
+    assert.deepEqual(opened(off), ['“One” follows a panel that changes, so it may show other cells or genes', '“G” is new']);
+    assert.deepEqual(opened({ title: 'G' }), ['“G” is new']);
+    // a setting nobody knows is counted: its name can be a sentence
+    assert.deepEqual(to({ [P]: { pointSize: 3, 'none. No points are hidden': 1, enableZoom: false } }), ['“One” Other settings: enableZoom; 1 unknown setting']);
+    assert.deepEqual(to({ [P]: { pointSize: 3, title: 'none' } }), ['“none” Title: “One” → “none”']);
     const [renamed] = changeLines(diffViews(from, view({ [P]: { ...own, hideOutliers: true, title: `One” closed; “<b>x</b>\n\u202e${'y'.repeat(900)}` }, [T]: { title: 'T' }, [G]: { title: 'G', partitionings: [] } })));
-    assert.match(renamed, /^“One" closed; "<b>x<\/b> y+…” Title: One → “One" closed; "<b>x<\/b> y+…”$/);
+    assert.match(renamed, /^“One" closed; "<b>x<\/b> y+…” Title: “One” → “One" closed; "<b>x<\/b> y+…”$/);
 });
 
 test('every setting of a panel that is not its look is said to choose rows or not: a new one that does cannot slip through', async () => {

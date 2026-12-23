@@ -163,9 +163,12 @@ function summaryChanges(was, will) {
     return out;
 }
 
-/** The words of a key that no summary row accounts for, as "Other settings: a, b and n more". */
-function otherSettings(keys) {
-    const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
+/** The words of the keys that no summary row accounts for, as "Other settings: a, b and n more". A key the type does not have is counted: its name can be any text. */
+function otherSettings(all, type) {
+    const keys = all.filter(k => classOf(type, k) !== 'K12');
+    const unknown = all.length - keys.length;
+    const named = [keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : ''), unknown ? `${unknown} unknown setting${unknown === 1 ? '' : 's'}` : '']
+        .filter(Boolean).join('; ');
     return { label: `Other settings: ${named}`, old: null, new: null };
 }
 
@@ -195,7 +198,7 @@ function changed(was, will, titles, env) {
     const onOff = (form, k) => (typeof (a[k] ?? b[k]) === 'boolean' ? (form[k] ? 'on' : 'off') : null);
     out.push(...others.filter(hides).map(k => ({ label: onOff(a, k) ? labelOf(will.type, k) : `${labelOf(will.type, k)}: changed`, old: onOff(a, k), new: onOff(b, k), hides: true })));
     const rest = others.filter(k => !hides(k));
-    if (rest.length) out.push(otherSettings(rest));
+    if (rest.length) out.push(otherSettings(rest, will.type));
     if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });
     // what leaves cells, genes or groups out is said first: a plot with fewer points looks like another result
     return out.sort((x, y) => !!y.hides - !!x.hides);
@@ -286,7 +289,11 @@ export function diffViews(before, after) {
             if (now && changed(now, p, titles, env).length) differing.add(p.id);
             continue;
         }
-        if (!nowOpen) { add(p, 'new'); continue; }
+        if (!nowOpen) {
+            if (now && changed(now, p, titles, env).length) differing.add(p.id);
+            add(p, 'new');
+            continue;
+        }
         // a tile listed without a `panelConfigs` entry is the entry {}: both ways of opening a view remove every id it names, and the panel is built from nothing (design 12.1)
         const changes = changed(now, p, titles, env);
         if (changes.length) differing.add(p.id);

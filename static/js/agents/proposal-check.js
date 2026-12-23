@@ -63,12 +63,12 @@ export function changesTableFilter(before, after) {
 /** The length of a value in the notice (chosen). */
 const VALUE = 30;      // contract-value-ok: a character count, not limits.levelRenewS seconds
 
-/** A value as the notice says it: a short word or a number bare, all else quoted, as it can be an agent's text. */
-const valueText = (value) => (/^[\w.+%-]{1,12}$/.test(value) ? value : quoted(value, VALUE));
+/** Every word of a line is AnnZarro's own or stands in quotes, as a title or a value can be an agent's: bare are numbers and the words a switch or an absent value has. */
+const valueText = (label, value) => (/^-?\d+(\.\d+)?$/.test(value) || (label !== 'Title' && ['on', 'off', 'default', 'none'].includes(value)) ? value : quoted(value, VALUE));
 
 function changeLine({ key, label, old, new: now }) {
-    if (key === 'follows') return 'follows a closed panel that changes, so it may show other cells or genes';       // its label holds that panel's title
-    return old === null && now === null ? label : `${label}: ${valueText(old)} → ${valueText(now)}`;
+    if (key === 'follows') return 'follows a panel that changes, so it may show other cells or genes';       // its label holds that panel's title
+    return old === null && now === null ? label : `${label}: ${valueText(label, old)} → ${valueText(label, now)}`;
 }
 
 /**

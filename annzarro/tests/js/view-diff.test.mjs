@@ -62,7 +62,7 @@ test("a key the incoming panel does not write is not claimed: a live panel carri
   assert.equal(d.same, true);
   // an undeclared key the incoming panel writes and the open one holds otherwise is named (design 0100-view-diff, K12)
   const named = diffViews(side(view({ open: { "cell-plot-1": plot({ runtimeState: 1 }) } })), side(view({ open: { "cell-plot-1": plot({ runtimeState: 2 }) } })));
-  assert.deepEqual(named.panels[0].changes.map(c => c.label), ["Other settings: runtimeState"]);
+  assert.deepEqual(named.panels[0].changes.map(c => c.label), ["Other settings: 1 unknown setting"]);
 });
 
 test("key order and the closed marker do not make a change", () => {
@@ -225,11 +225,11 @@ test("transient state and values at their default are not a change", () => {
 });
 
 test("what leaves points out comes first by its name; more than five other settings are named five, then 'and n more'", () => {
-  const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo", "showLegend", "styleDefault"];
+  const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo", "showLegend", "styleDefault", "highlightFocusedCell"];
   const at = (value) => side(view({ open: { "cell-plot-1": plot(Object.fromEntries(keys.map(k => [k, value]))) } }));
   const change = diffViews(at(true), at(false)).panels[0].changes;
   assert.deepEqual(change.slice(0, 3).map(c => c.label), ["Hide NaN", "Hide outliers", "Remove filtered cells"]);
-  assert.deepEqual(change.map(c => c.label).filter(l => l.startsWith("Other settings")), ["Other settings: enablePan, enableZoom, fontFamily, showHoverInfo, showLegend and 2 more"]);
+  assert.deepEqual(change.map(c => c.label).filter(l => l.startsWith("Other settings")), ["Other settings: enablePan, enableZoom, highlightFocusedCell, showHoverInfo, sortByColor and 1 more; 2 unknown settings"]);
 });
 
 test("a different arrangement of the same panels is a layout row", () => {

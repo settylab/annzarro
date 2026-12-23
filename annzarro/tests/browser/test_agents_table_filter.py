@@ -217,4 +217,4 @@ def test_a_closed_grouping_that_turns_a_group_off_is_said_of_the_plot_that_reads
     assert not made["isError"], json.dumps(made)[:1500]
     page.wait_for_selector(FOUND, timeout=45000)
     lines = page.eval_on_selector_all(f"{FOUND} li", "(all) => all.map((li) => li.textContent)")
-    assert any("follows a closed panel that changes" in line for line in lines[:1]), lines
+    assert any("follows a panel that changes" in line for line in lines[:1]), lines
