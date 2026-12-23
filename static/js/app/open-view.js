@@ -29,9 +29,10 @@ export function createViewOpener(host) {
     /**
      * Replace the view on screen by `view` on `datasetPath`.
      * @returns {Promise<{status: 'ok'|'cancelled', failed: ?boolean, tooMany: boolean, tiles: number, position: ?number}>} `position`: the history position of
-     *   the entry written, null when none was pushed. `brought` takes the ids of the panels that only this view brought to the page
+     *   the entry written, null when none was pushed. `brought` takes the ids of the panels that only this view brought to the page;
+     *   `ready` is called when the entry is made and the view is about to open
      */
-    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry }) {
+    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null }) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
@@ -42,6 +43,7 @@ export function createViewOpener(host) {
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
         const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck });
         if (pushed === null) return { status: 'cancelled', tooMany, tiles, position: null };
+        if (ready) ready();
         const position = pushed ? (window.history.state || {}).azIdx || null : null;
         const incoming = new Set([
             ...(plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
@@ -73,8 +75,8 @@ export function createViewOpener(host) {
         // the card was a memory block that the user opened anyway: the plots it draws pass the guard once each, 2D, without a second question
         endLoadGrant();
         if (choice.grant) grantLoad(choice.grant);
-        if (!view) host.requestKeptSize();
         const done = await replace({ datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: choice.closed || [], label: choice.label || 'open link',
+            ready: view ? null : host.requestKeptSize,      // once the entry is made: a link that Back ended leaves no request behind
             what: 'link', retry: () => openLink({ datasetPath, view: linkView, host: from }, choice) });
         if (done.status === 'cancelled') return;
         const said = from && from !== window.location.host ? `Link from ${from} opened ${host.onHere()}.` : `Link opened ${host.onHere()}.`;

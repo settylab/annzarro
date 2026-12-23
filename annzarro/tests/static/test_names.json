@@ -6696,7 +6696,8 @@
   "test_a_condition_on_a_column_the_dataset_lacks_stays_when_another_is_added",
   "test_a_filter_that_a_link_applied_travels_too",
   "test_editing_a_partly_applied_filter_keeps_what_the_dataset_lacks",
-  "test_the_filter_travels_as_far_as_each_dataset_allows_and_comes_back_whole"
+  "test_the_filter_travels_as_far_as_each_dataset_allows_and_comes_back_whole",
+  "test_the_kept_number_of_a_link_that_back_ended_does_not_reach_the_next_view"
  ],
  "annzarro/tests/browser/test_subset_filter_menu.py": [
   "test_a_balance_over_many_groups_stays_readable",
