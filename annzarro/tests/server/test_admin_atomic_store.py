@@ -231,6 +231,14 @@ def test_two_admins_demoting_each_other_leave_one(tmp_path):
 
 
 HOLDER = """
+import sys, time
+from annzarro.server import atomic_store
+with atomic_store.locked(sys.argv[1]):
+    print('held', flush=True)
+    time.sleep(float(sys.argv[2]))
+"""
+#: another program, which knows nothing of ours
+FLOCK = """
 import fcntl, sys, time
 fd = open(sys.argv[1] + '.lock', 'a')
 fcntl.flock(fd, fcntl.LOCK_EX)
@@ -239,15 +247,17 @@ time.sleep(float(sys.argv[2]))
 """
 
 
-def _hold(path, seconds):
-    proc = subprocess.Popen([sys.executable, "-c", HOLDER, path, str(seconds)], stdout=subprocess.PIPE, text=True, encoding="utf-8")
+def _hold(path, seconds, holder=HOLDER):
+    proc = subprocess.Popen([sys.executable, "-c", holder, path, str(seconds)], stdout=subprocess.PIPE, text=True, encoding="utf-8")
     assert proc.stdout.readline().strip() == "held"
     return proc
 
 
-def test_a_lock_held_by_another_process_times_out(tmp_path):
+@pytest.mark.parametrize("program", [HOLDER, pytest.param(FLOCK, marks=pytest.mark.skipif(os.name == "nt", reason="flock is not on Windows"))],
+                         ids=["annzarro", "flock"])
+def test_a_lock_held_by_another_process_times_out(tmp_path, program):
     path = str(tmp_path / "x.json")
-    holder = _hold(path, 30)
+    holder = _hold(path, 30, program)
     try:
         started = time.monotonic()
         with pytest.raises(atomic_store.LockTimeout):

@@ -78,7 +78,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     path = store.path(app.config)
     text = open(path).read()
     assert token not in text and token[6:] not in text and grants.token_hash(token) in text
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert os.name == "nt" or stat.S_IMODE(os.stat(path).st_mode) == 0o600       # Windows has no such modes
     records = open(activity.path(app.config)).read() + open(os.path.join(admin_dir(app.config), "audit.jsonl")).read()
     assert token not in records
 
@@ -103,7 +103,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     # the read tools, over the real store: its shape and columns, the panel schema, its panel sets, the checker, the view
     described, is_error = tool(token, "describe_dataset", dataset="a.zarr", stats=True)
     assert not is_error and described["dataset"] == "a.zarr" and described["n_obs"] > 0 and described["n_vars"] > 0
-    assert "cell_type" in json.dumps(described["obs"]) and "stats" in described and str(tmp_path) not in json.dumps(described)
+    assert "cell_type" in json.dumps(described["obs"]) and "stats" in described and tmp_path.name not in json.dumps(described)
     schema, is_error = tool(token, "panel_schema", panel_type="cell-plot")
     assert not is_error and schema and schema != tool(token, "panel_schema")[0]
     listed, is_error = tool(token, "list_panel_sets", dataset="a.zarr")

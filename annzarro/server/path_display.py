@@ -78,6 +78,40 @@ def _forms(path):
     return {form for text in spellings for form in (text, json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1])}
 
 
+def folds():
+    """Whether paths follow the rules of Windows: a name is the same in either case, and ``/`` separates as ``\\`` does."""
+    return os.sep == "\\"
+
+
+_ANY = r"(?:[\\/]|%2F|%5C)"
+#: the first of a run of separators: a run is read once, not again from each of its own
+_FIRST = r"(?<![\\/])(?<!%2F)(?<!%5C)" + _ANY
+
+
+def spelled(path, encoded=True):
+    r"""The regex for the Windows path ``path`` (or a part of one) in every spelling: any run of separators, the long form (``\\?\``), and with
+    ``encoded`` the forms of :func:`_forms`. Either case too, by the flag ``re.IGNORECASE`` of who compiles it."""
+    path = re.sub("^//[?.]/(UNC/)?", lambda long: "//" if long[1] else "", path.replace("\\", "/"), flags=re.IGNORECASE)
+    long = f"{_FIRST}{_ANY}*(?:[?.]|%3F){_ANY}+"
+    start = f"(?:{long}UNC{_ANY}+|{_FIRST}{_ANY}+)" if path.startswith("//") else f"(?:{long})?"
+    names = path.strip("/")
+    forms = sorted(_forms(names) if encoded else {names}, key=len, reverse=True)
+    return start + "(?:" + "|".join(f"{_ANY}+".join(map(re.escape, re.split("/+|%2F", form))) for form in forms) + ")"
+
+
+def _windows_rules(leads, roots):
+    """The rules of :func:`_grant_rules` for ``leads`` (``(the part above a grant, the grant's name)``) and of :func:`_rules` for ``roots``; a
+    whole drive is one only where a separator follows (``c: 3`` is none). The text of a rule is its longest name, in small letters: a text without it
+    holds none of the path's spellings. A letter written as an escape (``\\u00fc``) has another one for its capital, so each case has its own."""
+    rules = [(lead, _BEHIND + spelled(lead) + f"{_ANY}+(?=" + spelled(name) + _AFTER + ")") for lead, name in leads]
+    rules += [(root, _BEHIND + spelled(root) + (_AFTER if _parts(root)[1:] else f"(?={_ANY})") + _separators("\\")) for root in roots]
+    found = []
+    for path, rule in rules:
+        made, name = re.compile(rule, re.IGNORECASE), max(_parts(path), key=len)
+        found += [(text, made) for text in sorted({form.casefold() for case in (name, name.lower(), name.upper()) for form in _forms(case)})]
+    return found
+
+
 def _separators(form):
     """The separators that go with the cut spelling ``form``. A backslash is one where ``form`` is a Windows path as it is
     (never before a quote) or where it is doubled; any other may begin an escape (``\\"``, ``\\n``), and the text needs it."""
@@ -171,11 +205,14 @@ def _grant_rules(user):
     (``/srv/d/pub/p1.zarr`` to ``pub/p1.zarr``)."""
     from . import access
     kept = anchors_of(access.grants_of(user))
-    rules = []
+    rules, leads = [], []
     for real in kept:
         lead_text = above(real, kept[real])
         name = real[len(lead_text):].lstrip(os.sep)
         if not name:
+            continue
+        if folds() and _parts(lead_text):
+            leads += [(lead, name) for lead in {lead_text, os.path.realpath(lead_text)}]
             continue
         if not lead_text.strip(os.sep):
             # the name is the whole path (``data/pub`` of ``/data/pub``): only the slash it starts with goes. Without this rule the
@@ -187,7 +224,7 @@ def _grant_rules(user):
         for lead in _forms(lead_text) | _forms(os.path.realpath(lead_text)):
             # the separator, then the grant's own name: the part above the grant is what goes
             rules.append((lead, re.compile(_BEHIND + re.escape(lead) + r"(?:[\\/]|%2F|%5C)+(?=(?:" + names + ")" + _AFTER + ")")))
-    return rules
+    return rules + _windows_rules(leads, ())
 
 
 def _roots():
@@ -225,6 +262,8 @@ def _rules(user):
     """``(probes, rules)``: the spellings to cut for ``user``, each with its regex, and the shortest flat texts (:func:`_flat`)
     of which a text must hold one before any rule can match."""
     rules = list(_grant_rules(user))
+    if folds():
+        return _with_probes(rules + _windows_rules((), _roots()))
     for root in _roots():
         rules += [(form, re.compile(_BEHIND + re.escape(form) + _AFTER + _separators(form))) for form in _forms(root)]
     return _with_probes(rules)
@@ -241,7 +280,7 @@ def _is_json(text):
 
 
 def _hide(text, probes, rules):
-    flat = _flat(text)
+    flat = _flat(text).casefold() if folds() else _flat(text)
     if not any(probe in flat for probe in probes):
         return text
     if _is_json(text):
@@ -258,8 +297,9 @@ def _hide(text, probes, rules):
             made = json.dumps(cut, ensure_ascii=found.isascii())
             return re.sub("[\ud800-\udfff]", lambda half: f"\\u{ord(half.group()):04x}", made)
         return _LITERAL.sub(literal, text)
+    small = text.casefold() if folds() else None
     for form, rule in rules:
-        if form in text:
+        if form in (small or text):
             text = rule.sub("", text)
     return text
 

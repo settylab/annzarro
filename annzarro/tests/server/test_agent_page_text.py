@@ -109,7 +109,7 @@ def far_home(monkeypatch, tmp_path):
 
 def test_a_text_that_is_a_path_again_once_one_is_cut_is_refused(world, far_home):
     root = sys.prefix
-    first = root.index("/", 1)
+    first = root.index(os.sep, 1)
     title = f"{root[:first]}/{root}/{root[first + 1:]}/b.zarr"          # the inner path goes, and its two ends are the path again
     payload, is_error = world.propose(set=titled(title))
     assert is_error and payload["error"] == "check_failed", payload
@@ -119,7 +119,8 @@ def test_a_text_that_is_a_path_again_once_one_is_cut_is_refused(world, far_home)
 def test_a_path_that_is_one_again_loses_the_home_folder_above_it_too(world, monkeypatch):
     root, home = sys.prefix, os.path.dirname(sys.prefix)
     monkeypatch.setenv("HOME", home)
-    first = root.index("/", 1)
+    monkeypatch.setenv("USERPROFILE", home)         # the same on Windows
+    first = root.index(os.sep, 1)
     title = f"{root[:first]}/{root}/{root[first + 1:]}/b.zarr"
     with world.app.app_context():
         assert path_display.hide(title, "alice") == f"{os.path.basename(root)}/b.zarr"
@@ -129,7 +130,7 @@ def test_a_path_that_is_one_again_loses_the_home_folder_above_it_too(world, monk
 def test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused(world, far_home):
     """The texts beside the set are held to the same end as the set: hiding them once more must change nothing."""
     root = sys.prefix
-    first = root.index("/", 1)
+    first = root.index(os.sep, 1)
     reason = f"as in {root[:first]}/{root}/{root[first + 1:]}/b.zarr"
     payload, is_error = world.propose(reason=reason)
     assert is_error and payload["error"] == "check_failed", payload

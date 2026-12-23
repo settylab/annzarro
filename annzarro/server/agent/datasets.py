@@ -88,8 +88,14 @@ def _below(path, root) -> bool:
 
 
 def _top(root) -> bool:
-    """Whether ``root`` is "/" or a folder directly below it: a path cut to what lies below such a root is still the server's layout."""
-    return os.path.dirname(root.rstrip(os.sep) or os.sep) == os.sep
+    """Whether ``root`` is "/" (on Windows a drive or share) or a folder directly below it: a path cut to what lies below such a root is still the
+    server's layout."""
+    return _whole(os.path.dirname(root.rstrip(os.sep) or os.sep))
+
+
+def _whole(root) -> bool:
+    """Whether nothing is above ``root``."""
+    return os.path.dirname(root) == root
 
 
 def _name(config, user_name, stored) -> str:
@@ -102,7 +108,7 @@ def _name(config, user_name, stored) -> str:
     if restricted(user_name):
         return access.display_path(user_name, real).replace(os.sep, "/")
     for path, root in ((spelled, base), (real, os.path.realpath(base))):      # as spelled first: a link in the data directory keeps its name
-        if root != os.sep and _below(path, root):
+        if not _whole(root) and _below(path, root):
             return os.path.relpath(path, root).replace(os.sep, "/")
     for root in confinement.allowed_roots(config):
         if _below(real, root):
@@ -232,6 +238,8 @@ def in_grant(config, user_name, grant, text):
 
 #: a server path begins here: not inside a longer path or a name (a URL's "://" does begin one)
 _STARTS = r"(?:(?<![\w.~/-])|(?<=://))"
+#: the same on Windows, where a path begins with a drive or a share: also behind the third slash of "file:///C:/"
+_STARTS_WINDOWS = r"(?<![\w.~-])"
 #: a dataset's path ends here: "a.zarr" is not the start of "a.zarr2" or "a.zarr.bak"
 _ENDS = r"(?![\w~-]|\.\w)"
 
@@ -245,16 +253,16 @@ def _rewrites(config, user_name, grant) -> dict:
         for real, kept in path_display.anchors(access.grants_of(user_name).active()).items():
             lead = path_display.above(real, kept)
             if lead:
-                below.setdefault(lead + os.sep, []).append(re.escape(real[len(lead) + 1:]))
+                below.setdefault(lead + os.sep, []).append(_as_regex(real[len(lead) + 1:]))
         out = {lead: ("", f"(?=(?:{'|'.join(granted)}){_ENDS})") for lead, granted in below.items()}
     for root in confinement.allowed_roots(config):
         key = root.rstrip(os.sep) + os.sep
         if _top(root):      # the folders below go too: only the last part of such a path is kept
-            out[key] = ("", r"(?:[^/\s'\"]+/)*" + (r"(?=[^/\s'\"])" if key == os.sep else ""))
+            out[key] = ("", r"(?:[^/\s'\"]+/)*" + (r"(?=[^/\s'\"])" if key == os.sep else "") if not path_display.folds() else r"(?:[^\\/\s'\"]+[\\/]+)*")
         else:
             out[key] = (os.path.basename(root.rstrip(os.sep)) + "/", "")
     for root in (base, os.path.realpath(base)):
-        if root != os.sep:
+        if not _whole(root):
             out[root.rstrip(os.sep) + os.sep] = ("", "")
     for stored, name in names(config, user_name, grant).items():
         spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
@@ -262,6 +270,13 @@ def _rewrites(config, user_name, grant) -> dict:
             if os.path.isabs(path):
                 out[path] = (name, _ENDS)
     return out
+
+
+def _as_regex(path) -> str:
+    """The regex for ``path``: as it is; on Windows in every spelling, a separator at its end with it."""
+    if not path_display.folds():
+        return re.escape(path)
+    return path_display.spelled(path, encoded=False) + (r"[\\/]+" if path.endswith(os.sep) else "")
 
 
 def path_cut(config, user_name, grant):
@@ -272,7 +287,8 @@ def path_cut(config, user_name, grant):
     def rules():
         rewrites = _rewrites(config, user_name, grant)
         order = sorted(rewrites, key=len, reverse=True)
-        pattern = re.compile(_STARTS + "(?:" + "|".join(f"({re.escape(path)}){rewrites[path][1]}" for path in order) + ")")
+        starts, flags = (_STARTS_WINDOWS, re.IGNORECASE) if path_display.folds() else (_STARTS, 0)
+        pattern = re.compile(starts + "(?:" + "|".join(f"({_as_regex(path)}){rewrites[path][1]}" for path in order) + ")", flags)
         hide = path_display.hider(user_name) if restricted(user_name) else str
         return lambda text: hide(pattern.sub(lambda m: rewrites[order[m.lastindex - 1]][0], text))
 

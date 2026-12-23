@@ -31,7 +31,7 @@ MORE = {"render": {"reason": "x"}, "propose_view": {"mode": "replace", "descript
 @pytest.fixture
 def top():
     """A short folder: whether a path is longer than a label is the test's to say."""
-    made = pathlib.Path(tempfile.mkdtemp(prefix="q", dir="/tmp"))
+    made = pathlib.Path(tempfile.mkdtemp(prefix="q", dir=pathlib.Path(tempfile.gettempdir()).anchor if os.name == "nt" else "/tmp"))
     yield made
     shutil.rmtree(made, ignore_errors=True)
 
@@ -68,7 +68,7 @@ def test_a_finding_tells_no_folder_whatever_its_name_holds(top, base, restricted
 def test_the_title_of_a_drawing_tells_no_folder_whatever_its_name_holds(top, base, restricted):
     world = build(top, base, restricted)
     made = world.render(world.keep(set_of(f"{world.data}/b.zarr of it")))
-    assert [p["title"] for p in made["panels"]] == ["b.zarr of it"] and str(top) not in json.dumps(made)
+    assert [p["title"] for p in made["panels"]] == ["b.zarr of it"] and top.name not in json.dumps(made)
 
 
 @pytest.mark.parametrize("base", BASES)
@@ -79,7 +79,7 @@ def test_a_drawing_stored_before_the_restriction_tells_no_folder(top, base):
     claimed = world.claim(made["id"])
     world.finish(made["id"], claimed, closed(titles(claimed["document"])[TABLE]))
     got = world.agent("get_render", id=made["id"])[0]
-    assert got["results"] and str(top) not in json.dumps(got), got
+    assert got["results"] and top.name not in json.dumps(got), got
 
 
 # ---- a name that stands alone once its folder is gone --------------------------------------------------------------------------------------
@@ -103,7 +103,7 @@ def test_two_keys_that_are_one_without_their_path_hide_no_name(tmp_path, restric
     wanted["view"]["layout"]["hierarchy"][-1]["type"] = {f"{world.data}/k": f"near {REAL}", "k": "v"}
     wanted["view"]["layout"]["panelConfigs"][PLOT]["colour"] = {f"{world.data}/k": f"near {REAL}", "k": "v"}
     got, _ = world.agent(tool, dataset="a.zarr", set=world.keep(wanted), **MORE.get(tool, {}))
-    assert REAL not in json.dumps(got) and world.data not in json.dumps(got), got
+    assert REAL not in json.dumps(got) and tmp_path.name not in json.dumps(got), got
 
 
 # ---- a drawing around which the user's restriction changes -----------------------------------------------------------------------------------
@@ -134,7 +134,7 @@ def test_titles_are_chosen_before_paths_are_cut_where_a_page_takes_a_drawing(tmp
     """A title that is a path again once its inner path is cut: told as left out, so the page can draw."""
     world = Both(tmp_path, restricted=False)
     root = sys.prefix
-    first = root.index("/", 1)
+    first = root.index(os.sep, 1)
     made = world.render(world.keep(set_of(f"{root[:first]}/{root}/{root[first + 1:]}/b.zarr {REAL}")))
     restrict(world)
     claimed = world.claim(made["id"])
@@ -213,7 +213,8 @@ def test_what_a_page_reports_of_a_plot_tells_no_folder(top, restricted, values):
     assert world.result(proposed, "preview", {PLOT: body}).get_json() == {"kept": True}
     got.append(world.get(proposed))
     assert "b.zarr" in got[0]["results"][0]["message"] and "b.zarr" in json.dumps(got[1]["result"]), got
-    assert "/tmp" not in json.dumps(got) and "run_" not in json.dumps(got), got
+    assert top.name not in json.dumps(got) and "run_" not in json.dumps(got), got
+    assert os.name == "nt" or "/tmp" not in json.dumps(got), got
 
 
 def test_the_lines_that_make_a_figure_again_hold_no_path(tmp_path):
