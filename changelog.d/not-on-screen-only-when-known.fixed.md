@@ -1,1 +1,0 @@
-**A plot in view no longer says "Not on screen" for a moment when a link opens.** The page said so until the browser had told it for the first time which plots are in view. The numbers were not affected.

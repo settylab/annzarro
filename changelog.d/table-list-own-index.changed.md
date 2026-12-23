@@ -1,1 +1,0 @@
-- The table's Columns list no longer offers `_index`: the Cell ID or Gene ID column already shows it. A saved table that has the column keeps it.

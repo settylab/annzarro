@@ -1,1 +1,0 @@
-- Formula columns that read each other now say so once, instead of calling each other until the page ran out of stack.

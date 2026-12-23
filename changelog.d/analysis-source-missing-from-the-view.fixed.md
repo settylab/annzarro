@@ -1,1 +1,0 @@
-**Gene Set Analysis no longer analyzes another table when its source is not in the view.** A link or panel set naming a table it did not hold was answered with the first gene table on the page. The panel now keeps the source, runs nothing and says so until you choose one.

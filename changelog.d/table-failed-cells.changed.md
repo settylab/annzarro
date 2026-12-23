@@ -1,1 +1,0 @@
-- The cells of a table column that could not be read, or of a formula that failed, show a dash with the reason as its tooltip, not "no value": that says a value was read and is missing.

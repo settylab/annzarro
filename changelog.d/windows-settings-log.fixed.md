@@ -1,1 +1,0 @@
-**Windows: a change in the Settings window is logged, and its answer is no error.** Clearing the cache or rebuilding the text index did its work and then answered with an error, and a changed setting was stored but not logged.

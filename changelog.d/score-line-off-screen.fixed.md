@@ -1,1 +1,0 @@
-**The Gene Signature panel no longer says a score is computing when it is not.** A score starts only when a plot or table that shows it is on screen. With all of them out of view, the panel said **Computing.** or **Waiting for another score to finish.**; it now says that the score is not computed yet and when it starts.

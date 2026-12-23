@@ -1,1 +1,0 @@
-**`annzarro export` ends at once where a plot asks for something.** For a Cell-Gene Plot without groups or genes, or a Count Plot without an axis, it waited its full time and said "not drawn yet". Now it ends with what the plot says: "To draw this plot: Choose groups, Add genes."

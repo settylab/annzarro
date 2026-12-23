@@ -1,1 +1,0 @@
-**The dataset browser stays open when you ask for it while the page is still starting.** The page opens a dataset by itself as it starts (the only one there is, the one a link names, or the one that was open before a reload). When the list of datasets was slow to arrive, that closed the dataset browser again in front of you.

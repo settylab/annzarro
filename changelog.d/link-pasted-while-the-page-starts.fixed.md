@@ -1,1 +1,0 @@
-**A link put in the address bar while the page is still opening is no longer lost.** When it differed from the address only after the **#**, the page did not load it and then wrote its own view over it. It now reloads and opens it.

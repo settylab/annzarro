@@ -1,1 +1,0 @@
-**The administrator page's refusal is a proper page.** Opening `/admin` without the right showed a bare `403` heading; it now uses the sign-in pages' card, in light and dark, with **Back to AnnZarro**.

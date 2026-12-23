@@ -1,1 +1,0 @@
-**A large table opens in about half the time and takes a new column sooner.** With a million cells, the first rows show after 2.7 s instead of 5.2 s, and adding an obs column takes 3.1 s instead of 8 s. Each column now has one width, kept while you page, sort and filter; a longer text is cut with an ellipsis and shown whole on hover.

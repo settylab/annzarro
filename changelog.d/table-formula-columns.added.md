@@ -1,1 +1,0 @@
-A table can hold formula columns. The Formula source of the Columns list computes a column from others (numbers and column names with `+ - * / ^`, brackets and functions such as `log10`), says at each key what is wrong or what the formula gives, and "Edit formula…" changes one later. The column a drawn line made can be edited the same way.

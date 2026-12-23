@@ -1,1 +1,0 @@
-- The disabled Export CSV button names Retry for a column whose read failed or was stopped. A formula that is wrong in itself no longer offers a Retry that could not help.

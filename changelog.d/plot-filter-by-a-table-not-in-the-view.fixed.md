@@ -1,1 +1,0 @@
-**A plot filtered by a table that the view does not hold no longer shows every cell.** A link or panel set could name such a table, and the plot was then drawn whole with its filter set to None. The filter is now kept, no cells are drawn, and the plot says the table is not in this view until you choose another or None.

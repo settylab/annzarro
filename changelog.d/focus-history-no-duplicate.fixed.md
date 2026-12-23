@@ -1,1 +1,0 @@
-**The Previous gene and Previous cell arrows no longer turn on by themselves.** Setting the focus again to the gene or cell it already had (after it was cleared, or when a view was applied) added a copy to the history, so the arrow lit up and clicking it changed nothing. An entry equal to the current one is now never added.

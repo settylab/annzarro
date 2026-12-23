@@ -1,1 +1,0 @@
-**A part number you type stays in the box.** When a step to another part of a subset ended while you typed the next number, the box went back to the part shown, and Enter then did nothing. An emptied box says the part shown again; it went to part 1.

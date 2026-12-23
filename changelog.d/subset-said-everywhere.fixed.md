@@ -1,1 +1,0 @@
-**A part of the dataset is said in every count.** Under a cell subset, the Cell Count Plot, the Cell-Gene Plot and a Cell Grouping now name the dataset's cells and the part shown, as the Cell Plot does, where they read as if the cells shown were all there are.

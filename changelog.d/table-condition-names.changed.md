@@ -1,1 +1,0 @@
-- The table's condition builder writes its operators in sentence case and its buttons as small outline buttons; in a narrow table a condition wraps instead of cutting a button off.

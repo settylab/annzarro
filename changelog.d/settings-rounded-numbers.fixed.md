@@ -1,1 +1,0 @@
-**Settings shows computed limits as rounded numbers.** A limit derived from the memory of the computer, such as **Cell subset memory (MB)**, was shown as 19660.79999923706 and is now shown as 19660.8.

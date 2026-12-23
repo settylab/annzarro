@@ -8,6 +8,378 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.9 (2026-12-22)
+
+### Added
+- **The server log names slow requests.** A request the server works on for 10 seconds or longer writes one warning with the kind of
+  request, its duration and its status, and no dataset path or user name.
+- Table columns can be renamed and put in another order: from a header's menu, with Alt+Left and Alt+Right on a header, and on the column's card in the Columns list.
+- A table can hold formula columns. The Formula source of the Columns list computes a column from others (numbers and column names with `+ - * / ^`, brackets and functions such as `log10`), says at each key what is wrong or what the formula gives, and "Edit formula…" changes one later. The column a drawn line made can be edited the same way.
+
+### Changed
+- **Every question puts its action first and Cancel last, and Cancel looks the same everywhere.** The dialogs (**Save panel
+  set**, **Cell subset**, "Open this link?", turning on writing, the password confirmation) had Cancel first, while the questions
+  inside panels and menus had it last. All of them now read action, then **Cancel**, with **Cancel** as an outline button: it was
+  solid grey in dialogs, pale in the close menu and a text link in two places (the reset question of **Methods** and the paste
+  area of a Gene Signature, where it now stands beside **Preview**).
+- **An empty panel names its next step in the middle, with the button that does it.** The Cell-Gene Plot already did. An empty Cell Grouping now shows "Add a factor to divide the cells into groups." with **Add factor ▾** in the middle of the panel instead of two lines above its buttons, an empty Count Plot's "Choose X to count cells." has a button that opens **X** (a Venn's or UpSet's "Add two or more sets." one that opens **Add set ▾**), and a Gene Set with no gene table offers **Add Gene Table**, which opens one beside it.
+- **An error text no longer gives a full path back to a restricted user.** AnnZarro shows such a user names, not the server's full
+  paths. A text of an error that may hold a full path is now one sentence that says so; the reason and the other fields stay. The
+  path of a dataset the user may open is shown as its name.
+- **Every change is computed.** A change that would take longer than 5 seconds used to wait for a press of **Update**, and the plots kept the previous numbers meanwhile. Now every change is applied a moment after you stop editing, whatever it costs; a newer change replaces the one being computed, and above `ask_first_s` the panel asks first, as before. The **Update**, **Update score** and **Update groups** buttons are gone.
+- **An out-of-date Gene Set result stays readable.** It is no longer faded after the selection changes; each section says **out of date** beside its title.
+- **The panel set buttons keep their text longer.** In a window too narrow for the whole header, the **Focused cell** box now narrows before the buttons turn to icons; a long cell name shows its end and is whole in the tooltip. The **not shown** tag of a cell outside the subset stands beside the box's label, so going from cell to cell moves nothing.
+- **Hover labels say a value once:** a column picked for the hover that an axis or the colour already names gets no second line.
+- **One word for one thing in buttons and hints.** The button that starts something again after a failure says **Retry** (two
+  said "Try again"); **Try again** stays for a new try after a tried run was stopped at its limit. Hints say "Choose" where some said "Pick" or "Select" ("Choose a focused cell first", "Choose a dataset to
+  see what it holds"). The **Auto** buttons beside a Cell Plot's **Size** and **Opacity** are capitalised like the **Auto** of
+  **Plot options**. Texts that end in three dots end in an ellipsis, as the rest do (**Open file…** in the desktop app). The
+  list of saved panel sets says "Loading panel sets…" while it loads, not "Loading sessions...".
+- **The setting `limits.live_update_s` is gone.** Every edit is computed, so there is no longer a cost below which an edit is applied and above which it waits. The setting is no longer on the admin **Settings** page, and an estimate no longer reports `live_max_s`. A computation estimated at up to 5 seconds that reads no whole matrix still runs in the light lane; that 5 seconds is fixed. On upgrade: a configuration file that still sets `limits.live_update_s` starts as before; the value is ignored and the server logs one warning (`annzarro config validate` lists it as a warning). Remove the line. An `ANNZARRO_LIMITS_LIVE_UPDATE_S` variable is ignored, as any variable that names no setting is.
+- **A drawn line adds only the column its condition needs.** A slanted line adds its formula column (`y - m*x`) and no longer the two axis columns; a horizontal or vertical line adds the one axis column its condition is on. Columns a table already has stay, and saved tables open as they were.
+- **Log count axis is a toggle** like the buttons beside it.
+- **A table cell without a value says "no value".** It said "N/A", while the Count Plot and Cell Grouping already called the same
+  cells "no value". The entry in a filter's value list reads **no value** too and still means Empty (Not: Not empty); saved
+  filters and links open as before, and CSV exports still write an empty field. A menu with nothing to choose, such as the column
+  menu of an `obs` axis, shows "—" where it showed "N/A". **Hide NaN** and its tag **NaN hidden** in plots stay as they are.
+- **The notice for a dataset you cannot open now speaks of its name.** Where a link or panel set names a dataset by a short name
+  such as `pub/d.zarr`, the page of a restricted user says it "is not available to you, or no longer exists under this name". The
+  dataset may still be in your list under a longer name, which a new grant can give it. For a full path the words stay as they were.
+- **One control size in every panel.** The menus, text boxes and buttons of the Cell-Gene Plot, the Count Plot, the Cell Grouping and the Gene Signature panel are now the height and text size of the Cell Plot's, and a control's label has one look (the Count Plot's were bold, the Cell-Gene Plot's small and gray). Two plots side by side line up. The tables keep their size until their own rework.
+- **Dates are written one way: `2026-12-09`, with `14:05` where the time matters.** The cards of **Load panel set** and the list
+  of saved panel sets wrote the date in the browser's language (`12/9/2026` on a US system, `9.12.2026` on a German one), and
+  the notes about memory wrote `Dec 9`, while the dataset dialog wrote `2026-12-09`. All of them now use the dialog's form, which
+  reads the same in every country and sorts as it reads.
+- **Everything that waits now says so in one way, and never covers what is drawn.** Where nothing is drawn yet, a line of plain words with the amount, a bar under it and a Cancel button where the work can be stopped; where a plot, a table, a grid or a Gene Set result is drawn already, it stays exactly as it is, readable and usable, and a badge in the panel's bottom bar says **Updating…** (with the count where there is one) or, for a question of a slow computation, **Out of date**. The badge opens to the whole sentence, Cancel or Compute, and the tick "Don't ask again for this panel". It replaces the ring that turned over a plot, the yellow card for a computation on its way, the small box in the corner of a Count Plot, the dimmed grid of a Cell Grouping, the pill over every panel while other cells load, and the bars that came after ten seconds. Line and badge come a quarter of a second after the work starts, so quick work shows nothing at all, and neither moves or resizes anything. While other cells are read (a part step, a subset), a click or hover on the old plot acts on the cells it shows and never on the new ones by position. Export, copy and CSV stay refused while a panel is out of date. A Cell-Gene Plot whose rows come from a Gene Table that is still opening now says so instead of showing an empty figure. The same line serves the dataset header while a panel set opens, the dataset information dialog, the list of panel sets and a Gene Set analysis. A refusal, a failure and a cancelled run are still a notice. The setting `limits.progress_bar_s` is gone, because the bar no longer waits for a clock: a configuration file that still sets it is accepted with one warning, and the value is ignored.
+- **A toggle button that is on looks the same in every panel: filled blue, with a tick.** That was the look in the Cell Plot and
+  Gene Plot. In the Count Plot (**Sort by height**, **Reverse**, **Horizontal**) and the Cell-Gene Plot (**Swap axes**) "on" was
+  a faint tint, in a Gene Set (**Auto-update**) and a Gene Signature (**.\***, **Aa**) it was grey, and **Up/Down** was bold.
+  The search options of the dataset dialog fill blue as the tables' do. Controls that behave differently keep their own look: a
+  mode (the tables' **Line filter**, red), the switch of the **Cell subset** dialog, and the tick boxes inside pop-overs.
+- **Plot options of a Cell Plot or Gene Plot looks like every other button while its pop-over is open.** It turned solid blue; it
+  now takes the pale accent look that Cluster, Values, Methods and Settings have.
+- **Search boxes read alike:** "Search …" without dots, outside the tables.
+- **Buttons and control labels are written in sentence case.** Only the first word has a capital: **Plot options**, **Save panel set**, **Load panel set**, **Share link**, **Create new panel**, **Focused gene**, **Focused cell**, **Lock range**, **Hide outliers**, **Add condition**, **Advanced search** and the rest that were in Title Case, so that they read like **Equal aspect** and **Sort by height** always did. Names keep their capitals: a panel's name (**Cell Plot**, **Add Gene Table**), acronyms (**Export CSV**, **Hide NaN**) and an option named by a button (**Show as Heatmap**). The desktop app's menu bar keeps Title Case, as the system's menus have it.
+- **A server without sign-in answers only to its own names.** Nothing changes with sign-in, in the desktop app, or for a server you open as
+  `localhost` (also through a tunnel) or by an IP address. A server on the network also answers to the computer's own name. **Before you upgrade
+  a server without sign-in**, list every other name people open it by in `server.allowed_hosts` (or `ANNZARRO_SERVER_ALLOWED_HOSTS`): that of a
+  proxy or a JupyterHub, an alias, the computer a container runs on. Other names are refused with a page that says so. A health probe must send
+  a known `Host`: if you copied the nginx block `location = /healthz`, add `proxy_set_header Host localhost;`. `server.host_check: false` turns
+  the check off.
+- **A plot no longer waits behind heavy computations on a busy lab server.** `server.threads` now defaults to 16 per gunicorn worker instead of 4 (a configuration that sets it keeps its value), so a few queued gene scores no longer hold every thread: a small plot that waited up to 67 s took at most 0.25 s, and more computations take turns within `compute_budget_mb` (16 at once at 1 million cells took a worker from 0.74 to 1.41 GB).
+- A table column that failed, was stopped, deleted or changed no longer puts a box over the table's rows. Its header, its card, its menu and the bottom bar say so, and Retry, Remove column, Open and Keep are there.
+- **A table's columns are added and removed from one Columns button, and a change shows at once.** There is no Apply changes press. A tick in
+  the list is a column; a name can be typed to find it in any source, a range such as `pca 0-9` or "All 50 dimensions" adds a whole group as one
+  Undo step, and the list stays open. Each column in the list says its state and can be removed there or from the menu on its header (Alt+Down
+  on the header). Rows per page is at the foot of the table. Removing a column also removes the conditions on it, and Undo brings both back.
+- **A table is drawn at once and its columns fill in as they arrive.** A **Cell Table** or **Gene Table** used to wait for every
+  column before it showed a row. It now draws its rows and shows "…" in a column that is still being read, with the header
+  unchanged. A column that arrives fills its cells in place, and the bottom line says "Updating… 3 of 14 columns" with a way to
+  stop. Each column can be stopped on its own, and one that failed says so and can be read again. A filter on a column that has not
+  arrived yet holds the rows until it is there and then applies exactly as saved, so the rows are never those of a filter built over
+  an empty column. Numbers keep their full precision in the filter and in the export.
+- The table's condition builder writes its operators in sentence case and its buttons as small outline buttons; in a narrow table a condition wraps instead of cutting a button off.
+- The disabled Export CSV button names Retry for a column whose read failed or was stopped. A formula that is wrong in itself no longer offers a Retry that could not help.
+- The cells of a table column that could not be read, or of a formula that failed, show a dash with the reason as its tooltip, not "no value": that says a value was read and is missing.
+- **A table's filter is one button in its bar.** Filter opens the search of every column and the conditions in a pop-over that stays open while you work, as wide as the conditions need (F opens it for the table under the pointer); a line under the bar says what is in effect and clears it. The rows of the table start five to six rows higher.
+- A formula column without a name of its own is titled by its formula under the columns' present names: renaming a column it reads renames it too.
+- **A large table opens in about half the time and takes a new column sooner.** With a million cells, the first rows show after 2.7 s instead of 5.2 s, and adding an obs column takes 3.1 s instead of 8 s. Each column now has one width, kept while you page, sort and filter; a longer text is cut with an ellipsis and shown whole on hover.
+- The table's Columns list no longer offers `_index`: the Cell ID or Gene ID column already shows it. A saved table that has the column keeps it.
+- **Three menus behave like every other menu.** **Sections** in a Gene Set panel, **Add from** in a Gene Signature panel and the
+  **?** of the **Load panel set** dialog were built on their own; they are now the pop-over the rest of the interface uses. Their
+  buttons show the open look while the menu is open, Escape closes them and puts the focus back on the button, the arrow keys
+  move through the entries, and they stay inside the window at its edges. **Sections** still stays open while you tick several
+  sections, and the **?** still shows on hover and is pinned by a click.
+
+### Fixed
+- **3D Cell and Gene Plots show their axis titles.** A 3D plot took the margins of a 2D plot, which cut the titles off; it now uses the whole panel and starts a little farther out. Margins set in **Plot options** and saved camera views are kept as they are. A saved 3D view that nobody ever rotated also opens a little farther out. **Reset camera to default** goes back to that camera, also on a view restored from a link.
+- **The labels and axis titles of a 3D plot stand for the view on screen.** After a turn, or Reset camera, they could stay where the earlier view had them.
+- **Small wording and layout on the account and administrator pages.** The sign-out page asks **Sign out of AnnZarro?** and offers **Cancel**; the change-password form sits in a card like the sign-in page; a setting's help mark and **Guide** link stay on one line; and server health names refusals in words (`HTTP 404`, `read busy`) in place of codes.
+- **The administrator page's refusal is a proper page.** Opening `/admin` without the right showed a bare `403` heading; it now uses the sign-in pages' card, in light and dark, with **Back to AnnZarro**.
+- **Gene Set Analysis no longer analyzes another table when its source is not in the view.** A link or panel set naming a table it did not hold was answered with the first gene table on the page. The panel now keeps the source, runs nothing and says so until you choose one.
+- **Gene Set Analysis no longer takes another source table by itself.** When its source was a type of table this server has switched off, the panel moved to another table, analyzed that table's genes and saved it so. It now keeps the source, runs nothing and says why; choosing another table ends that.
+- **The Audit page's check of the admin log belongs to the log it read.**
+- **Back and Undo no longer bring your view back with too few cells.** If you went back while a view that shows only some of the cells was still opening, your own view could come back on that number of cells, for example on 40 of 200. This could also happen when the view you left was of another dataset.
+- **The first press of Back after an axis or colour was picked is no longer ignored.** The page wrote its address once more to keep
+  what the control had noted. A Back pressed at that moment left the view as it was, and only the second one worked. Now the first one
+  shows the view before. A panel height dragged just before Back is kept as a step of its own.
+- **Back no longer waits for the cells of the view you leave.** Pressing Back or Undo while a view with another filter was still loading
+  its cells could wait for them.
+- **A set naming a level its column does not have offers the levels.** A Venn or UpSet from an old or hand-made link showed the server's message with a **Retry** that could not help; it now offers **Choose levels**, and picking one repairs the set.
+- **A request that cannot be read gets the same answer everywhere:** status 400 with the reason `bad_request`.
+- **Reading an `.h5ad` file while a panel set is being saved into it says busy.** When the save took longer than the read waited, the answer was a
+  bare failure. It is now the same for every read: busy, try again in a moment. Scripts get status 503 with the reason `busy` and
+  `Retry-After` in place of 500.
+- **Cell-Gene legend titles keep their words.** Where the legend column has room to spare, a color bar or size legend that was short of a line for its title gets it, so the color title keeps its layer name; and a title that still has to be cut no longer ends in a lone dot.
+- **Cell-Gene Plot legends use the room they have.** Next to a matrix of few genes, legend titles are no longer cut and the size legend's dots and the group swatches stand under their titles. In a short plot a group legend that could list no group (only **+ 19 more**) is left out, the axis naming the groups already, and the size legend keeps its title.
+- **No genes, no empty plot.** A Cell-Gene Plot whose sections hold no gene of the dataset shows a card that says why, with **Choose genes**, in place of a figure with the message written along its axis.
+- **Cell-Gene Plot says genes where it means genes.** The strip counts groups by genes (and scores) instead of rows, and a source with no gene chosen yet says what to do, in a neutral colour.
+- **A cell subset that holds no cell is no longer reported as missing cell names.** The Cell Plot and Cell Table now say how many cells are shown and how many are not in the cell subset, as the count plots do.
+- **Cancel is final in the "Clear stale flag…" dialog of the desktop app.** A click on "Clear the mark" while the dialog was
+  fading out after Cancel still cleared the mark of the file. The first answer now counts.
+- **After a file's mark is cleared, AnnZarro says in its own words whether the file can be read.** The check follows
+  `server.follow_symlinks_outside`, as every other read does. The details of a damaged file are in the log.
+- **Back and Undo give a closed panel its own settings again.** Where a link or a panel set had opened a panel you had closed, with other settings, stepping back closed it again but left it with those settings.
+- **Saving a view again keeps a closed panel that cannot be shown here.** This covers a panel of a type that is switched off
+  on this server, or that this version does not know. Its settings are written back into panel sets, links and the view
+  history as they came; **Clear closed panels** removes them with the others.
+- **Cell Grouping, Settings: "Collect into" reads as one line.** The words and the name of the collecting group stood in two narrow
+  columns beside the radio button.
+- **A Min or Max you set holds; one you did not set follows the cells drawn.** A limit typed or dragged
+  was lost when the plot was drawn anew, and a limit nobody set kept the range of the cells shown
+  before, so **Hide outliers** hid cells after other cells were shown. A panel set or link stores a limit
+  that follows the data as empty; one saved by 0.9.8 or earlier opens with its limits as set. One saved by 0.9.8 with
+  **Center at 0** or **Log** on a locked range keeps the range it shows when these go off. The range
+  is that of the cells drawn: with a table link that removes the other cells, those in the table, and it
+  leaves out cells with no coordinates in a large plot too. A positive Min typed under **Center at 0** drew
+  the colours upside down; it now sets both ends. An infinite value is no value in every
+  plot; a large plot drew all its points in one colour.
+- **Choosing a color map with the mouse closes the list.** In the **Values** pop-over of the Cell-Gene Plot the list opened again after the choice. A description shown beside a row of a color map or palette list also goes when the list or its pop-over closes under a resting pointer; it stayed over the plot.
+- The Columns list no longer says "No match" or counts 0 when nothing has been searched, as on Gene score or Cell groupings before the first column is added.
+- **A tab that crashed is no longer forgotten because another tab finished drawing.** With two tabs open, the one that finished removed the
+  note by which AnnZarro knows that a view did not finish loading, also where the note was the other tab's. If that tab crashed within about
+  5 seconds, a reload drew the view that had crashed it again. This mattered at a plain http address.
+- **The dataset browser stays open when you ask for it while the page is still starting.** The page opens a dataset by itself as it starts (the only one there is, the one a link names, or the one that was open before a reload). When the list of datasets was slow to arrive, that closed the dataset browser again in front of you.
+- **Choosing the dataset that was open before a view without its own data now names it.** After a link to a dataset that is not here, choosing the earlier dataset again showed its panels while the dataset bar still named the missing one.
+- **A dataset you open right after Back or Undo keeps your panels.** If you chose another dataset while the view you went back to was still opening, the dataset came up without any panel, and the view kept for the next visit had none either. Your panels now open on the dataset you chose.
+- **The search in descriptions says "Folder not found" for a folder that is not there,** as the folder list and the search by name do.
+- **The welcome page of the desktop app always says "On this computer" over your saved panel sets.** When the list was drawn very early in
+  the start, the heading read "On this server" and stayed that way.
+- **The details of a file that is being written say that it is busy.** The dataset browser called such a file unreadable, and kept saying so
+  until the file changed again. It now says busy, try again in a moment. For scripts: `/datasets/details` answers 503 with the reason
+  `busy` in place of 200 with `readable: false`.
+- **A dialog closes when you click Cancel, Close or Apply right after it opens.** A click, or Escape, while a dialog was still
+  fading in was lost, and the dialog stayed open. This affected the Subset and Open link dialogs, among others.
+- **Small dialog and header fixes.** **Open link** keeps **Open** and **Cancel** on one line, **Share link** no longer shifts the header buttons while it says it copied, the Save dialog with no panel open says why a dataset cannot take the set, and coverage details no longer print `--`.
+- **Two places of the docs say what the program does.** The HTTP API page said that the control-adjusted score finds its control genes at no
+  cost on a store held by gene: the first score of a matrix reads every stored value once. The desktop guide now names **Back** and **Forward**
+  in the **View** menu.
+- **The docs say when a server on your own computer needs a login.** The quickstart and the page on personal servers said that a server bound to
+  `127.0.0.1` needs none. That holds for a computer only you use; on one that other people log in to, turn login on.
+- **The docs say what happens with two servers on one host name.** Two AnnZarro servers with login on different ports of one host share the
+  login cookie, so signing in to one can sign you out of the other. The page on authentication names the two ways around it.
+- **A Cell-Gene Plot is final only when the page knows what its layers hold.** "Fraction of cells" cannot be computed on a layer with negative values, so the dots are then drawn in one size and the panel says why. Whether a layer has negative values is asked of the server. If that answer was late, `annzarro export` and the panel's own Export could save dots sized by a fraction that means nothing, with a size legend and without a warning. To check a saved figure: if its size legend says "Fraction of cells" and the layer it names has negative values (for example scaled values), make it again. If the question cannot be answered at all, such a plot is now refused with the reason.
+
+  **Work on a Cell Plot or Gene Plot after a change of its settings, and the mark of the focused cell, count as drawing.** An export waits for them.
+- **A limit of 0 or 1 set in an environment variable takes effect.** `ANNZARRO_SERVER_MAX_SESSIONS=0`, for example, was read as "false" and
+  not as the number, so the limit was ignored; the same value in a configuration file worked. If a variable of yours sets a number to 0 or 1, it
+  counts from this version on (for many limits 0 means no limit).
+- **`on` and `off` work in environment variables for every setting that is switched on or off.** They were read as a text, which some
+  settings took for "on". If a variable of yours holds `off`, the setting is off from this version on. Check
+  `ANNZARRO_AUTH_ENABLED` and `ANNZARRO_SERVER_HOSTED` first.
+- **A typing error in an environment variable that switches something on or off is said at the start.** A word such as `ture` was taken as "on"
+  without a word, and as "off" for `server.metrics_enabled` and `server.update_check`. It still is, and the log now names the variable, the setting
+  and what is taken.
+- **An error about a dataset is told in AnnZarro's own words.** Where a dataset, a column or a save fails because a library or the system
+  reports an error, the message says what failed, and the rest is in the server's log. Scripts that read the text of an error
+  see other words; the status and the `reason` are unchanged.
+- **`annzarro export` ends at once where a plot asks for something.** For a Cell-Gene Plot without groups or genes, or a Count Plot without an axis, it waited its full time and said "not drawn yet". Now it ends with what the plot says: "To draw this plot: Choose groups, Add genes."
+- **`annzarro export` starts afresh when its first start fails.** If the private server of an export has to be started a second time,
+  nothing of the first start is used again.
+- **No figure is saved with the numbers of an earlier state.** Export, Copy, the camera button and the CSV files of a panel could save what it showed while new numbers were still being computed or drawn, and `annzarro export` could take the image before every panel was final: with exit status 0 and nothing in the figure to say so. Now nothing is saved while a panel computes or draws, and the page says why; `annzarro export` waits, and ends with an error and without a file when the panels are not final within `--timeout`.
+
+  **Who is affected:** figures made with versions 0.8.0 to 0.9.8, above all those that read a grouping made from a filtered Cell Table (a Count Plot of any kind, Venn and UpSet included, a Cell Plot coloured by the grouping, a Cell-Gene Plot), a 2D density with **Cell points**, and a Cell Plot of the cells of a table filtered by a gene score. With `annzarro export` this happened often in 0.9.1 to 0.9.8, in 0.8.0 to 0.9.0 when the server took longer than about a second.
+
+  **What to do:** make such figures again with 0.9.9 and compare the names and numbers of the groups; `annzarro export --from old-figure.png` (or `.svg`) does it from the old file.
+- **When a dataset does not open, the page goes back to the one that was open.** If you had started to open another dataset just before, the notice could say that this one "is still open", although it never had opened, and the page showed no cells. It now names the dataset that was open, and shows it.
+- **A canceled or failed computation is named by what was computed.** The Count Plot quoted its own panel title; it now says **The count of** the column, and the Cell-Gene Plot **The summary of** it.
+- **N/A can be chosen in the list of a table filter.** Choosing it under **Equals** or **Not** did nothing: the condition was not applied.
+  **Equals** N/A now keeps the rows without a value, as **Empty** does, and **Not** N/A the rows with one, also in plots linked to the table, in
+  links, and in a cell subset that copies the filter.
+- **The filter of a table knows a gene score column that does not name its method.** A link or a panel set written by hand may leave the method out (`"column": ""`). The page then filled it in for the column but not for the filter, so panels read the table while its score was still missing, and showed no cell of it.
+- **In Safari a saved date filter works on a column that holds an impossible day.** One value such as 2024-02-30 made Safari read the whole
+  column as text, so a filter such as **Before** 2024-02-10 let every row pass. The column is one of dates there too, as in Chrome, and the
+  impossible day passes no comparison.
+- **A table filter on numbers leaves out the rows without a value.** An empty cell counted as 0, so **Less than** 5 or **Equals** 0 kept it, and the
+  linked plots, the counts and **Export CSV** followed. It now passes no comparison, **Not** and **Not between** included, as in a date
+  column; **Empty** finds it. This holds for a column whose values are all numbers, also when stored as text, such as clusters "0" to "4". A saved filter on a column with gaps can therefore keep fewer rows than before. Add an **Empty** condition
+  joined by **OR** to have them back.
+- **A condition of a filter opened from a link can be moved into a group.** The **>** and **<** of a condition with a value list did nothing there.
+- **A table filter stays on its column when two columns have the same title.** With a column such as "Cell ID" beside the table's own, or two
+  signatures of one name, a filter opened from a link or a panel set, or changed in the table, could test the other column and keep wrong
+  rows or none. Links and panel sets saved before open on the right column too.
+- **The Previous gene and Previous cell arrows no longer turn on by themselves.** Setting the focus again to the gene or cell it already had (after it was cleared, or when a view was applied) added a copy to the history, so the arrow lit up and clicking it changed nothing. An entry equal to the current one is now never added.
+- **The lists of folders agree.**
+- **A panel set that could not be saved because the disk was full leaves no hidden file behind.** On Linux file systems that copy by
+  reference, and on macOS, the file `.<name>.az-new-…` stayed beside the dataset until the next save.
+- **Gene Set Analysis no longer offers to run on no genes.** With no gene ticked or passing the source's filter, **Run** is off and the panel says why.
+- **Gene Set says what is happening.** A section that is still asking no longer covers the ones below it; the bar shows no green check while something loads or has failed; and the button says **Run** until something has been sent.
+- **A Gene Plot coloured by a group statistic no longer asks the server for a group you just removed.** After an edit of the
+  grouping, the statistics could be requested before the new groups were known. They now always follow the groups shown, also
+  while an edit waits for "Update groups".
+- **The name field of a group stays open when you choose the group's color.** In the list of a Cell Grouping the field closed by itself a
+  moment after a color was chosen, or after anything else that drew the list again, and saved what stood in it. Now it stays, with what
+  you typed, the focus and the caret. **Move to position…** does the same.
+- **A Cell Grouping made of another grouping says when that one failed.** It went on saying "Grouping 200 cells…" with a **Cancel** button. Now it names the grouping that could not be computed and why, and its **Retry** computes that one again.
+- **On macOS, `.h5ad` files show the AnnZarro icon itself in Finder.** Before, Finder drew a blank page with a small AnnZarro icon and the label H5AD, because the app named only the file ending and did not declare a file type with an icon. macOS now treats `.h5ad` as a type of its own, so a choice of app you made for these files before may no longer apply. If another app opens them after the update, choose AnnZarro once more in Finder: **Get Info ▸ Open with ▸ Change All…**
+- **With `server.follow_symlinks_outside: false`, the check of an `.h5ad` file covers the whole file.** A file that needs another
+  file to be read is refused, as the docs say. Files that anndata writes read as before.
+- **Escape no longer stores half a number typed for a Venn or UpSet set.** In Chrome and Edge, the number was also stored when the mode changed or the panel closed while you typed. The regular expression button of the gene search stays on when the plot finishes drawing.
+- **Hover labels name their values.** A point says `obsm.X_umap.0: …` and `leiden: 0`, as its axes and legend do, instead of `x:`, `c:` and a bare category.
+- **A cell with an infinite value is counted once in the server's reply for a Count Plot.** On an axis with bins such a cell was
+  reported as a cell without a value and again as one outside the range. It is now only a cell without a value. The plots are the same.
+  This matters to scripts that read `n_outside`.
+- **The dataset information of a file that is being written says that it is busy.** It was called unreadable. The answer is now the same
+  as for every other read of such a file: busy, try again in a moment (status 503 in place of 422 for scripts).
+- **The cards of Create new panel can be used from the keyboard.** They were reached only with the mouse: Tab now stops on each
+  card and Enter or Space creates the panel. The name of a cell or gene in a table row, which sets the focused cell or gene, takes
+  Tab and Enter too.
+- **Large-plot mode says it is the mode.** A notice for what large-plot mode leaves out was titled as if the dataset lacked the data; it now reads **Not available in large-plot mode**.
+- **A legend title is no longer cut at its end.** A color column whose name is longer than its values, such as **highly_variable**, now shows its whole name.
+- **A link opened while the page still draws is no longer taken for a crash.** The reload that shows the link could be read as a tab that ended while it drew, and the welcome screen then offered the link instead of opening it. A draw that ran out of memory is still not repeated by itself; another link opens.
+- **A link put in the address bar while the page is still opening is no longer lost.** When it differed from the address only after the **#**, the page did not load it and then wrote its own view over it. It now reloads and opens it.
+- **A Cell Plot with a column or embedding the dataset lacks offers another.** The notice has **Choose another**, which goes to that chooser; the list of "possible solutions" under it is gone.
+- **The folder listing of the API gives a reason for a folder that is not there.** The answer holds `"reason": "not_found"`, as the
+  other listings do.
+- **A missing column or layer offers another, not a retry.** The Cell-Gene Plot's card for data the dataset does not have said **Retry**, which could not succeed; it now says **Choose another**.
+- **Layout fixes.** Method menu headings no longer touch the border; in a narrow window the **Groups** label, a section's gene count and the dataset search field are no longer cut off; the **Load** buttons of panel set cards line up; with one gene, the signature link says it needs two; and a button that is off shows the reason on hover.
+- **A gene section keeps one line in a narrow Cell-Gene Plot.** The first genes give way, then the word "signature"; in a short panel the plot toolbar stays whole while the controls above it scroll.
+- **A new window of the desktop app starts on the Welcome screen.** Before, it opened the dataset opened last, usually the other window's, so after you chose a dataset the back button beside its name already offered that one. The dataset opened last is now reopened only when the app starts, and not when you start it by opening a file.
+- **A Cell Plot or Gene Plot whose color you set to None keeps it.** After a reload, Back and Forward, Undo, or from a link or a saved panel
+  set, such a plot came back colored by the dataset's default (`leiden`, a clustering column or `highly_variable`). Now only a new plot gets
+  that default. A plot that an earlier version saved without a color, because its dataset had no such column, now also stays without one when
+  it is opened on a dataset that has one.
+- **A plot in view no longer says "Not on screen" for a moment when a link opens.** The page said so until the browser had told it for the first time which plots are in view. The numbers were not affected.
+- **Controls that could do nothing say so.** **Distribution** of a Gene Signature is off until a gene is ticked, and a status strip tag with nothing to open is plain text instead of a button.
+- **Counts are written one way.** The page header showed `Genes: 16285` beside `Cells: 8,090`; it now shows `16,285`. The sentences
+  that say how many cells a plot shows followed the language of the browser (`8.090` on a German system) while the rest of the page
+  wrote `8,090`; they use the same form now.
+- **Cancel is final in the Open link dialog.** A click on **Open** while the dialog was fading out after Cancel still opened the link. The first answer now counts.
+- **An option changed while a plot was being drawn is kept.** A Cell or Gene Plot read its settings before it had everything it waits for (stored colors, and in large-plot mode the data itself), so a flip, the grid, an axis color or title, the font size or the margins changed in that moment were lost, and in large 3D plots also the point size and opacity.
+- **AnnZarro's own folders are no data directories.** In the admin interface, **Data sources** already refused a directory that holds the
+  server's own files. It now refuses one that lies inside such a folder too.
+- **A panel set a restricted user wrote keeps its texts.** Where a title or a note of the user's own named a folder of the server, the
+  set came back without it. It now comes back as it was written, also after an export and import, a rename or a copy. The texts of
+  other users are shown without the server's folders, as before; so is a set that an administrator saved over, and a set saved before this
+  version until the user saves it again. A folder that is missing from such a set has to be typed again.
+- **A restricted user's own words come back as they wrote them.** AnnZarro leaves the server's folders out of what it sends a
+  restricted user. It also left them out of names and conditions the user had just sent, such as a gene that is not in the dataset,
+  a value of a cell filter or the new name of a panel set.
+- **A panel set request that cannot be read is answered with 400 and a sentence.** Some failed with 500 before.
+- **A pie is sorted by size.** The Count Plot's button offered **Sort by height** for a pie; it now says **Sort by size** there.
+- **A plot no longer loses its table filter without a word.** A link or panel set whose plot was filtered by a type of table this server has switched off drew every cell, showed **None** and saved it so. The plot now keeps the filter, draws no cells and says **Filter not applied**; choosing **None** or another table ends that.
+- **A plot filtered by a table that the view does not hold no longer shows every cell.** A link or panel set could name such a table, and the plot was then drawn whole with its filter set to None. The filter is now kept, no cells are drawn, and the plot says the table is not in this view until you choose another or None.
+- **Behind a reverse proxy on the same computer, `annzarro start` treats its visitors as remote, also when `server.proxy_count` is 0.**
+  Their pages plan plots with the default for a remote browser. A scraper on the same computer that asks the server's own port is
+  answered as before. If you run `annzarro start` behind a proxy, we recommend this update.
+- **`server.proxy_count` works with `annzarro start` too.** Behind a reverse proxy, a server run with `annzarro start` and without TLS of
+  its own now sees each visitor's own address and `https`, as `annzarro serve` always did, and changes on an `https` page are no longer
+  refused. If you run it so, we recommend this update. **If you already run
+  `annzarro start` with `proxy_count` of 1 or more, check before you upgrade** that the number is not higher than your proxies, that
+  nobody reaches the server's port past the proxy, and that the proxy sets the forwarded headers itself: see the
+  [hosting checklist](https://annzarro.readthedocs.io/en/latest/deployment/hosting-checklist.html). With `proxy_count: 0`, the default, nothing changes.
+- **The question about a dataset's default panel set is no longer lost when you open another dataset right after answering one.** While
+  the first question was still fading out, the next one could count as declined before you answered it, and the dataset opened
+  without its default panels.
+- **A question in the corner of the page no longer lies over a dialog opened after it.** "Close all panels?" and the other
+  questions asked as a notice stayed open when a dialog opened: they covered the dialog's close button and could not be reached
+  with the keyboard, and could be answered by mistake much later. A dialog that opens now withdraws the question, as its cross
+  does; nothing is closed or changed.
+- **Readable links and hover boxes.** Links, tabs and muted text on light grey bands use a darker blue and grey; every plot's hover box is the theme's text on the theme's background; and **Choose levels** looks the same in the Cell-Gene Plot and the Count Plot.
+- **A restricted user reads why a request was refused.** Three error texts held a word that was taken for a folder of the server, so
+  such a user did not get the reason. They are worded without it now.
+- **A refusal repeats the name that was asked for.** The message names a dataset or folder as the request wrote it.
+- **Reloading right after Back or Undo no longer leaves the page empty.** A reload while the view before was still being drawn was taken for a tab that had crashed: the welcome screen came up, and the link was gone from the address. The view you went back to now opens. A tab that really ended while it drew is held back as before.
+- **Reloading a browser tab right after it crashed no longer draws the same view again by itself.** Within 15 seconds of the crash the
+  reload opened the view that had just run the tab out of memory. The welcome screen now comes up instead. This works where AnnZarro is
+  opened over https, or on the computer it runs on (`localhost`). At a plain http address the 15 seconds remain.
+- **The copy that `annzarro store repair --copy-to` writes has the permissions of the file it was made from.** It had those of any
+  new file.
+- **When `annzarro store repair --copy-to` fails, for example on a full disk, the same command can be run again.** The unfinished copy
+  stayed, and the next try said that the file exists already.
+- **Saving a panel set into an `.h5ad` file with an access list (ACL) keeps the list.** On Linux file systems that copy by reference
+  (Btrfs, XFS) the list was lost, and the group could get rights the list had not given it. The copy that `annzarro store repair --copy-to`
+  writes of such a file is readable by its owner only; share it with `setfacl` or `chmod`.
+- **Saving a panel set into a shared `.h5ad` file no longer takes the right to write from the group.** On Linux file systems that copy
+  by reference (Btrfs, XFS) the saved file got the permissions of a new file. It now keeps its mode, and its group where the account may set it.
+  A file that lost the right gets it back with `chmod g+w`.
+- **The Gene Signature panel no longer says a score is computing when it is not.** A score starts only when a plot or table that shows it is on screen. With all of them out of view, the panel said **Computing.** or **Waiting for another score to finish.**; it now says that the score is not computed yet and when it starts.
+- **A plot waits for the gene score that a table it reads is filtered by, wherever that table is on the page.** With the table scrolled out of the window its score was not waited for, and an export could show the table as one that keeps no cell. `annzarro export` was affected without any delay of the server. The score is now computed for every plot on screen that depends on the table.
+- **After a crash, a second reload no longer opens the last session by itself.** When a reloaded tab crashed before it had autosaved, the
+  first reload could show the welcome screen and the next one draw the same panels again. Where a reload shows the welcome screen, that
+  session is now listed as one that did not finish loading and waits until you choose to restore it. Not covered: a tab that had already
+  crashed before the reload it crashed in.
+- **A text that quotes a folder of the server no longer makes a reply unreadable for a restricted user.** AnnZarro leaves the
+  server's folders out of what it sends a restricted user. Where a folder stood directly before a quotation mark, as in a panel
+  title that says `the folder "/srv/data" is read`, the reply was no longer valid JSON and the page could not read it. The
+  server's folders are now left out in more places.
+- **A panel set that cannot be saved or imported says why.** A set whose name is a number, or whose content is nested thousands of levels
+  deep, was answered with a bare "Failed". The answer now says what is wrong with it. Scripts get status 400 in place of 500.
+- **A restricted user can save and import a panel set on every dataset they are shown.** This was refused with "Dataset not
+  found" where the granted folder did not lie directly in the data directory. The set keeps a dataset of the data directory by
+  its path from there down, so every reader opens the same dataset, and the set names the folders above the grant. Write
+  `data_dir` and `allowed_dirs` as full paths: with a relative data directory, a server with login serves no dataset.
+- **A set on a category the data does not have says so.** A Venn or UpSet set that names a category the column does not hold drew a bare 0; the strip now names the category.
+- **A restricted user's own panel set is judged by the dataset it opens.** The place a set remembers from the server that saved it
+  no longer makes the set look unavailable or stops it from being saved, duplicated or renamed. It is dropped when the set is imported.
+- **Settings shows computed limits as rounded numbers.** A limit derived from the memory of the computer, such as **Cell subset memory (MB)**, was shown as 19660.79999923706 and is now shown as 19660.8.
+- **Settings pages keep what you are typing.** The message for a refused number could be lost, a button pressed right after typing could do nothing, and text not yet added or saved could go away when the page was drawn again.
+- **Numbers typed one after the other on the Settings page are saved as typed.** The answer to the first change drew the page anew, so the second number could be saved half typed (500 as 5) or lost: if you changed several settings quickly, look at them again, limits above all.
+- **The desktop app points to the log where it is.** Error messages say **Settings, General, Show log file** instead of a Help menu item that does not exist.
+- **A dataset name shown to a restricted user opens that dataset.** With access to folders of the same name in different places,
+  two datasets could be shown under one name, and choosing one could open the other. Such folders are now shown with more of their
+  parent folders.
+  A link saved before such a change of access may open nothing or, rarely, another dataset that
+  now has this name; choose the dataset from the list and save the link again.
+- **A restricted user opens datasets and panel sets by the names they are shown.** Any other name is answered as one that names
+  nothing. A folder outside the data directory whose name begins with two dots now opens by its shown name too.
+- **A Gene Signature whose link or panel set names its method `detected` is scored as Fraction of genes again.** This older name, which the link reference still lists, was read as the default method, so the panel showed the z-score mean without saying so. A panel set saved from such a panel has stored the z-score mean; choose **Fraction of genes** in it once and save it again.
+- **The Gene Signature status strip stays at the bottom** while **Paste or upload** is open.
+- **The Size box of a 3D Cell Plot shows a short number.** The automatic size in 3D could read `2.5799999999999996`, cut off at the
+  edge of the box; it is `2.58` now.
+- **Small fixes.** Empty panels share one button look and size; a panel without a dataset offers **Browse datasets**; outlined buttons are easier to read in the light theme; the shortcuts list scrolls under its title; the **Species** box lines up with the selects; ids read "IDs"; and the free browser memory line is in plainer words.
+- **`annzarro start --detach` says that the server started only when it did.** It waits until the server listens, at most two minutes. If the port is taken, or the server ends for another reason, the command says why and exits with code 1; before, it could report a start and `annzarro stop` then found nothing to stop.
+- **A part of the dataset is said in every count.** Under a cell subset, the Cell Count Plot, the Cell-Gene Plot and a Cell Grouping now name the dataset's cells and the part shown, as the Cell Plot does, where they read as if the cells shown were all there are.
+- **Use in the cell subset dialog keeps the cells the table keeps.** A filter on clusters stored as text ("0" to "4") was copied as a filter that no cell
+  passes. Such a column is now read as numbers, as the table reads it, and **Not between** is copied too. **Not** on a text or Yes/No column also
+  keeps the cells without a value, and on a date column it leaves them out, as in the table. A Yes/No column with missing values, or stored as a category, can be copied too.
+  A condition on dates that are not all written as YYYY-MM-DD is said to be not copied, where it gave wrong cells.
+  What was not copied stays readable under the form, where the count of the cells could write over it at once. Subsets in saved links keep their cells.
+- **A browser tab that slept, or that you duplicated, is no longer taken for one that crashed.** A tab in the background that was still
+  drawing when the browser put it to sleep, or the computer slept, counted as crashed after 15 seconds: another tab did not open the same
+  link by itself, and once you closed the first tab its session was listed as one that did not finish loading. Duplicating a tab that was
+  still drawing did the same. AnnZarro now asks the browser whether the tab is still open. A tab that really crashed is also noticed at once
+  by your other tabs. This works where AnnZarro is opened over https, or on the computer it runs on (`localhost`).
+- Stepping quickly Back and Forward to a view with a closed table of other settings no longer leaves a plot it filters on the previous rows.
+- **A table keeps a saved column that leaves out `column`.** An `obs` or `var` column in a link or a panel set written by hand, such as
+  `{"type": "obs", "key": "cell_type"}`, was dropped from the Cell Table or the Gene Table without a word, and with it the filter on
+  that column, so every row passed. It now opens like the same entry with `"column": ""`.
+- Formula columns that read each other now say so once, instead of calling each other until the page ran out of stack.
+- A formula over a column that came back incomplete now fails and names that column, instead of showing empty cells as missing values or reading without end.
+- A Cell-Gene Plot section from a Gene Table that is still waiting for a column no longer says "0 genes"; it says it is waiting.
+- A wide table's header and rows can no longer get out of step: reaching a far column's header by keyboard scrolls the rows with it, so no value stands under another column's name. Earlier releases had this.
+- A table's sort arrow stands right after the column's name and its menu, and the header menu is as wide as its words.
+- **A table scrolls sideways with the pointer over its header, too.** Before, only the rows took a sideways scroll.
+- A table's header widths are right from the first frame; they no longer shift a moment after the table appears.
+- **A grouping made from a Cell Table waits until the table has loaded.** Opening a link or a panel set with such a grouping first counted a table that was still loading as one that keeps no cell. The plots were drawn from that, and drawn again a moment later with the table's rows. On a large dataset, where a slow change waits for **Update**, the first numbers could stay on the page until it was pressed. The plots now say that they wait for the table, and are drawn once, with its rows.
+- Cell and Gene Tables show their sort arrows again, stand in from the panel's edges, and draw the search box with the same border as other inputs.
+- **A table filtered by a gene score is read only after it has filtered by it.** When the score arrived late, the panels that read the table could ask it in the moment between the score and the filter. The table then counted as one that keeps no cell: a Count Plot of a grouping made from it had no bar for its cells, and a Cell Plot limited to it showed no cell. Both now wait for the table's rows.
+- **A text column whose entries begin with a number, such as dates, can be an axis of a Cell Plot or Gene Plot.** Such a plot showed no point.
+  A column of numbers stored as text is now also colored with **Log** on.
+- **Three texts now say what they should.** The details of a closed Cell Plot name **Equal aspect** when it was switched on for two
+  columns, not only when it was switched off for an embedding. The sentence on a zarr format 3 store that cannot be read names the
+  installed zarr, not "this server", as the command line prints it too. A bin count, range or threshold with hundreds of digits is
+  refused as that number, not with a general error.
+- **A part number you type stays in the box.** When a step to another part of a subset ended while you typed the next number, the box went back to the part shown, and Enter then did nothing. An emptied box says the part shown again; it went to part 1.
+- **A gene or number you type for a Venn or UpSet set stays in its field.** When the plot finished drawing while you typed, the search field came back empty and listed nothing, and half of a number could be stored as the set's limit.
+- **Undo takes back the last change, not the store's identification.** On a store that takes a moment to identify, the identification arriving later was kept as a history step of its own, so the first **Undo** after a change could leave that change standing.
+- **UpSet set sizes stay clear of the set names** in a narrow panel: the size axis keeps room for the longest bar's number.
+- **The interface is spelled one way, in US English.** About 60 texts were British beside US ones in the same panel: tooltips said
+  "colour" under a **Color** menu, the theme switch was "Colour theme", a stopped load said "Loading cancelled", **Title align**
+  offered "Centre", and the dataset information listed a "Licence". They now read "color", "Loading canceled", **Center** and
+  **License**. Nothing stored changes: saved views and panel sets open as before.
+- **A view whose dataset does not load is no longer drawn on another dataset.** A link, a panel set, Back or Forward whose dataset failed to load was still applied to the dataset that stayed open, so plots and tables showed that dataset under the view's titles. The page now stays as it was and says **Dataset not opened**.
+- **A view whose cell subset cannot be loaded is no longer shown on other cells.** A link, panel set or history step whose cell subset cannot be loaded (an error reply, the network, a timeout or refused access) is not opened: the view stays as it was, and the notice offers Retry. When the dataset cannot make the subset at all, for example because it lacks a column, the default cells are shown and the notice says so until it is closed.
+- **On Windows AnnZarro takes its port for itself.**
+- **Windows: a change in the Settings window is logged, and its answer is no error.** Clearing the cache or rebuilding the text index did its work and then answered with an error, and a changed setting was stored but not logged.
+- **Saving into an `.h5ad` file and repairing one follow `server.follow_symlinks_outside` by themselves.** The file is checked once more
+  when it is open, as for every read. Damaged files are repaired as before.
+- **A zarr store whose gene or cell names are stored as fixed-width byte strings shows them as names.** They read `b'gene0'`, and a gene
+  was not found by its name. Text columns stored so read as text too. A link or a panel set made from such a store before asks
+  whether the dataset is the same; save the link again to stop it.
+- **A Count Plot with typed thresholds and the zero bin now counts that bin towards the limit.** With exactly as many bins as a bar plot
+  takes, plus the zero bin, the plot asked the server and showed its refusal. It now says at once that there are too many bins.
+
 ## 0.9.8 (2026-12-18)
 
 ### Fixed

@@ -1,1 +1,0 @@
-**A new window of the desktop app starts on the Welcome screen.** Before, it opened the dataset opened last, usually the other window's, so after you chose a dataset the back button beside its name already offered that one. The dataset opened last is now reopened only when the app starts, and not when you start it by opening a file.

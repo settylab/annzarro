@@ -1,1 +1,0 @@
-**A dataset you open right after Back or Undo keeps your panels.** If you chose another dataset while the view you went back to was still opening, the dataset came up without any panel, and the view kept for the next visit had none either. Your panels now open on the dataset you chose.

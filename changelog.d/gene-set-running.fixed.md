@@ -1,1 +1,0 @@
-**Gene Set says what is happening.** A section that is still asking no longer covers the ones below it; the bar shows no green check while something loads or has failed; and the button says **Run** until something has been sent.
