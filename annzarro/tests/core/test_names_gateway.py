@@ -342,8 +342,9 @@ def test_a_chunk_of_codes_or_flags_far_longer_than_its_axis(what, tmp_path):
     assert f"{rows:,} bytes" in _refused(path)
 
 
-def test_an_axis_of_chunks_that_were_never_written_ends(tmp_path):
+def test_an_axis_of_chunks_that_were_never_written_ends(tmp_path, monkeypatch):
     """Ten billion rows, no file: the work of a read is bounded too, for every other request waits for it."""
+    monkeypatch.setattr(ng, "MADE_LIMIT", 1 << 30)          # chosen: an eighth, or a slow machine meets the bound of the time first
     path = str(tmp_path / "s.zarr")
     zarr_compat.new_array(_frame(path)["obs"], "_index", shape=(10_000_000_000,), chunks=(1000,), dtype="S4", fill_value=b"")
     start = time.monotonic()

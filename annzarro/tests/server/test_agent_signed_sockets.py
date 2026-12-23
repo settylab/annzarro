@@ -146,6 +146,7 @@ def test_raw_headers_doubled_on_the_way_are_refused_and_others_ignored(served):
 
 def test_several_workers_do_a_request_once(tmp_path):
     """Forty copies of each request at once, so that every worker has some: one is answered, whichever worker it was."""
+    pytest.importorskip("gunicorn")
     app = made_world(tmp_path)
     port, stop = gunicorn_at(app, tmp_path)
     try:
