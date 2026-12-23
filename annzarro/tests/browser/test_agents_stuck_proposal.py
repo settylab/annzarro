@@ -59,9 +59,10 @@ def _again(page):
     page.wait_for_function("() => !window.beforeTheReload && window.annzarro && window.annzarro.ready", timeout=60000)
 
 
-#: the dataset and the view the address holds. Without `_closed`: some seconds after a step the page writes that mark on a panel that was closed already
+#: the dataset and the view the address holds. Without `_closed`: some seconds after a step the page writes that mark on a panel that was closed already,
+#: and names the closed panels before the open ones: compared as values, not as text
 ADDRESS = """async () => { const deep = await import('/static/js/utils/deeplink.js'); const link = deep.parseDeepLinkLocation(new URL(location.href));
-    return [link.datasetPath, JSON.stringify(await deep.decodeViewPayload(link.payload), (key, value) => (key === '_closed' ? undefined : value))]; }"""
+    return [link.datasetPath, JSON.parse(JSON.stringify(await deep.decodeViewPayload(link.payload), (key, value) => (key === '_closed' ? undefined : value)))]; }"""
 
 
 def _close_p1(page):
