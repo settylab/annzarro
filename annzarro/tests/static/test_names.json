@@ -8522,6 +8522,7 @@
   "test_a_chunk_of_codes_or_flags_far_longer_than_its_axis",
   "test_a_chunk_that_is_cut_short_or_changed_is_never_a_wrong_name",
   "test_a_name_with_one_wide_character_counts_four_bytes_a_character",
+  "test_a_store_that_does_not_open_is_said_in_our_own_words",
   "test_a_zstd_chunk_that_states_no_size",
   "test_an_axis_of_chunks_that_were_never_written_ends",
   "test_an_axis_without_an_index_is_named_by_position",

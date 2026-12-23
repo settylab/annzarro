@@ -3305,7 +3305,7 @@ class ZarrReader(CacheSettings):
         the length of the index itself (a categorical's codes, a nullable's values), never X's shape."""
         root = self._get_root(dataset_path=dataset_path)
         if root is None:
-            raise ValueError(f"Unable to access dataset at path: {dataset_path}")
+            raise own(ValueError(f"Unable to access dataset at path: {dataset_path}"))
         obj = 'var' if entity == 'genes' else 'obs'
         local = not is_remote_path(dataset_path) and os.path.isdir(dataset_path)
 

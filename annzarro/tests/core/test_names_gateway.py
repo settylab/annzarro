@@ -527,3 +527,23 @@ def test_the_readers_list_names_through_the_gateway_only_while_bounded(tmp_path)
             pass
         assert ng.active()
     assert not ng.active()
+
+
+def _old_categorical(tmp_path):
+    """A store of anndata 0.7: the column ``old`` is codes, its categories stand in ``__categories/old``. Gives the reader and the column."""
+    path = str(tmp_path / "old.zarr")
+    obs = _frame(path)["obs"]
+    _array(obs, "_index", np.array([f"cell_{i}" for i in range(4)], dtype=object), 4)
+    _array(obs.create_group("__categories"), "old", np.array(["lo", "hi"], dtype=object), 2)
+    _array(obs, "old", np.array([0, 1, 1, 0], dtype="i1"), 4).attrs["categories"] = "__categories/old"
+    reader = get_reader(path)
+    return reader, reader._get_root(dataset_path=path)["obs"]["old"]
+
+
+def test_a_store_that_does_not_open_is_said_in_our_own_words(tmp_path, monkeypatch):
+    from annzarro.core.user_error import is_own
+    reader, _ = _old_categorical(tmp_path)
+    monkeypatch.setattr(reader, "_get_root", lambda dataset_path: None)
+    with pytest.raises(ValueError, match="Unable to access dataset") as said:
+        reader.name_stream(str(tmp_path / "old.zarr"), "cells")
+    assert is_own(said.value)
