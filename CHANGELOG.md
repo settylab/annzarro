@@ -16,7 +16,8 @@ with the release after it. Older releases are listed on
   a notice that went away: its numbers then stood under a link to a different dataset. Now nothing else is opened by itself. The page and the
   **Open this link?** card say which dataset could not be opened and why, and name the ones that may be meant with their whole paths. One opens when
   you press **Open that dataset**; an address has **Retry**; the link in the address bar stays as it was until then. This also asks once for a
-  dataset that was only moved.
+  dataset that was only moved. Two rare cases remain, both with a dataset in the folder AnnZarro was started in, outside its data folders: a link
+  copied for it carries no mark, and a link that holds only a name is still looked for there when the data folder has none of that name.
 - **The link copied for a dataset outside the data folder asks before it opens one of that name.** Such a link holds the file name alone, never the
   folder, so a dataset of the same name in the data folder opened in its place without a word. New links say whether their dataset lay in the
   data folder or outside, where it is known. For one from outside, the page names the dataset it found, with its whole path and whether its cells and
