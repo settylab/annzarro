@@ -93,7 +93,7 @@ class _Page:
             _skip_or_fail(f"Chromium cannot start: {exc}")
         self.page = self.browser.new_page(viewport={"width": 1600, "height": 900})
         self.requests = []          # data requests that reached the network
-        self.page.on("request", lambda r: self.requests.append(r.url) if "/api/v1/data/" in r.url else None)
+        self.page.on("request", lambda r: self.requests.append(r.url) if "/api/v1/data/" in r.url and "/data/fingerprint" not in r.url else None)      # that one is the page's own, 5 s after a load
         if large_above is not None:          # large-plot mode from this many cells on
             def patch(route):
                 config = route.fetch().json()

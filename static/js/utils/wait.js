@@ -82,11 +82,11 @@ function anchorOf(host, make) {
 const waysOf = (now) => [...(now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : [])), ...(now.also || [])];
 
 /**
- * The badge's buttons. Its pop-over says every wait of the panel (`named`), so its Cancel stops each of them that can be stopped, except one that is
+ * The badge's buttons. Its pop-over says every wait of the panel (`named`), so its Cancel stops each of them that can be stopped, the latest first, except one that is
  * `apart` while the panel has its own: that one stays in the badge, and the next Cancel is its. A question keeps its own buttons.
  */
 function badgeWays(host, now, named) {
-    const all = [...SAID.get(host)].filter(([, one]) => one.cancel && named.includes(one)), own = all.filter(([, one]) => !one.apart);
+    const all = [...SAID.get(host)].reverse().filter(([, one]) => one.cancel && named.includes(one)), own = all.filter(([, one]) => !one.apart);
     const stops = own.length ? own : all, keys = stops.map(([key]) => key);
     if (now.ask || !keys.length) return waysOf(now);
     const label = stops.map(([, one]) => one.cancelLabel).find((words) => words && words !== 'Cancel');      // "Cancel for 3 plots"

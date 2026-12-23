@@ -519,7 +519,7 @@ GATE = """() => {
   window.__gate = { on: true, held: [] };
   window.fetch = (input, init) => {
     const url = typeof input === 'string' ? input : input.url;
-    if (!window.__gate.on || !/\\/api\\/v1\\/data\\/subset(?!\\/locate)/.test(url)) return before(input, init);
+    if (!window.__gate.on || !/\\/api\\/v1\\/data\\/subset(?!\\/locate)/.test(url) || /priority=low/.test(url)) return before(input, init);      // the read-ahead goes on
     return new Promise((resolve, reject) => {
       const signal = init && init.signal;
       const rec = { url, send: () => before(input, init).then(resolve, reject) };

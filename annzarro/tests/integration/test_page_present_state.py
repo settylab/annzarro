@@ -41,6 +41,7 @@ from annzarro.tests.integration import present_state as ps  # noqa: E402
 from annzarro.tests.integration.figure_numbers import Figure  # noqa: E402
 
 AT_ONCE = 5                                        # chosen: pages side by side (a gate job has 6 CPUs)
+ENVIRON = dict(os.environ)      # read once, here: the pages start in threads, while pytest sets and removes PYTEST_CURRENT_TEST
 SILENT_S = 2.5                                     # chosen: how long a plot may show old numbers before its panel says so (the page waits 0.35 s before it acts on an edit)
 REST_S = 1.5                                       # chosen: nothing on its way for so long is "at rest"
 FAST = []
@@ -147,7 +148,7 @@ class Server:
         if config:
             (home / "site.yaml").write_text(config)
             more = ["--config", str(home / "site.yaml")]
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join([ps.HOLD, ps.REPO, os.environ.get("PYTHONPATH", "")]), AZ_HOLD=str(self.hold), ANNZARRO_HOME=str(home))
+        env = dict(ENVIRON, PYTHONPATH=os.pathsep.join([ps.HOLD, ps.REPO, os.environ.get("PYTHONPATH", "")]), AZ_HOLD=str(self.hold), ANNZARRO_HOME=str(home))
         self.log = open(home / "server.log", "w")
         self.process = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", *more, "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(work),
                                          "--no-browser", "--auth-disabled"], cwd=home, env=env, stdout=self.log, stderr=subprocess.STDOUT)

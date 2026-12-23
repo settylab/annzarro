@@ -48,7 +48,9 @@ class El {
 
 /** The page's click listeners, in the capture phase first: the badge's own runs a button of its pop-over. */
 const CLICKS = [];
-globalThis.document = { addEventListener: (type, fn, capture) => { if (type === 'click' && capture) CLICKS.push(fn); } };
+const onClick = [];
+globalThis.document = { addEventListener: (type, fn, capture) => { if (type === 'click') onClick.push(fn); if (type === 'click' && capture) CLICKS.push(fn); }, querySelectorAll: () => [] };
+const pressed = (e) => onClick.at(-1)(e);      // wait.js's own listener: it is loaded after the strip's
 const { wait } = await import('../../../static/js/utils/wait.js');
 const { renderCoverageNotice, setStatusTag } = await import('../../../static/js/utils/panel-surface.js');
 const { Coverage } = await import('../../../static/js/utils/coverage.js');
@@ -259,7 +261,7 @@ test('a wait that ended with the one before it is not canceled again, nor is one
         const load = (name) => ({ text: name, cancel: () => { ran.push(name); wait(host, null, 'axis'); wait(host, null, 'draw'); wait(host, { text: 'New', cancel: () => ran.push('new') }, 'later'); } });
         const { host, strip } = waiting(['axis', load('axis')], ['draw', load('draw')]);
         press(strip, 'cancel');
-        assert.deepEqual(ran, ['axis'], 'one load, two of its steps');
+        assert.deepEqual(ran, ['draw'], 'one load, two of its steps');
     } finally { mock.timers.reset(); }
 });
 
@@ -302,3 +304,22 @@ for (const last of ['read', 'table']) {
         } finally { mock.timers.reset(); }
     });
 }
+
+test('Cancel in the badge stops every wait its text names, once, and keeps the label that counts the plots', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const { host, strip } = setup({ drawn: true });
+        const stopped = [];
+        wait(host, { text: 'Computing the score…', cancel: () => { stopped.push('score'); wait(host, null, 'score'); }, cancelLabel: 'Cancel for 2 plots' }, 'score');
+        wait(host, { text: 'Drawing 60 cells…' }, 'draw');
+        wait(host, { text: 'Reading 60 cells…', cancel: () => { stopped.push('read'); wait(host, null, 'read'); } }, 'read');
+        mock.timers.tick(250);
+        const html = strip()._body.innerHTML;
+        assert.equal(html.match(/data-ps-action="cancel"/g).length, 1);
+        assert.match(html, />Cancel for 2 plots</);
+        const button = { dataset: { psAction: 'cancel' }, closest: (s) => (s === '.plot-status' ? { _host: host } : button) };
+        pressed({ target: button });
+        pressed({ target: button });
+        assert.deepEqual(stopped, ['read', 'score']);
+    } finally { mock.timers.reset(); }
+});

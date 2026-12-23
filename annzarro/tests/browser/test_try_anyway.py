@@ -117,6 +117,25 @@ def test_cancelling_a_tried_run_offers_try_anyway_again(page, served):
     assert note["actions"][0] == "score-compute|Try anyway"
 
 
+def test_a_press_on_cancel_counts_when_the_progress_moves_under_it(page, served):
+    """The pop-over is written anew with each step of the progress, but not while its button is held down."""
+    _slow(page, "refused", 840, tried=TRIED)
+    _open(page, served, wait=False)
+    _wait_state(page, "refused")
+    _action(page, "score-compute")
+    until(page, "() => window.__ctls.length === 1")
+    _frame(page, 0, type="progress", done=0, total=9, forced=True, deadline_s=1800, queue={"ahead": 0, "sharing": 0})
+    page.click(f"{C} .ps-tag[data-tag='wait']")
+    pop = f"{C} .ps-pop[data-pop='wait']"
+    box = page.locator(f"{pop} [data-ps-action=cancel]").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    _frame(page, 0, type="progress", done=4, total=9, forced=True, deadline_s=1800, queue={"ahead": 0, "sharing": 0})
+    until(page, "(t) => document.querySelector(t + ' .plot-status')._said.textContent.includes('4 of 9')", C)      # the step has come, for a screen reader too
+    page.mouse.up()
+    _wait_state(page, "cancelled")
+
+
 def test_the_tick_on_a_try_anyway_notice_runs_it_and_shows_the_tag_first_in_the_strip(page, served):
     _slow(page, "refused", 840, tried=TRIED)
     _open(page, served, wait=False)

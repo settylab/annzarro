@@ -7074,6 +7074,7 @@
  ],
  "annzarro/tests/browser/test_try_anyway.py": [
   "test_a_plot_never_drawn_has_the_question_and_its_box_too",
+  "test_a_press_on_cancel_counts_when_the_progress_moves_under_it",
   "test_a_time_refusal_that_may_be_tried_offers_try_anyway_and_sends_force",
   "test_a_time_refusal_that_may_not_be_tried_says_why_and_has_no_button",
   "test_a_tried_run_the_server_stops_is_stopped_with_try_again",
@@ -16615,6 +16616,7 @@
   "the level and bin phrases of SHR-9"
  ],
  "annzarro/tests/js/wait-badge.test.mjs": [
+  "Cancel in the badge stops every wait its text names, once, and keeps the label that counts the plots",
   "Cancel is offered when a wait beside the latest can be stopped, and says for how many plots",
   "Cancel leaves a wait that other panels share while the panel has one of its own, and then stops it (the ${last} said last)",
   "Cancel stops each wait the pop-over names, once, and leaves the one that cannot be stopped",
