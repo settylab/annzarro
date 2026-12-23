@@ -283,20 +283,21 @@ question.
 Edit a condition, for example `Age` **Equals** `Mid`: the axis follows the table and asks again.
 
 (tut-gstat-layout)=
-## 7. Where the store's layout sets a limit
+## 7. Where the store's layout costs time
 
 Open the statistic's button (**x̄**) on an axis that reads `logged_counts`:
 
 ```{figure} ../_static/screens/tutorials/gstat-agg-greyed.png
 :class: screenshot
-:alt: The open list of a gene plot axis's statistic button over logged_counts: Z-score mean greyed out with a two-line reason under it, then Mean (ticked), Fraction of cells, Mean of expressing cells, Sum and SD.
+:alt: The open list of a gene plot axis's statistic button over logged_counts: Z-score mean, Mean (ticked), Mean difference vs. rest, Fraction of cells, Mean of expressing cells, Sum and SD.
 
-The statistics of a group on `logged_counts`. **Z-score mean** is greyed out, with the reason under it.
+The statistics of a group on `logged_counts`. All of them are offered.
 ```
 
 **Z-score mean** scales each gene over all cells before averaging over the group, so it needs a read of the whole
-layer. `logged_counts` is stored by cell (CSR) in the demonstration store, so it is greyed out here; on a layer stored
-by gene (CSC), such as `X` in this store, it is offered. {doc}`../data/preparing-a-store` explains the two layouts.
+layer. `logged_counts` is stored by cell (CSR) in the demonstration store, so the first such plot reads the whole layer
+once, asks first when that takes long, and keeps each gene's mean and SD for later plots. On a layer stored by gene (CSC),
+such as `X` in this store, they come with the read of the group. {doc}`../data/preparing-a-store` explains the two layouts.
 
 ## Check the numbers
 

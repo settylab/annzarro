@@ -120,8 +120,8 @@ and each gene gets the same number. A column is named *group*: *statistic* · *l
 - The column follows the cells shown, so a change of the cell subset recomputes it, and its header says `(computing)`
   until the numbers arrive. It can be sorted and exported like any other.
 - A second statistic of the same group and layer is read from the numbers already held and asks the server for nothing.
-  Z-score mean is a request of its own. It is available when the layer is stored by columns (CSC) and greyed out, with the
-  reason, otherwise.
+  Z-score mean is a request of its own. On a CSR or dense layer the first one reads the whole layer once, and asks first
+  when that takes long.
 - Renaming the grouping updates the heading and the export name. If the group has changed since you added the column it
   still draws, and a notice offers **Keep**; if the group or the grouping is gone the notice offers **Remove column**.
 - A grouping that is built from the table can be shown in it but not filtered on, and its heading says so.

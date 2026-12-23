@@ -145,7 +145,7 @@ follows the focus.
    lock button to the right of the axis (title "Lock (keep current selection)"). It turns blue: the
    x axis now stays on this monocyte.
 3. Set **Y** to the same layer, "Focused cell …", and leave its lock open.
-4. Set **Color** to `var`, `kompot_de_Young_to_Old_is_de`: the genes Kompot calls are cyan, the others red.
+4. Set **Color** to `var`, `kompot_de_Young_to_Old_is_de`: the genes Kompot calls are orange, the others blue.
 5. Set **Focused cell** to the LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1` (type `ACTCTCGCAAACCGGA`, or click it in a UMAP).
    The y axis reloads with the LMPP's row; the x axis stays on the monocyte.
 
@@ -162,7 +162,7 @@ HSPC_Old_2#…".
 
 ```{figure} ../_static/screens/tutorials/cg-rows-plot.png
 :class: screenshot
-:alt: Scatter of every gene's fold change in the locked monocyte (x) against the focused LMPP (y), coloured by whether Kompot calls the gene; the ring marks Chil3 at the far left.
+:alt: Scatter of every gene's fold change in the locked monocyte (x) against the focused LMPP (y), called genes orange and the rest blue; the ring marks Chil3 at the far left.
 
 The marked gene is Chil3: −0.37 in the monocyte, +0.01 in the LMPP.
 ```

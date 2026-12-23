@@ -105,16 +105,16 @@ in Mature B cell and 1.969 in T cell, and the share of cells with any count is 0
 threshold below separates the two.
 
 1. Press the **c⁺** button of **Size**. It opens a list of statistics, each with its symbol: Z-score mean (greyed: "Z-score
-   mean is signed; dot size cannot show a sign. Use it for Color."), Mean, Fraction of cells, Mean of expressing cells,
-   Sum, SD and Cell count. Under the list is the box **Expressed above**.
+   mean is signed; dot size cannot show a sign. Use it for Color."), Mean, Mean difference vs. rest (greyed for the same
+   reason), Fraction of cells, Mean of expressing cells, Sum, SD and Cell count. Under the list is the box **Expressed above**.
 2. Type `5` into **Expressed above** and press **Enter**. A cell now counts as expressing a gene only with more than five counts.
    Close the list with **Escape** (twice: the first leaves the box).
 
 ```{figure} ../_static/screens/tutorials/dotplot-size-button.png
 :class: screenshot
-:alt: The Size button's list open over the plot: seven statistics with their symbols, Z-score mean greyed with its reason, and the box above under them.
+:alt: The Size button's list open over the plot: eight statistics with their symbols, Z-score mean and Mean difference vs. rest greyed with their reasons, and the box above under them.
 
-The Size button holds the statistic and the threshold. Z-score mean is greyed here with the reason.
+The Size button holds the statistic and the threshold. The two signed statistics are greyed here, each with its reason.
 ```
 
 The dot of `S100a8` shrinks in every type but Neutrophil, where nearly every cell is above five counts (0.999):

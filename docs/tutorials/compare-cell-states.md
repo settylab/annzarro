@@ -68,10 +68,10 @@ Click cells further back along the lineage: a monocyte progenitor (`HSPC_Old_2#A
 
 ```{figure} ../_static/screens/tutorials/compare-lineage.png
 :class: screenshot
-:alt: Four Gene Plots on equal axes, each with the locked monocyte on x: against a second monocyte a thin diagonal line; against a monocyte progenitor, a GMP and an LMPP a widening cloud, called genes in cyan.
+:alt: Four Gene Plots on equal axes, each with the locked monocyte on x: against a second monocyte a thin diagonal line; against a monocyte progenitor, a GMP and an LMPP a widening cloud, called genes in orange and the rest in blue.
 
 The locked monocyte (x) against a second monocyte, a monocyte progenitor, a GMP and an LMPP (y), with **Equal aspect** on.
-Colour: the 190 genes the store calls (cyan).
+Colour: the 190 genes the store calls (orange) against the rest (blue).
 ```
 
 The diagonal opens into a cloud. Over the 16,285 genes, r falls from 0.996 for the second monocyte to 0.56 for the progenitor
