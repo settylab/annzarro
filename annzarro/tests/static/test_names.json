@@ -15825,7 +15825,7 @@
   "an action is available exactly when it runs, for every action of a fake provider",
   "decision 31: no notice offers an option again, since nothing is offered",
   "run is decided by the target, so a handler cannot answer true and then refuse",
-  "the page registers the plot provider and the table provider, once each",
+  "the page registers the providers of the plots and of the tables, once each",
   "the plot provider: every action of every state of its host agrees with itself",
   "the table provider: every action of every state of its host agrees with itself"
  ],

@@ -389,6 +389,7 @@ def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(
     _wait(page, lambda: withdrawn in page.inner_text("#notification-container"), "the notice comes after the view before is back")
     page.click(f"{_card(page, other)} button:has-text('Preview')")
     page.wait_for_selector(f".tile[data-tile-id='{P2}']")
+    page.wait_for_selector("#agents-preview-bar")      # before it, Back overtakes an opening proposal, which the agent is not told
     page.go_back()
     page.wait_for_selector("#agents-preview-bar", state="detached")
     _wait(page, lambda: _results(mock).count("discarded") == 1, "Back says discarded")
@@ -515,8 +516,9 @@ def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_u
     ctx, page, mock, row = _start_filter_case(server, browser)
     kept, cells, at = page.evaluate(INTENT), page.evaluate(CELLS), page.evaluate(IDX)
     card = _card(page, row)
+    page.wait_for_selector(f"{card} .change-card li:has-text('Kept for other datasets')", state="attached")      # in the card's second drawing
     said = page.locator(f"{card} .change-card").text_content()
-    assert "Kept for other datasets" in said and "replaced by this view's filter" not in said, "a proposal keeps what this dataset lacks"
+    assert "replaced by this view's filter" not in said, "a proposal keeps what this dataset lacks"
     page.click(f"{card} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     assert "No column 'D' here." in page.inner_text("#agents-preview-bar")
