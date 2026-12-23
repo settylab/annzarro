@@ -133,7 +133,7 @@ export function createController(env) {
             return answer;
         },
         onState: (s) => apply(s),
-        onLocked: () => refusedHere(),
+        onLocked: (sent) => refusedHere(sent),
         now,
     });
 
@@ -154,7 +154,10 @@ export function createController(env) {
             show(answer);
             return answer;
         } catch (error) {
-            if (error.code === 'locked' && at === shown) refusedHere();
+            if (error.code === 'locked') {
+                if (at === shown) refusedHere(error.sent);
+                if (mode !== 'locked') error.code = null;      // the page goes on, and this choice did not count: the user is told
+            }
             show(error.data);
             throw error;
         }
@@ -184,7 +187,7 @@ export function createController(env) {
         repaint: (about) => {
             const place = panel.placeOf(about);
             dismissed += 1;
-            panel.refresh(latest);
+            if (latest) panel.refresh(latest);
             showButton();
             panel.focusAfter(place);
         },
@@ -245,10 +248,27 @@ export function createController(env) {
     const later = env.later || ((fn, ms) => globalThis.setTimeout(fn, ms));
     const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
 
-    /** The server does not know this page's proof any more: the one it sent is forgotten, the owner's before the visitor's. */
-    function refusedHere() {
-        if (visitorStore && !(ownerStore && ownerStore.get())) visitorStore.clear();
-        gotLocked();
+    const held = () => ({ owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null });
+
+    /**
+     * The server does not know the proof of a request any more: that one is forgotten, the owner's before the visitor's. Another one may have been
+     * stored since the request went out (another tab unlocked): it stays, and the page goes on with it.
+     */
+    function refusedHere(sent = held()) {
+        const { owner, visitor } = held();
+        if (sent.owner && owner === sent.owner) ownerStore.clear();
+        if (!sent.owner && sent.visitor && visitor === sent.visitor) visitorStore.clear();
+        const newer = (owner && owner !== sent.owner) || (!sent.owner && visitor && visitor !== sent.visitor);
+        if (newer) goOnWithNewer(); else gotLocked();
+    }
+
+    /** What was shown was asked for with another proof: the state is asked for as on a new page. */
+    function goOnWithNewer() {
+        forget();
+        mode = 'init';
+        latest = null;
+        shown += 1;
+        poller.kick();
     }
 
     /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
@@ -265,7 +285,6 @@ export function createController(env) {
         const ends = latest && latest.owner && Date.parse(latest.owner.expires);
         if (ends && now() >= ends - 60000) lockNote = EXPIRED_NOTE;       // a minute's slack for the two clocks
         forget();
-        if (ownerStore) ownerStore.clear();
         mode = 'locked';
         opening = false;
         latest = null;
@@ -291,11 +310,17 @@ export function createController(env) {
         lockNote = null;
         await proposals.discard();          // while the page may still say so
         try { await api.lockOwner(); } catch (error) { if (!error || error.status === undefined) lockNote = NOT_ANSWERED; }
+        if (ownerStore) ownerStore.clear();
+        poller.stop();                      // a question that was out may have gone on with a newer key meanwhile
         gotLocked();
     }
 
-    // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once
-    if (ownerStore) ownerStore.watch(() => { poller.stop(); lockNote = null; gotLocked(); });
+    // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once, unless that tab was unlocked again since
+    if (ownerStore) ownerStore.watch(() => {
+        poller.stop();
+        lockNote = null;
+        if (ownerStore.get()) goOnWithNewer(); else gotLocked();
+    });
 
     /** @param {() => boolean} [accepted] - told that the server took the key; false where the user cancelled meanwhile: the token is dropped, nothing else was done */
     async function unlock(key, accepted = () => true) {

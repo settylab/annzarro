@@ -37,18 +37,18 @@ class AgentApiError extends Error {
  */
 export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getVisitor = () => null, getPage = () => null, url = appUrl } = {}) {
     let instance = null;
-
-    function headers(extra = {}) {
-        return { Accept: 'application/json', ...extra, ...proofHeaders(getOwner(), getVisitor()) };
-    }
+    const sent = new WeakMap();      // of an answer: the proof its request carried, which may not be the one this browser keeps by then
 
     async function call(method, path, body, extra = {}, more = {}) {
-        const init = { ...more, method, credentials: 'same-origin', cache: 'no-store', headers: headers({ ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra }) };
+        const proof = { owner: getOwner(), visitor: getVisitor() };
+        const init = { ...more, method, credentials: 'same-origin', cache: 'no-store',
+            headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra, ...proofHeaders(proof.owner, proof.visitor) } };
         if (body !== undefined) init.body = JSON.stringify(body);
         const target = url(`${contract.api}/${path}`);
         const response = method === 'GET' ? await fetchImpl(target, init) : await csrfFetch(target, init, { fetchImpl });
         const seen = response.headers && response.headers.get ? response.headers.get(INSTANCE_HEADER) : null;
         if (seen) instance = seen;
+        sent.set(response, proof);
         return response;
     }
 
@@ -56,7 +56,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         const data = await readJson(response);
         if (!response.ok) {
             const code = data && typeof data.error === 'string' ? data.error : null;
-            throw new AgentApiError(response.status, code, data && typeof data.message === 'string' ? data.message : null, data);
+            throw Object.assign(new AgentApiError(response.status, code, data && typeof data.message === 'string' ? data.message : null, data), { sent: sent.get(response) });
         }
         return data;
     }
@@ -96,7 +96,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             if (response.status === 304) return { status: 'unchanged' };
             if (response.status === 403) {
                 const data = await readJson(response);
-                if (data && data.error === 'locked') return { status: 'locked' };
+                if (data && data.error === 'locked') return { status: 'locked', sent: sent.get(response) };
                 throw new AgentApiError(403, data && data.error);
             }
             return { status: 'changed', state: await json(response), etag: response.headers.get('ETag') };

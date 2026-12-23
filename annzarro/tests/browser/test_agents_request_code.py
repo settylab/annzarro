@@ -435,6 +435,34 @@ def test_a_lock_in_another_tab_closes_the_open_question(world):
     assert agent.collect()["status"] == "invitation_ended", "nothing was allowed, and a lock ends the prompt's invitation"
 
 
+@pytest.mark.parametrize("where", ["the same tab", "another tab"])
+def test_a_page_whose_old_key_is_refused_after_a_new_one_was_stored_goes_on_with_that(world, where):
+    """The first tab's question carries the old key and is answered only once the new one is stored: nobody has to unlock a second time."""
+    first, waiting, states = world.page(), [], []
+    name = f"annzarro-agent-owner:{world.instance}"
+    old = next(iter(world.headers.values()))
+    first.on("response", lambda r: states.append(r.status) if "/api/v1/agent/state" in r.url else None)
+    first.route("**/api/v1/agent/state*", lambda route: route.continue_() if waiting else waiting.append(route))
+    with first.expect_request("**/api/v1/agent/state*"):
+        first.evaluate("() => document.getElementById('btn-agents').click()")        # the panel asks at once
+    assert waiting[0].request.headers["x-annzarro-owner"] == old
+    _http(world.root, "DELETE", "/api/v1/agent/owner", None, world.headers)          # as after a restart: the server knows the old key no more
+    world.headers = _owner(world.state)              # after it: a lock ends every key there is
+    key = next(iter(world.headers.values()))
+    second = first if where == "the same tab" else world.context.new_page()
+    if second is not first:
+        second.goto(f"{world.root}/", wait_until="commit")
+    second.evaluate("([name, key]) => localStorage.setItem(name, key)", [name, key])
+    states.clear()
+    with first.expect_response(lambda r: "/api/v1/agent/state" in r.url and r.status == 200):
+        waiting[0].continue_()
+    assert states[0] == 403, "the old key was refused"
+    for page in dict.fromkeys([first, second]):
+        world.ready(page)
+        assert page.evaluate("(name) => localStorage.getItem(name)", name) == key
+    expect(first.locator("#agents-panel")).to_be_visible()
+
+
 def test_a_code_allowed_again_after_its_agent_came_does_not_wait(world):
     first, second = world.page(), world.page()
     agent = StandIn(world.prompt(first), world.folder)

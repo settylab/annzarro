@@ -2661,6 +2661,7 @@
   "test_a_lock_in_another_tab_closes_the_open_question",
   "test_a_new_agent_replaces_the_one_the_user_names",
   "test_a_page_sends_no_view_for_an_agent_of_another_page",
+  "test_a_page_whose_old_key_is_refused_after_a_new_one_was_stored_goes_on_with_that",
   "test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once",
   "test_a_restart_of_the_server_keeps_the_page_and_its_agent",
   "test_a_second_window_is_another_page_and_move_here_brings_the_agent",
@@ -10015,6 +10016,18 @@
   "the page holds what the last answer shown says it has, and nothing of another page",
   "the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant",
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
+ ],
+ "annzarro/tests/js/agents-newer-key.test.mjs": [
+  "Lock takes away whatever is stored",
+  "a decision sent with the old key did not count and says so; the panel stays, with the new key",
+  "a key that is refused itself is taken away and the page locks; a new one that is refused too locks it as well",
+  "a pasted code that is refused after the page has gone on says so too",
+  "a question of an old key that is refused after a new one was stored leaves the new one, and the page goes on with it",
+  "after Lock nothing is asked any more, also where an old question was out and a newer key was stored",
+  "it says so too where the page has gone on with the new key before the decision is refused",
+  "the same with a visitor\\u2019s secret, and where the owner\\u2019s key was stored since",
+  "two tabs: the refusal of one\\u2019s old key locks neither once the other has unlocked",
+  "word of a key taken away that comes after a new one was stored takes nothing; without a new one the tab locks"
  ],
  "annzarro/tests/js/agents-page-identity.test.mjs": [
   "a copy of a tab that does not answer is a new page at once; so is a tab after a crash",
