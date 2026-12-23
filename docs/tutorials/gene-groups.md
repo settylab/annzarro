@@ -192,7 +192,7 @@ Nothing in the table changes. The column is still
 
 ```{figure} ../_static/screens/tutorials/gene-groups-refocused-header.png
 :class: screenshot
-:alt: Focused cell now reads HSPC_Old_2#ACTC…; the table header still names Mature_Young_2#TCAATTCAGTGAGGCT-1 and the table shows 15 of 16,285 entries.
+:alt: Focused cell now reads HSPC_Old_2#ACTC…; the header of the table's last column still names Mature_Young_2#TCAATTCAGTGAGGCT-1 and the line above the rows reads 15 of 16,285 genes.
 
 The focused cell is the LMPP; the column header still names the monocyte.
 ```

@@ -167,7 +167,7 @@ Panel set file: {download}`tut-gstat-columns.json <../_static/panelsets/tutorial
 
 ```{figure} ../_static/screens/tutorials/gstat-columns-table.png
 :class: screenshot
-:alt: A gene table with the three conditions of Advanced search and 6 rows: Apoe, AW112010, Chil3, Pbx1, Pim1 and Prtn3, each with its mean_lfc and the Monocyte, Mono P and Neutrophil means.
+:alt: A gene table with its three conditions stated in the line above the rows, and 6 rows: Apoe, AW112010, Chil3, Pbx1, Pim1 and Prtn3, each with its mean_lfc and the Monocyte, Mono P and Neutrophil means.
 
 The 6 called genes that move by more than 0.25 in monocytes and stay within 0.1 of zero in neutrophils.
 ```

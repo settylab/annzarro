@@ -196,7 +196,7 @@ A gene table counts the directions from the two rows themselves, for any pair of
 
 ```{figure} ../_static/screens/tutorials/cg-rows-table.png
 :class: screenshot
-:alt: Gene table with a nested AND/OR filter, 75 entries.
+:alt: The Filter pop-over of a gene table with is_de Equals Yes AND two AND groups joined by OR, over the table's rows; 75 of 16,285 genes.
 
 Called AND ((monocyte up AND LMPP down) OR (monocyte down AND LMPP up)): 75 genes.
 ```

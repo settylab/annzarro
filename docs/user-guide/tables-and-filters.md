@@ -179,7 +179,7 @@ shows 159 of 16,285 genes.
 
 ```{figure} ../_static/screens/user-guide/tables-searchbuilder.png
 :class: screenshot
-:alt: The Advanced search box: a condition mahalanobis greater than 5 (1), and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the info line "Showing 1 to 25 of 159 entries (filtered from 16,285 total entries)" (4).
+:alt: The Filter pop-over with the search field and, under Advanced search, a condition mahalanobis greater than 5 (1) and an indented OR group (3) with mean_lfc greater than 0.05 and mean_lfc less than -0.05; the sub-group's outdent button (2); the count 159 of 16,285 genes at the foot (4).
 
 A condition (1), a nested OR group (3) with the button that moves a condition out of it again (2),
 and the resulting count (4).
@@ -190,7 +190,7 @@ condition, and the AND/OR bar then decides whether the lines keep the area or cu
 ({doc}`../tutorials/line-select`, {ref}`tut-ls-area`).
 
 Groups nest further: the **>** of a condition inside a group makes a group inside that group.
-**<** moves a condition one level out, **Delete** removes it, the **×** at the lower left of a group
+**<** moves a condition one level out, its **×** removes it, the **×** at the lower left of a group
 removes that group and **Clear all** removes every condition. Numeric columns offer Equals, Not,
 Less than, Less than or equal to, Greater than or equal to, Greater than, Between, Not between, Empty and
 Not empty; text columns offer the text conditions (Equals, Contains, Starts with, …).

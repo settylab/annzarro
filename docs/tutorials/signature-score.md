@@ -54,7 +54,7 @@ cut-off: how much the gene changes in monocytes, and how many monocytes express 
 
 ```{figure} ../_static/screens/tutorials/sig-table-lo.png
 :class: screenshot
-:alt: A gene table with the called flag, the mean fold change in monocytes and the fraction of monocytes with a count as columns, three conditions in Advanced search, and 9 genes.
+:alt: A gene table with the called flag, the mean fold change in monocytes and the fraction of monocytes with a count as columns, the three conditions stated in the line above the rows, and 9 genes.
 
 The 9 called genes whose mean fold change in monocytes is below -0.15 and that more than a tenth of monocytes express. Both
 columns are computed from the layers, live.
