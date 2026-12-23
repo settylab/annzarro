@@ -29,6 +29,7 @@ const STEP_GIVE_UP_MS = 30000;
 
 let active = null;      // the preview this page shows or is opening
 let ending = null;      // the preview being taken back: its bar is gone, the view before it is not yet on screen
+let previewPath = null; // the dataset, as the address names it, of the preview whose entry was written last
 let stepping = null;    // a Back or Forward not yet applied (the timer that gives it up)
 let serial = 0;         // counts transitions begun: what was read before one is not the user's view after it
 const keptNow = new Set();
@@ -108,11 +109,11 @@ export function redoWall(position) {
 /** An entry was pushed at `position`: what stood there and above is gone. */
 export function forgetWall(position) {
     const wall = readWall();
-    if (wall && !active && position <= wall.at) setWall(null);
+    if (wall && !active && !ending && position <= wall.at) setWall(null);
 }
 
 /** How far to step from the entry with `state` to leave a preview nobody decided; 0 when the entry may be shown. */
-function stepsOutOfPreview(state = window.history.state, url = window.location.href) {
+export function stepsOutOfPreview(state = window.history.state, url = window.location.href) {
     const mark = markOf(state);
     if (!mark || mark.id === active || mark.path !== datasetIn(url) || keptNow.has(mark.id) || kept().includes(mark.id)) return 0;
     return mark.back - (state.azIdx || 0);
@@ -120,12 +121,15 @@ function stepsOutOfPreview(state = window.history.state, url = window.location.h
 
 /**
  * The state an entry written from `old` to `url` starts from (app/view-history.js, its one write). `preview`: the preview whose entry this
- * push is, which marks it. A mark otherwise stays only on entries the running preview writes on its dataset.
+ * push is, which marks it. A mark otherwise stays only on entries the running preview writes on its dataset. Where the view before a preview
+ * did not come back the page stands on the user's own entry and shows the proposal: what is written from there is marked too (`needsOwnEntry`).
  */
 export function stateFor(old, url, preview = null) {
-    if (preview) {
-        setWall({ at: (old.azIdx || 0) + 1, id: preview });
-        return { ...old, azPreview: { id: preview, back: old.azIdx || 0, path: datasetIn(url) } };
+    const id = preview || (needsOwnEntry(old, url) ? ending : null);
+    if (id) {
+        previewPath = datasetIn(url);
+        setWall({ at: (old.azIdx || 0) + 1, id });
+        return { ...old, azPreview: { id, back: old.azIdx || 0, path: previewPath } };
     }
     const mark = markOf(old);
     if (!mark || (mark.id === (active || ending) && mark.path === datasetIn(url))) return old;
@@ -133,6 +137,9 @@ export function stateFor(old, url, preview = null) {
     delete rest.azPreview;
     return rest;
 }
+
+/** Whether a write from `old` to `url` would put a proposal that could not be taken back on the user's own entry: it has to be a new one. */
+export const needsOwnEntry = (old, url) => !!ending && !markOf(old) && datasetIn(url) === previewPath;
 
 /** The state an entry is about to be written with, as it is; that of an undecided preview is remembered with its address (see the top). */
 export function noted(state, url) {

@@ -2641,6 +2641,7 @@
   "test_the_panels_of_a_flat_list_go_too_though_the_document_gives_them_no_id",
   "test_the_previews_address_visited_anew_is_a_link_and_opens",
   "test_until_the_view_before_is_back_after_discard_the_proposal_is_not_the_users",
+  "test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals",
   "test_what_will_change_on_the_card_is_what_the_link_card_says_of_the_same_document",
   "test_when_the_cells_of_the_view_before_cannot_be_loaded_the_proposal_keeps_its_bar"
  ],

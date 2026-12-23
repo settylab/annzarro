@@ -18,7 +18,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, noted, previewEnding } from './preview-entry.js';
+import { stateFor, noted, needsOwnEntry, previewEnding } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -97,6 +97,7 @@ export function createViewHistory(host) {
      */
     function _writeEntry(mode, url, { label, preview } = {}) {
         const old = history.state || {};
+        if (needsOwnEntry(old, url)) mode = 'push';
         const named = label !== undefined ? label : (mode === 'replace' ? old.azDid : undefined);
         const did = typeof named === 'string' && named.length > 60 ? named.slice(0, 59) + '\u2026' : named;
         if (mode === 'push') {

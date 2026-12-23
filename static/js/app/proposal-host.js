@@ -10,7 +10,7 @@ import { panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
-import { stepLanded, stepUnderWay, viewBusyWhen } from './preview-entry.js';
+import { stepLanded, stepUnderWay, stepsOutOfPreview, viewBusyWhen } from './preview-entry.js';
 import { DatasetState } from '../utils/dataset-state.js';
 
 let host = null;
@@ -92,8 +92,8 @@ export function createProposalHost(page) {
 
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
         back(at, before) {
-            const by = at ? at - 1 - position() : 0;
-            if (!at) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => !(applied && applied.failed));
+            const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
+            if (!at && !by) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => !(applied && applied.failed));
             if (!by) return Promise.resolve();
             return new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });
