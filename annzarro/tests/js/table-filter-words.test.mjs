@@ -31,8 +31,24 @@ test('between, empty, not empty and several values', () => {
     assert.equal(text(all(c('a', '=', 'x', 'y'))), 'a = x, y');
 });
 
+test('"no value" picked in a list is a condition in effect', () => {
+    const picked = (condition) => ({ ...c('a', condition, ''), type: 'string' });
+    assert.deepEqual(filterSummary(all(picked('='), c('b', '>', '1'))), { text: 'a is empty and b > 1', count: 2, drawn: 0 });
+    assert.deepEqual(filterSummary(all(picked('!='))), { text: 'a is not empty', count: 1, drawn: 0 });
+});
+
+test('"Between" with one end typed filters nothing and is not said', () => {
+    for (const ends of [['3'], ['3', ''], ['', '5'], ['3', null]]) {
+        for (const condition of ['between', '!between']) {
+            assert.deepEqual(filterSummary(all(c('a', condition, ...ends))), { text: '', count: 0, drawn: 0 });
+            assert.deepEqual(filterSummary(all(c('a', condition, ...ends), c('b', '>', '1'))), { text: 'b > 1', count: 1, drawn: 0 });
+        }
+    }
+    assert.equal(text(all(c('a', 'between', '0', '5'))), 'a between 0 and 5');
+});
+
 test('an unfinished condition is neither said nor counted, and a group of them leaves no brackets', () => {
-    const got = filterSummary(all(c('a', '=', '1'), { data: 'b' }, c('d', '='), c('e', '<', ''), any(c('f', '=', ''))));
+    const got = filterSummary(all(c('a', '=', '1'), { data: 'b' }, c('d', '='), c('e', '<', ''), any({ ...c('f', '=', ''), type: 'az-text' })));
     assert.deepEqual(got, { text: 'a = 1', count: 1, drawn: 0 });
     assert.deepEqual(filterSummary(undefined), { text: '', count: 0, drawn: 0 });
 });
