@@ -46,6 +46,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, panelset_file, split, start_link, tile, z1  # noqa: E402
+from tut_ui import open_filter  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "paper"
@@ -480,14 +481,16 @@ def shoot_fig2(s) -> None:
     time.sleep(0.6)
     page.context.close()
 
-    # The table's own controls (column chooser) above its Advanced search.
+    # The table's own controls bar, with its Filter pop-over open over the table.
     cfg = fig2_filter_view()["layout"]["panelConfigs"]["cell-table-E1"]
     page = s.open(view({"cell-table-E1": cfg}, tile("cell-table-E1"), gene="S100a9"),
                   viewport={"width": 1100, "height": 1500})
     toggle_controls(page, "cell-table-E1")
     s.ready(page)
     page.mouse.move(2, 2)
-    crop(page, '.tile[data-tile-id="cell-table-E1"] .tile-content', OUT / "fig2-table-controls.png")
+    pop = open_filter(page, '.tile[data-tile-id="cell-table-E1"]')
+    page.wait_for_timeout(600)
+    crop(page, '.tile[data-tile-id="cell-table-E1"] .tile-content', OUT / "fig2-table-controls.png", pop)
     page.context.close()
 
     shoot_fig2_sets(s)

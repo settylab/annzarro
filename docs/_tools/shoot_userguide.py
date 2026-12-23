@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import (DATA_DIR, DSF, Session, Shooter, encode_view, split,  # noqa: E402
                    start_server, stop_server, tile)
-from tut_ui import SURFACE, choose_column, close_columns, open_columns, tick_label  # noqa: E402
+from tut_ui import SURFACE, choose_column, close_columns, close_filter, open_columns, open_filter, tick_label  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "user-guide"
@@ -618,28 +618,31 @@ def shoot_tables(sh, data_dir):
     th.click(); sh.ready(page); th.click(); sh.ready(page)
 
     # SearchBuilder: mahalanobis > 5 AND (mean_lfc > 0.05 OR mean_lfc < -0.05)
+    pop = open_filter(page, t)
+
     def crit(n, col, cond, val):
-        c = page.locator(f"{t} .dtsb-criteria").nth(n)
+        c = page.locator(f"{pop} .dtsb-criteria").nth(n)
         c.locator(".dtsb-data").select_option(label=col); time.sleep(0.6)
         c.locator(".dtsb-condition").select_option(label=cond); time.sleep(0.6)
         c.locator("input.dtsb-value").first.fill(str(val))
         c.locator("input.dtsb-value").first.press("Tab"); time.sleep(1.5)
 
-    page.locator(f"{t} button", has_text="Add condition").first.click(); time.sleep(0.8)
+    page.locator(f"{pop} button", has_text="Add condition").first.click(); time.sleep(0.8)
     crit(0, "kompot_de_Young_to_Old_mahalanobis", "Greater than", 5)
-    page.locator(f"{t} button", has_text="Add condition").first.click(); time.sleep(0.8)
+    page.locator(f"{pop} button", has_text="Add condition").first.click(); time.sleep(0.8)
     crit(1, "kompot_de_Young_to_Old_mean_lfc", "Greater than", 0.05)
-    page.locator(f"{t} .dtsb-criteria").nth(1).locator(".dtsb-right").click(); time.sleep(1.0)
-    sub = page.locator(f"{t} .dtsb-group .dtsb-group").first
+    page.locator(f"{pop} .dtsb-criteria").nth(1).locator(".dtsb-right").click(); time.sleep(1.0)
+    sub = page.locator(f"{pop} .dtsb-group .dtsb-group").first
     sub.locator(".dtsb-add").first.click(); time.sleep(0.8)
     crit(2, "kompot_de_Young_to_Old_mean_lfc", "Less than", -0.05)
     sub.locator(".dtsb-logic").first.click()
     sh.ready(page)
     info = page.locator(f"{t} .dataTables_info").inner_text()
     sh.log.append(f"tables: searchbuilder info = {info}")
-    capture(sh, page, "tables-searchbuilder", t + " .tile-content", marks=[
-        (1, f"{t} .dtsb-criteria >> nth=0"), (2, f"{t} .dtsb-criteria >> nth=1 >> .dtsb-left"),
-        (3, f"{t} .dtsb-group .dtsb-group .dtsb-logic"), (4, f"{t} .dataTables_info")])
+    capture(sh, page, "tables-searchbuilder", pop, marks=[
+        (1, f"{pop} .dtsb-criteria >> nth=0"), (2, f"{pop} .dtsb-criteria >> nth=1 >> .dtsb-left"),
+        (3, f"{pop} .dtsb-group .dtsb-group .dtsb-logic"), (4, f"{pop} .az-filter-foot")])
+    close_filter(page, t)
 
     # Link the gene plot to the table
     toggle_controls(sh, page, "gene-plot-G")
@@ -901,7 +904,7 @@ def shoot_subsets(sh, data_dir):
     page.select_option("#subset-balance", label="Balanced across Age")
     page.click("#subset-add-condition")
     time.sleep(0.5)
-    cond = page.locator("#subset-conditions > *").last
+    cond = page.locator("#subset-conditions > .subset-condition").last
     selects = cond.locator("select")
     selects.nth(0).select_option(label="n_genes_by_counts")
     time.sleep(0.4)

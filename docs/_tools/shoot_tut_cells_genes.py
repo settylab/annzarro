@@ -27,6 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import CLEAN_CSS, NO_MODEBAR_CSS, Session, panelset_file, split, start_link, tile  # noqa: E402
+from tut_ui import open_filter  # noqa: E402
 
 OUT = HERE.parent / "_static" / "screens" / "tutorials"
 VIEWS = HERE / "views"
@@ -376,6 +377,8 @@ def shoot(s, only):
         page.context.close()
         page = s.open(only_tile(v, GT), viewport={"width": 1500, "height": 1900})
         info(page, GT)
+        open_filter(page, T(GT))        # the nested conditions, in the table's Filter pop-over
+        page.wait_for_timeout(600)
         crop_tiles(s, page, [GT], "cg-rows-table")
         page.context.close()
 

@@ -35,7 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import DATA_DIR, Session, panelset_file, split, start_link, tile  # noqa: E402
-from tut_ui import add_entity_column, choose_column, close_columns, open_columns  # noqa: E402
+from tut_ui import add_entity_column, choose_column, close_columns, close_filter, open_columns, open_filter  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "tutorials"
@@ -150,7 +150,7 @@ def rows_passing(page) -> int:
 
 
 def criterion(page, n, col, cond, val):
-    c = page.locator(f"{T(TBL)} .dtsb-criteria").nth(n)
+    c = page.locator(f"{open_filter(page, T(TBL))} .dtsb-criteria").nth(n)
     c.locator(".dtsb-data").select_option(label=col)
     page.wait_for_timeout(600)
     c.locator(".dtsb-condition").select_option(label=cond)
@@ -191,10 +191,11 @@ def shoot(sh, store: str) -> None:
     toggle_controls(sh, page, TBL)
     for i, (col, cond, val) in enumerate([(MAHAL, "Greater than", 5), (LFC, "Greater than", 0.05),
                                           (ISDE, "Equals", "Yes"), (FC_LABEL, "Greater than", 0)]):
-        page.locator(f"{t} button", has_text="Add condition").first.click()
+        page.locator(f"{open_filter(page, t)} button", has_text="Add condition").first.click()
         page.wait_for_timeout(800)
         criterion(page, i, col, cond, val)
         log(f"set: after condition {i + 1} ({col} {cond} {val}): {rows_passing(page)} genes")
+    close_filter(page, t)
     sh.ready(page)
     n = rows_passing(page)
     if n != 56:
@@ -294,10 +295,11 @@ def shoot(sh, store: str) -> None:
          "Gene set analysis: the set and its panel")
 
     # 4. Change a threshold: stale, then Run again
-    box = page.locator(f"{t} .dtsb-criteria").nth(3).locator("input.dtsb-value").first
+    box = page.locator(f"{open_filter(page, t)} .dtsb-criteria").nth(3).locator("input.dtsb-value").first
     box.fill("0.1")
     box.press("Tab")
     page.wait_for_timeout(1500)
+    close_filter(page, t)
     sh.ready(page)
     n2 = rows_passing(page)
     log(f"threshold 0.1: {n2} genes")

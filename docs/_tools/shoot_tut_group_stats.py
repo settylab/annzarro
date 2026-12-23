@@ -352,7 +352,7 @@ def shoot(s, only):
         page.context.close()
 
     if want("columns"):
-        page = s.open(COLUMNS_VIEW(), viewport={"width": 2400, "height": 2200})
+        page = s.open(COLUMNS_VIEW(), viewport={"width": 3200, "height": 2200})     # wide enough for all six columns
         wait_rows(page, TABLE2)
         info_t = info(page, TABLE2)
         print("NUMBER columns table:", info_t)

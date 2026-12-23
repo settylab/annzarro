@@ -25,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import Session, panelset_file, split, start_link, tile, z1  # noqa: E402
+from tut_ui import open_filter  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "paper"
@@ -409,8 +410,7 @@ def only(v: dict, tid: str) -> dict:
 def shoot_5a_cells(s, views) -> None:
     page = s.open(views["cells-and-genes-a-cells"], dataset=DATASET, viewport={"width": 1600, "height": 900})
     info = table_info(page, "cell-table-5t")
-    page.locator('.tile[data-tile-id="cell-table-5t"] .dtsb-searchBuilder, '
-                 '.tile[data-tile-id="cell-table-5t"] .dtsb-group').first.wait_for()
+    page.locator('.tile[data-tile-id="cell-table-5t"] .az-filter-line').wait_for()
     s.log.append(f"5a cells table {info}; traces {traces(page, 'cell-plot-5t')}")
     s.shot(page, "fig5a-cells-page", {"cell-table-5t": "fig5a-cells-table", "cell-plot-5t": "fig5a-cells-umap"})
     page.context.close()
@@ -427,7 +427,11 @@ def shoot_5d(s, views) -> None:
     page = s.open(views["cells-and-genes-d"], dataset=DATASET, viewport={"width": 1600, "height": 1000})
     s.log.append(f"5d table {table_info(page, 'gene-table-5d')}; rows {table_rows(page, 'gene-table-5d', 3)}; "
                  f"traces {traces(page, 'gene-plot-5d')}")
-    s.shot(page, "fig5d-page", {"gene-table-5d": "fig5d-table"})
+    s.shot(page, "fig5d-page")
+    pop = open_filter(page, '.tile[data-tile-id="gene-table-5d"]')      # the table's conditions, in its Filter pop-over
+    page.mouse.move(2, 2)
+    time.sleep(0.5)
+    page.locator(pop).screenshot(path=str(OUT / "fig5d-table.png"))
     page.context.close()
     page = s.open(only(views["cells-and-genes-d"], "gene-plot-5d"), dataset=DATASET,
                   viewport=SINGLE | {"width": 1100})
