@@ -15,6 +15,7 @@ import { withSubsetSize } from '../utils/link-confirm.js';
 import { lossSentences, noticeContext } from '../utils/subset-carry.js';
 import { subsetRecord } from '../utils/subset-record.js';
 import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
+import { leaveForView } from './preview-entry.js';
 
 /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
 // export-unused-ok: the proposal card's threshold is this rule (agents/proposal-card.js)
@@ -36,8 +37,10 @@ export function createViewOpener(host) {
         const tooMany = tiles > MAX_PANELS;
         if (tooMany) plan = closePlanPanels(plan);
         const located = await host.locateStore(datasetPath, plan.view);
+        // the user's own view leaves a proposal's preview first: its entry follows the view before
+        const stuck = what === 'proposal' ? null : await leaveForView();
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
-        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview });
+        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck });
         if (pushed === null) return { status: 'cancelled', tooMany, tiles, position: null };
         const position = pushed ? (window.history.state || {}).azIdx || null : null;
         const incoming = new Set([
@@ -46,7 +49,7 @@ export function createViewOpener(host) {
         ]);
         let had = new Map();
         const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter, what, retry,
-            onArrive: () => { had = PanelManager.panelStates(); host.makeRoom(incoming); },      // the view on screen stays until the dataset is in
+            onArrive: () => { had = PanelManager.panelStates(); host.makeRoom(incoming); if (stuck) stuck.over(incoming); },      // the view on screen stays until the dataset is in
             onBuilt: (ids) => brought.push(...ids.filter((id) => !had.has(id))) });
         if (applied && applied.status === 'cancelled') {
             if (applied.failed) host.history.takeBack(pushed);      // nothing of it was applied: back to the entry of the view on screen

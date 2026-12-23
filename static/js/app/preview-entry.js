@@ -64,8 +64,13 @@ export const previewEnding = () => !!ending;
 let takeBack = null;
 export function beforeSwitch(fn) { takeBack = fn; }
 
-/** A promise of the Discard a switch to `path` waits for, or null when there is nothing to take back; it gives the user's view where that did not load. */
+/**
+ * A promise of the Discard a switch to `path` waits for, or null when there is nothing to take back. Where the view before did not load it
+ * gives `{before, over}`: that view, and what ends the preview once another view of the user's stands.
+ */
 export const leaveForSwitch = (path) => (takeBack ? takeBack(path) : null);
+/** The same before a link or a panel set of the user's makes its history entry, on whatever dataset. */
+export const leaveForView = () => leaveForSwitch(null);
 
 /** The preview never got on screen, or is over with nothing to take back. */
 export function endPreview() { closePreview(); previewSettled(); }
@@ -122,10 +127,11 @@ export function stepsOutOfPreview(state = window.history.state, url = window.loc
 /**
  * The state an entry written from `old` to `url` starts from (app/view-history.js, its one write). `preview`: the preview whose entry this
  * push is, which marks it. A mark otherwise stays only on entries the running preview writes on its dataset. Where the view before a preview
- * did not come back the page stands on the user's own entry and shows the proposal: what is written from there is marked too (`needsOwnEntry`).
+ * did not come back the page stands on the user's own entry and shows the proposal: what is written from there is marked too (`needsOwnEntry`), but
+ * not the entry of a view the user opens from there (`own`).
  */
-export function stateFor(old, url, preview = null) {
-    const id = preview || (needsOwnEntry(old, url) ? ending : null);
+export function stateFor(old, url, preview = null, own = false) {
+    const id = preview || (!own && needsOwnEntry(old, url) ? ending : null);
     if (id) {
         previewPath = datasetIn(url);
         setWall({ at: (old.azIdx || 0) + 1, id });

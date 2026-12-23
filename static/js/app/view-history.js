@@ -95,14 +95,14 @@ export function createViewHistory(host) {
      * @param {string} url
      * @param {{label?: ?string}} [options]
      */
-    function _writeEntry(mode, url, { label, preview } = {}) {
+    function _writeEntry(mode, url, { label, preview, own } = {}) {
         const old = history.state || {};
-        if (needsOwnEntry(old, url)) mode = 'push';
+        if (!own && needsOwnEntry(old, url)) mode = 'push';
         const named = label !== undefined ? label : (mode === 'replace' ? old.azDid : undefined);
         const did = typeof named === 'string' && named.length > 60 ? named.slice(0, 59) + '\u2026' : named;
         if (mode === 'push') {
             _historyIndex = (old.azIdx || 0) + 1;
-            ownNavigation(() => history.pushState(noted({ ...stateFor(old, url, preview), azIdx: _historyIndex, azDid: did }, url), '', url));
+            ownNavigation(() => history.pushState(noted({ ...stateFor(old, url, preview, own), azIdx: _historyIndex, azDid: did }, url), '', url));
             ledger.pushed(_historyIndex, did);
         } else {
             _replace(noted({ ...stateFor(old, url), azDid: did }, url), url);
@@ -485,16 +485,17 @@ export function createViewHistory(host) {
      * pressed meanwhile returns to the view before it. The change pending on the view on screen is written first, as its own
      * entry; the target is then pushed, and the write after the load replaces it (policy `capped`). Call it BEFORE the caller
      * touches the screen. Best effort: false means the ordinary write after the load makes the entry.
-     * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does
+     * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does;
+     *   own: the user's view, opened from a proposal that could not be left: what is on screen is not theirs and is not written first
      * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null, preview = null }) {
+    async function begin({ path, view, label = null, preview = null, own = false }) {
         if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
-        const payload = (await Promise.all([_syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
+        const payload = (await Promise.all([own ? _syncTail : _syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = `begin-${++_actionSeq}`;
         _actionAt = Date.now();
@@ -507,7 +508,7 @@ export function createViewHistory(host) {
         if (!next) return false;
         _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
         _labelFixed = !!label;
-        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path), preview });
+        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path), preview, own });
         _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
         _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
         _begun = true;

@@ -3,10 +3,10 @@
  * closure; the Agents modules, loaded only when agents are on, take it from `proposalHost()`. This module draws no interface of its own and
  * does nothing until one of those modules calls it: with agents off nothing here shows or is written.
  */
-import { carried } from '../utils/closed-restore.js';
+import { carried, reconcileClosed } from '../utils/closed-restore.js';
 import { DataManager } from '../data-manager.js';
 import { SessionManager } from '../session-manager.js';
-import { panelSetToView } from '../utils/deeplink.js';
+import { closePlanPanels, panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
@@ -109,6 +109,12 @@ export function createProposalHost(page) {
         removePanels(ids) {
             for (const id of ids) if (page.panels.getPanel(id)) page.panels.deletePanel(id);
             carried.drop(new Set(carried.ids().filter((id) => !ids.includes(id))));
+        },
+
+        /** The panels of `before` that are closed now have the settings they had there, not a proposal's; those in `except` are another view's. */
+        closeAsBefore(before, except) {
+            const { add, replace } = reconcileClosed(closePlanPanels({ view: before }).closedPanels.filter(({ id }) => !except.has(id)), page.panels.panelStates());
+            page.panels.restoreClosedPanels([...add, ...replace]);
         },
 
         /** Those of `ids` that are not open go: a panel on screen belongs to the view shown. */

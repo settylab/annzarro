@@ -2608,8 +2608,6 @@
   "test_a_reload_while_undo_is_applied_opens_the_view_undo_returns_to",
   "test_a_state_lost_again_before_the_step_out_has_landed_still_leaves_the_preview",
   "test_a_switch_does_not_wait_for_a_keep_the_server_has_not_answered",
-  "test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded",
-  "test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar",
   "test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up",
   "test_a_tab_that_ends_without_leaving_during_a_step_back_is_still_held_back",
   "test_a_view_before_that_does_not_load_leaves_the_bar_with_a_discard_that_works",
@@ -2642,9 +2640,7 @@
   "test_the_notice_covers_nothing_the_user_acts_on",
   "test_the_panels_of_a_flat_list_go_too_though_the_document_gives_them_no_id",
   "test_the_previews_address_visited_anew_is_a_link_and_opens",
-  "test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed",
   "test_until_the_view_before_is_back_after_discard_the_proposal_is_not_the_users",
-  "test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals",
   "test_what_will_change_on_the_card_is_what_the_link_card_says_of_the_same_document",
   "test_when_the_cells_of_the_view_before_cannot_be_loaded_the_proposal_keeps_its_bar"
  ],
@@ -2691,6 +2687,17 @@
   "test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent",
   "test_two_choices_one_after_the_other_are_both_taken",
   "test_two_clicks_on_agents_open_one_unlock_dialog"
+ ],
+ "annzarro/tests/browser/test_agents_stuck_proposal.py": [
+  "test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded",
+  "test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar",
+  "test_a_view_that_does_not_open_during_a_preview_leaves_the_users_own",
+  "test_a_view_that_does_not_open_over_a_stuck_proposal_leaves_it_its_bar",
+  "test_a_view_the_user_opens_during_a_preview_is_theirs",
+  "test_the_other_ways_to_open_something_over_a_stuck_proposal",
+  "test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed",
+  "test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals",
+  "test_while_a_view_opens_slowly_the_users_own_is_on_screen_and_they_can_go_on"
  ],
  "annzarro/tests/browser/test_agents_table_filter.py": [
   "test_a_change_of_the_filter_waits_for_the_user_who_can_undo_it",

@@ -82,7 +82,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
-import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch } from './app/preview-entry.js';
+import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -1585,21 +1585,22 @@ const App = (function() {
             return { status: 'error', message: `"${name}" names no dataset, and none is open.` };
         }
         const total = closePlanPanels(plan).closedPanels.length;
+        const stuck = await leaveForView();      // as before a link (app/open-view.js)
         // From here the page says what is loading: its name, the named tiles, the line in the dataset bar
         const layout = plan.view && plan.view.layout;
         const ids = layout ? collectTileIds(layout.hierarchy) : [];
         const progress = LoadProgress.begin({ kind: 'set', name, ids });
         if (ids.length) LoadProgress.showSkeleton(document.getElementById('tile-container'), layout, 'Looking for the dataset…');
         try {
-            return await _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen });
+            return await _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck });
         } finally {
             LoadProgress.end(progress);
         }
     }
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
-    async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) {
-        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}` });
+    async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck }) {
+        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck });
         if (pushed === null) return { status: 'cancelled' };
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
@@ -1611,7 +1612,7 @@ const App = (function() {
 
         // keep the open store's own path when the set names it differently
         if (current && located.path && sameDatasetPath(located.path, current, listing)) located.path = current;
-        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => SessionManager.makeRoom(incoming), what: 'panel set', retry: () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) });
+        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => { SessionManager.makeRoom(incoming); if (stuck) stuck.over(incoming); }, what: 'panel set', retry: () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) });
         if (applied && applied.failed) _history.takeBack(pushed);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
@@ -2723,15 +2724,12 @@ const App = (function() {
     function _openDataset(datasetPath, { source = 'user', tookBack = false } = {}) {
         if (!datasetPath) return Promise.resolve();
         // a switch during a preview is a Discard first: the new dataset opens on the user's own layout
-        const leaving = tookBack || (_returning && source === 'view') ? null : leaveForSwitch(datasetPath);      // asked once per switch
-        if (leaving) {
-            return leaving.then((view) => {
-                // the user's own layout did not come back on the dataset left: the new one opens with it, as in a Back under way
-                const mine = view && isUserSource(source) ? { datasetPath: DataManager.getCurrentDataset(), view, stuck: true } : null;
-                if (mine) _returning = mine;
-                return _openDataset(datasetPath, { source, tookBack: true }).finally(() => { if (mine && _returning === mine) _returning = null; });
-            });
-        }
+        const leaving = tookBack || source === 'view' ? null : leaveForSwitch(datasetPath);      // asked once per switch; a view has asked before its entry was made
+        if (leaving) return leaving.then((stuck) => {
+            const mine = stuck && isUserSource(source) ? { datasetPath: DataManager.getCurrentDataset(), view: stuck.before, stuck: true } : null;      // the user's layout did not come back: it opens there, as in a Back under way
+            if (mine) _returning = mine;
+            return _openDataset(datasetPath, { source, tookBack: true }).finally(() => { if (mine && _returning === mine) _returning = null; });
+        });
         const seq = _supersedeOpen();
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
@@ -2939,10 +2937,8 @@ const App = (function() {
         const chosen = isUserSource(source);
         if (chosen) { _markUserChoice(datasetPath); _supersedeViews(); }
         if (chosen && _returning && _returning.view) {
-            // a view a step brings back has its entry; one that a proposal could not be left for needs one on the new dataset
-            const pushed = _returning.stuck && _history.isSwitch(datasetPath) ? _history.beginSwitch(datasetPath, _returning.view) : null;
-            const opened = _openReturning(datasetPath, carried);
-            return pushed ? opened.then(async (applied) => { if (applied && applied.failed) _history.takeBack(await pushed); return applied; }) : opened;
+            const pushed = _returning.stuck && _history.isSwitch(datasetPath) ? _history.beginSwitch(datasetPath, _returning.view) : null;      // a view a step brings back has its entry
+            return _openReturning(datasetPath, carried).then(async (applied) => { if (pushed && applied && applied.failed) _history.takeBack(await pushed); return applied; });
         }
         // a view open without data opens on the chosen dataset
         if (chosen && _noDataView) {

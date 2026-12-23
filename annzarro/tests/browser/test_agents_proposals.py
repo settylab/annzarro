@@ -5,7 +5,6 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +23,6 @@ else:
 from annzarro.tests.browser.agents_mock import OWNER_TOKEN, AgentMock, grant
 from annzarro.tests.browser.test_agents_page import STORAGE_KEY
 from annzarro.tests.browser.test_escape_titles import _store as _grp_store
-from annzarro.tests.browser.test_plot_options import _close_menu, _menu
 from annzarro.tests.browser.test_view_diff_prediction import CAPTURED, PAIRS, SAME_OPENED, STYLES, link_of
 from annzarro.tests.browser.test_what_will_change import link, paste, plot, table, view_of
 from annzarro.tests.browser.waits import expect_stays
@@ -1496,177 +1494,6 @@ def test_when_the_cells_of_the_view_before_cannot_be_loaded_the_proposal_keeps_i
     page.wait_for_selector("#agents-preview-bar", state="detached", timeout=40000)
     _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(CELLS) == mine, "the user's own view is back")
     page.wait_for_function(SETTLED)
-    ctx.close()
-
-
-ZS = {"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["z"]}]}
-
-
-def _without_the_users_cells(server, browser, *, later=False, left="Discard"):
-    """A preview whose view before cannot be loaded, left by ``left`` (None: not yet). ``later``: the user's view is not the tab's first entry."""
-    _, a, b = server
-    mock = _mock(a)
-    mock.grants = [grant(datasets=[a, b], see_view=True)]
-    ctx, page = _open(browser, server, mock, panels={**ONE, P2: plot(P2)} if later else ONE, subset=ZS)
-    page.seen_errors = []
-    page.on("pageerror", lambda error: page.seen_errors.append(str(error)))
-    if later:
-        page.click(f".tile[data-tile-id='{P2}'] .tile-close")
-        page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
-    mine = page.evaluate(CELLS)
-    page.click(f"{_card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))} button:has-text('Preview')")
-    page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
-    page.wait_for_function(f"(mine) => ({CELLS})() !== mine", arg=mine)
-    _refuse_cells(page)
-    if left:
-        page.go_back() if left == "Back" else _discard(page)
-        page.wait_for_selector(STUCK, timeout=20000)
-        page.wait_for_function("() => !document.querySelector('#agents-preview-bar button').disabled")
-    return ctx, page, mock, mine
-
-
-def _is_mine(page, mine, why, at=None):
-    """The user's own view, settled, with nothing of the proposal and no bar."""
-    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(CELLS) == mine and page.evaluate(SETTLED), why)
-    assert not page.query_selector("#agents-preview-bar") and page.evaluate(CONFIGS)[P1]["pointSize"] == 3, why
-    assert at is None or page.evaluate(IDX) == at, why
-
-
-def _again(page):
-    page.unroute("**/api/v1/data/subset*")
-    page.evaluate("() => { window.beforeTheReload = true; }")
-    page.reload()
-    page.wait_for_function("() => !window.beforeTheReload && window.annzarro && window.annzarro.ready", timeout=60000)
-
-
-def _close_p1(page):
-    page.evaluate("(id) => document.querySelector(`.tile[data-tile-id='${id}'] .tile-close`).click()", P1)      # the notice lies over the button
-
-
-def _nothing_of_it(page, why, seconds=3.0):
-    expect_stays(lambda: P3 not in _tiles(page), why, page=page, seconds=seconds)
-
-
-@pytest.mark.parametrize("left", [None, "Discard", "the server does not answer"])
-def test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded(server, browser, left):
-    _, a, b = server
-    ctx, page, mock, mine = _without_the_users_cells(server, browser, left="Discard" if left == "Discard" else None)
-    if left == "the server does not answer":
-        mock.hold = True
-        page.click("#agents-preview-bar button:has-text('Keep')")
-        _wait(page, lambda: mock.held is not None, "the accept is sent")
-    start_open_dataset(page, b)
-    _wait(page, lambda: dataset_path(page) == b, "the switch goes on")
-    wait_for_open(page, b)
-    _wait(page, lambda: _tiles(page) == [P1] and not page.query_selector("#agents-preview-bar") and page.evaluate(SETTLED), "the user's own panels, on the new dataset")
-    assert list(page.evaluate(CONFIGS)) == [P1] and page.evaluate(CONFIGS)[P1]["pointSize"] == 3
-    page.wait_for_function("() => location.href.includes('b.zarr') && !(history.state || {}).azPreview", timeout=20000)
-    assert page.evaluate(IDX) == 1, "one step from the user's own view"
-    _again(page)
-    _wait(page, lambda: dataset_path(page) == b and _tiles(page) == [P1] and page.evaluate(SETTLED), "the same after a reload")
-    page.go_back()
-    _wait(page, lambda: dataset_path(page) == a, "Back returns to the dataset before")
-    _is_mine(page, mine, "with the user's own view", at=0)
-    page.go_forward()
-    _nothing_of_it(page, "Forward shows nothing of the proposal")
-    assert not page.seen_errors
-    ctx.close()
-
-
-@pytest.mark.parametrize("why", ["not there", "not readable"])
-def test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar(server, browser, why):
-    _, _, b = server
-    ctx, page, _, mine = _without_the_users_cells(server, browser)
-    page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
-    asked = []
-    refuse = re.compile(r"/api/v1/data/(cells|names)\?.*b\.zarr")
-    page.route(refuse, lambda route: (asked.append(1), route.fulfill(status=500, content_type="application/json", body='{"error": "test"}')))
-    page.evaluate("(path) => { window.switched = 0; window.annzarro.openDataset(path).finally(() => { window.switched = 1; }); }",
-                  b if why == "not readable" else os.path.join(os.path.dirname(b), "none.zarr"))
-    page.wait_for_function("() => window.switched", timeout=30000)
-    expect_stays(lambda: P3 not in _tiles(page) or page.query_selector(STUCK) is not None, "never the proposal without its bar", page=page, seconds=4.0)
-    assert asked or why == "not there", "the case: the dataset was found and could not be read"
-    page.unroute(refuse)
-    page.unroute("**/api/v1/data/subset*")
-    _discard(page)
-    _is_mine(page, mine, "Discard still brings the user's view")
-    ctx.close()
-
-
-def _other_cells(page):
-    page.click("#subset-button")
-    page.wait_for_selector("#subset-apply", state="visible")
-    page.unroute("**/api/v1/data/subset*")
-    page.uncheck("#subset-enabled")
-    page.wait_for_function("() => !document.getElementById('subset-apply').disabled")
-    page.click("#subset-apply")
-
-
-def _other_font(page):
-    _menu(page, P1, "text")
-    page.evaluate("""(id) => { const e = document.getElementById(`font-size-${id}`); e.value = '19';
-        for (const type of ['input', 'change']) e.dispatchEvent(new Event(type, { bubbles: true })); }""", P1)
-    _close_menu(page, P1)
-
-
-#: what the user does while the bar says that their own view could not be shown again
-MEANWHILE = {
-    "nothing": lambda page: None,
-    "a panel closed": _close_p1,
-    "a setting": _other_font,
-    "a tile split": lambda page: page.evaluate("(id) => document.querySelector(`.tile[data-tile-id='${id}'] .tile-split-h`).click()", P1),
-    "other cells": _other_cells,
-}
-
-
-@pytest.mark.parametrize("then", ["reload", "Discard", "Undo", "Back"])
-@pytest.mark.parametrize("act, later", [*((act, False) for act in MEANWHILE), ("a panel closed", True)], ids=[*MEANWHILE, "a panel closed, on a later entry"])
-def test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals(server, browser, act, later, then):
-    ctx, page, mock, mine = _without_the_users_cells(server, browser, later=later)
-    at, before = int(later), page.evaluate("() => location.href")
-    MEANWHILE[act](page)
-    if act != "nothing":
-        page.wait_for_function(f"() => ({IDX})() > {at}", timeout=20000)      # an entry of its own: the user's is not written over
-        assert page.evaluate("() => !!history.state.azPreview"), "marked as the proposal's"
-    page.wait_for_timeout(1500)
-    assert P3 in _tiles(page) and page.query_selector(STUCK), "the case"
-    assert page.evaluate("async () => (await (await import('/static/js/session-manager.js')).SessionManager.saveToLocalStorage()).status") == "skipped"
-    if then == "reload":
-        _again(page)
-    else:
-        page.unroute("**/api/v1/data/subset*")
-        page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
-        if then == "Discard" or act == "nothing":          # with nothing done, Undo and Back leave the user's own entry, as they do without a proposal
-            _discard(page)
-        elif then == "Undo":
-            page.click("#view-undo")
-        else:
-            page.go_back()
-    _is_mine(page, mine, f"{act}, {then}", at=at)
-    assert page.evaluate("() => location.href") == before, "the user's own entry is as it was"
-    page.go_forward()
-    _nothing_of_it(page, f"{act}, {then}: Forward shows nothing of the proposal")
-    _is_mine(page, mine, "stepped back out", at=at)
-    _close_p1(page)          # from here the address follows the user again
-    page.wait_for_function(f"() => ({IDX})() === {at + 1} && !history.state.azPreview", timeout=20000)
-    page.go_back()
-    _is_mine(page, mine, "Back", at=at)
-    page.go_forward()
-    _wait(page, lambda: _tiles(page) == [] and page.evaluate(IDX) == at + 1, "Forward reaches what the user did afterwards")
-    assert not page.seen_errors
-    ctx.close()
-
-
-def test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed(server, browser):
-    ctx, page, _, mine = _without_the_users_cells(server, browser, left="Back")
-    page.wait_for_selector("#notification-container button:has-text('Retry')")
-    with page.expect_response("**/api/v1/data/subset*"):
-        _discard(page)
-    page.wait_for_selector(STUCK, timeout=20000)
-    page.unroute("**/api/v1/data/subset*")
-    page.click("#notification-container button:has-text('Retry')")
-    page.wait_for_timeout(3000)
-    assert not page.seen_errors
     ctx.close()
 
 

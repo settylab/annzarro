@@ -95,15 +95,24 @@ export function createProposals(env) {
     };
     const bar = createPreviewBar({ keep: tracked(() => keep()), discard: tracked(() => discard()) });
     // the user switches dataset during a preview: a Discard, as a reload is. A preview being opened or kept is waited for first
-    let switching = false;
+    let switching = null;
     let openingOn = null;      // the dataset a preview is being opened on
     beforeSwitch((path) => {
         const under = preview ? preview.dataset : openingOn;
-        if (switching || !under || sameDatasetPath(path, under)) return null;
-        switching = true;       // the step back may open datasets of its own: those are not the user's switch
-        return settled().then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded })))
-            .then(() => (preview ? preview.before : null)).finally(() => { switching = false; });      // still there: its view before did not load
+        if (switching && !path) return switching;       // a second link: after the same Discard
+        if (switching || !under || (path && sameDatasetPath(path, under))) return null;
+        switching = settled().then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded })))
+            .then(() => (preview ? stays(preview) : null)).finally(() => { switching = null; });      // still there: its view before did not load
+        return switching;
     });
+
+    /** What a view of the user's needs of a proposal it opens over: `over` is for when that view has the screen, with the ids it brings. */
+    const stays = (held) => ({ before: held.before, over(incoming) {
+        if (preview !== held) return;
+        const ended = clear();
+        host().closeAsBefore(ended.before, incoming);
+        gone(ended.brought);
+    } });
 
     /** Resolves false once the step under way has ended, true where it waits on the server for longer than a switch does. */
     function settled() {
@@ -247,7 +256,8 @@ export function createProposals(env) {
     /** The user went Back past the preview's entry, or to another dataset: the bar goes, the proposal stays pending. */
     function left() {
         if (!preview || (busy && !preview.stuck)) return;      // stuck and busy: a Keep the switch did not wait for
-        const over = (preview.position && host().position() < preview.position) || host().dataset() !== preview.dataset;
+        const elsewhere = DatasetState.get().status !== 'opening' && host().dataset() !== preview.dataset;      // one that is opening may still fail
+        const over = (preview.position && host().position() < preview.position) || elsewhere;
         if (!over) return;
         const ended = clear({ stay: true });
         closePreview();
