@@ -547,6 +547,7 @@ jobs:
         annzarro/tests/utils/test_windows_access.py
         annzarro/tests/headless/test_cdp_windows.py
         annzarro/tests/server/test_start_detach.py
+        annzarro/tests/server/test_windows_port.py
     steps:
       - uses: actions/checkout@v7
         with:

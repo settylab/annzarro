@@ -88,6 +88,11 @@ class Door:
         self.listener.close()
 
 
+def nothing_came(other):
+    """A connection was there and not a byte of a request came. On Windows a client that ends hard can leave no connection noted: an empty list is right there too."""
+    return other.got == [b""] or (os.name == "nt" and other.got == [])
+
+
 @pytest.fixture
 def door():
     made = []
@@ -192,7 +197,7 @@ def test_a_door_with_another_key_gets_no_byte_of_a_request(serve, door, tmp_path
     with pytest.raises(local.LocalError, match="^This is not the AnnZarro that wrote the file. Nothing was sent.$"):
         local.unlock(str(state_dir_of_served(served)))
     other.close()
-    assert other.got == [b""]
+    assert nothing_came(other), other.got
 
 
 def test_a_refusal_at_the_entrance_is_said_as_one(serve):      # noqa: F811
@@ -248,7 +253,7 @@ def test_a_door_with_another_suite_gets_nothing(door, tmp_path, monkeypatch):
     with pytest.raises(local.LocalError, match="the cipher suite or the key exchange"):
         local.unlock(_run_to(tmp_path, other.port, _key_of(ours)))
     other.close()
-    assert other.got == [b""]
+    assert nothing_came(other), other.got
 
 
 def test_where_cryptography_cannot_be_loaded_the_sentence_says_so(door, tmp_path, monkeypatch):
@@ -258,7 +263,7 @@ def test_where_cryptography_cannot_be_loaded_the_sentence_says_so(door, tmp_path
     with pytest.raises(local.LocalError, match="`cryptography` cannot be loaded here"):
         local.unlock(_run_to(tmp_path, other.port, key))
     other.close()
-    assert other.got == [b""]
+    assert nothing_came(other), other.got
 
 
 def test_a_door_that_closes_at_once_is_tried_three_times(door, tmp_path, monkeypatch):

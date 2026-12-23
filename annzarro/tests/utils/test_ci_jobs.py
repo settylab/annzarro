@@ -149,7 +149,7 @@ def test_the_agents_on_windows_block_nothing():
     assert job["runs-on"] == "windows-latest" and job["continue-on-error"] is True and "timeout-minutes" in job
     assert not [name for name, other in jobs.items() if "windows-agents" in other.get("needs", [])]
     assert {"annzarro/tests/agent/bridge/test_key_connect.py", "annzarro/tests/server/test_agent_entrance.py",
-            "annzarro/tests/server/test_access_windows.py"} <= _tests_of(job)
+            "annzarro/tests/server/test_access_windows.py", "annzarro/tests/server/test_windows_port.py"} <= _tests_of(job)
     assert all(step["shell"] == "bash" for step in job["steps"] if "run" in step), "the globs are the shell's"
     commands = [_spelled(job, step["run"]) for step in job["steps"][2:]]
     for command in commands:
