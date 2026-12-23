@@ -7,9 +7,10 @@ import { parseDeepLinkLocation } from '../utils/deeplink.js';
 
 /**
  * @param {{behind: () => boolean, stop: () => void}} host - behind(): the screen holds a view the address does not name;
- *   stop(): write nothing more to the address
+ *   stop(): write nothing more to the address; leave(): this page goes on purpose, so a draw still running is not taken for a tab
+ *   that ended while it drew (session-manager.js leaveOnPurpose)
  */
-export function watchLinkNavigation({ behind, stop }) {
+export function watchLinkNavigation({ behind, stop, leave }) {
     // Opening another share link for the same dataset in this tab changes only the fragment (or
     // nothing at all, when the address still holds that link while this page's own write of a
     // newer view is pending). The browser treats it as in-page navigation: no reload, so the new
@@ -20,7 +21,7 @@ export function watchLinkNavigation({ behind, stop }) {
     const reloadForLink = (url) => {
         const parts = parseDeepLinkLocation(url);
         if (!(parts && parts.payload)) return;
-        stop(); setTimeout(() => window.location.reload(), 0);   // the address is the link's now: no write of the view on screen (pending, in flight, or flushed as the page goes) may cover it
+        stop(); setTimeout(() => { leave(); window.location.reload(); }, 0);   // the address is the link's now: no write of the view on screen (pending, in flight, or flushed as the page goes) may cover it
     };
     if (window.navigation && typeof window.navigation.addEventListener === 'function') {
         window.navigation.addEventListener('navigate', (event) => {

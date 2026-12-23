@@ -1,0 +1,1 @@
+**A link opened while the page still draws is no longer taken for a crash.** The reload that shows the link could be read as a tab that ended while it drew, and the welcome screen then offered the link instead of opening it. A draw that ran out of memory is still not repeated by itself; another link opens.
