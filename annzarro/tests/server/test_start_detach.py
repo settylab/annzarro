@@ -1,5 +1,4 @@
 """``annzarro start --detach`` says that the server started only when the process it started listens on the port itself."""
-import contextlib
 import os
 import re
 import signal
@@ -81,8 +80,11 @@ def test_an_interrupted_wait_leaves_no_server_behind(tmp_path, request):
                                 str(tmp_path / "data"), "--no-browser"], env=_env(tmp_path), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     end, servers = time.monotonic() + 60, []
     while not servers and command.poll() is None and time.monotonic() < end:
-        with contextlib.suppress(psutil.NoSuchProcess):          # a short-lived child that has ended since it was listed
-            servers = [p for p in psutil.Process(command.pid).children() if "annzarro.cli" in p.cmdline()]
+        for child in psutil.Process(command.pid).children():
+            try:
+                servers += [child] if "annzarro.cli" in child.cmdline() else []
+            except psutil.NoSuchProcess:              # another child of the command, ended meanwhile (ZombieProcess is one of these)
+                pass
         time.sleep(0.02)
     assert servers, "the command started no server"
     command.send_signal(signal.SIGINT)
