@@ -14,7 +14,9 @@
  * onto any store the user picks.
  */
 
+import { isRemote } from './dataset-browser-model.js';
 import { hw } from './host-words.js';
+import { offerWords } from './view-store.js';
 export const MODES = ['full', 'current', 'add', 'choose'];
 
 /** The icons (Font Awesome) each mode wears, here so the help popover shows the same. */
@@ -58,7 +60,7 @@ export function describeStyle(status) {
 /**
  * The status badge of a card: where the set's dataset is.
  * @param {{named?: string|null, found?: boolean|null, foundPath?: string|null,
- *          repointed?: Object|null, refused?: Object|null, failed?: Object|null}|null} status
+ *          offers?: Array|null, refused?: Object|null, failed?: Object|null}|null} status
  * @returns {{state: 'ok'|'missing'|'unnamed'|'pending', text: string, title: string}}
  */
 export function describeStatus(status) {
@@ -71,12 +73,9 @@ export function describeStatus(status) {
             title: 'This set names no dataset: it loads onto the open one.' };
     }
     if (status.found) {
-        const moved = status.repointed && status.foundPath
-            ? ` ${named} is not ${hw.onHere} by that name; ${status.foundPath} has the same ` +
-              'cells and genes, and Load opens it.'
-            : '';
-        return { state: 'ok', text: '✓ available here',
-            title: `The set's dataset, ${named}, is ${hw.onHere}.${moved}` };
+        // an address is not on this server: it was asked, and answered
+        if (isRemote(named)) return { state: 'ok', text: '\u2713 available', title: `The set's dataset, ${named}, can be opened.` };
+        return { state: 'ok', text: '\u2713 available here', title: `The set's dataset, ${named}, is ${hw.onHere}.` };
     }
     let why;
     if (status.refused) {
@@ -84,9 +83,10 @@ export function describeStatus(status) {
     } else if (status.failed) {
         why = `${named} could not be read: ${status.failed.error || 'unknown error'}.`;
     } else {
-        why = `${named} is not ${hw.onHere}, and no store in its data directory has the same cells and genes.`;
+        why = `${named} is not ${hw.onHere}.`;
     }
-    return { state: 'missing', text: 'not found here',
+    if (status.offers && status.offers.length) why += ` ${offerWords(status.offers)}`;
+    return { state: 'missing', text: status.failed ? 'cannot be opened' : 'not found here',
         title: `${why} Load uses the open dataset instead, or choose another.` };
 }
 

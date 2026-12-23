@@ -90,8 +90,8 @@ The Load panel set dialog.
   login it also shows the owner. The download button exports the panel set as a JSON file; the
   bin asks "Delete panel set …?" on the card, with **Delete** and **Cancel**.
 - The badge (3) says whether the set's dataset is on this server: **available here**, or **not
-  found here** ({ref}`below <panelsets-missing>`). It is found by the store's path or, failing
-  that, by a store with the same cells and genes, as for a {doc}`share link <share-links>`.
+  found here** ({ref}`below <panelsets-missing>`). It is found by the store's path only. If it is not
+  there, the badge's tooltip names the stores that may be meant, as for a {doc}`share link <share-links>`.
 - **Load** (4), the one blue button, does the whole job: it switches to the set's dataset and
   opens the panels that were open when the set was saved, in their saved layout, exactly as the
   set's share link would. The panels that were open before are closed, but stay in the list under

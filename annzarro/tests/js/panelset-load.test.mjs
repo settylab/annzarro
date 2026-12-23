@@ -78,14 +78,15 @@ test('every mode maps to what it does to the dataset and to the panels', () => {
 
 test('the badge: available, missing (with the reason) or none', () => {
     assert.equal(describeStatus({ named: 'a.zarr', found: true }).text, '✓ available here');
-    const moved = describeStatus({ named: 'a.zarr', found: true, foundPath: 'b/a2.zarr', repointed: { from: 'a.zarr' } });
-    assert.match(moved.title, /same cells and genes/);
     const gone = describeStatus({ named: 'a.zarr', found: false });
     assert.equal(gone.text, 'not found here');
     assert.equal(gone.state, 'missing');
     assert.match(gone.title, /not on this server/);
     assert.match(describeStatus({ named: 'a.zarr', found: false, refused: { path: 'a.zarr' } }).title, /outside the data directory/);
-    assert.match(describeStatus({ named: 'a.zarr', found: false, failed: { error: 'boom' } }).title, /boom/);
+    const down = describeStatus({ named: 'https://h/a.zarr', found: false, failed: { error: 'boom' }, offers: [{ path: '/data/a.zarr', match: 'name' }] });
+    assert.equal(down.text, 'cannot be opened');
+    assert.match(down.title, /https:\/\/h\/a\.zarr could not be read: boom\. Not opened: \/data\/a\.zarr has the same name/);
+    assert.equal(describeStatus({ named: 'https://h/a.zarr', found: true }).text, '✓ available', 'an address is not here: it answered');
     assert.equal(describeStatus({ named: null, found: null }).text, '');
     assert.equal(describeStatus(null).state, 'pending');
 });

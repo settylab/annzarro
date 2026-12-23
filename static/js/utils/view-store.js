@@ -224,27 +224,44 @@ export function orderCandidates(entries, savedStore) {
         || String(a.name || a.path).localeCompare(String(b.name || b.path)));
 }
 
+/** A path in one spelling: forward slashes, none doubled, no `./` before it and no `/` after it. */
+const plain = (path) => String(path || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\.\//, '').replace(/\/$/, '');
+
 /**
- * The store to open without asking, when the saved path is not on this
- * server, or null to let the user choose.
- *
- * With a fingerprint: the one store with the same cells and genes (by its
- * name among several). Without one (a view from before v0.4.1): the one
- * store with the saved file name, as a relative name always resolved.
- * @param {Array} ordered - from orderCandidates
- * @param {Object|null} savedStore
+ * The listed store that `path` itself names: its path, or its path in the data directory. The same file name in another folder is
+ * another store, also where that folder is called as the data directory is. Null when there is none.
+ * @param {Array<{path: string, rel_path?: string}>} entries
+ * @param {string|null} path
  * @returns {Object|null}
  */
-export function automaticCandidate(ordered, savedStore) {
-    const list = ordered || [];
-    if (savedStore && hasDataTier(savedStore.fp)) {
-        const same = list.filter(e => e.match === 'same' || e.match === 'fields');
-        if (same.length === 1) return same[0];
-        const named = same.filter(e => e.sameName);
-        return named.length === 1 ? named[0] : null;
-    }
-    const named = list.filter(e => e.sameName && e.match !== 'name-different');
-    return named.length === 1 ? named[0] : null;
+export function listedAs(entries, path) {
+    const asked = plain(path);
+    if (!asked) return null;
+    return (entries || []).find(e => {
+        const full = plain(e.path), rel = plain(e.rel_path);
+        return asked === full || (!!rel && asked === rel);
+    }) || null;
+}
+
+/**
+ * The stores to offer in place of one that is not here, for the user to open: the same cells and genes, or the same
+ * file name (not one known to hold other cells or genes: it is in the dataset browser, marked).
+ * @param {Array} ordered - from orderCandidates
+ * @returns {Array}
+ */
+export function offeredCandidates(ordered) {
+    return (ordered || []).filter(e => e.match === 'same' || e.match === 'fields' || (e.sameName && e.match !== 'name-different'));
+}
+
+/**
+ * What is said of the stores offered in place of one that is not here.
+ * @param {Array<{path: string, match: string}>} offers - match: 'cells' (the same cells and genes) or 'name'
+ * @returns {string}
+ */
+export function offerWords(offers) {
+    const how = (o) => (o.match === 'cells' ? 'has the same cells and genes; the numbers can differ' : 'has the same name; it can be another dataset');
+    if (offers.length === 1) return `Not opened: ${offers[0].path} ${how(offers[0])}.`;
+    return `Not opened, any of these may be meant:\n${offers.map(o => `${o.path} ${how(o)}`).join('\n')}`;
 }
 
 /**

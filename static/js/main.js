@@ -63,7 +63,7 @@ import { carriedRequest, intentAfterChoice, intentAfterView, loadSubsetIntent, s
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
-    compareStores, describeComparison, versionNotice, orderCandidates, automaticCandidate,
+    compareStores, describeComparison, versionNotice, orderCandidates, offeredCandidates, offerWords, listedAs,
     savedStoreOf, storeName, hasDataTier
 } from './utils/view-store.js';
 import { probeStore, prewarmStore, appVersion, knownStore } from './utils/store-identity.js';
@@ -698,7 +698,9 @@ const App = (function() {
         return {
             ok: true,
             line,
-            where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
+            where: located.path ? (isRemote(target) ? 'The address answers.' : `On ${here}.`)
+                : [located.failed ? `${target} could not be opened: ${located.failed.error}` : `Not on ${here}: you will choose a dataset.`,
+                    located.offers && located.offers.length ? offerWords(located.offers) : ''].filter(Boolean).join('\n'),
             handle: { datasetPath: target, view, host, tiles },
             details: (card) => fillLinkCard(card, { datasetPath: target, view, host, name, stored }, { panelSetStatus: _panelSetStatus, locateForCard: _locateForCard, linkAssess: _linkAssess })
         };
@@ -977,15 +979,16 @@ const App = (function() {
         const gone = () => epoch !== _viewEpoch;
         const enter = once(() => { _arrival.release(); if (onArrive) onArrive(); _adoptViewStyle(view); });     // what replaces the screen: when the dataset is in, at once for a view shown without it
         // Where the view's store is here: its path, the path relative to the
-        // data directory, or a store in the data directory with the same
-        // cells and genes (or, for a view without a fingerprint, the same
-        // name). Not found: the layout opens without data.
+        // data directory. Not found: the layout opens without data.
         located = located || await _locateStore(datasetPath, view, { exact });
         if (gone()) return _superseded;
         if (!located.path) {
             enter();
-            await _applyViewWithoutData(view, located);
-            return { status: 'no-data', message: `${located.missing || datasetPath} was not found` };
+            await _applyViewWithoutData(view, located, () => {
+                if (!view) _requestKeptSize();
+                return _applyView({ datasetPath, view }, { exact, trust, what, retry }).then(() => PanelManager.ensureWelcomeFallback());
+            });
+            return { status: 'no-data', message: `${located.missing || datasetPath} ${located.failed ? 'could not be opened' : 'was not found'}` };
         }
         const savedFp = located.saved ? located.saved.fp : null;
         const cmp = compareStores(savedFp, located.probe.fingerprint);
@@ -1117,17 +1120,18 @@ const App = (function() {
      * Find the store a view names on this server.
      *
      * In order: the path as given (a relative name resolves in the data
-     * directory, server side), the path the view recorded, the absolute path
-     * it had where it was saved. If none is here, a store in the data
-     * directory with the same cells and genes (by fingerprint), or for a view
-     * without a fingerprint the one store with the same file name, is opened
-     * instead, and the user is told. A path the server refuses (outside the
-     * data directory, server.arbitrary_paths) is never opened.
+     * directory, server side), the listed store that path names in another
+     * spelling. A store anywhere else is another store: one with the same
+     * name or the same cells and genes (the fingerprint compares names, not
+     * numbers) is offered (`offers`: of the data directory, the path the view
+     * recorded, the opener's Recent list, the absolute path the store had
+     * where it was saved), never opened by itself. A path the server refuses
+     * (outside the data directory, server.arbitrary_paths) is never opened.
      * @param {string|null} datasetPath
      * @param {Object|null} view
      * @param {{exact?: boolean}} [opts] - exact: only this path (the user chose it)
      * @returns {Promise<{path: string|null, probe?: Object, saved: Object|null,
-     *           repointed?: Object, missing?: string, refused?: Object, candidates?: Array}>}
+     *           missing?: string, refused?: Object, failed?: Object, offers?: Array<{path: string, match: string}>}>}
      * @private
      */
     const savedHasData = (saved) => !!(saved && hasDataTier(saved.fp));
@@ -1147,68 +1151,41 @@ const App = (function() {
 
     async function _locateStore(datasetPath, view, { exact = false } = {}) {
         const saved = savedStoreOf(view, datasetPath);
-        const tries = [...new Set([datasetPath, ...(exact ? [] : [saved && saved.path])].filter(Boolean))];
-        let refused = null, failed = null;
+        const missing = datasetPath || (saved && saved.path) || null;
+        const address = isRemote(missing);
         // A view with the cells-and-genes tier waits up to 1 s for the
         // store's (a small store's takes milliseconds; a large one's is
         // compared later, in the background: _verifyCellsLater)
         // A large store (over 2M cells) is not hashed at open: that would
         // compete with the first data requests; it is compared later too.
         const wait = savedHasData(saved) && !(saved.fp.n_obs > 2e6) ? 1 : 0;
-        for (const path of tries) {
-            const probe = await probeStore(path, { wait });
-            if (probe.ok) return { path: probe.path || path, probe, saved };
-            if (probe.httpStatus === 403) refused = refused || { path, ...probe };
-            else if (probe.reason !== 'not_found') failed = failed || { path, ...probe };
-        }
-        const missing = datasetPath || (saved && saved.path) || null;
-        if (exact || failed) return { path: null, saved, missing, refused, failed };
-        const candidates = await _storeCandidates(saved);
-        const pick = automaticCandidate(candidates, saved);
-        if (pick) {
-            const probe = await probeStore(pick.path);
-            if (probe.ok) {
-                return { path: probe.path || pick.path, probe, saved,
-                    repointed: { from: missing, to: pick.path, match: pick.match } };
-            }
-        }
-        // A store outside the data directory is named by its file name in a copied link: look for it in the opener's own Recent list,
-        // where a store they opened by hand is. With a fingerprint it must match; without one the name is all there is.
-        if (saved && !exact) {
-            const found = await _recentStoreFor(saved, wait);
-            if (found) return found;
-        }
-        // Last, the absolute path the view had where it was saved: a hint,
-        // for a server whose data directory moved (confined as any path)
-        if (saved && saved.abs && !tries.includes(saved.abs)) {
-            const probe = await probeStore(saved.abs, { wait });
-            if (probe.ok) {
-                return { path: probe.path || saved.abs, probe, saved,
-                    repointed: { from: missing, to: saved.abs, match: 'abs' } };
-            }
-        }
-        return { path: null, saved, missing, refused, candidates };
-    }
+        const probe = await probeStore(missing, { wait });
+        if (probe.ok) return { path: probe.path || missing, probe, saved };
+        const at = { path: missing, ...probe };
+        const refused = !address && probe.httpStatus === 403 ? at : null;
+        const failed = !refused && (address || probe.reason !== 'not_found') ? at : null;
+        if (!saved || exact || (failed && !address)) return { path: null, saved, missing, refused, failed };
 
-    /**
-     * A store of the user's Recent list with the saved file name that is the saved store: its fingerprint says the same cells and genes
-     * (or, a view without a fingerprint, the name is accepted, as a store of the data directory is). Null when there is none.
-     * @private
-     */
-    async function _recentStoreFor(saved, wait) {
-        const name = saved.name || storeName(saved.path);
-        await _recentsUser();
-        for (const path of recentsNamed(_storedRecents(), name)) {
-            const probe = await probeStore(path, { wait }).catch(() => null);
-            if (!probe || !probe.ok) continue;
-            if (saved.fp) {
-                const cmp = compareStores(saved.fp, probe.fingerprint);
-                if (!((cmp.level === 'same' || cmp.level === 'fields') && cmp.dataKnown)) continue;
-                return { path: probe.path || path, probe, saved, repointed: { from: saved.path, to: probe.path || path, match: cmp.level } };
-            }
-            return { path: probe.path || path, probe, saved, repointed: { from: saved.path, to: probe.path || path, match: 'name' } };
+        const candidates = await _storeCandidates(saved);
+        const listed = address ? null : listedAs(candidates, missing);
+        if (listed) {
+            const here = await probeStore(listed.path, { wait });
+            if (here.ok) return { path: here.path || listed.path, probe: here, saved };
         }
-        return null;
+        const offers = offeredCandidates(candidates).filter(e => e !== listed).map(e => ({ path: e.path, rel: e.rel_path, match: e.match === 'same' || e.match === 'fields' ? 'cells' : 'name' }));
+        // A store outside the data directory is named by its file name in a copied link: it is looked for in the opener's own
+        // Recent list, where a store they opened by hand is
+        await _recentsUser();
+        const elsewhere = [saved.path, ...recentsNamed(_storedRecents(), saved.name || storeName(saved.path)), saved.abs];
+        for (const path of new Set(elsewhere)) {
+            if (!path || path === missing || isRemote(path)) continue;
+            const other = await probeStore(path, { wait }).catch(() => null);
+            if (!other || !other.ok) continue;
+            const to = other.path || path;
+            const cmp = compareStores(saved.fp, other.fingerprint);
+            if (cmp.level !== 'different' && !offers.some(o => o.path === to || (o.rel && o.rel === other.relPath))) offers.push({ path: to, match: cmp.dataKnown ? 'cells' : 'name' });
+        }
+        return { path: null, saved, missing, refused, failed, offers };
     }
 
     /**
@@ -1244,12 +1221,15 @@ const App = (function() {
     /**
      * Open a view's layout without data: every panel a placeholder that keeps
      * its settings, a notice naming the store that is not here, and "Change
-     * dataset" to open the view on a store of this server.
+     * dataset" to open the view on a store of this server. A store that may be
+     * the one meant (`located.offers`) is named there, and opens when the user
+     * says so; `again` tries an address once more.
      * @private
      */
-    async function _applyViewWithoutData(view, located) {
+    async function _applyViewWithoutData(view, located, again = null) {
         const saved = located.saved || null;
         const missing = located.missing || (saved && saved.path) || 'its dataset';
+        const offers = located.offers || [];
         _noDataView = { view, saved, missing, differs: !!located.differs };
         DatasetState.set({ path: missing, label: missing, status: 'nodata' });
         if (_lastLoadedDatasetPath === null) {      // nothing is open: the load this view ended must not read "-" for ever
@@ -1288,13 +1268,14 @@ const App = (function() {
             });
         }
         if (located.differs) return;
+        const address = isRemote(missing);
         const why = located.refused
             ? `${located.refused.path} is outside ${hw.dataFolder}, so it cannot be opened here.`
             : located.failed
-                ? `${located.failed.path} could not be read: ${located.failed.error}`
+                ? `${located.failed.path} could not be ${address ? 'opened' : 'read'}: ${located.failed.error}`
                 : unavailable
                     ? `${missing} ${notAvailableWords(located.missing || (saved && saved.path))}.`
-                    : `${missing} is not ${hw.onHere}, and no store in its data directory matches it.`;
+                    : `${missing} is not ${hw.onHere}${offers.length ? '.' : ', and no store in its data directory matches it.'}`;
         // a file a killed program left marked "open for writing": the same notice and action as an open that fails (desktop app)
         if (located.failed && located.failed.reason === 'stale_write_flag') {
             const flagged = await _writeFlag.noticeFor({ data: { reason: 'stale_write_flag', error: located.failed.error } }, located.failed.path);
@@ -1304,12 +1285,19 @@ const App = (function() {
                 return;
             }
         }
+        const one = offers.length === 1 ? offers[0] : null;
         // not awaited: the view is open, the answer can come any time
-        _askNotification(unavailable ? UNAVAILABLE_TITLE : 'Dataset not found',
-            `${why}\n\nThe layout is open without data, every panel keeping its settings. ` +
+        _askNotification(unavailable ? UNAVAILABLE_TITLE : address ? 'Dataset not opened' : 'Dataset not found',
+            `${why}\n\n${offers.length ? `${offerWords(offers)}\n\n` : ''}The layout is open without data, every panel keeping its settings. ` +
             'Choose a dataset to open the view on.',
-            [{ key: 'change', label: 'Change dataset', primary: true }, { key: 'later', label: 'Later' }])
-            .then(choice => { if (choice === 'change') _showChangeDataset(); });
+            [...(address && again ? [{ key: 'again', label: 'Retry' }] : []),
+                ...(one ? [{ key: 'offer', label: 'Open that dataset', title: one.path }] : []),
+                { key: 'change', label: 'Change dataset', primary: true }, { key: 'later', label: 'Later' }])
+            .then(choice => {
+                if (choice === 'change') _showChangeDataset();
+                else if (choice === 'again') again();
+                else if (choice === 'offer') DatasetState.open(one.path, { source: 'user' });
+            });
     }
 
     // Where a set's dataset is, for the cards of the Load dialog and the welcome
@@ -1331,8 +1319,8 @@ const App = (function() {
 
     /**
      * What a panel set's card shows: its dataset and whether it is on this
-     * server (_locateStore: its path, or the store with the same cells and
-     * genes), its panels (open at save / all), and whether a dataset is open.
+     * server (_locateStore: its path, and the stores that may be meant where
+     * it is not), its panels (open at save / all), and whether a dataset is open.
      * @param {Object} data - the stored panel set
      * @returns {Promise<Object|null>} null when it is not a panel set
      * @private
@@ -1351,7 +1339,7 @@ const App = (function() {
             const located = await _locateForCard(plan);
             status.found = !!located.path;
             status.foundPath = located.path || null;
-            status.repointed = located.repointed || null;
+            status.offers = located.offers || null;
             status.refused = located.refused || null;
             status.failed = located.failed || null;
         }
@@ -1419,8 +1407,8 @@ const App = (function() {
     }
 
     /**
-     * After a view opened on a store: say what is worth saying (opened on
-     * another path, other fields, another AnnZarro version), then check the
+     * After a view opened on a store: say what is worth saying (other
+     * fields, another AnnZarro version), then check the
      * cells and genes once a large store's names are hashed.
      * @private
      */
@@ -1429,17 +1417,8 @@ const App = (function() {
         // One notice, every point in it
         const parts = [];
         let title = null;
-        if (located.repointed) {
-            const how = located.repointed.match === 'same' || located.repointed.match === 'fields'
-                ? 'has the same cells and genes'
-                : located.repointed.match === 'abs'
-                    ? 'is where the view was saved'
-                    : 'has the same name (this view records no fingerprint to check it by)';
-            title = 'Opened on another path';
-            parts.push(`${located.repointed.from} is not ${hw.onHere}. Opened ${located.repointed.to}, which ${how}.`);
-        }
         if (said && !said.strong) {
-            title = title || said.title;
+            title = said.title;
             parts.push(said.message);
         }
         const version = versionNotice(view && view.annzarro, appVersion());
@@ -1507,7 +1486,7 @@ const App = (function() {
         };
         // the notice that offered this has been answered
         document.querySelectorAll('.notification-ask').forEach(el => {
-            if ((el.dataset.key || '').includes('Dataset not found')) {
+            if (el.querySelector('button[data-action="change"]')) {
                 const close = el.querySelector('.notification-close');
                 if (close) close.click();
             }
@@ -1580,8 +1559,7 @@ const App = (function() {
         }
         if (add) return _addPanelSet(plan, name);
         // A store the user chose (the open one, or one picked) is opened
-        // as asked; otherwise the set's own, found by its name in the data
-        // directory or by the store with the same cells and genes
+        // as asked; otherwise the set's own
         const chosen = keepDataset ? current : onDataset;
         if (keepDataset && !current) {
             return { status: 'error', message: `No dataset is open to load "${name}" onto.` };
@@ -1620,7 +1598,8 @@ const App = (function() {
         ]);
 
         // keep the open store's own path when the set names it differently
-        if (current && located.path && sameDatasetPath(located.path, current, listing)) located.path = current;
+        const asListed = (path) => (listedAs(listing, path) || { path }).path;
+        if (current && located.path && asListed(located.path) === asListed(current)) located.path = current;
         const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => SessionManager.makeRoom(incoming), what: 'panel set', retry: () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) });
         if (applied && applied.failed) _history.takeBack(pushed);
         // the user opened something else meanwhile: this set builds nothing more

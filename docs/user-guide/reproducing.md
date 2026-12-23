@@ -28,21 +28,23 @@ A link and a panel set record, next to the layout and every panel's settings:
 
 ## Opening a view on another deployment
 
-When a link or panel set is opened, AnnZarro finds its store in this order:
+When a link or panel set is opened, AnnZarro opens the store at the path the view names (a name relative to the
+data directory first) and no other. If there is none, the layout opens without data and a notice says so. The
+notice names, each with its whole path, the stores that may be meant: in the data directory, in your recent
+datasets, or at the absolute path the view was saved with. They are
 
-1. the path the view names, a name relative to the data directory first;
-2. a store in the data directory with the same cells and genes (same fingerprint), even under
-   another name or in a subdirectory. If there are several, the one with the saved name wins.
-   A view saved before v0.4.1 has no fingerprint; it opens on the one store with the same file
-   name, as such views always did;
-3. the absolute path the view was saved with, if this server may open it.
+- a store with the same cells and genes (the fingerprint compares their names, so the numbers can differ), or
+- a store with the same file name, unless the fingerprint says that it holds other cells or genes.
+
+**Open that dataset** opens the view on the one that is named; if there are several, **Change dataset** lets you
+choose. For a dataset named by an address (`https://`, `s3://`) the notice says why the address could not be
+opened and offers **Retry**. Until you choose, the link in the address bar stays as it was.
 
 AnnZarro then compares the fingerprints:
 
 | The store here | What happens |
 |---|---|
 | the same store | the view opens; nothing is said |
-| found under another path (step 2 or 3) | the view opens, with a notice: "Opened on another path", naming both |
 | the same cells and genes, other fields (a column added or removed, say) | the view opens, with a notice naming the fields, e.g. "fields differ: obs/leiden is not in this store" |
 | other cells or genes | a warning, "This store differs from the one the view was saved on", with the cell and gene counts of both. The layout is shown without data until you choose **Open anyway**, **Change dataset** or **Keep without data** |
 | not found at all | the layout opens **without data**: every panel shows "no data" and keeps all its settings. A notice names the missing path and offers **Change dataset**, and the dataset button reads "No data: *path*" |

@@ -392,7 +392,7 @@ def test_share_link_copies_its_own_servers_full_url_without_a_local_path(two_ser
     assert view["store"]["path"] == "a.zarr" and view["store"]["name"] == "a.zarr"
 
 
-def test_a_store_outside_the_data_directory_is_named_by_its_file_name_and_found_again_in_recent(tmp_path_factory):
+def test_a_store_outside_the_data_directory_is_named_by_its_file_name_and_offered_from_recent(tmp_path_factory):
     _require()
     tmp = tmp_path_factory.mktemp("open_link_outside")
     data = tmp / "data"
@@ -418,13 +418,15 @@ def test_a_store_outside_the_data_directory_is_named_by_its_file_name_and_found_
         assert str(tmp) not in link and str(tmp) not in json.dumps(view), "no local directory leaves in a copied link"
         # the address bar keeps the whole path: a refresh depends on it
         assert "private_dir" in urllib.parse.unquote(page.evaluate("() => location.search"))
-        # on the same computer, its own link finds the store again by file name and fingerprint, in Recent
+        # on the same computer, its own link finds the store again by file name and fingerprint, in Recent, and offers it
         page.evaluate("(p) => window.annzarro.openDataset(p)", str(data / "x.zarr"))
         page.wait_for_function("() => /x\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
         _paste_into_open_link(page, link)
-        assert page.inner_text("#open-link-where") == "On this server."
+        where = page.inner_text("#open-link-where")
+        assert where.startswith("Not on this server") and f"{outside} has the same cells and genes" in where, where
         page.click("#open-link-open")
-        page.wait_for_function("() => /out/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        page.locator(".notification-ask", has_text=str(outside)).locator("button[data-action='offer']").click(timeout=60_000)
+        page.wait_for_function("() => window.annzarro.getDataset().status === 'open' && /out/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
         assert page.evaluate("() => window.annzarro.getDataset().path").endswith("out.zarr")
         assert s.errors == [], s.errors
     finally:

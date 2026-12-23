@@ -211,9 +211,20 @@ def test_an_older_view_opens_with_its_layout_and_panels(request, server, browser
             page.click("#toggle-upload-btn")
             page.set_input_files("#session-file-upload", os.path.join(folder, entry["panel_set"]))
             # the uploaded file's card: Load opens the layout, and the load's notice says where it opened
-            page.locator("#upload-card .session-load").click(timeout=30000)
+            load = page.locator("#upload-card .session-load")
+            load.wait_for(timeout=30000)
+            if manifest["version"] in NO_FINGERPRINT:       # its dataset is not at the path of then, and the button says what it loads on
+                page.wait_for_function("() => /Load on the current dataset/.test(document.querySelector('#upload-card .session-load').textContent)", timeout=30000)
+            load.click(timeout=30000)
             page.wait_for_selector(".tile[data-tile-id]", timeout=30000)
             at_load = " ".join(page.eval_on_selector_all(".notification", "els => els.map(e => e.innerText)"))
+        if manifest["version"] in NO_FINGERPRINT and kind == "link":
+            # its dataset is not at the path of then: the one of the same name is offered, and opens on a press
+            asked = page.locator(".notification-ask", has_text="fixture_small.zarr has the same name")
+            asked.wait_for(timeout=30000)
+            assert page.locator(".js-plotly-plot").count() == 0
+            asked.locator("button[data-action='offer']").click()
+            page.wait_for_function("() => !document.querySelector('.panel-no-data')", timeout=30000)
         loaded_at = _settle(page)
         state = page.evaluate(STATE_JS)
         want = entry["restored"]
@@ -224,10 +235,7 @@ def test_an_older_view_opens_with_its_layout_and_panels(request, server, browser
         notices = " ".join(page.eval_on_selector_all(".notification", "els => els.map(e => e.innerText)"))
         if kind == "panel_set":
             notices = at_load + " " + notices
-        if manifest["version"] in NO_FINGERPRINT:
-            assert "Opened on another path" in notices and "same name" in notices, notices
-        else:
-            assert "Opened on another path" not in notices, notices      # a fingerprint names the store: nothing is guessed
+        assert "Opened on another path" not in notices, notices      # nothing is guessed: a fingerprint names the store, or the user did
         assert not errors, errors
         passed = True
     finally:
