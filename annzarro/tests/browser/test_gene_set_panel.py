@@ -1226,3 +1226,67 @@ def test_a_running_section_takes_its_own_room_and_no_check_stands_beside_it(env)
     assert overflow <= 0.5, overflow
     services.hold.clear()
 
+
+
+def _press(page, selector, how, meanwhile):
+    """Press what `selector` names, run `meanwhile` before letting go."""
+    if how == "key":
+        page.focus(selector)
+        page.keyboard.down("Space")
+        meanwhile()
+        page.keyboard.up("Space")
+        return
+    box = page.locator(selector).bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    meanwhile()
+    page.mouse.up()
+
+
+@pytest.mark.parametrize("how", ["mouse", "key"])
+def test_a_press_on_refresh_holds_while_a_section_ends(env, how):
+    page, services, root = env
+    page.goto(_link(root))
+    _ready(page)
+    services.hold.add("string-enrichment")
+    page.click(f"{GS} .gs-run")
+    page.click(f"{GS} .gs-consent button:has-text('Send')")
+    _all_ok(page, ["string-network", "gprofiler-gost", "mygene-mapping", "mygene-card"])
+    _search(page, "GENE01")
+    until(page, "() => /Selection changed/.test(document.querySelector('%s .gs-bar__text').textContent)" % GS)
+
+    def a_section_ends():
+        services.hold.clear()
+        for route in services.held:
+            services.handle(route)
+        until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().runs['string-enrichment'].status !== 'loading'")
+
+    _press(page, f'{GS} .gs-bar__actions button:has-text("Refresh")', how, a_section_ends)
+    until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().stale === null")
+    _all_ok(page)
+
+
+@pytest.mark.parametrize("how", ["mouse", "key"])
+def test_a_press_on_a_sections_button_holds_while_it_counts_down_to_its_retry(env, how):
+    page, services, root = env
+    page.goto(_link(root))
+    _ready(page)
+    page.route("**/api/json/enrichment", lambda route: route.fulfill(status=429, body="", headers={
+        "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Retry-After", "Retry-After": "25"}))
+    page.click(f"{GS} .gs-run")
+    page.click(f"{GS} .gs-consent button:has-text('Send')")
+    _all_ok(page, ["string-network", "gprofiler-gost", "mygene-mapping", "mygene-card"])
+    word = "(s) => (/retrying in (\\d+) s/.exec(document.querySelector(s + ' .gs-badge').textContent) || [])[1]"
+    until(page, word, ENRICH)
+
+    def a_second_passes():
+        was = page.evaluate(word, ENRICH)
+        until(page, "([s, was]) => { const m = /retrying in (\\d+) s/.exec(document.querySelector(s + ' .gs-badge').textContent); return !!m && m[1] !== was; }",
+              [ENRICH, was])
+
+    settings = f'{ENRICH} button[title="Settings"]'
+    assert page.get_attribute(settings, "aria-expanded") == "false"
+    _press(page, settings, how, a_second_passes)
+    assert page.get_attribute(settings, "aria-expanded") == "true"
+    a_second_passes()
+    assert page.get_attribute(settings, "aria-expanded") == "true", "the button says what is open after the next second too"

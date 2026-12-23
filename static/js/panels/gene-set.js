@@ -1186,8 +1186,7 @@ const GeneSetPanel = (function() {
         /** The bar: whether the results describe the selection, and the one action that fixes it. */
         function paintBar() {
             if (!_dom) return;
-            const { barText, barActions, bar } = _dom;
-            D.clear(barActions);
+            const { barText, bar } = _dom, barActions = D.el('span');
             let tone = 'notice', text;
             const g = gate();
             const n = _source.count;
@@ -1257,6 +1256,7 @@ const GeneSetPanel = (function() {
             if (_source.status === 'closed' && (g === null || g === 'empty')) {
                 barActions.appendChild(barButton('Reopen table', reopenSource, 'btn-outline-secondary'));
             }
+            D.put(_dom.barActions, barActions);
             bar.className = `gs-bar gs-bar--${tone}`;
             if (barText.textContent !== text) barText.textContent = text;
             paintConsent();
@@ -1356,36 +1356,36 @@ const GeneSetPanel = (function() {
             D.clear(parts.badge);
             parts.badge.appendChild(document.createTextNode(word));
             if (run.status === 'loading' && run.retryAt) setTimeout(() => paintSection(sid), 1000);
-            paintActions(sid, a, parts, run, visible);
+            D.put(parts.actions, actionsOf(sid, a, parts, run, visible));
             if (!visible) return;
             paintBody(sid, a, parts, run);
         }
 
-        function paintActions(sid, a, parts, run, visible) {
-            const { el } = D;
-            D.clear(parts.actions);
-            if (!visible) return;
+        function actionsOf(sid, a, parts, run, visible) {
+            const { el } = D, actions = el('span');
+            if (!visible) return actions;
             if (a.params && Object.keys(a.params).length) {
-                parts.actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Settings',
+                actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Settings',
                     aria: { label: `${sectionLabel(a)} settings`, expanded: String(!parts.params.hidden) },
                     on: { click: (e) => { parts.params.hidden = !parts.params.hidden; e.currentTarget.setAttribute('aria-expanded', String(!parts.params.hidden)); } } },
                 el('i', { class: 'fas fa-cog', aria: { hidden: 'true' } })));
             }
             const can = policy() !== 'off' && (a.kind === 'gene' ? !!_focus.id : _source.count > 0) && !gate();
-            parts.actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', disabled: !can,
+            actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', disabled: !can,
                 title: run.status === 'error' ? 'Retry' : 'Refresh this section', aria: { label: `Refresh ${sectionLabel(a)}` },
                 on: { click: () => refreshSection(a) } }, el('i', { class: 'fas fa-sync-alt', aria: { hidden: 'true' } })));
             const url = openUrlOf(a, run.resultInput || inputFor(a).input, run.status === 'ok' || run.status === 'stale' ? run.result : null);
             if (url) {
-                parts.actions.appendChild(el('a', { class: 'btn btn-sm btn-light', href: url, target: '_blank', rel: 'noopener noreferrer',
+                actions.appendChild(el('a', { class: 'btn btn-sm btn-light', href: url, target: '_blank', rel: 'noopener noreferrer',
                     referrerpolicy: 'no-referrer', title: `Open in ${a.provider.name}`, aria: { label: `Open in ${a.provider.name} (opens in a new tab)` } },
                 el('i', { class: 'fas fa-external-link-alt', aria: { hidden: 'true' } })));
             }
             if (typeof a.exportRows === 'function' && run.result && (run.status === 'ok' || run.status === 'stale')) {
-                parts.actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Download as CSV',
-                    aria: { label: `Download ${sectionLabel(a)} as CSV` }, on: { click: () => downloadRows(a, run.result) } },
+                actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Download as CSV',
+                    aria: { label: `Download ${sectionLabel(a)} as CSV` }, on: { click: () => downloadRows(a, _runner.get(sid).result) } },
                 el('i', { class: 'fas fa-download', aria: { hidden: 'true' } })));
             }
+            return actions;
         }
 
         /** The service's own page for this input, when the adapter has one and it is https. */

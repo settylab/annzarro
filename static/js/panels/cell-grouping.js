@@ -770,11 +770,8 @@ function createStatus({ D, id, on }) {
         element.dataset.state = desc.state;
         text.textContent = extra.off && desc.state === 'ready'
             ? `${desc.text} \u00B7 ${extra.off.every ? VOCABULARY.order.off.allOff : VOCABULARY.order.off.status(extra.off.groups, extra.off.cells)}${extra.off.only ? ` \u00B7 ${VOCABULARY.order.off.newOff}` : ''}` : desc.text;
-        D.clear(actions);
-        for (const a of desc.actions) {
-            actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-action', data: { action: a.id },
-                on: { click: () => on.action(a.id) } }, a.label));
-        }
+        D.put(actions, el('span', {}, desc.actions.map((a) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-action', data: { action: a.id },
+            on: { click: () => on.action(a.id) } }, a.label))));
         const n = desc.noGroup || 0;
         noGroup.hidden = !n;
         if (n) noGroup.textContent = `${fmt(n)} in no ${W.group}`;

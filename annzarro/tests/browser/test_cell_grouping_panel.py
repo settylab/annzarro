@@ -921,3 +921,26 @@ def test_a_grouping_below_the_window_says_that_it_has_not_started_and_nothing_wa
     assert done["ok"] is True, done
     page.locator(A).scroll_into_view_if_needed()
     _ready(page, text=f"6 groups · {N:,} of {N:,} cells in a group")
+
+
+@pytest.mark.parametrize("how", ["mouse", "key"])
+def test_a_press_on_a_button_of_the_status_row_holds_while_the_panel_is_repainted(page, served, how):
+    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
+    _ready(page)
+    _rewrite_estimate(page, 120, tier="confirm")
+    page.evaluate("() => window.PanelManager.getPanel('%s').addFactor({source: {type: 'obs', key: 'is_doublet'}})" % GA)
+    until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'awaiting'", A)
+    button = f"{A} .cgrp-action[data-action='compute']"
+    if how == "key":
+        page.focus(button)
+        page.keyboard.down("Space")
+    else:
+        box = page.locator(button).bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+    page.evaluate("() => window.PanelManager.getPanel('%s').setTitle('Another name')" % GA)
+    if how == "key":
+        page.keyboard.up("Space")
+    else:
+        page.mouse.up()
+    _ready(page)
