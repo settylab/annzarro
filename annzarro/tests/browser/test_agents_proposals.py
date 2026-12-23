@@ -1440,6 +1440,7 @@ def test_a_discard_after_the_store_is_gone_shows_nothing_of_the_proposal(server,
 
 def _refuse_cells(page):
     """From here the server does not say which cells a subset shows: not that they cannot be made, only that it failed."""
+    page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")      # the page remembers earlier answers
     page.route("**/api/v1/data/subset*", lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "test"}'))
 
 
