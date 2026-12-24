@@ -587,6 +587,39 @@ def test_48_that_never_send_a_byte_give_their_places_back_at_the_deadline(serve,
             sock.close()
 
 
+@pytest.fixture
+def nobody_wakes(monkeypatch):
+    """A thread that waits in a read is not woken from outside, as on a system where a shutdown of its socket does not do that."""
+    monkeypatch.setattr(entrance._Places, "end_late", lambda self: None)
+
+
+@pytest.mark.parametrize("shaken,sent,late", [
+    (False, b"", b""), (False, _first_bytes()[:20], _first_bytes()[20:21]), (True, b"", b""), (True, b"GET", b" "),
+    (True, b"POST /api/v1/agent/local/hello HTTP/1.1\r\nHost: x\r\nContent-Length: 4000\r\n\r\n", b" "),
+], ids=["no byte", "in the handshake", "after the handshake", "in the headers", "in the body"])
+def test_a_silent_one_gives_its_place_back_at_the_deadline_also_when_nobody_wakes_its_thread(serve, quick, nobody_wakes, shaken, sent, late):
+    """``late``: one more byte just before the deadline brings no new time. The place is looked at, not the far end, which can see an end earlier."""
+    served = serve()
+    began = time.monotonic()
+    with served.connect() if shaken else socket.create_connection(("127.0.0.1", served.port)) as sock:
+        sock.sendall(sent)
+        time.sleep(DEADLINE - 0.3)
+        assert not served_empty(served)
+        sock.sendall(late)
+        while not served_empty(served) and time.monotonic() - began < DEADLINE + 2:
+            time.sleep(0.02)
+        assert served_empty(served) and time.monotonic() - began >= DEADLINE - 0.1
+
+
+@pytest.mark.parametrize("agent", [False, True])
+def test_the_answer_has_the_time_of_an_answer_not_what_was_left_for_the_request(serve, quick, monkeypatch, tmp_path, agent):
+    served, limits = serve(), []
+    real = entrance._Handler.make_environ
+    monkeypatch.setattr(entrance._Handler, "make_environ", lambda self: limits.append(self.connection.gettimeout()) or real(self))
+    assert served.ask("GET", HELLO, cert=allowed_agent(served, tmp_path)[0] if agent else None).status == 200
+    assert limits == [entrance.SILENCE_S]
+
+
 def test_one_that_goes_on_sending_after_its_answer_is_not_listened_to(serve, quick):
     """Werkzeug's own server reads up to 10 GB that follow a request; the place would be taken as long as bytes come."""
     served = serve()

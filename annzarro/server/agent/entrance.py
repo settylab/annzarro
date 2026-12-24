@@ -70,6 +70,18 @@ class _Place:
         self.shown = False              # a certificate came, whoever's
         self.agent = None               # the key in it, where an allowed agent's
 
+    def limit(self) -> None:
+        """No wait of its thread lasts longer than what is left of its time: not every system wakes a thread that waits (:meth:`_Places.end_late`)."""
+        left = SILENCE_S if self.deadline is None else self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("The connection had its time.")
+        self.socket.settimeout(left)
+
+    def complete(self) -> None:
+        """The request is here, or an allowed agent's headers are: from now on only silence ends it."""
+        self.deadline = None
+        self.limit()
+
 
 class _Places:
     """The connections of all addresses together."""
@@ -118,6 +130,20 @@ class _Places:
 
 # ---- one request -------------------------------------------------------------------------------------------------------------------
 
+class _Reads(io.RawIOBase):
+    """What the connection sends. Its limit is set before each read: one set once would begin again with every byte that comes late."""
+
+    def __init__(self, place):
+        self._place = place
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        self._place.limit()
+        return self._place.socket.recv_into(buffer)
+
+
 class _Head:
     """The connection's reader, which ends a request whose lines before the body are longer than ``MAX_HEAD`` together."""
 
@@ -142,7 +168,8 @@ class _Handler(WSGIRequestHandler):
 
     def setup(self):
         super().setup()
-        self.rfile = _Head(self.rfile)
+        self.rfile.close()
+        self.rfile = _Head(io.BufferedReader(_Reads(self.place)))
 
     def version_string(self):
         return "AnnZarro"
@@ -168,12 +195,12 @@ class _Handler(WSGIRequestHandler):
             self.close_connection = True
             return
         if self.place.agent:
-            self.place.deadline = None
+            self.place.complete()
         refused = self._read_body()
         if refused == 0:
             self.close_connection = True
             return
-        self.place.deadline = None
+        self.place.complete()
         self.rfile.close()
         self.rfile = io.BytesIO()
         if refused:
@@ -270,8 +297,8 @@ class _Server(BaseWSGIServer):
 
     def _serve(self, place, sock, client_address):
         try:
-            sock.settimeout(SILENCE_S)
             place.socket = sock = self.door.context().wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+            place.limit()                   # counted for the whole handshake
             sock.do_handshake()
             if version1.agreed(sock):
                 shown = sock.getpeercert(binary_form=True)
