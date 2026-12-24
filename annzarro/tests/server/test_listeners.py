@@ -346,8 +346,8 @@ held_in_the_master()"""
     assert not worker.is_running() or worker.status() == psutil.STATUS_ZOMBIE
 
 
-def _serve(tmp_path, cwd=None):
-    """``annzarro serve`` with agent connections and no sign-in, of the checkout ``cwd`` where one is named: ``(process, port, log)``."""
+def test_a_serve_start_holds_the_run_files_address(tmp_path):
+    pytest.importorskip("gunicorn")
     port = _free_port()
     (tmp_path / "state").mkdir(mode=0o700)
     (tmp_path / "data").mkdir()
@@ -357,21 +357,12 @@ def _serve(tmp_path, cwd=None):
            "ANNZARRO_SERVER_DATA_DIR": str(tmp_path / "data"), **_shows_stacks(tmp_path)}
     env.pop("ANNZARRO_HOME", None)          # the suite's own state folder; this start names one
     log = open(tmp_path / "start.log", "w")
-    return subprocess.Popen([sys.executable, "-m", "annzarro.cli", "serve"], env=env, cwd=cwd, stdout=log, stderr=subprocess.STDOUT), port, log
-
-
-def _holds_the_run_files_address(tmp_path, process, port):
-    _answers("127.0.0.1", port, process, tmp_path / "start.log")
-    [run] = (tmp_path / "state" / "run").glob("agent-*.json")
-    assert json.loads(run.read_text())["url"] == f"http://127.0.0.1:{port}"
-    assert not _another_can_listen("127.0.0.1", port)
-
-
-def test_a_serve_start_holds_the_run_files_address(tmp_path):
-    pytest.importorskip("gunicorn")
-    process, port, log = _serve(tmp_path)
+    process = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "serve"], env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
-        _holds_the_run_files_address(tmp_path, process, port)
+        _answers("127.0.0.1", port, process, tmp_path / "start.log")
+        [run] = (tmp_path / "state" / "run").glob("agent-*.json")
+        assert json.loads(run.read_text())["url"] == f"http://127.0.0.1:{port}"
+        assert not _another_can_listen("127.0.0.1", port)
     finally:
         _end(process, tmp_path)
         log.close()
