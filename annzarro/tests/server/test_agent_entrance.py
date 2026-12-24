@@ -604,11 +604,32 @@ def test_a_silent_one_gives_its_place_back_at_the_deadline_also_when_nobody_wake
     with served.connect() if shaken else socket.create_connection(("127.0.0.1", served.port)) as sock:
         sock.sendall(sent)
         time.sleep(DEADLINE - 0.3)
-        assert not served_empty(served)
-        sock.sendall(late)
+        early = served_empty(served)
+        assert not (early and time.monotonic() < began + DEADLINE), "given back too early"      # a look that ends later, on a machine that stood still, says nothing
+        with contextlib.suppress(OSError):          # there the connection may be closed already
+            sock.sendall(late)
         while not served_empty(served) and time.monotonic() - began < DEADLINE + 2:
             time.sleep(0.02)
         assert served_empty(served) and time.monotonic() - began >= DEADLINE - 0.1
+
+
+def test_an_allowed_agent_whose_read_comes_back_after_the_deadline_is_ended_without_an_error_in_the_log(serve, quick, nobody_wakes, monkeypatch, tmp_path):
+    served, late = serve(), []
+    cert = allowed_agent(served, tmp_path)[0]
+    real = entrance._Reads.readinto
+
+    def readinto(self, buffer):
+        late.append(self._place.agent)
+        time.sleep(max(0, self._place.deadline - time.monotonic()) + 0.05)
+        return real(self, buffer)
+    monkeypatch.setattr(entrance._Reads, "readinto", readinto)
+    with _said("%(levelname)s") as said, served.connect(cert):
+        until = time.monotonic() + DEADLINE + 2
+        while not (late and served_empty(served)) and time.monotonic() < until:
+            time.sleep(0.02)
+    assert late and all(late), "an allowed agent's read"
+    assert served_empty(served)
+    assert [line for line in said if line.startswith(("ERROR", "CRITICAL"))] == []
 
 
 def test_a_request_that_is_complete_while_the_late_ones_are_looked_for_does_not_end_the_entrance(serve):
@@ -1069,10 +1090,10 @@ def test_a_second_start_leaves_agents_off_and_the_page_up(serve, monkeypatch):
 
 
 @contextlib.contextmanager
-def _said():
+def _said(form=None):
     """What the entrance logs meanwhile. caplog does not see it: AnnZarro's loggers do not hand their lines on."""
     said, handler = [], logging.Handler(logging.INFO)
-    handler.emit = lambda record: said.append(logging.Formatter().format(record))
+    handler.emit = lambda record: said.append(logging.Formatter(form).format(record))
     entrance.logger.addHandler(handler)
     try:
         yield said

@@ -17342,6 +17342,7 @@
   "test_a_wrong_value_leaves_agents_off_with_a_sentence",
   "test_an_agent_pairs_and_works_over_the_entrance",
   "test_an_agent_the_user_removed_is_a_stranger_with_a_certificate",
+  "test_an_allowed_agent_whose_read_comes_back_after_the_deadline_is_ended_without_an_error_in_the_log",
   "test_an_app_nobody_serves_opens_none",
   "test_another_suite_is_hung_up_on",
   "test_hello_says_what_it_is_and_nothing_secret",
