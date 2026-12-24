@@ -1,6 +1,5 @@
 """How the certificate of a web site is checked: by the computer's own judgement (truststore), which also knows the certificates a lab's IT has
-put there. Python's own way looks for a file where its builder put one, and may find none: uv's Python found none on macOS 26. On macOS 15 the
-frozen app did find some.
+put there. Python's own list of authorities can lack one that the computer knows.
 
 Only for connections to a site. An AnnZarro at its address for agents is known by its key (``annzarro.agent.bridge.transport.wrap_version1``),
 and ``ssl`` itself is not changed for anybody else.

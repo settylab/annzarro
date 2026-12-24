@@ -1,6 +1,6 @@
 """The certificate of a web site is judged as the computer judges it: by the certificates of its system, wherever a Python looks for them.
 
-The Python here finds none (as uv's on macOS 26), and the system's file holds a test authority. Linux only: on a Mac and on Windows the
+The Python here finds no authorities at all, and the system's file holds a test authority. Linux only: on a Mac and on Windows the
 system itself is asked, which the CI does with a public site.
 """
 import contextlib
