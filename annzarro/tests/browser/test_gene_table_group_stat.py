@@ -274,20 +274,22 @@ def test_link_round_trip_and_one_undo_step(page, served):
 
 # ------------------------------------------------------------------ z-score mean by layout
 
-MENUS = """async ([layout]) => {
-    const R = await import('/static/js/utils/source-registry.js');
-    const m = R.getSource('group-stat').table.chooser.add.menus({ id: 'cell-grouping-A', title: 'Cell types' }, { method: 'mean', layer: 'logged' });
-    const z = m.methods.find(o => o.value === 'zscore_mean');
-    return layout === 'any' ? z : (z.disabled ? false : z);
-}"""
+def _zscore_mean(page):
+    """The menu's entry once the server has said how the CHOSEN layer is stored: until then it is off, with a hint that says so. A menu that is
+    open at that moment stays as it was, so it is opened afterwards."""
+    until(page, """async (line) => { /* the storage layout of the chosen layer is known */
+        const R = await import('/static/js/utils/source-registry.js');
+        const layer = document.querySelector(line + ' .az-score-add-layer').value;
+        const m = R.getSource('group-stat').table.chooser.add.menus({ id: 'cell-grouping-A', title: 'Cell types' }, { method: 'mean', layer });
+        return !m.methods.find(o => o.value === 'zscore_mean').title.includes('once the layer\\'s storage layout is known'); }""", LINE, timeout=60)
+    return {e["v"]: e for e in _agg_entries(page)}["zscore_mean"]
 
 
 def test_zscore_mean_available_on_csc(page, served):
     _open(page, served)
     _open_tab(page)
-    until(page, MENUS, ["csc"], timeout=60)
-    z = {e["v"]: e for e in _agg_entries(page)}["zscore_mean"]
-    assert z["off"] is False
+    z = _zscore_mean(page)
+    assert z["off"] is False, z
 
 
 @pytest.fixture(scope="module")
@@ -310,14 +312,8 @@ def test_zscore_mean_offered_on_csr(page, served_csr):
     """A CSR layer has each gene's mean and SD in the server's moments file (G1b), so the table offers z-score mean on it."""
     _open(page, served_csr)
     _open_tab(page)
-    until(page, """async () => {
-        const R = await import('/static/js/utils/source-registry.js');
-        const m = R.getSource('group-stat').table.chooser.add.menus({ id: 'cell-grouping-A', title: 'Cell types' }, { method: 'mean', layer: 'logged' });
-        const z = m.methods.find(o => o.value === 'zscore_mean');
-        return !!z && !z.disabled;
-    }""", timeout=60)
-    z = {e["v"]: e for e in _agg_entries(page)}["zscore_mean"]
-    assert z["off"] is False
+    z = _zscore_mean(page)
+    assert z["off"] is False, z
 
 
 # ------------------------------------------------------------------ states of a column
