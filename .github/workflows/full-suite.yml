@@ -329,13 +329,21 @@ jobs:
         # after everything that counts, and it fails nothing; this step goes when its answer is known
         if: ${{ !cancelled() }}
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: |
           sudo ifconfig lo0 -alias 127.0.0.2 || true
           unset ANNZARRO_REQUIRE_LO0_ALIAS
-          git fetch --quiet --depth 1 origin 6e36768588dd2d02c8247610f91333ea12798f7c
-          git show FETCH_HEAD:annzarro/server/agent/entrance.py > "$RUNNER_TEMP/entrance_before.py"
-          python .github/scripts/server_end_times.py "$RUNNER_TEMP/entrance_before.py" --host ::1 --minutes 12 --at-most 18
+          git fetch --quiet --depth 1 origin 2130eba2d59911b8955e4ad409082b7e3681af55
+          git show FETCH_HEAD:annzarro/server/gunicorn_config.py > "$RUNNER_TEMP/before.py"
+          git worktree add --detach "$RUNNER_TEMP/before" HEAD
+          cp "$RUNNER_TEMP/before.py" "$RUNNER_TEMP/before/annzarro/server/gunicorn_config.py"
+          for tree in "$PWD" "$RUNNER_TEMP/before"; do
+            # as it was, "fork" must be red with "did not hear the stop": else the test does not hold a worker here, and its green says nothing
+            echo "== the first moment of a worker, $tree"
+            (cd "$tree" && shasum -a 256 annzarro/server/gunicorn_config.py &&
+              python -m pytest -q -rA -p no:cacheprovider --tb=short annzarro/tests/server/test_gunicorn_config.py -k "first_moment or left_deaf") || true
+          done
+          python .github/scripts/server_end_times.py "$RUNNER_TEMP/before.py" annzarro/server/gunicorn_config.py --host ::1 --at-least 70 --minutes 18 --at-most 23
 
   # LQ11: amendment 4's two real operating-system identities.
   two-users:

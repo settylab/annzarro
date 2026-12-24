@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""How long ``annzarro serve`` takes to end after its first answer, with two versions of ``server/agent/entrance.py`` in turn. It records and
-fails nothing.
+"""How long ``annzarro serve`` takes to end after its first answer, with two versions of one file in turn. It records and fails nothing.
 
-    python .github/scripts/server_end_times.py ENTRANCE_BEFORE --host ::1 [--minutes 12] [--at-least 20] [--at-most 18]
+    python .github/scripts/server_end_times.py BEFORE annzarro/server/gunicorn_config.py --host ::1 [--at-least 70] [--minutes 20] [--at-most 25]
 
-Each version runs in a copy of this checkout, which is left as it is. The start, what is asked of it and its stop are those of
-``test_listeners.py::test_a_serve_start_holds_the_run_files_address``. Whatever takes over 10 s is shown with the stacks of its workers.
+A turn is one start with the file as it was (BEFORE) and two with it as it is here. Each version runs in a copy of this checkout, which is left
+as it is. The start, what is asked of it and its stop are those of ``test_listeners.py::test_a_serve_start_holds_the_run_files_address``.
+Whatever takes over 10 s is shown with the stacks of its workers.
 """
 import argparse
 import hashlib
@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from annzarro.tests.server import test_listeners as start  # noqa: E402
 
-ENTRANCE = Path("annzarro") / "server" / "agent" / "entrance.py"
 LOOK, LIMIT = 10, 60           # chosen: gunicorn itself ends its workers after 30 s
 
 
@@ -30,11 +29,11 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
 
 
-def copy_of(folder, entrance):
-    """A checkout with ``entrance`` in it, and which file a Python that starts there really loads."""
+def copy_of(folder, file, version):
+    """A checkout with ``version`` as its ``file``, and which file a Python that starts there really loads."""
     shutil.copytree(ROOT, folder, symlinks=True, ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__", ".pytest_cache"))
-    shutil.copyfile(entrance, folder / ENTRANCE)
-    loaded = subprocess.run([sys.executable, "-c", "import annzarro.server.agent.entrance as e; print(e.__file__)"], cwd=folder, capture_output=True, text=True, check=True)
+    shutil.copyfile(version, folder / file)
+    loaded = subprocess.run([sys.executable, "-c", f"import importlib.util as u; print(u.find_spec({'.'.join(file.with_suffix('').parts)!r}).origin)"], cwd=folder, capture_output=True, text=True, check=True)
     return loaded.stdout.split()[-1]
 
 
@@ -60,29 +59,32 @@ def one(copy, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("entrance_before")
+    parser.add_argument("before", help="the file as it was")
+    parser.add_argument("file", type=Path, help="which file of the checkout that is")
     parser.add_argument("--host", required=True, help="the address the server is started on, whatever the test would take here")
-    parser.add_argument("--minutes", type=float, default=12, help="turns begin until then")
-    parser.add_argument("--at-least", type=int, default=20, help="turns, also when they take longer")
-    parser.add_argument("--at-most", type=float, default=18, help="minutes, after which no turn begins in any case")
+    parser.add_argument("--minutes", type=float, default=20, help="turns begin until then")
+    parser.add_argument("--at-least", type=int, default=70, help="turns, also when they take longer")
+    parser.add_argument("--at-most", type=float, default=25, help="minutes, after which no turn begins in any case")
     args = parser.parse_args()
     start.OTHER = args.host
     print(f"started on {args.host}; 127.0.0.2 can be bound here: {start._has_address('127.0.0.2')}", flush=True)
     began, times, bad = time.monotonic(), {"before": [], "now": []}, {"before": 0, "now": 0}
     with tempfile.TemporaryDirectory(prefix="ends-") as temporary:
         folder, copies = Path(temporary).resolve(), {}
-        for name, entrance in (("before", args.entrance_before), ("now", ROOT / ENTRANCE)):
+        for name, version in (("before", args.before), ("now", ROOT / args.file)):
             copies[name] = folder / name
-            loaded = copy_of(copies[name], entrance)
-            print(f"{name}: {loaded} {digest(loaded)} (given: {digest(entrance)})", flush=True)
-            if digest(loaded) != digest(entrance) or not Path(loaded).resolve().is_relative_to(copies[name]):
+            loaded = copy_of(copies[name], args.file, version)
+            print(f"{name}: {loaded} {digest(loaded)} (given: {digest(version)})", flush=True)
+            if digest(loaded) != digest(version) or not Path(loaded).resolve().is_relative_to(copies[name]):
                 raise SystemExit(f"{name}: another file is loaded")
         turn = 0
         while (turn < args.at_least or time.monotonic() - began < args.minutes * 60) and time.monotonic() - began < args.at_most * 60:
             turn += 1
-            for name in ("before", "now") if turn % 2 else ("now", "before"):          # neither is always the first
-                (folder / f"{turn}-{name}").mkdir()
-                took, seen = one(copies[name], folder / f"{turn}-{name}")
+            order = ["now", "now"]
+            order.insert(turn % 3, "before")          # first, second and last alike
+            for place, name in enumerate(order):
+                (folder / f"{turn}-{place}").mkdir()
+                took, seen = one(copies[name], folder / f"{turn}-{place}")
                 if took is None:
                     bad[name] += 1
                 else:
