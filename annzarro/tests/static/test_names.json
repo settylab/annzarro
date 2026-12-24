@@ -20577,6 +20577,7 @@
   "test_an_unrestricted_user_gets_the_text_they_sent"
  ],
  "annzarro/tests/server/test_restricted_replies_alike.py": [
+  "test_a_minute_that_ends_between_two_replies_is_no_difference_and_a_cookie_in_one_of_them_is",
   "test_no_route_tells_one_folder_from_another",
   "test_the_comparison_sees_a_folder_that_was_left_out"
  ],

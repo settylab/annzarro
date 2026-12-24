@@ -17,13 +17,14 @@ import io
 import json
 import os
 import re
+import time
 from urllib.parse import quote
 
 import pytest
 from werkzeug.security import generate_password_hash
 
 import annzarro
-from annzarro.server import access, panel_sets, session_store
+from annzarro.server import access, core, panel_sets, session_store
 from annzarro.server.auth import AuthManager
 from annzarro.server.core import create_app
 from annzarro.tests.server.rich_store import make_rich_store
@@ -103,6 +104,20 @@ VOLATILE = [(re.compile(pattern), mark) for pattern, mark in (
     (r"(session|\w*csrf\w*|\w*login\w*)=[^;]+", r"\1=<key>"), (r"Expires=[^;]+", "<time>"), (r'"codes":"(?:hit|miss)"', "<codes>"))]
 
 
+class LoginClock:
+    """``time`` as ``core`` sees it, where the clock stands still from one login to the next: a login is renewed once a minute, and the cookie
+    of that would be in one reply of a pair only. It moves at a login because one from before a password change no longer counts."""
+
+    def __init__(self):
+        self.now = time.time()
+
+    def time(self):
+        return self.now
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     home = tmp_path / "server-account-home"
@@ -123,11 +138,13 @@ def app(tmp_path, monkeypatch):
                        "refresh_min_interval_s": 0})
     access.add_grant(made.config, "bob", "store", str(data / "in.zarr"), actor="alice")
     access.set_restricted(made.config, "bob", True)
-    made.folder = str(data)
+    made.folder, made.clock = str(data), LoginClock()
+    monkeypatch.setattr(core, "time", made.clock)
     return made
 
 
 def login(app):
+    app.clock.now = time.time()
     client = app.test_client()
     assert client.post("/login", data={"username": "bob", "password": PASSWORD}).status_code == 302
     return client
@@ -334,6 +351,24 @@ def test_no_route_tells_one_folder_from_another(app, form):
     assert len(reached) >= REACHED_AT_LEAST, f"only {len(reached)} routes answer below 400: {reached}"
     told = [f"{name} [{len(found)}]\n    " + "\n    ".join(found[:8]) for name, found in pairs.found.items()]
     assert not told, f"{len(told)} routes answer differently for two folders (folder / the one beside it):\n" + "\n".join(told)
+
+
+def test_a_minute_that_ends_between_two_replies_is_no_difference_and_a_cookie_in_one_of_them_is(app, monkeypatch):
+    pairs, real, later = Pairs(app, "a full path"), time.time, [0]
+    monkeypatch.setattr(time, "time", lambda: real() + later[0])
+
+    def after_a_minute(path):
+        later[0] += 61 * (path == pairs.paths[1])
+        return pairs.client.get("/api/v1/directories/list", query_string={"path": "in.zarr/uns"})
+
+    def renewed_for_one(path):
+        app.clock.now += 61 * (path == pairs.paths[1])
+        return pairs.client.get("/api/v1/directories/list", query_string={"path": "in.zarr/uns"})
+    pairs.ask("a minute", "", after_a_minute)
+    assert pairs.best["a minute"] == 200
+    assert pairs.found == {}
+    pairs.ask("a cookie", "", renewed_for_one)
+    assert "Set-Cookie: session=" in pairs.found["a cookie"][0]
 
 
 def test_the_comparison_sees_a_folder_that_was_left_out():
