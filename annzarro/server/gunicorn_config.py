@@ -11,6 +11,8 @@ start ("Error: Not a string").
 import json
 import multiprocessing
 import os
+import signal
+import sys
 
 # Read the SAME merged configuration the app will run with (base/env YAML,
 # then $ANNZARRO_CONFIG, then ANNZARRO_* variables), so the bind address and
@@ -145,6 +147,21 @@ def when_ready(server):
         # no run file with sign-in: this record is how `annzarro agent connect --local` knows why (utils/server_record.py)
         server_record.write(user_state_dir(), _annzarro.get('host', '127.0.0.1'), int(_annzarro.get('port', 8000)),
                             _annzarro.get('data_dir', ''), sign_in=True, name=server_record.SERVE_FILE)
+
+
+def post_fork(server, worker):
+    """A worker told to stop in its first moment stops. Until gunicorn gives it handlers of its own it has the master's, which only put
+    the signal into a queue that no worker reads: it served on, and the master waited its whole grace time before it ended it."""
+    stops = {signal.SIGTERM, signal.SIGINT, signal.SIGQUIT}
+    signal.pthread_sigmask(signal.SIG_BLOCK, stops)
+    for stop in stops:
+        signal.signal(stop, lambda *_: sys.exit(0))         # not the system's default: SIGQUIT's leaves a core file
+    came = getattr(server, "SIG_QUEUE", ())     # gunicorn's own: a list in older ones; one without it starts all the same
+    if hasattr(came, "qsize"):
+        came = [came.get_nowait() for _ in range(came.qsize())]
+    if stops.intersection(came):
+        sys.exit(0)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
 
 
 def post_worker_init(worker):

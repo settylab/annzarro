@@ -8,8 +8,10 @@ variable called ``config`` (the AnnZarro settings dict) matched gunicorn's own
 """
 import importlib
 import os
+import signal
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -204,3 +206,41 @@ def test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say(t
             proc.terminate()
             proc.wait(15)
     assert said == [b"https", b"https"]
+
+
+@pytest.mark.parametrize("stop", ["SIGTERM", "SIGINT"])        # the master hands its workers SIGTERM for the one, SIGQUIT for the other
+@pytest.mark.parametrize("held", ["before", "after"])
+def test_a_stop_in_a_workers_first_moment_is_heard(site_yaml, tmp_path, stop, held):
+    """The worker is held between its fork and gunicorn's own handlers, before or after our hook, and the stop comes then."""
+    (tmp_path / "held.py").write_text(
+        "import time\n"
+        "from annzarro.server.gunicorn_config import *\n"
+        "_ours = globals().get('post_fork')\n"
+        "bind, workers, graceful_timeout = '127.0.0.1:0', 1, 25\n"
+        "def post_fork(server, worker):\n"
+        f"    if _ours and {held == 'after'}:\n"
+        "        _ours(server, worker)\n"
+        "    server.log.info('held')\n"
+        "    until = time.monotonic() + 2\n"
+        "    while time.monotonic() < until:\n"
+        "        time.sleep(0.05)\n"
+        f"    if _ours and {held == 'before'}:\n"
+        "        _ours(server, worker)\n")
+    said = tmp_path / "said.log"
+    with open(said, "w") as log:
+        process = subprocess.Popen([sys.executable, "-m", "gunicorn", "-c", str(tmp_path / "held.py"), "annzarro.server.wsgi:create_wsgi_app()"],
+                                   stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "ANNZARRO_EXIT_WITH_PARENT": str(os.getpid())})
+        try:
+            until = time.monotonic() + 60
+            while "held" not in said.read_text():
+                assert process.poll() is None and time.monotonic() < until, said.read_text()[-3000:]
+                time.sleep(0.05)
+            began = time.monotonic()
+            process.send_signal(getattr(signal, stop))
+            assert process.wait(timeout=60) == 0, said.read_text()[-3000:]
+            assert time.monotonic() - began < 15, "the master waited for a worker that did not hear the stop:\n" + said.read_text()[-3000:]
+            assert "was sent SIG" not in said.read_text(), "the signal itself ended the worker, and SIGQUIT then leaves a core file"
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()

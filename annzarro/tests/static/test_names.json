@@ -19565,6 +19565,7 @@
  "annzarro/tests/server/test_gunicorn_config.py": [
   "test_a_loopback_peer_saying_https_under_gunicorn",
   "test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say",
+  "test_a_stop_in_a_workers_first_moment_is_heard",
   "test_control_socket_is_disabled_where_gunicorn_has_one",
   "test_deploy_files_use_the_importable_config",
   "test_every_setting_in_the_module_is_valid_for_gunicorn",
