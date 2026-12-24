@@ -7335,6 +7335,7 @@
   "test_the_same_view_says_nothing_on_screen_changes"
  ],
  "annzarro/tests/browser/test_wheel_flick_smooth.py": [
+  "test_a_wheel_that_pauses_is_no_stall_and_a_page_that_pauses_is",
   "test_flick_moves_at_once"
  ],
  "annzarro/tests/browser/test_wheel_handover.py": [
