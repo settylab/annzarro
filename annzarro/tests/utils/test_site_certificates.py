@@ -219,7 +219,20 @@ def test_ssl_stays_as_it_is_for_everybody_else_and_for_an_annzarro_known_by_its_
 @pytest.mark.parametrize("trusted", [True, False], ids=["trusted", "of an unknown issuer"])
 def test_the_judgement_does_not_wait_long_for_an_address_that_never_answers(trusted, site, tmp_path, monkeypatch, capsys):
     """The system may ask the address that a certificate names (a Mac, Windows), and other reads of web datasets wait meanwhile. 30 s (chosen):
-    what a site that falls silent may cost them already (``remote_read_timeout_s``)."""
+    what a site that falls silent may cost them already (``remote_read_timeout_s``). Of the unknown issuer, where the context is as the program
+    makes it, also a second time and with a context of its own: does the system remember that nobody answered?"""
+    def judge(context):
+        silent.settimeout(0)
+        sock = socket.create_connection(("127.0.0.1", port))
+        began = time.monotonic()
+        with contextlib.nullcontext() if trusted else pytest.raises(ssl.SSLCertVerificationError):
+            context.wrap_socket(sock, server_hostname="localhost").close()
+        took, asked = time.monotonic() - began, 0
+        with contextlib.suppress(BlockingIOError):
+            while True:
+                silent.accept()[0].close()
+                asked += 1
+        return took, asked
     with socket.create_server(("127.0.0.1", 0)) as silent:          # it takes a connection and says nothing
         ca, cert, key = make_ca(tmp_path, asks=f"http://127.0.0.1:{silent.getsockname()[1]}/")
         monkeypatch.delenv("SSL_CERT_FILE", raising=False)
@@ -227,20 +240,15 @@ def test_the_judgement_does_not_wait_long_for_an_address_that_never_answers(trus
         assert type(context) is not ssl.SSLContext
         if trusted:
             context.load_verify_locations(ca)
-        sock = socket.create_connection(("127.0.0.1", int(site(cert, key).rpartition(":")[2])))
-        began = time.monotonic()
-        with contextlib.nullcontext() if trusted else pytest.raises(ssl.SSLCertVerificationError):
-            context.wrap_socket(sock, server_hostname="localhost").close()
-        took = time.monotonic() - began
-        silent.settimeout(0)
-        try:
-            silent.accept()[0].close()
-            asked = True
-        except BlockingIOError:
-            asked = False
+        port = int(site(cert, key).rpartition(":")[2])
+        judged = {"first": judge(context)}
+        if not trusted:
+            judged["again"] = judge(context)
+            judged["again, a new context"] = judge(site_certificates.site_context())
     with capsys.disabled():
-        print(f"\n[certificate {'trusted' if trusted else 'refused'} on {sys.platform} after {took:.2f} s; the silent address was {'' if asked else 'not '}asked]")
-    assert took < 30
+        for when, (took, asked) in judged.items():
+            print(f"\n[certificate {'trusted' if trusted else 'refused'} on {sys.platform}, {when}: after {took:.2f} s; the silent address was asked {asked} times]")
+    assert max(took for took, _ in judged.values()) < 30
 
 
 @ASKS
