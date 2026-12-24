@@ -484,15 +484,20 @@ def measured(case, path):
     return why, status("VmHWM") - before, time.perf_counter() - start
 
 
+def _in_a_process(call):
+    """What ``call``, of this module, returns in a process of its own: nothing an earlier test left running is counted there."""
+    code = f"import json; from annzarro.tests.core import test_names_shards as t; print('RESULT ' + json.dumps(t.{call}))"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=300, env=dict(os.environ))
+    line = next((x for x in done.stdout.splitlines() if x.startswith("RESULT ")), None)
+    assert line, done.stderr[-3000:]
+    return json.loads(line[7:])
+
+
 @pytest.mark.parametrize("case", list(HOSTILE))
 def test_what_a_shard_that_lies_makes_the_process_hold(case, tmp_path):
     """The memory of the whole process, decoders included: inside the room of a read, whatever the shard says."""
     path = hostile(case, str(tmp_path / "s.zarr"))
-    code = f"import json; from annzarro.tests.core import test_names_shards as t; print('RESULT ' + json.dumps(t.measured({case!r}, {path!r})))"
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=300, env=dict(os.environ))
-    line = next((x for x in done.stdout.splitlines() if x.startswith("RESULT ")), None)
-    assert line, done.stderr[-3000:]
-    why, held, seconds = json.loads(line[7:])
+    why, held, seconds = _in_a_process(f"measured({case!r}, {path!r})")
     print(f"\nSHARDS {case}: {held:.0f} MB, {seconds:.2f} s: {why}")
     assert HOSTILE[case] in str(why), why
     assert held < (ng.READ_LIMIT >> 20) + 60 and seconds < 60
@@ -512,19 +517,13 @@ def test_the_index_counts_in_the_room(tmp_path):
 @pytest.mark.parametrize("entries", [1 << 16, 1 << 20])
 def test_what_checking_an_index_holds_is_what_was_set_aside_for_it(entries, tmp_path):
     """Chunks of one byte, in any order: the most the check holds at a time."""
-    import tracemalloc
     path = _huge(str(tmp_path / "s.zarr"), entries, 17 * entries)
     index = np.ones((entries, 2), dtype="<u8")
     index[:, 0] = np.random.default_rng(1).permutation(entries)
     with open(_shard(path), "r+b") as fh:
         fh.seek(entries)
         fh.write(index.tobytes())
-    del index
-    tracemalloc.start()
-    try:
-        got, peak = _peak(path)
-    finally:
-        tracemalloc.stop()
+    got, peak = _in_a_process(f"_peak({path!r})")
     assert isinstance(got, str) and "does not hold its rows" in got, "control: the index is in order, the chunks are not"
     assert peak < 5 * 16 * entries + (2 << 20), f"{peak / (16 * entries):.1f} times the index"
 
