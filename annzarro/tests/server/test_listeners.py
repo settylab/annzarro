@@ -278,11 +278,11 @@ def test_what_gunicorn_declares_is_what_its_sockets_say(monkeypatch):
 SHOWS_STACKS = """import faulthandler, os, signal, sys
 faulthandler.register(signal.SIGPROF, file=open(os.environ["ANNZARRO_TEST_STACKS"], "a"), all_threads=True)
 sys.path.remove(os.path.dirname(__file__))
-del sys.modules["sitecustomize"]
+ours = sys.modules.pop("sitecustomize")
 try:
     import sitecustomize
 except ImportError:
-    pass
+    sys.modules["sitecustomize"] = ours          # there is no other, and the import of this one still looks for it
 """
 
 
@@ -342,7 +342,7 @@ held_in_the_master()"""
             _end(process, tmp_path, limit=3, look=1)
     shown = str(said.value)
     assert shown.index("a worker, process") < shown.index("in held_in_the_worker") < shown.index("the master, process") < shown.index("in held_in_the_master")
-    assert shown.endswith("== the end of start.log\nup\n") and process.poll() is not None
+    assert shown.splitlines()[-1] == "up" and "Error in sitecustomize" not in shown and process.poll() is not None
     assert not worker.is_running() or worker.status() == psutil.STATUS_ZOMBIE
 
 
