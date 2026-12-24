@@ -611,6 +611,26 @@ def test_a_silent_one_gives_its_place_back_at_the_deadline_also_when_nobody_wake
         assert served_empty(served) and time.monotonic() - began >= DEADLINE - 0.1
 
 
+def test_a_request_that_is_complete_while_the_late_ones_are_looked_for_does_not_end_the_entrance(serve):
+    """Its own thread takes the deadline away, also between two looks at it; an error in the accept loop would end the loop."""
+    served, seen = serve(), []
+
+    class Completes(entrance._Place):
+        deadline = property(lambda self: None if seen else seen.append(1) or time.monotonic() - 1, lambda self, value: None)
+
+    places, (ours, theirs) = served.entrance._servers[0].places, socket.socketpair()
+    with ours, theirs:
+        place = Completes(ours)
+        places._held.add(place)
+        until = time.monotonic() + 5
+        while not seen and time.monotonic() < until:
+            time.sleep(0.01)
+        assert seen, "the loop looked at it"
+        places.end_late()               # returns when the loop's own look is over
+        places.leave(place)
+    assert served.ask("GET", HELLO).status == 200
+
+
 @pytest.mark.parametrize("agent", [False, True])
 def test_the_answer_has_the_time_of_an_answer_not_what_was_left_for_the_request(serve, quick, monkeypatch, tmp_path, agent):
     served, limits = serve(), []

@@ -121,7 +121,8 @@ class _Places:
         with self._lock:
             now = time.monotonic()
             for place in self._held:
-                if place.deadline is not None and now >= place.deadline:
+                deadline = place.deadline       # read once: the connection's own thread takes it away when its request is complete
+                if deadline is not None and now >= deadline:
                     try:
                         socket.socket.shutdown(place.socket, socket.SHUT_RDWR)      # not SSLSocket's, which takes the TLS state away
                     except OSError:
