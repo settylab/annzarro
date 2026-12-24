@@ -1,14 +1,18 @@
 """With agent connections on and no sign-in the server holds both loopback addresses of its port, and the run file names one of them
 (M2-CONTRACT 3h item 3). Another account could otherwise listen on the address a program dials."""
+import contextlib
 import errno
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
 import time
 import urllib.request
+import warnings
 
+import psutil
 import pytest
 
 from annzarro.server import listeners
@@ -269,6 +273,79 @@ def test_what_gunicorn_declares_is_what_its_sockets_say(monkeypatch):
     assert listeners.literal_for(listeners.declaration([("10.1.2.3", 8000)])) is None, "a --bind of its own leaves agents off"
 
 
+#: Loaded by every Python of a start (``serve`` replaces itself with gunicorn, whose workers are forks): SIGPROF, which gunicorn leaves alone,
+#: then prints the stacks of all threads and ends nothing. Another ``sitecustomize`` is loaded as it would be without this one.
+SHOWS_STACKS = """import faulthandler, os, signal, sys
+faulthandler.register(signal.SIGPROF, file=open(os.environ["ANNZARRO_TEST_STACKS"], "a"), all_threads=True)
+sys.path.remove(os.path.dirname(__file__))
+del sys.modules["sitecustomize"]
+try:
+    import sitecustomize
+except ImportError:
+    pass
+"""
+
+
+def _shows_stacks(folder):
+    """The environment of a start whose end :func:`_end` waits for."""
+    (folder / "at-start").mkdir()
+    (folder / "at-start" / "sitecustomize.py").write_text(SHOWS_STACKS)
+    return {"PYTHONPATH": os.pathsep.join(filter(None, [str(folder / "at-start"), os.environ.get("PYTHONPATH")])), "ANNZARRO_TEST_STACKS": str(folder / "stacks.txt")}
+
+
+def _end(process, folder, limit=30, look=25):
+    """Stop a start and wait ``limit`` seconds for its end. After ``look`` seconds, while its workers are still there, their stacks and its own are taken."""
+    began, stacks = time.monotonic(), folder / "stacks.txt"
+    process.terminate()
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        return process.wait(timeout=look)
+    family = [psutil.Process(process.pid)]
+    with contextlib.suppress(psutil.Error):
+        family = family[0].children(recursive=True) + family
+    for one in family:
+        with contextlib.suppress(psutil.Error):
+            with open(stacks, "a") as out:
+                out.write(f"\n== {'the master' if one.pid == process.pid else 'a worker'}, process {one.pid}, {one.status()}, {time.monotonic() - began:.1f} s after the stop\n")
+            one.send_signal(signal.SIGPROF)
+            time.sleep(0.3)
+    seen = f"{stacks.read_text()}\n== the end of start.log\n{(folder / 'start.log').read_text()[-3000:]}"
+    try:
+        code = process.wait(timeout=max(0, limit - (time.monotonic() - began)))
+        warnings.warn(f"the server took {time.monotonic() - began:.1f} s to end\n{seen}", stacklevel=2)
+        return code
+    except subprocess.TimeoutExpired:
+        for one in family:
+            with contextlib.suppress(psutil.Error):
+                one.kill()
+        process.wait(timeout=10)
+        raise AssertionError(f"the server had not ended {limit} s after its stop\n{seen}") from None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="gunicorn, its forks and SIGPROF are not there")
+def test_a_server_that_does_not_end_is_shown_with_the_stacks_of_its_workers(tmp_path):
+    code = """import os, signal, threading, time
+def held_in_the_worker(): time.sleep(60)
+def held_in_the_master(): time.sleep(60)
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if os.fork() == 0:
+    threading.Thread(target=held_in_the_worker, daemon=True).start()
+    print("up", flush=True)
+    time.sleep(60)
+held_in_the_master()"""
+    with open(tmp_path / "start.log", "w") as log:
+        process = subprocess.Popen([sys.executable, "-c", code], env={**os.environ, **_shows_stacks(tmp_path)}, stdout=log, stderr=subprocess.STDOUT)
+        until = time.monotonic() + 20
+        while "up" not in (tmp_path / "start.log").read_text() and time.monotonic() < until:
+            time.sleep(0.05)
+        [worker] = psutil.Process(process.pid).children()
+        with pytest.raises(AssertionError) as said:
+            _end(process, tmp_path, limit=3, look=1)
+    shown = str(said.value)
+    assert shown.index("a worker, process") < shown.index("in held_in_the_worker") < shown.index("the master, process") < shown.index("in held_in_the_master")
+    assert shown.endswith("== the end of start.log\nup\n") and process.poll() is not None
+    assert not worker.is_running() or worker.status() == psutil.STATUS_ZOMBIE
+
+
 def test_a_serve_start_holds_the_run_files_address(tmp_path):
     pytest.importorskip("gunicorn")
     port = _free_port()
@@ -277,7 +354,7 @@ def test_a_serve_start_holds_the_run_files_address(tmp_path):
     env = {**os.environ, "HOME": str(tmp_path / "home"), "ANNZARRO_EXIT_WITH_PARENT": str(os.getpid()),
            "ANNZARRO_SERVER_HOST": OTHER, "ANNZARRO_SERVER_PORT": str(port), "ANNZARRO_AUTH_DISABLED": "1",
            "ANNZARRO_AGENT_CONNECTIONS": "1", "ANNZARRO_SERVER_STATE_DIR": str(tmp_path / "state"),
-           "ANNZARRO_SERVER_DATA_DIR": str(tmp_path / "data")}
+           "ANNZARRO_SERVER_DATA_DIR": str(tmp_path / "data"), **_shows_stacks(tmp_path)}
     env.pop("ANNZARRO_HOME", None)          # the suite's own state folder; this start names one
     log = open(tmp_path / "start.log", "w")
     process = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "serve"], env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -287,8 +364,7 @@ def test_a_serve_start_holds_the_run_files_address(tmp_path):
         assert json.loads(run.read_text())["url"] == f"http://127.0.0.1:{port}"
         assert not _another_can_listen("127.0.0.1", port)
     finally:
-        process.terminate()
-        process.wait(timeout=30)
+        _end(process, tmp_path)
         log.close()
 
 
