@@ -239,7 +239,7 @@ def test_a_stop_in_a_workers_first_moment_is_heard(site_yaml, tmp_path, stop, he
             process.send_signal(getattr(signal, stop))
             assert process.wait(timeout=60) == 0, said.read_text()[-3000:]
             assert time.monotonic() - began < 15, "the master waited for a worker that did not hear the stop:\n" + said.read_text()[-3000:]
-            assert "was sent SIG" not in said.read_text(), "the signal itself ended the worker, and SIGQUIT then leaves a core file"
+            assert "was sent " not in said.read_text(), "the signal itself ended the worker, and SIGQUIT then leaves a core file"
         finally:
             if process.poll() is None:
                 process.kill()
