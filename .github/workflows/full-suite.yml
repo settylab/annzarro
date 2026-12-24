@@ -325,6 +325,18 @@ jobs:
           path: ${{ runner.temp }}/no-alias.xml
           if-no-files-found: ignore
 
+      - name: How long a server takes to end, two versions (recorded, once)
+        # after everything that counts, and it fails nothing; this step goes when its answer is known
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          sudo ifconfig lo0 -alias 127.0.0.2 || true
+          unset ANNZARRO_REQUIRE_LO0_ALIAS
+          git fetch --quiet --depth 1 origin 6e36768588dd2d02c8247610f91333ea12798f7c
+          git show FETCH_HEAD:annzarro/server/agent/entrance.py > "$RUNNER_TEMP/entrance_before.py"
+          python .github/scripts/server_end_times.py "$RUNNER_TEMP/entrance_before.py" --host ::1 --minutes 12 --at-most 18
+
   # LQ11: amendment 4's two real operating-system identities.
   two-users:
     name: Linux two operating-system users (LQ11)
