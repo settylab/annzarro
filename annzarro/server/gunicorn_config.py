@@ -12,7 +12,6 @@ import json
 import multiprocessing
 import os
 import signal
-import sys
 
 # Read the SAME merged configuration the app will run with (base/env YAML,
 # then $ANNZARRO_CONFIG, then ANNZARRO_* variables), so the bind address and
@@ -149,19 +148,25 @@ def when_ready(server):
                             _annzarro.get('data_dir', ''), sign_in=True, name=server_record.SERVE_FILE)
 
 
-def post_fork(server, worker):
-    """A worker told to stop in its first moment stops. Until gunicorn gives it handlers of its own it has the master's, which only put
-    the signal into a queue that no worker reads: it served on, and the master waited its whole grace time before it ended it."""
-    stops = {signal.SIGTERM, signal.SIGINT, signal.SIGQUIT}
-    signal.pthread_sigmask(signal.SIG_BLOCK, stops)
-    for stop in stops:
-        signal.signal(stop, lambda *_: sys.exit(0))         # not the system's default: SIGQUIT's leaves a core file
-    came = getattr(server, "SIG_QUEUE", ())     # gunicorn's own: a list in older ones; one without it starts all the same
-    if hasattr(came, "qsize"):
-        came = [came.get_nowait() for _ in range(came.qsize())]
-    if stops.intersection(came):
-        sys.exit(0)
-    signal.pthread_sigmask(signal.SIG_UNBLOCK, stops)
+def pre_fork(server, worker):
+    """No stop is lost on its way into a new worker. Until gunicorn gives the worker handlers of its own nothing there hears one: Python
+    forgets a signal that comes right after the fork, and the master's handlers, which the worker has at first, put it into a queue nobody
+    reads. The worker served on, and the master waited its whole grace time. So the stops wait from here until they end the worker."""
+    if not hasattr(server, "annzarro_mask"):
+        os.register_at_fork(after_in_parent=lambda: _hear_again(server), after_in_child=lambda: _hear_again(server, new_worker=True))
+    server.annzarro_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT, signal.SIGQUIT})
+
+
+def _hear_again(server, new_worker=False):
+    """The signals as they were before :func:`pre_fork`. Python calls this after every fork of the master, one that failed too, and of its
+    workers; it does nothing where ``pre_fork`` did nothing."""
+    mask, server.annzarro_mask = server.annzarro_mask, None
+    if mask is None:
+        return
+    if new_worker:
+        for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGQUIT):    # by default SIGQUIT leaves a core file
+            signal.signal(stop, lambda *_: os._exit(0))                 # an exception would be lost here
+    signal.pthread_sigmask(signal.SIG_SETMASK, mask)
 
 
 def post_worker_init(worker):

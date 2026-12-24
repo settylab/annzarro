@@ -208,35 +208,53 @@ def test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say(t
     assert said == [b"https", b"https"]
 
 
+def _wait_for(there, process, said, seconds=60):
+    until = time.monotonic() + seconds
+    while not (found := there()):
+        assert process.poll() is None and time.monotonic() < until, said.read_text()[-3000:]
+        time.sleep(0.05)
+    return found
+
+
 @pytest.mark.parametrize("stop", ["SIGTERM", "SIGINT"])        # the master hands its workers SIGTERM for the one, SIGQUIT for the other
-@pytest.mark.parametrize("held", ["before", "after"])
+@pytest.mark.parametrize("held", ["fork", "hook"])
 def test_a_stop_in_a_workers_first_moment_is_heard(site_yaml, tmp_path, stop, held):
-    """The worker is held between its fork and gunicorn's own handlers, before or after our hook, and the stop comes then."""
+    """The worker is held before gunicorn's own handlers are there, and the stop comes then. ``fork``: between the system's fork and Python's
+    own work after it, where the worker stands in the C library's ``pause()`` until any signal it hears. ``hook``: in ``post_fork``."""
+    psutil = pytest.importorskip("psutil")
     (tmp_path / "held.py").write_text(
-        "import time\n"
+        "import ctypes, time\n"
         "from annzarro.server.gunicorn_config import *\n"
-        "_ours = globals().get('post_fork')\n"
+        "_ours = globals().get('pre_fork')\n"
         "bind, workers, graceful_timeout = '127.0.0.1:0', 1, 25\n"
-        "def post_fork(server, worker):\n"
-        f"    if _ours and {held == 'after'}:\n"
-        "        _ours(server, worker)\n"
-        "    server.log.info('held')\n"
-        "    until = time.monotonic() + 2\n"
-        "    while time.monotonic() < until:\n"
-        "        time.sleep(0.05)\n"
-        f"    if _ours and {held == 'before'}:\n"
-        "        _ours(server, worker)\n")
+        + {"fork":
+           "def pre_fork(server, worker):\n"
+           "    if _ours:\n"
+           "        _ours(server, worker)\n"
+           "    libc = ctypes.CDLL(None)\n"
+           "    atfork = getattr(libc, 'pthread_atfork', None) or libc.__register_atfork\n"
+           "    assert atfork(None, None, ctypes.cast(libc.pause, ctypes.c_void_p), None) == 0\n"
+           "    server.log.info('held')\n",
+           "hook":
+           "def post_fork(server, worker):\n"
+           "    server.log.info('held')\n"
+           "    until = time.monotonic() + 2\n"
+           "    while time.monotonic() < until:\n"
+           "        time.sleep(0.05)\n"}[held])
     said = tmp_path / "said.log"
     with open(said, "w") as log:
         process = subprocess.Popen([sys.executable, "-m", "gunicorn", "-c", str(tmp_path / "held.py"), "annzarro.server.wsgi:create_wsgi_app()"],
                                    stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "ANNZARRO_EXIT_WITH_PARENT": str(os.getpid())})
+        workers = []
         try:
-            until = time.monotonic() + 60
-            while "held" not in said.read_text():
-                assert process.poll() is None and time.monotonic() < until, said.read_text()[-3000:]
-                time.sleep(0.05)
+            _wait_for(lambda: "held" in said.read_text(), process, said)        # before it a child is not the worker: the start has others
+            workers = _wait_for(psutil.Process(process.pid).children, process, said)
             began = time.monotonic()
             process.send_signal(getattr(signal, stop))
+            if held == "fork":
+                _wait_for(lambda: "Handling signal" in said.read_text(), process, said)
+                time.sleep(0.5)                                 # the master sends its own right after that line
+                workers[0].send_signal(signal.SIGWINCH)         # the worker goes on
             assert process.wait(timeout=60) == 0, said.read_text()[-3000:]
             assert time.monotonic() - began < 15, "the master waited for a worker that did not hear the stop:\n" + said.read_text()[-3000:]
             assert "was sent " not in said.read_text(), "the signal itself ended the worker, and SIGQUIT then leaves a core file"
@@ -244,3 +262,45 @@ def test_a_stop_in_a_workers_first_moment_is_heard(site_yaml, tmp_path, stop, he
             if process.poll() is None:
                 process.kill()
                 process.wait()
+            for worker in workers:
+                if worker.is_running():
+                    worker.kill()
+
+
+def test_nobody_is_left_deaf_to_a_stop(site_yaml):
+    """What is held back for a fork is given back as it was: in the master, also where the fork fails, in the worker and in what that starts."""
+    done = subprocess.run([sys.executable, "-c", """
+import os, resource, signal, subprocess, sys, types
+from annzarro.server import gunicorn_config as ours
+def held():
+    return signal.pthread_sigmask(signal.SIG_BLOCK, [])
+def ended(pid):
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+before, stops = {signal.SIGUSR2}, {signal.SIGTERM, signal.SIGINT, signal.SIGQUIT}
+signal.pthread_sigmask(signal.SIG_BLOCK, before)
+server = types.SimpleNamespace()
+for turn in range(2):
+    ours.pre_fork(server, None)
+    assert held() == before | stops
+    pid = os.fork()
+    if pid == 0:
+        show = "import signal; print(sorted(map(int, signal.pthread_sigmask(signal.SIG_BLOCK, []))))"
+        started = subprocess.run([sys.executable, "-c", show], capture_output=True, text=True).stdout.strip()
+        child = os.fork()
+        if child == 0:
+            os._exit(held() != before)
+        os._exit((held() != before) + 2 * ended(child) + 4 * (started != str([int(signal.SIGUSR2)])))
+    assert held() == before, "the master"
+    assert ended(pid) == 0, "the worker 1, its fork 2, its program 4"
+ours.pre_fork(server, None)
+resource.setrlimit(resource.RLIMIT_NPROC, (0, resource.getrlimit(resource.RLIMIT_NPROC)[1]))
+try:
+    if os.fork() == 0:              # root is not limited
+        os._exit(0)
+    print("the fork did not fail")
+except OSError:
+    print("the fork failed")
+assert held() == before, "the master, after a fork that failed"
+"""], capture_output=True, encoding="utf-8", timeout=120)
+    assert done.returncode == 0, done.stderr[-3000:]
+    assert os.getuid() == 0 or "the fork failed" in done.stdout

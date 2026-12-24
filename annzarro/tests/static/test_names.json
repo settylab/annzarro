@@ -19570,6 +19570,7 @@
   "test_deploy_files_use_the_importable_config",
   "test_every_setting_in_the_module_is_valid_for_gunicorn",
   "test_gunicorn_check_config_accepts_it",
+  "test_nobody_is_left_deaf_to_a_stop",
   "test_the_recycling_and_header_limits_come_from_the_configuration",
   "test_threads_come_from_the_configuration",
   "test_workers_are_recycled_and_requests_are_bounded"
