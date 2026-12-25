@@ -72,7 +72,7 @@ def _asks_unseen(page, mock):
     return answer
 
 
-@pytest.mark.parametrize("pressed", [False, True], ids=["nothing pressed", "a part pressed"])
+@pytest.mark.parametrize("pressed", [None, "with focus", "without focus"], ids=["nothing pressed", "a part pressed", "a part pressed that takes no focus"])
 def test_an_agent_that_asked_just_before_the_opening_counts_unless_the_user_went_on(view, pressed):  # noqa: F811
     mock = AgentMock()
     mock.grants = [grant("g1")]
@@ -82,8 +82,10 @@ def test_an_agent_that_asked_just_before_the_opening_counts_unless_the_user_went
     page.keyboard.press("Escape")
     answer = _asks_unseen(page, mock)
     assert shown_part(page) == "Agents"
-    if pressed:
+    if pressed == "with focus":
         page.click("#agents-tab-activity")
+    elif pressed:
+        show_part(page, "Activity")         # a press in Safari gives a button no focus
     answer()
     assert shown_part(page) == ("Activity" if pressed else "For you")
 
