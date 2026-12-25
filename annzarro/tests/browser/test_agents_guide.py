@@ -104,6 +104,9 @@ def one_of(kind):
     pid = f"{kind}-G1"
     if kind in ("cell-plot", "gene-plot"):
         return pid, {pid: plot(pid, color={"type": "obs", "key": "grp", "column": ""})}          # Map is there only with a color
+    if kind == "cell-count":          # Color and 3D are there only in a mode with a color scale
+        column = {"type": "obs", "key": "grp", "column": ""}
+        return pid, {pid: {"id": pid, "title": pid, "version": 1, "mode": "hist2d", "x": column, "y": {**column, "key": "C"}, "split": None}}
     return pid, {pid: table(pid) if kind == "cell-table" else {"id": pid, "title": pid}}
 
 
@@ -129,6 +132,7 @@ def test_the_header_and_the_chooser_are_found(opened):
     page = opened()
     page.locator(f".tile[data-tile-id='{P1}'] .tile-split-h").click()
     page.wait_for_selector(".tile-selector [data-guide]")
+    page.wait_for_function("() => !document.querySelector('[inert] [data-guide]')")
     for name in [n for n, c in CONTROLS.items() if c.place in (HEADER, CHOOSER)]:
         shown = start(page, step(name))
         assert rings(shown["ring"], page.locator(f"[data-guide='{name}']").bounding_box()), (name, why(page, f"[data-guide='{name}']", shown))
@@ -327,6 +331,16 @@ def test_a_second_guide_does_not_start_while_one_runs(opened):
     shown = start(page, step("plot.options"))
     assert shown["what"] == "This step points at: X" and [c[0] for c in kept(page, "calls")] == ["start"]
     assert page.locator("#agents-guide").count() == 1
+
+
+def test_a_control_no_press_reaches_yet_is_not_ringed(opened):
+    page = opened()
+    page.wait_for_function("() => !document.querySelector('[inert] [data-guide]')")
+    page.evaluate("() => { document.querySelector('[data-guide=\"header.focused-gene\"]').closest('.focus-col').inert = true; }")
+    shown = start(page, step("header.focused-gene"))
+    assert shown["ring"] is None and "still opening the view" in shown["state"]
+    page.evaluate("() => { document.querySelector('[data-guide=\"header.focused-gene\"]').closest('.focus-col').inert = false; }")
+    assert look(page)["ring"]
 
 
 def test_a_control_that_is_off_is_said_to_be_off(opened):

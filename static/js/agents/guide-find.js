@@ -40,6 +40,7 @@ function panelOf(step, control, doc) {
 
 /** `null` when the middle of `el` is on screen with nothing over it, else why not. A button that is off takes no press, so what it stands on is hit. */
 function hidden(el, doc) {
+    if (el.closest('[inert]')) return 'busy';          // a view is arriving: no press reaches it, and a hit test falls through
     const r = el.getBoundingClientRect();
     const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (!hit) return 'away';
@@ -56,7 +57,7 @@ function only(name, roots) {
  * @param {{control: string, panel: string|null}} step
  * @returns {{el: Element|null, why: string|null, way: boolean, off: boolean, panel: {kind: string, title: string}|null}} `el` is what to ring, or
  *   null. `way`: it is what the user presses to get to the control, whose panel has its controls hidden. `off`: the control takes no press now.
- *   `why`: why the control itself is not ringed: `unknown`, `no-panel`, `which`, `absent`, `twice`, `folded`, `away`, `covered`.
+ *   `why`: why the control itself is not ringed: `unknown`, `no-panel`, `which`, `absent`, `twice`, `folded`, `away`, `covered`, `busy`.
  */
 export function locate(step, doc = document) {
     const control = Object.hasOwn(CONTROLS, step.control) ? CONTROLS[step.control] : null;

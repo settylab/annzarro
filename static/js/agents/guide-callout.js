@@ -20,6 +20,7 @@ const WHY = {
     folded: 'The controls of this panel are hidden. Press the ringed button to show them.',
     away: 'It is out of sight. Scroll to it.',
     covered: 'Something lies over it now.',
+    busy: 'AnnZarro is still opening the view. Wait a moment.',
 };
 
 /** AnnZarro's line of where the control is, and that the step is this control alone. */

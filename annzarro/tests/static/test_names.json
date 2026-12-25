@@ -2541,6 +2541,7 @@
  ],
  "annzarro/tests/browser/test_agents_guide.py": [
   "test_a_control_is_looked_up_again_after_a_redraw_and_never_ringed_twice",
+  "test_a_control_no_press_reaches_yet_is_not_ringed",
   "test_a_control_out_of_sight_is_scrolled_to_and_not_focused",
   "test_a_control_that_is_off_is_said_to_be_off",
   "test_a_folded_control_is_reached_by_what_the_user_presses",
