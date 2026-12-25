@@ -773,7 +773,7 @@ class ConfigManager:
     STRICT_SWITCHES = ("server.follow_symlinks_outside", "site.")
     #: switches that are policy keys: the policy ignores a wrong word, with a line of its own (policy/resolver.py)
     POLICY_SWITCHES = ("server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled",
-                       "agent.connections", "agent.entrance", "agent.plain_http", "agent.visitors")
+                       "agent.connections", "agent.entrance", "agent.guides", "agent.plain_http", "agent.visitors")
 
     def _say_wrong_word(self, env_var: str, raw: str, name: str, value: Any) -> None:
         """Log what a word that is neither on nor off is taken as: what the reader of the setting makes of ``value``."""

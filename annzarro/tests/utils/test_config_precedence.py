@@ -503,7 +503,7 @@ SWITCH_READERS = {
 #: settings that stop the start, and those the policy ignores with a line of its own
 STOP_THE_START = {"server.follow_symlinks_outside", "site.fred_hutch_logo", "site.software_credits", "site.storage.persistent_convenience"}
 IGNORED = {"server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled",
-           "agent.connections", "agent.entrance", "agent.plain_http", "agent.visitors"}
+           "agent.connections", "agent.entrance", "agent.guides", "agent.plain_http", "agent.visitors"}
 
 
 def _in_context(app, ask):
