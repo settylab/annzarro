@@ -7,7 +7,7 @@
  */
 import { readRequestCode } from './request-code.js';
 import { askPaste } from './paste-dialog.js';
-import { PASTE_REFUSED } from './connect-words.js';
+import { PASTE_REFUSED, REQUEST_GONE, REPLACED_GONE } from './connect-words.js';
 import { allowWithDatasets } from './choose-datasets.js';
 
 /**
@@ -31,19 +31,36 @@ export function createPasting({ state, datasets, page, ask, look, notDone, shown
         return held ? held.version : now.version;
     };
 
+    /** The version a paste of `code` is sent with. */
+    const versionOf = (code) => {
+        const seen = shownVersion(code);
+        const told = refused.get(code);
+        return told && told.seen === seen ? told.version : seen;
+    };
+    /** What the state says of a request with this code: another page may have pasted it too, and its agent may have come. */
+    const standing = (code) => JSON.stringify(((state() || {}).requests || []).filter((r) => r.request === code).map((r) => [r.id, r.status, r.came]));
+    const allowed = () => ((state() || {}).grants || []).filter((g) => g.status === 'allowed');
+
     return async function paste(text) {
         const read = readRequestCode(text);
         if (read.error) return PASTE_REFUSED[read.error];
         const now = state();
         if (!now || document.querySelector('.agents-dialog')) return '';      // one question at a time
         const { code } = read;
-        const seen = shownVersion(code);
-        const told = refused.get(code);
-        const version = told && told.seen === seen ? told.version : seen;
+        let version = versionOf(code);
+        const stood = standing(code);
+        const still = watch();
         let said = '';
         await allowWithDatasets(datasets(), {
-            still: watch(),
-            ask: (kept) => askPaste({ code, policy: now.policy || {}, agents: (now.grants || []).filter((g) => g.status === 'allowed'), ...kept }),
+            still,
+            again: async (kept) => {
+                await look();
+                if (!still() || !state()) return null;
+                if (standing(code) !== stood) { said = REQUEST_GONE; return null; }
+                version = versionOf(code);
+                return kept.replaces && !allowed().some((g) => g.id === kept.replaces) ? { replaces: null, note: REPLACED_GONE } : {};
+            },
+            ask: (kept) => askPaste({ code, policy: (state() || {}).policy || {}, agents: allowed(), ...kept }),
             send: async (answer) => {
                 try { said = await send(code, version, answer); return null; } catch (error) { return error.refused; }
             },

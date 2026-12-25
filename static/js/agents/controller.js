@@ -24,7 +24,7 @@ import { createPasting } from './pasting.js';
 import { createTold } from './told.js';
 import { createEnded } from './ended.js';
 import { messageCount } from './panel-requests.js';
-import { STATE_MOVED } from './connect-words.js';
+import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
 import { allowWithDatasets, chooseForAgent } from './choose-datasets.js';
 import { endChoosing } from '../utils/dataset-choosing.js';
 
@@ -186,8 +186,20 @@ export function createController(env) {
         act,
         askAllowFor: async (grant) => {
             if (document.querySelector('.agents-dialog')) return;      // one question at a time
+            const place = panel.placeOf(grant.id);
+            const still = watch();
             await allowWithDatasets(env.openDatasets(), {
-                still: watch(),
+                still,
+                // the request itself, as the server has it now: what the question shows is what Allow is given for
+                again: async () => {
+                    await poller.kick();
+                    await poller.settled();
+                    if (!still() || !latest) return null;
+                    const held = latest.grants.find((g) => g.id === grant.id && g.status === 'pending');
+                    if (!held) { panel.say(place, REQUEST_GONE); panel.focusAfter(place); return null; }
+                    grant = held;
+                    return {};
+                },
                 ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], ...kept }),
                 send: async (answer) => {
                     let refused = null;

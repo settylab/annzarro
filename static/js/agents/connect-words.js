@@ -28,6 +28,10 @@ export const PASTE_REFUSED = Object.freeze({
     state_moved: STATE_MOVED,
 });
 
+/** The question about a request stepped aside for the dataset browser, and what it asked about is gone or answered. */
+export const REQUEST_GONE = 'This request no longer waits: it ended, or you answered it in another page. Nothing was allowed here.';
+export const REPLACED_GONE = 'The agent this one was to replace is not connected any more.';
+
 // ---- a pasted request
 export const WAITING = `Waiting for the agent with this code. It connects when it asks again, within ${minutes(limits.requestS)}. Tell your agent that you allowed it.`;
 export const CAME_ALREADY = 'The agent with this code came already, so nothing more was allowed.';

@@ -69,13 +69,11 @@ def resolve(config, user_name, text):
     from annzarro.utils.paths import default_data_dir
     base = data_dir or str(default_data_dir())
     real = os.path.realpath(os.path.join(base, os.path.expanduser(text)))
-    if not os.path.exists(real):
-        return None
-    if not confinement.is_inside(real, confinement.allowed_roots(config)):      # always: even where the server itself is not confined
-        return None
-    if user_name is not None and not access.may_read(user_name, real):
-        return None
-    return real
+    # every question is asked of every path, so that one that is not there and one the user may not read take the same work
+    there = os.path.exists(real)
+    inside = confinement.is_inside(real, confinement.allowed_roots(config))      # always: even where the server itself is not confined
+    may = user_name is None or access.may_read(user_name, real)
+    return real if there and inside and may else None
 
 
 def _data_dir(config) -> str:

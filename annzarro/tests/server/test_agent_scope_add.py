@@ -274,3 +274,23 @@ def test_a_list_is_for_an_allowed_grant_of_this_user(more):
     _, pending = page.pair(name="pending")
     assert add_all(page, pending, "b.zarr").status_code == 409
     assert add_all(page, "f" * 16, "b.zarr").status_code == 404
+
+
+@pytest.mark.parametrize("way", ["allow", "add"])
+def test_one_that_is_not_there_and_one_that_is_not_the_users_are_refused_alike_after_the_same_work(tmp_path, monkeypatch, way):
+    app = make_world(tmp_path)
+    page = Page(app, "alice")
+    from annzarro.server import access
+    real, asked = access.may_read, []
+    monkeypatch.setattr(access, "may_read", lambda user, path: asked.append(os.path.basename(str(path))) or (real(user, path) and not str(path).endswith("b.zarr")))
+    gid = page.pair()[1] if way == "allow" else allowed(page)[1]
+    told, work = [], []
+    for name in ("b.zarr", "none.zarr"):
+        asked.clear()
+        body = {"datasets": ["a.zarr", name], **({"add": True} if way == "add" else {})}
+        reply = page.post(f"grants/{gid}/{'allow' if way == 'allow' else 'scope'}", body)
+        told.append((reply.status_code, reply.get_data(as_text=True).replace(name, "X")))
+        work.append([a.replace(name, "X") for a in asked])
+    assert told[0] == told[1] and work[0] == work[1] and "X" in work[0]
+    held_now = next(g for g in page.get("state").get_json()["grants"] if g["id"] == gid)
+    assert held_now["status"] == ("pending" if way == "allow" else "allowed") and "b.zarr" not in held_now["datasets"]

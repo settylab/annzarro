@@ -47,7 +47,7 @@ export function createPanel(ctx) {
     unlockButton.hidden = true;
     const visiting = h('p', { class: 'small', text: VISITORS_AGENTS, attrs: { hidden: true } });
     // why there is a lock at all, and who can change that (the unlock dialog says the same)
-    const locks = h('div', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.settings }));
+    const locks = h('div', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('details', {}, h('summary', { text: 'Who can change that' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.settings })));
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton, unlockButton,
         button('Fold', () => fold(), { focusKey: 'fold', attrs: { title: 'Fold the panel to a narrow strip' } }),
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));

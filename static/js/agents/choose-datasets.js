@@ -18,6 +18,8 @@ export function refusedWords(paths, names) {
     return `Nothing was allowed: ${listed} cannot be opened. ${paths.length === 1 ? 'Its tick is' : 'Their ticks are'} cleared, so you can go on without ${paths.length === 1 ? 'it' : 'them'}.`;
 }
 
+let asking = false;      // one question at a time, also while it has stepped aside for the dataset browser
+
 const counted = (n) => (n === 1 ? 'Add 1 dataset' : `Add ${n} datasets`);
 
 /**
@@ -39,14 +41,21 @@ export function chooseForAgent(grant, { images, names, add }) {
 
 /**
  * A dialog that allows an agent, asked until it is answered: "Choose datasets…" closes it, and it comes back with what was ticked added;
- * a dataset the server refused comes back without its tick.
+ * a dataset the server refused comes back without its tick. Before it comes back it is looked at again (`again`).
  * @param {{path: string, label: string}[]} datasets - the ones the user has open
  * @param {object} o
  * @param {(kept: {datasets: object[], note: string|null} & object) => Promise<object|null>} o.ask - shows the dialog; `more: true` in its answer asks for the browser
  * @param {(answer: object) => Promise<string[]|null>} o.send - sends an answer; the datasets the server refused, null where there are none
+ * @param {(kept: object) => Promise<object|null>} o.again - looks at what is asked about as it is now: null where it is gone (and says so), else what of `kept` changed
  * @param {() => boolean} o.still - false once the page was locked, or shows another user's agents
  */
-export async function allowWithDatasets(datasets, { ask, send, still }) {
+export async function allowWithDatasets(datasets, o) {
+    if (asking) return;
+    asking = true;
+    try { await askUntilAnswered(datasets, o); } finally { asking = false; }
+}
+
+async function askUntilAnswered(datasets, { ask, send, again, still }) {
     let kept = { datasets: datasets.map((d) => ({ ...d, off: false })), note: null };
     for (;;) {
         const answer = await ask(kept);
@@ -60,12 +69,14 @@ export async function allowWithDatasets(datasets, { ask, send, still }) {
                 given: listed.map((d) => d.path), givenWords: 'in the list already', max: MOST, action: counted,
                 accept: async (paths) => { added.push(...paths); return null; },
             });
-            if (!still()) return;
             kept = { ...chosen, datasets: [...listed, ...added.map((path) => ({ path, label: datasetWords(path), off: false }))], note: null };
-            continue;
+        } else {
+            const refused = await send(chosen);
+            if (!refused) return;
+            kept = { ...chosen, datasets: listed.map((d) => (refused.includes(d.path) ? { ...d, off: true } : d)), note: refusedWords(refused) };
         }
-        const refused = await send(chosen);
-        if (!refused || !still()) return;
-        kept = { ...chosen, datasets: listed.map((d) => (refused.includes(d.path) ? { ...d, off: true } : d)), note: refusedWords(refused) };
+        const now = still() && await again(kept);
+        if (!now || !still()) return;
+        kept = { ...kept, ...now, note: [kept.note, now.note].filter(Boolean).join(' ') || null };
     }
 }
