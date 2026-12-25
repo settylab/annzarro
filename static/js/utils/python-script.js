@@ -25,7 +25,8 @@ async function scriptOf(gd) {
         body: JSON.stringify({ view: recipe.panel_set.view, panel: recipe.panel, width: size.width, height: size.height, scale: size.scale,
             background: size.transparent ? 'transparent' : 'opaque' }),
     });
-    const body = await response.json().catch(() => ({}));
+    let body;
+    try { body = await response.json(); } catch { throw new Error('AnnZarro did not answer.'); }
     if (!response.ok || !body.script) throw new Error(body.error || 'AnnZarro did not answer.');
     return body;
 }

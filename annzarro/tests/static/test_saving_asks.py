@@ -36,6 +36,7 @@ ASKS = {
     "panels/gene-set.js": 8,                                # also an image shown in the panel and the ids the person typed
     "panels/plot-utilities/plot-aesthetics-menu.js": 10,
     "panels/table-utilities/table-data.js": 2,              # the CSV button of DataTables, pressed by the page
+    "utils/python-script.js": 4,                            # Copy Python and Save Python of a plot
 }
 OTHER = {
     "admin/users.js": (3, "a password"),
