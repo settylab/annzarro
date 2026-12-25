@@ -137,10 +137,47 @@ def test_the_header_and_the_chooser_are_found(opened):
         page.locator("#agents-guide button", has_text="End guide").click()
 
 
-def test_with_two_choosers_open_none_is_ringed(opened):
+SPLIT_PLACE = ".tile-selector:not([data-is-bottom-selector])"
+
+
+def ringed(page, selector):
+    """Wait until the ring lies round the one element of ``selector`` (the panels may still be moving)."""
+    page.wait_for_function("""(sel) => { const all = document.querySelectorAll(sel), ring = document.querySelector('.agents-guide-ring');
+        if (all.length !== 1 || !ring || ring.hidden) return false; const a = all[0].getBoundingClientRect(), b = ring.getBoundingClientRect();
+        return ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(a[k] - b[k]) <= 8); }""", arg=selector, timeout=10000)
+
+
+def press_next(page):
+    page.locator("#agents-guide button", has_text="Next").click()
+
+
+def test_split_then_add_a_gene_plot_in_the_place_the_split_made(opened):
     page = opened()
-    page.locator(f".tile[data-tile-id='{P1}'] .tile-split-h").click()
-    page.wait_for_function("() => document.querySelectorAll('.tile-selector').length === 2")
+    start(page, step("panel.split-side", "Split this plot."), step("add.gene-plot", "Then choose Gene Plot."))
+    split = f".tile[data-tile-id='{P1}'] [data-guide='panel.split-side']"
+    ringed(page, split)
+    page.locator(split).click()
+    press_next(page)
+    ringed(page, f"{SPLIT_PLACE} [data-guide='add.gene-plot']")
+    assert "In the empty place among your panels" in look(page)["where"]
+    page.locator(f"{SPLIT_PLACE} [data-guide='add.gene-plot']").click()
+    page.wait_for_selector(".tile[data-tile-id^='gene-plot']")
+    page.locator("#agents-guide button", has_text="Done").click()
+    assert kept(page, "calls")[-1][2]["done"] is True and kept(page, "untrusted") == []
+
+
+def test_without_a_split_the_chooser_at_the_bottom_is_meant(opened):
+    page = opened()
+    start(page, step("add.gene-plot"))
+    ringed(page, ".tile-selector[data-is-bottom-selector] [data-guide='add.gene-plot']")
+    assert "At the bottom of your panels" in look(page)["where"]
+
+
+def test_with_two_places_opened_by_splits_none_is_ringed(opened):
+    page = opened({P1: plot(P1), P2: plot(P2)})
+    for pid in (P1, P2):
+        page.locator(f".tile[data-tile-id='{pid}'] .tile-split-h").click()
+        page.wait_for_function("(n) => document.querySelectorAll('.tile-selector:not([data-is-bottom-selector])').length === n", arg=1 if pid == P1 else 2)
     start(page, step("add.gene-plot"))
     page.wait_for_function("() => document.querySelector('.agents-guide-state').textContent.includes('more than once')")
     assert look(page)["ring"] is None

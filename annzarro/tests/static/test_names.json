@@ -2554,6 +2554,7 @@
   "test_annzarro_names_the_panel_and_not_the_agent",
   "test_every_control_of_a_panel_is_found_and_ringed",
   "test_plot_options_is_ringed_and_nothing_in_its_menu",
+  "test_split_then_add_a_gene_plot_in_the_place_the_split_made",
   "test_the_agents_panel_and_a_guide_are_never_seen_together",
   "test_the_card_says_what_is_pointed_at_and_starts_only_where_its_dataset_is_open",
   "test_the_guide_waits_while_the_dialog_of_cells_shown_is_open",
@@ -2563,7 +2564,9 @@
   "test_the_page_took_its_list_from_the_server",
   "test_the_ring_comes_back_after_the_panels_moved",
   "test_the_ring_goes_before_the_next_picture_when_something_asks",
-  "test_with_two_choosers_open_none_is_ringed"
+  "test_with_two_choosers_open_none_is_ringed",
+  "test_with_two_places_opened_by_splits_none_is_ringed",
+  "test_without_a_split_the_chooser_at_the_bottom_is_meant"
  ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
   "test_a_cancel_here_leaves_the_other_tab_unlocked",
