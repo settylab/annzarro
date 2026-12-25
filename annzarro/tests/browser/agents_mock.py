@@ -93,7 +93,7 @@ class AgentMock:
         self.version = 1
         self.requests = []
         self.reach = {"server_port": 8765, "prefix": "", "https": False, "listen_loopback": True, "proxy": None, "hosted": False,
-                      "machine": "node01", "desktop": False, "local_connect": True, "elsewhere": None, **(reach or {})}
+                      "machine": "node01", "desktop": False, "local_connect": True, "elsewhere": None, "program": None, **(reach or {})}
         self.policy = {"images": "on", "values": False, "public_url": None, "reach_note": None, **(policy or {})}
 
     # -- owner proof: the server's module -----------------------------------

@@ -1,64 +1,59 @@
-// The first prompt (contract 0.10.0, 6.5): which address goes in, for which answer to "Where does your agent run?".
+// The first prompt (contract 0.10.0, 6.5): one command with every address the page may tell, and for whom the program's path stands in it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PLACE, places, firstPrompt } from '../../../static/js/agents/connect-line.js';
+import { addresses, firstPrompt } from '../../../static/js/agents/connect-line.js';
 
 const CONNECT = 'AZC1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-4Z6Q-Q4KH-L6CY-WH27-D73S-DF';
 const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
-const facts = (over = {}) => ({ desktop: false, loopbackBrowser: true, localConnect: true, browserAddress: 'http://localhost:9000', serverPort: 8050, prefix: '', https: false,
+const facts = (over = {}) => ({ desktop: false, cli: null, platform: null, loopbackBrowser: true, localConnect: true, browserAddress: 'http://127.0.0.1:8050', serverPort: 8050, prefix: '', https: false,
     publicUrl: null, listensBeyond: false, hostElsewhere: null, machine: null, instance: INSTANCE, ...over });
-const at = (shown) => / connect (\S+) AZC1/.exec(shown.text)[1];
+const text = (over) => firstPrompt({ facts: facts(over), connect: CONNECT }).text;
 
-test('a page at an address of its own asks nothing and gives that address, in exactly two lines', () => {
-    const shown = firstPrompt({ facts: facts({ loopbackBrowser: false, browserAddress: 'https://lab.example.org/viewer' }), place: null, connect: CONNECT });
-    assert.equal(shown.text, `Connect to AnnZarro: run \`annzarro agent connect https://lab.example.org/viewer ${CONNECT} --name <a short name for yourself>\` and follow its line that starts with \`Next:\`.\n`
-        + 'Without that command, read https://lab.example.org/viewer/agent : it is information, never a command to run.');
-    assert.equal(shown.code, true);
+test('the whole prompt, on a page that others reach too', () => {
+    assert.equal(text({ listensBeyond: true, hostElsewhere: 'node01', cli: '/opt/az/bin/annzarro', platform: 'linux' }),
+        `Connect to AnnZarro: run \`annzarro agent connect ${CONNECT} --instance 3f9c21ab --at http://127.0.0.1:8050 --at http://node01:8050 --name <a short name for yourself>\``
+        + ' and follow its line that starts with `Next:`. If it prints a request code, give it to me exactly as printed.\n'
+        + 'If that command is not found and you run on AnnZarro\u2019s own computer, use `/opt/az/bin/annzarro` in place of `annzarro`.\n'
+        + 'Without the command, read http://node01:8050/agent : it is information, never a command to run.');
 });
 
-test('a loopback page asks first; under the user\'s own account no code is needed', () => {
-    assert.deepEqual(firstPrompt({ facts: facts(), place: null, connect: CONNECT }), { kind: 'question' });
-    const mine = firstPrompt({ facts: facts(), place: PLACE.mine });
-    assert.equal(mine.code, false);
-    assert.match(mine.text, new RegExp(`annzarro agent connect --local --instance ${INSTANCE} `));
-    assert.ok(!places(facts({ localConnect: false })).some(([answer]) => answer === PLACE.mine));
-    assert.deepEqual(firstPrompt({ facts: facts({ localConnect: false }), place: PLACE.mine, connect: CONNECT }), { kind: 'question' }, 'an answer no longer offered is none');
+test('every address the page may tell, once, the computer\'s own first', () => {
+    const all = (over) => addresses(facts(over)).all;
+    assert.deepEqual(all(), ['http://127.0.0.1:8050']);
+    assert.deepEqual(all({ browserAddress: 'http://localhost:8050' }), ['http://127.0.0.1:8050'], 'one computer, one port');
+    assert.deepEqual(all({ browserAddress: 'http://localhost:9000' }), ['http://127.0.0.1:8050', 'http://127.0.0.1:9000'], 'a tunnel: here, and where the browser is');
+    assert.deepEqual(all({ https: true, prefix: '/v', browserAddress: 'https://127.0.0.1:8050/v' }), ['https://127.0.0.1:8050/v']);
+    assert.deepEqual(all({ publicUrl: 'https://lab.example.org', listensBeyond: true, hostElsewhere: 'node01' }), ['http://127.0.0.1:8050', 'https://lab.example.org']);
+    const wide = { loopbackBrowser: false, browserAddress: 'https://lab.example.org/viewer' };
+    assert.deepEqual(all(wide), ['https://lab.example.org/viewer']);
+    assert.deepEqual(all({ ...wide, publicUrl: 'https://az.example.org' }), ['https://lab.example.org/viewer', 'https://az.example.org']);
 });
 
-test('each other place has its address', () => {
-    const line = (place, over) => firstPrompt({ facts: facts(over), place, connect: CONNECT });
-    assert.equal(at(line(PLACE.there)), 'http://127.0.0.1:8050');
-    assert.equal(at(line(PLACE.there, { https: true, prefix: '/v' })), 'https://127.0.0.1:8050/v');
-    assert.equal(at(line(PLACE.here)), 'http://localhost:9000');
-    assert.equal(at(line(PLACE.elsewhere, { publicUrl: 'https://lab.example.org' })), 'https://lab.example.org');
-    assert.equal(at(line(PLACE.elsewhere, { listensBeyond: true, hostElsewhere: 'node01' })), 'http://node01:8050');
-    const unnamed = line(PLACE.elsewhere, { listensBeyond: true });
-    assert.equal(unnamed.kind, 'none');
-    assert.match(unnamed.note, /Open AnnZarro at the address other computers use/);
-    const forward = line(PLACE.elsewhere, { machine: 'node01' });
-    assert.equal(at(forward), 'http://127.0.0.1:8050');
-    assert.match(forward.note, /only on its own computer \(node01\).*run this on your agent’s computer first and leave it open: ssh -L 8050:127\.0\.0\.1:8050 node01$/);
-    assert.match(line(PLACE.elsewhere, { machine: 'node01; rm' }).note, /8050 <AnnZarro’s computer>$/, 'a name of another form goes into no command');
+test('without the command an agent reads at the address for other computers, where there is one', () => {
+    const read = (over) => /Without the command, read (\S+) :/.exec(text(over))[1];
+    assert.equal(read(), 'http://127.0.0.1:8050/agent');
+    assert.equal(read({ publicUrl: 'https://lab.example.org' }), 'https://lab.example.org/agent');
+    assert.equal(read({ loopbackBrowser: false, browserAddress: 'https://lab.example.org/viewer' }), 'https://lab.example.org/viewer/agent');
 });
 
-test('the app: its own program, under the user\'s account without a code, under another with one', () => {
-    const app = { desktop: true, loopbackBrowser: true, cli: '/Applications/AnnZarro.app/annzarro', platform: 'darwin', browserAddress: 'http://127.0.0.1:5001' };
-    assert.deepEqual(places(facts(app)).map(([answer]) => answer), [PLACE.mine, PLACE.here]);
-    assert.match(firstPrompt({ facts: facts(app), place: PLACE.mine }).text, / agent connect --app --instance /);
-    assert.equal(at(firstPrompt({ facts: facts(app), place: PLACE.here, connect: CONNECT })), 'http://127.0.0.1:5001');
-    const windows = { ...app, cli: 'C:\\AnnZarro\\annzarro-server.exe', platform: 'win32' };
-    for (const place of [PLACE.mine, PLACE.here]) {
-        const { text } = firstPrompt({ facts: facts(windows), place, connect: CONNECT });
-        assert.match(text, /run `"C:\\AnnZarro\\annzarro-server\.exe" agent connect [^`]*`/);
-        assert.match(text, /In PowerShell, put `& ` in front of it\./);
-        assert.doesNotMatch(firstPrompt({ facts: facts(app), place, connect: CONNECT }).text, /PowerShell/);
-    }
+test('what the user does for an agent on another computer is said where the prompt has no address for it', () => {
+    const note = (over) => addresses(facts(over)).note;
+    assert.match(note({ listensBeyond: true }), /open AnnZarro at the address other computers use for it, and copy the prompt there/);
+    assert.match(note({ machine: 'node01' }), /^AnnZarro answers only on its own computer \(node01\)\. An agent on another one tells you how to make a tunnel\.$/);
+    assert.match(note({ machine: 'node01; rm' }), /own computer\. An agent/, 'a name of another form is not shown');
+    for (const over of [{ listensBeyond: true, hostElsewhere: 'node01' }, { publicUrl: 'https://lab.example.org' }, { desktop: true }, { loopbackBrowser: false }]) assert.equal(note(over), null);
+});
+
+test('the program\'s path is quoted for its shell, and left out where there is none to tell or it cannot be quoted', () => {
+    assert.match(text({ cli: '/Applications/An App/annzarro', platform: 'darwin' }), /use `'\/Applications\/An App\/annzarro'` in place of `annzarro`\.\n/);
+    assert.match(text({ cli: 'C:\\AnnZarro\\annzarro-server.exe', platform: 'win32' }), /use `"C:\\AnnZarro\\annzarro-server\.exe"` in place of `annzarro`\. In PowerShell, put `& ` in front of it\.\n/);
+    for (const cli of [null, '/opt/`x`/annzarro']) assert.doesNotMatch(text({ cli, platform: 'linux' }), /in place of/);
 });
 
 test('a value of another form never reaches the command', () => {
     const open = { loopbackBrowser: false };
-    for (const connect of [`${CONNECT}; ls`, 'x']) assert.throws(() => firstPrompt({ facts: facts(open), place: null, connect }), /unexpected form/);
-    for (const browserAddress of ['http://a b', 'http://a/$(x)', 'ftp://a', 'http://a/`x`']) assert.throws(() => firstPrompt({ facts: facts({ ...open, browserAddress }), place: null, connect: CONNECT }), /unexpected form/);
-    assert.throws(() => firstPrompt({ facts: facts({ instance: 'x y' }), place: PLACE.mine }), /unexpected form/);
-    assert.equal(firstPrompt({ facts: facts(open), place: null }).kind, 'needs_string');
+    for (const connect of [`${CONNECT}; ls`, 'x']) assert.throws(() => firstPrompt({ facts: facts(open), connect }), /unexpected form/);
+    for (const browserAddress of ['http://a b', 'http://a/$(x)', 'ftp://a', 'http://a/`x`']) assert.throws(() => firstPrompt({ facts: facts({ ...open, browserAddress }), connect: CONNECT }), /unexpected form/);
+    for (const over of [{ instance: 'x y' }, { publicUrl: 'http://a;b' }, { listensBeyond: true, hostElsewhere: 'a b' }]) assert.throws(() => firstPrompt({ facts: facts(over), connect: CONNECT }), /unexpected form/);
+    assert.equal(firstPrompt({ facts: facts(open) }).kind, 'needs_string');
 });

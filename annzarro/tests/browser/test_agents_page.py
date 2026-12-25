@@ -1289,17 +1289,6 @@ def test_a_grant_at_on_under_the_ask_cap_shows_ask_and_a_missing_scope_reads_ask
     ctx.close()
 
 
-def test_choosing_a_connect_answer_keeps_the_keyboard_focus(on_server, browser):
-    root, _ = on_server
-    ctx, page = _open(browser, root, AgentMock())
-    _panel(page)
-    show_part(page, "Agents")
-    for place in ("mine", "there"):
-        page.check(f"#agents-place-{place}")
-        assert page.is_checked(f"#agents-place-{place}") and page.evaluate("document.activeElement.id") == f"agents-place-{place}"
-    ctx.close()
-
-
 # ---------------------------------------------------------------------------------------------------------------- activity, announcements, hooks
 
 def test_activity_is_text_newest_first_and_show_all_pages_back(on_server, browser):

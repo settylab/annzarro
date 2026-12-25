@@ -3,11 +3,15 @@
 Only server-side facts; the page adds its own (the address in the browser, the secure context). Nothing here is a secret.
 ``machine`` is given only where ``/status`` would show it to this user: an administrator where login is on, anyone where login is off
 and the server listens on loopback only. ``elsewhere`` is the name a prompt gives an agent on another computer (contract 0.10.0, 6.5), where
-the server listens beyond loopback: to the owner of a server without sign-in, and to an administrator.
+the server listens beyond loopback: to the owner of a server without sign-in, and to an administrator. ``program``, the path of the
+``annzarro`` command beside this server, goes to the same two; the desktop app knows its own.
 """
 from __future__ import annotations
 
+import os
 import socket
+import sys
+import sysconfig
 
 from flask import request
 
@@ -40,6 +44,13 @@ def _elsewhere(config):
     return socket.gethostname()
 
 
+def _program(config):
+    if config.get("auth_enabled", False) and not _machine_shown(config) or desktop():
+        return None
+    path = os.path.join(sysconfig.get_path("scripts"), "annzarro.exe" if os.name == "nt" else "annzarro")
+    return {"path": path, "platform": sys.platform} if os.access(path, os.X_OK) else None
+
+
 def desktop() -> bool:
     """Whether this is the desktop app's server: utils/host_words is the one reader (M3-CONTRACT 10.0)."""
     return host_words.is_desktop()
@@ -51,5 +62,6 @@ def facts(config, *, local_connect: bool, visitor: bool = False) -> dict:
             "https": bool(config.get("https_enabled")), "listen_loopback": _loopback_only(config), "proxy": _proxy(config),
             "machine": socket.gethostname() if not visitor and _machine_shown(config) else None,
             "elsewhere": None if visitor else _elsewhere(config),
+            "program": None if visitor else _program(config),
             "desktop": desktop(), "local_connect": bool(local_connect),
             "host_known": guard.asked_host_refusal() is None, "hosted": guard.hosted_site()}

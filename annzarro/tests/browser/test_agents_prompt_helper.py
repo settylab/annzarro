@@ -60,8 +60,8 @@ def test_the_copied_prompt_connects_the_real_helper(world, way, said):
     page, helper, name = world.page(), Helper(world.folder), f"Agent {way}"
     words = _words(world.prompt(page), name)
     if way == "page":
-        told = fingerprint.read_connect_string(words[4])
-        words[4] = fingerprint.connect_string(told.fingerprint, told.invitation, free_port())
+        told = fingerprint.read_connect_string(words[3])
+        words[3] = fingerprint.connect_string(told.fingerprint, told.invitation, free_port())
     printed = helper.run(words)
     assert printed.splitlines()[-1].startswith("Next: ")
     world.paste(page, printed)                       # the whole output, as a user may copy it
@@ -71,16 +71,14 @@ def test_the_copied_prompt_connects_the_real_helper(world, way, said):
     expect(page.locator("#agents-panel .agents-card", has_text="Does your agent say so?")).to_contain_text(said)
     show_part(page, "Agents")
     expect(page.locator(ROWS)).to_contain_text(said)
-    answers = helper.run(["annzarro", "mcp", "--connect", words[3], "--name", name], "".join(json.dumps(m) + "\n" for m in (INITIALIZE, INITIALIZED, WHOAMI)))
+    answers = helper.run(["annzarro", "mcp", "--connect", words[7], "--name", name], "".join(json.dumps(m) + "\n" for m in (INITIALIZE, INITIALIZED, WHOAMI)))
     answer = json.loads(answers.splitlines()[-1])
     assert answer["result"]["isError"] is False and answer["result"]["structuredContent"]["datasets"] == [os.path.basename(DATASET)], answer
 
 
-def test_the_prompt_for_the_users_own_account_needs_no_code(world):
+def test_the_same_prompt_needs_no_code_under_the_users_own_account(world):
     page = world.panel(world.page())
     show_part(page, "Agents")
-    page.click(f"{GIVE} label[for='agents-place-mine']")
-    expect(page.locator("#agents-paste")).to_be_hidden()
     page.click(f"{GIVE} button:text-is('Copy')")
     expect(page.locator(f"{GIVE} [role=status]")).to_contain_text("Copied")
     words = _words(page.evaluate("() => window.__copied"), "Own agent")
@@ -91,6 +89,7 @@ def test_the_prompt_for_the_users_own_account_needs_no_code(world):
         page.click("#agents-panel button:has-text('Review…')", timeout=60000)
         dialog = page.locator(".agents-dialog")
         expect(dialog).to_contain_text("Own agent")
+        expect(dialog).to_contain_text("under your account, without a code")
         world.allow(page)
         out, errors = process.communicate(timeout=100)
     finally:

@@ -14,6 +14,9 @@ export const WSL = 'An agent inside WSL normally cannot reach this app. Run the 
 
 export const OPEN_DATASET_FIRST = 'Open a dataset first: an agent can only read datasets that are open here when you allow it.';
 
+/** Where an agent of the user's own account finds AnnZarro without the prompt's addresses. */
+export const NO_CODE_HERE = 'An agent on AnnZarro\u2019s computer under your account needs no code: its request appears under For you.';
+
 // ---- the paste
 export const PASTE_HERE = 'Paste the request code your agent printed. It starts with AZA1-. The agent will belong to this page.';
 export const ONLY_YOUR_OWN = 'Allow only a code that your own agent printed. Whoever holds the key behind this code becomes the agent.';

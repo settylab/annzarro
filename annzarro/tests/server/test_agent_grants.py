@@ -7,12 +7,13 @@ import json
 import os
 import re
 import stat
+import sys
 from datetime import datetime, timezone
 
 import pytest
 
 from annzarro.server.admin import audit, state_dir as admin_dir
-from annzarro.server.agent import activity, grants, limits, owner, pairing, store, views
+from annzarro.server.agent import activity, grants, limits, owner, pairing, reach, store, views
 from annzarro.tests.server.agent_keys import Agent
 from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
 
@@ -20,7 +21,7 @@ CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
-REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "desktop", "local_connect", "host_known", "hosted"}
+REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "program", "desktop", "local_connect", "host_known", "hosted"}
 
 
 @pytest.fixture(autouse=True)
@@ -77,6 +78,22 @@ def test_state_machine_name_is_shown_only_where_status_would_show_it(tmp_path):
         assert bool(Page(world, user).get("state").get_json()["policy"]["reach"]["elsewhere"]) is named, "the name for another computer, where it listens there"
     hosted = make_world(tmp_path / "hosted", auth=True, host="0.0.0.0")
     assert [bool(Page(hosted, name).get("state").get_json()["policy"]["reach"]["elsewhere"]) for name in ("alice", "root")] == [False, True]
+
+
+def test_the_path_of_the_program_is_told_to_the_owner_and_to_an_administrator(tmp_path, monkeypatch):
+    """The prompt names it; a visitor: test_agent_visitors.py."""
+    name = "annzarro.exe" if os.name == "nt" else "annzarro"
+    (tmp_path / "bin").mkdir()
+    monkeypatch.setattr(reach.sysconfig, "get_path", lambda which: {"scripts": str(tmp_path / "bin")}[which])
+    login, off = make_world(tmp_path / "a", auth=True), make_world(tmp_path / "b", auth=False, host="0.0.0.0")
+    told = lambda app, user=None: Page(app, user).get("state").get_json()["policy"]["reach"]["program"]
+    assert told(off) is None, "no such command beside this server"
+    (tmp_path / "bin" / name).write_text("")
+    (tmp_path / "bin" / name).chmod(0o755)
+    its = {"path": str(tmp_path / "bin" / name), "platform": sys.platform}
+    assert (told(off), told(login, "root"), told(login, "alice"), told(login, "bob")) == (its, its, None, None)
+    monkeypatch.setattr(reach, "desktop", lambda: True)
+    assert told(off) is None, "the app knows its own"
 
 
 def test_state_reach_says_what_the_server_knows(tmp_path):

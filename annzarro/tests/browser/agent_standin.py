@@ -21,9 +21,10 @@ COMMAND = re.compile(r"`(annzarro agent connect [^`]+)`")
 class StandIn:
     def __init__(self, prompt, folder, name="Claude Code", key=None):
         words = shlex.split(COMMAND.search(prompt).group(1).replace("<a short name for yourself>", shlex.quote(name)))
-        assert words[:3] == ["annzarro", "agent", "connect"] and words[5:] == ["--name", name], words
-        self.address, self.name = words[3], name
-        self.server_key, self.invitation, self.port = fingerprint.read_connect_string(words[4])
+        assert words[:3] == ["annzarro", "agent", "connect"] and words[4::2] == ["--instance", *["--at"] * (len(words[4::2]) - 2), "--name"] and words[-1] == name, words
+        self.addresses, self.name = words[7:-1:2], name
+        self.address = self.addresses[0]
+        self.server_key, self.invitation, self.port = fingerprint.read_connect_string(words[3])
         self._own(folder, key)
 
     def _own(self, folder, key=None):

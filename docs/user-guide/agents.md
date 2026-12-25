@@ -56,8 +56,9 @@ part's name, the arrow keys change the part.
 Open the dataset the agent may read, then the panel. In its part **Agents**, under **Connect an agent**
 (**Connect another agent** once you have one):
 
-1. **Copy the prompt.** Press **Copy** and paste the text into your agent's chat. If your page is at an
-   address that works only on one computer (such as localhost), the panel first asks where the agent runs.
+1. **Copy the prompt.** Press **Copy** and paste the text into your agent's chat. It is the same wherever
+   the agent runs: its command tries the addresses in it. Where AnnZarro has no address for other computers,
+   the panel says what to do.
 2. **Paste the agent's code.** The agent prints a request code that starts with `AZA1-`. Paste it under
    **Allow an agent** and press **Continue…**.
 3. **Allow.** Select the datasets the agent may read and press **Allow**. Then tell your agent to go on.
@@ -67,9 +68,8 @@ page then waits up to {limit}`key_grants.REQUEST_S|/60|words` minutes. When the 
 connected from and whether the connection is encrypted, and asks whether your agent says so too.
 **Remove** ends it if not.
 
-**An agent under your own account on AnnZarro's computer** needs no code. Choose that answer in the panel
-and give the agent the shorter prompt. Its request appears under **For you**. The desktop app works
-the same way.
+**An agent under your own account on AnnZarro's computer** needs no code, except where AnnZarro has a sign-in. Give
+it the same prompt: its request appears under **For you**. The desktop app works the same way.
 
 **A program that speaks MCP itself**, without the `annzarro` program, can connect only to a site with HTTPS. There
 the panel has **Other ways to connect**. It makes a pairing code that works once, for

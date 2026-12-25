@@ -43,5 +43,5 @@ test('which page unlocked is left out of the sentence, and said under Show all',
 });
 
 test("a local connection is described without repeating where it came from", () => {
-    assert.equal(howWords({ via: 'local' }), 'without a pairing code');
+    assert.equal(howWords({ via: 'local' }), 'under your account, without a code');
 });

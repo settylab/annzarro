@@ -13,17 +13,18 @@ export const GUIDE_URL = 'https://annzarro.readthedocs.io/en/latest/user-guide/a
  * @param {object} policy - state.policy
  * @param {string} instance - the instance id
  * @param {boolean} desktopFlag - the page is the desktop app's
- * @param {{cli?: string|null, platform?: string|null}} [program] - the program the desktop app ships, and its platform
+ * @param {{cli?: string|null, platform?: string|null}} [program] - the program the desktop app ships, and its platform; elsewhere the server tells its own, to whom it may
  */
 export function reachFacts(loc, root, policy, instance, desktopFlag, program = {}) {
     const reach = (policy && policy.reach) || {};
     const loopbackBrowser = isLoopbackHost(loc.hostname);
     const desktop = !!(desktopFlag || reach.desktop);
+    const own = (desktop ? { path: program.cli, platform: program.platform } : reach.program) || {};
     const publicUrl = (policy && policy.public_url) || null;
     return {
         desktop,
-        cli: desktop ? program.cli || null : null,
-        platform: program.platform || null,
+        cli: own.path || null,
+        platform: own.platform || null,
         loopbackBrowser,
         plainHttpBeyondLoopback: loc.protocol === 'http:' && !loopbackBrowser,
         browserAddress: `${loc.origin}${root}`,

@@ -83,7 +83,6 @@ class World:
     def prompt(self, page):
         """The prompt, as Copy puts it into the clipboard."""
         show_part(self.panel(page), "Agents")
-        page.click(f"{GIVE} label[for='agents-place-there']")
         page.evaluate("() => { window.__copied = null; }")
         page.click(f"{GIVE} button:text-is('Copy')")
         expect(page.locator(f"{GIVE} [role=status]")).to_contain_text("Copied")

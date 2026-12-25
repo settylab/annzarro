@@ -2596,7 +2596,6 @@
   "test_allow_needs_a_dataset_the_user_has_open",
   "test_an_unlock_key_in_a_plain_http_address_beyond_loopback_is_never_sent_and_leaves_the_address",
   "test_button_states_follow_the_state_answer_and_the_accessible_name_carries_them",
-  "test_choosing_a_connect_answer_keeps_the_keyboard_focus",
   "test_decline_a_drawing",
   "test_deny_pause_resume_revoke_and_the_scopes",
   "test_escape_closes_the_panel_and_gives_the_focus_back_to_the_button",
@@ -2653,7 +2652,7 @@
  ],
  "annzarro/tests/browser/test_agents_prompt_helper.py": [
   "test_the_copied_prompt_connects_the_real_helper",
-  "test_the_prompt_for_the_users_own_account_needs_no_code"
+  "test_the_same_prompt_needs_no_code_under_the_users_own_account"
  ],
  "annzarro/tests/browser/test_agents_proposals.py": [
   "test_a_copy_of_the_app_in_a_frame_of_the_tab_leaves_the_mark_of_the_preview",
@@ -9994,11 +9993,12 @@
   "what is gone is not asked about again, nor on a page that was locked"
  ],
  "annzarro/tests/js/agents-connect-line.test.mjs": [
-  "a loopback page asks first; under the user\\'s own account no code is needed",
-  "a page at an address of its own asks nothing and gives that address, in exactly two lines",
   "a value of another form never reaches the command",
-  "each other place has its address",
-  "the app: its own program, under the user\\'s account without a code, under another with one"
+  "every address the page may tell, once, the computer\\'s own first",
+  "the program\\'s path is quoted for its shell, and left out where there is none to tell or it cannot be quoted",
+  "the whole prompt, on a page that others reach too",
+  "what the user does for an agent on another computer is said where the prompt has no address for it",
+  "without the command an agent reads at the address for other computers, where there is one"
  ],
  "annzarro/tests/js/agents-connect-prompt.test.mjs": [
   "a value of another form is refused, never repaired: no plain http, no code of another shape",
@@ -10133,8 +10133,8 @@
   "a server that does not answer is said, and Retry asks",
   "after a refusal the next press carries the version the refusal told, until the state shown is another",
   "another answer is copied and shown",
-  "another answer to the question while Copy waits for the server copies nothing more",
-  "each refusal has its sentence, and a locked page says nothing here"
+  "each refusal has its sentence, and a locked page says nothing here",
+  "nobody is asked where the agent runs, and the field for the code always stands there"
  ],
  "annzarro/tests/js/agents-levels.test.mjs": [
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
@@ -17643,6 +17643,7 @@
   "test_the_admins_image_setting_limits_what_the_user_may_give",
   "test_the_audit_and_activity_never_hold_a_code_or_a_key",
   "test_the_loopback_addresses_have_no_count_of_their_own",
+  "test_the_path_of_the_program_is_told_to_the_owner_and_to_an_administrator",
   "test_the_settings_are_declared_with_their_defaults_and_read_validated",
   "test_the_store_keeps_a_slow_salted_hash_and_says_which",
   "test_the_view_body_is_exactly_the_documented_one",

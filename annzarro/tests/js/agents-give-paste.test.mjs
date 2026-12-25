@@ -34,7 +34,7 @@ const newer = () => { const body = NEWER.slice(5).replace(/-/g, ''); return `${N
 async function give(answers, copies, env = {}) {
     const w = { asked: 0, copied: [], clock: 0 };
     const api = { makePrompt: async () => { const next = answers[Math.min(w.asked, answers.length - 1)]; w.asked += 1; if (next instanceof Error) throw next; return { connect: next, expires: '2099-01-01T00:00:00Z' }; } };
-    w.section = createGiveSection({ api, getState: () => ({ policy: { reach: {} } }), instance: () => 'x', isOpen: () => true, paste: async () => null, location: LOC,
+    w.section = createGiveSection({ api, getState: () => ({ policy: { reach: {} } }), instance: () => '3f9c21ab6d0e4c57a1b2c3d4e5f60718', isOpen: () => true, paste: async () => null, location: LOC,
         copy: async (text) => { w.copied.push(text); return copies ? copies.shift() : true; }, now: () => w.clock, ...env });
     globalThis.document.body.append(w.section.el);
     w.section.refresh();
@@ -73,7 +73,7 @@ test('a browser that copies only inside the press: what is shown stays what the 
 test('a prompt is not asked for over and over where this computer\'s clock is wrong', async () => {
     let asked = 0;
     const section = createGiveSection({ api: { makePrompt: async () => { asked += 1; return { connect: CONNECT, expires: '2000-01-01T00:00:00Z' }; } }, getState: () => ({ policy: { reach: {} } }),
-        instance: () => 'x', isOpen: () => asked < 50, paste: async () => null, location: LOC, copy: async () => true });
+        instance: () => '3f9c21ab6d0e4c57a1b2c3d4e5f60718', isOpen: () => asked < 50, paste: async () => null, location: LOC, copy: async () => true });
     section.refresh();
     await settle();
     assert.equal(asked, 1);
@@ -95,18 +95,13 @@ test('a prompt that stood too long is never copied as it is: the new one is, or 
     assert.match(strict.text(), /Copied/);
 });
 
-test('another answer to the question while Copy waits for the server copies nothing more', async () => {
-    const reach = { listen_loopback: false, server_port: 8050 };
-    const w = await give([CONNECT, newer()], null, { location: { hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1:8050', port: '8050' }, getState: () => ({ policy: { reach } }) });
-    const choose = async (value) => { const box = w.section.el.all().find((n) => n.attrs.value === value); for (const f of box.listeners.change) f(); };
-    await choose('there');
-    await settle();
-    const pressed = w.press('Copy');
-    await choose('elsewhere');
-    await pressed;
-    assert.equal(w.copied.length, 1);
-    assert.match(w.copied[0], /127\.0\.0\.1:8050/);
-    assert.doesNotMatch(w.text(), /Copied/);
+test('nobody is asked where the agent runs, and the field for the code always stands there', async () => {
+    const reach = { listen_loopback: true, server_port: 8050, local_connect: true };
+    const w = await give([CONNECT], null, { location: { hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1:8050', port: '8050' }, getState: () => ({ policy: { reach } }) });
+    assert.equal(w.section.el.all().filter((n) => n.attrs.type === 'radio').length, 0);
+    assert.ok(w.text().includes(CONNECT) && w.section.el.all().some((n) => n.attrs.id === 'agents-paste'));
+    assert.match(w.text(), /under your account needs no code: its request appears under For you/);
+    assert.doesNotMatch((await give([CONNECT])).text(), /needs no code/, 'not where such an agent needs one');
 });
 
 test('a server that does not answer is said, and Retry asks', async () => {

@@ -15,8 +15,9 @@ CONNECT = fingerprint.connect_string(fingerprint.of(b"a key", wire.SERVER_KEY_PR
 ASK = """
 import { firstPrompt } from './static/js/agents/connect-line.js';
 import { WAY } from './static/js/agents/connect-words.js';
-const facts = { loopbackBrowser: false, browserAddress: 'http://127.0.0.1:8000' };
-console.log(JSON.stringify({ way: Object.values(WAY), prompt: firstPrompt({ facts, place: null, connect: process.argv[1] }).text }));
+const facts = { loopbackBrowser: true, browserAddress: 'http://127.0.0.1:8000', serverPort: 8000, prefix: '', listensBeyond: true, hostElsewhere: 'lab-server',
+    instance: 'f0a55bd1' + '0'.repeat(24), cli: '/opt/annzarro/bin/annzarro', platform: 'linux' };
+console.log(JSON.stringify({ way: Object.values(WAY), prompt: firstPrompt({ facts, connect: process.argv[1] }).text }));
 """
 
 

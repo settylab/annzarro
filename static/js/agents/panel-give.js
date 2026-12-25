@@ -1,13 +1,13 @@
 /**
  * "Connect an agent" by a request code (contract 0.10.0, 6.5 and 6.3): first the prompt the user gives to the agent, then the field for the
- * code the agent prints. On a loopback page one question comes before the prompt: where the agent runs, because that decides the address.
+ * code the agent prints. One that runs under the user's own account on AnnZarro's computer prints none.
  *
  * The prompt holds an invitation that ends, so Copy asks the server for it anew. What is shown is copied at once, inside the press, which is
  * the only moment some browsers allow it, and again where the server's answer is another one.
  */
 import { h, button, repaint } from './dom.js';
-import { places, firstPrompt } from './connect-line.js';
-import { OPEN_DATASET_FIRST, PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
+import { firstPrompt } from './connect-line.js';
+import { NO_CODE_HERE, OPEN_DATASET_FIRST, PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
 import { reachFacts } from './facts.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
@@ -29,13 +29,11 @@ export function createGiveSection(env) {
     const loc = env.location || globalThis.location;
     const copy = env.copy || copyText;
     const now = env.now || Date.now;
-    let place = null;
     let given = null;           // {connect, at}: the server's last answer, and when it came by this computer's clock
     let asking = null;
     let failed = false;
     let said = '';
     let painted = null;
-    let toShow = false;         // the user chose a place: its prompt is scrolled into view once it is there
 
     let program = {};
     const shell = globalThis.api;
@@ -88,7 +86,7 @@ export function createGiveSection(env) {
     }
     const live = () => !!given && now() - given.at < FRESH_MS;
     const compose = () => {
-        try { return firstPrompt({ facts: facts(), place, connect: given ? given.connect : undefined }); } catch {
+        try { return firstPrompt({ facts: facts(), connect: given ? given.connect : undefined }); } catch {
             // a value from AnnZarro has an unexpected form: no prompt is better than a wrong one, since it goes into a command
             return { kind: 'none', note: 'This AnnZarro sent a value the prompt cannot use safely, so no prompt is shown. Reload the page; if it stays, tell the administrator.' };
         }
@@ -97,15 +95,11 @@ export function createGiveSection(env) {
     async function copyPrompt() {
         const shown = compose();
         if (shown.kind !== 'text') return;
-        const chosen = place;
         const before = given;
-        const early = !shown.code || live() ? copy(shown.text) : false;       // one that may have ended is not given out
-        let fresh = shown;
-        if (shown.code) {
-            await fetchGiven();
-            fresh = compose();
-            if (failed || place !== chosen || fresh.kind !== 'text') { refresh(); return; }
-        }
+        const early = live() ? copy(shown.text) : false;       // one that may have ended is not given out
+        await fetchGiven();
+        const fresh = compose();
+        if (failed || fresh.kind !== 'text') { refresh(); return; }
         let done = await early;
         if (fresh.text !== shown.text || !done) {
             const newer = await copy(fresh.text);
@@ -117,46 +111,30 @@ export function createGiveSection(env) {
         refresh();
     }
 
-    function question(choices) {
-        const name = 'agents-place';
-        return h('fieldset', { class: 'agents-question' }, h('legend', { class: 'small fw-semibold mb-1', text: 'Where does your agent run?' }),
-            ...choices.map(([value, label]) => {
-                const id = `${name}-${value}`;
-                return h('div', { class: 'form-check' },
-                    h('input', { class: 'form-check-input', attrs: { type: 'radio', name, id, value, checked: value === place }, data: { focusKey: id }, on: { change: () => { place = value; said = ''; toShow = true; refresh(); } } }),
-                    h('label', { class: 'form-check-label small', text: label, attrs: { for: id } }));
-            }));
-    }
-
     function promptParts(shown, known) {
         const note = (text, kind = 'text-muted') => h('p', { class: `small ${kind} mb-1`, text });
-        if (shown.kind === 'question') return [];
         if (shown.kind === 'none') return [note(shown.note, 'fw-semibold')];
-        const notes = [shown.code !== false && known.plainHttpBeyondLoopback ? note(UNENCRYPTED_PAGE, 'fw-semibold') : null, shown.note ? note(shown.note) : null,
-            shown.code !== false && known.desktop && known.platform === 'win32' ? note(WSL) : null];
+        const notes = [known.plainHttpBeyondLoopback ? note(UNENCRYPTED_PAGE, 'fw-semibold') : null, shown.note ? note(shown.note) : null,
+            known.desktop && known.platform === 'win32' ? note(WSL) : null];
         if (failed) return [...notes, h('p', { class: 'small text-danger mb-1', attrs: { role: 'alert' }, text: NO_PROMPT }), button('Retry', () => { failed = false; refresh(); }, { focusKey: 'give-again' })];
         if (shown.kind === 'needs_string') return [...notes, note('Asking AnnZarro for the prompt\u2026')];
         return [...notes, h('pre', { class: 'agents-line', text: shown.text, attrs: { tabindex: '0', 'aria-label': 'Prompt for your agent' } }),
             h('div', { class: 'd-flex align-items-center gap-2 mt-1' }, button('Copy', copyPrompt, { kind: 'primary', focusKey: 'give-copy' }), status),
-            shown.code ? null : note('It needs no code. Its request then appears under For you.')];
+            known.localConnect || known.desktop ? note(NO_CODE_HERE) : null];
     }
 
     function refresh() {
         const known = facts();
-        const choices = places(known);
         const shown = compose();
         if (shown.kind === 'needs_string' && !failed && !asking && env.isOpen()) fetchGiven().then(refresh);
-        pasteStep.hidden = shown.code === false;
         if (status.textContent !== said) status.textContent = said;
         const noDataset = !!env.hasDataset && !env.hasDataset();
-        const key = JSON.stringify([noDataset, choices, place, shown, failed, known.platform]);
+        const key = JSON.stringify([noDataset, shown, failed, known.platform, known.localConnect]);
         if (key === painted) return;
         painted = key;
         const held = top.contains(document.activeElement);
         repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt', attrs: { tabindex: '-1' } }),
-            noDataset ? h('p', { class: 'small fw-semibold mb-1', text: OPEN_DATASET_FIRST }) : null, choices.length ? question(choices) : null, ...promptParts(shown, known)]);
-        const last = toShow && shown.kind !== 'needs_string' && top.lastChild;
-        if (last) { toShow = false; if (last.scrollIntoView) last.scrollIntoView({ block: 'nearest' }); }
+            noDataset ? h('p', { class: 'small fw-semibold mb-1', text: OPEN_DATASET_FIRST }) : null, ...promptParts(shown, known)]);
         // the control that held the focus is gone (Retry): the next one to press, else the heading of the step
         if (held && !top.contains(document.activeElement)) (top.querySelector('button') || top.firstChild).focus({ preventScroll: true });
     }

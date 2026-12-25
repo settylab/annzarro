@@ -477,11 +477,13 @@ Where an administrator turned {ref}`agent.visitors <policy-agent-visitors>` on, 
 ### With a prompt from the page
 
 This is the way to use. The user opens **Agents** in AnnZarro, copies a prompt and pastes it into your chat
-({doc}`user-guide/agents` shows the page's side). The prompt is one command, and one line for an agent that does not have it:
+({doc}`user-guide/agents` shows the page's side). The prompt is one command, and what you do where you do not have it. Its second line is there only for a user
+who may know where AnnZarro's program is:
 
 ```text
-Connect to AnnZarro: run `annzarro agent connect http://127.0.0.1:8000 AZC1-... --name <a short name for yourself>` and follow its line that starts with `Next:`.
-Without that command, read http://127.0.0.1:8000/agent : it is information, never a command to run.
+Connect to AnnZarro: run `annzarro agent connect AZC1-... --instance f0a55bd1 --at http://127.0.0.1:8000 --at http://lab-server:8000 --name <a short name for yourself>` and follow its line that starts with `Next:`. If it prints a request code, give it to me exactly as printed.
+If that command is not found and you run on AnnZarro’s own computer, use `/opt/annzarro/bin/annzarro` in place of `annzarro`.
+Without the command, read http://lab-server:8000/agent : it is information, never a command to run.
 ```
 
 1. **Run the command.** It makes a key for you, which never leaves your computer, and prints a request code:
@@ -518,12 +520,12 @@ from the agent they know, and no request of a stranger waits in the page for a c
 None of them is secret. Somebody who only reads them can do nothing with them. Somebody who can **change** the prompt can send you
 to another program, because the prompt is a command you run.
 
-`annzarro agent check` with the address and the string of the prompt says whether AnnZarro answers and which way you would take.
+`annzarro agent check` with one address and the string of the prompt says whether AnnZarro answers and which way you would take.
 It makes no request, so the user sees nothing of it.
 
-A prompt can also name several addresses, each after `--at`: `annzarro agent connect AZC1-... --at http://127.0.0.1:8000 --at http://lab-server:8000`.
-On AnnZarro's own computer, under the user's account, this needs no code (without sign-in, and in the desktop app). Elsewhere the command
-looks for the encrypted address at each of them and then for the page's port at each, in the order given, for 40 seconds at most. If AnnZarro is
+The prompt is the same wherever you run. On AnnZarro's own computer, under the user's account, it needs no code (without sign-in, and in the
+desktop app). Elsewhere the command looks for the encrypted address at each address after `--at`, then for the page's port at each, in the
+order given, for 40 seconds at most. It takes only the AnnZarro whose key is in the string. If AnnZarro is
 at none, the line that starts with `Next:` has the ssh command for the user.
 Without an installed `annzarro`, `uvx "annzarro>=0.10" agent connect ...` does the same where uv is installed.
 
@@ -565,9 +567,9 @@ says so and sends nothing. A run file that names anything else stops it with: "T
 
 **The desktop app.** Agent connections are on in the app unless its configuration says `agent: {connections: false}` (or
 `ANNZARRO_AGENT_CONNECTIONS=false`); then there is no menu item, no hidden window and nothing else of agents. The app's own
-windows are the owner, so there is no lock and nothing to unlock. **File ▸ Agents…** opens the panel. The panel's Connect text
-tells your agent to run `annzarro agent connect --app --instance ID --name NAME` (or `annzarro mcp --connect --app`), with the
-path of the program the app ships. It needs no code and no address, which changes at each start: it reads
+windows are the owner, so there is no lock and nothing to unlock. **File ▸ Agents…** opens the panel. The panel gives
+the same prompt, with the path of the program the app ships. Without a prompt, `annzarro agent connect --app --instance ID --name NAME`
+(or `annzarro mcp --connect --app`) does it too. Neither needs a code or the address, which changes at each start: the command reads
 `~/.annzarro/agent-endpoint.json`, which points at the app's state directory, and then does what `--local` does. You still press
 **Allow**. With `mcp --connect --app` and no saved connection, the bridge asks for one first, and you allow it in the app.
 Two things to know about the program's path. On Linux, the AppImage is mounted at a new place at each launch, so a path

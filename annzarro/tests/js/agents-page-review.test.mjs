@@ -38,7 +38,7 @@ test('a page that came over plain http from another computer says so above the p
     const connect = 'AZC1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-4Z6Q-Q4KH-L6CY-WH27-D73S-DF';
     for (const [protocol, said] of [['http:', true], ['https:', false]]) {
         const location = { hostname: 'lab.example.org', protocol, origin: `${protocol}//lab.example.org`, port: '' };
-        const section = createGiveSection({ api: { makePrompt: async () => ({ connect }) }, getState: () => ({ policy: { reach: {} } }), instance: () => 'x', isOpen: () => true, paste: async () => null, location, copy: async () => true });
+        const section = createGiveSection({ api: { makePrompt: async () => ({ connect }) }, getState: () => ({ policy: { reach: {} } }), instance: () => '3f9c21ab6d0e4c57a1b2c3d4e5f60718', isOpen: () => true, paste: async () => null, location, copy: async () => true });
         section.refresh();
         await new Promise((resolve) => setTimeout(resolve, 5));
         assert.ok(section.el.textContent.includes(connect));
@@ -69,7 +69,7 @@ test('a waiting code says to tell the agent; a code whose agent came already doe
 test('without an open dataset step 1 says so, and no longer once one is open; a refused paste marks the field', async () => {
     const location = { hostname: 'lab.example.org', protocol: 'https:', origin: 'https://lab.example.org', port: '' };
     let open = false;
-    const section = createGiveSection({ api: { makePrompt: async () => { throw new Error('no'); } }, getState: () => ({ policy: { reach: {} } }), instance: () => 'x', isOpen: () => true, paste: async () => 'Wrong.', location, hasDataset: () => open });
+    const section = createGiveSection({ api: { makePrompt: async () => { throw new Error('no'); } }, getState: () => ({ policy: { reach: {} } }), instance: () => '3f9c21ab6d0e4c57a1b2c3d4e5f60718', isOpen: () => true, paste: async () => 'Wrong.', location, hasDataset: () => open });
     section.refresh();
     assert.ok(section.el.textContent.includes('Open a dataset first'));
     open = true;
