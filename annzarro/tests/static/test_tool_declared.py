@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.server.agent import errors, limits, proposal_form, proposal_tools, render_images, render_tools, renders, tools  # noqa: F401
+from annzarro.server.agent import errors, guide_tools, guides, limits, proposal_form, proposal_tools, render_images, render_tools, renders, tools  # noqa: F401
 from annzarro.tests.server.test_docs_mcp import walk_every_tool
 
 AGENT = Path(tools.__file__).parent
@@ -49,6 +49,11 @@ HANDLER_LIMITS = [
     ("check_panel_set", "dataset", "", "minLength"),
     ("plot_spec", "dataset", "", "minLength"), ("plot_spec", "panel", "", "minLength"),
     ("plot_spec", "panel", "x" * (tools.MAX_ID + 1), "maxLength"),
+    ("propose_guide", "controls", ["agents.allow"], "enum"), ("propose_guide", "controls", [], "minItems"),
+    ("propose_guide", "controls", ["plot.3d"] * (guides.STEPS_MAX + 1), "maxItems"),
+    ("propose_guide", "texts", ["x" * (guides.TEXT_CHARS + 1)], "maxLength"), ("propose_guide", "texts", ["a\n" * guides.TEXT_LINES + "a"], "maxLines"),
+    ("propose_guide", "title", "x" * (guides.TITLE_CHARS + 1), "maxLength"), ("propose_guide", "panels", ['"]'], "pattern"),
+    ("get_guide", "guide", "", "minLength"), ("get_guide", "guide", "x" * (tools.MAX_ID + 1), "maxLength"),
 ]
 
 #: Keys of a ``returns`` that the walk of every tool does not reach, each with the reason (the other way, a key answered and not
@@ -235,7 +240,8 @@ HANDLERS = {"pair": ("tools", "pair"), "whoami": ("tools", "whoami"), "describe_
             "get_view": ("tools", "get_view"), "render": ("tools", "_render"), "get_render": ("tools", "_get_render"),
             "wait_for_render": ("tools", "_wait_for_render"), "cancel_render": ("tools", "_cancel_render"),
             "propose_view": ("proposal_tools", "propose_view"), "get_proposal": ("proposal_tools", "get_proposal"),
-            "wait_for_decision": ("proposal_tools", "wait_for_decision"), "withdraw_proposal": ("proposal_tools", "withdraw_proposal")}
+            "wait_for_decision": ("proposal_tools", "wait_for_decision"), "withdraw_proposal": ("proposal_tools", "withdraw_proposal"),
+            "propose_guide": ("guide_tools", "propose_guide"), "get_guide": ("guide_tools", "get_guide")}
 #: a call on a parameter of this name goes to this module (``tools._drawing`` hands the drawing module to its functions as ``module``)
 PARAMETER_MODULES = {"module": "render_tools"}
 #: ``(tool, code)`` a handler reaches and never tells the agent as such, with why
@@ -252,6 +258,8 @@ DYNAMIC = {
     ("get_render", "images_off"): "``renders.may_draw`` verdicts, raised by ``render_tools._need_may_draw`` as ``ToolRefusal(verdict.code)``",
     ("wait_for_render", "images_off"): "the same verdicts",
     ("pair", "invalid_code"): "``pair.redeem`` failures, raised by ``tools.pair`` as ``ToolError(failure)``",
+    ("propose_guide", "guide_running"): "``guides.create``, raised by ``guide_tools.propose_guide`` as ``ToolError(error.code)``",
+    ("get_guide", "not_found"): "``guides.find``, raised by ``guide_tools.get_guide`` the same way",
     ("pair", "too_many_agents"): "``grants.GrantError`` through ``pair.redeem`` and ``tools.pair``",
 }
 
@@ -330,7 +338,7 @@ def raised_under_handlers(table, root=AGENT):
     return failures
 
 
-RAISED_IN = {"tools.py": None, "render_tools.py": None, "proposal_tools.py": None, "proposal_form.py": None,
+RAISED_IN = {"guide_tools.py": None, "tools.py": None, "render_tools.py": None, "proposal_tools.py": None, "proposal_form.py": None,
              "renders.py": {"create", "select_panels", "find", "hand_out", "image_path", "cancel_by_agent"}}
 
 

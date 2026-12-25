@@ -14,7 +14,8 @@ from annzarro.server.policy import agents as settings
 from . import activity, grants, key_grants, levels, owner, pairing, reach, store, views
 from .instance import instance_id
 
-PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: [], "proposals": lambda config, user: []}
+PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: [], "proposals": lambda config, user: [],
+             "guides": lambda config, user: []}
 STAMPS = []
 TAIL = 20
 
@@ -66,7 +67,7 @@ def build(config, user, token=None, page=None) -> dict:
     visitor = grants.is_visitor(user)
     local = not visitor and _local_connect(config)
     unlock = _unlock(config, token)
-    provided = {key: _of_page(data, PROVIDERS[key](config, user), page) for key in ("renders", "drawn", "proposals")}
+    provided = {key: _of_page(data, PROVIDERS[key](config, user), page) for key in ("renders", "drawn", "proposals", "guides")}
     tail, _ = activity.of(config, user, limit=TAIL)        # read last: what the providers end is recorded
     return {**({"owner": unlock} if unlock else {}),
         "policy": {"images": settings.setting(config, "agent.images"), "values": settings.setting(config, "agent.values"),

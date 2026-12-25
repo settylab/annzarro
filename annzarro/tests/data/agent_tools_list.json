@@ -60,6 +60,25 @@
   }
  },
  {
+  "name": "get_guide",
+  "description": "What became of a guide of this agent. Budget: read, 60 calls a minute.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "guide": {
+     "type": "string",
+     "description": "The id propose_guide returned.",
+     "minLength": 1,
+     "maxLength": 64
+    }
+   },
+   "required": [
+    "guide"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "get_proposal",
   "description": "What became of a proposal of this agent: pending, accepted, declined or ended, and what the user's page reported of it. Budget: read, 60 calls a minute.",
   "inputSchema": {
@@ -187,6 +206,104 @@
    },
    "required": [
     "dataset"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "propose_guide",
+  "description": "Offer to show the user where to press: one to 5 steps, each a control from a fixed list and a text of yours. The user starts or declines it. AnnZarro then points at each control and names it itself; your text stands below as yours. AnnZarro and you press nothing: the user does. Budget: propose, 6 calls a minute.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "dataset": {
+     "type": "string",
+     "description": "One of the dataset names that whoami lists.",
+     "minLength": 1
+    },
+    "title": {
+     "type": "string",
+     "description": "What the guide is for. At most 80 characters.",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "controls": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 5,
+     "description": "The control of each step, in order: header.focused-gene (Focused gene); header.focused-cell (Focused cell); header.cells-shown (Cells shown); header.dataset-info (Dataset information); panel.controls (Hide or show controls); panel.split-side (Split side by side); panel.split-below (Split top and bottom); add.cell-plot (Cell Plot); add.gene-plot (Gene Plot); add.cell-table (Cell Table); add.gene-table (Gene Table); add.gene-signature (Gene Signature); add.cell-grouping (Cell Grouping); add.cell-gene (Cell-Gene Plot); add.cell-count (Cell Count Plot); plot.options (Plot options); plot.3d (3D); points.x (X); points.y (Y); points.color (Color); points.color-map (Map); points.size (Size); points.opacity (Opacity); points.table-filter (Table); cellgene.groups (Groups); cellgene.mode (Mode); cellgene.color (Color); cellgene.size (Size); cellgene.scale (Scale); cellgene.cluster (Cluster); cellgene.add-genes (Add genes); count.mode (Mode); count.x (X); count.color (Color); table.columns (Columns); table.filter (Filter); signature.search (Search genes); signature.add-from (Add from); signature.up-down (Up/Down); grouping.add-factor (Add factor).",
+     "items": {
+      "type": "string",
+      "enum": [
+       "header.focused-gene",
+       "header.focused-cell",
+       "header.cells-shown",
+       "header.dataset-info",
+       "panel.controls",
+       "panel.split-side",
+       "panel.split-below",
+       "add.cell-plot",
+       "add.gene-plot",
+       "add.cell-table",
+       "add.gene-table",
+       "add.gene-signature",
+       "add.cell-grouping",
+       "add.cell-gene",
+       "add.cell-count",
+       "plot.options",
+       "plot.3d",
+       "points.x",
+       "points.y",
+       "points.color",
+       "points.color-map",
+       "points.size",
+       "points.opacity",
+       "points.table-filter",
+       "cellgene.groups",
+       "cellgene.mode",
+       "cellgene.color",
+       "cellgene.size",
+       "cellgene.scale",
+       "cellgene.cluster",
+       "cellgene.add-genes",
+       "count.mode",
+       "count.x",
+       "count.color",
+       "table.columns",
+       "table.filter",
+       "signature.search",
+       "signature.add-from",
+       "signature.up-down",
+       "grouping.add-factor"
+      ]
+     }
+    },
+    "texts": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 5,
+     "description": "Your text for each step, for the user to read: at most 300 characters in 4 lines. It is shown as plain text.",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     }
+    },
+    "panels": {
+     "type": "array",
+     "maxItems": 5,
+     "description": "The id of each step's panel, or an empty text. Needed only where more than one open panel has the control.",
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{0,100}$"
+     }
+    }
+   },
+   "required": [
+    "dataset",
+    "title",
+    "controls",
+    "texts"
    ],
    "additionalProperties": false
   }

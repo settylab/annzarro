@@ -65,6 +65,9 @@ _declare("agent.max_level", Enum(list(LEVELS)), lambda config: "ask" if config.g
          "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "
          "arrive closed in the open tab; change: it may also replace the view there, as one step Undo takes back. Default ask with "
          "sign-in and change without; every agent still starts at ask.")
+_declare("agent.guides", Bool(), False, "Guides by agents",
+         "Whether an agent may offer to show a user where to press: up to five steps, each at a control from a fixed list, with a text of the "
+         "agent's. The user starts or declines each guide, and presses everything. Off by default.")
 _declare("agent.owner_max_age_h", Int(min=1, max=2160, restrictive="low"), 168, "Hours a page stays unlocked",
          "Without sign-in: the hours after an unlock at which a page is locked again whatever it does. Default 168, which is 7 days.")
 _declare("agent.owner_idle_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an unused unlock lasts",
@@ -107,7 +110,7 @@ _declare("agent.max_visitors", Int(min=1, max=1000, restrictive="low"), 32, "Mos
          "With agent.visitors: how many visitors are kept at one time, each with up to five agents. A visitor without an agent makes room for "
          "a new one; where all have agents, a new one is refused. A visitor and their agents end 12 hours after their last page was closed. Default 32.")
 
-SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.guides", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note", "agent.entrance", "agent.plain_http", "agent.port",
             "agent.min_version", "agent.visitors", "agent.max_visitors")
 

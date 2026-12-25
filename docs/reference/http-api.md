@@ -1120,6 +1120,9 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/proposals/{pid}/accept` | accepts it |
 | `POST /api/v1/agent/proposals/{pid}/decline` | declines it |
 | `POST /api/v1/agent/proposals/{pid}/result` | what the page shows after applying it |
+| `POST /api/v1/agent/guides/{gid}/start` | starts an agent's guide in this page |
+| `POST /api/v1/agent/guides/{gid}/decline` | declines it |
+| `POST /api/v1/agent/guides/{gid}/end` | the page closed it, at its last step or before |
 | `GET /api/v1/agent/renders/{rid}` | one drawing request |
 | `POST /api/v1/agent/renders/{rid}/consent` | the user's **Draw** |
 | `POST /api/v1/agent/renders/{rid}/decline` | the user's refusal |

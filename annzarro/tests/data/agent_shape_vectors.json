@@ -2099,6 +2099,343 @@
    "refusal": null
   }
  ],
+ "guide_decline": [
+  {
+   "body": {},
+   "refusal": null
+  },
+  {
+   "body": {
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  }
+ ],
+ "guide_end": [
+  {
+   "body": {
+    "done": false,
+    "page": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "done": false,
+    "page": "0123456789abcdef",
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "page"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "done": false
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": null
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": true
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": 0
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": 1.5
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": ""
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": "x"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": []
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": {}
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": "0123456789abcde"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": "0123456789abcdef0"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": "0123456789ABCDEF"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": "gggggggggggggggg"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "done": false,
+    "page": "0123456789abcdef\n"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  },
+  {
+   "body": {
+    "done": null,
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  },
+  {
+   "body": {
+    "done": true,
+    "page": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "done": 0,
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  },
+  {
+   "body": {
+    "done": 1.5,
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  },
+  {
+   "body": {
+    "done": "",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  },
+  {
+   "body": {
+    "done": "x",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  },
+  {
+   "body": {
+    "done": [],
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  },
+  {
+   "body": {
+    "done": {},
+    "page": "0123456789abcdef"
+   },
+   "refusal": "done"
+  }
+ ],
+ "guide_start": [
+  {
+   "body": {
+    "page": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "page": "0123456789abcdef",
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "page"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "page": null
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": true
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": 0
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": 1.5
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": ""
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "x"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": []
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": {}
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "0123456789abcde"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "0123456789abcdef0"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "0123456789ABCDEF"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "gggggggggggggggg"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "0123456789abcdef\n"
+   },
+   "refusal": "page"
+  }
+ ],
  "page_bye": [
   {
    "body": {

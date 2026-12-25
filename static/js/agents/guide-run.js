@@ -1,0 +1,105 @@
+/**
+ * The guide this page shows, one at a time (design 0.10.0, F5). The user starts it and presses Back, Next and End; AnnZarro points. Nothing here
+ * presses, types, chooses or changes the view: the page is read, scrolled to the ringed control once a step, and drawn over.
+ *
+ * What is on the page is looked at before every frame, so a dialog that opens finds no ring beside it, and a control that went or came twice
+ * is not ringed. The guide ends when the server's state no longer holds it (its agent was paused or revoked, or lost the dataset; its time ran
+ * out), when another dataset opens, and when the page is locked.
+ */
+import { asking, locate } from './guide-find.js';
+import { createCallout } from './guide-callout.js';
+
+const GONE = 'The guide ended: its agent was paused, its access ended, or its time ran out.';
+const OTHER = 'The guide ended: it was for another dataset.';
+
+/**
+ * @param {object} env
+ * @param {object} env.api - startGuide, declineGuide, endGuide
+ * @param {string} env.page - this load of the page
+ * @param {() => string|null} env.dataset - the dataset on screen
+ * @param {(a: string, b: string) => boolean} env.same - whether two paths are one dataset
+ * @param {() => void} env.closePanel
+ * @param {() => void} env.changed - ask the server for the state, and draw the cards again
+ * @param {(text: string) => void} env.say - a notice of AnnZarro's
+ * @param {(fn: Function) => any} [env.frame]
+ */
+export function createGuides(env) {
+    const doc = env.doc || globalThis.document;
+    const frame = env.frame || ((fn) => globalThis.requestAnimationFrame(fn));
+    let run = null;             // {id, steps, at, sought, callout}
+    let starting = false;
+
+    /** Take the guide off the page. `why`: words for the user, where they did not end it themselves. */
+    function close(why) {
+        const { callout } = run;
+        const held = callout.hasFocus();
+        run = null;
+        callout.remove();
+        const button = doc.getElementById('btn-agents');
+        if (held && button) button.focus({ preventScroll: true });          // a place to go on from, not a control of the guide
+        if (why) env.say(why);
+    }
+
+    function finish(done) {
+        const { id } = run;
+        close();
+        env.api.endGuide(id, { page: env.page, done }).catch((error) => console.warn('The end of a guide was not told:', error)).then(env.changed);
+    }
+
+    function look() {
+        const now = env.dataset();
+        if (!now || !env.same(now, run.dataset)) { const { id } = run; close(OTHER); env.api.endGuide(id, { page: env.page, done: false }).catch(() => {}).then(env.changed); return; }
+        if (asking(doc)) { run.callout.hide(); return; }
+        const found = locate(run.steps[run.at], doc);
+        const key = `${run.at}|${found.way}`;
+        if (found.why === 'away' && run.sought !== key) {
+            run.sought = key;            // once: the user may scroll away again
+            found.seek.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            return;
+        }
+        run.callout.show(run.steps, run.at, found);
+    }
+
+    function loop(mine) {
+        if (run !== mine) return;
+        look();
+        if (run === mine) frame(() => loop(mine));
+    }
+
+    function step(by) {
+        run.at = Math.min(Math.max(run.at + by, 0), run.steps.length - 1);
+        run.sought = null;
+        look();
+    }
+
+    return {
+        running: () => (run ? run.id : null),
+        /** The user pressed Start guide. Rejects where the server refuses. */
+        async start(guide) {
+            if (run || starting) return;
+            starting = true;
+            try { await env.api.startGuide(guide.id, { page: env.page }); } finally { starting = false; }
+            env.closePanel();
+            run = { id: guide.id, dataset: guide.dataset, steps: guide.steps, at: 0, sought: null };
+            const mine = run;
+            run.callout = createCallout({ agent: guide.agent, doc, on: {
+                back: () => step(-1), next: () => { if (run.at + 1 < run.steps.length) step(1); else finish(true); }, end: () => finish(false) } });
+            env.changed();
+            loop(mine);
+            if (run === mine) run.callout.focus();
+        },
+        async decline(guide) { await env.api.declineGuide(guide.id); env.changed(); },
+        /** Every state the server answers. */
+        onState(state) {
+            const held = state.guides || [];
+            // one this page ran and shows no more: it was locked meanwhile, and could not say so
+            const left = starting ? [] : held.filter((g) => g.status === 'running' && g.page === env.page && g.id !== (run && run.id));
+            for (const g of left) env.api.endGuide(g.id, { page: env.page, done: false }).catch(() => {});
+            if (run && !held.some((g) => g.id === run.id)) { close(GONE); env.changed(); }
+        },
+        /** The page is locked, or shows another user's agents. */
+        stop() { if (run) close(); },
+        /** The page closes. */
+        leave() { if (run) env.api.endGuide(run.id, { page: env.page, done: false }, true).catch(() => {}); },
+    };
+}

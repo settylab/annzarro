@@ -33,7 +33,7 @@
     <link rel="stylesheet" href="{{ static_url('css/fonts.css') }}">
     <!-- External Dependencies (local for offline use) -->
     <link rel="stylesheet" href="{{ static_url('vendor/css/bootstrap.min.css') }}">
-    {% if (agents_on or agents_blocked) and not stage %}<link rel="stylesheet" href="{{ static_url('css/agents.css') }}">{% endif %}
+    {% if (agents_on or agents_blocked) and not stage %}<link rel="stylesheet" href="{{ static_url('css/agents.css') }}"><link rel="stylesheet" href="{{ static_url('css/guide.css') }}">{% endif %}
     
     <!-- DataTables CSS Files (Bootstrap 5 styling) -->
     <link rel="stylesheet" href="{{ static_url('vendor/css/dataTables.bootstrap5.min.css') }}">
@@ -135,7 +135,7 @@
                                             <i class="fas fa-chevron-right"></i>
                                         </button>
                                     </div>
-                                    <div class="flex-grow-1"><input id="focused-gene" class="form-control" type="text" placeholder="Search genes" aria-label="Focused gene"></div>
+                                    <div class="flex-grow-1"><input id="focused-gene" data-guide="header.focused-gene" class="form-control" type="text" placeholder="Search genes" aria-label="Focused gene"></div>
                                 </div>
                             </div>
                             <div class="col focus-col">
@@ -150,7 +150,7 @@
                                             <i class="fas fa-chevron-right"></i>
                                         </button>
                                     </div>
-                                    <div class="flex-grow-1"><input id="focused-cell" class="form-control" type="text" placeholder="Search cells" aria-label="Focused cell"></div>
+                                    <div class="flex-grow-1"><input id="focused-cell" data-guide="header.focused-cell" class="form-control" type="text" placeholder="Search cells" aria-label="Focused cell"></div>
                                 </div>
                             </div>
                             <div class="col-auto header-actions">
@@ -202,7 +202,7 @@
                 <button id="refresh-dataset" type="button" class="btn btn-sm btn-outline-secondary dataset-refresh" hidden title="Refresh dataset" aria-label="Refresh dataset">
                     <i class="fas fa-sync-alt" aria-hidden="true"></i>
                 </button>
-                <button id="dataset-info" type="button" class="btn btn-sm btn-outline-secondary dataset-info-button" hidden
+                <button id="dataset-info" data-guide="header.dataset-info" type="button" class="btn btn-sm btn-outline-secondary dataset-info-button" hidden
                         data-bs-toggle="modal" data-bs-target="#dataset-info-modal" aria-haspopup="dialog"
                         aria-label="Dataset information" title="Dataset information">
                     <i class="fas fa-circle-info" aria-hidden="true"></i>
@@ -210,7 +210,7 @@
                 </div>
                 <span class="dataset-fact">
                     <span>Cells: <span id="cell-count">-</span></span>
-                    <button id="subset-button" type="button" class="btn btn-sm subset-badge" hidden>All cells</button>
+                    <button id="subset-button" data-guide="header.cells-shown" type="button" class="btn btn-sm subset-badge" hidden>All cells</button>
                     <span id="subset-parts" class="subset-parts" hidden>
                         <button id="subset-part-prev" type="button" class="btn btn-sm subset-part-step" aria-label="Previous part" title="Previous part">&lsaquo;</button>
                         <label class="subset-part-label">Part <input id="subset-part-input" type="number" min="1" step="1" class="subset-part-input" aria-label="Part number"> of <span id="subset-part-count">-</span></label>
@@ -247,9 +247,9 @@
                 <input type="text" class="tile-title" value="New Tile">
                 <button type="button" class="btn btn-sm btn-light tile-more" title="More" aria-label="More: split the panel, hide its controls" aria-haspopup="menu"><i class="fas fa-ellipsis-h" aria-hidden="true"></i></button>
                 <div class="tile-controls">
-                    <button class="btn btn-sm btn-light tile-toggle-controls" title="Toggle controls"><i class="fas fa-chevron-up"></i></button>
-                    <button class="btn btn-sm btn-light tile-split-h" title="Split side by side" aria-label="Split side by side"><svg class="split-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="2" x2="8" y2="14" stroke="currentColor" stroke-width="1.5"/></svg></button>
-                    <button class="btn btn-sm btn-light tile-split-v" title="Split top and bottom" aria-label="Split top and bottom"><svg class="split-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.5"/></svg></button>
+                    <button class="btn btn-sm btn-light tile-toggle-controls" data-guide="panel.controls" title="Toggle controls"><i class="fas fa-chevron-up"></i></button>
+                    <button class="btn btn-sm btn-light tile-split-h" data-guide="panel.split-side" title="Split side by side" aria-label="Split side by side"><svg class="split-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="2" x2="8" y2="14" stroke="currentColor" stroke-width="1.5"/></svg></button>
+                    <button class="btn btn-sm btn-light tile-split-v" data-guide="panel.split-below" title="Split top and bottom" aria-label="Split top and bottom"><svg class="split-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.5"/></svg></button>
                     <button class="btn btn-sm btn-light tile-close tile-closable" title="Close"><i class="fas fa-times"></i></button>
                 </div>
             </div>

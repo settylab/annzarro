@@ -102,7 +102,7 @@ def _returns(returns) -> str:
 
 
 def render() -> str:
-    from annzarro.server.agent import errors, limits, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+    from annzarro.server.agent import errors, guide_tools, limits, proposal_tools, tools  # noqa: F401  (guide_tools and proposal_tools register their tools)
 
     out = [HEADER.format(limits=budget_text(limits) + drawing_text(), common=_codes(errors.COMMON))]
     for tool in tools.listing():

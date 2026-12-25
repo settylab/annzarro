@@ -157,6 +157,7 @@ def _known():
     from annzarro.server.agent import tools
     from annzarro.server.policy import agents
     import annzarro.server.agent.proposal_tools  # noqa: F401  (registers its tools)
+    import annzarro.server.agent.guide_tools  # noqa: F401  (registers its tools)
     schema = panel_schema()
     keys = set(schema["commonKeys"]) | set(schema["dataRef"]["keys"]) | set(schema["document"]["envelope"]["keys"]) | set(schema["document"]["view"]["keys"])
 

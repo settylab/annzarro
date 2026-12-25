@@ -13,7 +13,8 @@ TOOLS = {"render": ("render_tools", "render"), "get_render": ("render_tools", "g
          "cancel_render": ("render_tools", "cancel_render"), "propose_view": ("proposal_tools", "propose_view"),
          "get_proposal": ("proposal_tools", "get_proposal"), "wait_for_decision": ("proposal_tools", "wait_for_decision"),
          **dict.fromkeys(("pair", "whoami", "describe_dataset", "panel_schema", "list_panel_sets", "check_panel_set", "plot_spec", "get_view"), NONE),
-         "withdraw_proposal": NONE}          # an id and a status of the server's own
+         "withdraw_proposal": NONE,          # an id and a status of the server's own
+         "propose_guide": NONE, "get_guide": NONE}          # the same: ``guides.told``, which holds no text of the guide
 METHODS = {"ping": NONE, "initialize": NONE, "tools/list": NONE, "tools/call": "the tools above", "resources/read": ("render_tools", "read_resource")}
 ROUTES = {("mcp.py", "handle"): "the methods above", ("mcp.py", "end_session"): NONE, ("pair.py", "pair"): NONE, ("guide.py", "_view"): NONE}
 #: who may ask the setting: the calls that check a set NOW, the choice itself, and whether an SVG drawn before may be read now
@@ -47,7 +48,7 @@ def unlisted(names, table, what):
 
 
 def listed_tools():
-    from annzarro.server.agent import proposal_tools, render_tools, tools  # noqa: F401  (they register their tools)
+    from annzarro.server.agent import guide_tools, proposal_tools, render_tools, tools  # noqa: F401  (they register their tools)
     return [t["name"] for t in tools.listing()]
 
 

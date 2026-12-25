@@ -147,6 +147,7 @@ function createFactors({ D, id, model, on }) {
     const addMenu = createAddMenu({ D, id, label: 'Add factor ▾', entries: () => ADD_ENTRIES.map(({ entry, label, source }) => ({ value: entry, label, source })),
         onPick: (entry) => openRow(entry) });
     const addBtn = addMenu.button;
+    addBtn.dataset.guide = 'grouping.add-factor';
     const addWrap = addMenu.element;
     const addRow = el('div', { class: 'cgrp-addrow', hidden: true });
     const list = el('ul', { class: 'az-cards', role: 'list', aria: { label: VOCABULARY.plural.factor } });

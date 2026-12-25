@@ -13,7 +13,7 @@ from annzarro.agent import wire
 from annzarro.server import atomic_store, csrf
 from annzarro.server.policy import agents as settings
 
-from . import activity, grants, guard, levels, pages, proposals, renders, store, views, visitors
+from . import activity, grants, guard, guides, levels, pages, proposals, renders, store, views, visitors
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,7 @@ def tidy(config) -> None:
         views.drop(config, user)
         renders.end_user(config, user, WHY, forget=True)
         proposals.forget_user(config, user)
+        guides.forget_user(config, user)
         activity.forget(config, user)
         pages.close(config, user)
     levels.sweep(config)

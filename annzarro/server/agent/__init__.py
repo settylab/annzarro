@@ -164,9 +164,11 @@ def register(app, config) -> None:
     from . import stage
     stage.add_to(bp)
     from . import collect, guide, mcp, page_routes, pair, proposal_routes, reach, render_routes, request_routes
-    from . import proposal_tools  # noqa: F401  (registers its tools)
+    from . import guide_routes, proposal_tools  # noqa: F401  (registers its tools)
+    from . import guide_tools  # noqa: F401  (registers its tools, listed after those)
     render_routes.add_to(bp)
     proposal_routes.add_to(bp)
+    guide_routes.add_to(bp)
     page_routes.add_to(bp)
     request_routes.add_to(bp)
     collect.add_to(bp)

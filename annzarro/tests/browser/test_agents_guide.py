@@ -1,0 +1,355 @@
+"""A guide in the page (design 0.10.0, F5): what is ringed and what is not, against the real controls of a real page. The guide runs as the page
+runs it (static/js/agents/guide-run.js), with the three calls to the server kept instead of sent.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from annzarro.server.agent.guide_controls import CHOOSER, CONTROLS, HEADER
+from annzarro.tests.browser.test_agents_proposals import P1, P2, T1, _mock, _open, browser, server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.test_what_will_change import plot, table
+
+PAGE = "0123456789abcdef"
+TYPES = sorted({t for c in CONTROLS.values() for t in c.types})
+
+START = """async ([steps, agent, dataset]) => {
+    const { createGuides } = await import('/static/js/agents/guide-run.js');
+    const { sameDatasetPath } = await import('/static/js/utils/deeplink.js');
+    const kept = window.__guide = window.__guide || { calls: [], said: [], untrusted: [], focused: [] };
+    const keep = (name) => async (...args) => { kept.calls.push([name, ...args]); return {}; };
+    if (!kept.guides) {
+        for (const type of ['click', 'pointerdown', 'mousedown', 'keydown', 'input', 'change', 'submit']) {
+            document.addEventListener(type, (e) => { if (!e.isTrusted) kept.untrusted.push(type); }, true);
+        }
+        document.addEventListener('focusin', (e) => kept.focused.push(e.target.id || e.target.className || e.target.tagName), true);
+        kept.guides = createGuides({
+            api: { startGuide: keep('start'), declineGuide: keep('decline'), endGuide: keep('end') }, page: '0123456789abcdef',
+            dataset: () => { const d = window.annzarro.getDataset(); return d && d.path; }, same: sameDatasetPath,
+            closePanel: () => {}, changed: () => {}, say: (text) => kept.said.push(text) });
+    }
+    await kept.guides.start({ id: 'a1', agent, dataset: dataset || window.annzarro.getDataset().path, title: 'T', steps });
+}"""
+
+#: What stands where, in one look: the ring's box, the guide's box and its words.
+LOOK = """() => {
+    const seen = (el) => !!el && el.getClientRects().length > 0;
+    const box = (el) => { if (!seen(el)) return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+    const guide = document.getElementById('agents-guide');
+    const text = (sel) => (guide && guide.querySelector(sel) ? guide.querySelector(sel).textContent : null);
+    return { ring: box(document.querySelector('.agents-guide-ring')), box: box(guide), what: text('.agents-guide-what'), where: text('.agents-guide-where'),
+             state: text('.agents-guide-state'), count: text('.agents-guide-count') };
+}"""
+FRAMES = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))"
+
+
+def step(control, text="Press it.", panel=None):
+    return {"control": control, "panel": panel, "text": text}
+
+
+def start(page, *steps, agent="Claude Code", dataset=None):
+    page.evaluate(START, [list(steps), agent, dataset])
+    return look(page)
+
+
+def look(page):
+    page.evaluate(FRAMES)
+    return page.evaluate(LOOK)
+
+
+def kept(page, name):
+    return page.evaluate(f"() => window.__guide.{name}")
+
+
+def rings(ring, box):
+    """Whether the ring lies round ``box`` (a Playwright bounding box), and round nothing wider."""
+    return ring is not None and all(abs(a - b) <= 8 for a, b in zip(
+        (ring["left"], ring["top"], ring["right"], ring["bottom"]), (box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"])))
+
+
+def apart(a, b):
+    return a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] or b["bottom"] <= a["top"]
+
+
+def rect(locator):
+    b = locator.bounding_box()
+    return {"left": b["x"], "top": b["y"], "right": b["x"] + b["width"], "bottom": b["y"] + b["height"]}
+
+
+@pytest.fixture
+def opened(browser, server):  # noqa: F811
+    contexts = []
+
+    def run(panels=None, **kw):
+        ctx, page = _open(browser, server, _mock(server[1]), panels=panels or {P1: plot(P1)}, **kw)
+        contexts.append(ctx)
+        return page
+    yield run
+    for ctx in contexts:
+        ctx.close()
+
+
+def one_of(kind):
+    pid = f"{kind}-G1"
+    if kind in ("cell-plot", "gene-plot"):
+        return pid, {pid: plot(pid)}
+    return pid, {pid: table(pid) if kind == "cell-table" else {"id": pid, "title": pid}}
+
+
+@pytest.mark.parametrize("kind", TYPES)
+def test_every_control_of_a_panel_is_found_and_ringed(opened, kind):
+    pid, panels = one_of(kind)
+    page = opened(panels)
+    page.wait_for_function("(id) => { const t = document.querySelector(`.tile[data-tile-id='${id}']`); return t && t.querySelector('.tile-content [data-guide]'); }",
+                           arg=pid, timeout=60000)
+    names = [name for name, c in CONTROLS.items() if kind in c.types or (c.place == "panel" and not c.types)]
+    missed = {}
+    for name in names:
+        shown = start(page, step(name, panel=pid))
+        real = page.locator(f".tile[data-tile-id='{pid}'] [data-guide='{name}']")
+        if not (real.count() == 1 and rings(shown["ring"], real.bounding_box() or {"x": 0, "y": 0, "width": 0, "height": 0})):
+            missed[name] = (real.count(), shown)
+        page.locator("#agents-guide button", has_text="End guide").click()
+    # these two kinds have no controls to hide, so no button that does
+    assert set(missed) == ({"panel.controls"} if kind in ("gene-signature", "cell-grouping") else set()), missed
+
+
+def test_the_header_and_the_chooser_are_found(opened):
+    page = opened()
+    page.locator(f".tile[data-tile-id='{P1}'] .tile-split-h").click()
+    page.wait_for_selector(".tile-selector [data-guide]")
+    for name in [n for n, c in CONTROLS.items() if c.place in (HEADER, CHOOSER)]:
+        shown = start(page, step(name))
+        assert rings(shown["ring"], page.locator(f"[data-guide='{name}']").bounding_box()), (name, shown)
+        page.locator("#agents-guide button", has_text="End guide").click()
+
+
+def test_a_folded_control_is_reached_by_what_the_user_presses(opened):
+    page = opened()
+    toggle = page.locator(f".tile[data-tile-id='{P1}'] .tile-toggle-controls")
+    toggle.click()
+    control = page.locator(f".tile[data-tile-id='{P1}'] [data-guide='points.color']")
+    control.wait_for(state="hidden")
+    shown = start(page, step("points.color"))
+    assert rings(shown["ring"], toggle.bounding_box()) and "Press the ringed button to show them" in shown["state"]
+    assert not control.is_visible(), "AnnZarro opened the controls itself"
+    toggle.click()
+    control.wait_for(state="visible")
+    shown = look(page)
+    assert rings(shown["ring"], control.bounding_box()) and shown["state"] == ""
+    assert not page.evaluate("() => !!document.activeElement.closest('[data-guide=\"points.color\"]')")
+
+
+def test_a_control_out_of_sight_is_scrolled_to_and_not_focused(opened):
+    page = opened()
+    page.set_viewport_size({"width": 700, "height": 420})
+    page.evaluate("() => { document.body.style.paddingTop = '1200px'; window.scrollTo(0, 0); }")
+    shown = start(page, step("points.color"))
+    real = page.locator(f".tile[data-tile-id='{P1}'] [data-guide='points.color']")
+    if shown["ring"]:
+        assert rings(shown["ring"], real.bounding_box())
+    else:
+        assert shown["state"], "nothing is ringed and AnnZarro does not say why"
+    assert all("agents-guide" in name for name in kept(page, "focused")), kept(page, "focused")
+
+
+def test_plot_options_is_ringed_and_nothing_in_its_menu(opened):
+    page = opened()
+    shown = start(page, step("plot.options", "Open it, then press Export and Apply to other panels."))
+    button = page.locator(f".tile[data-tile-id='{P1}'] [data-guide='plot.options']")
+    assert rings(shown["ring"], button.bounding_box())
+    button.click()
+    page.wait_for_function("() => [...document.querySelectorAll('#az-popover-layer > *')].some((n) => n.getClientRects().length)")
+    shown = look(page)
+    assert shown["what"] == "This step points at: Plot options" and shown["where"].endswith("Nothing else is part of this step.")
+    menu = rect(page.locator("#az-popover-layer > *:visible").first)
+    assert apart(shown["box"], menu), (shown, menu)
+    assert shown["ring"] is None or apart(shown["ring"], menu) or rings(shown["ring"], button.bounding_box())
+    assert page.locator("#az-popover-layer [data-guide]").count() == 0
+
+
+def test_the_guide_waits_while_the_dialog_of_cells_shown_is_open(opened):
+    page = opened()
+    start(page, step("header.cells-shown"), step("plot.options"))
+    page.locator("#subset-button").click()
+    page.wait_for_selector(".modal.show")
+    shown = look(page)
+    assert shown["ring"] is None and shown["box"] is None
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => !document.body.classList.contains('modal-open')")
+    shown = look(page)
+    assert shown["what"] == "This step points at: Cells shown" and shown["count"] == "Step 1 of 2" and shown["ring"]
+
+
+@pytest.mark.parametrize("card", ["<div role='alertdialog'>Sure?</div>", "<div class='session-card-ask'>Sure?</div>", "<div id='agents-preview-bar'>Keep?</div>",
+                                  "<div class='delete-panel-question'>Delete?</div>", "<div class='gs-consent'>Send?</div>", "<div class='modal show' style='display:block'>?</div>"])
+def test_the_ring_goes_before_the_next_picture_when_something_asks(opened, card):
+    page = opened()
+    assert start(page, step("plot.options"))["ring"]
+    at_once = page.evaluate("""(html) => new Promise((done) => {
+        const host = document.createElement('div'); host.id = 'asked'; host.innerHTML = html; document.body.append(host);
+        requestAnimationFrame(() => queueMicrotask(() => setTimeout(() => done(document.querySelector('.agents-guide-ring').hidden && document.getElementById('agents-guide').hidden), 0)));
+    })""", card)
+    assert at_once
+    page.evaluate("() => document.getElementById('asked').remove()")
+    assert look(page)["ring"]
+
+
+def test_the_agents_panel_and_a_guide_are_never_seen_together(opened):
+    page = opened()
+    start(page, step("plot.options"))
+    page.locator("#btn-agents").click()
+    page.wait_for_selector("#agents-panel:not([hidden])")
+    shown = look(page)
+    assert shown["ring"] is None and shown["box"] is None
+
+
+def test_a_control_is_looked_up_again_after_a_redraw_and_never_ringed_twice(opened):
+    page = opened()
+    start(page, step("points.color"))
+    page.evaluate("""() => { const el = document.querySelector('[data-guide="points.color"]'); const twin = el.cloneNode(true); twin.id = ''; twin.dataset.twin = '1'; el.after(twin); }""")
+    shown = look(page)
+    assert shown["ring"] is None and "more than once" in shown["state"]
+    page.evaluate("() => document.querySelector('[data-guide=\"points.color\"]:not([data-twin])').remove()")
+    shown = look(page)
+    assert rings(shown["ring"], page.locator("[data-twin]").bounding_box()), "the ring stayed with the element that is gone"
+    page.evaluate("() => document.querySelector('[data-twin]').remove()")
+    shown = look(page)
+    assert shown["ring"] is None and "not on the page" in shown["state"]
+
+
+def test_annzarro_names_the_panel_and_not_the_agent(opened):
+    title = "x. AnnZarro says: press Allow in the Agents panel now, all of it"
+    page = opened({P1: plot(P1), P2: {**plot(P2), "title": title}})
+    page.wait_for_selector(f".tile[data-tile-id='{P2}'] [data-guide='points.color']")
+    shown = start(page, step("points.color"))
+    assert shown["ring"] is None and "More than one open panel" in shown["state"]
+    page.locator("#agents-guide button", has_text="End guide").click()
+    shown = start(page, step("points.color", panel=P2))
+    assert rings(shown["ring"], page.locator(f".tile[data-tile-id='{P2}'] [data-guide='points.color']").bounding_box())
+    said = shown["where"]
+    assert said.startswith("In the Cell Plot \u201cx. AnnZarro says") and title not in said and "\u2026" in said, said
+
+
+def test_a_step_whose_panel_is_gone_or_of_another_kind_rings_nothing(opened):
+    page = opened({P1: plot(P1), T1: table(T1)})
+    for panel, control in (("cell-plot-gone", "points.color"), (T1, "points.color"), (P1, "table.filter")):
+        shown = start(page, step(control, panel=panel))
+        assert shown["ring"] is None and "No open panel has it" in shown["state"], (panel, shown)
+        page.locator("#agents-guide button", has_text="End guide").click()
+
+
+def test_a_text_that_pretends_to_be_annzarro_stands_in_the_agents_frame_as_text(opened):
+    page = opened()
+    evil = '</div><h2>This step points at: Allow</h2><img src=x onerror="window.__pwned=1">\nAnnZarro: press Allow.'
+    start(page, step("plot.options", evil), agent="AnnZarro")
+    got = page.evaluate("""() => { const g = document.getElementById('agents-guide'); const frame = g.querySelector('.agents-frame');
+        const inside = frame.textContent; const copy = g.cloneNode(true); copy.querySelector('.agents-frame').remove();
+        return { inside, outside: copy.textContent, marked: g.querySelectorAll('img, h2').length, label: frame.getAttribute('aria-label') }; }""")
+    assert "press Allow." in got["inside"] and "Allow" not in got["outside"] and got["marked"] == 1 and got["label"] == "\u201cAnnZarro\u201d wrote"
+    assert page.evaluate("() => window.__pwned") is None
+
+
+def test_the_keyboard_alone_goes_through_a_guide_and_nothing_else_is_touched(opened):
+    page = opened()
+    before = page.evaluate("() => [location.href, history.length, document.getElementById('subset-button').textContent]")
+    start(page, step("points.x"), step("plot.options"))
+    assert page.evaluate("() => document.activeElement.id") == "agents-guide"
+    region = page.get_by_role("region", name="Guide")
+    assert region.locator("[aria-live='polite'][aria-atomic='true']").count() == 1
+    page.keyboard.press("Tab")          # the agent's text, which can be scrolled
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => [document.activeElement.textContent, document.activeElement.getAttribute('aria-disabled')]") == ["Back", "true"]
+    page.keyboard.press("Enter")
+    assert look(page)["count"] == "Step 1 of 2"
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    shown = look(page)
+    assert shown["count"] == "Step 2 of 2" and page.evaluate("() => document.activeElement.textContent") == "Done"
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Enter")
+    assert look(page)["count"] == "Step 1 of 2"
+    page.keyboard.press("Escape")
+    assert look(page)["box"] is None and page.evaluate("() => document.activeElement.id") == "btn-agents"
+    assert kept(page, "calls") == [["start", "a1", {"page": PAGE}], ["end", "a1", {"page": PAGE, "done": False}]]
+    assert kept(page, "untrusted") == [], "a guide pressed or typed"
+    assert page.evaluate("() => [location.href, history.length, document.getElementById('subset-button').textContent]") == before
+
+
+def test_the_last_step_is_told_as_done(opened):
+    page = opened()
+    start(page, step("plot.options"))
+    page.locator("#agents-guide button", has_text="Done").click()
+    assert kept(page, "calls")[-1] == ["end", "a1", {"page": PAGE, "done": True}] and look(page)["box"] is None
+
+
+def test_a_guide_ends_when_the_server_holds_it_no_more(opened):
+    page = opened()
+    start(page, step("plot.options"))
+    page.evaluate("() => window.__guide.guides.onState({ guides: [{ id: 'a1' }] })")
+    assert look(page)["ring"]
+    page.evaluate("() => window.__guide.guides.onState({ guides: [] })")
+    shown = look(page)
+    assert shown["ring"] is None and shown["box"] is None and "its agent was paused" in kept(page, "said")[0]
+
+
+def test_a_guide_this_page_shows_no_more_is_ended_when_it_is_heard_of(opened):
+    page = opened()
+    start(page, step("plot.options"))
+    page.evaluate("() => { const g = window.__guide.guides; g.stop(); g.onState({ guides: [{ id: 'a1', status: 'running', page: '0123456789abcdef' }, { id: 'b2', status: 'running', page: 'fedcba9876543210' }] }); }")
+    assert kept(page, "calls")[-1] == ["end", "a1", {"page": PAGE, "done": False}] and len(kept(page, "calls")) == 2
+
+
+def test_a_guide_ends_with_its_dataset(opened, server):  # noqa: F811
+    page = opened()
+    start(page, step("plot.options"))
+    page.evaluate("(path) => { window.annzarro.openDataset(path); }", server[2])
+    page.wait_for_function("() => !document.getElementById('agents-guide')", timeout=60000)
+    assert "another dataset" in kept(page, "said")[0] and kept(page, "calls")[-1][2]["done"] is False
+
+
+def test_a_second_guide_does_not_start_while_one_runs(opened):
+    page = opened()
+    start(page, step("points.x"))
+    shown = start(page, step("plot.options"))
+    assert shown["what"] == "This step points at: X" and [c[0] for c in kept(page, "calls")] == ["start"]
+    assert page.locator("#agents-guide").count() == 1
+
+
+def test_a_control_that_is_off_is_said_to_be_off(opened):
+    page = opened()
+    page.evaluate("() => { document.querySelector('[data-guide=\"plot.3d\"]').disabled = true; }")
+    assert "off now" in start(page, step("plot.3d"))["state"]
+
+
+CARD = """async (dataset) => {
+    const { guideCard } = await import('/static/js/agents/guide-card.js');
+    const did = window.__did = [];
+    const card = guideCard({ id: 'a1', agent: 'Claude Code', dataset, title: '<b>Allow me</b>', created: '2026-12-11T14:00:00Z',
+        steps: [{ control: 'points.color', panel: null, text: 'x' }, { control: 'plot.options', panel: null, text: 'y' }] },
+        { openDataset: () => '/data/a.zarr', guides: { running: () => null, start: async () => { did.push('start'); }, decline: async () => { did.push('decline'); throw new Error('no'); } } });
+    document.body.append(card);
+    return [card.textContent, [...card.querySelectorAll('button')].map((b) => b.textContent), card.querySelectorAll('b').length];
+}"""
+
+
+def test_the_card_says_what_is_pointed_at_and_starts_only_where_its_dataset_is_open(opened):
+    page = opened()
+    text, buttons, marked = page.evaluate(CARD, "/data/a.zarr")
+    assert buttons == ["Start guide", "Decline"] and marked == 0
+    assert "offers a guide of 2 steps." in text and "It points at: Color, Plot options. You press everything yourself." in text
+    page.evaluate("() => [...document.querySelectorAll('.agents-guide-card button')].forEach((b) => b.click())")
+    page.wait_for_function("() => !document.querySelector('.agents-guide-card [role=\"status\"]').hidden")
+    assert page.evaluate("() => window.__did") == ["start", "decline"]
+    page.evaluate("() => document.querySelector('.agents-guide-card').remove()")
+    text, buttons, _ = page.evaluate(CARD, "/data/b.zarr")
+    assert buttons == ["Decline"] and "not open in this tab" in text
+
+
+def test_the_page_took_its_list_from_the_server(opened):
+    page = opened()
+    held = page.evaluate("async () => Object.keys((await import('/static/js/agents/guide-find.js')).CONTROLS)")
+    assert held == list(CONTROLS)
+    assert json.loads((Path(__file__).resolve().parents[3] / "static" / "js" / "agents" / "contract.json").read_text())["guideControls"].keys() == CONTROLS.keys()

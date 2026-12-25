@@ -11,7 +11,7 @@ import os
 
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
-from . import activity, grants, proposals, renders, store, tokens, views
+from . import activity, grants, guides, proposals, renders, store, tokens, views
 
 DRAWING_WHY = "The agent was revoked."
 _CLEAN = {}       # {(agent store, user): what was looked at when nothing was left to purge}
@@ -68,6 +68,7 @@ def purge_strangers(config, user) -> None:
     count = store.update(config, end) if any(stale(store.read(config))) else 0
     renders.end_user(config, user, DRAWING_WHY, forget=True, which=stranger)
     proposals.forget_user(config, user, stranger)
+    guides.forget_user(config, user, stranger)
     activity.forget(config, user, stranger)
     if count:
         _audit(config, "agent.account_purged", user[5:], count)
@@ -103,6 +104,7 @@ def end_agents(config, name, *, removed) -> None:
     detail = {"agents": count}
     if removed:
         proposals.forget_user(config, user)
+        guides.forget_user(config, user)
         activity.forget(config, user)
         _audit(config, "agent.account_removed", name, count)
         return

@@ -154,6 +154,10 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         },
         acceptProposal: (pid, body) => post(`proposals/${id(pid)}/accept`, body),
         declineProposal: (pid) => post(`proposals/${id(pid)}/decline`),
+        startGuide: (gid, body) => post(`guides/${id(gid)}/start`, body),
+        declineGuide: (gid) => post(`guides/${id(gid)}/decline`),
+        /** `keepalive` for the request a closing page sends. */
+        endGuide: async (gid, body, keepalive = false) => json(await call('POST', `guides/${id(gid)}/end`, body, {}, keepalive ? { keepalive: true } : {})),
         proposalResult: (pid, body) => post(`proposals/${id(pid)}/result`, body),
         /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
         putView: async (body) => { await json(await call('PUT', 'view', body)); },

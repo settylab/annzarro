@@ -1090,5 +1090,183 @@
    "error": "not_found",
    "message": "No such proposal."
   }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "T",
+   "controls": [
+    "plot.options"
+   ],
+   "texts": [
+    "Open it."
+   ]
+  },
+  {
+   "error": "guides_off",
+   "message": "Guides are switched off here. Tell the user in words where to press."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "T",
+   "controls": [
+    "agents.allow"
+   ],
+   "texts": [
+    "Open it."
+   ]
+  },
+  {
+   "error": "bad_arguments",
+   "message": "controls must be one of: header.focused-gene, header.focused-cell, header.cells-shown, header.dataset-info, panel.controls, panel.split-side, panel.split-below, add.cell-plot, add.gene-plot, add.cell-table, add.gene-table, add.gene-signature, add.cell-grouping, add.cell-gene, add.cell-count, plot.options, plot.3d, points.x, points.y, points.color, points.color-map, points.size, points.opacity, points.table-filter, cellgene.groups, cellgene.mode, cellgene.color, cellgene.size, cellgene.scale, cellgene.cluster, cellgene.add-genes, count.mode, count.x, count.color, table.columns, table.filter, signature.search, signature.add-from, signature.up-down, grouping.add-factor."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "T",
+   "controls": [],
+   "texts": [
+    "Open it."
+   ]
+  },
+  {
+   "error": "bad_arguments",
+   "message": "controls must have at least 1 items."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "T",
+   "controls": "['plot.3d', 'plot.3d... (66)",
+   "texts": [
+    "Open it."
+   ]
+  },
+  {
+   "error": "bad_arguments",
+   "message": "controls must have at most 5 items."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "T",
+   "controls": [
+    "plot.options"
+   ],
+   "texts": []
+  },
+  {
+   "error": "bad_arguments",
+   "message": "texts must have at least 1 items."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "T",
+   "controls": [
+    "plot.options"
+   ],
+   "texts": "['xxxxxxxxxxxxxxxxxx... (305)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "texts must have at most 300 characters."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "T",
+   "controls": [
+    "plot.options"
+   ],
+   "texts": [
+    "Open it."
+   ],
+   "panels": [
+    "\"]"
+   ]
+  },
+  {
+   "error": "bad_arguments",
+   "message": "panels is not of the form ^[A-Za-z0-9_.:-]{0,100}$."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "a.zarr",
+   "title": "",
+   "controls": [
+    "plot.options"
+   ],
+   "texts": [
+    "Open it."
+   ]
+  },
+  {
+   "error": "bad_arguments",
+   "message": "title must have at least 1 characters."
+  }
+ ],
+ [
+  "propose_guide",
+  {
+   "dataset": "b.zarr",
+   "title": "T",
+   "controls": [
+    "plot.options"
+   ],
+   "texts": [
+    "Open it."
+   ]
+  },
+  {
+   "error": "guides_off",
+   "message": "Guides are switched off here. Tell the user in words where to press."
+  }
+ ],
+ [
+  "get_guide",
+  {
+   "guide": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "guide must have at least 1 characters."
+  }
+ ],
+ [
+  "get_guide",
+  {
+   "guide": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "guide must have at most 64 characters."
+  }
+ ],
+ [
+  "get_guide",
+  {
+   "guide": "nothing"
+  },
+  {
+   "error": "not_found",
+   "message": "No such guide."
+  }
  ]
 ]

@@ -87,7 +87,8 @@ def test_initialize_ping_and_list_need_no_token_and_name_the_tools(world):
     listed = rpc(client, "tools/list").get_json()["result"]["tools"]
     assert [t["name"] for t in listed] == ["pair", "whoami", "describe_dataset", "panel_schema", "list_panel_sets", "check_panel_set", "plot_spec", "get_view",
                                            "render", "get_render", "wait_for_render", "cancel_render",
-                                           "propose_view", "get_proposal", "wait_for_decision", "withdraw_proposal"]
+                                           "propose_view", "get_proposal", "wait_for_decision", "withdraw_proposal",
+                                           "propose_guide", "get_guide"]
     assert all(t["inputSchema"]["type"] == "object" and t["description"] for t in listed)
     assert not {"list_controls"} & {t["name"] for t in listed}
 

@@ -40,6 +40,9 @@ export function populateColormapSelectorGrouped(selectElement, colormapGroups, s
   $select.prop('disabled', false);
 }
 
+/** The names of the rows a guide may point at (server/agent/guide_controls.py). */
+const GUIDED = { x: 'points.x', y: 'points.y', color: 'points.color' };
+
 /**
  * One axis row of the plot controls: its label and the type, key and column
  * selects. The type menu lists what `consumer` accepts for `roles`; setupAxisSelector
@@ -57,7 +60,7 @@ function axisRow(axis, label, id, { plotType, consumer, roles }, attrs = 'class=
   const types = typeChoices(plotType, roles, consumer === 'cell-plot')
     .map(c => `<option value="${escapeHtml(c.value)}">${escapeHtml(c.text)}</option>`).join('');
   return `
-            <div ${rowAttrs}>
+            <div ${rowAttrs}${GUIDED[axis] ? ` data-guide="${GUIDED[axis]}"` : ''}>
               <label class="axis-selector-label ctl-label" for="${axis}-type-select-${id}">${label}</label>
               <div class="axis-selector">
                 <select class="form-select form-select-sm axis-type-select" data-axis="${axis}" id="${axis}-type-select-${id}">
@@ -119,7 +122,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                     <option value="${scale}" ${scale === settings.colorScale ? 'selected' : ''}>${scaleOptionLabel(scale)}</option>
                   `).join('')}
                 </select>
-                <span class="az-map-picker-host" id="color-scale-picker-${id}"></span>
+                <span class="az-map-picker-host" data-guide="points.color-map" id="color-scale-picker-${id}"></span>
                 <span class="az-map-picker-host" id="category-palette-picker-${id}" style="display:none;"></span>
                 <select class="form-select form-select-sm category-palette-selector" id="category-palette-${id}" style="display:none;">
                   <option value="">Loading palettes…</option>
@@ -164,7 +167,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <!-- How the points are drawn and labelled -->
           <div class="ctl-group ctl-points" role="group" aria-label="Points">
             <div class="point-controls">
-              <div class="point-size-control ctl-row ctl-slider">
+              <div class="point-size-control ctl-row ctl-slider" data-guide="points.size">
                 <label class="ctl-label" for="point-size-input-${id}">Size</label>
                 <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(pointSizeScale, settings.pointSize))}" id="point-size-${id}"
                        title="Marker size in px (log scale)" aria-label="Point size (log scale)">
@@ -172,7 +175,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-size-auto-${id}"
                       title="Automatic size: follows the number of points drawn (in view when zoomed)">Auto</button></span>
               </div>
-              <div class="point-opacity-control ctl-row ctl-slider">
+              <div class="point-opacity-control ctl-row ctl-slider" data-guide="points.opacity">
                 <label class="ctl-label" for="point-opacity-input-${id}">Opacity</label>
                 <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(opacityScale, settings.pointOpacity))}" id="point-opacity-${id}"
                        title="Marker opacity (log scale)" aria-label="Point opacity (log scale)">
@@ -182,7 +185,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
               </div>
             </div>
 
-            <div class="table-filter-controls ctl-row">
+            <div class="table-filter-controls ctl-row" data-guide="points.table-filter">
               <label class="ctl-label" for="table-filter-${id}" title="Filter by table">Table</label>
               <div class="ctl-field">
                 <select class="form-select form-select-sm table-filter-select" id="table-filter-${id}" aria-label="Filter by table">
@@ -206,7 +209,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <!-- Panel-wide toggles and actions -->
           <div class="color-options ctl-actions">
             <span class="ctl-actions-toggles" role="group" aria-label="View">
-              <button class="btn btn-sm btn-outline-secondary" id="z-axis-toggle-${id}" aria-pressed="false" title="${VOCABULARY.plotPanel.view3dHelp}">${VOCABULARY.plotPanel.view3d}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-guide="plot.3d" id="z-axis-toggle-${id}" aria-pressed="false" title="${VOCABULARY.plotPanel.view3dHelp}">${VOCABULARY.plotPanel.view3d}</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" id="equal-aspect-${id}" aria-pressed="false" title="Same scale on x and y (spatial coordinates)">Equal aspect</button>
               <button class="btn btn-sm active btn-primary" id="highlight-focused-cell-${id}" aria-pressed="true" style="display:none;">Highlight focused cell</button>
               <button class="btn btn-sm active btn-primary" id="highlight-focused-gene-${id}" aria-pressed="true" style="display:none;">Highlight focused gene</button>

@@ -55,7 +55,7 @@ ERRORS = {code: Error(*row) for code, row in {
                        "`set` is an address or a path; only a document or the name of a stored set is accepted"),
     "bad_set": (None, CANNOT_CHECK, "the panel set or the dataset cannot be read"),
     "not_available": (None, "Drawing is not available.", "drawing is not available here"),
-    "not_found": (None, "not found", "no such drawing or proposal of this agent"),
+    "not_found": (None, "not found", "no such drawing, proposal or guide of this agent"),
     "images_off": (None, "Images were turned off for this dataset.", "the user turned drawings of this dataset off"),
     "images_not_offered": (None, "{ThisActor} does not let agents receive drawings.", "this installation does not let agents receive drawings"),
     "values_not_offered": (None, "This AnnZarro does not offer Values (exact coordinates and the numbers of plots) to agents. The user cannot switch them "
@@ -85,6 +85,8 @@ ERRORS = {code: Error(*row) for code, row in {
                         "the drawing named by `render` does not show this set; `failed` says which way"),
     "being_reviewed": (None, "The user is looking at your pending proposal.", "the user is looking at this agent's pending proposal"),
     "too_many_pending": (None, "Too many proposals are waiting for the user. Wait until some are decided.", "too many proposals wait for the user"),
+    "guides_off": (None, "Guides are switched off here. Tell the user in words where to press.", "guides are switched off (`agent.guides`)"),
+    "guide_running": (None, "The user is following a guide of yours. Wait until it has ended.", "the user is following a guide of this agent"),
     "store_full": (None, "The store of proposals is full. Wait until some are decided.", "the store of proposals is full"),
 }.items()}
 

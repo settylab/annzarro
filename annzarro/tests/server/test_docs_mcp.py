@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.server.agent import limits, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+from annzarro.server.agent import guide_tools, limits, proposal_tools, tools  # noqa: F401  (guide_tools and proposal_tools register their tools)
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, on_disk
 from annzarro.tests.server.test_agent_proposals import doc
@@ -83,7 +83,7 @@ def walk_every_tool(tmp_path, monkeypatch, on_answer):
     """Call every tool at least once on a world of its own (the refusals each tool lists, too), telling ``on_answer(name, payload,
     is_error)`` of each answer; returns ``{tool: the union of the keys it answered}``. Also the walk of ``test_tool_declared``."""
     monkeypatch.setattr(limits, "take", lambda *a, **k: None)          # no call is refused for its count here: ``take`` says "go"
-    app = make_world(tmp_path, auth=False)
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "guides": True})
     page, client = Page(app, "alice"), app.test_client()
     token, gid = allowed(page, datasets=("a.zarr",), see_view=True)
     seen = {}
@@ -127,6 +127,9 @@ def walk_every_tool(tmp_path, monkeypatch, on_answer):
     ask("wait_for_decision", {"proposal": made["proposal"]})
     ask("withdraw_proposal", {"proposal": made["proposal"]})
     ask("get_proposal", {"proposal": "nothing"})
+    guide = ask("propose_guide", {"dataset": "a.zarr", "title": "Colors", "controls": ["plot.options"], "texts": ["Open it."]})
+    ask("get_guide", {"guide": guide["guide"]})
+    ask("get_guide", {"guide": "nothing"})
     return seen
 
 

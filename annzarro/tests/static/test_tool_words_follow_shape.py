@@ -37,7 +37,7 @@ def _split(node, found):
 def current_words() -> dict:
     """``{"<tool>.<argument>": {"shape", "words"}}`` from the published ``tools/list`` schemas, and ``"<tool>"`` for the set of
     a tool's arguments (shape: their names and which are required; the tool's own description holds budget numbers and is left out)."""
-    from annzarro.server.agent import proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+    from annzarro.server.agent import guide_tools, proposal_tools, tools  # noqa: F401  (they register their tools)
     listing = tools.listing()
     out = {"tools": {"shape": _hash(sorted(tool["name"] for tool in listing)), "words": _hash([])}}
     for tool in listing:

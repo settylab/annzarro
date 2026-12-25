@@ -31,6 +31,14 @@
     "shape": "5fc3f5c818b3",
     "words": "4f53cda18c2b"
   },
+  "get_guide": {
+    "shape": "1d3de460e55b",
+    "words": "4f53cda18c2b"
+  },
+  "get_guide.guide": {
+    "shape": "5e9ce57e5030",
+    "words": "76a905e78b84"
+  },
   "get_proposal": {
     "shape": "74a08a3b671d",
     "words": "4f53cda18c2b"
@@ -98,6 +106,30 @@
   "plot_spec.set": {
     "shape": "304d68562428",
     "words": "817a6e7ea0ec"
+  },
+  "propose_guide": {
+    "shape": "6c094c72125e",
+    "words": "4f53cda18c2b"
+  },
+  "propose_guide.controls": {
+    "shape": "c2c58c45a058",
+    "words": "ff4d84ae34a5"
+  },
+  "propose_guide.dataset": {
+    "shape": "b7945db73c76",
+    "words": "d4da1405ea51"
+  },
+  "propose_guide.panels": {
+    "shape": "aeedd56b8410",
+    "words": "01646c267144"
+  },
+  "propose_guide.texts": {
+    "shape": "30094a3cc65d",
+    "words": "af7ea62b2023"
+  },
+  "propose_guide.title": {
+    "shape": "10eb5e1738a1",
+    "words": "7668a8b42113"
   },
   "propose_view": {
     "shape": "cbd2cf077bb3",
@@ -168,7 +200,7 @@
     "words": "4f53cda18c2b"
   },
   "tools": {
-    "shape": "9134c7e0df46",
+    "shape": "38e23089d18f",
     "words": "4f53cda18c2b"
   },
   "wait_for_decision": {

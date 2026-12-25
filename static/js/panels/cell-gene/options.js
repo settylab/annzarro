@@ -545,7 +545,7 @@ function mount(slot, ctx) {
     const button = (cls, label) => el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary ${cls}` }, label);
 
     // ---------------------------------------------------------------- 3D (UX 6b, WP-12): a view, one undoable step
-    const view3dBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgene-3d-btn', aria: { pressed: 'false' },
+    const view3dBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgene-3d-btn', data: { guide: 'plot.3d' }, aria: { pressed: 'false' },
         on: { click: () => {
             const on = config().view === '3d';
             ctx.set({ view: on ? undefined : '3d' }, on ? 'show in 2D' : 'show in 3D');
@@ -553,6 +553,7 @@ function mount(slot, ctx) {
 
     // ---------------------------------------------------------------- Cluster ▾ (UX 3.4; WP-2: the clustering's every field)
     const clusterBtn = button('cgene-cluster-btn', WO.cluster);
+    clusterBtn.dataset.guide = 'cellgene.cluster';
     const scopeRow = (scope, label) => el('div', { class: 'cgene-cluster-scope az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label }, data: { scope } },
         el('span', { class: 'az-pop-field__label', text: label }), el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }));
     const genesRow = scopeRow('genes', WO.clusterGenes);

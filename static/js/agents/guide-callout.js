@@ -1,0 +1,98 @@
+/**
+ * What a guide draws (design 0.10.0, F5, sketch 5): a ring round the real control and a box beside it. AnnZarro's own words say what is pointed
+ * at; the agent's stand below them, in the frame of agent text, as text. The ring takes no press. Both lie below pop-overs and dialogs.
+ */
+import { h, button, framedBlock, quoted } from './dom.js';
+import { CONTROLS } from './guide-find.js';
+
+const TITLE_MAX = 40;          // chosen: of a panel's title, which a dataset's maker or an agent may have written
+const GAP = 10;
+const EDGE = 8;
+
+const PRESS = 'You press it. AnnZarro and the agent never do.';
+const WHY = {
+    unknown: 'AnnZarro does not know this control.',
+    'no-panel': 'No open panel has it now.',
+    which: 'More than one open panel has it, and the agent did not say which. Nothing is ringed.',
+    absent: 'It is not on the page now.',
+    twice: 'It is on the page more than once, so nothing is ringed.',
+    folded: 'The controls of this panel are hidden. Press the ringed button to show them.',
+    away: 'It is out of sight. Scroll to it.',
+    covered: 'Something lies over it now.',
+};
+
+/** AnnZarro's line of where the control is, and that the step is this control alone. */
+// export-unused-ok: held by agents-guide.test.mjs
+export function whereWords(name, panel) {
+    const place = panel ? `In the ${panel.kind} ${quoted(panel.title, TITLE_MAX)}. ` : { header: 'At the top of the page. ', chooser: 'In the list of new panels. ' }[CONTROLS[name]?.place] || '';
+    return `${place}Nothing else is part of this step.`;
+}
+
+const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+
+/** Where the box goes: beside the ringed control, on none of `keep` (the control, open pop-overs), inside the window; else the corner that covers least. */
+// export-unused-ok: held by agents-guide.test.mjs
+export function placeBox(target, size, view, keep = []) {
+    const at = (left, top) => ({ left, top, right: left + size.width, bottom: top + size.height });
+    const maxLeft = Math.max(EDGE, view.width - size.width - EDGE), maxTop = Math.max(EDGE, view.height - size.height - EDGE);
+    const x = (v) => Math.min(Math.max(v, EDGE), maxLeft), y = (v) => Math.min(Math.max(v, EDGE), maxTop);
+    const beside = target ? [at(x(target.left), y(target.bottom + GAP)), at(x(target.left), y(target.top - GAP - size.height)),
+        at(x(target.left - GAP - size.width), y(target.top)), at(x(target.right + GAP), y(target.top))] : [];
+    const spots = [...beside, at(EDGE, maxTop), at(maxLeft, maxTop), at(EDGE, EDGE), at(maxLeft, EDGE)];
+    const free = spots.find((s) => keep.every((k) => apart(s, k)));
+    return free || spots.find((s) => !target || apart(s, target)) || spots[0];
+}
+
+/** @param {{agent: string, on: {back: () => void, next: () => void, end: () => void}, doc?: Document}} opts */
+export function createCallout({ agent, on, doc = document }) {
+    const ring = h('div', { class: 'agents-guide-ring', attrs: { 'aria-hidden': 'true', hidden: true } });
+    const what = h('h2', { class: 'agents-guide-what', attrs: { id: 'agents-guide-what' } });
+    const where = h('p', { class: 'agents-guide-where' });
+    const state = h('p', { class: 'agents-guide-state' });
+    const own = h('div', { attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } }, what, where, state);
+    const words = h('div');
+    const count = h('span', { class: 'agents-guide-count' });
+    const back = button('Back', () => { if (back.getAttribute('aria-disabled') !== 'true') on.back(); });
+    const next = button('Next', () => on.next(), { kind: 'primary' });
+    const box = h('section', { class: 'agents-guide', attrs: { id: 'agents-guide', role: 'region', 'aria-label': 'Guide', tabindex: '-1' },
+        on: { keydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); on.end(); } } } },
+    own, words, h('p', { class: 'agents-guide-press', text: PRESS }),
+    h('div', { class: 'agents-guide-foot' }, count, back, next, button('End guide', () => on.end())));
+    doc.body.append(ring, box);
+    let shownStep = null, placed = '';
+    const say = (el, text) => { if (el.textContent !== text) el.textContent = text; };      // the same words again are not read out again
+
+    return {
+        /** Draw step `at` of `steps` as `found` (guide-find.js) says it is now. */
+        show(steps, at, found) {
+            const step = steps[at];
+            if (shownStep !== at) {
+                shownStep = at;
+                say(what, `This step points at: ${CONTROLS[step.control]?.words || 'nothing'}`);
+                words.replaceChildren(framedBlock(step.text, `${quoted(agent)} wrote`));
+                say(count, `Step ${at + 1} of ${steps.length}`);
+                say(next, at + 1 < steps.length ? 'Next' : 'Done');
+                back.setAttribute('aria-disabled', String(at === 0));
+            }
+            say(where, whereWords(step.control, found.panel));
+            say(state, found.why ? WHY[found.why] : found.off ? 'It is off now, so pressing it does nothing.' : '');
+            box.hidden = false;
+            const r = found.el ? found.el.getBoundingClientRect() : null;
+            ring.hidden = !r;
+            if (r) Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` });
+            const keep = [...(r ? [r] : []), ...[...doc.querySelectorAll('#az-popover-layer > *')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
+            const size = { width: box.offsetWidth, height: box.offsetHeight };
+            const view = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
+            const key = JSON.stringify([at, size, view, keep.map((k) => [k.left, k.top, k.right, k.bottom].map(Math.round))]);
+            if (key === placed) return;
+            placed = key;
+            const spot = placeBox(r, size, view, keep);
+            Object.assign(box.style, { left: `${spot.left}px`, top: `${spot.top}px` });
+        },
+        /** Nothing of the guide stands on the page: something asks the user for a decision. */
+        hide() { ring.hidden = true; box.hidden = true; },
+        focus: () => box.focus({ preventScroll: true }),
+        hasFocus: () => box.contains(doc.activeElement),
+        remove() { ring.remove(); box.remove(); },
+    };
+}

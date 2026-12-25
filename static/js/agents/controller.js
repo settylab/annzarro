@@ -28,6 +28,9 @@ import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
 import { allowWithDatasets, chooseForAgent } from './choose-datasets.js';
 import { endChoosing } from '../utils/dataset-choosing.js';
 import { stillHeld } from './open-dataset.js';
+import { createGuides } from './guide-run.js';
+import { guideCard } from './guide-card.js';
+import { sameDatasetPath } from '../utils/deeplink.js';
 
 /**
  * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
@@ -108,14 +111,20 @@ export function createController(env) {
         },
     });
     const win = globalThis.window || new EventTarget();      // Node tests have no window
+    const guides = createGuides({
+        api, page: pageId, dataset: openDataset, same: sameDatasetPath, closePanel: () => panel.close(),
+        changed: () => { if (latest) panel.refresh(latest); poller.kick(); },
+        say: (text) => { const host = proposalHost(); if (host) host.notify('Guide', text, 'info'); },
+    });
+    win.addEventListener('pagehide', guides.leave);
     const holder = createLevelHolder({ api, page: pageId, ask, target: win });
     const auto = createAutoApply({
         api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
         gate: createIdleGate({ target: win, loads: loadsInFlight }), state: () => latest, host: proposalHost,
         accept: acceptProposal, now,
         visible: () => document.visibilityState === 'visible',
-        // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it
-        blocked: () => !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar')
+        // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
+        blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar')
             || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
         changed: () => { if (latest) showButton(); poller.kick(); },
     });
@@ -132,7 +141,7 @@ export function createController(env) {
 
     let panelOpen = false;
     const poller = createPoller({
-        context: () => ({ panelOpen, previewing: !!proposals.previewing() }),
+        context: () => ({ panelOpen, previewing: !!proposals.previewing() || !!guides.running() }),
         // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
         read: async (etag) => {
             const at = shown;
@@ -257,6 +266,8 @@ export function createController(env) {
         cancel: (render) => act(render.id, (a) => a.cancelRender(render.id)),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),
         proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
+        guideCard: (guide) => guideCard(guide, { guides, openDataset }),
+        guidesKey: () => `${openDataset()}|${guides.running()}`,
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
             if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act('all', (a) => a.revokeAll());
@@ -284,6 +295,7 @@ export function createController(env) {
         panel.refresh(state);
         proposals.onState(state);
         notices.onState(state);
+        guides.onState(state);
         if (!stopStep && proposalHost()) stopStep = proposalHost().onStep(repaintCards);
     }
 
@@ -330,6 +342,7 @@ export function createController(env) {
     /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
     function forget() {
         ended.clear();
+        guides.stop();
         proposals.discard({ tell: false });
         notices.clear();
         cards.clear();

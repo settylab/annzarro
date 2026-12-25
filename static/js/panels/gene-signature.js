@@ -542,7 +542,7 @@ const GeneSignaturePanel = (function() {
                 el('div', { class: 'gsig-status__row' }, summary, tools),
                 definition, usedBy, scoreLine);
 
-            const search = el('input', { type: 'search', class: 'form-control form-control-sm gsig-search', id: sid('search'),
+            const search = el('input', { type: 'search', class: 'form-control form-control-sm gsig-search', data: { guide: 'signature.search' }, id: sid('search'),
                 placeholder: 'Search genes', autocomplete: 'off', spellcheck: 'false', aria: { label: 'Search genes', describedby: sid('searchnote') },
                 on: { input: onSearchInput, keydown: onSearchKey } });
             const regex = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-toggle', title: 'Regular expression',
@@ -552,7 +552,7 @@ const GeneSignaturePanel = (function() {
             const tickAllBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary gsig-tickall', hidden: true,
                 on: { click: tickAll } });
             const searchNote = el('div', { class: 'gsig-searchnote', id: sid('searchnote') });
-            const addFrom = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-addfrom' },
+            const addFrom = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-addfrom', data: { guide: 'signature.add-from' } },
                 el('span', { class: 'gsig-long', text: 'Add from ▾' }), el('span', { class: 'gsig-short', text: 'Add ▾' }));
             _addPop = createPopover({ anchor: addFrom, name: 'gsig-add-from', title: 'Add from', menu: true, render: fillAddMenu });
             const focusedBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary gsig-focused', hidden: true,
@@ -566,7 +566,7 @@ const GeneSignaturePanel = (function() {
             const addAsWrap = el('span', { class: 'gsig-addas-wrap', hidden: true }, el('span', { text: 'Add as ' }), addAsSel);
             // Up/Down: some genes count against the score (a property of the gene list; how they weigh is in Methods)
             const upDown = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-updown', id: sid('updown'),
-                data: { directions: '' }, aria: { pressed: 'false' }, on: { click: () => onDirectionSwitch(!_recipe.directions) } }, 'Up/Down');
+                data: { directions: '', guide: 'signature.up-down' }, aria: { pressed: 'false' }, on: { click: () => onDirectionSwitch(!_recipe.directions) } }, 'Up/Down');
             const dirAsk = el('div', { class: 'gsig-scoring__notice gsig-dirask', role: 'status', hidden: true, data: { directionAsk: '' } });
             const _flowHost = el('div', { class: 'gsig-flow', hidden: true });
             // one editor: the search, the add row and Up/Down are all controls, and the tile has no Hide controls

@@ -2539,6 +2539,29 @@
   "test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing",
   "test_the_other_tests_wait_until_the_dialog_takes_an_answer"
  ],
+ "annzarro/tests/browser/test_agents_guide.py": [
+  "test_a_control_is_looked_up_again_after_a_redraw_and_never_ringed_twice",
+  "test_a_control_out_of_sight_is_scrolled_to_and_not_focused",
+  "test_a_control_that_is_off_is_said_to_be_off",
+  "test_a_folded_control_is_reached_by_what_the_user_presses",
+  "test_a_guide_ends_when_the_server_holds_it_no_more",
+  "test_a_guide_ends_with_its_dataset",
+  "test_a_guide_this_page_shows_no_more_is_ended_when_it_is_heard_of",
+  "test_a_second_guide_does_not_start_while_one_runs",
+  "test_a_step_whose_panel_is_gone_or_of_another_kind_rings_nothing",
+  "test_a_text_that_pretends_to_be_annzarro_stands_in_the_agents_frame_as_text",
+  "test_annzarro_names_the_panel_and_not_the_agent",
+  "test_every_control_of_a_panel_is_found_and_ringed",
+  "test_plot_options_is_ringed_and_nothing_in_its_menu",
+  "test_the_agents_panel_and_a_guide_are_never_seen_together",
+  "test_the_card_says_what_is_pointed_at_and_starts_only_where_its_dataset_is_open",
+  "test_the_guide_waits_while_the_dialog_of_cells_shown_is_open",
+  "test_the_header_and_the_chooser_are_found",
+  "test_the_keyboard_alone_goes_through_a_guide_and_nothing_else_is_touched",
+  "test_the_last_step_is_told_as_done",
+  "test_the_page_took_its_list_from_the_server",
+  "test_the_ring_goes_before_the_next_picture_when_something_asks"
+ ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
   "test_a_cancel_here_leaves_the_other_tab_unlocked",
   "test_a_cancel_in_the_card_is_final",
@@ -10154,6 +10177,12 @@
   "each refusal has its sentence, and a locked page says nothing here",
   "nobody is asked where the agent runs, and the field for the code always stands there"
  ],
+ "annzarro/tests/js/agents-guide.test.mjs": [
+  "AnnZarro names the panel; its title is quoted, on one line, cut, and cannot end the quotation",
+  "a name that is not on the list finds nothing, also one every object has",
+  "the box stands on neither the control nor an open menu, and inside the window",
+  "where nothing is free the box still leaves the control alone"
+ ],
  "annzarro/tests/js/agents-levels.test.mjs": [
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
   "a page that goes gives its levels back with keepalive; a level set to ask stops the renewals",
@@ -17736,6 +17765,28 @@
   "test_with_several_forwarded_hosts_only_the_one_the_declared_proxy_appended_is_compared",
   "test_without_sign_in_hello_is_refused_under_a_name_that_is_not_ours"
  ],
+ "annzarro/tests/server/test_agent_guides.py": [
+  "test_a_body_out_of_its_shape_is_refused",
+  "test_a_guide_is_declined_and_not_started_after",
+  "test_a_guide_lapses",
+  "test_a_guide_needs_a_dataset_of_the_agents",
+  "test_a_guide_of_a_paused_or_revoked_agent_is_gone_at_the_next_answer",
+  "test_a_guide_out_of_its_bounds_is_refused_and_nothing_is_kept",
+  "test_a_guide_waits_is_started_and_ends",
+  "test_a_newer_guide_replaces_a_waiting_one_and_never_a_running_one",
+  "test_a_pause_changes_the_states_tag",
+  "test_a_text_loses_what_cannot_be_seen_and_keeps_its_lines",
+  "test_an_agent_cannot_reach_the_page_routes",
+  "test_another_users_guide_is_not_found",
+  "test_ended_guides_do_not_pile_up",
+  "test_guides_are_off_unless_switched_on",
+  "test_no_name_outside_the_list_is_taken",
+  "test_only_the_page_that_runs_a_guide_ends_it",
+  "test_the_agent_is_not_told_which_step_the_user_is_at",
+  "test_the_dataset_in_the_card_is_the_users_own",
+  "test_the_store_is_closed_to_others_and_forgets_a_user",
+  "test_two_agents_guides_run_one_at_a_time_in_a_page"
+ ],
  "annzarro/tests/server/test_agent_hosted_site.py": [
   "test_a_start_ends_the_agents_an_older_annzarro_allowed_and_no_other",
   "test_no_code_no_session_and_no_token_works_anywhere_else",
@@ -21683,6 +21734,16 @@
   "test_no_new_import_cycle",
   "test_no_new_upward_import",
   "test_view_history_left_main_js"
+ ],
+ "annzarro/tests/static/test_guide_controls.py": [
+  "test_control_each_act_is_found",
+  "test_no_code_of_a_guide_presses_types_chooses_or_changes_the_view",
+  "test_no_name_label_or_marked_element_is_a_forbidden_one",
+  "test_the_docs_list_the_same_controls",
+  "test_the_list_has_forty_controls_and_the_page_marks_exactly_those",
+  "test_the_page_reads_the_servers_list",
+  "test_the_tool_takes_the_list_and_nothing_else",
+  "test_there_are_modules_to_read"
  ],
  "annzarro/tests/static/test_layout_css.py": [
   "test_axis_lock_buttons_have_no_shared_ids",

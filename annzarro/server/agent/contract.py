@@ -16,6 +16,7 @@ import json
 import os
 from typing import Any
 
+from . import guide_controls, guide_routes, guides
 from . import grants, instance, levels, owner, pairing, proposal_form, proposal_routes, render_images, render_routes, renders, views
 from . import desktop, key_grants, page_routes, pages, request_routes, stage, visitors
 from annzarro.agent import wire
@@ -36,7 +37,7 @@ MODULE = f"{__package__}.contract"
 def _routes() -> dict:
     """Every page route: ``{endpoint: {method, path, body}}``. ``path`` is below the interface's root, ``body`` a published shape or None."""
     out = {}
-    for module in (page_routes, request_routes, proposal_routes, render_routes):
+    for module in (page_routes, request_routes, proposal_routes, guide_routes, render_routes):
         for route in module.ROUTES:
             out[route.endpoint] = {"method": route.method, "path": route.path, "body": route.body.published() if route.body else None}
             if route.forms:
@@ -62,6 +63,7 @@ def build() -> dict:
             "renderFinal": list(renders.FINAL),
             "renderActive": list(renders.ACTIVE),
             "renderClaimable": list(renders.CLAIMABLE),
+            "guideStatuses": list(guides.STATUSES),
         },
         "limits": {
             "levelLeaseS": levels.LEASE_S,
@@ -84,6 +86,7 @@ def build() -> dict:
         "handshake": {"localHello": wire.LOCAL_HELLO_PATH, "localUnlock": wire.LOCAL_UNLOCK_PATH, "owner": f"{API_ROOT}/owner",
                       "fieldSep": wire.FIELD_SEP, "labelServer": wire.LABEL_SERVER, "labelClient": wire.LABEL_CLIENT,
                       "purposeUnlock": wire.PURPOSE_UNLOCK},
+        "guideControls": guide_controls.published(),
         "documents": {"stage": stage.ROUTE, "lane": desktop.ROUTE},
         "commands": {**COMMANDS, "pairTool": PAIR_TOOL, "mcp": MCP_COMMAND},
         "routes": _routes(),

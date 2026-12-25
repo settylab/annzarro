@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.server.agent import limits, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+from annzarro.server.agent import guide_tools, limits, proposal_tools, tools  # noqa: F401  (guide_tools and proposal_tools register their tools)
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.test_agent_mcp import allowed, call
 from annzarro.tests.server.test_agent_proposals import doc
@@ -43,6 +43,10 @@ CASES = [
         {"description": "x" * 8001}, {"description": "a\n" * 21 + "a"}, {"reason": ""}, {"reason": "x" * 501}, {"dataset": ""})],
     *[(tool, {"proposal": p}) for tool in ("get_proposal", "wait_for_decision", "withdraw_proposal")
       for p in ("", "x" * 65, 5, "nothing")],
+    *[("propose_guide", {"dataset": "a.zarr", "title": "T", "controls": ["plot.options"], "texts": ["Open it."], **more}) for more in (
+        {}, {"controls": ["agents.allow"]}, {"controls": []}, {"controls": ["plot.3d"] * 6}, {"texts": []}, {"texts": ["x" * 301]}, {"panels": ['"]']},
+        {"title": ""}, {"dataset": "b.zarr"})],
+    *[("get_guide", {"guide": g}) for g in ("", "x" * 65, "nothing")],
 ]
 
 

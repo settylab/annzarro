@@ -62,6 +62,16 @@
     "renderClaimable": [
       "queued",
       "waiting_for_browser"
+    ],
+    "guideStatuses": [
+      "waiting",
+      "running",
+      "done",
+      "ended",
+      "declined",
+      "expired",
+      "superseded",
+      "withdrawn"
     ]
   },
   "limits": {
@@ -90,6 +100,273 @@
     "labelServer": "server",
     "labelClient": "client",
     "purposeUnlock": "unlock"
+  },
+  "guideControls": {
+    "header.focused-gene": {
+      "place": "header",
+      "types": [],
+      "words": "Focused gene"
+    },
+    "header.focused-cell": {
+      "place": "header",
+      "types": [],
+      "words": "Focused cell"
+    },
+    "header.cells-shown": {
+      "place": "header",
+      "types": [],
+      "words": "Cells shown"
+    },
+    "header.dataset-info": {
+      "place": "header",
+      "types": [],
+      "words": "Dataset information"
+    },
+    "panel.controls": {
+      "place": "panel",
+      "types": [],
+      "words": "Hide or show controls"
+    },
+    "panel.split-side": {
+      "place": "panel",
+      "types": [],
+      "words": "Split side by side"
+    },
+    "panel.split-below": {
+      "place": "panel",
+      "types": [],
+      "words": "Split top and bottom"
+    },
+    "add.cell-plot": {
+      "place": "chooser",
+      "types": [],
+      "words": "Cell Plot"
+    },
+    "add.gene-plot": {
+      "place": "chooser",
+      "types": [],
+      "words": "Gene Plot"
+    },
+    "add.cell-table": {
+      "place": "chooser",
+      "types": [],
+      "words": "Cell Table"
+    },
+    "add.gene-table": {
+      "place": "chooser",
+      "types": [],
+      "words": "Gene Table"
+    },
+    "add.gene-signature": {
+      "place": "chooser",
+      "types": [],
+      "words": "Gene Signature"
+    },
+    "add.cell-grouping": {
+      "place": "chooser",
+      "types": [],
+      "words": "Cell Grouping"
+    },
+    "add.cell-gene": {
+      "place": "chooser",
+      "types": [],
+      "words": "Cell-Gene Plot"
+    },
+    "add.cell-count": {
+      "place": "chooser",
+      "types": [],
+      "words": "Cell Count Plot"
+    },
+    "plot.options": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot",
+        "cell-gene",
+        "cell-count"
+      ],
+      "words": "Plot options"
+    },
+    "plot.3d": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot",
+        "cell-gene",
+        "cell-count"
+      ],
+      "words": "3D"
+    },
+    "points.x": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot"
+      ],
+      "words": "X"
+    },
+    "points.y": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot"
+      ],
+      "words": "Y"
+    },
+    "points.color": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot"
+      ],
+      "words": "Color"
+    },
+    "points.color-map": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot"
+      ],
+      "words": "Map"
+    },
+    "points.size": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot"
+      ],
+      "words": "Size"
+    },
+    "points.opacity": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot"
+      ],
+      "words": "Opacity"
+    },
+    "points.table-filter": {
+      "place": "panel",
+      "types": [
+        "cell-plot",
+        "gene-plot"
+      ],
+      "words": "Table"
+    },
+    "cellgene.groups": {
+      "place": "panel",
+      "types": [
+        "cell-gene"
+      ],
+      "words": "Groups"
+    },
+    "cellgene.mode": {
+      "place": "panel",
+      "types": [
+        "cell-gene"
+      ],
+      "words": "Mode"
+    },
+    "cellgene.color": {
+      "place": "panel",
+      "types": [
+        "cell-gene"
+      ],
+      "words": "Color"
+    },
+    "cellgene.size": {
+      "place": "panel",
+      "types": [
+        "cell-gene"
+      ],
+      "words": "Size"
+    },
+    "cellgene.scale": {
+      "place": "panel",
+      "types": [
+        "cell-gene"
+      ],
+      "words": "Scale"
+    },
+    "cellgene.cluster": {
+      "place": "panel",
+      "types": [
+        "cell-gene"
+      ],
+      "words": "Cluster"
+    },
+    "cellgene.add-genes": {
+      "place": "panel",
+      "types": [
+        "cell-gene"
+      ],
+      "words": "Add genes"
+    },
+    "count.mode": {
+      "place": "panel",
+      "types": [
+        "cell-count"
+      ],
+      "words": "Mode"
+    },
+    "count.x": {
+      "place": "panel",
+      "types": [
+        "cell-count"
+      ],
+      "words": "X"
+    },
+    "count.color": {
+      "place": "panel",
+      "types": [
+        "cell-count"
+      ],
+      "words": "Color"
+    },
+    "table.columns": {
+      "place": "panel",
+      "types": [
+        "cell-table",
+        "gene-table"
+      ],
+      "words": "Columns"
+    },
+    "table.filter": {
+      "place": "panel",
+      "types": [
+        "cell-table",
+        "gene-table"
+      ],
+      "words": "Filter"
+    },
+    "signature.search": {
+      "place": "panel",
+      "types": [
+        "gene-signature"
+      ],
+      "words": "Search genes"
+    },
+    "signature.add-from": {
+      "place": "panel",
+      "types": [
+        "gene-signature"
+      ],
+      "words": "Add from"
+    },
+    "signature.up-down": {
+      "place": "panel",
+      "types": [
+        "gene-signature"
+      ],
+      "words": "Up/Down"
+    },
+    "grouping.add-factor": {
+      "place": "panel",
+      "types": [
+        "cell-grouping"
+      ],
+      "words": "Add factor"
+    }
   },
   "documents": {
     "stage": "/agent/stage",
@@ -566,6 +843,57 @@
         ],
         "additionalProperties": true,
         "about": "what the page showed of the proposal: its phase, the records of its panels, the subset"
+      }
+    },
+    "guide_start": {
+      "method": "POST",
+      "path": "<gid>/start",
+      "body": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "additionalProperties": false,
+        "about": "the page that shows the guide"
+      }
+    },
+    "guide_decline": {
+      "method": "POST",
+      "path": "<gid>/decline",
+      "body": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false,
+        "about": "nothing travels from the user to the agent"
+      }
+    },
+    "guide_end": {
+      "method": "POST",
+      "path": "<gid>/end",
+      "body": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "page",
+          "done"
+        ],
+        "additionalProperties": false,
+        "about": "the page that showed the guide, and whether the user came to its last step"
       }
     },
     "render_consent": {
