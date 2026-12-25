@@ -1,8 +1,10 @@
 /**
- * The lane's small decisions, pure (tested in Node): which request a page takes, in what rank, and the closed-panel entry "Add to view" makes.
+ * The lane's small decisions, pure (tested in Node): which request a page takes, in what rank, and the panels "Add to view" brings.
  */
 import { enums } from './contract.js';
 import { named } from './enum-names.js';
+import { panelTypeFromTileId } from '../utils/deeplink.js';
+import { referencesWithin, remapReferences } from '../utils/panel-references.js';
 
 const CLAIMABLE = enums.renderClaimable;
 const KIND = named(enums.claimKinds);
@@ -26,12 +28,25 @@ export function claimKind(render, { visible, dataset }) {
     return here && wanted && (here === wanted || here.endsWith(`/${wanted}`) || wanted.endsWith(`/${here}`)) ? KIND.same : KIND.visible;
 }
 
-/** The closed-panel entry for one plot of a drawn set: a new id of the same type, the panel's saved configuration. */
-export function closedEntry(document, panel, { fresh = () => Math.random().toString(36).slice(2, 8) } = {}) {
+/**
+ * One plot of a drawn set as entries for the closed list, the plot first and then the panels of the set it reads, directly or through
+ * another one (the table that filters it, a grouping): without them it would show other cells than were drawn. Every one gets an id of its
+ * own, and the references follow. Empty where the set lacks the plot or the table that filters it.
+ */
+export function plotEntries(document, panel, { fresh = () => Math.random().toString(36).slice(2, 8) } = {}) {
     const layout = document && document.view && document.view.layout;
-    const config = layout && layout.panelConfigs && layout.panelConfigs[panel.id];
-    if (!config || typeof config !== 'object') return null;
-    const id = `${panel.type}-ag${fresh()}`;
-    return { id, type: panel.type, config: { ...JSON.parse(JSON.stringify(config)), id } };
+    const panels = Object.entries((layout && layout.panelConfigs) || {}).filter(([, config]) => config && typeof config === 'object')
+        .map(([id, config]) => ({ id, type: id === panel.id ? panel.type : panelTypeFromTileId(id), config: { ...JSON.parse(JSON.stringify(config)), id } }));
+    const plot = panels.find((p) => p.id === panel.id);
+    if (!plot) return [];
+    const { usedBy } = referencesWithin(panels);
+    const wanted = new Set([plot.id]);
+    for (const id of wanted) for (const p of panels) if (usedBy.get(p.id).includes(id)) wanted.add(p.id);      // the set grows while it is walked
+    const entries = [plot, ...panels.filter((p) => p !== plot && wanted.has(p.id))];
+    const filter = plot.config.tableFilter;
+    if (filter && filter !== 'none' && !wanted.has(filter)) return [];
+    const ids = new Map(entries.map((p) => [p.id, `${p.type}-ag${fresh()}`]));
+    remapReferences(entries.map((p) => p.config), ids);
+    return entries.map((p) => ({ id: ids.get(p.id), type: p.type, config: { ...p.config, id: ids.get(p.id) } }));
 }
 

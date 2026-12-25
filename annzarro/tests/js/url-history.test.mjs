@@ -209,7 +209,7 @@ test('an unrecorded change is a setting, a panel, a share or a focus that differ
     assert.equal(unrecordedChange(base({ id: 'cell-plot-1', size: 5 }), base({ id: 'cell-plot-1', size: 4 })), true);
     assert.equal(unrecordedChange(base({ id: 'cell-plot-1' }, { focusedGene: 'G' }), base({ id: 'cell-plot-1' })), true);
     // a size that follows the plot area is derived, not a change
-    assert.equal(unrecordedChange(base({ id: 'cell-plot-1', pointSize: 7 }), base({ id: 'cell-plot-1', pointSize: 3 })), false);
+    assert.equal(unrecordedChange(base({ id: 'cell-plot-1', autoPointSize: true, pointSize: 7 }), base({ id: 'cell-plot-1', autoPointSize: true, pointSize: 3 })), false);
 });
 
 test('a row height that was dragged is an unrecorded change', () => {

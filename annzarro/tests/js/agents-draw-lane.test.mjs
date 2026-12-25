@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claimable, claimKind, closedEntry } from '../../../static/js/agents/draw-pick.js';
+import { claimable, claimKind, plotEntries } from '../../../static/js/agents/draw-pick.js';
 import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { composeLayout } from '../../../static/js/agents/check-layout.js';
@@ -81,12 +81,25 @@ test('the check layout: each tile gets its rectangle and the canvas is the rows 
 
 test('Add to view makes a closed entry of the same type with a fresh id and its own copy of the configuration', () => {
     const doc = { view: { layout: { panelConfigs: { 'cell-plot-a': { id: 'cell-plot-a', title: 'UMAP', x: { key: 'X_umap' } } } } } };
-    const entry = closedEntry(doc, { id: 'cell-plot-a', type: 'cell-plot' }, { fresh: () => 'q1' });
+    const [entry, ...more] = plotEntries(doc, { id: 'cell-plot-a', type: 'cell-plot' }, { fresh: () => 'q1' });
     assert.equal(entry.id, 'cell-plot-agq1');
     assert.equal(entry.type, 'cell-plot');
     assert.equal(entry.config.id, 'cell-plot-agq1');
     assert.notEqual(entry.config.x, doc.view.layout.panelConfigs['cell-plot-a'].x, 'a copy');
-    assert.equal(closedEntry(doc, { id: 'nope', type: 'cell-plot' }), null);
+    assert.deepEqual([more, plotEntries(doc, { id: 'nope', type: 'cell-plot' })], [[], []]);
+});
+
+test('Add to view brings the panels the plot reads, renamed with their references, and no other panel of the set', () => {
+    const configs = { 'cell-table-1': { id: 'cell-table-1', tableFilter: 'cell-table-2' }, 'cell-table-2': { id: 'cell-table-2' },
+        'cell-plot-a': { id: 'cell-plot-a', tableFilter: 'cell-table-1' }, 'cell-plot-b': { id: 'cell-plot-b', tableFilter: 'cell-table-1' } };
+    const doc = { view: { layout: { panelConfigs: configs } } };
+    let n = 0;
+    const got = plotEntries(doc, { id: 'cell-plot-a', type: 'cell-plot' }, { fresh: () => String(++n) });
+    assert.deepEqual(got.map((p) => p.id), ['cell-plot-ag1', 'cell-table-ag2', 'cell-table-ag3'], 'the plot first, then what it reads, also through another table');
+    assert.deepEqual(got.map((p) => p.config.tableFilter), ['cell-table-ag2', 'cell-table-ag3', undefined]);
+    assert.equal(configs['cell-plot-a'].tableFilter, 'cell-table-1', 'the drawn set is not changed');
+    delete configs['cell-table-1'];
+    assert.deepEqual(plotEntries(doc, { id: 'cell-plot-a', type: 'cell-plot' }), [], 'never without the table that filters it');
 });
 
 // ---- what a drawing says of the subset ----

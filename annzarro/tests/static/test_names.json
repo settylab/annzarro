@@ -2527,7 +2527,9 @@
   "test_a_card_holds_one_question_however_often_a_button_is_pressed",
   "test_a_change_of_state_is_announced_politely",
   "test_a_dead_token_is_cleared_and_the_page_is_locked",
+  "test_a_double_click_on_add_to_view_adds_the_plot_once",
   "test_a_drawing_that_needs_consent_is_a_card_with_the_consent_words",
+  "test_a_drawn_plot_that_does_not_open_says_so_and_leaves_nothing_behind",
   "test_a_grant_at_on_under_the_ask_cap_shows_ask_and_a_missing_scope_reads_ask",
   "test_a_key_in_an_address_that_also_holds_a_view_does_not_reload_the_page",
   "test_a_link_in_the_address_is_never_uploaded_as_the_users_view_while_its_card_asks_or_after_cancel",
@@ -2536,11 +2538,15 @@
   "test_a_lock_far_from_the_unlocks_end_does_not_say_that_it_ran_out",
   "test_a_network_name_agents_cannot_use_makes_no_code_and_says_so",
   "test_a_pairing_agent_appears_without_the_user_doing_anything",
+  "test_a_plot_drawn_from_another_dataset_is_not_opened_over_this_one",
+  "test_a_plot_is_not_added_while_a_proposal_is_previewed",
   "test_a_second_tab_locks_when_the_first_locks",
   "test_a_server_value_of_the_wrong_form_gives_no_connect_text_and_does_not_break_the_panel",
   "test_a_tail_that_shares_nothing_with_what_was_seen_fetches_what_lies_between",
   "test_a_wrong_key_in_the_address_leaves_the_page_locked_and_the_address_clean",
   "test_activity_is_text_newest_first_and_show_all_pages_back",
+  "test_add_to_view_brings_the_table_that_filters_the_plot_and_undo_takes_both",
+  "test_add_to_view_opens_the_drawn_plot_and_undo_takes_it_back",
   "test_after_open_only_the_applied_view_is_uploaded_never_the_links_own_text",
   "test_allow_needs_a_dataset_the_user_has_open",
   "test_an_unlock_key_in_a_plain_http_address_beyond_loopback_is_never_sent_and_leaves_the_address",
@@ -2576,10 +2582,12 @@
   "test_the_ring_and_the_drawing_status_with_cancel",
   "test_the_rows_view_tick_is_a_scope_of_its_own",
   "test_the_stage_document_never_runs_the_agents_interface",
+  "test_the_ticks_of_an_agents_row_have_one_size_and_images_stands_off_its_menu",
   "test_the_unlock_key_leaves_the_address_even_when_hello_does_not_answer",
   "test_the_upload_counts_the_kept_filters_dormant_parts_and_never_names_them",
   "test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick",
   "test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick",
+  "test_undo_of_add_to_view_leaves_a_table_that_a_plot_of_the_users_reads",
   "test_unlocking_removes_the_tokens_of_other_instances",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
@@ -2990,6 +2998,7 @@
   "test_the_density_image_is_a_color_scale_for_one_group_and_opacity_where_groups_have_colors",
   "test_the_density_range_is_in_the_values_pop_over_with_auto_hints_and_a_reset",
   "test_the_layers_of_a_2d_density_toggle_in_any_combination",
+  "test_undo_goes_back_through_the_size_and_the_opacity_of_the_points",
   "test_with_cell_points_on_every_density_layer_can_go_and_the_last_layer_stays"
  ],
  "annzarro/tests/browser/test_cell_count_pie_bins.py": [
@@ -9950,6 +9959,7 @@
   "the program the app ships is named, quoted for the shell"
  ],
  "annzarro/tests/js/agents-draw-lane.test.mjs": [
+  "Add to view brings the panels the plot reads, renamed with their references, and no other panel of the set",
   "Add to view makes a closed entry of the same type with a fresh id and its own copy of the configuration",
   "Draw now waives the quiet seconds for that request only: input goes on, a load in flight still holds, the next request waits again",
   "a check request sizes each plot from the layout tree and draws one at a time",
@@ -16369,6 +16379,8 @@
   "the set-size bars carry their cells at the end, and their hover adds the share and the cells without a value"
  ],
  "annzarro/tests/js/url-history-store.test.mjs": [
+  "a size the page works out itself is no difference, and one the user set is",
+  "a size without a switch is the user\\'s: Cell Count keeps its points\\' size and opacity so",
   "another setting or another dataset is a difference",
   "two views that differ in the store record only are the same"
  ],

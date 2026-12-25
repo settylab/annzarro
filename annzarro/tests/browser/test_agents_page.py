@@ -967,6 +967,155 @@ def test_the_drawing_lane_hooks_are_called_with_what_they_need(on_server, browse
     ctx.close()
 
 
+OPEN_TILES = "() => window.PanelManager.getActivePanels().map((p) => p.getId())"
+ALL_PANELS = "() => window.PanelManager.getAllPanels().map((p) => p.getId())"
+
+
+def _drawn_plot(browser, root, *, dataset="fixture_small.zarr", table=None):
+    """A page with one Cell Plot open, and one more of the same dataset under Drawn for you."""
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    config = {"id": "cell-plot-D", "title": "Drawn by the agent", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
+              "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None, "color": {"type": "obs", "key": "cell_type", "column": ""}}
+    mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": dataset, "thumb_url": "/x.png",
+                   "status": "done", "panels": [{"id": "cell-plot-D", "type": "cell-plot", "title": "Drawn by the agent", "urls": {"png": "/x.png"}, "python": "pass"}]}]
+    configs = {"cell-plot-D": {**config, **({"tableFilter": table["id"]} if table else {})}, **({table["id"]: table} if table else {})}
+    mock.details["d1"] = [{"panel": "cell-plot-D", "panel_set": {"document": {"view": {"layout": {"panelConfigs": configs}}}}}]
+    ctx, page = _open(browser, root, mock, path=_link())
+    page.wait_for_function("() => window.PanelManager && window.PanelManager.getActivePanels().length === 1 && document.querySelector('.tile[data-tile-id=cell-plot-K] .js-plotly-plot')", timeout=30000)
+    page.wait_for_function("() => !document.querySelector('.tile[aria-busy=true]')")
+    _panel(page)
+    page.wait_for_selector(".agents-drawn-plot")
+    return ctx, page
+
+
+def _add_to_view(page, says):
+    page.click(".agents-drawn-plot button:has-text('Add to view')")
+    page.wait_for_function("(t) => document.querySelector('.agents-drawn [role=status]').textContent === t", arg=says)
+
+
+def test_add_to_view_opens_the_drawn_plot_and_undo_takes_it_back(on_server, browser):
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root)
+    page.click(".agents-drawn-plot button:has-text('Add to view')")
+    page.wait_for_function("() => document.querySelector('.agents-drawn [role=status]').textContent !== ''")
+    opened = page.evaluate(OPEN_TILES)
+    assert len(opened) == 2 and "cell-plot-K" in opened, "the plot is open beside what was there"
+    assert page.inner_text(".agents-drawn [role=status]") == "Added to your view."
+    new = next(i for i in opened if i != "cell-plot-K")
+    tile = f".tile[data-tile-id={new}]"
+    page.wait_for_selector(f"{tile} .js-plotly-plot", timeout=30000)
+    assert page.is_visible(tile) and page.input_value(f"{tile} .tile-title") == "Drawn by the agent"
+    page.wait_for_function("() => /Drawn by the agent/.test(document.querySelector('#view-undo').title)", timeout=30000)
+    page.click("#view-undo")
+    page.wait_for_function("() => window.PanelManager.getActivePanels().length === 1", timeout=30000)
+    assert page.evaluate(OPEN_TILES) == ["cell-plot-K"], "one step back is the view before it"
+    assert page.query_selector(tile) is None
+    # taken back altogether: not left among the closed panels either
+    page.wait_for_function("(id) => !window.PanelManager.getAllPanels().some((p) => p.getId() === id)", arg=new, timeout=30000)
+    page.click("#view-redo")
+    page.wait_for_function("(id) => window.PanelManager.getActivePanels().some((p) => p.getId() === id)", arg=new, timeout=30000)
+    assert page.input_value(f"{tile} .tile-title") == "Drawn by the agent", "Redo brings it back"
+    # closed by the user, it is theirs: a step between views that both know it leaves it closed
+    page.wait_for_selector(f"{tile} .js-plotly-plot", timeout=30000)
+    page.click("#btn-agents")               # the panel lies over the tile's buttons
+    page.wait_for_selector("#agents-panel", state="hidden")
+    page.click(f"{tile} .tile-close")
+    page.wait_for_function("() => window.PanelManager.getActivePanels().length === 1", timeout=30000)
+    page.wait_for_function("() => /close/i.test(document.querySelector('#view-undo').title)", timeout=30000)
+    page.click("#view-undo")
+    page.wait_for_function("(id) => window.PanelManager.getActivePanels().some((p) => p.getId() === id)", arg=new, timeout=30000)
+    page.click("#view-redo")
+    page.wait_for_function("() => window.PanelManager.getActivePanels().length === 1", timeout=30000)
+    expect_stays(lambda: new in page.evaluate(ALL_PANELS), "closed, not deleted: nothing happens, so there is nothing to wait for", page=page, seconds=1.0)
+    ctx.close()
+
+
+def test_add_to_view_brings_the_table_that_filters_the_plot_and_undo_takes_both(on_server, browser):
+    """Alone, the plot would show every cell under the title of a filtered one."""
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root, table={"id": "cell-table-T", "title": "The agent's table"})
+    before = page.evaluate(ALL_PANELS)
+    _add_to_view(page, "Added to your view.")
+    new = [i for i in page.evaluate(ALL_PANELS) if i not in before]
+    plot, table = (next(i for i in new if i.startswith(kind)) for kind in ("cell-plot-", "cell-table-"))
+    assert len(new) == 2 and set(page.evaluate(OPEN_TILES)) == {"cell-plot-K", plot}, "the table comes closed"
+    page.wait_for_selector(f".tile[data-tile-id={plot}] .js-plotly-plot", timeout=30000)
+    page.wait_for_function("() => !document.querySelector('.tile[aria-busy=true]')")
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().tableFilter", plot) == table, "it is still filtered by it"
+    page.wait_for_function("() => /Drawn by the agent/.test(document.querySelector('#view-undo').title)", timeout=30000)
+    page.click("#view-undo")
+    page.wait_for_function("(n) => window.PanelManager.getAllPanels().length === n", arg=len(before), timeout=30000)
+    assert page.evaluate(ALL_PANELS) == before
+    ctx.close()
+
+
+def test_undo_of_add_to_view_leaves_a_table_that_a_plot_of_the_users_reads(on_server, browser):
+    """Without its table the user's plot would show every cell when it is opened again, and not say so."""
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root, table={"id": "cell-table-T", "title": "The agent's table"})
+    _add_to_view(page, "Added to your view.")
+    plot, table = (next(i for i in page.evaluate(ALL_PANELS) if i.startswith(kind)) for kind in ("cell-plot-ag", "cell-table-ag"))
+    page.wait_for_function("() => /Drawn by the agent/.test(document.querySelector('#view-undo').title)", timeout=30000)
+    page.evaluate("""([plot, table]) => { const like = JSON.parse(JSON.stringify(window.PanelManager.getPanel(plot).getConfig()));
+        window.PanelManager.createPanelInLayout('cell-plot', { ...like, id: 'cell-plot-U', title: 'Mine', tableFilter: table }); }""", [plot, table])
+    page.wait_for_function("() => /Mine|2 panels/.test(document.querySelector('#view-undo').title)", timeout=30000)
+    for _ in range(2):          # the user's plot, then the added one
+        if page.evaluate(OPEN_TILES) == ["cell-plot-K"]:
+            break
+        n = len(page.evaluate(OPEN_TILES))
+        page.click("#view-undo")
+        page.wait_for_function("(n) => window.PanelManager.getActivePanels().length < n", arg=n, timeout=30000)
+    page.wait_for_function("(id) => !window.PanelManager.getAllPanels().some((p) => p.getId() === id)", arg=plot, timeout=30000)
+    assert set(page.evaluate(ALL_PANELS)) == {"cell-plot-K", "cell-plot-U", table}
+    assert page.evaluate("() => window.PanelManager.getPanel('cell-plot-U').getConfig().tableFilter") == table
+    ctx.close()
+
+
+def test_a_double_click_on_add_to_view_adds_the_plot_once(on_server, browser):
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root)
+    page.dblclick(".agents-drawn-plot button:has-text('Add to view')")
+    page.wait_for_function("() => window.PanelManager.getActivePanels().length === 2", timeout=30000)
+    expect_stays(lambda: len(page.evaluate(ALL_PANELS)) == 2, "one plot, not two: nothing more comes, so there is nothing to wait for", page=page, seconds=1.0)
+    ctx.close()
+
+
+def test_a_plot_is_not_added_while_a_proposal_is_previewed(on_server, browser):
+    """Its Discard goes back to a view without the plot."""
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root)
+    before = page.evaluate(ALL_PANELS)
+    page.evaluate("async () => { (await import('/static/js/app/preview-entry.js')).beginPreview(); }")
+    _add_to_view(page, "Keep or discard the proposal first, then add the plot.")
+    assert page.evaluate(ALL_PANELS) == before
+    ctx.close()
+
+
+@pytest.mark.parametrize("fails", ["its table", "its tile"])
+def test_a_drawn_plot_that_does_not_open_says_so_and_leaves_nothing_behind(on_server, browser, fails):
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root, table={"id": "cell-table-T", "title": "The agent's table"})
+    before = page.evaluate(ALL_PANELS)
+    if fails == "its table":            # the plot is registered already when the table it reads cannot be made
+        page.evaluate("""() => { const parse = JSON.parse;
+            JSON.parse = (text, ...more) => { const got = parse(text, ...more); if (got && /^cell-table-ag/.test(got.id || '')) throw new Error('no table'); return got; }; }""")
+    else:                               # no place for it: the same answer a plot whose tile cannot be built gets
+        page.evaluate("async () => { const { LayoutManager } = await import('/static/js/layout-manager.js'); LayoutManager.createPanelWithSelectionTile = () => { throw new Error('no place'); }; }")
+    _add_to_view(page, "That plot could not be added.")
+    assert page.evaluate(OPEN_TILES) == ["cell-plot-K"] and page.evaluate(ALL_PANELS) == before
+    ctx.close()
+
+
+def test_a_plot_drawn_from_another_dataset_is_not_opened_over_this_one(on_server, browser):
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root, dataset="other.zarr")
+    before = page.evaluate(ALL_PANELS)
+    _add_to_view(page, "This plot belongs to another dataset. Open that one, then add it.")
+    assert page.evaluate(ALL_PANELS) == before
+    ctx.close()
+
+
 # ---------------------------------------------------------------------------------------------------------------- the view upload
 
 def _link():
@@ -1070,6 +1219,40 @@ def test_a_key_in_an_address_that_also_holds_a_view_does_not_reload_the_page(on_
     _wait_state(page, "idle")
     assert "owner=" not in page.url
     assert page.evaluate("sessionStorage.getItem('loads')") == "1", "removing the key is the page's own address write: it is not a link to reload for"
+    ctx.close()
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_the_ticks_of_an_agents_row_have_one_size_and_images_stands_off_its_menu(on_server, browser, width):
+    """Measured: the Values tick is as large as the tick below it, their words too, and nothing leaves the row in a narrow window."""
+    root, _ = on_server
+    mock = AgentMock(policy={"images": "on", "values": True})
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    _ready(page)
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-row input[id$=-values]")
+    page.set_viewport_size({"width": width, "height": 900})
+    page.wait_for_function("(w) => window.innerWidth === w", arg=width)
+    got = page.evaluate("""() => {
+        const row = document.querySelector('.agents-row');
+        const of = (tick) => {
+            const label = row.querySelector(`label[for="${tick.id}"]`);
+            const b = tick.getBoundingClientRect(), t = label.getBoundingClientRect();
+            return { width: b.width, height: b.height, left: b.left, text: getComputedStyle(label).fontSize, gap: t.left - b.right, right: t.right };
+        };
+        const menu = row.querySelector('select');
+        const words = document.createRange();
+        words.selectNodeContents(row.querySelector(`label[for="${menu.id}"]`));
+        return { values: of(row.querySelector('input[id$=-values]')), view: of(row.querySelector('input[id^=agents-view-]')), images: menu.getBoundingClientRect().left - words.getBoundingClientRect().right,
+            menu: menu.getBoundingClientRect().right, row: row.getBoundingClientRect().right };
+    }""")
+    values, view = got["values"], got["view"]
+    for side in ("width", "height", "left", "gap"):
+        assert abs(values[side] - view[side]) < 0.5, (side, values, view)
+    assert values["text"] == view["text"]
+    assert got["images"] >= 4, "the word Images does not touch its menu"
+    assert max(values["right"], view["right"], got["menu"]) <= got["row"]
     ctx.close()
 
 

@@ -81,6 +81,7 @@ class AgentMock:
         self.grants = []
         self.renders = []
         self.drawn = []
+        self.details = {}               # render id -> its `panels_detail`, for `GET renders/<id>` (Add to view)
         self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
         self.activity = []
         self.dataset_names = {}       # what the server says each path is called
@@ -350,6 +351,9 @@ class AgentMock:
             r["status"] = {"consent": "queued", "decline": "declined", "cancel": "cancelled"}[m.group(2)]
             self.bump()
             return 200, r, {}
+        m = re.fullmatch(r"renders/([^/]+)", path)
+        if m and method == "GET" and m.group(1) in self.details:
+            return 200, {"id": m.group(1), "panels_detail": self.details[m.group(1)]}, {}
         if path.startswith("activity"):
             query = dict(q.split("=", 1) for q in (self.last_query or "").split("&") if "=" in q)
             older = [a for a in self.older_activity if not query.get("before") or a["id"] < query["before"]]

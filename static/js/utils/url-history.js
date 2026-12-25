@@ -142,11 +142,29 @@ export function viewJson(view) {
   return JSON.stringify(view, (key, value) => (zoom.includes(key) && value === null ? undefined : value));
 }
 
-/** Whether two keys of a view (`path\nviewJson`) differ in the store record only, which is filled in as its fingerprint arrives. */
-export function sameButStore(a, b) {
+/**
+ * The keys of a panel's settings whose value is the page's own now: the switch they follow is there and on. A type that keeps a key of
+ * that name without a switch (a Cell Count Plot's point size) holds the user's choice in it.
+ */
+const pagesOwn = (config) => Object.entries(follows()).filter(([, on]) => on in config && config[on] !== false).map(([k]) => k);
+
+/**
+ * Whether two keys of a view (`path\nviewJson`) differ only in what the page fills in itself, which is no step of the user's: the store
+ * record, whose fingerprint arrives late, and a value that follows its switch (a point size worked out again once a plot has settled).
+ */
+export function sameButFilledIn(a, b) {
+  const settings = (config) => {
+    if (!config || typeof config !== 'object') return config;
+    const own = pagesOwn(config);
+    return Object.fromEntries(Object.entries(config).filter(([k]) => !own.includes(k)));
+  };
   const without = (key) => {
     const [path, json] = key.split('\n');
-    return `${path}\n${json ? JSON.stringify({ ...JSON.parse(json), store: undefined }) : ''}`;
+    if (!json) return `${path}\n`;
+    const view = JSON.parse(json);
+    const configs = view.layout && view.layout.panelConfigs;
+    if (configs) view.layout.panelConfigs = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, settings(config)]));
+    return `${path}\n${JSON.stringify({ ...view, store: undefined })}`;
   };
   return without(a) === without(b);
 }
@@ -172,7 +190,7 @@ export function comparable(config) {
     const out = { ...config };
     // where the plot is zoomed or turned is its own kind of change (viewOf): drawn by a relayout
     for (const k of zoomKeys()) delete out[k];
-    for (const [k, on] of Object.entries(follows())) if (out[on] !== false) delete out[k];
+    for (const k of pagesOwn(config)) delete out[k];
     // what an axis remembers of its earlier picks (history) is the control's memory, not a view: it is filled in as the
     // panel is used, after the address was written, and must not make an unchanged view look changed (Back would be taken for a revert)
     for (const axis of ['x', 'y', 'z', 'color']) {

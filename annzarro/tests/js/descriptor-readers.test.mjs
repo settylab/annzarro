@@ -48,10 +48,11 @@ test("a zoom is the keys that say `zoom`: the step comparison and the address te
 });
 
 test("a size that follows its switch is the keys that say `followsSwitch`", () => {
-  assert.equal(comparable({ pointSize: 9 }).pointSize, undefined, "the switch is not off: the size is the page's own");
+  assert.equal(comparable({ pointSize: 9, autoPointSize: true }).pointSize, undefined, "the switch is on: the size is the page's own");
   assert.equal(comparable({ pointSize: 9, autoPointSize: false }).pointSize, 9);
+  assert.equal(comparable({ pointSize: 9 }).pointSize, 9, "no switch: a size that is set is the user's, as point-style.js reads it");
   with_(cellPlot.keys, "pointSize", { ...spec("cell-plot", "pointSize"), followsSwitch: undefined }, () => {
-    with_(DESCRIPTORS["gene-plot"].keys, "pointSize", { ...spec("gene-plot", "pointSize"), followsSwitch: undefined }, () => assert.equal(comparable({ pointSize: 9 }).pointSize, 9));
+    with_(DESCRIPTORS["gene-plot"].keys, "pointSize", { ...spec("gene-plot", "pointSize"), followsSwitch: undefined }, () => assert.equal(comparable({ pointSize: 9, autoPointSize: true }).pointSize, 9));
   });
 });
 

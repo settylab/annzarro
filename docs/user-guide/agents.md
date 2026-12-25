@@ -115,7 +115,8 @@ The notice of a change names the first three things AnnZarro found changed, with
 
 Each drawing asks you first, unless you chose Always for that dataset, because the picture leaves AnnZarro for the agent. Your browser tab
 draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. The results are under
-**Drawn for you**, with **Add to view**, **Download** and **Copy Python**.
+**Drawn for you**, with **Add to view**, **Download** and **Copy Python**. **Add to view** opens the plot in your view, beside what is
+there, with the panels it reads; **Undo** takes it back. It shows the cells you have in view, and the dataset it was drawn from has to be open.
 
 ## Pause and Revoke
 
