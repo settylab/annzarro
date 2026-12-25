@@ -45,6 +45,15 @@ LOOK = """() => {
 FRAMES = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))"
 
 
+WHY = """(sel) => [...document.querySelectorAll(sel)].map((e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return [e.getClientRects().length, Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), hit && hit.outerHTML.slice(0, 160)]; })"""
+
+
+def why(page, selector, shown):
+    """For the message of a failure: what AnnZarro said, where the control is and what a press on its middle would hit."""
+    return shown["state"], page.evaluate(WHY, selector)
+
+
 def step(control, text="Press it.", panel=None):
     return {"control": control, "panel": panel, "text": text}
 
@@ -94,7 +103,7 @@ def opened(browser, server):  # noqa: F811
 def one_of(kind):
     pid = f"{kind}-G1"
     if kind in ("cell-plot", "gene-plot"):
-        return pid, {pid: plot(pid)}
+        return pid, {pid: plot(pid, color={"type": "obs", "key": "grp", "column": ""})}          # Map is there only with a color
     return pid, {pid: table(pid) if kind == "cell-table" else {"id": pid, "title": pid}}
 
 
@@ -110,10 +119,10 @@ def test_every_control_of_a_panel_is_found_and_ringed(opened, kind):
         shown = start(page, step(name, panel=pid))
         real = page.locator(f".tile[data-tile-id='{pid}'] [data-guide='{name}']")
         if not (real.count() == 1 and rings(shown["ring"], real.bounding_box() or {"x": 0, "y": 0, "width": 0, "height": 0})):
-            missed[name] = (real.count(), shown)
+            missed[name] = why(page, f".tile[data-tile-id='{pid}'] [data-guide='{name}']", shown)
         page.locator("#agents-guide button", has_text="End guide").click()
     # these two kinds have no controls to hide, so no button that does
-    assert set(missed) == ({"panel.controls"} if kind in ("gene-signature", "cell-grouping") else set()), missed
+    assert set(missed) == ({"panel.controls"} if kind in ("gene-signature", "cell-grouping") else set()), "\n".join(f"{k}: {v}" for k, v in missed.items())
 
 
 def test_the_header_and_the_chooser_are_found(opened):
@@ -122,7 +131,7 @@ def test_the_header_and_the_chooser_are_found(opened):
     page.wait_for_selector(".tile-selector [data-guide]")
     for name in [n for n, c in CONTROLS.items() if c.place in (HEADER, CHOOSER)]:
         shown = start(page, step(name))
-        assert rings(shown["ring"], page.locator(f"[data-guide='{name}']").bounding_box()), (name, shown)
+        assert rings(shown["ring"], page.locator(f"[data-guide='{name}']").bounding_box()), (name, why(page, f"[data-guide='{name}']", shown))
         page.locator("#agents-guide button", has_text="End guide").click()
 
 
@@ -254,6 +263,8 @@ def test_a_text_that_pretends_to_be_annzarro_stands_in_the_agents_frame_as_text(
 
 def test_the_keyboard_alone_goes_through_a_guide_and_nothing_else_is_touched(opened):
     page = opened()
+    # the page writes its address by itself shortly after a view opened
+    page.wait_for_function("() => { const w = window; if (w.__at !== location.href) { w.__at = location.href; w.__since = performance.now(); } return performance.now() - w.__since > 2000; }")
     before = page.evaluate("() => [location.href, history.length, document.getElementById('subset-button').textContent]")
     start(page, step("points.x"), step("plot.options"))
     assert page.evaluate("() => document.activeElement.id") == "agents-guide"
