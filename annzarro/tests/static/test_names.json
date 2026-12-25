@@ -2561,7 +2561,9 @@
   "test_the_keyboard_alone_goes_through_a_guide_and_nothing_else_is_touched",
   "test_the_last_step_is_told_as_done",
   "test_the_page_took_its_list_from_the_server",
-  "test_the_ring_goes_before_the_next_picture_when_something_asks"
+  "test_the_ring_comes_back_after_the_panels_moved",
+  "test_the_ring_goes_before_the_next_picture_when_something_asks",
+  "test_with_two_choosers_open_none_is_ringed"
  ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
   "test_a_cancel_here_leaves_the_other_tab_unlocked",

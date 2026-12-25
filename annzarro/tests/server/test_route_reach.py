@@ -61,6 +61,7 @@ DOCUMENTED = {"/api/v1/agent/" + leaf for leaf in (
     "renders/<rid>", "renders/<rid>/consent", "renders/<rid>/decline", "renders/<rid>/claim", "renders/<rid>/heartbeat", "renders/<rid>/done",
     "renders/<rid>/cancel", "renders/<rid>/panels/<panel>", "renders/<rid>/panels/<panel>/<fmt>",
     "proposals/<pid>", "proposals/<pid>/image", "proposals/<pid>/accept", "proposals/<pid>/decline", "proposals/<pid>/result",
+    "guides/<gid>/start", "guides/<gid>/decline", "guides/<gid>/end",
     "prompt", "requests", "collect", "guide", "grants/<gid>/page", "pages/<page>/bye", "new-key")} | {"/mcp", "/agent/stage"}
 #: Only where login is off: the owner's proof (with login on the session is the proof).
 DOCUMENTED_LOGIN_OFF = {"/api/v1/agent/owner", "/api/v1/agent/local/hello", "/api/v1/agent/local/unlock", "/api/v1/agent/local/connect"}

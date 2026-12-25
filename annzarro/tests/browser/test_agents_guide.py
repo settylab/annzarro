@@ -130,14 +130,28 @@ def test_every_control_of_a_panel_is_found_and_ringed(opened, kind):
 
 def test_the_header_and_the_chooser_are_found(opened):
     page = opened()
-    page.locator(f".tile[data-tile-id='{P1}'] .tile-split-h").click()
-    page.wait_for_selector(".tile-selector [data-guide]")
-    # the panels move to their new places first, and nothing is ringed meanwhile
-    page.wait_for_function("() => { const r = document.getElementById('app-header').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== document.documentElement; }")
+    page.wait_for_selector(".tile-selector [data-guide]", state="attached")          # the one at the bottom, which every view has
     for name in [n for n, c in CONTROLS.items() if c.place in (HEADER, CHOOSER)]:
         shown = start(page, step(name))
         assert rings(shown["ring"], page.locator(f"[data-guide='{name}']").bounding_box()), (name, why(page, f"[data-guide='{name}']", shown))
         page.locator("#agents-guide button", has_text="End guide").click()
+
+
+def test_with_two_choosers_open_none_is_ringed(opened):
+    page = opened()
+    page.locator(f".tile[data-tile-id='{P1}'] .tile-split-h").click()
+    page.wait_for_function("() => document.querySelectorAll('.tile-selector').length === 2")
+    start(page, step("add.gene-plot"))
+    page.wait_for_function("() => document.querySelector('.agents-guide-state').textContent.includes('more than once')")
+    assert look(page)["ring"] is None
+
+
+def test_the_ring_comes_back_after_the_panels_moved(opened):
+    page = opened()
+    page.locator(f".tile[data-tile-id='{P1}'] .tile-split-h").click()
+    start(page, step("header.focused-gene"))
+    page.wait_for_function("() => !document.querySelector('.agents-guide-ring').hidden")
+    assert rings(look(page)["ring"], page.locator("#focused-gene").bounding_box())
 
 
 def test_a_folded_control_is_reached_by_what_the_user_presses(opened):
