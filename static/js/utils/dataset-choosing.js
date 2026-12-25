@@ -1,10 +1,10 @@
 /**
- * "Choose datasets…": the way from a part of the page that is not main.js to the one dataset browser, which main.js makes.
+ * "Choose datasets…": the way from a part of the page that has no dataset browser at hand to the one the page has.
  * What is asked for is in dataset-browser-several.js.
  */
 let ask = null;
 
-/** main.js: `open(several)` shows the browser and settles when it has closed. */
+/** The dataset browser, once it is made: `open(several)` shows it and settles when it has closed. */
 export function offerChoosing(open) {
     ask = open;
 }

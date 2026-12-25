@@ -76,7 +76,6 @@ import { structureIfKnown } from './app/structure-known.js';
 import { installOpenCancel } from './app/open-cancel.js';
 import { createReadyOpener } from './app/open-when-ready.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
-import { offerChoosing } from './utils/dataset-choosing.js';
 import { sayCopied } from './utils/copied-mark.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
@@ -450,7 +449,6 @@ const App = (function() {
      */
     function _installDatasetState() {
         _browser = createDatasetBrowser(_browserServices());
-        offerChoosing(async (several) => { await _recentsUser(); await _browser.open({ mode: 'several', several }); });
         DatasetState.setOpener(_openDataset);
         installOpenCancel({
             state: DatasetState,
@@ -2680,7 +2678,7 @@ const App = (function() {
                 return !(r.status === 'ok' && r.values && r.values['datasets.text-search.enabled'] === false);
             },
             get infoLoader() { return _datasetInfo ? _datasetInfo.loader : null; },      // mounted after the browser is made
-            me: _authMe,
+            me: async () => { await _recentsUser(); return _authMe(); },       // `stored` is that user's
             stored: () => {
                 try {
                     return { recents: loadRecents(convenienceStorage(Config.SERVER_CONFIG, window), origin(), user()), pins: loadPins(window.localStorage, origin(), user()) };

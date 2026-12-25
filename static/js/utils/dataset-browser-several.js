@@ -12,6 +12,7 @@
  * @property {(paths: string[]) => Promise<null|{refused?: string[], message: string}>} accept - takes the choice: null closes the dialog, an
  *     answer keeps it open; `refused` are no longer ticked, so that the next press goes on without them
  */
+import { el } from './dataset-browser-text.js';
 
 /** Datasets are told apart by their path; one given by its path below the data directory is the row with that `rel_path`. */
 const same = (path, row) => path === row.path || (!!row.rel_path && path.replace(/^\.\//, '') === row.rel_path);
@@ -53,13 +54,6 @@ export function sharedNames(rows, nameOf) {
     return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
 }
 
-function node(tag, className, text) {
-    const made = document.createElement(tag);
-    made.className = className;
-    if (text) made.textContent = text;
-    return made;
-}
-
 /**
  * The bar below the table: how many are chosen, what the server said, Cancel and the button that gives them.
  * @param {HTMLElement} footer - the dialog's footer; the bar is its last child while the mode lasts
@@ -71,19 +65,19 @@ function node(tag, className, text) {
  * @returns {{paint: () => void, busy: () => boolean, remove: () => void}}
  */
 export function createBar(footer, { several, ticks, close, repaint }) {
-    const bar = node('div', 'dsb-several');
-    const said = node('span', 'dsb-several-said');
+    const bar = el('div', 'dsb-several');
+    const said = el('span', 'dsb-several-said');
     said.setAttribute('role', 'alert');
-    const count = node('span', 'dsb-several-count');
+    const count = el('span', 'dsb-several-count');
     count.setAttribute('role', 'status');
-    const cancel = node('button', 'btn btn-sm btn-outline-secondary', 'Cancel');
-    const give = node('button', 'btn btn-sm btn-primary');
+    const cancel = el('button', 'btn btn-sm btn-outline-secondary', 'Cancel');
+    const give = el('button', 'btn btn-sm btn-primary');
     cancel.type = give.type = 'button';
     cancel.id = 'dsb-several-cancel';
     give.id = 'dsb-several-give';
     bar.append(said, count, cancel, give);
     footer.appendChild(bar);
-    let sending = false;
+    let sending = false, gone = false;
     const paint = () => {
         const n = ticks.paths().length;
         count.textContent = ticks.words();
@@ -100,12 +94,12 @@ export function createBar(footer, { several, ticks, close, repaint }) {
         let answer;
         try { answer = await several.accept(ticks.paths()); } catch { answer = { message: 'That did not work. Try again.' }; }
         sending = false;
-        if (!bar.isConnected) return;          // the dialog was closed meanwhile
+        if (gone) return;          // the dialog was closed meanwhile
         if (!answer) { close(); return; }
         ticks.refuse(answer.refused || []);
         said.textContent = answer.message;
         repaint();
     });
     paint();
-    return { paint, busy: () => sending, remove: () => bar.remove() };
+    return { paint, busy: () => sending, remove: () => { gone = true; bar.remove(); } };
 }

@@ -259,8 +259,7 @@ export function typeAheadIndex(rows, buffer, from = -1) {
  * The places of the left column.
  * @param {Object} o
  * @param {Object|null} o.me - auth/me
- * @param {Array} o.rootEntries - the first page of the root listing (admin roots and granted folders are among it)
- * @param {boolean} [o.remote] - false: no place for remote stores, whatever the server allows
+ * @param {Array} o.rootEntries - the first page of the root listing (admin roots and granted folders are among it); `remote` false: no remote place
  * @returns {Array<{id: string, label: string, kind: 'recent'|'pinned'|'folder'|'remote', folder?: string, group: string, title?: string}>}
  */
 export function buildPlaces({ me, rootEntries = [], remote = true }) {

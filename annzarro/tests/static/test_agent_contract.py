@@ -320,7 +320,7 @@ def test_violation_names_the_bound_a_value_breaks():
 def test_a_route_that_takes_one_of_several_bodies_publishes_each_form():
     """``grant_scope`` takes three bodies, chosen by key: the contract says so instead of describing one of them."""
     row = contract.build()["routes"]["grant_scope"]
-    assert row["body"] is None and sorted(row["forms"]) == ["add", "images", "see_view"]
+    assert row["body"] is None and sorted(row["forms"]) == ["add", "add_several", "images", "see_view"]
     assert row["forms"]["add"]["required"] == ["dataset", "add"] and row["forms"]["see_view"]["required"] == ["see_view"]
     assert row["forms"]["images"]["required"] == ["dataset"]
 

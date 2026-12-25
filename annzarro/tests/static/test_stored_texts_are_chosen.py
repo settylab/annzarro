@@ -16,8 +16,8 @@ TOOLS = {"render": ("render_tools", "render"), "get_render": ("render_tools", "g
          "withdraw_proposal": NONE}          # an id and a status of the server's own
 METHODS = {"ping": NONE, "initialize": NONE, "tools/list": NONE, "tools/call": "the tools above", "resources/read": ("render_tools", "read_resource")}
 ROUTES = {("mcp.py", "handle"): "the methods above", ("mcp.py", "end_session"): NONE, ("pair.py", "pair"): NONE, ("guide.py", "_view"): NONE}
-#: who may ask the setting: the calls that check a set NOW, and the choice itself
-ASKS_VALUES = {("told.py", "choose"), ("render_tools.py", "render"), ("proposal_tools.py", "propose_view"), ("tools.py", "check_panel_set"), ("tools.py", "plot_spec")}
+#: who may ask the setting: the calls that check a set NOW, the choice itself, and whether an SVG drawn before may be read now
+ASKS_VALUES = {("told.py", "choose"), ("told.py", "gives_svg"), ("render_tools.py", "render"), ("proposal_tools.py", "propose_view"), ("tools.py", "check_panel_set"), ("tools.py", "plot_spec")}
 
 
 def _called(node):

@@ -121,11 +121,11 @@ def test_what_it_has_is_fixed_and_the_most_is_kept(shown):
     page = s.page
     ask(page, given=[f"{data}/other_small.zarr"], max=2)
     assert ticked(page, "/other_small.zarr") == "true" and "has it already" in browser_row(page, "/other_small.zarr").inner_text()
-    name(page, "/other_small.zarr").click()
+    name(page, "/other_small.zarr").click(force=True)          # Playwright waits for what is aria-disabled
     assert ticked(page, "/other_small.zarr") == "true"
     name(page, "/data/short.zarr").click()
     third = browser_row(page, "BR_2453_v3layout_PILOT_not_for_annotation.zarr").locator(".dsb-name")
-    third.click()
+    third.click(force=True)
     assert third.get_attribute("aria-checked") == "false" and third.get_attribute("aria-disabled") == "true"
     assert "2 is the most there can be" in page.inner_text(".dsb-several-count")
 

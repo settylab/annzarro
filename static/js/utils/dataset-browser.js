@@ -39,7 +39,7 @@
  *   shortcut        {open, path} the platform's names of the chords ("Ctrl+O")
  */
 import {
-    pathFieldWording, splitByRanges, basename
+    pathFieldWording, basename
 } from './dataset-picker.js';
 import { recentEntries, userKey } from './dataset-recents.js';
 import { listingId } from './dataset-listing-cache.js';
@@ -56,12 +56,14 @@ import {
     applyFilters, emptyFilters, filtersActive, searchRows, sortRows, ariaSort, nextSort, typeAheadIndex,
     buildPlaces, breadcrumbs, matchBadge, matchesView, rowDescription, countLabel, dateLabel, dateTimeLabel,
     openedLabel, formatLabel, countSummary, isRemote, missingKeys,
-    TEXT_SECTION, snippetParts, textSection, MATCH_CHIP, queryTerms, termRanges, indexLine, moreLabel,
+    TEXT_SECTION, snippetParts, textSection, MATCH_CHIP, queryTerms, indexLine, moreLabel,
     FIELD_KINDS, TEXT_TOGGLE, fieldLines, showFieldTarget, showFieldLabel, openDatasetHit, withOpenHit, withFieldHits,
     searchPlaceholder, noHitText
 } from './dataset-browser-model.js';
 import { showStructureSearch } from './dataset-info-dialog.js';
 import { createBar, createTicks, sharedNames } from './dataset-browser-several.js';
+import { appendSnippet, appendWrapped, el, markTerms } from './dataset-browser-text.js';
+import { offerChoosing } from './dataset-choosing.js';
 
 const PAGE = 200;
 const DETAILS_DELAY_MS = 400;
@@ -73,61 +75,6 @@ const FILTER_SELECTS = {
     cells: { label: 'Cells', options: CELL_BANDS.map(b => [b.key, b.label]) },
     modified: { label: 'Modified', options: MODIFIED_BANDS.map(b => [b.key, b.label]) }
 };
-
-function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null && text !== '') node.textContent = text;
-    return node;
-}
-
-/** Append `text` to `parent`, in <mark> where `ranges` say, with a <wbr> after each / _ . - so long names wrap there first. */
-function appendWrapped(parent, text, ranges = []) {
-    for (const part of splitByRanges(text, ranges)) {
-        const holder = part.hit ? document.createElement('mark') : parent;
-        for (const piece of part.text.split(/(?<=[/_.-])/)) {
-            holder.appendChild(document.createTextNode(piece));
-            holder.appendChild(document.createElement('wbr'));
-        }
-        if (part.hit) parent.appendChild(holder);
-    }
-}
-
-/** Append `text` to `parent`, in <mark> where the snippet's highlights say (text nodes only, never markup). */
-function appendSnippet(parent, snippet) {
-    for (const part of snippetParts(snippet)) {
-        if (part.hit) parent.appendChild(el('mark', null, part.text));
-        else parent.appendChild(document.createTextNode(part.text));
-    }
-}
-
-/** Mark every place the terms occur in the text of `container` and bring the first into view. */
-function markTerms(container, terms) {
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
-    let first = null;
-    let marks = 0;
-    for (const node of nodes) {
-        if (marks >= 200) break;
-        const text = node.nodeValue;
-        const ranges = termRanges(text, terms);
-        if (!ranges.length) continue;
-        const pieces = document.createDocumentFragment();
-        let at = 0;
-        for (const [from, to] of ranges) {
-            if (from > at) pieces.appendChild(document.createTextNode(text.slice(at, from)));
-            const mark = el('mark', 'dsi-mark', text.slice(from, to));
-            pieces.appendChild(mark);
-            first = first || mark;
-            marks++;
-            at = to;
-        }
-        if (at < text.length) pieces.appendChild(document.createTextNode(text.slice(at)));
-        node.parentNode.replaceChild(pieces, node);
-    }
-    if (first) first.scrollIntoView({ block: 'center' });
-}
 
 /** Where a text hit matched, in a word or two. */
 function fieldLabel(field) {
@@ -1851,5 +1798,6 @@ export function createDatasetBrowser(services) {
         return closed;
     }
 
+    offerChoosing(several => open({ mode: 'several', several }));
     return { open, close: hide, isOpen: () => !!S && !closing };
 }

@@ -92,6 +92,12 @@ def choose(config, held) -> str:
     return RAW if grant is not None and datasets.values_allowed(config, grant, held["dataset"]) else strictest(held)
 
 
+def gives_svg(config, held) -> bool:
+    """Whether an SVG drawn for ``held`` may be read NOW: it carries exact coordinates, so an agent's own set needs Values for it too."""
+    grant = store.read(config)["grants"].get(held["grant"])
+    return grant is not None and datasets.values_allowed(config, grant, held["dataset"])
+
+
 def strictest(held) -> str:
     """The choice for ``held`` while Values are off."""
     return RAW if held.get("stored") is False else WITHHELD if held.get("withheld") else NOTHING
