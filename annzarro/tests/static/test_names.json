@@ -6394,6 +6394,11 @@
   "test_a_slow_score_shows_a_determinate_bar_beside_its_sentence",
   "test_one_painter_per_host_two_providers_on_one_plot_and_a_shared_score"
  ],
+ "annzarro/tests/browser/test_python_file.py": [
+  "test_copy_and_save_give_one_file_with_the_path_of_this_computers_dataset",
+  "test_the_comparison_sees_a_filter_that_is_lost",
+  "test_the_saved_file_draws_the_picture_of_the_export_button"
+ ],
  "annzarro/tests/browser/test_range_box_arrows.py": [
   "test_buttons_step_the_size_and_the_wheel_changes_nothing",
   "test_center_steps_one_notch_of_its_slider_like_min_and_max",
@@ -9460,6 +9465,16 @@
   "test_the_panels_of_a_layout_are_open_ones_in_document_order_then_closed_ones",
   "test_two_panels_whose_names_slug_alike_never_share_a_file",
   "test_uses_are_read_from_a_set_saved_before_v040_too"
+ ],
+ "annzarro/tests/headless/test_python_script.py": [
+  "test_a_failed_plot_ends_the_file_with_its_reason",
+  "test_a_view_of_one_megabyte",
+  "test_every_name_arrives_as_it_was",
+  "test_only_a_plot_of_the_view_is_written",
+  "test_the_two_lines_an_agent_is_told_are_the_call_of_the_file",
+  "test_the_version_it_needs_is_named",
+  "test_the_view_is_cut_to_the_plot_and_what_it_reads_through_other_panels",
+  "test_without_a_path_the_file_stops_and_says_what_to_do"
  ],
  "annzarro/tests/headless/test_sources.py": [
   "test_a_dataset_that_does_not_exist_is_an_input_error",
@@ -19547,6 +19562,11 @@
   "test_a_restricted_user_reads_the_reason",
   "test_a_text_that_would_be_lost_is_found",
   "test_no_error_text_of_ours_is_taken_for_a_path"
+ ],
+ "annzarro/tests/server/test_export_python_route.py": [
+  "test_a_dataset_that_is_not_the_users_is_refused",
+  "test_a_server_of_ones_own_writes_the_path",
+  "test_a_server_with_sign_in_writes_no_path"
  ],
  "annzarro/tests/server/test_external_requests_config.py": [
   "test_an_admin_turns_it_off",

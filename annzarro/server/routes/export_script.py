@@ -1,0 +1,50 @@
+"""``POST /api/<version>/export/python``: the Python file that makes one plot again (:mod:`annzarro.headless.script`).
+
+The page sends the view of the plot, as its figures carry it; the server adds the version and, where the requester may
+be shown it, the path of the dataset. Nothing is stored and nothing is run.
+
+THE PATH is in the file only on a server that this user alone reaches (the desktop app, a server of one's own on this
+computer): not with sign-in, not on a shared server, not through a proxy, and never for a restricted user.
+"""
+import os
+
+from flask import current_app, has_request_context, jsonify, request
+
+from annzarro.core.remote import is_remote_path
+from annzarro.headless import script
+from annzarro.headless.errors import InputError
+from annzarro.server import access, forwarded, path_display, request_body, site
+
+#: What a request may set of the export, beside the view and the plot.
+SETTINGS = ("width", "height", "scale", "background")
+
+
+def path_shown(dataset):
+    """``(path, web_address)`` for the file: the path of ``dataset`` where the requester may be shown it, else None."""
+    if not dataset:
+        return None, False
+    if is_remote_path(dataset) or "://" in dataset:
+        return None, True
+    if (not has_request_context() or site.is_hosted(current_app.config) or forwarded.came_through_proxy(request)
+            or access.is_restricted_requester()):
+        return None, False
+    return os.path.abspath(os.path.expanduser(dataset)), False
+
+
+def register_export_script_routes(app, api_version):
+    @app.route(f"/api/{api_version}/export/python", methods=["POST"])
+    @access.gate("dataset")
+    def export_python_file():
+        dataset = request.args.get("dataset_path")
+        body = request_body.json_object()
+        view, panel = body.get("view"), body.get("panel")
+        if not dataset or not isinstance(view, dict) or not isinstance(panel, str):
+            return jsonify({"error": "dataset_path, view and panel are required", "reason": "bad_request"}), 400
+        path, web = path_shown(dataset)
+        try:
+            text = script.export_script(view, panel, dataset=path, web_address=web,
+                                        **{name: body.get(name) for name in SETTINGS})
+        except (InputError, TypeError, ValueError, AttributeError, RecursionError):
+            return jsonify({"error": "This plot's settings cannot be written as Python.", "reason": "bad_request"}), 400
+        # the file is made of what this request sent (the path only where paths are shown): nothing in it is cut
+        return jsonify({"script": path_display.own(text), "name": f"{panel}.py"})

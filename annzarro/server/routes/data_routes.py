@@ -649,6 +649,9 @@ def register_data_routes(app, api_version):
     cell_groups_routes.register_cell_groups_routes(app, api_version)
 
     http_cache.install_gzip(app)
+    from . import export_script as export_script_routes
+    export_script_routes.register_export_script_routes(app, api_version)
+
     # after the compression is registered, so it runs before it: a restricted user is shown display paths only
     path_display.install(app)
 

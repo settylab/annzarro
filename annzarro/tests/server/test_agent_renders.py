@@ -535,7 +535,7 @@ def test_the_users_page_can_read_its_drawing_and_nobody_else_can(world, monkeypa
         assert app.test_client().get(f"/api/v1/agent/renders/{rid}/panels/cell-plot-a/png").status_code in (401, 403)
         detail = page.get(f"renders/{rid}").get_json()["panels_detail"][0]
         assert detail["panel_set"]["sha256"] and detail["panel_set"]["document"]["name"] == "story" and detail["recipe"] == "embedded"
-        assert detail["python"].startswith("from annzarro import export_panels") and "cell-plot-a" in detail["python"] and detail["cli"].startswith("annzarro export a.zarr")
+        assert detail["python"].startswith("# AnnZarro ") and "from annzarro import export_panels" in detail["python"] and "cell-plot-a" in detail["python"] and detail["cli"].startswith("annzarro export a.zarr")
         assert detail["drawn_by"] == {"browser": "Chrome/1", "annzarro": "", "for": "Agent 1"}
 
 

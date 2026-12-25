@@ -8,8 +8,10 @@ import shlex
 import re
 
 from annzarro.agent.describe import label
+from annzarro.headless import script
+from annzarro.headless.errors import InputError
 
-from . import render_images
+from . import datasets, render_images, renders
 
 
 def _slug(text, fallback):
@@ -21,13 +23,8 @@ def snippet(req, panel, fmt) -> dict:
     """``{"python", "cli"}`` for one plot. The dataset is named by its name in the data directory, the user puts their path."""
     dataset = req["dataset"].rsplit("/", 1)[-1] or req["dataset"]
     document = _slug(label(req.get("set_name") or ""), "panel-set") + ".json"          # ``label``: a path is cut before its slashes go
-    args = [f"panels=[{json.dumps(panel)}]", f"formats=({json.dumps(fmt)},)"]
-    for name in ("width", "height", "scale"):
-        if req.get(name):
-            args.append(f"{name}={req[name]}")
-    args.append('out="figures"')
-    python = ("from annzarro import export_panels\n"
-              f"export_panels({json.dumps(dataset)}, {json.dumps(document)}, " + ", ".join(args) + ")")
+    more = [f"{name}={req[name]}" for name in ("width", "height", "scale") if req.get(name)] + ['out="figures"']
+    python = "from annzarro import export_panels\n" + script.call(json.dumps(dataset), json.dumps(document), panel, fmt, more, quote=json.dumps)
     cli = f"annzarro export {_quote(dataset)} --from {_quote(panel + '.' + render_images.EXT[fmt])}"
     return {"python": python, "cli": cli}
 
@@ -38,6 +35,18 @@ def _quote(text):
     if text.startswith("-"):
         text = "./" + text
     return text if re.fullmatch(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*", text) else shlex.quote(text)
+
+
+def whole_file(config, req, panel, got) -> str:
+    """The file "Copy Python" gives the user for one drawn plot (:mod:`annzarro.headless.script`); '' where the stored set is gone."""
+    from annzarro.server.routes.export_script import path_shown
+    try:
+        view = renders.document_of(config, req["id"]).get("view")
+        path, web = path_shown(datasets.resolve(config, renders._name(req["user"]), req["dataset"]))
+        return script.export_script(view, panel, dataset=path, web_address=web, fmt=next(iter(got.get("images") or {}), "png"),
+                                    **{name: req.get(name) or None for name in ("width", "height", "scale")})
+    except (OSError, ValueError, AttributeError, InputError):
+        return ""
 
 
 def of_panel(req, panel, got, with_document=None, name=None) -> dict:

@@ -314,6 +314,11 @@ export function setRecipeProvider(fn) {
     _recipeProvider = typeof fn === 'function' ? fn : null;
 }
 
+/** The recipe the figure of `gd` would carry (null before main.js registered it): the Python file of a plot holds its view. */
+export function figureRecipe(gd, info) {
+    return _recipeProvider ? _recipeProvider(gd, info) : null;
+}
+
 /** A copy with every object's keys in sorted order (arrays kept in order). */
 function _sorted(value) {
     if (Array.isArray(value)) return value.map(_sorted);

@@ -189,8 +189,11 @@ def get_one(rid):
         req = renders.find(renders.read(_config()), _user(), rid)
         _need_readable(req)
         document = renders.document_of(_config(), rid) if req["status"] in ("done", "partial") else None
-        return jsonify({**_shown(req), "panels_detail": [render_linkage.of_panel(req, p["id"], req["results"][p["id"]], document) for p in req["panels"]
-                                                        if (req["results"].get(p["id"]) or {}).get("ok")]})
+        config = _config()
+        return jsonify({**_shown(req), "panels_detail": [
+            {**render_linkage.of_panel(req, p["id"], req["results"][p["id"]], document),
+             "python": render_linkage.whole_file(config, req, p["id"], req["results"][p["id"]])}
+            for p in req["panels"] if (req["results"].get(p["id"]) or {}).get("ok")]})
     return _answer(run)
 
 
@@ -232,7 +235,8 @@ def _drawn_for(config, user):
             if not got or not got["ok"]:
                 continue
             urls = {f: f"{root}{BASE}/{r['id']}/panels/{p['id']}/{f}" for f in got["images"]}
-            panels.append({**renders.titled(p), **render_linkage.of_panel(r, p["id"], got), "urls": urls})
+            panels.append({**renders.titled(p), **render_linkage.of_panel(r, p["id"], got), "urls": urls,
+                           "python": render_linkage.whole_file(config, r, p["id"], got)})
         first = next((x for x in panels if "png" in x["urls"] or x["urls"]), None)
         out.append({"id": r["id"], "grant": r["grant"], "agent": r["agent"], "at": grants.iso(r["ended_ts"]), "description": label(r["reason"], 200) or label(r["set_name"]),
                     "dataset": r["dataset"], "status": r["status"],
