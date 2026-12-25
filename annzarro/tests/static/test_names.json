@@ -2591,6 +2591,16 @@
   "test_unlocking_removes_the_tokens_of_other_instances",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
+ "annzarro/tests/browser/test_agents_panel_parts.py": [
+  "test_a_decision_that_fails_is_said_also_after_the_user_went_to_another_part",
+  "test_a_running_drawing_and_the_stops_for_all_stand_above_every_part",
+  "test_fold_leaves_a_strip_with_the_count_and_no_plot_under_it",
+  "test_in_a_wide_window_the_view_makes_room",
+  "test_it_opens_where_the_user_is_needed_else_where_they_were",
+  "test_the_arrow_keys_change_the_part",
+  "test_the_card_of_who_connected_is_in_sight",
+  "test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_the_focus"
+ ],
  "annzarro/tests/browser/test_agents_prompt_helper.py": [
   "test_the_copied_prompt_connects_the_real_helper",
   "test_the_prompt_for_the_users_own_account_needs_no_code"
@@ -9857,6 +9867,7 @@
   "owner store: keyed by instance id, survives a storage that refuses, forgets on clear",
   "pasted key: the key, or the address that holds it; spaces and line breaks around it are ignored",
   "paused: a dot with a bar, whether the user paused all or every allowed agent",
+  "paused: what waits for the user is counted all the same",
   "poller (re-review L1): an answer that lands after stop() (Lock) does not reach onState",
   "poller: a kick while a request runs makes one more request, not two at once",
   "poller: an answer older than what is shown is dropped with its ETag, and the state is asked again at once",
