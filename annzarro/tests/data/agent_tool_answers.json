@@ -464,7 +464,7 @@
   },
   {
    "error": "values_scope_needed",
-   "message": "SVG carries exact coordinates and needs Values (exact coordinates and the numbers of plots), which the user has not given for this dataset."
+   "message": "This needs Values for a.zarr. The user can tick them: Agents, Connected agents, the row of \"Test agent\", the line of a.zarr, the box Values."
   }
  ],
  [

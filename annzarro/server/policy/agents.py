@@ -56,7 +56,7 @@ def _values_by_default(config) -> bool:
 
 _declare("agent.values", Bool(), _values_by_default, "Values for agents",
          "Whether a user may let an agent receive Values (exact coordinates and the numbers of plots): SVG drawings and the numbers of the plot specification tool. "
-         "Not set, it is on without sign-in. With sign-in it is then on only where AnnZarro can tell that one person alone reaches it: it listens on this "
+         "Not set, it is on without sign-in, and with sign-in only where AnnZarro can tell that one person alone reaches it: it listens on this "
          "computer only (server.hosted: false says the same), server.proxy_count is 0, agent.public_url is not set, there is exactly one account, and no "
          "signed-in request ever came through a proxy. In doubt it is off, and the tick is not offered to users. A value set here wins over all of that. "
          "Each grant's tick per dataset starts off either way.")
