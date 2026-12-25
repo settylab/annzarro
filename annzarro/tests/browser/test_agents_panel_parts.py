@@ -56,8 +56,8 @@ def test_it_opens_where_the_user_is_needed_else_where_they_were(view):  # noqa: 
 
 def _asks_unseen(page, mock):
     """An agent asks, and the page has not heard of it yet: the state it asks for waits until the test lets it through."""
-    held = []
-    page.route("**/api/v1/agent/state*", lambda route: held.append(route))
+    held, holding = [], [True]
+    page.route("**/api/v1/agent/state*", lambda route: held.append(route) if holding else route.fallback())
     mock.grants = [grant("g1"), _pending("g2")]
     mock.bump()
     with page.expect_request("**/api/v1/agent/state*"):
@@ -65,7 +65,7 @@ def _asks_unseen(page, mock):
     page.wait_for_selector("#agents-panel:not([hidden])")
 
     def answer():
-        page.unroute("**/api/v1/agent/state*")
+        holding.clear()
         for route in held:
             mock.handle(route)
         expect(page.locator(FOR_YOU)).to_have_text("For you (1)", timeout=30000)
