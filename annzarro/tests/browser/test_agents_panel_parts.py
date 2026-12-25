@@ -6,7 +6,9 @@ from playwright.sync_api import expect
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.agents_parts import show_part, shown_part
 from annzarro.tests.browser.test_agents_page import _panel, _ready, browser, on_server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.test_agents_proposals import _open as _open_view, server  # noqa: F401  (fixture)
 from annzarro.tests.browser.test_agents_ux import view  # noqa: F401  (fixture)
+from annzarro.tests.browser.waits import expect_stays
 
 FOR_YOU, LINE, STRIP = "#agents-tab-you", ".agents-waits", "#agents-strip"
 
@@ -157,6 +159,20 @@ def test_in_a_wide_window_the_view_makes_room(view, width):  # noqa: F811
     page.set_viewport_size({"width": width, "height": 900})
     page.keyboard.press("Escape")
     assert _edges(page) == before
+
+
+def test_the_room_for_the_panel_is_no_step_of_the_view(server, browser):  # noqa: F811
+    """Undo would else take back the opening of the panel instead of the user's last change."""
+    ctx, page = _open_view(browser, server, AgentMock())
+    width = "() => { const g = document.querySelector('.js-plotly-plot'); return (g && g._fullLayout && g._fullLayout.width) || 0; }"
+    page.wait_for_function(width, timeout=60000)
+    steps = "() => [history.length, history.state && history.state.azIdx, document.getElementById('view-undo').getAttribute('aria-disabled')]"
+    wide, was = page.evaluate(width), page.evaluate(steps)
+    for press, narrower in (("#btn-agents", True), ("#agents-panel button:text-is('Fold')", True), ("#agents-strip", True), ("#agents-panel .btn-close", False)):
+        page.click(press)
+        page.wait_for_function(f"([wide, narrower]) => (({width})() < wide) === narrower", arg=[wide, narrower], timeout=20000)
+        expect_stays(lambda: page.evaluate(steps) == was, "the plot has its new size and no step was added", page=page, seconds=2.0)
+    ctx.close()
 
 
 @pytest.mark.parametrize("width", [1440, 390])

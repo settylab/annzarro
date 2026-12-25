@@ -669,6 +669,11 @@ def _previewing(server, browser, earlier=False):
         page.click(f".tile[data-tile-id='{P1}'] .tile-close")
         page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
     row = mock.propose(_doc(CHANGED), dataset=a)
+    page.evaluate("""() => { window.__previewAddresses = [];
+        for (const name of ['pushState', 'replaceState']) {
+            const real = history[name];
+            history[name] = function (state, ...rest) { real.call(this, state, ...rest); if (state && state.azPreview) window.__previewAddresses.push(location.hash); };
+        } }""")
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']")
@@ -913,9 +918,9 @@ def test_another_address_without_a_state_is_not_taken_for_the_preview(server, br
 def test_an_earlier_address_of_the_preview_put_in_the_address_opens(server, browser):
     """The user put it there: the new entry clears the mark (popstate), though the address is one the preview had."""
     ctx, page, _, _ = _previewing(server, browser)
-    first = page.evaluate("() => location.hash")
-    page.click(f".tile[data-tile-id='{P1}'] .tile-close")
-    page.wait_for_function("(h) => location.hash !== h && JSON.parse(sessionStorage.getItem('annzarro.previewOpen')).links.length > 1", arg=first, timeout=20000)
+    # the entry is written once more when the panel has closed and the plots have their new size
+    page.wait_for_function("() => location.hash !== window.__previewAddresses[0] && JSON.parse(sessionStorage.getItem('annzarro.previewOpen')).links.length > 1", timeout=20000)
+    first = page.evaluate("() => window.__previewAddresses[0]")
     assert _reloaded(page, f"() => {{ location.hash = {json.dumps(first)}; }}") == "open"
     assert _tiles(page) == [P1, P3]
     ctx.close()
