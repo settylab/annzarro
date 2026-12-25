@@ -54,6 +54,14 @@ test("drawing: a ring with progress and the words of amendment 3", () => {
     assert.equal(buttonState({ renders: [{ status: "queued" }, { status: "done" }] }, NOW).state, "idle", "only drawing draws the ring");
 });
 
+test("paused: what waits for the user is counted all the same", () => {
+    const pending = grant({ id: "g2", status: "pending" });
+    for (const state of [{ paused: true, grants: [grant(), pending] }, { grants: [grant({ paused: true })], renders: [{ status: "waiting_for_user" }] }]) {
+        const view = buttonState(state, NOW);
+        assert.deepEqual([view.state, view.badge, view.label], ["waiting", 1, "Agents: 1 request is waiting"]);
+    }
+});
+
 test("paused: a dot with a bar, whether the user paused all or every allowed agent", () => {
     assert.deepEqual([buttonState({ paused: true, grants: [grant()] }, NOW).state, buttonState({ paused: true, grants: [grant()] }, NOW).dot], ["paused", "bar"]);
     assert.equal(buttonState({ grants: [grant({ paused: true })] }, NOW).label, "Agents: paused");
