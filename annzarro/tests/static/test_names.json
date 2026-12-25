@@ -2598,6 +2598,7 @@
   "test_fold_leaves_a_strip_with_the_count_and_no_plot_under_it",
   "test_in_a_wide_window_the_view_makes_room",
   "test_it_opens_where_the_user_is_needed_else_where_they_were",
+  "test_review_keeps_the_proposal_it_was_pressed_for_in_sight_when_the_answer_comes",
   "test_the_arrow_keys_change_the_part",
   "test_the_card_of_who_connected_is_in_sight",
   "test_the_room_for_the_panel_is_no_step_of_the_view",

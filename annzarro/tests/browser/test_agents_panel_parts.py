@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.agents_parts import show_part, shown_part
 from annzarro.tests.browser.test_agents_page import _panel, _ready, browser, on_server  # noqa: F401  (fixtures)
-from annzarro.tests.browser.test_agents_proposals import _open as _open_view, server  # noqa: F401  (fixture)
+from annzarro.tests.browser.test_agents_proposals import CHANGED, _doc, _mock, _open as _open_view, server  # noqa: F401  (fixture)
 from annzarro.tests.browser.test_agents_ux import view  # noqa: F401  (fixture)
 from annzarro.tests.browser.waits import expect_stays
 
@@ -88,6 +88,32 @@ def test_an_agent_that_asked_just_before_the_opening_counts_unless_the_user_went
         show_part(page, "Activity")         # a press in Safari gives a button no focus
     answer()
     assert shown_part(page) == ("Activity" if pressed else "For you")
+
+
+def test_review_keeps_the_proposal_it_was_pressed_for_in_sight_when_the_answer_comes(server, browser):  # noqa: F811
+    """Several wait and the window is low: the first answer after the opening must not scroll to another card."""
+    mock = _mock(server[1])
+    ctx, page = _open_view(browser, server, mock)
+    page.set_viewport_size({"width": 1100, "height": 450})
+    for n in (1, 2, 3):
+        last = mock.propose(_doc(CHANGED), dataset=server[1], description=f"Proposal {n}.")
+    notice = page.locator("#agents-notices .notification", has_text="Proposal 3.").locator("button:text-is('Review')")
+    notice.wait_for(state="attached", timeout=45000)
+    held, holding = [], [True]
+    page.route("**/api/v1/agent/state*", lambda route: held.append(route) if holding else route.fallback())
+    with page.expect_request("**/api/v1/agent/state*"):
+        notice.evaluate("(b) => b.click()")
+    card = page.locator(f".agents-proposal[data-proposal='{last['id']}']")
+    expect(card).to_be_in_viewport()
+    first = "() => document.querySelector('#agents-pane-you .agents-card').getBoundingClientRect().bottom < 0 || document.querySelector('#agents-pane-you .agents-card').getBoundingClientRect().top < 0"
+    assert page.evaluate(first), "the cards do not all fit, else this shows nothing"
+    holding.clear()
+    with page.expect_response("**/api/v1/agent/state*"):
+        for route in held:
+            mock.handle(route)
+    in_sight = f"""() => {{ const card = document.querySelector(".agents-proposal[data-proposal='{last['id']}']").getBoundingClientRect(); return card.top < innerHeight && card.bottom > 0; }}"""
+    expect_stays(lambda: page.evaluate(in_sight), "the card the user asked for stays", page=page, seconds=1.5)
+    ctx.close()
 
 
 def test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_the_focus(view):  # noqa: F811
