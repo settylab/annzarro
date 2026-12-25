@@ -113,9 +113,11 @@ def try_page(place: Place, notes=()) -> Reached:
         raise WayClosed(sentences.way_off(place.port)) from None
     except signed.NotSent as error:
         step = error.__cause__
-        if isinstance(step, (transport.ConnectionFailed, type(None))):
-            raise NotHere(sentences.nothing_answers(shown)) from None
-        raise CannotConnect(sentences.Said(step.message, sentences.TELL)) from None
+        said = (sentences.Said(step.message, sentences.TELL) if isinstance(step, transport.StepError) and not isinstance(step, transport.ConnectionFailed)
+                else sentences.nothing_answers(shown))
+        if _passes_over(place):
+            said = said._replace(text=f"{said.text} {sentences.PROXY_NOT_USED}")
+        raise (CannotConnect if isinstance(step, (transport.TlsFailed, transport.ProxyFailed)) else NotHere)(said) from None
     except signed.NoAnswer:
         raise NotHere(sentences.nothing_answers(shown)) from None
     learn(side, told.get("next_key"))
@@ -161,8 +163,12 @@ def choose(*places: Place, door=True) -> Reached:
     if len(failed) == 1:
         raise failed[0]
     nowhere = NotHere(sentences.nowhere([place.url for place in places], places[0].port))
-    nowhere.others = [error.said.text for error in failed if not isinstance(error, NotHere)]
+    nowhere.others = [error.said.text for error in failed if not isinstance(error, NotHere)] + [sentences.PROXY_NOT_USED] * any(map(_passes_over, places))
     raise nowhere
+
+
+def _passes_over(place) -> bool:
+    return not place.proxy and page_port.passed_over(place.url)
 
 
 class _TooLong(Exception):

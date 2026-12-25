@@ -1,5 +1,6 @@
 """AnnZarro's encrypted door, from the agent's side (contract 0.10.0, 7.1): each request on a connection of its own, to the holder of
-AnnZarro's key and to nobody else, with the agent's certificate where it has one.
+AnnZarro's key and to nobody else, with the agent's certificate where it has one. That leaves only for the certificate of AnnZarro's that a
+connection without it has met.
 
 :class:`Door` answers the same questions as :class:`signed.SignedWay` and raises the same errors, so what stands on them need not ask which
 way is in use."""
@@ -32,7 +33,7 @@ class Door:
             self._coming(fingerprint.read(next_door))
         self.key, self.certificate, self.proxy, self.timeout = key, certificate, proxy, timeout
         self.instance, self._nonce, self._until = None, None, 0.0
-        self.met = False                # its key has answered
+        self._shown = None              # AnnZarro's certificate, once its key has answered
 
     @property
     def doors(self) -> tuple:
@@ -51,12 +52,12 @@ class Door:
     def _ask(self, method, path, body, content_type, certificate, listen=0.0):
         """Raises NotSent where no connection was made, and ConnectionFailed where it broke afterwards. ``listen``: the seconds a refusal of
         the certificate is listened for before anything is written. ``body``: the bytes, or what makes them of the key that answered."""
-        connection = transport.Connection(self.url, self.door, self.next_door, proxy=self.proxy, certificate=certificate, timeout=self.timeout)
+        connection = transport.Connection(self.url, self.door, self.next_door, proxy=self.proxy, certificate=certificate, timeout=self.timeout, shown_before=self._shown)
         try:
             connection.open()
         except transport.StepError as error:
             raise signed.NotSent() from error
-        self.met = True
+        self._shown = connection.shown
         if connection.key == self.next_door:            # the next key has answered: the old one is not taken again
             self.door, self.next_door = connection.key, None
         with connection:
@@ -80,10 +81,28 @@ class Door:
         self.instance, self._nonce, self._until = told.get("instance"), told.get("nonce"), time.monotonic() + signed.NONCE_S
         return told
 
-    def request(self, method, path, body=b"", content_type="") -> signed.Answer:
-        """One request with the agent's certificate. Raises NotSent or MayHaveHappened; nothing is sent twice."""
+    @property
+    def met(self) -> bool:
+        """Whether AnnZarro's key has answered."""
+        return self._shown is not None
+
+    def _ask_as_agent(self, *what, **how):
+        """:meth:`_ask` with the agent's certificate. AnnZarro may have its key in a new certificate since: that is learned once more, by a
+        connection without the agent's. Before that nothing was sent."""
+        if not self.met:
+            self.hello()
         try:
-            return _answer(self._ask(method, path, body, content_type, self.certificate))
+            return self._ask(*what, self.certificate, **how)
+        except signed.NotSent as error:
+            if not isinstance(error.__cause__, transport.AnotherCertificate):
+                raise
+        self.hello()
+        return self._ask(*what, self.certificate, **how)
+
+    def request(self, method, path, body=b"", content_type="") -> signed.Answer:
+        """One request with the agent's certificate. Raises NotSent, NoAnswer or MayHaveHappened; nothing is sent twice."""
+        try:
+            return _answer(self._ask_as_agent(method, path, body, content_type))
         except transport.StepError as error:
             # with a body the alert that says why is often lost, so one empty question asks for it. Refused there, the request was never read.
             why = getattr(error, "refused", None) or self._refused()
@@ -94,10 +113,10 @@ class Door:
 
     def _refused(self) -> Optional[str]:
         try:
-            self._ask("GET", wire.HELLO_PATH, None, "", self.certificate, listen=LISTEN_S)
+            self._ask_as_agent("GET", wire.HELLO_PATH, None, "", listen=LISTEN_S)
         except transport.StepError as error:
             return getattr(error, "refused", None)
-        except signed.NotSent:
+        except (signed.NotSent, signed.NoAnswer):
             pass
         return None
 

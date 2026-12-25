@@ -4,6 +4,7 @@ import base64
 import gzip
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -93,13 +94,13 @@ def test_what_it_sends_is_the_listed_headers_and_no_other(far):
     assert "Content-Type" not in dict(far.asked[-1][2]) and "Content-Length" not in dict(far.asked[-1][2])
 
 
-def test_calls_one_after_another_need_no_more_hellos(far):
+def test_every_call_follows_a_hello_of_its_own(far):
     side = agent(far)
     for _ in range(12):
         side.request("GET", wire.GUIDE_PATH)
-    assert sum("challenge=" in path for _, path, _, _ in far.asked) == 1
+    assert ["challenge=" in path for _, path, _, _ in far.asked] == [True, False] * 12
     used = [dict(headers)["X-AnnZarro-Nonce"] for _, path, headers, _ in far.asked if "challenge=" not in path]
-    assert len(used) == len(set(used)) == 12 and len(side._nonces) == signed.MAX_NONCES
+    assert len(used) == len(set(used)) == 12 and side._nonces == []
 
 
 def test_a_hello_without_a_nonce_ends_the_call_after_one_question(far):
@@ -110,18 +111,76 @@ def test_a_hello_without_a_nonce_ends_the_call_after_one_question(far):
     assert not raised.value.may_have_happened and len(far.asked) == 1
 
 
-def test_a_nonce_is_kept_for_less_than_its_life(far):
+@pytest.mark.parametrize("ask", ["request", "collect"])
+@pytest.mark.parametrize("waited,hellos", [(signed.PROVED_S - 0.1, 1), (signed.PROVED_S, 2)])
+def test_a_hello_counts_for_one_call_and_five_seconds_from_its_arrival(far, ask, waited, hellos):
     now = [0.0]
     side = agent(far, clock=lambda: now[0])
-    side.request("GET", wire.GUIDE_PATH)
-    now[0] = signed.NONCE_S
-    side.request("GET", wire.GUIDE_PATH)
-    assert sum("challenge=" in path for _, path, _, _ in far.asked) == 2
+    far.turn = lambda handler, whole: now.__setitem__(0, now[0] + 30)        # the answer is long on its way
+    side.hello()
+    far.turn = None
+    now[0] += waited
+    try:
+        side.request("GET", wire.GUIDE_PATH) if ask == "request" else side.collect("Agent")
+    except signed.SomethingAnswered:
+        assert ask == "collect", "this far end signs no answer to it"
+    assert ["challenge=" in path for _, path, _, _ in far.asked] == [True] * hellos + [False]
+
+
+def test_when_the_address_leads_elsewhere_the_next_call_is_not_sent_there(far):
+    side, stranger = agent(far), Far()
+    try:
+        assert side.request("POST", "/mcp", b"MARKER").status == 200
+        side._send = page_port.sender(stranger.url, env={})
+        with pytest.raises(signed.WrongKey):
+            side.request("POST", "/mcp", b"MARKER")
+        (method, path, headers, body), = stranger.asked
+        assert method == "GET" and "challenge=" in path and body == b"" and {name for name, _ in headers} == {"Host", "Accept-Encoding"}
+    finally:
+        stranger.server.shutdown()
+        stranger.server.server_close()
+
+
+def test_a_call_goes_to_the_very_address_that_answered_the_hello(far, monkeypatch):
+    names, real = [], transport._resolve
+    monkeypatch.setattr(transport, "_resolve", lambda host, port: names.append(host) or real(host, port))
+    agent(far).request("GET", wire.GUIDE_PATH)
+    assert len(far.asked) == 2 and names == ["127.0.0.1"], "the name was asked for once"
+
+
+@pytest.mark.parametrize("slowly", [False, True], ids=["silent", "a byte now and then"])
+def test_a_hello_is_waited_for_so_long_and_no_longer(far, monkeypatch, slowly):
+    monkeypatch.setattr(page_port, "HELLO_S", 1.0)
+
+    def turn(handler, whole):
+        handler.wfile.write(b"HTTP/1.1 200 OK\r\nX-Long: ")
+        for _ in range(100):
+            time.sleep(0.05)
+            if slowly:
+                try:
+                    handler.wfile.write(b"a")
+                except OSError:
+                    break
+        return True
+    far.turn, begun = turn, time.monotonic()
+    with pytest.raises(signed.NoAnswer):
+        agent(far).request("POST", "/mcp", b"{}")
+    assert 0.9 <= time.monotonic() - begun < 3 and len(far.asked) == 1
+
+
+def test_for_an_http_address_a_proxy_of_the_environment_is_not_used(far, monkeypatch):
+    monkeypatch.setattr(transport.Target, "is_loopback", False)
+    proxy = {"HTTP_PROXY": "http://127.0.0.1:1", "ALL_PROXY": "http://127.0.0.1:1"}
+    side = signed.SignedWay(page_port.sender(far.url, env=proxy), far.door)
+    assert side.hello()["annzarro"] and page_port.passed_over(far.url, proxy) and not page_port.passed_over(far.url, {})
+    for url, how in ((far.url, {"proxy": "http://127.0.0.1:1", "env": {}}), (far.url.replace("http:", "https:"), {"env": proxy})):
+        with pytest.raises(signed.NotSent) as raised:
+            signed.SignedWay(page_port.sender(url, **how), far.door).hello()
+        assert isinstance(raised.value.__cause__, transport.ProxyFailed), "one that was named, and for https the environment's"
 
 
 def test_parallel_calls_each_use_their_own_nonce(far):
     side, failed = agent(far), []
-    far.many = 1
 
     def one():
         try:
@@ -163,7 +222,6 @@ def test_an_answer_that_is_lost_is_reported_and_nothing_is_sent_again(far, how, 
 def test_a_refused_nonce_is_a_lost_answer_and_drops_all_nonces(far):
     side = agent(far)
     side.request("GET", wire.GUIDE_PATH)
-    assert side._nonces
     real = far.reply
     far.reply = lambda *args: real(*args, said=b'{"error": "nonce_refused"}', status=401)
     with pytest.raises(signed.MayHaveHappened):
@@ -171,7 +229,7 @@ def test_a_refused_nonce_is_a_lost_answer_and_drops_all_nonces(far):
     assert side._nonces == []
     far.reply = real
     side.request("GET", wire.GUIDE_PATH)
-    assert sum("challenge=" in path for _, path, _, _ in far.asked) == 2
+    assert sum("challenge=" in path for _, path, _, _ in far.asked) == 3
 
 
 def test_a_proxys_own_page_is_not_annzarros(far):

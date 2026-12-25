@@ -20,15 +20,17 @@ from typing import NamedTuple
 
 from annzarro.agent import fingerprint, keys, messages, versions as protection, wire
 
-MAX_NONCES = 8
 NONCE_S = 50                # chosen: a nonce lives 60 s from when it was made, and the answer that brought it was on its way for some of them
+PROVED_S = 5                # chosen: a request leaves at most this long after the ``hello`` whose signature verified arrived
 
 
 class Raw(NamedTuple):
-    """What ``send(method, path, headers, body)`` returns: ``headers`` as ``(name, value)`` pairs, one that came twice twice."""
+    """What ``send(method, path, headers, body)`` returns: ``headers`` as ``(name, value)`` pairs, one that came twice twice.
+    ``peer``: where the answer came from, for ``send(..., to=peer)``; None where that cannot be asked for."""
     status: int
     headers: list
     body: bytes
+    peer: Optional[tuple] = None
 
 
 class Answer(NamedTuple):
@@ -92,7 +94,7 @@ class SignedWay:
         self.versions = protection.written(protection.KNOWN) if versions is None else versions
         self._doors = list(dict.fromkeys(fingerprint.read(text) for text in (door, next_door) if text))
         self._public = {}               # fingerprint -> the public key, learned from a ``hello``
-        self._nonces = []               # (until, nonce), the oldest first
+        self._nonces = []               # (until, nonce, peer) of each ``hello`` that no request has followed yet
         self._lock = threading.Lock()
         self.door = None                # the fingerprint that signed last: what a request is signed for
         self.instance = None
@@ -102,17 +104,20 @@ class SignedWay:
     def hello(self, invite=None) -> dict:
         """Ask AnnZarro to prove its key. Returns what it says of itself; its nonce is kept for the next request. Raises WrongKey, WayOff,
         NoAnswer or NotSent; none of the agent's own has been sent then."""
-        told = self._hello(invite)
-        self._keep([told.get("nonce")])
+        told, nonce = self._hello(invite)
+        with self._lock:
+            self._nonces = [one for one in self._nonces if one[0] > self._clock()] + [nonce]
         return told
 
-    def _hello(self, invite=None) -> dict:
+    def _hello(self, invite=None):
+        """``(what it says, (until, nonce, peer))``."""
         challenge = secrets.token_hex(16)
         path = f"{wire.HELLO_PATH}?challenge={challenge}" + (f"&invite={invite}" if invite else "")
         try:
             raw = self._send("GET", path, {"Accept-Encoding": "identity"}, None)
         except (OSError, http.client.HTTPException):
             raise NoAnswer() from None
+        until = self._clock() + PROVED_S
         told = _json(raw.body)
         told = told if isinstance(told, dict) else {}
         door, public = self._key_in(told.get("public_key"))
@@ -128,25 +133,25 @@ class SignedWay:
         with self._lock:
             self._public[door], self.instance = public, told.get("instance")
             self._met(door)
-        return told
+        return told, (until, told.get("nonce"), raw.peer)
 
     def request(self, method, path, body=b"", content_type="") -> Answer:
         """One request with the agent's signature. ``path`` is below the address of AnnZarro, with its query. An answer of AnnZarro is returned
         whatever its status; everything else raises."""
-        nonce, door = self._take()
+        nonce, door, peer = self._take()
         values = {"door": door, "way": wire.WAY_PAGE, "grant": self.grant or "", "method": method, "path": path, "nonce": nonce,
                   "versions": self.versions, "content-type": content_type, "body-hash": messages.digest(body)}
         message = messages.signed(messages.REQUEST, values)
         headers = {header: values[name] for name, header in messages.HEADERS[messages.REQUEST].items() if values[name]}
-        return self._ask(method, path, {**headers, wire.SIGNATURE_HEADER: keys.sign(self.key, message)}, body, nonce, message)
+        return self._ask(method, path, {**headers, wire.SIGNATURE_HEADER: keys.sign(self.key, message)}, body, nonce, message, peer)
 
     def collect(self, name, invite="") -> dict:
         """``collect`` (6.3 step 4): what AnnZarro says of this key. ``invite`` is the invitation's 16 characters, or nothing."""
-        nonce, door = self._take()
+        nonce, door, peer = self._take()
         message = messages.collect_message(door, wire.WAY_PAGE, self.instance, invite, nonce, name)
         body = json.dumps({"key": base64.b64encode(keys.spki(self.key.public_key())).decode("ascii"), "name": name, "invite": invite, "nonce": nonce,
                            "door": door, "way": wire.WAY_PAGE, "signature": keys.sign(self.key, message)}).encode("ascii")
-        answer = self._ask("POST", wire.COLLECT_PATH, {}, body, nonce, message)
+        answer = self._ask("POST", wire.COLLECT_PATH, {}, body, nonce, message, peer)
         told = answer.json()
         return told if isinstance(told, dict) else {}
 
@@ -176,28 +181,24 @@ class SignedWay:
     # ---- nonces: each for one request -----------------------------------------------------------------------------------------------
 
     def _take(self):
-        """``(nonce, door)``: one that was given and not used, or one of a new ``hello``, which no other thread sees."""
+        """``(nonce, door, peer)`` of a ``hello`` whose signature has just verified: the caller's, or a new one, which no other thread sees.
+        The nonces an answer brings are not used: between it and the next request the address may have come to lead elsewhere."""
         with self._lock:
-            self._nonces = [(until, nonce) for until, nonce in self._nonces if until > self._clock()]
-            if self._nonces and self.door:
-                return self._nonces.pop(0)[1], self.door
-        nonce = self._hello().get("nonce")
+            found = next((one for one in self._nonces if one[0] > self._clock()), None) if self.door else None
+            if found:
+                self._nonces.remove(found)
+        _, nonce, *peer = found or self._hello()[1]
         if not isinstance(nonce, str) or not nonce:
             raise NoAnswer(200)
-        return nonce, self.door
-
-    def _keep(self, given) -> None:
-        until = self._clock() + NONCE_S
-        with self._lock:
-            self._nonces = [*self._nonces, *((until, n) for n in given if isinstance(n, str) and n)][-MAX_NONCES:]
+        return nonce, self.door, peer[0] if peer else None
 
     # ---- answers --------------------------------------------------------------------------------------------------------------------
 
-    def _ask(self, method, path, headers, body, nonce, message) -> Answer:
+    def _ask(self, method, path, headers, body, nonce, message, peer) -> Answer:
         with self._lock:
             before = dict(self._public)
         try:
-            raw = self._send(method, path, {**headers, "Accept-Encoding": "identity"}, body or None)
+            raw = self._send(method, path, {**headers, "Accept-Encoding": "identity"}, body or None, **({"to": peer} if peer else {}))
         except (OSError, http.client.HTTPException):
             raise MayHaveHappened() from None
         answer = self._read(raw, nonce, message, before)
@@ -229,7 +230,6 @@ class SignedWay:
             raise other
         with self._lock:
             self._met(door)
-        self._keep(said["next-nonces"].split(","))
         return Answer(raw.status, said["content-type"], raw.body, said["versions"], said["next-key"])
 
     def _key_in(self, text):

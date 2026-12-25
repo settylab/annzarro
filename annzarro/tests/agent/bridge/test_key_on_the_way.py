@@ -37,7 +37,7 @@ def way(monkeypatch):
 
     def sender(*args, **kwargs):
         send = real(*args, **kwargs)
-        return lambda *asked: between.change(*asked, send) if between.change else send(*asked)
+        return lambda *asked, **to: between.change(*asked, lambda *what: send(*what, **to)) if between.change else send(*asked, **to)
     monkeypatch.setattr(page_port, "sender", sender)
     return between
 

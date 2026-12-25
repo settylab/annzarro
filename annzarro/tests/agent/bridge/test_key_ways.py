@@ -37,7 +37,7 @@ def _wire(monkeypatch, change):
 
     def sender(*args, **kwargs):
         send = real(*args, **kwargs)
-        return lambda method, path, headers, body: change(method, path, lambda: send(method, path, headers, body))
+        return lambda method, path, headers, body, **to: change(method, path, lambda: send(method, path, headers, body, **to))
     monkeypatch.setattr(page_port, "sender", sender)
 
 
@@ -264,9 +264,8 @@ def test_the_real_refusal_of_a_name_is_a_hint_at_every_step_and_nothing_is_dropp
     fw, before = site.mcp(), site.files()
     assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]
     monkeypatch.setattr(guard, "host_known", lambda config, host: False)
-    assert fw.side._nonces, "a nonce is kept, so the call goes without a hello"
     told = site.whoami(fw=fw)
-    assert told.startswith(words) and "Nothing was sent" not in told and "key" not in told and "Something on the way" not in told, told
+    assert told.startswith(words) and "Nothing was sent." in told and "key" not in told and "Something on the way" not in told, told
     assert site.files() == before
     monkeypatch.setattr(guard, "host_known", known)
     assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]

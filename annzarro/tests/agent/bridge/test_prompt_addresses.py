@@ -113,7 +113,7 @@ def asked(monkeypatch):
 
     def page(*args, **more):
         send = sender(*args, **more)
-        return lambda method, path, headers, body: seen.append(("page", method, path)) or send(method, path, headers, body)
+        return lambda method, path, headers, body, **to: seen.append(("page", method, path)) or send(method, path, headers, body, **to)
 
     def door(self, method, path, *args, **more):
         seen.append(("entrance", method, path))
@@ -193,6 +193,15 @@ def test_a_door_that_showed_annzarros_key_and_is_slow_is_not_left_for_the_open_w
     monkeypatch.setattr(page_port, "sender", lambda *a, **k: pytest.fail("the page's port was used"))
     said, failed = _connect(site, [site.address, site.address + "/b"], site.prompt())
     assert failed and "Nothing answers at" in said
+
+
+def test_a_proxy_of_the_environment_that_was_not_used_is_named(site, monkeypatch):      # noqa: F811
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    for addresses in (["http://lab.invalid:8000"], ["http://lab.invalid:8000", "http://127.0.0.1:1"]):
+        said, failed = _connect(site, addresses, site.prompt(port=0))
+        assert failed and "For an http address this program uses only a proxy given with `--proxy`" in said, said
+    said, failed = _connect(site, ["http://127.0.0.1:1"], site.prompt(port=0))
+    assert failed and "--proxy" not in said, "for this computer none would be used"
 
 
 # ---- nothing answers --------------------------------------------------------------------------------------------------------------------------

@@ -105,6 +105,9 @@ def nothing_answers(address) -> Said:
     return Said(f"Nothing answers at `{address}`. AnnZarro may have stopped or moved. Ask the user for a new prompt.", ASK_PROMPT)
 
 
+PROXY_NOT_USED = "For an http address this program uses only a proxy given with `--proxy`, not the one of the environment."
+
+
 def nowhere(addresses, port) -> Said:
     """No address of a prompt leads to its AnnZarro. ``port``: of the encrypted door, which a tunnel should carry too."""
     text = f"This AnnZarro does not answer from this computer at {' or '.join(f'`{a}`' for a in addresses)}."
