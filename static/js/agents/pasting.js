@@ -8,6 +8,7 @@
 import { readRequestCode } from './request-code.js';
 import { askPaste } from './paste-dialog.js';
 import { PASTE_REFUSED } from './connect-words.js';
+import { allowWithDatasets } from './choose-datasets.js';
 
 /**
  * @param {object} env
@@ -17,10 +18,11 @@ import { PASTE_REFUSED } from './connect-words.js';
  * @param {(call: Function) => Promise<any>} env.ask - sends a decision and gives its answer (`controller.js`)
  * @param {() => Promise<any>} env.look - asks for the state
  * @param {(error: Error) => string} env.notDone
+ * @param {() => () => boolean} env.watch - its result says whether the page still shows the same user's agents, unlocked
  * @param {(id: string) => void} env.shown - the request's id, once the panel shows it
  * @returns {(text: string) => Promise<string|null>} what to say where the code was not taken ('' where there is nothing to say), null where it was
  */
-export function createPasting({ state, datasets, page, ask, look, notDone, shown }) {
+export function createPasting({ state, datasets, page, ask, look, notDone, shown, watch = () => () => true }) {
     const refused = new Map();      // code -> {version, seen}
 
     const shownVersion = (code) => {
@@ -38,8 +40,19 @@ export function createPasting({ state, datasets, page, ask, look, notDone, shown
         const seen = shownVersion(code);
         const told = refused.get(code);
         const version = told && told.seen === seen ? told.version : seen;
-        const answer = await askPaste({ code, datasets: datasets(), policy: now.policy || {}, agents: (now.grants || []).filter((g) => g.status === 'allowed') });
-        if (!answer) return '';
+        let said = '';
+        await allowWithDatasets(datasets(), {
+            still: watch(),
+            ask: (kept) => askPaste({ code, policy: now.policy || {}, agents: (now.grants || []).filter((g) => g.status === 'allowed'), ...kept }),
+            send: async (answer) => {
+                try { said = await send(code, version, answer); return null; } catch (error) { return error.refused; }
+            },
+        });
+        return said;
+    };
+
+    /** What to say of it, null where it was taken; throws `{refused}` where the server named datasets that cannot be opened. */
+    async function send(code, version, answer) {
         try {
             const row = await ask((api) => api.paste({ request: code, page: page(), version, ...answer }));
             refused.delete(code);
@@ -48,9 +61,10 @@ export function createPasting({ state, datasets, page, ask, look, notDone, shown
             return null;
         } catch (error) {
             if (error.code === 'locked') return '';
+            if (error.data && error.data.refused) throw error.data;
             await look();
             if (error.data && typeof error.data.version === 'string') refused.set(code, { version: error.data.version, seen: shownVersion(code) });
             return PASTE_REFUSED[error.code] || notDone(error);
         }
-    };
+    }
 }

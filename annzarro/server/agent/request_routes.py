@@ -83,11 +83,14 @@ def paste():
     code, wrong = _code(body.get("request")) if bad != "request" else (None, "not_a_request_code")
     if wrong:
         return guard.refuse(wrong, 400)
-    chosen = None if bad == "datasets" else page_routes._clean_datasets(body.get("datasets") or [])
-    if bad is None and not chosen or bad == "datasets":
-        return guard.refuse("bad_datasets", 400)
+    if bad == "datasets":
+        return page_routes._bad_datasets()
     if bad is not None:
         return guard.refuse(f"bad_{bad}", 400)
+    chosen, refused = page_routes._clean_datasets(body["datasets"])
+    if refused:
+        return page_routes._bad_datasets(body["datasets"], refused)
+    chosen = list(chosen.values())
     asked = REQUEST_BODY.clean(body)
     given = grants.given(chosen, asked["see_view"], settings.setting(config, "agent.images"),
                          datasets.names(config, g.agent_user, {"datasets": chosen}))

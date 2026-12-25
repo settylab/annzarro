@@ -11,6 +11,8 @@ import { fromWords } from './allow-facts.js';
 import { WAY } from './connect-words.js';
 import { pageLine } from './panel-requests.js';
 
+/** Where the tick would be, on an AnnZarro that offers Values to no agent. */
+const VALUES_NOT_OFFERED = 'Values (exact coordinates and the numbers of plots): not offered on this AnnZarro. Its administrator can allow them (agent.values).';
 const IMAGE_CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 
 function scopeRow(grant, dataset, policy, act, names) {
@@ -29,7 +31,7 @@ function scopeRow(grant, dataset, policy, act, names) {
         const values = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } });
         values.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, values: values.checked, version })));
         cells.push(' ', h('div', { class: 'form-check' }, values, h('label', { class: 'form-check-label', text: 'Values (exact coordinates and the numbers of plots)', attrs: { for: `${id}-values` } })));
-    }
+    } else cells.push(h('div', { class: 'small text-muted agents-values-off', text: VALUES_NOT_OFFERED }));
     return h('div', { class: 'agents-scope' }, ...cells);
 }
 
@@ -43,6 +45,7 @@ function row(grant, ctx) {
         const elsewhere = pageLine(grant, ctx, card);
         if (elsewhere) lines.push(elsewhere);
         for (const d of grant.datasets || []) lines.push(scopeRow(grant, d, policy, act, names));
+        lines.push(h('div', { class: 'mt-1' }, button('Choose datasets\u2026', () => ctx.chooseFor(grant), { focusKey: `choose-${grant.id}` })));
         // the row's tick after Allow: a scope of its own, `{see_view}` alone (contract C9)
         const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });
         tick.checked = grant.see_view === true;

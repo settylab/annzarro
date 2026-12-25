@@ -177,24 +177,33 @@ REVOKED = 'You revoked "{name}".'
 
 
 def _clean_datasets(raw):
-    """The datasets the user ticked (a list ``ALLOW_BODY`` accepted), each one this user may give an agent; None when one is not. A
-    restricted user's page sends the names it is shown; the grant keeps the path, which no later grant renames."""
-    out = {}
+    """``(chosen, refused)`` of the datasets the user ticked (a list ``ALLOW_BODY`` accepted): those this user may give an agent, and the others as
+    they were sent. A restricted user's page sends the names it is shown; the grant keeps the path, which no later grant renames."""
+    out, refused = {}, []
     for text in raw:
-        text = datasets.written(g.agent_user, text)
-        real = datasets.resolve(_config(), g.agent_user, text)
+        dataset = datasets.written(g.agent_user, text)
+        real = datasets.resolve(_config(), g.agent_user, dataset)
         if real is None:
-            return None
-        out.setdefault(real, text)          # two spellings of one dataset are one
-    return list(out.values())
+            refused.append(text)
+        else:
+            out.setdefault(real, dataset)          # two spellings of one dataset are one
+    return out, refused
+
+
+def _bad_datasets(raw=(), refused=()):
+    """The refusal of a list to allow. Of several datasets it names those that cannot be opened: the user goes on without them."""
+    return guard.refuse("bad_datasets", 400, **({"refused": list(refused)} if refused and len(raw) > 1 else {}))
 
 
 def allow(gid):
     body = guard.body()
     bad = ALLOW_BODY.refusal(body)
-    chosen = None if bad == "datasets" else _clean_datasets(body["datasets"])
-    if chosen is None:
-        return guard.refuse("bad_datasets", 400)
+    if bad == "datasets":
+        return _bad_datasets()
+    chosen, refused = _clean_datasets(body["datasets"])
+    if refused:
+        return _bad_datasets(body["datasets"], refused)
+    chosen = list(chosen.values())
     if bad is not None:
         return guard.refuse("bad_page" if bad == "page" else "bad_see_view", 400)
     page = body.get("page")
@@ -271,14 +280,7 @@ def _add_datasets(gid, body):
     several = "datasets" in body
     if (SCOPE_ADD_SEVERAL_BODY if several else SCOPE_ADD_BODY).refusal(body) is not None:
         return guard.refuse("bad_scope", 400)
-    chosen, refused = {}, []
-    for text in body["datasets"] if several else [body["dataset"]]:
-        dataset = datasets.written(g.agent_user, text)
-        real = datasets.resolve(_config(), g.agent_user, dataset)
-        if real is None:
-            refused.append(text)
-        else:
-            chosen.setdefault(real, dataset)          # two spellings of one dataset are one
+    chosen, refused = _clean_datasets(body["datasets"] if several else [body["dataset"]])
     if refused:
         return guard.refuse("not_found", 404, **({"refused": refused} if several else {}))
     cap = settings.setting(_config(), "agent.images")

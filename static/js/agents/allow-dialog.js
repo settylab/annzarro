@@ -10,14 +10,14 @@ import { THIS_PAGE } from './connect-words.js';
 import { ALLOW_ONLY_AFTER, fromWords, howWords, sameNameAs, otherWords } from './allow-facts.js';
 
 /**
- * @param {{grant: object, datasets: {path: string, label: string}[], policy: object}} p
- * @returns {Promise<{datasets: string[], seeView: boolean} | null>} null when the user closes it
+ * @param {{grant: object, datasets: {path: string, label: string, off?: boolean}[], policy: object, seeView?: boolean, note?: string|null}} p - `note`: why it is asked again
+ * @returns {Promise<{datasets: string[], seeView: boolean, more?: boolean} | null>} null when the user closes it; `more`: they want to choose other datasets first
  */
-export function askAllow({ grant, datasets, policy, grants = [], now = new Date() }) {
+export function askAllow({ grant, datasets, policy, grants = [], seeView = false, note = null, now = new Date() }) {
     return new Promise((resolve) => {
         let answer = null;
         const other = sameNameAs(grant, grants);
-        const choices = allowChoices({ datasets, policy });
+        const choices = allowChoices({ datasets, policy, seeView, more: () => { answer = { ...choices.read(), more: true }; dialog.hide(); } });
         const body = [
             h('p', {}, agentName(grant.name), ' wants to connect.'),
             h('dl', { class: 'agents-came small mb-2' },
@@ -44,6 +44,7 @@ export function askAllow({ grant, datasets, policy, grants = [], now = new Date(
         }, { kind: 'primary', focusKey: 'allow-confirm' });
         if (!choices.any) allow.disabled = true;
         footer.append(button('Cancel', () => dialog.hide()), allow);
+        if (note) dialog.setError(note);
         dialog.show();
     });
 }

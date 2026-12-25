@@ -13,15 +13,17 @@ import { ONLY_YOUR_OWN, THIS_PAGE } from './connect-words.js';
 const alike = (a) => [` since ${clock(a.created, new Date(0))}`, fromWords(a.last_address) && `from ${fromWords(a.last_address)}`, WAY[a.way]].filter(Boolean).join(', ');
 
 /**
- * @param {{code: string, datasets: {path: string, label: string}[], policy: object, agents: {id: string, name: string}[]}} p - `agents`: the allowed ones
- * @returns {Promise<{datasets: string[], seeView: boolean, replaces: string|null} | null>} null when the user closes it
+ * @param {{code: string, datasets: {path: string, label: string, off?: boolean}[], policy: object, agents: {id: string, name: string}[], seeView?: boolean,
+ *     replaces?: string|null, note?: string|null}} p - `agents`: the allowed ones; `note`: why it is asked again
+ * @returns {Promise<{datasets: string[], seeView: boolean, replaces: string|null, more?: boolean} | null>} null when the user closes it; `more`: they want to
+ *     choose other datasets first
  */
-export function askPaste({ code, datasets, policy, agents }) {
+export function askPaste({ code, datasets, policy, agents, seeView = false, replaces: replaced = null, note = null }) {
     return new Promise((resolve) => {
         let answer = null;
-        const choices = allowChoices({ datasets, policy });
+        const choices = allowChoices({ datasets, policy, seeView, more: () => { answer = { ...choices.read(), replaces: replaces.value || null, more: true }; dialog.hide(); } });
         const replaces = h('select', { class: 'form-select form-select-sm', attrs: { id: 'agents-paste-replaces' } },
-            h('option', { text: 'none', attrs: { value: '' } }), ...agents.map((a) => h('option', { text: agents.some((b) => b !== a && b.name === a.name) ? `${quoted(a.name)}${alike(a)}` : quoted(a.name), attrs: { value: a.id } })));
+            h('option', { text: 'none', attrs: { value: '' } }), ...agents.map((a) => h('option', { text: agents.some((b) => b !== a && b.name === a.name) ? `${quoted(a.name)}${alike(a)}` : quoted(a.name), attrs: { value: a.id, selected: a.id === replaced } })));
         const body = [
             h('p', { class: 'mb-1' }, 'The request code your agent printed:'),
             h('p', { class: 'agents-code', text: code }),
@@ -40,6 +42,7 @@ export function askPaste({ code, datasets, policy, agents }) {
         }, { kind: 'primary', focusKey: 'paste-confirm', attrs: { 'aria-describedby': 'agents-paste-own' } });
         if (!choices.any) allow.disabled = true;
         dialog.el.querySelector('.modal-footer').append(button('Cancel', () => dialog.hide()), allow);
+        if (note) dialog.setError(note);
         dialog.show();
     });
 }

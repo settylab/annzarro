@@ -22,6 +22,7 @@ import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL } from './facts.js';
 import { dialogNote, askInCard } from '../ui/card-dialog.js';
+import { UNLOCK_WORDS } from './unlock-dialog.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
@@ -45,6 +46,8 @@ export function createPanel(ctx) {
     const unlockButton = button('Unlock\u2026', () => ctx.unlock(), { focusKey: 'unlock-here' });
     unlockButton.hidden = true;
     const visiting = h('p', { class: 'small', text: VISITORS_AGENTS, attrs: { hidden: true } });
+    // why there is a lock at all, and who can change that (the unlock dialog says the same)
+    const locks = h('div', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.settings }));
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton, unlockButton,
         button('Fold', () => fold(), { focusKey: 'fold', attrs: { title: 'Fold the panel to a narrow strip' } }),
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
@@ -73,7 +76,7 @@ export function createPanel(ctx) {
     const waitsText = h('span', { class: 'flex-grow-1' });
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
         button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
-    root.append(header, warning, visiting, hosts.drawing, foot, tablist, waits, h('div', { class: 'tab-content' }, ...Object.values(panes)));
+    root.append(header, warning, visiting, locks, hosts.drawing, foot, tablist, waits, h('div', { class: 'tab-content' }, ...Object.values(panes)));
     const stripCount = h('span', { class: 'agents-strip-count' });
     const strip = h('button', { class: 'agents-strip', attrs: { type: 'button', id: 'agents-strip', hidden: true, 'aria-controls': 'agents-panel', 'aria-expanded': 'false' }, on: { click: () => open() } },
         stripCount, h('span', { text: 'Agents' }));
@@ -177,6 +180,7 @@ export function createPanel(ctx) {
             warning.append(h('strong', { text: OWNER_WARNING }), ' ', state.policy && state.policy.visitors ? VISITORS_MAY : OWNER_WARNING_TAIL, ' ',
                 h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } }));
         }
+        locks.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         // a visitor has no Lock, and connects an agent by a request code alone
         visiting.hidden = !state.visitor;
         unlockButton.hidden = !state.visitor || !ctx.canUnlock();

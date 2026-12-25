@@ -1,0 +1,71 @@
+/**
+ * "Choose datasets…" of the Agents interface: in the row of an allowed agent, and in the two dialogs that allow one. The user ticks in the
+ * page's one dataset browser (`utils/dataset-choosing.js`); nothing is opened, and what they tick starts as a dataset allowed alone does.
+ */
+import { chooseDatasets } from '../utils/dataset-choosing.js';
+import { bodyOf } from './contract.js';
+import { quoted } from './dom.js';
+import { datasetWords } from './dataset-name.js';
+
+/** How many datasets one agent may have. The server counts. */
+const MOST = bodyOf('grant_allow').properties.datasets.maxItems;
+const NAMED = 3;      // contract-value-ok: chosen, how many names a sentence holds; in the dataset browser each refused one is marked as well
+
+/** What is said of datasets the server refused; it says the same of one that does not exist and of one the user may not open. */
+export function refusedWords(paths, names) {
+    const more = paths.length - NAMED;
+    const listed = `${paths.slice(0, NAMED).map((path) => datasetWords(path, names)).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+    return `Nothing was allowed: ${listed} cannot be opened. ${paths.length === 1 ? 'Its tick is' : 'Their ticks are'} cleared, so you can go on without ${paths.length === 1 ? 'it' : 'them'}.`;
+}
+
+const counted = (n) => (n === 1 ? 'Add 1 dataset' : `Add ${n} datasets`);
+
+/**
+ * More datasets for an allowed agent, all in one change or none.
+ * @param {object} grant
+ * @param {{images: string, names?: object, add: (paths: string[]) => Promise<null | {refused?: string[], message: string}>}} o
+ */
+export function chooseForAgent(grant, { images, names, add }) {
+    return chooseDatasets({
+        title: `Choose datasets for ${quoted(grant.name)}`,
+        note: `It will see the structure of each dataset you add.${images === 'off' ? '' : ' Images ask each time.'} Nothing is opened here.`,
+        given: grant.datasets || [], givenWords: 'has it already', max: MOST, action: counted,
+        accept: async (paths) => {
+            const answer = await add(paths);
+            return answer && answer.refused ? { ...answer, message: refusedWords(answer.refused, names) } : answer;
+        },
+    });
+}
+
+/**
+ * A dialog that allows an agent, asked until it is answered: "Choose datasets…" closes it, and it comes back with what was ticked added;
+ * a dataset the server refused comes back without its tick.
+ * @param {{path: string, label: string}[]} datasets - the ones the user has open
+ * @param {object} o
+ * @param {(kept: {datasets: object[], note: string|null} & object) => Promise<object|null>} o.ask - shows the dialog; `more: true` in its answer asks for the browser
+ * @param {(answer: object) => Promise<string[]|null>} o.send - sends an answer; the datasets the server refused, null where there are none
+ * @param {() => boolean} o.still - false once the page was locked, or shows another user's agents
+ */
+export async function allowWithDatasets(datasets, { ask, send, still }) {
+    let kept = { datasets: datasets.map((d) => ({ ...d, off: false })), note: null };
+    for (;;) {
+        const answer = await ask(kept);
+        if (!answer || !still()) return;
+        const { more, ...chosen } = answer;
+        const listed = kept.datasets.map((d) => ({ ...d, off: !chosen.datasets.includes(d.path) }));
+        if (more) {
+            const added = [];
+            await chooseDatasets({
+                title: 'Choose datasets the agent may read', note: 'They are added to the list of the question before. Nothing is allowed or opened yet.',
+                given: listed.map((d) => d.path), givenWords: 'in the list already', max: MOST, action: counted,
+                accept: async (paths) => { added.push(...paths); return null; },
+            });
+            if (!still()) return;
+            kept = { ...chosen, datasets: [...listed, ...added.map((path) => ({ path, label: datasetWords(path), off: false }))], note: null };
+            continue;
+        }
+        const refused = await send(chosen);
+        if (!refused || !still()) return;
+        kept = { ...chosen, datasets: listed.map((d) => (refused.includes(d.path) ? { ...d, off: true } : d)), note: refusedWords(refused) };
+    }
+}

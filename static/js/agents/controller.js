@@ -25,6 +25,8 @@ import { createTold } from './told.js';
 import { createEnded } from './ended.js';
 import { messageCount } from './panel-requests.js';
 import { STATE_MOVED } from './connect-words.js';
+import { allowWithDatasets, chooseForAgent } from './choose-datasets.js';
+import { endChoosing } from '../utils/dataset-choosing.js';
 
 /**
  * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
@@ -73,6 +75,8 @@ export function createController(env) {
     let mode = 'init';
     let shown = 0;             // how many answers were shown
     let visit = 0;             // how often the page was locked
+    let user = 0;              // how often what was shown of a user was forgotten: a question asked before is not answered after
+    const watch = () => { const at = user; return () => at === user; };
     let stopStage = null;
     let opening = false;       // the user unlocked to reach Agents: the panel opens with the first state
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
@@ -182,8 +186,41 @@ export function createController(env) {
         act,
         askAllowFor: async (grant) => {
             if (document.querySelector('.agents-dialog')) return;      // one question at a time
-            const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
-            if (answer) await act(grant.id, (a) => a.allow(grant.id, { ...answer, version: grant.version, page: grant.way === undefined ? null : ownPage() }));
+            await allowWithDatasets(env.openDatasets(), {
+                still: watch(),
+                ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], ...kept }),
+                send: async (answer) => {
+                    let refused = null;
+                    await act(grant.id, async (a) => {
+                        try { return await a.allow(grant.id, { ...answer, version: grant.version, page: grant.way === undefined ? null : ownPage() }); } catch (error) {
+                            if (!(error.data && error.data.refused)) throw error;
+                            refused = error.data.refused;      // asked again in the dialog
+                            return null;
+                        }
+                    });
+                    return refused;
+                },
+            });
+        },
+        chooseFor: async (grant) => {
+            const place = panel.placeOf(grant.id);
+            let { version } = grant;
+            await chooseForAgent(grant, {
+                images: latest && latest.policy && latest.policy.images, names: latest && latest.dataset_names,
+                add: async (paths) => {
+                    panel.say(null);
+                    try { await ask((a) => a.addDatasets(grant.id, paths, version)); return null; } catch (error) {
+                        if (error.code === 'locked') return null;
+                        if (error.data && error.data.refused) return { refused: error.data.refused };
+                        // the next press is made on what the user has been told
+                        const now = latest && latest.grants.find((g) => g.id === grant.id);
+                        if (error.code === 'state_moved' && now) version = now.version;
+                        return { message: error.code === 'too_many_datasets' ? 'Nothing was added: that is more than one agent may have.' : notDone(error) };
+                    }
+                },
+            });
+            await poller.kick();
+            panel.focusAfter(place);
         },
         told, ended, toldKey: () => dismissed,
         repaint: (about) => {
@@ -194,7 +231,7 @@ export function createController(env) {
             panel.focusAfter(place);
         },
         usePage: (grant) => act(grant.id, (a) => a.usePage(grant.id, ownPage(), grant.version)),
-        paste: createPasting({ state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look: () => poller.kick(), notDone, shown: (id) => panel.showRequest(id) }),
+        paste: createPasting({ state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look: () => poller.kick(), notDone, shown: (id) => panel.showRequest(id), watch }),
         draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
         decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,
@@ -282,7 +319,9 @@ export function createController(env) {
         cards.clear();
         holder.clear();
         endStage();
+        user += 1;
         closeQuestions();
+        endChoosing();
     }
 
     function gotLocked() {

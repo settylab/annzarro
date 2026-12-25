@@ -205,6 +205,7 @@ def test_what_is_no_request_code_is_refused_by_name(made):
         refused(tab.paste(text, version=version), 400, said)
     refused(tab.paste(code, datasets=["no-such.zarr"]), 400, "bad_datasets")
     refused(tab.paste(code, datasets=[]), 400, "bad_datasets")
+    assert refused(tab.paste(code, datasets=["a.zarr", "no-such.zarr"]), 400, "bad_datasets")["refused"] == ["no-such.zarr"]
     refused(tab.paste(code, page="x"), 400, "bad_page")
     assert tab.poll()["requests"] == []
     assert tab.paste(" " + code.lower().replace("-", " ") + "\n").status_code in (200, 400)

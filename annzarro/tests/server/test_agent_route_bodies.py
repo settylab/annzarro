@@ -90,7 +90,7 @@ def test_allow_dedupes_the_datasets_it_is_given(app_page):
 def test_allow_refuses_a_datasets_list_that_is_not_acceptable(app_page, datasets):
     _, page = app_page
     body = {} if datasets is None else {"datasets": datasets}
-    refused(page.post(f"grants/{pending(page)}/allow", body), 400, "bad_datasets")
+    refused(page.post(f"grants/{pending(page)}/allow", body), 400, "bad_datasets", **({"refused": ["nope.zarr"]} if datasets == ["a.zarr", "nope.zarr"] else {}))
 
 
 def test_allow_at_the_limit_of_50_datasets(app_page):
@@ -99,7 +99,7 @@ def test_allow_at_the_limit_of_50_datasets(app_page):
     refused(page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"] * 51}), 400, "bad_datasets")
     ok = page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"] * 50})
     assert ok.status_code == 200 and ok.get_json()["datasets"] == ["a.zarr"]
-    refused(page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"] * 49 + ["nope.zarr"]}), 400, "bad_datasets")
+    refused(page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"] * 49 + ["nope.zarr"]}), 400, "bad_datasets", refused=["nope.zarr"])
 
 
 @pytest.mark.parametrize("see_view", ["yes", 1, 0, None, [], {}, "true"])

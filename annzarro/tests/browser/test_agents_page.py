@@ -476,6 +476,7 @@ def test_images_scope_is_not_offered_where_the_administrator_switched_images_off
     show_part(page, "Agents")
     page.wait_for_selector(".agents-row[data-grant=g1]")
     assert page.query_selector(".agents-row select") is None and page.query_selector(".agents-row input[type=checkbox]:not([id^=agents-view-])") is None
+    assert page.inner_text(".agents-values-off") == "Values (exact coordinates and the numbers of plots): not offered on this AnnZarro. Its administrator can allow them (agent.values)."
     ctx.close()
     mock = AgentMock(policy={"images": "ask", "values": True})
     mock.grants = [grant("g1")]
@@ -525,6 +526,7 @@ def test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on
     ctx, page = _open(browser, root, AgentMock(login=True))
     _panel(page)
     assert not page.is_visible("#agents-owner-warning") and not page.is_visible(".agents-panel-head button:has-text('Lock')")
+    assert not page.is_visible(".agents-why-locks")
     ctx.close()
 
 

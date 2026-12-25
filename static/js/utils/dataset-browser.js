@@ -1798,6 +1798,6 @@ export function createDatasetBrowser(services) {
         return closed;
     }
 
-    offerChoosing(several => open({ mode: 'several', several }));
+    offerChoosing({ open: several => open({ mode: 'several', several }), close: hide });
     return { open, close: hide, isOpen: () => !!S && !closing };
 }
