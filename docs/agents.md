@@ -711,7 +711,7 @@ nothing about that agent was decided since the page showed it to you. Otherwise 
 changed before this choice arrived, so nothing more was allowed": choose again if you still want it.
 
 **Another dataset.** An allowed agent works with the datasets the user gave it at **Allow**. In a tab on another dataset its row
-offers **Add this dataset**; nothing else adds one.
+offers **Add this dataset** and **Choose datasets…**; nothing else adds one.
 
 ## Many datasets in one script
 

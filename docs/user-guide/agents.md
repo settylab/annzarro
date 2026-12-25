@@ -91,6 +91,10 @@ and when, and allow it only after your agent says it is waiting for you. Select 
 read. **Let this agent see my current view** is off unless you select it. It also shows the agent the text you typed into a
 table's search. **Deny** ends the request.
 
+**Choose datasets…** lets the agent have more than the dataset you have open. It shows the dataset browser with a tick at each dataset: a
+click, **Space** or **Enter** sets it, and nothing is opened. Datasets of the same name show their whole path. Back in the question,
+the ones you ticked stand in the list, and **Allow** is still yours to press. An agent can have {limit}`page_routes.MAX_DATASETS` datasets at most.
+
 An agent stays connected for {limit}`grants.TOKEN_DAYS` days, or {limit}`grants.IDLE_DAYS` days without a call. After that it needs a new prompt.
 
 ## What an agent can and cannot see
@@ -109,7 +113,11 @@ box, AnnZarro never receives your view for it.
 
 The agent's row can give it more or less, dataset by dataset. **Images** decides whether it may have plots drawn.
 **Values (exact coordinates and the numbers of plots)** also gives it the numbers behind the plots, such as cell counts and
-colour ranges. It is off until you tick it, and a site can leave it out.
+colour ranges. It is off until you tick it. Where a site does not offer it, a line says so in its place.
+
+**Choose datasets…** in the row gives the agent more datasets, all you ticked in one step. If one of them cannot be opened, none is added:
+AnnZarro names it and clears its tick, and one more press adds the others. Each starts with **Images** at **Ask each time** and without
+**Values**. **Add this dataset** adds just the one you have open.
 
 **Your data leaves AnnZarro.** What an agent reads or receives goes wherever that agent runs. For a hosted model, that is the
 company that runs the model. Names, labels and pictures can identify a person, so ask yourself whether they may go there.
