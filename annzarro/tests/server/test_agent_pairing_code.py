@@ -351,6 +351,7 @@ def _changing_names(path):
 
 #: Module-level names that look mutable and hold no count: tables filled at import, locks, one-time values
 NOT_A_COUNT = {name: "a table written where it is defined; no request changes it" for name in (
+    "guide_controls.CONTROLS", "guide_tools._STEPS", "guide_tools._TOLD", "guides.EMPTY", "guides.NEXT", "guides.WHY",
     "grants.CAP_RANK", "levels.TEXT", "grants._LOOK_ALIKE", "limits.BUDGETS", "owner._EMPTY", "owner._OPEN_KEYS", "pairing.PBKDF2",
     "pairing.SCRYPT", "proposal_form.NEXT", "proposal_form.OPENED", "proposal_tools.PROPOSAL", "proposal_tools.TEXT", "proposal_tools._PROPOSED", "proposals.EMPTY", "render_images.EXT", "render_images._FIXED_SIZE", "render_images._SBIT_SIZE", "render_images._BKGD_SIZE", "render_images._TRNS_SIZE",
     "render_images.MIME", "render_routes.IMAGE_HEADERS", "render_tools.NOT_APPLIED", "tools.RETURNS_STATE", "tools.RETURNS_RESULT", "renders.CLAIM_AFTER_S",

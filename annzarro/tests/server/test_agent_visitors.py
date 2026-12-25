@@ -8,7 +8,7 @@ import pytest
 
 from annzarro.agent import wire
 from annzarro.server import agent as agent_package
-from annzarro.server.agent import activity, grants, levels, limits, owner, pages, proposals, renders, store, tools, views, visitor_routes, visitors
+from annzarro.server.agent import activity, grants, guides, levels, limits, owner, pages, proposals, renders, store, tools, views, visitor_routes, visitors
 from annzarro.server.policy import REGISTRY, agents as settings
 from annzarro.tests.server.agent_helpers import OTHER_SITE, make_agent_app, upload
 from annzarro.tests.server.agent_keys import API, Agent, Tab, Visitor, connected, world
@@ -180,6 +180,9 @@ def test_a_code_made_with_anothers_invitation_collects_nothing(made):
     assert agent.collect(invite)["status"] == "waiting"
 
 
+GUIDE = {"dataset": "a.zarr", "title": "Colors", "controls": ["plot.options"], "texts": ["Open it."]}
+
+
 def test_an_agents_proposal_drawing_and_view_are_its_visitors_alone(made):
     app, clock = made
     first, second, tab = Visitor(app, "b"), Visitor(app, "c"), Tab(app, "a")
@@ -201,6 +204,22 @@ def test_an_agents_proposal_drawing_and_view_are_its_visitors_alone(made):
             assert page.post(path).status_code == 404, path
         assert call(other, "get_view")["view"] is None and "error" in call(other, "get_proposal", proposal=pid) and "error" in call(other, "get_render", id=rid)
     assert proposals.read(app.config)["proposals"][pid]["status"] == "pending"
+
+
+def test_an_agents_guide_is_its_visitors_alone(made):
+    app, clock = made
+    app.config["agent"]["guides"] = True
+    first, second, tab = Visitor(app, "b"), Visitor(app, "c"), Tab(app, "a")
+    agent, _, _ = connected(app, first)
+    assert agent.tool("propose_guide", **GUIDE) == (200, None)
+    [card] = first.poll()["guides"]
+    for page in (second, tab):
+        other, _, _ = connected(app, page, "Other")
+        assert page.poll()["guides"] == [] and other.tool("get_guide", guide=card["id"])[1] == "not_found"
+        for op, body in (("start", {"page": "0123456789abcdef"}), ("decline", {}), ("end", {"page": "0123456789abcdef", "done": True})):
+            assert page.post(f"guides/{card['id']}/{op}", body).status_code == 404, op
+    assert [g["status"] for g in first.poll()["guides"]] == ["waiting"]
+    assert first.post(f"guides/{card['id']}/decline", {}).status_code == 200
 
 
 def test_nothing_of_a_pasted_request_shows_in_another_page(made):
@@ -240,7 +259,8 @@ def test_a_request_that_ends_by_itself_moves_no_version(made, over):
 # ---- not a visitor's ------------------------------------------------------------------------------------------------------------------------
 
 FOR_VISITORS = {"state", "grant_allow", "grant_deny", "grant_revoke", "grant_pause", "grant_resume", "grant_scope", "grant_level", "pause_all", "revoke_all",
-                "view_put", "activity", "prompt", "request_paste", "grant_page", "page_bye", "stage"}
+                "view_put", "activity", "prompt", "request_paste", "grant_page", "page_bye", "stage",
+                "guide_start", "guide_decline", "guide_end"}          # of the visitor's own agents, as their proposals are
 
 
 def test_every_page_route_is_decided_on_and_the_owners_are_refused(made):
@@ -404,19 +424,21 @@ def test_a_visitor_and_the_agents_end_twelve_hours_after_the_last_page(made):
 
 def test_what_a_visitor_left_behind_is_removed_and_nobody_elses(made):
     app, clock = made
+    app.config["agent"]["guides"] = True
     tab, gone = Tab(app, "a"), Visitor(app, "b")
     own, _, _ = connected(app, tab, "Own")
     agent, gid, _ = connected(app, gone)
     for who in (own, agent):
         assert who.tool("propose_view", dataset="a.zarr", set=doc(), mode="replace", description="One plot.", reason="To compare.") == (200, None)
         assert who.tool("render", dataset="a.zarr", set=doc(), reason="To look.") == (200, None)
+        assert who.tool("propose_guide", **GUIDE) == (200, None)
     for page in (tab, gone):
         assert page.put("view", upload(page=page.load)).status_code == 200
     clock.on(12 * HOUR)
     Visitor(app, "c")
     assert activity.of(app.config, gone.key)[0] == [] and not views.held(app.config, gone.key)
     assert activity.of(app.config, grants.OWNER)[0] and views.held(app.config, grants.OWNER)
-    for rows in (proposals._load(app.config)["proposals"], renders._load(app.config)["requests"]):
+    for rows in (proposals._load(app.config)["proposals"], renders._load(app.config)["requests"], guides._load(app.config)["guides"]):
         assert {row["user"] for row in rows.values()} == {grants.OWNER}
     assert "visitors_left" not in store.read(app.config)
 

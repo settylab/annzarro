@@ -14,6 +14,7 @@ from annzarro.agent import check, describe
 from annzarro.agent.plotspec.redact import redactor
 from annzarro.server import access
 from annzarro.server.agent import datasets, limits, renders, told, tools
+from annzarro.server.agent import guide_tools  # noqa: F401  (registers its tools)
 from annzarro.tests.server.agent_helpers import Page
 from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.test_agent_mcp import call, on_disk
@@ -255,6 +256,11 @@ def _previewed(world, name):
     return made["proposal"]
 
 
+def _guide(world):
+    world.app.config["agent"]["guides"] = True
+    return {"dataset": "a.zarr", "title": "Colors", "controls": ["plot.options"], "texts": ["Open it."]}
+
+
 def _seen(world, name):
     assert world.page.post(f"grants/{world.gid}/scope", {"see_view": True}).status_code == 200
     view = set_of(TITLE.format(data=world.data))["view"]
@@ -284,6 +290,9 @@ CALLS = {
     "get_proposal": lambda world, name: {"proposal": _previewed(world, name)},
     "wait_for_decision": lambda world, name: {"proposal": _previewed(world, name)},
     "withdraw_proposal": lambda world, name: {"proposal": _previewed(world, name)},
+    # neither takes a set: the most they tell is the dataset's name
+    "propose_guide": lambda world, name: _guide(world),
+    "get_guide": lambda world, name: {"guide": world.agent("propose_guide", **_guide(world))[0]["guide"]},
 }
 #: what the user's own view tells with their leave: its titles, which are told as they are
 TELLS_NAMES = {"get_view"}
