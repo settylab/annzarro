@@ -85,7 +85,7 @@ def test_a_change_of_the_filter_waits_for_the_user_who_can_undo_it(seen, table_f
     expect_stays(lambda: _size(page) == 3 and PASSING in page.evaluate(ROWS), "the proposal is not applied without the user", page=page, seconds=6.0)
     told = world.status(made)
     assert told["status"] == "pending" and "filter or search of a table" in (told["why"] or ""), told
-    _open_panel(page)
+    _open_panel(page, "For you")
     page.wait_for_selector("text=Filters", timeout=30000)
     page.click("button:has-text('Accept')")
     _size_is(page, 9)
@@ -207,7 +207,7 @@ def test_a_closed_grouping_that_turns_a_group_off_is_said_of_the_plot_that_reads
     configs[P1].update(tableFilter="none", removeNonTableEntries=False, color={"type": "cell-group", "key": GROUPS, "column": ""})
     made = _send(world, view, page.evaluate(OWN_FILTER))
     assert not made["isError"], json.dumps(made)[:1500]
-    _open_panel(page)
+    _open_panel(page, "For you")
     page.click("button:has-text('Accept')")
     _size_is(page, 9)
     page.wait_for_function(f"() => window.PanelManager.getPanel('{P1}').getConfig().color.type === 'cell-group'", timeout=30000)

@@ -22,6 +22,7 @@ else:
 
 from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
+from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
 from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -205,11 +206,12 @@ def _shown(page, level):
     page.wait_for_selector(f"{LEVEL}[data-level='{level}']", state="attached", timeout=45000)
 
 
-def _open_panel(page):
+def _open_panel(page, part="Agents"):
     if not page.query_selector("#agents-panel:not([hidden])"):
         # pressed through the DOM: a proposal's notice may stand over the header
         page.evaluate("() => document.getElementById('btn-agents').click()")
-    page.wait_for_selector("#agents-panel .agents-row", timeout=30000)
+    page.wait_for_selector("#agents-panel .agents-row", state="attached", timeout=30000)
+    show_part(page, part)
 
 
 def _choose(page, level):

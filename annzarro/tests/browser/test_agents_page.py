@@ -29,6 +29,7 @@ else:
 
 from annzarro.tests.browser.waits import dialog_open, expect_stays
 from annzarro.tests.browser.agents_mock import INSTANCE, OWNER_KEY, OWNER_TOKEN, AgentMock, grant
+from annzarro.tests.browser.agents_parts import show_part
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -391,6 +392,7 @@ def test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_da
     assert page.is_checked("#agents-allow-view") is False, "nothing is ticked by default beyond the open dataset"
     page.check("#agents-allow-view")
     page.click(".agents-dialog .btn-primary")
+    show_part(page, "Agents")
     page.wait_for_function("() => document.querySelector('.agents-row[data-status=allowed]') !== null")
     posted = mock.count("POST", "grants/g2/allow")
     assert len(posted) == 1 and posted[0]["body"]["see_view"] is True and len(posted[0]["body"]["datasets"]) == 1
@@ -418,6 +420,7 @@ def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
     ctx, page = _open(browser, root, mock)
     _panel(page)
     row = ".agents-row[data-grant=g1]"
+    show_part(page, "Agents")
     page.select_option(f"{row} select", "ask")
     page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1] select').value === 'ask'")
     assert _chosen(mock.count("POST", "grants/g1/scope")[-1]) == {"dataset": "fixture_small.zarr", "images": "ask"}
@@ -436,6 +439,7 @@ def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
     page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1]') === null")
     assert len(mock.count("POST", "grants/g1/revoke")) == 1
     assert page.query_selector(".agents-row[data-grant=g3]") is None, "a pending agent is under Waiting for you only"
+    show_part(page, "For you")
     page.click(".agents-card[data-grant=g3] button:has-text('Deny')")
     page.wait_for_function("() => document.querySelector('.agents-card[data-grant=g3]') === null")
     ctx.close()
@@ -447,6 +451,7 @@ def test_a_card_holds_one_question_however_often_a_button_is_pressed(on_server, 
     mock.grants = [grant("g1"), grant("g3", name="Second")]
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Agents")
     row, foot, ask = ".agents-row[data-grant=g1]", ".agents-foot", ".session-card-ask"
     for card, word in ((row, "Revoke"), (foot, "Revoke all")):
         for _ in range(2):
@@ -468,6 +473,7 @@ def test_images_scope_is_not_offered_where_the_administrator_switched_images_off
     mock.grants = [grant("g1")]
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Agents")
     page.wait_for_selector(".agents-row[data-grant=g1]")
     assert page.query_selector(".agents-row select") is None and page.query_selector(".agents-row input[type=checkbox]:not([id^=agents-view-])") is None
     ctx.close()
@@ -475,6 +481,7 @@ def test_images_scope_is_not_offered_where_the_administrator_switched_images_off
     mock.grants = [grant("g1")]
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Agents")
     assert page.eval_on_selector_all(".agents-row select option", "o => o.map(x => x.value)") == ["off", "ask"], "an administrator's 'ask' removes 'always'"
     assert page.query_selector(".agents-row input[type=checkbox]:not([id^=agents-view-])") is not None
     ctx.close()
@@ -490,6 +497,7 @@ def test_pause_all_and_revoke_all_in_the_foot(on_server, browser):
     _wait_state(page, "paused")
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: paused"
     assert mock.count("POST", "pause-all")[-1]["body"] == {"paused": True}
+    show_part(page, "Agents")
     assert page.is_disabled(".agents-row[data-grant=g1] button:has-text('Resume')"), "rows are held while all are paused"
     page.click(".agents-foot button:has-text('Resume all agents')")
     _until_count(page, mock, "POST", "pause-all", 2)
@@ -629,6 +637,7 @@ def test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all(on_se
     mock.older_activity = [rec(3), rec(2), rec(1)]
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Activity")
     page.click(".agents-activity button:has-text('Show all')")
     page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 4")
     mock.activity = [rec(10), rec(9)]          # a new record: a8 leaves the tail
@@ -651,6 +660,7 @@ def test_a_tail_that_shares_nothing_with_what_was_seen_fetches_what_lies_between
     _panel(page)
     mock.activity = [rec(20), rec(19)]         # nothing in common with b05, b04: records in between were missed
     mock.bump()
+    show_part(page, "Activity")
     page.wait_for_function("() => document.querySelector('.agents-activity-list').textContent.includes('record 15')", timeout=30000)
     assert "before=b19" in [r["url"] for r in mock.requests if r["path"].startswith("activity")][-1]
     ctx.close()
@@ -739,6 +749,7 @@ def test_polling_on_an_unlocked_page_with_login_off_asks_every_20_s_even_with_no
 # ---------------------------------------------------------------------------------------------------------------- Connect
 
 def _make_a_code(page):
+    show_part(page, "Agents")
     page.click("#agents-make-code")
 
 
@@ -752,6 +763,7 @@ def test_other_ways_to_connect_stand_on_a_hosted_https_site_and_nowhere_else(on_
         mock = AgentMock(reach={"server_port": port, "hosted": hosted})
         ctx, page = _open(browser, root, mock)
         _panel(page)
+        show_part(page, "Agents")
         assert page.is_visible(".agents-older") is hosted
         if not hosted:
             assert page.query_selector("#agents-make-code") is None and mock.count("POST", "pairing") == []
@@ -872,7 +884,10 @@ def test_the_panel_sections_are_in_the_order_of_the_design_and_drawn_for_you_has
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/t.png"}]
     mock.bump()
     page.wait_for_function("() => [...document.querySelectorAll('#agents-panel h3')].some(h => h.textContent === 'Drawn for you')", timeout=30000)
-    assert headings() == ["Waiting for you", "Drawn for you", "Connected agents", "Connect an agent", "Activity"]
+    assert headings() == ["Waiting for you", "Drawn for you", "Connected agents", "Connect another agent", "Activity"]
+    parts = page.eval_on_selector_all("#agents-panel [role=tabpanel]", "p => p.map(x => [...x.querySelectorAll('h3')].map(h => h.textContent))")
+    assert parts == [["Waiting for you", "Drawn for you"], ["Connected agents", "Connect another agent"], ["Activity"]]
+    assert page.eval_on_selector_all("#agents-panel [role=tab]", "t => t.map(x => x.textContent)") == ["For you", "Agents", "Activity"]
     ctx.close()
 
 
@@ -882,6 +897,7 @@ def test_a_network_name_agents_cannot_use_makes_no_code_and_says_so(tls_server, 
     mock = AgentMock(reach={"server_port": port, "host_known": False, "hosted": True})
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Agents")
     text = page.inner_text(".agents-connect")
     assert 'Agents cannot connect to this AnnZarro under the name lab.example.org. An administrator has to set "Address agents should use" first.' in text
     assert page.query_selector("#agents-make-code") is None and page.query_selector(".agents-prompt") is None and page.query_selector(".agents-connect input") is None
@@ -1231,6 +1247,7 @@ def test_the_ticks_of_an_agents_row_have_one_size_and_images_stands_off_its_menu
     ctx, page = _open(browser, root, mock)
     _ready(page)
     page.click("#btn-agents")
+    show_part(page, "Agents")
     page.wait_for_selector(".agents-row input[id$=-values]")
     page.set_viewport_size({"width": width, "height": 900})
     page.wait_for_function("(w) => window.innerWidth === w", arg=width)
@@ -1262,6 +1279,7 @@ def test_a_grant_at_on_under_the_ask_cap_shows_ask_and_a_missing_scope_reads_ask
     mock.grants = [grant("g1", scopes={"fixture_small.zarr": {"images": "on", "values": False}}), grant("g2", name="Two", scopes={})]
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Agents")
     page.wait_for_selector(".agents-row[data-grant=g2]")
     values = page.eval_on_selector_all(".agents-row select", "s => s.map(x => x.value)")
     assert values == ["ask", "ask"]
@@ -1272,6 +1290,7 @@ def test_choosing_a_connect_answer_keeps_the_keyboard_focus(on_server, browser):
     root, _ = on_server
     ctx, page = _open(browser, root, AgentMock())
     _panel(page)
+    show_part(page, "Agents")
     for place in ("mine", "there"):
         page.check(f"#agents-place-{place}")
         assert page.is_checked(f"#agents-place-{place}") and page.evaluate("document.activeElement.id") == f"agents-place-{place}"
@@ -1289,6 +1308,7 @@ def test_activity_is_text_newest_first_and_show_all_pages_back(on_server, browse
     mock.older_activity = [{"id": f"a{n}", "at": f"2026-12-11T{n + 3:02d}:00:00Z", "agent": "Claude Code", "grant": "g1", "text": f"older {n}"} for n in (7, 6, 5, 4, 3)]
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Activity")
     items = page.eval_on_selector_all(".agents-activity-list li", "l => l.map(x => x.textContent)")
     assert "asked for the dataset's structure" in items[0] and "<img" in items[1]
     assert page.query_selector(".agents-activity-list img, .agents-activity-list b") is None and page.evaluate("window.__pwned") is None
@@ -1471,6 +1491,7 @@ def test_the_pairing_code_is_shown_once_and_after_a_reload_the_panel_says_so(tls
     assert "K7QF" not in json.dumps(mock.state()), "and the state the server answers has none"
     page.reload()
     _panel(page)
+    show_part(page, "Agents")
     page.wait_for_selector("#agents-code-live")
     assert "K7QF" not in page.inner_text("#agents-panel")
     assert "A pairing code is live until" in page.inner_text("#agents-code-live") and "It was shown once. Make a new one if you no longer have it." in page.inner_text("#agents-code-live")

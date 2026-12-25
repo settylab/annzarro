@@ -129,7 +129,7 @@ class Order:
             else:
                 tab.wait_for_selector("#btn-agents:not([hidden]):not([data-state='locked'])", timeout=30000)
                 tab.evaluate("() => document.getElementById('btn-agents').click()")
-                tab.wait_for_selector(f"#agents-panel [data-grant='{self.gid}']", timeout=30000)
+                tab.wait_for_selector(f"#agents-panel [data-grant='{self.gid}']", state="attached", timeout=30000)      # its row and its card are in two parts
         for tab in self.tabs:
             tab.evaluate("() => { window.__gate.on = true; }")
 

@@ -5,6 +5,7 @@ import os
 import pytest
 
 from annzarro.tests.browser.agents_mock import OWNER_KEY, AgentMock, grant
+from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_page import DATA_DIR, _open, _panel, _ready, browser, on_server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.waits import dialog_open
 
@@ -62,6 +63,7 @@ def test_a_dataset_is_named_not_pathed(view):
                       "text": f'"Claude Code" looked at the structure of {written}.'}]
     page = view(mock)
     _panel(page)
+    show_part(page, "Agents")
     row = page.locator(".agents-row[data-grant=g1]")
     name = row.locator(".agents-dataset")
     assert name.inner_text() == "atlas/bm_aging_annzarro.zarr" and name.get_attribute("title") == LONG
@@ -78,6 +80,7 @@ def test_a_pending_agent_is_asked_about_in_one_place(view):
     _panel(page)
     card = page.locator(".agents-card[data-grant=g3]")
     assert card.locator("button").all_inner_texts() == ["Review…", "Deny"]
+    show_part(page, "Agents")
     assert page.locator(".agents-row[data-grant=g3]").count() == 0
     assert "Connected agents" in page.inner_text("#agents-panel") and "No agent is connected yet." in page.inner_text("#agents-panel")
 
@@ -101,9 +104,10 @@ def test_the_focus_stays_in_the_panel_after_each_decision_and_escape_closes_it(v
     if not box.is_checked():
         box.check()
     page.click(".agents-dialog .btn-primary:has-text('Allow')")
-    page.wait_for_function("() => document.activeElement.matches('.agents-row[data-grant=g3]')")
+    page.wait_for_function("() => document.activeElement.matches('.agents-card[data-grant=g4]')")      # the next one that waits: its row is in another part
     page.click(".agents-card[data-grant=g4] button:has-text('Deny')")
-    page.wait_for_function("() => !document.querySelector('.agents-card[data-grant=g4]') && document.querySelector('#agents-panel').contains(document.activeElement)")
+    page.wait_for_function("() => !document.querySelector('.agents-card[data-grant=g4]') && document.activeElement.textContent === 'Waiting for you'")
+    show_part(page, "Agents")
     page.click(".agents-row[data-grant=g3] button:has-text('Revoke')")
     page.click(".agents-row[data-grant=g3] .session-card-ask button:has-text('Revoke')")
     page.wait_for_function("() => !document.querySelector('.agents-row[data-grant=g3]') && document.activeElement.matches('#agents-panel .agents-heading')")

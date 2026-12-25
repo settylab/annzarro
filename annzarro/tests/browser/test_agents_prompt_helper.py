@@ -19,6 +19,7 @@ else:
 from annzarro.agent import fingerprint  # noqa: E402
 from annzarro.tests.agent.bridge.prompt_world import INITIALIZE, INITIALIZED, WHOAMI, free_port  # noqa: E402
 from annzarro.tests.browser.agent_standin import COMMAND  # noqa: E402
+from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import agents  # noqa: E402,F401  (fixture: a server with agents on)
 from annzarro.tests.browser.test_agents_page import REPO  # noqa: E402
 from annzarro.tests.browser.test_agents_request_code import DATASET, GIVE, ROWS, WAITING, engine, expect, world  # noqa: E402,F401  (fixtures)
@@ -68,6 +69,7 @@ def test_the_copied_prompt_connects_the_real_helper(world, way, said):
     expect(page.locator("#agents-panel")).to_contain_text(WAITING)
     assert f"Connected as '{name}'" in helper.run(words)
     expect(page.locator("#agents-panel .agents-card", has_text="Does your agent say so?")).to_contain_text(said)
+    show_part(page, "Agents")
     expect(page.locator(ROWS)).to_contain_text(said)
     answers = helper.run(["annzarro", "mcp", "--connect", words[3], "--name", name], "".join(json.dumps(m) + "\n" for m in (INITIALIZE, INITIALIZED, WHOAMI)))
     answer = json.loads(answers.splitlines()[-1])
@@ -76,6 +78,7 @@ def test_the_copied_prompt_connects_the_real_helper(world, way, said):
 
 def test_the_prompt_for_the_users_own_account_needs_no_code(world):
     page = world.panel(world.page())
+    show_part(page, "Agents")
     page.click(f"{GIVE} label[for='agents-place-mine']")
     expect(page.locator("#agents-paste")).to_be_hidden()
     page.click(f"{GIVE} button:text-is('Copy')")
@@ -84,6 +87,7 @@ def test_the_prompt_for_the_users_own_account_needs_no_code(world):
     # the helper finds the server by its state folder, which is the test's and not the default one
     process = Helper(world.folder).start([*words, "--state-dir", world.state["state_dir"]])
     try:
+        show_part(page, "For you")
         page.click("#agents-panel button:has-text('Review…')", timeout=60000)
         dialog = page.locator(".agents-dialog")
         expect(dialog).to_contain_text("Own agent")
@@ -92,4 +96,5 @@ def test_the_prompt_for_the_users_own_account_needs_no_code(world):
     finally:
         process.kill()
     assert process.returncode == 0, out + errors
+    show_part(page, "Agents")
     expect(page.locator(ROWS)).to_contain_text("Own agent")

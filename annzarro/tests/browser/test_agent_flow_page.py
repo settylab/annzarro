@@ -25,6 +25,7 @@ else:
 from annzarro.headless.recipe import read_recipe  # noqa: E402
 from annzarro.server.agent import owner as owner_proof  # noqa: E402
 from annzarro.tests.browser.agent_standin import StandIn  # noqa: E402
+from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import agents  # noqa: E402,F401  (fixture: a server with agents on)
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
@@ -134,6 +135,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         page.check("#agents-allow-view")
         with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/view") and r.request.method == "PUT", timeout=60000):
             page.click(".agents-dialog .btn-primary")
+        show_part(page, "Agents")
         page.wait_for_selector(".agents-row[data-status=allowed]")
         posted = [r for r in sent if _path(r).endswith(f"grants/{grant_id}/allow")]
         assert len(posted) == 1 and posted[0].post_data_json["see_view"] is True and len(posted[0].post_data_json["datasets"]) == 1

@@ -14,6 +14,7 @@ else:
 
 from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import CONFIG  # noqa: E402
+from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agents_request_code import CLIPBOARD, DATASET, OPEN, ROWS, World, engine  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 from annzarro.tests.browser.waits import dialog_open  # noqa: E402
@@ -65,10 +66,12 @@ def test_two_visitors_and_the_owner_each_have_agents_of_their_own(engine, served
     for hidden in ("button:text-is('Lock')", "button:text-is('New key\u2026')", ".agents-older"):
         expect(one.locator(f"#agents-panel {hidden}").locator("visible=true")).to_have_count(0)
     agent = first.connected(one, "Agent one")
+    show_part(one, "Agents")
     expect(one.locator(ROWS)).to_contain_text("Agent one")
 
     two = second.visitor()
     other = second.connected(two, "Agent two")
+    show_part(two, "Agents")
     expect(two.locator(ROWS)).to_have_count(1)
     expect(two.locator("#agents-panel")).not_to_contain_text("Agent one")
     two.click("#agents-panel button:text-is('Revoke all')")
@@ -78,6 +81,7 @@ def test_two_visitors_and_the_owner_each_have_agents_of_their_own(engine, served
 
     one.reload()
     first.panel(first.ready(one))
+    show_part(one, "Agents")
     expect(one.locator(ROWS)).to_contain_text("Agent one")
     assert other.grant != agent.grant
 
@@ -92,6 +96,7 @@ def test_two_visitors_and_the_owner_each_have_agents_of_their_own(engine, served
     first.panel(one)
     expect(one.locator("#agents-panel button:text-is('Lock')")).to_be_visible()
     expect(one.locator("#agents-panel")).to_contain_text("Every visitor of this AnnZarro can connect agents (agent.visitors).")
+    show_part(one, "Agents")
     expect(one.locator(ROWS).filter(has_text="Agent one")).to_have_count(0)
     kept = one.evaluate("() => Object.keys(localStorage).filter((k) => k.startsWith('annzarro-agent-'))")
     assert {k.split(":")[0] for k in kept} >= {"annzarro-agent-owner", "annzarro-agent-visitor"}, json.dumps(kept)

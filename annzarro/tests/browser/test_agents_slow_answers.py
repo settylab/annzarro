@@ -8,6 +8,7 @@ import pytest
 from annzarro.server.agent import owner
 from annzarro.tests.browser import test_agents_page as tp
 from annzarro.tests.browser.agents_mock import OWNER_KEY, AgentMock, grant
+from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_page import browser, on_server  # noqa: F401
 from annzarro.tests.browser.waits import dialog_open
 
@@ -83,6 +84,8 @@ def panel(open_page):
         page = open_page(mock, "/?dataset_path=" + os.path.join(tp.DATA_DIR, "fixture_small.zarr"))
         page.wait_for_selector("#dataset-button[data-state='open']", timeout=60000)
         tp._panel(page)
+        if rows[0]["status"] == "allowed":
+            show_part(page, "Agents")
         return page
     return make
 

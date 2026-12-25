@@ -20,6 +20,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.agent_standin import StandIn  # noqa: E402
+from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import _owner, agents  # noqa: E402,F401  (fixture: a server with agents on)
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -81,7 +82,7 @@ class World:
 
     def prompt(self, page):
         """The prompt, as Copy puts it into the clipboard."""
-        self.panel(page)
+        show_part(self.panel(page), "Agents")
         page.click(f"{GIVE} label[for='agents-place-there']")
         page.evaluate("() => { window.__copied = null; }")
         page.click(f"{GIVE} button:text-is('Copy')")
@@ -89,6 +90,7 @@ class World:
         return page.evaluate("() => window.__copied")
 
     def paste(self, page, text):
+        show_part(page, "Agents")
         page.fill("#agents-paste", text)
         page.press("#agents-paste", "Enter")
 
@@ -158,6 +160,7 @@ def test_an_agent_connects_with_the_prompt_and_the_code_it_prints(world):
     assert agent.tool("describe_dataset", dataset=DATASET).get("isError") is not True
     page.reload()
     world.panel(world.ready(page))
+    show_part(page, "Agents")
     expect(page.locator(ROWS)).to_contain_text("Claude Code")
     expect(came).to_have_count(0)
 
@@ -215,6 +218,7 @@ def test_a_denied_code_can_be_pasted_again_after_the_page_said_what_happened(wor
 def test_a_new_agent_replaces_the_one_the_user_names(world):
     page = world.page()
     old = world.connected(page, "First")
+    show_part(page, "For you")
     page.click("#agents-panel .agents-card button:text-is('Yes')")
     new = StandIn(world.prompt(page), world.folder, "Second")
     world.paste(page, new.code)
@@ -223,6 +227,7 @@ def test_a_new_agent_replaces_the_one_the_user_names(world):
     expect(page.locator("#agents-panel")).to_contain_text(WAITING)
     assert world.seen(old.grant)["status"] == "allowed", "until the new one comes"
     assert new.collect()["status"] == "allowed"
+    show_part(page, "Agents")
     expect(page.locator(ROWS)).to_have_count(1)
     expect(page.locator(ROWS)).to_contain_text("Second")
 
@@ -250,6 +255,7 @@ def test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset(wor
     page.goto(f"{world.root}/")                   # another dataset, or none, in the same tab
     world.panel(world.ready(page))
     assert world.page_id(page) == mine
+    show_part(page, "Agents")
     expect(page.locator(ROWS)).to_have_count(1)
     expect(page.locator(f"{ROWS} .agents-page-line")).to_have_count(0)
     assert world.seen(agent.grant, mine)["page"] == "here"
@@ -263,6 +269,7 @@ def test_a_second_window_is_another_page_and_move_here_brings_the_agent(world):
     line = second.locator(f"{ROWS} .agents-page-line")
     expect(line).to_contain_text("is in another page of yours.")
     assert second.locator("#agents-panel .agents-card").count() == 0, "who came is told where the code was pasted"
+    show_part(second, "Agents")
     line.locator("button:text-is('Move here')").click()
     question = second.locator(".session-card-ask")
     expect(question).to_contain_text("to this page?")
@@ -272,6 +279,7 @@ def test_a_second_window_is_another_page_and_move_here_brings_the_agent(world):
     second.click(".session-card-ask button:text-is('Move')")
     expect(line).to_have_count(0)
     assert world.seen(agent.grant, world.page_id(second))["page"] == "here"
+    show_part(first, "Agents")
     expect(first.locator(f"{ROWS} .agents-page-line")).to_contain_text("is in another page of yours.", timeout=30000)
 
 
@@ -341,6 +349,7 @@ def test_a_copy_of_a_tab_is_a_page_of_its_own_whoever_answers(engine, agents, tm
         other = world.page_id(second)
         assert other != mine and world.page_id(first) == mine
         assert (world.seen(agent.grant, mine)["page"], world.seen(agent.grant, other)["page"]) == ("here", "open")
+        show_part(second, "Agents")
         expect(second.locator(f"{ROWS} .agents-page-line")).to_contain_text("is in another page of yours.")
         expect_stays(lambda: not sent and _view(agent) == view, "get_view still gives the first tab's view", page=second, seconds=3.0)
         second.close()
@@ -520,6 +529,7 @@ def test_a_restart_of_the_server_keeps_the_page_and_its_agent(engine, tmp_path):
         page.reload()
         world.panel(world.ready(page))
         assert world.page_id(page) == mine
+        show_part(page, "Agents")
         expect(page.locator(ROWS)).to_have_count(1)
         expect(page.locator(f"{ROWS} .agents-page-line")).to_have_count(0)
         assert world.seen(agent.grant, mine)["page"] == "here"
@@ -537,6 +547,7 @@ def test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here(world):
     second = world.panel(world.page())
     line = second.locator(f"{ROWS} .agents-page-line")
     expect(line).to_contain_text("its page is closed.", timeout=60000)      # the goodbye: silence alone takes 90 s
+    show_part(second, "Agents")
     line.locator("button:text-is('Use here')").click()
     expect(line).to_have_count(0)
     assert world.seen(agent.grant, world.page_id(second))["page"] == "here"
@@ -559,6 +570,7 @@ def test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once(w
     expect(card).to_have_count(0)
     second.reload()
     world.panel(world.ready(second))
+    show_part(second, "Agents")
     expect(second.locator(GIVE)).to_be_visible()
     expect(card).to_have_count(0)
 
