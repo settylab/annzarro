@@ -367,9 +367,7 @@ export class SelectionTile {
       this.panelTypes.forEach(panel => {
         const option = document.createElement('button');
         option.className = 'selection-panel-option panel-type-option';
-        option.dataset.type = panel.type;
-        // the names a guide may point at (server/agent/guide_controls.py); a Gene Set Analysis asks outside services, so none points at it
-        if (panel.type !== 'gene-set') option.dataset.guide = `add.${panel.type}`;
+        Object.assign(option.dataset, { type: panel.type }, panel.type === 'gene-set' ? {} : { guide: `add.${panel.type}` });          // `guide`: server/agent/guide_controls.py; a Gene Set Analysis asks outside services, so no guide points at it
         option.innerHTML = `
           <span class="tile-type-icon">
             <i class="${panel.icon} fa-3x" aria-hidden="true"></i>

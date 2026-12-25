@@ -92,8 +92,8 @@ export function createGuides(env) {
         /** Every state the server answers. */
         onState(state) {
             const held = state.guides || [];
-            // one this page ran and shows no more: it was locked meanwhile, and could not say so
-            const left = starting ? [] : held.filter((g) => g.status === 'running' && g.page === env.page && g.id !== (run && run.id));
+            // one this page ran (a row has a page from its start on) and shows no more: it was locked meanwhile, and could not say so
+            const left = starting ? [] : held.filter((g) => g.page === env.page && g.id !== (run && run.id));
             for (const g of left) env.api.endGuide(g.id, { page: env.page, done: false }).catch(() => {});
             if (run && !held.some((g) => g.id === run.id)) { close(GONE); env.changed(); }
         },

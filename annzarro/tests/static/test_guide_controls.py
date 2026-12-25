@@ -27,15 +27,15 @@ def marks():
         if path in MODULES or path.name.endswith(".test.mjs"):
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
-            for pattern in (r'data-guide="([a-z.0-9-]+)"', r"data: \{[^}]*\bguide: '([^']+)'", r"dataset\.guide = '([^']+)'"):
+            for pattern in (r'data-guide="([a-z.0-9-]+)"', r"(?:data: |WO\.cluster, )\{[^}]*\bguide: '([^']+)'", r"dataset\.guide = '([^']+)'"):
                 found += [(name, path, line) for name in re.findall(pattern, line)]
     ui = (JS / "panels" / "plot-utilities" / "panel-ui-make.js").read_text(encoding="utf-8")
     found += [(name, JS / "panels" / "plot-utilities" / "panel-ui-make.js", "") for name in re.findall(r"'(points\.[a-z]+)'", ui)]
     parts = JS / "panels" / "cell-gene" / "controls.js"
     loop = re.search(r"for \(const \[part, name\] of \[(.*?)\]\) part\.dataset\.guide = name;", parts.read_text(encoding="utf-8"))
     found += [(name, parts, "") for name in re.findall(r"'([^']+)'", loop.group(1))]
-    grid = re.search(r"dataset\.type = panel\.type;.*?if \(panel\.type !== 'gene-set'\) option\.dataset\.guide = `add\.\$\{panel\.type\}`;",
-                     (JS / "selection-tile.js").read_text(encoding="utf-8"), re.S)
+    grid = re.search(r"\{ type: panel\.type \}, panel\.type === 'gene-set' \? \{\} : \{ guide: `add\.\$\{panel\.type\}` \}",
+                     (JS / "selection-tile.js").read_text(encoding="utf-8"))
     assert grid, "the chooser names its entries another way: read it here again"
     types = [t["type"] for t in json.loads((JS / "panels" / "panel-types.json").read_text(encoding="utf-8")) if not t.get("reserved")]
     found += [(f"add.{t}", JS / "selection-tile.js", "") for t in types if t != "gene-set"]

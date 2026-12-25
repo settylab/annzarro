@@ -727,7 +727,7 @@ offers **Add this dataset** and **Choose datasets…**; nothing else adds one.
 ## Show the user where to press
 
 Where the administrator has switched guides on (`agent.guides`, off by default), an agent can offer a guide: `propose_guide` takes a `title` and one to
-five steps, each a control from the list below (`controls`) and a text for it (`texts`). `panels` names the panel of a step by its id, and is needed only
+{limit}`guides.STEPS_MAX` steps, each a control from the list below (`controls`) and a text for it (`texts`). `panels` names the panel of a step by its id, and is needed only
 where more than one open panel has the control. `get_guide` says what became of it, and not which step the user is at.
 
 The user sees a card with **Start guide** and **Decline**. In a guide AnnZarro rings the real control and says itself what the step points at; the
@@ -738,7 +738,7 @@ nor the agent presses, types or changes the view, and AnnZarro does not move the
 - A control that is missing, or found twice, or stands in one of several panels that fit, is not ringed, and the step says why.
 - While a dialog, a question or the Agents panel is open, nothing of the guide is on the page. It comes back when the user has closed it.
 - One guide runs in a page at a time. It ends when its agent is paused, revoked or loses the dataset, when another dataset opens, and after
-  30 minutes. While it runs, no proposal is applied without asking.
+  {limit}`guides.EXPIRES_S|/60` minutes. While it runs, no proposal is applied without asking.
 
 **What stays possible.** Plot options is on the list and holds an Export section and "Apply to other panels". A guide cannot ring those, but the
 agent's words can name them. The same holds for the dialog behind `header.cells-shown`. An agent's text can also ask for a step that is allowed and

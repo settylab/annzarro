@@ -16,7 +16,7 @@ import json
 import os
 from typing import Any
 
-from . import guide_controls, guide_routes, guides
+from . import guide_controls, guide_routes
 from . import grants, instance, levels, owner, pairing, proposal_form, proposal_routes, render_images, render_routes, renders, views
 from . import desktop, key_grants, page_routes, pages, request_routes, stage, visitors
 from annzarro.agent import wire
@@ -63,7 +63,6 @@ def build() -> dict:
             "renderFinal": list(renders.FINAL),
             "renderActive": list(renders.ACTIVE),
             "renderClaimable": list(renders.CLAIMABLE),
-            "guideStatuses": list(guides.STATUSES),
         },
         "limits": {
             "levelLeaseS": levels.LEASE_S,

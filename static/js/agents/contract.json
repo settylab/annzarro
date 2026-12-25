@@ -62,16 +62,6 @@
     "renderClaimable": [
       "queued",
       "waiting_for_browser"
-    ],
-    "guideStatuses": [
-      "waiting",
-      "running",
-      "done",
-      "ended",
-      "declined",
-      "expired",
-      "superseded",
-      "withdrawn"
     ]
   },
   "limits": {

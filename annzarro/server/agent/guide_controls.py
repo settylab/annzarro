@@ -9,7 +9,8 @@ from typing import NamedTuple
 
 HEADER, CHOOSER, PANEL = "header", "chooser", "panel"
 POINTS = ("cell-plot", "gene-plot")
-PLOTS = (*POINTS, "cell-gene", "cell-count")
+CELL_GENE, CELL_COUNT, SIGNATURE, GROUPING = ("cell-gene",), ("cell-count",), ("gene-signature",), ("cell-grouping",)
+PLOTS = (*POINTS, *CELL_GENE, *CELL_COUNT)
 TABLES = ("cell-table", "gene-table")
 
 
@@ -44,22 +45,22 @@ CONTROLS = {
     "points.size": Control(PANEL, POINTS, "Size"),
     "points.opacity": Control(PANEL, POINTS, "Opacity"),
     "points.table-filter": Control(PANEL, POINTS, "Table"),
-    "cellgene.groups": Control(PANEL, ("cell-gene",), "Groups"),
-    "cellgene.mode": Control(PANEL, ("cell-gene",), "Mode"),
-    "cellgene.color": Control(PANEL, ("cell-gene",), "Color"),
-    "cellgene.size": Control(PANEL, ("cell-gene",), "Size"),
-    "cellgene.scale": Control(PANEL, ("cell-gene",), "Scale"),
-    "cellgene.cluster": Control(PANEL, ("cell-gene",), "Cluster"),
-    "cellgene.add-genes": Control(PANEL, ("cell-gene",), "Add genes"),
-    "count.mode": Control(PANEL, ("cell-count",), "Mode"),
-    "count.x": Control(PANEL, ("cell-count",), "X"),
-    "count.color": Control(PANEL, ("cell-count",), "Color"),
+    "cellgene.groups": Control(PANEL, CELL_GENE, "Groups"),
+    "cellgene.mode": Control(PANEL, CELL_GENE, "Mode"),
+    "cellgene.color": Control(PANEL, CELL_GENE, "Color"),
+    "cellgene.size": Control(PANEL, CELL_GENE, "Size"),
+    "cellgene.scale": Control(PANEL, CELL_GENE, "Scale"),
+    "cellgene.cluster": Control(PANEL, CELL_GENE, "Cluster"),
+    "cellgene.add-genes": Control(PANEL, CELL_GENE, "Add genes"),
+    "count.mode": Control(PANEL, CELL_COUNT, "Mode"),
+    "count.x": Control(PANEL, CELL_COUNT, "X"),
+    "count.color": Control(PANEL, CELL_COUNT, "Color"),
     "table.columns": Control(PANEL, TABLES, "Columns"),
     "table.filter": Control(PANEL, TABLES, "Filter"),
-    "signature.search": Control(PANEL, ("gene-signature",), "Search genes"),
-    "signature.add-from": Control(PANEL, ("gene-signature",), "Add from"),
-    "signature.up-down": Control(PANEL, ("gene-signature",), "Up/Down"),
-    "grouping.add-factor": Control(PANEL, ("cell-grouping",), "Add factor"),
+    "signature.search": Control(PANEL, SIGNATURE, "Search genes"),
+    "signature.add-from": Control(PANEL, SIGNATURE, "Add from"),
+    "signature.up-down": Control(PANEL, SIGNATURE, "Up/Down"),
+    "grouping.add-factor": Control(PANEL, GROUPING, "Add factor"),
 }
 
 

@@ -5,8 +5,9 @@
 import { h, button, framedBlock, quoted } from './dom.js';
 import { CONTROLS } from './guide-find.js';
 
-const TITLE_MAX = 40;          // chosen: of a panel's title, which a dataset's maker or an agent may have written
-const GAP = 10;
+const TITLE_MAX = 40;          // contract-value-ok: a cut of its own, chosen: of a panel's title, which a dataset's maker or an agent may have written
+const GAP = 12;
+const PAD = 5;          // between the control and the ring
 const EDGE = 8;
 
 const PRESS = 'You press it. AnnZarro and the agent never do.';
@@ -79,7 +80,7 @@ export function createCallout({ agent, on, doc = document }) {
             box.hidden = false;
             const r = found.el ? found.el.getBoundingClientRect() : null;
             ring.hidden = !r;
-            if (r) Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 10}px`, height: `${r.height + 10}px` });
+            if (r) Object.assign(ring.style, { left: `${r.left - PAD}px`, top: `${r.top - PAD}px`, width: `${r.width + 2 * PAD}px`, height: `${r.height + 2 * PAD}px` });
             const keep = [...(r ? [r] : []), ...[...doc.querySelectorAll('#az-popover-layer > *')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
             const size = { width: box.offsetWidth, height: box.offsetHeight };
             const view = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
