@@ -239,7 +239,7 @@ export function createPanel(ctx) {
         if (state) refresh(state);
         root.focus({ preventScroll: true });
         // in a low window (a large zoom) what stands above the parts would push the first thing that waits out of sight
-        const first = shown === 'you' && panes.you.querySelector('.agents-card, [data-proposal]');
+        const first = shown === 'you' && panes.you.querySelector('.agents-card');
         if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
         // on the window: every listener on the document has had the key by then, whenever it was added
         keys.addEventListener('keydown', onEscape);
