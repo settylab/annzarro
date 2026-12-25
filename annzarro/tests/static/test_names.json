@@ -2570,7 +2570,6 @@
   "test_the_ring_goes_before_the_next_picture_when_something_asks",
   "test_the_ring_goes_while_the_panel_is_unfolded",
   "test_with_two_choosers_open_none_is_ringed",
-  "test_with_two_places_opened_by_splits_none_is_ringed",
   "test_without_a_split_the_chooser_at_the_bottom_is_meant"
  ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
