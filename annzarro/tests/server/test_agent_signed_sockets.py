@@ -106,7 +106,7 @@ def caught(side):
     side.hello()
     kept, taken = side._send, []
 
-    def stop(*request):
+    def stop(*request, **to):
         taken.append(request)
         raise signed.NotSent()
     side._send = stop

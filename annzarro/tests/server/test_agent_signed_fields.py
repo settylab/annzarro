@@ -207,7 +207,7 @@ def test_a_header_added_to_a_request_reaches_nobody(made):
 def test_a_header_of_an_answer_altered_on_the_way_is_not_believed(made, field, change):
     app, tab, agent, calls, _ = made
     agent.side.hello()
-    raw_headers, held = [], [nonce for _, nonce in agent.side._nonces]
+    raw_headers, held = [], [nonce for _, nonce, *_ in agent.side._nonces]
 
     def back(raw):
         raw_headers.append(altered(raw.headers, ANSWER_HEADERS[field], change))
@@ -218,7 +218,7 @@ def test_a_header_of_an_answer_altered_on_the_way_is_not_believed(made, field, c
         return
     with pytest.raises(signed.SomethingAnswered):
         agent.call()
-    assert len(calls) == 1 and [nonce for _, nonce in agent.side._nonces] == held[1:], "the call was done, and nothing of the answer is used"
+    assert len(calls) == 1 and [nonce for _, nonce, *_ in agent.side._nonces] == held[1:], "the call was done, and nothing of the answer is used"
 
 
 @pytest.mark.parametrize("status", sorted({int(s) for s in HTTPStatus} - {200, 100, 101, 102, 103}))
