@@ -199,10 +199,12 @@ export function createPanel(ctx) {
         activity.refresh();
         paintFoot();
         focusAfter(held);       // the card may be gone: a request whose agent came is another card now
+        if (opening && document.activeElement === root) showWaiting();      // a press in the panel takes the focus: the user went on
+        opening = false;
     }
 
     /** The server was asked and nothing changed there; a dataset may have been opened here. */
-    const looked = () => { if (!root.hidden) give.refresh(); };
+    const looked = () => { opening = false; if (!root.hidden) give.refresh(); };
 
     /** Beside the view the panel starts where the view does; over it, below the header's buttons, so that the Agents button stays reachable. */
     function setTop() {
@@ -226,26 +228,35 @@ export function createPanel(ctx) {
         if (what) setTop();
     }
 
+    /** Opening ends at what waits for the user, if anything does. */
+    function showWaiting() {
+        if (!state || !waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0)) return;
+        showPart('you');
+        // in a low window (a large zoom) what stands above the parts would push the first card out of sight
+        const first = panes.you.querySelector('.agents-card');
+        if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
+    }
+
     let opener = null;
+    let opening = false;        // until the server's first answer, which may name an agent that asked a moment ago
     function open() {
         if (root.hidden && strip.hidden) opener = document.activeElement;
         if (state) {
             const connected = (state.grants || []).some((g) => g.status === 'allowed');
-            const waiting = waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0);
             if (root.hidden) another.open = !connected;
-            if (waiting) showPart('you'); else if (!connected) showPart('agents');
+            if (!connected) showPart('agents');
         }
         place('panel');
         if (state) refresh(state);
         root.focus({ preventScroll: true });
-        // in a low window (a large zoom) what stands above the parts would push the first thing that waits out of sight
-        const first = shown === 'you' && panes.you.querySelector('.agents-card');
-        if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
+        showWaiting();
+        opening = true;
         // on the window: every listener on the document has had the key by then, whenever it was added
         keys.addEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(true);
     }
     function leave(what) {
+        opening = false;
         place(what);
         give.forget();
         say(null);
