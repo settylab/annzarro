@@ -4194,6 +4194,15 @@
   "test_the_key_opens_the_path_field_prefilled_from_the_list",
   "test_the_key_stays_in_a_search_box_that_holds_text"
  ],
+ "annzarro/tests/browser/test_dataset_browser_several.py": [
+  "test_a_double_press_is_one_choice",
+  "test_a_refused_dataset_loses_its_tick_and_the_next_press_goes_on_without_it",
+  "test_no_path_no_url_and_no_file_dialog_in_this_mode_and_all_of_them_after_it",
+  "test_space_and_enter_tick_and_nothing_is_ever_opened",
+  "test_ticks_stay_while_the_user_looks_around_and_are_given_together",
+  "test_two_datasets_of_one_name_show_their_paths",
+  "test_what_it_has_is_fixed_and_the_most_is_kept"
+ ],
  "annzarro/tests/browser/test_dataset_browser_slow_fs.py": [
   "test_a_check_that_never_answers_gives_up_after_two_seconds_and_opens_the_dataset",
   "test_a_click_on_a_row_the_server_has_not_confirmed_shows_busy_in_the_same_task",
@@ -12085,6 +12094,15 @@
   "asking for a kind again aborts the older request of that kind only",
   "capped aborts at the cap, and timedOut is true only then",
   "end forgets a finished request without aborting it, and leaves a newer one alone"
+ ],
+ "annzarro/tests/js/dataset-browser-several.test.mjs": [
+  "a folder and a dataset that cannot be opened take no tick",
+  "a refused dataset loses its tick and the others keep theirs",
+  "a tick is told by its path, not by the name",
+  "no place for remote stores where they cannot be chosen",
+  "only names that more than one dataset bears are shared",
+  "the most there can be counts what was given; one can be cleared to take another",
+  "what was given already is ticked, cannot be cleared and is not given again"
  ],
  "annzarro/tests/js/dataset-browser-text.test.mjs": [
   "a hit without a path is keyed by its relative path",

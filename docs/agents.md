@@ -692,7 +692,7 @@ asking** lets a proposal of mode `add` arrive, closed, in Current panels. **Chan
 `replace` proposal open, as one step of Undo. The administrator caps what can be chosen (`agent.max_level`; with sign-in the
 default is that nothing above asking is offered).
 
-The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and later tools that return numbers. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off, and with sign-in only where AnnZarro can tell that one person alone reaches it ({ref}`agent-values-default`). Where it is not offered, a refusal says `values_not_offered`: the user cannot change that.
+The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and later tools that return numbers. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off, and with sign-in only where AnnZarro can tell that one person alone reaches it ({ref}`the signs <agent-values-default>`). Where it is not offered, a refusal says `values_not_offered`: the user cannot change that.
 
 A level is held by the tab it was set in: it applies only there, only while that tab is visible and the user is not at work in it,
 and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. Another tab of the same

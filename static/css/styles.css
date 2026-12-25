@@ -4045,6 +4045,15 @@ button.dtsb-button {
 .dsb-badge-match { background: var(--az-ok-bg); color: var(--az-ok-text); }
 .dsb-badge-open { background: var(--az-info-bg); color: var(--az-info-text); }
 .dsb-badge-quiet { background: var(--az-surface-3); color: var(--az-text-2); }
+.dsb-badge-refused { background: var(--az-surface-3); color: var(--az-danger-text); }
+/* ticking several datasets (utils/dataset-browser-several.js) */
+.dsb-ticking .dsb-hints { display: none; }
+.dsb-ticking .dsb-name[aria-disabled="true"] { cursor: default; color: var(--az-muted); }
+.dsb-ticking .dsb-name[aria-checked="true"] .dsb-icon { color: var(--az-link); }
+.dsb-several { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
+.dsb-several-said { color: var(--az-danger-text); overflow-wrap: anywhere; }
+.dsb-several-said:empty { display: none; }
+.dsb-several-count { color: var(--az-text); }
 .dsb-pinned { color: var(--az-warn-accent); font-size: 0.75rem; }
 /* Bootstrap paints a table's cells (--bs-table-bg, an inset shadow): the row's states are set on the cells */
 .dsb-table {

@@ -76,6 +76,7 @@ import { structureIfKnown } from './app/structure-known.js';
 import { installOpenCancel } from './app/open-cancel.js';
 import { createReadyOpener } from './app/open-when-ready.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
+import { offerChoosing } from './utils/dataset-choosing.js';
 import { sayCopied } from './utils/copied-mark.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
@@ -449,6 +450,7 @@ const App = (function() {
      */
     function _installDatasetState() {
         _browser = createDatasetBrowser(_browserServices());
+        offerChoosing(async (several) => { await _recentsUser(); await _browser.open({ mode: 'several', several }); });
         DatasetState.setOpener(_openDataset);
         installOpenCancel({
             state: DatasetState,
