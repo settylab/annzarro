@@ -18,6 +18,7 @@ WORDS = {
                    "AnnZarro cannot open the dataset for the user now.", "AnnZarro cannot open a dataset for you now", None),
 }
 PROPOSE = {"set": doc(), "mode": "add", "description": "D", "reason": "R"}
+GUIDE = {"title": "Color", "controls": ["points.color"], "texts": ["Choose a gene."]}
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +41,8 @@ class Lane:
         assert self.page.post(f"grants/{self.gid}/scope", {"dataset": NAME, "images": "on"}).status_code == 200
         self.proposal = self.ok("propose_view", dataset=NAME, **PROPOSE)["proposal"]
         self.drawing = self.ok("render", dataset=NAME, set=doc())["id"]
+        self.app.config["agent"]["guides"] = True
+        self.guide = self.ok("propose_guide", dataset=NAME, **GUIDE)["guide"]
 
     def tool(self, name, **args):
         return call(self.client, self.token, name, args)
@@ -75,7 +78,8 @@ TOOLS = {"describe_dataset": lambda lane: {"dataset": NAME}, "list_panel_sets": 
          "get_proposal": lambda lane: {"proposal": lane.proposal}, "wait_for_decision": lambda lane: {"proposal": lane.proposal},
          "withdraw_proposal": lambda lane: {"proposal": lane.proposal},
          "get_render": lambda lane: {"id": lane.drawing}, "wait_for_render": lambda lane: {"id": lane.drawing},
-         "cancel_render": lambda lane: {"id": lane.drawing}}
+         "cancel_render": lambda lane: {"id": lane.drawing},
+         "propose_guide": lambda lane: {"dataset": NAME, **GUIDE}, "get_guide": lambda lane: {"guide": lane.guide}}
 
 
 @pytest.mark.parametrize("reason", WORDS)

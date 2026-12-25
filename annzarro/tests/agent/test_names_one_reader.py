@@ -179,19 +179,21 @@ def _arguments(stored, document):
         "propose_view": {**data, "set": document, "mode": "replace", "description": "Two plots.", "reason": "To compare."},
         "get_proposal": {"proposal": ident}, "wait_for_decision": {"proposal": ident, "seconds": 1}, "withdraw_proposal": {"proposal": ident},
         "render": {**data, "set": stored, "reason": "To look."}, "get_render": {"id": ident}, "wait_for_render": {"id": ident, "seconds": 1}, "cancel_render": {"id": ident},
+        "propose_guide": {**data, "title": "Color", "controls": ["points.color"], "texts": ["Choose a gene."]}, "get_guide": {"guide": ident},
     }
 
 
 @pytest.mark.parametrize("kind", ["zarr", "h5ad"])
 def test_no_tool_reads_names_outside_the_gateway(kind, watched, stores, tmp_path, monkeypatch):
     import shutil
-    from annzarro.server.agent import proposal_tools, tools                    # noqa: F401  proposal_tools registers its tools
+    from annzarro.server.agent import guide_tools, guides, proposal_tools, tools  # noqa: F401  guide_tools and proposal_tools register their tools
     path = str(tmp_path / ("plot." + stores[kind].rpartition(".")[2]))
     (shutil.copytree if kind == "zarr" else shutil.copy)(stores[kind], path)
     document = DOCUMENTS["dots_signature"]
     stored = store_module.store_set(path, document)[len("dataset:"):] if kind == "zarr" else document
     ctx = _ctx(path, monkeypatch, values=True)
     monkeypatch.setattr(tools, "_spend", lambda *a: None)
+    monkeypatch.setattr(guides, "offered", lambda config: True)
     bounded, answered = [], set()
     arguments = _arguments(stored, document)
     if "render" not in tools.TOOLS:
@@ -208,7 +210,7 @@ def test_no_tool_reads_names_outside_the_gateway(kind, watched, stores, tmp_path
                 except tools.ToolError:
                     pass
             assert not seen, f"{name}: {sorted(set(seen))[:3]}"
-    assert {"describe_dataset", "list_panel_sets", "check_panel_set", "plot_spec", "propose_view"} <= answered, f"the tools that open the dataset answered: {answered}"
+    assert {"describe_dataset", "list_panel_sets", "check_panel_set", "plot_spec", "propose_view", "propose_guide"} <= answered, f"the tools that open the dataset answered: {answered}"
     assert bounded and all(bounded), "every tool ran under names_gateway.bounded"
 
 
