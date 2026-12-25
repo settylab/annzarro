@@ -4,7 +4,7 @@
  * A pure function of what the server's state answer holds and the clock, so every row of the states table is a Node test. The button
  * and its accessible name carry the state; a change of state is announced politely (the caller compares `announce`).
  *
- * Order, strongest first: acting (a change applied without asking, for 3 seconds), waiting (an agent to allow, a drawing to consent to, a proposal to decide), paused, drawing (the ring),
+ * Order, strongest first: acting (a change applied without asking, for 3 seconds), waiting (an agent to allow, a drawing to consent to, a proposal or a guide to decide), paused, drawing (the ring),
  * connected (a grant used in the last 5 minutes), allowed but none active, none connected.
  */
 import { quoted } from './dom.js';
@@ -26,28 +26,33 @@ export function isActive(grant, now) {
     return grant && grant.status === 'allowed' && Number.isFinite(at) && now - at <= ACTIVE_MS && now >= at - 60000;
 }
 
+/** The guides the user has not decided on: one they started has the page that shows it. The server leaves out those of a paused agent. */
+export const waitingGuides = (state) => ((state && state.guides) || []).filter((guide) => !guide.page);
+
 const waits = (state) => ({
     pending: ((state && state.grants) || []).filter((g) => g && g.status === 'pending').length,
     consent: ((state && state.renders) || []).filter((r) => r.status === RENDER.waiting_for_user).length,
     proposals: ((state && state.proposals) || []).filter((p) => p.status === 'pending').length,
+    guides: waitingGuides(state).length,
 });
 
 /** How much waits for the user: the one count of the button, the panel's part "For you" and its folded strip. `messages` as in `buttonState`. */
 export function waitingCount(state, messages = 0) {
-    const { pending, consent, proposals } = waits(state);
-    return pending + consent + proposals + messages;
+    const { pending, consent, proposals, guides } = waits(state);
+    return pending + consent + proposals + guides + messages;
 }
 
 /** What waits for the user, in the words of the button, the panel's line and its strip: "1 proposal is waiting"; empty when nothing does. */
 export function waitingWords(state, messages = 0) {
     const n = waitingCount(state, messages);
     if (!n) return '';
-    const word = waits(state).proposals === n ? 'proposal' : messages === n ? 'message' : 'request';
+    const kinds = waits(state);
+    const word = kinds.proposals === n ? 'proposal' : kinds.guides === n ? 'guide' : messages === n ? 'message' : 'request';
     return n === 1 ? `1 ${word} is waiting` : `${n} ${word}s are waiting`;
 }
 
 /**
- * @param {{grants?: object[], renders?: object[], proposals?: object[], paused?: boolean}} state - the server's state answer
+ * @param {{grants?: object[], renders?: object[], proposals?: object[], guides?: object[], paused?: boolean}} state - the server's state answer
  * @param {number} now - ms since the epoch
  * @param {string|null} [acted] - the agent whose change was just applied without asking
  * @param {number} [messages] - lines of the panel that wait for the user's word (panel-requests.js `messageCount`)

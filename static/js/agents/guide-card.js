@@ -22,7 +22,7 @@ export function guideCard(guide, ctx) {
     const start = here && button('Start guide', act(ctx.guides.start), { kind: 'primary', focusKey: `start-g-${guide.id}` });
     if (start) start.disabled = !!ctx.guides.running();
     const n = guide.steps.length;
-    return h('div', { class: 'agents-card agents-guide-card', attrs: { tabindex: '-1' }, data: { guide: guide.id } },
+    return h('div', { class: 'agents-card agents-guide-card', attrs: { tabindex: '-1' }, data: { offer: guide.id } },
         h('div', {}, framed(guide.agent), ` offers a guide of ${n} step${n === 1 ? '' : 's'}.`),
         h('div', { class: 'small text-muted', text: clock(guide.created) }),
         framedBlock(guide.title, `${quoted(guide.agent)} wrote`),

@@ -112,7 +112,8 @@ export function createController(env) {
     });
     const win = globalThis.window || new EventTarget();      // Node tests have no window
     const guides = createGuides({
-        api, page: pageId, dataset: openDataset, same: sameDatasetPath, closePanel: () => panel.close(),
+        api, page: pageId, dataset: openDataset, same: sameDatasetPath, foldPanel: () => panel.fold(),
+        declined: async () => { await poller.kick(); panel.focusAfter({ name: 'waiting', at: 0, id: null }); },
         changed: () => { if (latest) panel.refresh(latest); poller.kick(); },
         say: (text) => { const host = proposalHost(); if (host) host.notify('Guide', text, 'info'); },
     });

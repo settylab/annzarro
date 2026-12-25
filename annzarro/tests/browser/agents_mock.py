@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from flask import Blueprint, Flask, jsonify
 
-from annzarro.server.agent import (AgentState, datasets as datasets_module, grants as grant_rules, guard, levels, owner, owner_routes, page_routes,
+from annzarro.server.agent import (AgentState, datasets as datasets_module, grants as grant_rules, guard, guides as guides_module, levels, owner, owner_routes, page_routes,
                                    proposal_form, proposals, state as state_module, store)
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
@@ -84,6 +84,7 @@ class AgentMock:
         self.drawn = []
         self.details = {}               # render id -> its `panels_detail`, for `GET renders/<id>` (Add to view)
         self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
+        self.guides = []              # rows as `GET state` has them (guides.cards): one that waits has no page
         self.activity = []
         self.dataset_names = {}       # what the server says each path is called
         self.other_files = set()      # datasets that are not the open one though they bear its name (is_open)
@@ -211,6 +212,29 @@ class AgentMock:
         self.bump()
         return self.proposals[-1]
 
+    def offer_guide(self, *steps, gid="g1", agent="Claude Code", dataset="fixture_small.zarr", title="Colors"):
+        """A guide that waits: ``steps`` are ``(control, text)``."""
+        row = {"id": f"{len(self.guides) + 1:032x}", "grant": gid, "agent": agent, "dataset": dataset, "title": title, "status": "waiting", "page": None,
+               "steps": [{"control": control, "panel": None, "text": text} for control, text in steps], "created": "2026-12-11T14:00:00Z", "expires": "2099-01-01T00:00:00Z"}
+        self.guides.append(row)
+        self.bump()
+        return row
+
+    def guide_answer(self, gid, op, body):
+        """``guides/<id>/start|decline|end``: the server's shapes, and what they do to the row."""
+        row = next((g for g in self.guides if g["id"] == gid), None)
+        if row is None:
+            return 404, {"error": "not_found"}, {}
+        shape = {"start": guides_module.START_BODY, "decline": guides_module.DECLINE_BODY, "end": guides_module.END_BODY}[op]
+        if shape.refusal(body) is not None:
+            return 400, {"error": "bad_body"}, {}
+        if op == "start":
+            row.update(status="running", page=body["page"])
+        else:
+            self.guides.remove(row)
+        self.bump()
+        return 200, {"status": "running" if op == "start" else "declined" if op == "decline" else "done" if body["done"] else "ended"}, {}
+
     def end(self, pid, status, why=None):
         """What the agent, the clock or another tab does to a proposal."""
         row = next(p for p in self.proposals if p["id"] == pid)
@@ -235,6 +259,7 @@ class AgentMock:
                 "policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
                 "version": grant_rules.user_version(store.read(self.app.config), grant_rules.OWNER), "grants": [self._shown(g) for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
                 "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
+                "guides": self.guides,
                 "activity_tail": self.activity, "paused": self.paused,
                 "dataset_names": self.dataset_names, "requests": []}
 
@@ -354,6 +379,9 @@ class AgentMock:
         m = re.fullmatch(r"proposals/([^/]+)(?:/(image|accept|decline|result))?", path)
         if m:
             return self.proposal_answer(method, m.group(1), m.group(2), body)
+        m = re.fullmatch(r"guides/([^/]+)/(start|decline|end)", path)
+        if m and method == "POST":
+            return self.guide_answer(m.group(1), m.group(2), body)
         m = re.fullmatch(r"renders/([^/]+)/(consent|decline|cancel)", path)
         if m:
             r = next((r for r in self.renders if r["id"] == m.group(1)), None)

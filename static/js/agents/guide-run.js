@@ -18,7 +18,8 @@ const OTHER = 'The guide ended: it was for another dataset.';
  * @param {string} env.page - this load of the page
  * @param {() => string|null} env.dataset - the dataset on screen
  * @param {(a: string, b: string) => boolean} env.same - whether two paths are one dataset
- * @param {() => void} env.closePanel
+ * @param {() => void} env.foldPanel - fold the Agents panel to its strip, so that nothing lies over the view
+ * @param {() => Promise<void>} env.declined - the card goes, and the focus to the next one
  * @param {() => void} env.changed - ask the server for the state, and draw the cards again
  * @param {(text: string) => void} env.say - a notice of AnnZarro's
  * @param {(fn: Function) => any} [env.frame]
@@ -79,7 +80,7 @@ export function createGuides(env) {
             if (run || starting) return;
             starting = true;
             try { await env.api.startGuide(guide.id, { page: env.page }); } finally { starting = false; }
-            env.closePanel();
+            env.foldPanel();
             run = { id: guide.id, dataset: guide.dataset, steps: guide.steps, at: 0, sought: null };
             const mine = run;
             run.callout = createCallout({ agent: guide.agent, doc, on: {
@@ -88,7 +89,7 @@ export function createGuides(env) {
             loop(mine);
             if (run === mine) run.callout.focus();
         },
-        async decline(guide) { await env.api.declineGuide(guide.id); env.changed(); },
+        async decline(guide) { await env.api.declineGuide(guide.id); await env.declined(); },
         /** Every state the server answers. */
         onState(state) {
             const held = state.guides || [];

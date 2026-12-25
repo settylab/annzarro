@@ -730,12 +730,14 @@ Where the administrator has switched guides on (`agent.guides`, off by default),
 {limit}`guides.STEPS_MAX` steps, each a control from the list below (`controls`) and a text for it (`texts`). `panels` names the panel of a step by its id, and is needed only
 where more than one open panel has the control. `get_guide` says what became of it, and not which step the user is at.
 
-The user sees a card with **Start guide** and **Decline**. In a guide AnnZarro rings the real control and says itself what the step points at; the
+The user sees a card with **Start guide** and **Decline** in the Agents panel, under **For you**. **Start guide** folds the panel to its strip. In a guide AnnZarro rings the real control and says itself what the step points at; the
 agent's text stands below, in the frame of agent text. **Back**, **Next** and **End guide** are the user's, and so is every press: neither AnnZarro
 nor the agent presses, types or changes the view, and AnnZarro does not move the keyboard focus to a ringed control.
 
 - If the controls of a panel are hidden, AnnZarro rings the button that shows them and says so.
 - A control that is missing, or found twice, or stands in one of several panels that fit, is not ringed, and the step says why.
+- For a new panel, AnnZarro rings the list in the empty place a split made, else the one at the bottom, and says which. With two such empty places it
+  rings neither.
 - While a dialog, a question or the Agents panel is open, nothing of the guide is on the page. It comes back when the user has closed it.
 - One guide runs in a page at a time. It ends when its agent is paused, revoked or loses the dataset, when another dataset opens, and after
   {limit}`guides.EXPIRES_S|/60` minutes. While it runs, no proposal is applied without asking.

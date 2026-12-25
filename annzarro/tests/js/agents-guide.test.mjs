@@ -7,6 +7,8 @@ install();
 const { placeBox, whereWords } = await import('../../../static/js/agents/guide-callout.js');
 const { CONTROLS, locate } = await import('../../../static/js/agents/guide-find.js');
 
+const { buttonState, waitingCount } = await import('../../../static/js/agents/button-state.js');
+
 const rect = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height });
 const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const VIEW = { width: 1200, height: 800 }, BOX = { width: 350, height: 200 };
@@ -35,4 +37,16 @@ test('a name that is not on the list finds nothing, also one every object has', 
         assert.deepEqual([locate({ control, panel: null }, null).el, locate({ control, panel: null }, null).why], [null, 'unknown']);
     }
     assert.equal(Object.keys(CONTROLS).length, 40);
+});
+
+test('a guide that waits counts, one the user started does not', () => {
+    const waiting = { id: 'a', page: null }, started = { id: 'b', page: '0123456789abcdef' };
+    assert.deepEqual([waitingCount({ guides: [waiting, started] }), waitingCount({ guides: [started] }), waitingCount({ guides: [waiting], proposals: [{ status: 'pending' }] })], [1, 0, 2]);
+    assert.equal(buttonState({ guides: [waiting] }, 0).label, 'Agents: 1 guide is waiting');
+    assert.equal(buttonState({ guides: [waiting], proposals: [{ status: 'pending' }] }, 0).label, 'Agents: 2 requests are waiting');
+});
+
+test('AnnZarro says which list of new panels it means', () => {
+    assert.match(whereWords('add.gene-plot', null, 'split'), /^In the empty place among your panels\. /);
+    assert.match(whereWords('add.gene-plot', null, 'bottom'), /^At the bottom of your panels\. /);
 });

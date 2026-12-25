@@ -7,8 +7,10 @@ import json
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 from annzarro.server.agent.guide_controls import CHOOSER, CONTROLS, HEADER
+from annzarro.tests.browser.test_agents_page import _panel
 from annzarro.tests.browser.test_agents_proposals import P1, P2, T1, _mock, _open, browser, server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_what_will_change import plot, table
 
@@ -28,7 +30,7 @@ START = """async ([steps, agent, dataset]) => {
         kept.guides = createGuides({
             api: { startGuide: keep('start'), declineGuide: keep('decline'), endGuide: keep('end') }, page: '0123456789abcdef',
             dataset: () => { const d = window.annzarro.getDataset(); return d && d.path; }, same: sameDatasetPath,
-            closePanel: () => {}, changed: () => {}, say: (text) => kept.said.push(text) });
+            foldPanel: () => {}, declined: async () => {}, changed: () => {}, say: (text) => kept.said.push(text) });
     }
     await kept.guides.start({ id: 'a1', agent, dataset: dataset || window.annzarro.getDataset().path, title: 'T', steps });
 }"""
@@ -173,7 +175,7 @@ def test_without_a_split_the_chooser_at_the_bottom_is_meant(opened):
     assert "At the bottom of your panels" in look(page)["where"]
 
 
-def test_with_two_places_opened_by_splits_none_is_ringed(opened):
+def test_with_two_choosers_open_none_is_ringed(opened):
     page = opened({P1: plot(P1), P2: plot(P2)})
     for pid in (P1, P2):
         page.locator(f".tile[data-tile-id='{pid}'] .tile-split-h").click()
@@ -430,3 +432,104 @@ def test_the_page_took_its_list_from_the_server(opened):
     held = page.evaluate("async () => Object.keys((await import('/static/js/agents/guide-find.js')).CONTROLS)")
     assert held == list(CONTROLS)
     assert json.loads((Path(__file__).resolve().parents[3] / "static" / "js" / "agents" / "contract.json").read_text())["guideControls"].keys() == CONTROLS.keys()
+
+
+# ---- the card in "For you", and the panel that folds -------------------------------------------------------------------------------------
+
+RING = ".agents-guide-ring:not([hidden])"
+#: Every picture of two seconds: whether the ring was shown and lay round the control then (and whether it was seen at all)
+WATCH = """(sel) => { const out = window.__watch = { seen: 0, off: [] }, end = performance.now() + 2000;
+    const look = () => { const ring = document.querySelector('.agents-guide-ring'), el = document.querySelector(sel);
+        if (ring && !ring.hidden) { const a = el.getBoundingClientRect(), b = ring.getBoundingClientRect(); out.seen += 1;
+            const by = Math.max(...['left', 'top', 'right', 'bottom'].map((k) => Math.abs(a[k] - b[k]))); if (by > 8) out.off.push(Math.round(by)); }
+        if (performance.now() < end) requestAnimationFrame(look); else out.over = true; };
+    requestAnimationFrame(look); }"""
+
+
+@pytest.fixture
+def offered(browser, server):  # noqa: F811
+    contexts = []
+
+    def run(*steps, width=1500):
+        mock = _mock(server[1])
+        mock.offer_guide(*steps, dataset=server[1])
+        ctx, page = _open(browser, server, mock, panels={P1: plot(P1)})
+        contexts.append(ctx)
+        page.set_viewport_size({"width": width, "height": 1000})
+        expect(page.locator(".agents-badge")).to_have_text("1", timeout=30000)
+        return page, mock
+    yield run
+    for ctx in contexts:
+        ctx.close()
+
+
+def test_a_guide_waits_in_for_you_and_in_the_one_count(offered):
+    page, mock = offered(("plot.options", "Open it."))
+    assert page.locator("#btn-agents").get_attribute("title").startswith("Agents: 1 guide is waiting")
+    _panel(page)
+    assert page.inner_text("#agents-tab-you") == "For you (1)" and page.is_visible("#agents-pane-you .agents-guide-card")
+    page.click("#agents-tab-activity")
+    assert "1 is waiting for you." in page.inner_text(".agents-waits")
+    page.locator("#agents-panel button:text-is('Fold')").click()
+    assert page.inner_text(".agents-strip-count") == "1"
+    mock.paused, mock.guides = True, []          # as the server answers it: a paused agent's guide is withdrawn
+    mock.bump()
+    expect(page.locator(".agents-strip-count")).to_have_text("", timeout=30000)
+    expect(page.locator("#btn-agents")).to_have_attribute("title", "Agents: paused", timeout=30000)
+
+
+def test_declining_takes_the_card_away_and_keeps_the_focus_in_the_panel(offered):
+    page, mock = offered(("plot.options", "Open it."))
+    _panel(page)
+    page.focus(".agents-guide-card button:text-is('Decline')")
+    page.keyboard.press("Enter")
+    expect(page.locator(".agents-guide-card")).to_have_count(0, timeout=30000)
+    page.wait_for_function("() => document.activeElement.textContent === 'Waiting for you'")
+    assert mock.guides == [] and page.inner_text("#agents-tab-you") == "For you"
+
+
+@pytest.mark.parametrize("width", [1500, 900], ids=["wide", "narrow"])
+def test_starting_folds_the_panel_and_the_ring_waits_until_the_plots_stand_still(offered, width):
+    page, mock = offered(("plot.options", "Open it."), width=width)
+    _panel(page)
+    control = f".tile[data-tile-id='{P1}'] [data-guide='plot.options']"
+    page.evaluate(WATCH, control)
+    page.click(".agents-guide-card button:text-is('Start guide')")
+    page.wait_for_selector(RING)
+    assert page.is_hidden("#agents-panel") and page.is_visible("#agents-strip")
+    assert page.evaluate("() => document.activeElement.id") == "agents-guide"
+    page.wait_for_function("() => window.__watch.over")
+    watched = page.evaluate("() => window.__watch")
+    assert watched["seen"] and watched["off"] == [], "the ring was shown beside its control"
+    expect(page.locator(".agents-strip-count")).to_have_text("", timeout=30000)          # one that runs waits for nobody
+    assert apart(rect(page.locator("#agents-guide")), rect(page.locator("#agents-strip")))
+    with page.expect_response("**/guides/*/end"):
+        page.locator("#agents-guide button", has_text="Done").click()
+    assert page.locator("#agents-guide").count() == 0
+    assert mock.guides == [] and [r["body"]["done"] for r in mock.count("POST", "/end")] == [True]
+
+
+def test_the_ring_goes_while_the_panel_is_unfolded(offered):
+    page, _ = offered(("plot.options", "Open it."))
+    _panel(page)
+    page.click(".agents-guide-card button:text-is('Start guide')")
+    page.wait_for_selector(RING)
+    for leave in ("button:text-is('Fold')", ".btn-close"):
+        page.click("#agents-strip") if page.is_visible("#agents-strip") else page.click("#btn-agents")
+        page.wait_for_selector("#agents-panel:not([hidden])")
+        shown = look(page)
+        assert shown["ring"] is None and shown["box"] is None, leave
+        page.click(f"#agents-panel {leave}")
+        page.wait_for_selector(RING)
+    assert page.is_hidden("#agents-strip")
+
+
+def test_a_guide_whose_agent_was_paused_ends_in_the_page(offered):
+    page, mock = offered(("plot.options", "Open it."))
+    _panel(page)
+    page.click(".agents-guide-card button:text-is('Start guide')")
+    page.wait_for_selector(RING)
+    mock.guides = []
+    mock.bump()
+    page.wait_for_function("() => !document.getElementById('agents-guide')", timeout=30000)
+    assert "its agent was paused" in page.inner_text("body")

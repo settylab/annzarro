@@ -13,6 +13,7 @@ import { datasetElement } from './dataset-name.js';
 import { enums } from './contract.js';
 import { arrivalCards } from './panel-requests.js';
 import { THIS_PAGE } from './connect-words.js';
+import { waitingGuides } from './button-state.js';
 
 import { named } from './enum-names.js';
 
@@ -67,7 +68,8 @@ const endedCard = (line, ctx) => h('div', { class: 'agents-card agents-ended', a
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
-    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ((state.grants || []).find((g) => g.id === r.grant) || {}).version, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
+    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ((state.grants || []).find((g) => g.id === r.grant) || {}).version, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p)),
+        ...waitingGuides(state).map((guide) => ctx.guideCard(guide))];
     return [
         h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),
         ...(cards.length ? cards : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),

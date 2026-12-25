@@ -10,6 +10,7 @@ const GAP = 12;
 const PAD = 5;          // between the control and the ring
 const EDGE = 8;
 
+const PLACE = { header: 'At the top of the page. ', chooser: 'In the list of new panels. ', split: 'In the empty place among your panels. ', bottom: 'At the bottom of your panels. ' };
 const PRESS = 'You press it. AnnZarro and the agent never do.';
 const WHY = {
     unknown: 'AnnZarro does not know this control.',
@@ -25,8 +26,8 @@ const WHY = {
 
 /** AnnZarro's line of where the control is, and that the step is this control alone. */
 // export-unused-ok: held by agents-guide.test.mjs
-export function whereWords(name, panel) {
-    const place = panel ? `In the ${panel.kind} ${quoted(panel.title, TITLE_MAX)}. ` : { header: 'At the top of the page. ', chooser: 'In the list of new panels. ' }[CONTROLS[name]?.place] || '';
+export function whereWords(name, panel, chooser = null) {
+    const place = panel ? `In the ${panel.kind} ${quoted(panel.title, TITLE_MAX)}. ` : PLACE[chooser || CONTROLS[name]?.place] || '';
     return `${place}Nothing else is part of this step.`;
 }
 
@@ -61,7 +62,7 @@ export function createCallout({ agent, on, doc = document }) {
     own, words, h('p', { class: 'agents-guide-press', text: PRESS }),
     h('div', { class: 'agents-guide-foot' }, count, back, next, button('End guide', () => on.end())));
     doc.body.append(ring, box);
-    let shownStep = null, placed = '';
+    let shownStep = null, placed = '', at0 = '';
     const say = (el, text) => { if (el.textContent !== text) el.textContent = text; };      // the same words again are not read out again
 
     return {
@@ -76,23 +77,27 @@ export function createCallout({ agent, on, doc = document }) {
                 say(next, at + 1 < steps.length ? 'Next' : 'Done');
                 back.setAttribute('aria-disabled', String(at === 0));
             }
-            say(where, whereWords(step.control, found.panel));
+            say(where, whereWords(step.control, found.panel, found.chooser));
             say(state, found.why ? WHY[found.why] : found.off ? 'It is off now, so pressing it does nothing.' : '');
             box.hidden = false;
             const r = found.el ? found.el.getBoundingClientRect() : null;
-            ring.hidden = !r;
+            // while the control moves (the panels take their new places) nothing is ringed: the ring comes where it stands still
+            const spotNow = r ? [r.left, r.top, r.width, r.height].join() : '';
+            const still = spotNow === at0;
+            at0 = spotNow;
+            ring.hidden = !r || !still;
             if (r) Object.assign(ring.style, { left: `${r.left - PAD}px`, top: `${r.top - PAD}px`, width: `${r.width + 2 * PAD}px`, height: `${r.height + 2 * PAD}px` });
-            const keep = [...(r ? [r] : []), ...[...doc.querySelectorAll('#az-popover-layer > *')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
+            const keep = [...(r ? [r] : []), ...[...doc.querySelectorAll('#az-popover-layer > *, #agents-strip')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
             const size = { width: box.offsetWidth, height: box.offsetHeight };
             const view = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
             const key = JSON.stringify([at, size, view, keep.map((k) => [k.left, k.top, k.right, k.bottom].map(Math.round))]);
-            if (key === placed) return;
+            if (key === placed || (r && !still)) return;
             placed = key;
             const spot = placeBox(r, size, view, keep);
             Object.assign(box.style, { left: `${spot.left}px`, top: `${spot.top}px` });
         },
         /** Nothing of the guide stands on the page: something asks the user for a decision. */
-        hide() { ring.hidden = true; box.hidden = true; },
+        hide() { ring.hidden = true; box.hidden = true; at0 = ''; },
         focus: () => box.focus({ preventScroll: true }),
         hasFocus: () => box.contains(doc.activeElement),
         remove() { ring.remove(); box.remove(); },

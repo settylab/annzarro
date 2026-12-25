@@ -25,7 +25,7 @@ const drawn = (el) => el.getClientRects().length > 0;
 /** Whether the page asks the user something now: a guide shows nothing then. */
 export const asking = (doc = document) => doc.body.classList.contains('modal-open') || [...doc.querySelectorAll(ASKS)].some(drawn);
 
-const answer = (why, more = {}) => ({ el: null, way: false, off: false, panel: null, ...more, why });
+const answer = (why, more = {}) => ({ el: null, way: false, off: false, panel: null, chooser: null, ...more, why });
 
 /** The panel of a step, named by AnnZarro: `{tile, kind, title}`. The title is the page's, and data. */
 function panelOf(step, control, doc) {
@@ -56,14 +56,15 @@ function only(name, roots) {
 
 /**
  * @param {{control: string, panel: string|null}} step
- * @returns {{el: Element|null, why: string|null, way: boolean, off: boolean, panel: {kind: string, title: string}|null}} `el` is what to ring, or
+ * @returns {{el: Element|null, why: string|null, way: boolean, off: boolean, panel: {kind: string, title: string}|null,
+ *   chooser: 'split'|'bottom'|null}} `el` is what to ring, or
  *   null. `way`: it is what the user presses to get to the control, whose panel has its controls hidden. `off`: the control takes no press now.
  *   `why`: why the control itself is not ringed: `unknown`, `no-panel`, `which`, `absent`, `twice`, `folded`, `away`, `covered`, `busy`.
  */
 export function locate(step, doc = document) {
     const control = Object.hasOwn(CONTROLS, step.control) ? CONTROLS[step.control] : null;
     if (!control) return answer('unknown');
-    let roots, panel = null, tile = null;
+    let roots, panel = null, tile = null, chooser = null;
     if (control.place === 'panel') {
         const found = panelOf(step, control, doc);
         if (found.why) return answer(found.why);
@@ -72,10 +73,15 @@ export function locate(step, doc = document) {
         roots = [tile];
     } else {
         roots = [...doc.querySelectorAll(PLACES[control.place])].filter(drawn);
-        if (control.place === 'chooser' && roots.length !== 1) return answer(roots.length ? 'twice' : 'absent');
+        if (control.place === 'chooser') {
+            // the view always has one at its bottom; a place the user split off is what they are about to fill, if there is one alone
+            const split = roots.filter((el) => el.dataset.isBottomSelector !== 'true');
+            if (split.length) { roots = split; chooser = 'split'; } else if (doc.querySelector('.tile[data-tile-id] .tile-title')) chooser = 'bottom';
+            if (roots.length !== 1) return answer(roots.length ? 'twice' : 'absent');
+        }
     }
     const { el, why } = only(step.control, roots);
-    if (why) return answer(why, { panel });
+    if (why) return answer(why, { panel, chooser });
     if (!drawn(el)) {
         const bar = tile && controlsElementOf(tile.querySelector('.tile-content'));
         const way = bar && bar.contains(el) && bar.style.display === 'none' ? only('panel.controls', roots).el : null;
@@ -83,5 +89,5 @@ export function locate(step, doc = document) {
         return answer('absent', { panel });
     }
     const not = hidden(el, doc);
-    return answer(not, { panel, el: not ? null : el, seek: el, off: !!el.disabled || el.getAttribute('aria-disabled') === 'true' });
+    return answer(not, { panel, chooser, el: not ? null : el, seek: el, off: !!el.disabled || el.getAttribute('aria-disabled') === 'true' });
 }
