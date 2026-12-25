@@ -235,8 +235,10 @@ export function createPanel(ctx) {
         if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
     }
 
-    /** The server has answered the question the opening asked: it may name an agent that asked a moment ago. A press in the panel took the focus: the user went on. */
-    const opened = () => { if (!root.hidden && document.activeElement === root) showWaiting(); };
+    /** The server has answered the question the opening asked: it may name an agent that asked a moment ago. Unless the user went on by a press or a key. */
+    const opened = () => { if (!root.hidden && untouched) showWaiting(); };
+    let untouched = false;      // not told by the focus: Safari gives a pressed button none
+    for (const type of ['pointerdown', 'click', 'keydown']) root.addEventListener(type, () => { untouched = false; }, true);
 
     let opener = null;
     function open() {
@@ -247,6 +249,7 @@ export function createPanel(ctx) {
             if (!connected) showPart('agents');
         }
         place('panel');
+        untouched = true;
         if (state) refresh(state);
         root.focus({ preventScroll: true });
         showWaiting();
