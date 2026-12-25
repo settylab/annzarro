@@ -158,7 +158,12 @@ def test_the_saved_file_draws_the_picture_of_the_export_button(saved, tmp_path, 
     reads = PLOTS[pid][1]
     assert set(cut["layout"]["panelConfigs"]) == {pid, *reads}
     for panel in cut["layout"]["panelConfigs"]:
-        assert cut["layout"]["panelConfigs"][panel] == whole["layout"]["panelConfigs"][panel], panel
+        theirs_config = dict(whole["layout"]["panelConfigs"][panel])
+        # an automatic size or opacity is worked out again when drawn: the figure records what it was drawn with, the file may not
+        for automatic, drawn in (("autoPointSize", "pointSize"), ("autoPointOpacity", "pointOpacity")):
+            if theirs_config.get(automatic) and drawn not in cut["layout"]["panelConfigs"][panel]:
+                del theirs_config[drawn]
+        assert cut["layout"]["panelConfigs"][panel] == theirs_config, panel
     assert cut["constants"] == whole["constants"] and cut.get("subset") == whole.get("subset")
     assert mine["export"] == button["export"]
 

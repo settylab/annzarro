@@ -42,7 +42,7 @@ export async function pythonFile(gd, how) {
             saveTextFile(script, name, 'text/x-python');
             return `Saved ${name}.`;
         }
-        if (!await copyText(script)) return 'Could not copy. Use Save Python.';
+        if (!await copyText(script)) return 'Could not copy: try Save Python.';
         return 'Python copied.';
     } catch (error) {
         return `No Python file: ${error.message}`;
