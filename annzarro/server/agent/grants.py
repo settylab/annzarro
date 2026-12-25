@@ -444,18 +444,18 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
     return grant
 
 
-def add_dataset(data, user, gid, dataset, *, images_cap="on", most, called=None, seen=None):
-    """One more dataset for an allowed grant, at what Allow would have given it: Images ask (off under that cap), Values off."""
+def add_datasets(data, user, gid, datasets, *, images_cap="on", most, called, seen=None):
+    """More datasets for an allowed grant, which has none of them, at what Allow would have given each: Images ask (off under that cap), Values
+    off. ``called``: ``{dataset: the name the agent is told}``."""
     grant = owned(data, user, gid)
     current(data, grant, seen)
     if grant["status"] != "allowed":
         raise GrantError("not_allowed", 409)
-    if len(grant["datasets"]) >= most:
+    if len(grant["datasets"]) + len(datasets) > most:
         raise GrantError("too_many_datasets", 403)
-    grant["datasets"].append(dataset)
-    if called is not None:
-        grant.setdefault("called", {})[dataset] = called
-    grant["scopes"][dataset] = {"images": default_images(images_cap), "values": False}
+    grant["datasets"] += datasets
+    grant.setdefault("called", {}).update(called)
+    grant["scopes"].update({dataset: {"images": default_images(images_cap), "values": False} for dataset in datasets})
     decided(grant)
     return grant
 

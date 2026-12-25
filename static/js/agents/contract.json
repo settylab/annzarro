@@ -202,6 +202,32 @@
           "additionalProperties": false,
           "about": "add this dataset to an allowed grant"
         },
+        "add_several": {
+          "type": "object",
+          "properties": {
+            "datasets": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "string"
+              }
+            },
+            "add": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "version": {}
+          },
+          "required": [
+            "datasets",
+            "add"
+          ],
+          "additionalProperties": false,
+          "about": "add all of these datasets to an allowed grant, or none"
+        },
         "see_view": {
           "type": "object",
           "properties": {

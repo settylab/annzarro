@@ -150,3 +150,127 @@ def test_an_add_that_names_no_dataset_is_refused(world):
     _, gid = allowed(page)
     reply = page.post(f"grants/{gid}/scope", {"add": True})
     assert (reply.status_code, reply.get_json()["error"]) == (400, "bad_scope")
+
+
+# ---- several at once ("Choose datasets..."): one change, all or nothing --------------------------------------------------------
+
+def add_all(page, gid, *names, **extra):
+    return page.post(f"grants/{gid}/scope", {"datasets": list(names), "add": True, **extra})
+
+
+@pytest.fixture
+def more(world, tmp_path):
+    from annzarro.tests.server.rich_store import make_rich_store
+    for name in ("c.zarr", "d.zarr"):
+        make_rich_store(tmp_path / "data" / name, zarr2=True)
+    return world
+
+
+def held(app, gid):
+    return store.read(app.config)["grants"][gid]
+
+
+def test_a_list_is_added_in_one_change_at_what_one_dataset_starts_with(more):
+    app, page = more
+    token, gid = allowed(page)
+    reply = add_all(page, gid, "b.zarr", "c.zarr", "d.zarr")
+    assert reply.status_code == 200
+    body = reply.get_json()
+    assert body["datasets"] == ["a.zarr", "b.zarr", "c.zarr", "d.zarr"]
+    assert all(body["scopes"][name] == {"images": "ask", "values": False} for name in body["datasets"])
+    assert not described(app, token, "d.zarr")[1]
+    with open(os.path.join(admin_dir(app.config), "audit.jsonl")) as fh:
+        got = [r for r in map(json.loads, fh) if r["action"] == "agent.scope_add"]
+    assert [r["detail"] for r in got] == [{"datasets": ["b.zarr", "c.zarr", "d.zarr"]}]
+    texts = [r["text"] for r in page.get("activity").get_json()["records"]]        # without sign-in: 'You (page 59a5) let ...'
+    assert sum(t.startswith("You") and t.endswith('let "Test agent" work with 3 more datasets.') for t in texts) == 1
+
+
+def test_one_that_cannot_be_opened_is_named_and_none_is_added(more, tmp_path):
+    app, page = more
+    _, gid = allowed(page)
+    (tmp_path / "elsewhere.zarr").mkdir()
+    outside = str(tmp_path / "elsewhere.zarr")
+    reply = add_all(page, gid, "b.zarr", "nothing.zarr", "c.zarr", outside, "s3://x/y.zarr")
+    assert reply.status_code == 404
+    assert reply.get_json() == {"error": "not_found", "refused": ["nothing.zarr", outside, "s3://x/y.zarr"]}, "one word for all of them, whatever the reason"
+    assert held(app, gid)["datasets"] == ["a.zarr"]
+    assert add_all(page, gid, "b.zarr", "c.zarr").status_code == 200
+
+
+def test_a_dataset_the_account_lost_since_the_tick_gets_the_words_of_one_that_never_was(tmp_path, monkeypatch):
+    app = make_world(tmp_path, auth=True)
+    page = Page(app, "bob")
+    _, gid = allowed(page)
+    from annzarro.server import access
+    real = access.may_read
+    monkeypatch.setattr(access, "may_read", lambda user, path: real(user, path) and not str(path).endswith("b.zarr"))
+    lost, never = add_all(page, gid, "b.zarr"), add_all(page, gid, "never.zarr")
+    assert (lost.status_code, lost.get_json()) == (404, {"error": "not_found", "refused": ["b.zarr"]})
+    assert (never.status_code, never.get_json()) == (404, {"error": "not_found", "refused": ["never.zarr"]})
+
+
+def test_a_second_press_of_the_same_choice_changes_nothing_more(more):
+    app, page = more
+    _, gid = allowed(page)
+    seen = page.seen(f"grants/{gid}/scope")
+    assert add_all(page, gid, "b.zarr", "c.zarr", version=seen).status_code == 200
+    after = held(app, gid)
+    assert add_all(page, gid, "b.zarr", "c.zarr", version=seen).status_code == 200
+    assert held(app, gid)["datasets"] == after["datasets"] == ["a.zarr", "b.zarr", "c.zarr"]
+    with open(os.path.join(admin_dir(app.config), "audit.jsonl")) as fh:
+        assert sum(json.loads(line)["action"] == "agent.scope_add" for line in fh) == 1
+
+
+def test_a_list_chosen_on_an_older_state_is_refused_whole(more):
+    app, page = more
+    _, gid = allowed(page)
+    seen = page.seen(f"grants/{gid}/scope")
+    assert add(page, gid, "b.zarr").status_code == 200
+    reply = add_all(page, gid, "c.zarr", "d.zarr", version=seen)
+    assert reply.status_code == 409 and reply.get_json()["error"] == grants.MOVED
+    assert held(app, gid)["datasets"] == ["a.zarr", "b.zarr"]
+
+
+def test_the_limit_counts_what_the_agent_has_and_two_pages_cannot_pass_it_together(more, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from annzarro.server.agent import page_routes
+    monkeypatch.setattr(page_routes, "MAX_DATASETS", 3)
+    app, page = more
+    _, gid = allowed(page)
+    reply = add_all(page, gid, "b.zarr", "c.zarr", "d.zarr")
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "too_many_datasets"}) and held(app, gid)["datasets"] == ["a.zarr"]
+    other, seen = Page(app, "alice"), page.seen(f"grants/{gid}/scope")
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(add_all, page, gid, "b.zarr", "c.zarr", version=seen)
+        second = pool.submit(add_all, other, gid, "c.zarr", "d.zarr", version=seen)
+        codes = sorted([first.result().status_code, second.result().status_code])
+    assert codes == [200, 409] and len(held(app, gid)["datasets"]) == 3
+    assert add_all(page, gid, "a.zarr", "b.zarr", "c.zarr", "d.zarr").status_code == 403
+
+
+def test_two_spellings_of_one_dataset_and_one_it_has_count_once(more, tmp_path, monkeypatch):
+    from annzarro.server.agent import page_routes
+    monkeypatch.setattr(page_routes, "MAX_DATASETS", 2)
+    app, page = more
+    _, gid = allowed(page)
+    assert add_all(page, gid, "a.zarr", "b.zarr", str(tmp_path / "data" / "b.zarr"), "./b.zarr").status_code == 200
+    assert held(app, gid)["datasets"] == ["a.zarr", "b.zarr"]
+
+
+@pytest.mark.parametrize("body", [{"datasets": []}, {"datasets": "b.zarr"}, {"datasets": [7]}, {"datasets": ["b.zarr"] * 51},
+                                  {"datasets": ["b.zarr"], "dataset": "b.zarr"}, {"datasets": ["b.zarr"], "values": True},
+                                  {"datasets": ["b.zarr"], "images": "on"}], ids=str)
+def test_a_list_that_is_none_or_that_sets_something_else_is_refused(world, body):
+    app, page = world
+    _, gid = allowed(page)
+    reply = page.post(f"grants/{gid}/scope", {**body, "add": True})
+    assert (reply.status_code, reply.get_json()["error"]) == (400, "bad_scope")
+    assert held(app, gid)["datasets"] == ["a.zarr"]
+
+
+def test_a_list_is_for_an_allowed_grant_of_this_user(more):
+    app, page = more
+    _, pending = page.pair(name="pending")
+    assert add_all(page, pending, "b.zarr").status_code == 409
+    assert add_all(page, "f" * 16, "b.zarr").status_code == 404

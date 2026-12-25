@@ -32,6 +32,8 @@ LEVEL_BODY = Shape({"level": {"type": "string", "enum": list(levels.LEVELS)}, "p
                    required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew)")
 SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean", "enum": [True]}, **SEEN}, required=("dataset", "add"),
                        about="add this dataset to an allowed grant")
+SCOPE_ADD_SEVERAL_BODY = Shape({"datasets": ALLOW_BODY.properties["datasets"], "add": {"type": "boolean", "enum": [True]}, **SEEN},
+                               required=("datasets", "add"), about="add all of these datasets to an allowed grant, or none")
 SCOPE_VIEW_BODY = Shape({"see_view": {}, **SEEN}, required=("see_view",), about="the row's tick after Allow")
 SCOPE_SET_BODY = Shape({"dataset": {"type": "string"}, "images": {}, "values": {}, **SEEN}, required=("dataset",), closed=False,
                        about="what one dataset of a grant may hand out")
@@ -263,38 +265,50 @@ def level(gid):
     return jsonify(_now(gid, grant))
 
 
-def _add_dataset(gid, body):
-    """"Add this dataset" (contract section 9): the one way an allowed grant gains a dataset, resolved under the user's own access."""
-    if SCOPE_ADD_BODY.refusal(body) is not None:
+def _add_datasets(gid, body):
+    """"Add this dataset" (contract section 9) and "Choose datasets...", which adds several: the one way an allowed grant gains datasets, each
+    resolved under the user's own access. One change: all of them, or none and the names of those the user cannot open."""
+    several = "datasets" in body
+    if (SCOPE_ADD_SEVERAL_BODY if several else SCOPE_ADD_BODY).refusal(body) is not None:
         return guard.refuse("bad_scope", 400)
-    dataset = datasets.written(g.agent_user, body["dataset"])
-    real = datasets.resolve(_config(), g.agent_user, dataset)
-    if real is None:
-        return guard.refuse("not_found", 404)
+    chosen, refused = {}, []
+    for text in body["datasets"] if several else [body["dataset"]]:
+        dataset = datasets.written(g.agent_user, text)
+        real = datasets.resolve(_config(), g.agent_user, dataset)
+        if real is None:
+            refused.append(text)
+        else:
+            chosen.setdefault(real, dataset)          # two spellings of one dataset are one
+    if refused:
+        return guard.refuse("not_found", 404, **({"refused": refused} if several else {}))
     cap = settings.setting(_config(), "agent.images")
-    called = datasets.names(_config(), g.agent_user, {"datasets": [dataset]})[dataset]
 
     def run(data):
         grant = grants.owned(data, _user(), gid)
-        have = datasets.in_grant(_config(), g.agent_user, grant, dataset) is not None
-        if grant["status"] == "allowed" and have:
+        have = {datasets.resolve(_config(), g.agent_user, dataset) for dataset in grant["datasets"]}
+        new = [dataset for real, dataset in chosen.items() if real not in have]
+        if grant["status"] == "allowed" and not new:
             grants.decided(grant)
-            return dict(grant), False
-        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS, called=called, seen=body.get("version"))), True
+            return dict(grant), new
+        called = datasets.names(_config(), g.agent_user, {"datasets": new})
+        return dict(grants.add_datasets(data, _user(), gid, new, images_cap=cap, most=MAX_DATASETS, called=called, seen=body.get("version"))), new
     try:
-        grant, added = store.update(_config(), run)
+        grant, new = store.update(_config(), run)
     except grants.GrantError as error:
         return _error(error, gid)
-    if added:
-        _event(grant, activity.about(_config(), _user(), 'You let "{name}" work with {dataset}.', dataset, name=grant["name"])["text"],
-               "agent.scope_add", dataset=dataset[:100])
+    if len(new) == 1:
+        _event(grant, activity.about(_config(), _user(), 'You let "{name}" work with {dataset}.', new[0], name=grant["name"])["text"],
+               "agent.scope_add", dataset=new[0][:100])
+    elif new:
+        _event(grant, activity.phrase('You let "{name}" work with {n} more datasets.', name=grant["name"], n=str(len(new))), "agent.scope_add",
+               datasets=[dataset[:100] for dataset in new])
     return jsonify(_now(gid, grant))
 
 
 def scope(gid):
     body = guard.body()
     if "add" in body:
-        return _add_dataset(gid, body)
+        return _add_datasets(gid, body)
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
         if SCOPE_VIEW_BODY.refusal(body) is not None:
             return guard.refuse("bad_scope", 400)
@@ -423,7 +437,7 @@ ROUTES = (
     Route("grant_revoke", "POST", "grants/<gid>/revoke", revoke),
     Route("grant_pause", "POST", "grants/<gid>/pause", pause),
     Route("grant_resume", "POST", "grants/<gid>/resume", resume, RESUME_BODY),
-    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
+    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "add_several": SCOPE_ADD_SEVERAL_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
     Route("grant_level", "POST", "grants/<gid>/level", level, LEVEL_BODY),
     Route("pause_all", "POST", "pause-all", pause_all, PAUSE_ALL_BODY),
     Route("revoke_all", "POST", "revoke-all", revoke_all),

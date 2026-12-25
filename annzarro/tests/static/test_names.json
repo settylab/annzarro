@@ -18466,7 +18466,13 @@
   "test_an_agent_that_collects_before_the_page_has_its_answer_is_no_error"
  ],
  "annzarro/tests/server/test_agent_scope_add.py": [
+  "test_a_dataset_the_account_lost_since_the_tick_gets_the_words_of_one_that_never_was",
+  "test_a_list_chosen_on_an_older_state_is_refused_whole",
+  "test_a_list_is_added_in_one_change_at_what_one_dataset_starts_with",
+  "test_a_list_is_for_an_allowed_grant_of_this_user",
+  "test_a_list_that_is_none_or_that_sets_something_else_is_refused",
   "test_a_restricted_users_ungranted_dataset_is_not_found",
+  "test_a_second_press_of_the_same_choice_changes_nothing_more",
   "test_add_gives_the_dataset_with_images_ask_and_values_off",
   "test_add_is_for_an_allowed_grant_of_this_user",
   "test_add_of_a_dataset_it_has_changes_nothing",
@@ -18476,7 +18482,10 @@
   "test_an_add_sets_nothing_else",
   "test_an_add_that_names_no_dataset_is_refused",
   "test_no_other_way_adds_a_dataset",
+  "test_one_that_cannot_be_opened_is_named_and_none_is_added",
   "test_only_add_true_adds_a_dataset_and_no_other_value_is_read_as_anything",
+  "test_the_limit_counts_what_the_agent_has_and_two_pages_cannot_pass_it_together",
+  "test_two_spellings_of_one_dataset_and_one_it_has_count_once",
   "test_without_add_an_unknown_dataset_is_still_refused"
  ],
  "annzarro/tests/server/test_agent_signed_fields.py": [

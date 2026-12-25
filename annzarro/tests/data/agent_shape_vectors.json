@@ -1313,6 +1313,414 @@
    "refusal": null
   }
  ],
+ "grant_scope/add_several": [
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "datasets"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "add": true
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": null
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": true
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": 0
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": 1.5
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": ""
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": "x"
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": []
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": {}
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ]
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ]
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x",
+     null
+    ]
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     1
+    ]
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": null,
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 0,
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 1.5,
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "",
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "x",
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": [],
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": {},
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 1,
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "nope",
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "version": {}
+   },
+   "refusal": null
+  }
+ ],
  "grant_scope/images": [
   {
    "body": {

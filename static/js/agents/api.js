@@ -131,6 +131,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             { level, page, version, ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
         /** "Add this dataset": the one way a grant gains a dataset. */
         addDataset: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
+        /** "Choose datasets…" of an allowed agent: all of them in one change, or none (`refused` names those that cannot be opened). */
+        addDatasets: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, add: true, version }),
         /** The row's tick after Allow: `{see_view}` alone (contract C9). */
         seeView: (grant, seeView, version) => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
         scope: (grant, { dataset, images, values, version }) => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version }),
