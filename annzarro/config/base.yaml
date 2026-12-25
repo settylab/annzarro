@@ -555,6 +555,7 @@ agent:
   images: "on"           # "on", "ask" or "off" (quoted: a bare on or off is read as true or false, which also work): what a user may give an agent in the way of drawings of a dataset
   values: null           # true or false: whether a user may let an agent receive Values (exact coordinates and the numbers of plots); not set means on without sign-in, and with it only where AnnZarro can tell that one person alone reaches it (docs/deployment/admin.md)
   max_level: null        # "ask", "add" or "change": the most a user may let an agent do without asking; not set means ask with sign-in and change without
+  guides: false          # true or false: whether an agent may offer to show a user where to press; the user starts or declines each guide and presses everything
   owner_max_age_h: 168   # without sign-in: hours after an unlock at which a page is locked again, 1 to 2160 (168 = 7 days); a value out of bounds stops the start
   owner_idle_h: 24       # without sign-in: hours without a request after which it is locked again, 1 to 720, not above owner_max_age_h
   renders_per_hour: 20   # drawing requests per agent and hour (plots: three times as many)
