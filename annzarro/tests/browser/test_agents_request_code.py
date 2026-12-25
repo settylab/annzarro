@@ -295,6 +295,7 @@ def _uploads(page):
 
 
 def _see_view(page, agent):
+    show_part(page, "Agents")
     with page.expect_response(lambda r: _is_upload(r.request) and r.ok, timeout=30000):
         page.check(f"#agents-view-{agent.grant}")
 

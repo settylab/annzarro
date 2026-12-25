@@ -52,6 +52,40 @@ def test_it_opens_where_the_user_is_needed_else_where_they_were(view):  # noqa: 
     assert shown_part(page) == "For you" and page.is_visible(".agents-card[data-grant=g2]")
 
 
+def _asks_unseen(page, mock):
+    """An agent asks, and the page has not heard of it yet: the state it asks for waits until the test lets it through."""
+    held = []
+    page.route("**/api/v1/agent/state*", lambda route: held.append(route))
+    mock.grants = [grant("g1"), _pending("g2")]
+    mock.bump()
+    with page.expect_request("**/api/v1/agent/state*"):
+        page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])")
+
+    def answer():
+        page.unroute("**/api/v1/agent/state*")
+        for route in held:
+            route.fallback()
+        expect(page.locator(FOR_YOU)).to_have_text("For you (1)", timeout=30000)
+    return answer
+
+
+@pytest.mark.parametrize("pressed", [False, True], ids=["nothing pressed", "a part pressed"])
+def test_an_agent_that_asked_just_before_the_opening_counts_unless_the_user_went_on(view, pressed):  # noqa: F811
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    page = view(mock)
+    _panel(page)
+    show_part(page, "Agents")
+    page.keyboard.press("Escape")
+    answer = _asks_unseen(page, mock)
+    assert shown_part(page) == "Agents"
+    if pressed:
+        page.click("#agents-tab-activity")
+    answer()
+    assert shown_part(page) == ("Activity" if pressed else "For you")
+
+
 def test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_the_focus(view):  # noqa: F811
     mock = AgentMock()
     mock.grants = [grant("g1")]
@@ -157,8 +191,8 @@ def test_a_decision_that_fails_is_said_also_after_the_user_went_to_another_part(
     show_part(page, "Agents")
     held = []
     page.route("**/grants/g1/pause*", lambda route: held.append(route))
-    page.click("[data-focus-key=pause-g1]")
-    page.wait_for_timeout(200)
+    with page.expect_request("**/grants/g1/pause*"):
+        page.click("[data-focus-key=pause-g1]")
     show_part(page, "Activity")
     held[0].fulfill(status=500, json={"error": "x"})
     expect(page.locator(".agents-foot .dialog-note")).to_be_visible(timeout=15000)

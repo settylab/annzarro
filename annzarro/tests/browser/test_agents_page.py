@@ -929,6 +929,7 @@ def test_the_rows_view_tick_is_a_scope_of_its_own(on_server, browser):
     mock.grants = [grant("g1", see_view=False)]
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Agents")
     page.check("#agents-view-g1")
     page.wait_for_function("() => document.querySelector('#agents-view-g1') && document.querySelector('#agents-view-g1').checked")
     _until_count(page, mock, "POST", "grants/g1/scope", 1)
