@@ -6,7 +6,7 @@ import secrets
 from annzarro.agent.describe import plain_label
 
 from . import activity, guides, tools
-from . import proposal_tools  # noqa: F401  (its tools are listed before these, whichever module is imported first)
+from . import proposal_tools  # its tools are listed before these, whichever module is imported first
 from .guide_controls import CONTROLS, PANEL
 
 PANEL_ID = r"^[A-Za-z0-9_.:-]{0,100}$"
@@ -59,9 +59,11 @@ def propose_guide(ctx, args):
 def get_guide(ctx, args):
     tools._need_allowed(ctx)
     try:
-        return guides.told(guides.find(guides.current(ctx.config, ctx.user), ctx.user, args["guide"], ctx.grant["id"]))
+        row = guides.find(guides.current(ctx.config, ctx.user), ctx.user, args["guide"], ctx.grant["id"])
     except guides.GuideError as error:
         raise tools.ToolError(error.code, "No such guide.") from None
+    proposal_tools._need_dataset(ctx, row)
+    return guides.told(row)
 
 
 _TOLD = {"guide": "The guide's id: pass it to `get_guide`.", "dataset": "The dataset it is for.",
@@ -89,5 +91,5 @@ tools.register("propose_guide", propose_guide,
                answers="The new guide, waiting for the user.")
 tools.register("get_guide", get_guide, "What became of a guide of this agent.",
                {"guide": {"type": "string", "description": "The id propose_guide returned.", "minLength": 1, "maxLength": tools.MAX_ID}}, ("guide",),
-               budget="read", returns=_TOLD, errors=("not_found",),
+               budget="read", returns=_TOLD, errors=("not_in_scope", "not_found"),
                answers="Its `status`. It does not say which step the user is at, or whether they pressed anything.")
