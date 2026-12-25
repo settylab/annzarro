@@ -19,12 +19,34 @@
 
 .agents-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(26rem, 100vw); z-index: 1045; overflow-y: auto; padding: 0.75rem 1rem 1.5rem;
     background: var(--az-surface); color: var(--az-text); border-left: 1px solid var(--az-border-strong); box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15); }
-.agents-panel[hidden] { display: none; }
+.agents-panel[hidden], .agents-strip[hidden] { display: none; }
+/* The panel folded: a strip at the view's right edge, for which the view makes room at every width. */
+.agents-strip { position: fixed; top: 0; right: 0; bottom: 0; width: 2.75rem; z-index: 99; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0.75rem 0;
+    background: var(--az-surface); color: var(--az-text); border: 0; border-left: 1px solid var(--az-border-strong); }
+.agents-strip:hover { background: var(--az-surface-2); }
+.agents-strip > :last-child { writing-mode: vertical-rl; }
+.agents-strip-count { min-width: 1.4rem; padding: 0 0.3rem; border-radius: 0.7rem; background: var(--az-link); color: #fff; font-size: 0.8rem; line-height: 1.4rem; }
+.agents-strip-count:empty { display: none; }
+body[data-agents-room="strip"] .tile-container { margin-right: 2.75rem; }
+/* In a wide window the view makes room for the panel, so that no plot lies under it; menus and pop-overs of the view and the header stand above it. */
+@media (min-width: 64rem) {
+    .agents-panel { z-index: 99; box-shadow: none; }
+    body[data-agents-room="panel"] .tile-container { margin-right: 26rem; }
+}
 .agents-panel-head { display: flex; align-items: center; gap: 0.5rem; margin: -0.75rem -1rem 0.5rem; padding: 0.75rem 1rem 0.4rem; position: sticky; top: -0.75rem; z-index: 2; background: var(--az-surface); }
 .agents-warning { margin-bottom: 0.75rem; padding: 0.5rem 0.6rem; font-size: 0.85rem; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
 .agents-heading { font-size: 0.95rem; font-weight: 600; margin: 1rem 0 0.4rem; }
 .agents-row, .agents-card { padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; background: var(--az-card-bg); }
 .agents-panel { scroll-padding-top: 3.5rem; }       /* what is scrolled to stands below the head, which stays */
+.agents-tabs { margin: 0.75rem 0 0.5rem; }
+.agents-tabs .nav-link { color: var(--az-text); padding: 0.4rem 0.75rem; }
+.agents-tabs .nav-link.active { font-weight: 600; }
+.agents-waits { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
+.agents-waits[hidden] { display: none; }
+.agents-panel .tab-pane > :first-child > .agents-heading:first-child { margin-top: 0.25rem; }
+.agents-another { margin-top: 0.75rem; }
+.agents-another > summary { cursor: pointer; }
+.agents-another > summary > .agents-heading { margin: 0.25rem 0; }
 .agents-drawing { padding: 0.4rem 0.6rem; margin-bottom: 0.5rem; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
 .agents-scope { font-size: 0.875rem; margin-top: 0.25rem; }
 .agents-scope-select { display: inline-block; width: auto; }

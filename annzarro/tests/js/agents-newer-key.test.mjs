@@ -138,7 +138,7 @@ test('it says so too where the page has gone on with the new key before the deci
 
 test('a pasted code that is refused after the page has gone on says so too', async () => {
     const fire = (el, type) => { for (const heard of el.listeners[type] || []) heard({ defaultPrevented: false }); };
-    globalThis.bootstrap = { Modal: class { constructor(el) { this.el = el; } show() { fire(this.el, 'shown.bs.modal'); } hide() { fire(this.el, 'hide.bs.modal'); fire(this.el, 'hidden.bs.modal'); } dispose() {} } };
+    globalThis.bootstrap = { ...globalThis.bootstrap, Modal: class { constructor(el) { this.el = el; } show() { fire(this.el, 'shown.bs.modal'); } hide() { fire(this.el, 'hide.bs.modal'); fire(this.el, 'hidden.bs.modal'); } dispose() {} } };
     const proto = Object.getPrototypeOf(globalThis.document.body);
     if (!('checked' in proto)) Object.defineProperty(proto, 'checked', { get() { return 'checked' in this.attrs; } });      // a box is ticked where its attribute says so
     const browser = new Browser(), known = { azown_old: 'owner' };

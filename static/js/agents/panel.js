@@ -2,15 +2,21 @@
  * The Agents side panel (amendment 1 "The button and the panel"): a shell that holds the sections, opens from the button, closes with
  * Escape or its close button, and repaints a section only when what it shows changed (the state arrives every 2 seconds).
  *
- * Order: owner warning, drawing status, Waiting for you, the codes the user pasted, Drawn for you, Agents, Connect an agent (the request code,
- * then the way without the annzarro program, folded, on a hosted https site), Activity, foot.
+ * Above the parts, always in sight: the owner warning, a running drawing with Cancel, Pause all and Revoke all. Then three parts (tabs):
+ *   For you   what waits for the user (its count stands at the part), the codes the user pasted, what was drawn
+ *   Agents    the connected ones with their rights, then Connect another agent, folded: the request code, and on a hosted https site the way
+ *             without the annzarro program
+ *   Activity
+ * The part changes only by the user's press. What waits is counted in every part, on the button and on the strip the panel folds to.
+ * In a wide window the view makes room for the panel, or for the strip (agents.css, `data-agents-room` of the body).
  */
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { createConnectSection } from './panel-connect.js';
 import { createGiveSection } from './panel-give.js';
-import { requestsSection } from './panel-requests.js';
+import { requestsSection, messageCount } from './panel-requests.js';
+import { waitingCount } from './button-state.js';
 import { NEW_KEY, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
@@ -19,6 +25,9 @@ import { dialogNote, askInCard } from '../ui/card-dialog.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
+const PARTS = { you: 'For you', agents: 'Agents', activity: 'Activity' };
+/** The part of a section; one that is not here stands above the parts. */
+const PART_OF = { waiting: 'you', requests: 'you', drawn: 'you', agents: 'agents' };
 
 /**
  * @param {object} ctx - {api, act (an agent's or a drawing's id, or 'all'; the call), askAllowFor, draw, decline, cancel, instance, dataset, lock, onChanged, onClose}
@@ -37,6 +46,7 @@ export function createPanel(ctx) {
     unlockButton.hidden = true;
     const visiting = h('p', { class: 'small', text: VISITORS_AGENTS, attrs: { hidden: true } });
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton, unlockButton,
+        button('Fold', () => fold(), { focusKey: 'fold', attrs: { title: 'Fold the panel to a narrow strip' } }),
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
@@ -45,8 +55,28 @@ export function createPanel(ctx) {
     const older = h('details', { class: 'agents-older' }, h('summary', { class: 'small', text: 'Other ways to connect' }),
         h('p', { class: 'small text-muted mb-1', text: 'For a program that speaks MCP itself, where the annzarro program is not installed.' }), connect.el);
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
-    // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
-    root.append(header, warning, visiting, hosts.drawing, hosts.waiting, hosts.requests, hosts.drawn, hosts.agents, give.el, older, activity.el, foot);
+    const anotherTitle = h('h3', { class: 'agents-heading d-inline-block' });
+    const another = h('details', { class: 'agents-another' }, h('summary', {}, anotherTitle), give.el, older);
+    const contents = { you: [hosts.waiting, hosts.requests, hosts.drawn], agents: [hosts.agents, another], activity: [activity.el] };
+    let shown = 'you';
+    const tabs = {};
+    const panes = {};
+    for (const [part, label] of Object.entries(PARTS)) {
+        const first = part === shown;
+        tabs[part] = h('button', { class: `nav-link${first ? ' active' : ''}`, text: label, data: { part }, attrs: { type: 'button', role: 'tab', id: `agents-tab-${part}`,
+            'data-bs-toggle': 'tab', 'data-bs-target': `#agents-pane-${part}`, 'aria-controls': `agents-pane-${part}`, 'aria-selected': String(first) } });
+        panes[part] = h('div', { class: `tab-pane${first ? ' active' : ''}`, attrs: { id: `agents-pane-${part}`, role: 'tabpanel', 'aria-labelledby': `agents-tab-${part}`, tabindex: '0' } }, ...contents[part]);
+    }
+    const tablist = h('ul', { class: 'nav nav-tabs agents-tabs', attrs: { role: 'tablist', 'aria-label': 'Agents' } },
+        ...Object.values(tabs).map((tab) => h('li', { class: 'nav-item', attrs: { role: 'presentation' } }, tab)));
+    tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; paintCount(); });
+    const waitsText = h('span', { class: 'flex-grow-1' });
+    const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
+        button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
+    root.append(header, warning, visiting, hosts.drawing, foot, tablist, waits, h('div', { class: 'tab-content' }, ...Object.values(panes)));
+    const stripCount = h('span', { class: 'agents-strip-count' });
+    const strip = h('button', { class: 'agents-strip', attrs: { type: 'button', id: 'agents-strip', hidden: true, 'aria-controls': 'agents-panel', 'aria-expanded': 'false' }, on: { click: () => open() } },
+        stripCount, h('span', { text: 'Agents' }));
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {
@@ -57,7 +87,29 @@ export function createPanel(ctx) {
         e.stopPropagation();
         close();
     };
-    document.body.appendChild(root);
+    document.body.append(root, strip);
+    // the keys of the tabs (arrows, Home, End) are Bootstrap's, as in Dataset information
+    for (const tab of Object.values(tabs)) globalThis.bootstrap.Tab.getOrCreateInstance(tab);
+
+    function showPart(part) {
+        if (part !== shown) globalThis.bootstrap.Tab.getOrCreateInstance(tabs[part]).show();
+    }
+
+    /** How much waits for the user, at the part, in the other two, and on the strip. */
+    function paintCount() {
+        const n = state ? waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0) : 0;
+        const words = n === 1 ? '1 is waiting for you.' : `${n} are waiting for you.`;
+        const label = n ? `${PARTS.you} (${n})` : PARTS.you;
+        if (tabs.you.textContent !== label) tabs.you.textContent = label;
+        const held = waits.contains(document.activeElement);
+        waitsText.textContent = words;
+        waits.hidden = !n || shown === 'you';
+        if (held && waits.hidden && !root.hidden && shown !== 'you') tabs[shown].focus({ preventScroll: true });
+        stripCount.textContent = n ? String(n) : '';
+        const title = `Unfold the Agents panel${n ? `. ${words}` : ''}`;
+        strip.title = title;
+        strip.setAttribute('aria-label', title);
+    }
 
     function section(name, host, slice, build) {
         const sig = JSON.stringify(slice);
@@ -71,6 +123,7 @@ export function createPanel(ctx) {
         if (said && said.place.name === name) saySo();
     }
 
+    const inSight = (name) => !PART_OF[name] || PART_OF[name] === shown;
     const itemsOf = (host) => [...host.querySelectorAll('[data-grant], [data-render]')];
     /** The sentence stands in the row or card it is about, else (the card is gone, or it is about all agents) at the end of its section. */
     function saySo() {
@@ -80,6 +133,7 @@ export function createPanel(ctx) {
     }
     /** Say why the user's last decision is not what is shown, until the next one; no text takes the sentence back. */
     function say(place, text) {
+        if (text && place && !inSight(place.name)) place = { name: 'foot', at: -1, id: place.id };      // the user went to another part meanwhile
         if (said) dialogNote(said.host, '');
         said = text ? { place, text } : null;
         if (!said || !state) return;
@@ -137,7 +191,10 @@ export function createPanel(ctx) {
         section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
         if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }
-        if (awaited) showRequest();
+        const connected = (state.grants || []).some((g) => g.status === 'allowed');
+        anotherTitle.textContent = connected ? 'Connect another agent' : 'Connect an agent';
+        paintCount();
+        if (awaited) findRequest();
         give.refresh();
         activity.refresh();
         paintFoot();
@@ -147,30 +204,66 @@ export function createPanel(ctx) {
     /** The server was asked and nothing changed there; a dataset may have been opened here. */
     const looked = () => { if (!root.hidden) give.refresh(); };
 
+    /** Beside the view the panel starts where the view does; over it, below the header's buttons, so that the Agents button stays reachable. */
+    function setTop() {
+        const view = document.getElementById('tile-container');
+        const anchor = document.getElementById('btn-agents');
+        const beside = view && globalThis.matchMedia('(min-width: 64rem)').matches;
+        const top = view ? `${view.getBoundingClientRect().top}px` : '0';
+        root.style.top = beside || !anchor ? top : `${Math.ceil(anchor.getBoundingClientRect().bottom + 6)}px`;
+        strip.style.top = top;
+    }
+    // the header above may take another line, and the window another width: both change the view's size
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(setTop);
+
+    /** The panel, the strip or neither, and the room the view leaves for it. */
+    function place(what) {
+        root.hidden = what !== 'panel';
+        strip.hidden = what !== 'strip';
+        if (what) document.body.dataset.agentsRoom = what; else delete document.body.dataset.agentsRoom;
+        const view = document.getElementById('tile-container');
+        if (sized && view) { if (what) sized.observe(view); else sized.disconnect(); }
+        if (what) setTop();
+    }
+
     let opener = null;
     function open() {
-        opener = document.activeElement;
-        // the panel starts below the header's buttons, so the Agents button stays reachable to close it
-        const anchor = document.getElementById('btn-agents');
-        root.style.top = anchor ? `${Math.ceil(anchor.getBoundingClientRect().bottom + 6)}px` : '0';
-        root.hidden = false;
+        if (root.hidden && strip.hidden) opener = document.activeElement;
+        if (state) {
+            const connected = (state.grants || []).some((g) => g.status === 'allowed');
+            const waiting = waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0);
+            if (root.hidden) another.open = !connected;
+            if (waiting) showPart('you'); else if (!connected) showPart('agents');
+        }
+        place('panel');
         if (state) refresh(state);
         root.focus({ preventScroll: true });
         // on the window: every listener on the document has had the key by then, whenever it was added
         keys.addEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(true);
     }
-    function close() {
-        root.hidden = true;
+    function leave(what) {
+        place(what);
         give.forget();
         say(null);
         keys.removeEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(false);
+    }
+    function close() {
+        leave(null);
         if (opener && opener.focus) opener.focus();
+    }
+    /** Fold an open panel to the strip, which holds the count; `open` unfolds it. The focus goes along only if the panel had it. */
+    function fold() {
+        if (root.hidden) return;
+        const held = root.contains(document.activeElement);
+        leave('strip');
+        if (held) strip.focus({ preventScroll: true });
     }
     /** Open the panel at a proposal's card (the notice's Review). */
     function review(proposalId) {
         open();
+        showPart('you');
         const card = [...root.querySelectorAll('[data-proposal]')].find((el) => el.dataset.proposal === proposalId);
         if (card) card.scrollIntoView({ block: 'nearest' });
     }
@@ -182,30 +275,36 @@ export function createPanel(ctx) {
             const at = items.findIndex((n) => n.dataset.grant === id || n.dataset.render === id);
             if (at >= 0) return { name, at, id };
         }
-        return id ? { name: 'agents', at: -1, id } : null;       // no row or card of its own (Cancel): the heading
+        return id ? { name: 'foot', at: -1, id } : null;       // no row or card of its own (Cancel): above the parts, where it is always seen
     }
 
-    /** After a change is drawn: keep the focus in the panel. The same agent's card or row if it has one now, else the next one, else the heading. */
+    /** After a change is drawn: keep the focus in the part that is shown. The same agent's card or row if it has one there, else the next one, else a heading. */
     function focusAfter(place) {
         if (!place || root.hidden) return;
         const active = document.activeElement;
         if (active && active !== document.body && root.contains(active)) return;
-        const row = place.id && [...itemsOf(hosts.waiting), ...itemsOf(hosts.agents)].find((n) => n.dataset.grant === place.id);
-        const host = hosts[place.name === 'foot' ? 'agents' : place.name];
+        const row = place.id && ['waiting', 'agents'].filter(inSight).flatMap((name) => itemsOf(hosts[name])).find((n) => n.dataset.grant === place.id);
+        const host = inSight(place.name) ? hosts[place.name] : panes[shown];
         const items = itemsOf(host);
-        const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || root;
+        const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || (shown === 'activity' ? tabs[shown] : panes[shown].querySelector('.agents-heading'));
         target.focus({ preventScroll: true });
-        if (target !== root && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
+        if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
     }
     /** The card of a request that was just pasted: there the user sees that it waits. It may come with a later answer. */
     let awaited = null;
-    function showRequest(id = awaited) {
-        awaited = root.hidden ? null : id;
+    function showRequest(id) {
+        if (root.hidden) return;
+        awaited = id;
+        showPart('you');
+        findRequest();
+    }
+    function findRequest() {
+        if (root.hidden || shown !== 'you') awaited = null;
         const card = awaited && itemsOf(hosts.requests).find((n) => n.dataset.grant === awaited);
         if (!card) return;
         awaited = null;
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, showRequest, refresh, looked, say, review, open, close, placeOf, focusAfter, isOpen: () => !root.hidden };
+    return { el: root, showRequest, refresh, looked, say, review, open, close, fold, placeOf, focusAfter, isOpen: () => !root.hidden };
 }

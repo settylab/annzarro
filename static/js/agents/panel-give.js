@@ -53,7 +53,7 @@ export function createGiveSection(env) {
         h('h4', { class: 'agents-step-title', text: '2. Allow an agent' }),
         h('label', { class: 'small', text: PASTE_HERE, attrs: { for: 'agents-paste' } }), field, wrong, h('div', { class: 'mt-1' }, go));
     const el = h('section', { class: 'agents-give', attrs: { 'aria-label': 'Connect an agent' } },
-        h('h3', { class: 'agents-heading', text: 'Connect an agent' }), top, pasteStep);
+        top, pasteStep);
 
     field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); } });
     const say = (text) => { wrong.textContent = text; if (text) field.setAttribute('aria-invalid', 'true'); else field.removeAttribute('aria-invalid'); };
@@ -138,7 +138,7 @@ export function createGiveSection(env) {
         if (shown.kind === 'needs_string') return [...notes, note('Asking AnnZarro for the prompt\u2026')];
         return [...notes, h('pre', { class: 'agents-line', text: shown.text, attrs: { tabindex: '0', 'aria-label': 'Prompt for your agent' } }),
             h('div', { class: 'd-flex align-items-center gap-2 mt-1' }, button('Copy', copyPrompt, { kind: 'primary', focusKey: 'give-copy' }), status),
-            shown.code ? null : note('It needs no code. Its request then appears here, under Waiting for you.')];
+            shown.code ? null : note('It needs no code. Its request then appears under For you.')];
     }
 
     function refresh() {

@@ -17,6 +17,8 @@ class E {
 export function install() {
     const body = new E('body');
     globalThis.document = { body, createElement: (t) => new E(t), createElementNS: (_, t) => new E(t), createTextNode: (d) => new T(d), activeElement: null, addEventListener() {}, removeEventListener() {}, querySelector: (s) => body.querySelector(s), getElementById: (id) => body.querySelector('#' + id) };
-    globalThis.bootstrap = { Modal: class { show() {} hide() {} dispose() {} } };
+    // a tab says that it is shown, as Bootstrap's does, at each of its ancestors
+    const showTab = (tab) => { for (let el = tab.parentNode; el; el = el.parentNode) for (const f of (el.listeners || {})['shown.bs.tab'] || []) f({ target: tab }); };
+    globalThis.bootstrap = { Modal: class { show() {} hide() {} dispose() {} }, Tab: { getOrCreateInstance: (tab) => ({ show: () => showTab(tab) }) } };
     return globalThis.document;
 }

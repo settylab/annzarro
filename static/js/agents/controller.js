@@ -386,6 +386,8 @@ export function createController(env) {
         mode: () => mode,
         /** File ▸ Agents… of the app's menu. False before the interface is ready. */
         openPanel: () => { if (mode !== 'ready') return false; panel.open(); return true; },
+        /** Fold the panel to its strip, so that nothing lies over the view (a guide does it). */
+        foldPanel: () => panel.fold(),
         panel,
         poller,
     };
