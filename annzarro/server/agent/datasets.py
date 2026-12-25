@@ -343,7 +343,17 @@ def for_agent(config, user_name, grant, payload):
 def values_allowed(config, grant, name) -> bool:
     """Whether this agent may learn data values of the dataset its grant calls ``name``: ``agent.values`` and the grant's scope. Without it
     a panel set is checked without looking a focused cell up, which would answer "is there a cell of this name" (L24)."""
-    return bool(settings.setting(config, "agent.values")) and bool((grant.get("scopes") or {}).get(name, {}).get("values"))
+    return values_refused(config, grant, name) is None
+
+
+def values_refused(config, grant, name):
+    """Why this agent may not learn data values of ``name``, as ``(code, sentence)``, or None where it may: a user is not sent to a tick that is
+    not offered here."""
+    if not settings.setting(config, "agent.values"):
+        return "values_not_offered", errors.sentence("values_not_offered")
+    if not (grant.get("scopes") or {}).get(name, {}).get("values"):
+        return "values_scope_needed", errors.sentence("values_scope_needed", dataset=label(name), agent=label(grant.get("name")))
+    return None
 
 
 def missing_set(real, document):

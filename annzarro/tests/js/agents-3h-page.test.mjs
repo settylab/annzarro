@@ -87,6 +87,18 @@ test("the lock dialog carries the tunnel sentence (item 3 e)", async () => {
     assert.match(text(el), /Through an SSH tunnel: the tunnel must end at 127\.0\.0\.1 on the port that command prints; after a restart of AnnZarro, make the tunnel again first\./);
 });
 
+test("the lock dialog says why pages are locked and what changes it, in each of its forms", async () => {
+    const { openUnlockDialog, UNLOCK_WORDS } = await import("../../../static/js/agents/unlock-dialog.js");
+    for (const form of [{}, { visitors: true, goOn: async () => {} }, { mayUnlock: false }, { mayUnlock: false, unlockOff: true }]) {
+        let el = null;
+        const append = doc.body.appendChild.bind(doc.body);
+        doc.body.appendChild = (n) => { el = n; return append(n); };
+        openUnlockDialog(async () => {}, null, form);
+        doc.body.appendChild = append;
+        assert.ok(text(el).includes(UNLOCK_WORDS.signIn) && text(el).includes(UNLOCK_WORDS.settings), JSON.stringify(form));
+    }
+});
+
 test("a refused unlock never says wrong keys are counted, whatever status it carries", async () => {
     const { openUnlockDialog } = await import("../../../static/js/agents/unlock-dialog.js");
     for (const status of [403, 429]) {

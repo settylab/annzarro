@@ -308,7 +308,8 @@ so is everything that reads its rows: the page still filters by it, so read the 
 
 `numbers.status` at the top says what you got: `ok`, `partial`, `not_allowed`, `off` (not asked for), `busy` or `unavailable`. On your own
 computer the command gives the numbers. Over a connection you get them only with the Values permission for that dataset: the site
-allows it (`agent.values`) and the user ticked it. With `numbers` false in the call, or `--no-numbers`, no data is read at all. A call spends at most
+allows it (`agent.values`) and the user ticked it. With `not_allowed`, `numbers.message` says which of the two is missing: ask the user for the tick only
+if it says so. With `numbers` false in the call, or `--no-numbers`, no data is read at all. A call spends at most
 {limit}`plotspec.answer.NUMBERS_BUDGET_S|whole` seconds on numbers.
 
 **Text from the set or the dataset** (a title, a label, a column name) arrives only as a value in the JSON, never as a sentence of the
@@ -691,7 +692,7 @@ asking** lets a proposal of mode `add` arrive, closed, in Current panels. **Chan
 `replace` proposal open, as one step of Undo. The administrator caps what can be chosen (`agent.max_level`; with sign-in the
 default is that nothing above asking is offered).
 
-The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and later tools that return numbers. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off and not where sign-in is on.
+The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and later tools that return numbers. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off, and with sign-in only where AnnZarro can tell that one person alone reaches it ({ref}`agent-values-default`). Where it is not offered, a refusal says `values_not_offered`: the user cannot change that.
 
 A level is held by the tab it was set in: it applies only there, only while that tab is visible and the user is not at work in it,
 and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. Another tab of the same

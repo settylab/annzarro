@@ -36,7 +36,7 @@ def etag(config, user, instance, token=None, page=None) -> str:
     code = pairing.current(data, user, now)
     parts = [grants.listed(config, data, user, now, page), key_grants.requests_for(config, data, user, page), grants.user_version(data, user),
              activity.of(config, user, limit=TAIL), instance, user, code and code["expires_ts"], data["paused"].get(user, False),
-             views.held(config, user), levelled, _unlock(config, token), others]
+             views.held(config, user), settings.setting(config, "agent.values"), levelled, _unlock(config, token), others]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 
 

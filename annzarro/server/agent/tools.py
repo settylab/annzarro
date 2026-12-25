@@ -252,7 +252,7 @@ def whoami(ctx, args):
     unusable = {d: {"why": no.sentence, **no.for_agent} for d, no in refused.items() if no}
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
             "datasets": list(grant["datasets"]), **({"unusable": unusable} if unusable else {}), "see_view": bool(grant["see_view"]),
-            "scopes": {d: dict(s) for d, s in grant["scopes"].items()},
+            "scopes": grants.scopes_now(ctx.config, grant),
             **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"]),
             "limits": _limits(ctx.config)}
 
@@ -314,6 +314,12 @@ def check_panel_set(ctx, args):
     return result.as_dict()
 
 
+def with_values_words(answer, config, grant, dataset) -> dict:
+    """``answer`` with the sentence that says why its numbers are not given, where Values are the reason."""
+    refused = datasets.values_refused(config, grant, dataset) if answer["numbers"]["status"] == "not_allowed" else None
+    return {**answer, "numbers": {**answer["numbers"], "message": refused[1]}} if refused else answer
+
+
 def plot_spec(ctx, args):
     """What the plots of a set show, as rules (and, where the user gave the Values scope, their numbers). The check's tiers 0 to 2 run
     first and their findings are in the answer. The numbers are asked for unless ``numbers`` is false; Values (``agent.values`` and
@@ -330,9 +336,11 @@ def plot_spec(ctx, args):
     try:
         # the bound is of what is SENT: the JSON-RPC body of the reply (the answer goes out twice, as text and as structuredContent), measured
         # after ``for_agent`` (applied by ``mcp._tool_result``), which can lengthen a path (the agent's name of a dataset): ``wire_size`` applies it.
-        answer = specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=ctx.dataset,
+        def say(answer):
+            return with_values_words(answer, ctx.config, ctx.grant, ctx.dataset)
+        answer = say(specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=ctx.dataset,
                          values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), holder=ctx.grant["id"],
-                         site=site_lines(ctx.config), measure=lambda a: mcp.wire_size(a, ctx))
+                         site=site_lines(ctx.config), measure=lambda a: mcp.wire_size(say(a), ctx)))
     except NoSuchPanel:
         raise ToolError("no_such_panel") from None
     except InputError:
@@ -457,7 +465,7 @@ TOOLS = {
                        "nodes": "The elements: one aspect of one panel each, with its `inputs`, `source`, `steps`, `look` and `not_captured`.",
                        "graph": "The edges `[from, to, what]` between elements.", "order": "The elements in the order they are computed.",
                        "cycles": "The elements that are computed from each other.", "rules": "Each rule the steps name: its math and where the code is.",
-                       "numbers": "`status` of the numbers: `ok`, `partial`, `not_allowed` (no Values permission), `off` (not asked for), "
+                       "numbers": "`status` of the numbers: `ok`, `partial`, `not_allowed` (no Values permission: `message` says what to do), `off` (not asked for), "
                                   "`busy` or `unavailable` (this build has no numbers).",
                        "findings": "The check's findings, then the specification's, errors first.",
                        "panels": "One line for each panel, only when the answer was cut to fit.",
@@ -633,9 +641,9 @@ RETURNS_STATE = {
 RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its title, whether it drew, notices, findings and image references.",
                   "layout": "The reference of the composed layout image, when one was made."}
 DRAW_ERRORS = ("not_in_scope", "not_found")
-READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed")
+READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed", "values_not_offered")
 RENDER_ERRORS = ("no_page", "dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
-                 "values_scope_needed", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "bad_panels", "bad_purpose",
+                 "values_scope_needed", "values_not_offered", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "bad_panels", "bad_purpose",
                  "bad_formats", "bad_width", "bad_height", "bad_scale")
 
 

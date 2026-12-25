@@ -58,7 +58,12 @@ ERRORS = {code: Error(*row) for code, row in {
     "not_found": (None, "not found", "no such drawing or proposal of this agent"),
     "images_off": (None, "Images were turned off for this dataset.", "the user turned drawings of this dataset off"),
     "images_not_offered": (None, "{ThisActor} does not let agents receive drawings.", "this installation does not let agents receive drawings"),
-    "values_scope_needed": (None, "SVG carries exact coordinates and needs Values (exact coordinates and the numbers of plots), which the user has not given for this dataset.",
+    "values_not_offered": (None, "This AnnZarro does not offer Values (exact coordinates and the numbers of plots) to agents. The user cannot switch them "
+                                 "on; the administrator of this AnnZarro can (setting agent.values). Do not ask the user to tick anything. PNG drawings "
+                                 "and the rules of plots still work.",
+                           "SVG needs Values (exact coordinates and the numbers of plots), which this installation does not offer to agents"),
+    "values_scope_needed": (None, 'This needs Values for {dataset}. The user can tick them: Agents, Connected agents, the row of "{agent}", the line of '
+                                  '{dataset}, the box Values.',
                             "SVG needs Values (exact coordinates and the numbers of plots), which the user has not given"),
     "too_many_requests": (429, "This agent has a drawing running and one waiting. Wait for one to finish.", "one drawing is running and one is waiting"),
     "too_many_plots": (None, "A request may draw at most 12 plots.", "more than 12 plots"),
@@ -87,9 +92,9 @@ ERRORS = {code: Error(*row) for code, row in {
 COMMON = ("unauthorized", "not_allowed", "paused", "rate_limited", "bad_arguments", "unknown_tool", "failed")
 
 
-def sentence(code) -> str:
-    """The registry's words for ``code``, in the words of this host (the app never says "server")."""
-    return ERRORS[code].sentence.format(**words())
+def sentence(code, **names) -> str:
+    """The registry's words for ``code``, in the words of this host (the app never says "server"); ``names`` fill what the sentence quotes."""
+    return ERRORS[code].sentence.format(**words(), **names)
 
 
 def status_of(code):

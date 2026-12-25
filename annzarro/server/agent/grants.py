@@ -190,6 +190,12 @@ def same_name_as(data, grant, now):
     return older[0]["id"] if older else None
 
 
+def scopes_now(config, grant) -> dict:
+    """What the agent may receive of each dataset as it is now: a Values tick counts only while ``agent.values`` offers it."""
+    offered = config is None or settings.setting(config, "agent.values")
+    return {d: {**s, "values": bool(s.get("values") and offered)} for d, s in grant["scopes"].items()}
+
+
 def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:
     """The grant as the page sees it (M2-CONTRACT section 3a): no token hash, no internal clocks. A pending one also says how the agent
     came (``via``, ``code_made``) and, with ``data`` (the store), which other agent of the user it is named like (``same_name_as``).
@@ -199,7 +205,7 @@ def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:
     out = {"id": grant["id"], "name": grant["name"], "status": grant["status"], "created": iso(grant["created_ts"]),
             "last_used": iso(grant.get("last_used_ts")), "last_address": grant.get("last_address"),
             "datasets": list(grant["datasets"]), **levels.of(config, grant), "see_view": bool(grant["see_view"]),
-            "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "paused": bool(grant["paused"] or user_paused),
+            "scopes": scopes_now(config, grant), "paused": bool(grant["paused"] or user_paused),
             "expires": iso(grant["expires_ts"])}
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))

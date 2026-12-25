@@ -13,6 +13,8 @@ import { AS_VISITOR, OWNER_ONLY, TOO_MANY_VISITORS, UNLOCK_ELSEWHERE, UNLOCK_OFF
 export const UNLOCK_WORDS = Object.freeze({
     title: 'Agents are locked on this page.',
     why: 'AnnZarro has no sign-in here, so it needs to know that you are the person who started it.',
+    signIn: 'Pages are locked only because this AnnZarro has no sign-in. With sign-in nobody unlocks anything: you sign in, and your agents are yours.',
+    settings: 'Whoever runs this AnnZarro can turn sign-in on, let every visitor connect agents without a key (agent.visitors), or make an unlock last longer (agent.owner_max_age_h, agent.owner_idle_h).',
     how: 'On the computer where AnnZarro runs, as the same user, run this command and paste the key here:',
     command: commands.unlock,
     // the command prints the port; this page cannot know the server's own (a tunnel's near end is another)
@@ -44,7 +46,8 @@ export function openUnlockDialog(unlock, note = null, { visitors = false, goOn =
     const dialog = openDialog({
         title: UNLOCK_WORDS.title,
         body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: visitors || unlockOff ? UNLOCK_WORDS.why : OWNER_ONLY }),
-            ...(mayUnlock ? byKey : [h('p', { class: 'small', text: unlockOff ? UNLOCK_OFF : UNLOCK_ELSEWHERE })])],
+            ...(mayUnlock ? byKey : [h('p', { class: 'small', text: unlockOff ? UNLOCK_OFF : UNLOCK_ELSEWHERE })]),
+            h('p', { class: 'small mt-3 mb-1', text: UNLOCK_WORDS.signIn }), h('p', { class: 'small text-muted mb-0', text: UNLOCK_WORDS.settings })],
         footer: [],
         stays: true,
     });

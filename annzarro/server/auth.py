@@ -259,6 +259,10 @@ class AuthManager:
                 self._write_users(table)
         return result
 
+    def is_current(self):
+        """Whether the table is what the users file holds now: not where the file is gone or could not be read."""
+        return self._file_stamp is not None and self._stamp() == self._file_stamp
+
     def admins(self):
         """Names of the users that are admins."""
         self._reload_if_changed()

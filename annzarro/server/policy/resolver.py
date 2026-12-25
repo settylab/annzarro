@@ -223,6 +223,8 @@ class PolicyEngine:
         return values, issues
 
     def default(self, key: Key) -> Any:
+        if key.name == "agent.values":          # it follows the accounts and the requests seen, so it is asked each time
+            return key.default_value(self.config)
         if key.name not in self._defaults:
             self._defaults[key.name] = key.default_value(self.config)
         return self._defaults[key.name]

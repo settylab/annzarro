@@ -388,7 +388,9 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         raise RenderError("bad_formats")
     formats = list(dict.fromkeys(formats))
     scope = grant["scopes"].get(dataset) or {}
-    if "svg" in formats and not (lim["values"] and scope.get("values")):
+    if "svg" in formats and not lim["values"]:
+        raise RenderError("values_not_offered", 403)
+    if "svg" in formats and not scope.get("values"):
         raise RenderError("values_scope_needed", 403)
     for name, value, top in (("width", width, render_images.MAX_SIDE), ("height", height, render_images.MAX_SIDE), ("scale", scale, MAX_SCALE)):
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= top):

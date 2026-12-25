@@ -47,9 +47,19 @@ _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True:
          "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "
          "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
          "agent. Default on (each user still has to allow it, and every dataset starts at ask: each drawing shows the user a card first).")
-_declare("agent.values", Bool(), lambda config: not config.get("auth_enabled", False), "Values for agents",
+def _values_by_default(config) -> bool:
+    if not config.get("auth_enabled", False):
+        return True
+    from annzarro.server import one_person
+    return one_person.alone(config)
+
+
+_declare("agent.values", Bool(), _values_by_default, "Values for agents",
          "Whether a user may let an agent receive Values (exact coordinates and the numbers of plots): SVG drawings and the numbers of the plot specification tool. "
-         "Default on without sign-in and off with sign-in (then the tick is not offered to users); each grant's tick per dataset still starts off.")
+         "Not set, it is on without sign-in. With sign-in it is then on only where AnnZarro can tell that one person alone reaches it: it listens on this "
+         "computer only (server.hosted: false says the same), server.proxy_count is 0, agent.public_url is not set, there is exactly one account, and no "
+         "signed-in request ever came through a proxy. In doubt it is off, and the tick is not offered to users. A value set here wins over all of that. "
+         "Each grant's tick per dataset starts off either way.")
 _declare("agent.max_level", Enum(list(LEVELS)), lambda config: "ask" if config.get("auth_enabled", False) else "change",
          "Highest level for agents",
          "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "

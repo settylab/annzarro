@@ -1,4 +1,5 @@
-"""``agent.values`` defaults to on where sign-in is off and off where it is on, as ``agent.max_level`` differs (Q33 (a), 2026-12-18);
+"""``agent.values`` defaults to on where sign-in is off and off where it is on and more than one person may reach it
+(test_agent_values_one_person.py has the signs; here there are three accounts);
 every grant's Values tick for a dataset still starts off, in both states, and the operator's own setting wins either way."""
 import pytest
 
@@ -60,7 +61,7 @@ def test_the_scope_has_one_name_wherever_a_user_or_an_agent_reads_it():
     from pathlib import Path
     from annzarro.server.agent import errors
     root = Path(__file__).resolve().parents[3]
-    assert NAME in errors.sentence("values_scope_needed") and NAME in errors.ERRORS["values_scope_needed"].meaning
+    assert NAME in errors.sentence("values_not_offered") and NAME in errors.ERRORS["values_scope_needed"].meaning
     assert f"text: '{NAME}'" in (root / "static/js/agents/panel-agents.js").read_text(encoding="utf-8")
     assert NAME in (root / "docs/deployment/admin.md").read_text(encoding="utf-8")
     assert "Values (exact coordinates)" not in (root / "annzarro/config/base.yaml").read_text(encoding="utf-8")

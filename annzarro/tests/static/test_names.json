@@ -9860,6 +9860,7 @@
   "the Activity line: no agent frame on the user's own records, and a name in the server's sentence goes through the frame (F2)",
   "the Allow dialog names the address, how the agent came, when, and the sentence that stops a leaked code (M13)",
   "the lock dialog carries the tunnel sentence (item 3 e)",
+  "the lock dialog says why pages are locked and what changes it, in each of its forms",
   "the pairing code is shown once: after a reload the panel has a sentence and no code (item 1)",
   "the unlock key: the first well-formed value counts and the address is cleaned of every owner parameter (L26)",
   "the waiting card carries the address, the way, the time and the sentence too",
@@ -9935,7 +9936,8 @@
   "J12: the Connect text names the lifetime, the MCP path and the pair tool as the contract does",
   "J12: the unlock dialog names the command and the key lifetime as the contract does",
   "J13: the header names of the page are the contract\\'s",
-  "J13: the id patterns of the page are the contract\\'s: change the page when the server changes a pattern"
+  "J13: the id patterns of the page are the contract\\'s: change the page when the server changes a pattern",
+  "the unlock dialog says that only an AnnZarro without sign-in locks pages, and which settings change it"
  ],
  "annzarro/tests/js/agents-contract-draw.test.mjs": [
   "J19: the largest plot side is the upload limit",
@@ -18656,6 +18658,26 @@
  "annzarro/tests/server/test_agent_values_off.py": [
   "test_render_checks_with_the_same_scope",
   "test_the_check_tool_looks_a_cell_up_only_with_the_values_scope"
+ ],
+ "annzarro/tests/server/test_agent_values_one_person.py": [
+  "test_a_cleared_tick_reaches_a_drawing_already_made",
+  "test_a_drawing_and_the_numbers_of_a_plot_say_the_same_sentence",
+  "test_a_mark_that_cannot_be_written_means_off",
+  "test_a_page_that_proves_itself_by_its_token_shows_the_proxy_without_sec_fetch",
+  "test_a_proxy_nobody_declared_is_seen_and_remembered_for_page_and_agent_alike",
+  "test_a_second_account_made_while_it_runs_ends_it_at_the_next_call",
+  "test_a_state_directory_that_takes_no_mark_means_off",
+  "test_a_stranger_cannot_set_the_mark",
+  "test_an_accounts_file_that_cannot_be_read_is_a_doubt",
+  "test_an_agent_without_the_tick_is_told_where_the_user_finds_it_and_never_where_there_is_none",
+  "test_any_number_of_accounts_but_one_is_a_doubt",
+  "test_each_word_of_the_configuration_that_says_others_reach_it_is_enough",
+  "test_going_off_reaches_the_tick_the_state_and_a_drawing_already_made",
+  "test_hosted_false_stands_for_the_address_alone",
+  "test_one_account_on_this_computer_without_a_proxy_is_offered_values_and_the_tick_starts_off",
+  "test_the_administrators_page_says_the_answer_of_now",
+  "test_the_setting_written_by_hand_wins_over_every_sign",
+  "test_this_computer_a_tunnel_to_it_and_a_link_on_another_site_are_no_proxy"
  ],
  "annzarro/tests/server/test_agent_versions.py": [
   "test_a_damaged_list_is_refused",

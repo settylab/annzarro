@@ -184,6 +184,8 @@ def register(app, config) -> None:
     app.register_blueprint(bp)
     from . import admin_routes
     admin_routes.add_to(app)
+    from annzarro.server import one_person
+    app.before_request_funcs.setdefault(None, []).insert(0, one_person.notice)     # first: a request another hook refuses shows its proxy too
     # Flask runs after-request hooks last-registered first. This one must run after every other (CORS adds its headers in one that is
     # registered before it), so it goes to the front of the list.
     app.after_request_funcs.setdefault(None, []).insert(0, _finish)

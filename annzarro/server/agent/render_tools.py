@@ -56,6 +56,11 @@ def _refuse(error):
     return ToolRefusal(error.code, sentence(error.code), error.status, extra)
 
 
+def _no_values(config, grant, dataset) -> ToolRefusal:
+    code, words = datasets.values_refused(config, grant, dataset) or ("not_found", sentence("not_found"))
+    return ToolRefusal(code, words, 403)
+
+
 def render(config, user, user_name, grant, args) -> dict:
     """Queue a drawing. ``user`` is the user key, ``user_name`` the signed-in name (None for the owner)."""
     from annzarro.agent.check import check_panel_set
@@ -96,6 +101,8 @@ def render(config, user, user_name, grant, args) -> dict:
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
                               scale=args.get("scale"), reason=reason, shown=told.redaction(checked), stored=checked.stored, values=values)
     except renders.RenderError as error:
+        if error.code in ("values_not_offered", "values_scope_needed"):
+            raise _no_values(config, grant, given) from None
         raise _refuse(error) from None
     activity.record(config, user=user, **activity.about(config, user, '"{agent}" asked to draw {n} plots of {dataset}.', given, agent=grant["name"],
                                                         n=str(len(made["panels"]))),
@@ -189,6 +196,7 @@ def get_render(config, user, grant, rid) -> dict:
         raise _refuse(error) from None
     _need_may_draw(config, grant, req)
     choice = told.choose(config, req)          # once for the whole answer
+    values = datasets.values_allowed(config, grant, req["dataset"])
     out = renders.shown(config, req, choice=choice)
     names = renders.told_panels(req, choice)
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
@@ -200,7 +208,7 @@ def get_render(config, user, grant, rid) -> dict:
                 continue
             got, name = renders.told_facts(stored, choice), names[i] if names else None
             ref = name["handle"] if name else p["id"]
-            images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f)}
+            images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f) and (values or f != "svg")}
             item = {**render_linkage.of_panel(req, p["id"], got, document, name), "title": (name or renders.titled(p))["title"], "ok": got["ok"],
                     "message": got["message"], "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"],
                     **({"subset": got.get("subset")} if choice == told.RAW else {}),
@@ -283,6 +291,8 @@ def read_resource(config, user, grant, uri):
         if fmt is None:
             raise renders.RenderError("not_found", 404)
         choice = told.choose(config, req)
+        if fmt == "svg" and choice == told.RAW and not datasets.values_allowed(config, grant, req["dataset"]):
+            raise _no_values(config, grant, req["dataset"])          # the agent's own set, drawn while it had Values
         mime, data = _image(config, req, _named(req, panel, choice), fmt, choice)
         renders.hand_out(config, grant["id"], len(data))
     except renders.RenderError as error:

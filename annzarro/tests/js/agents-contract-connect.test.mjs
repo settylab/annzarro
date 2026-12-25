@@ -31,6 +31,11 @@ test('J12: the Connect text names the lifetime, the MCP path and the pair tool a
         'connect-prompt.js: the MCP path or the pair tool differs from commands.mcp, commands.pairTool');
 });
 
+test('the unlock dialog says that only an AnnZarro without sign-in locks pages, and which settings change it', () => {
+    assert.equal(UNLOCK_WORDS.signIn, 'Pages are locked only because this AnnZarro has no sign-in. With sign-in nobody unlocks anything: you sign in, and your agents are yours.');
+    assert.equal(UNLOCK_WORDS.settings, 'Whoever runs this AnnZarro can turn sign-in on, let every visitor connect agents without a key (agent.visitors), or make an unlock last longer (agent.owner_max_age_h, agent.owner_idle_h).');
+});
+
 test('J12: the unlock dialog names the command and the key lifetime as the contract does', () => {
     assert.equal(UNLOCK_WORDS.command, commands.unlock, 'unlock-dialog.js command differs from commands.unlock');
     assert.equal(unlockProblem({ status: 403 }),
