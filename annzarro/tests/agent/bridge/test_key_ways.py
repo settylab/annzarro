@@ -76,7 +76,7 @@ def test_another_program_at_the_doors_port_is_named_and_the_signed_way_taken(sit
                 if what == "plain text":
                     kept[-1].sendall(b"MARKER 220 ready\r\n")
         threading.Thread(target=serve, daemon=True).start()
-        monkeypatch.setattr(ways.try_door, "__defaults__", (None, 1.0))
+        monkeypatch.setattr(ways, "FIRST_DIAL_S", 1.0)
     text = site.prompt(port=port)
     said, failed = site.connect(text)
     if listener:

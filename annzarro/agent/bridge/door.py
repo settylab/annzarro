@@ -32,6 +32,7 @@ class Door:
             self._coming(fingerprint.read(next_door))
         self.key, self.certificate, self.proxy, self.timeout = key, certificate, proxy, timeout
         self.instance, self._nonce, self._until = None, None, 0.0
+        self.met = False                # its key has answered
 
     @property
     def doors(self) -> tuple:
@@ -55,6 +56,7 @@ class Door:
             connection.open()
         except transport.StepError as error:
             raise signed.NotSent() from error
+        self.met = True
         if connection.key == self.next_door:            # the next key has answered: the old one is not taken again
             self.door, self.next_door = connection.key, None
         with connection:
@@ -67,10 +69,10 @@ class Door:
             headers = {versions.HEADER: versions.written(versions.KNOWN), **({"Content-Type": content_type} if content_type else {})}
             return connection.request(method, path, body or None, headers)
 
-    def hello(self, invite=None) -> dict:
+    def hello(self) -> dict:
         """What AnnZarro says of itself to anybody. Raises NotSent or NoAnswer."""
         try:
-            told = self._ask("GET", _hello(invite), None, "", None).json()
+            told = self._ask("GET", wire.HELLO_PATH, None, "", None).json()
         except transport.StepError:
             raise signed.NoAnswer() from None
         if not isinstance(told, dict) or told.get("annzarro") is not True:
@@ -119,10 +121,6 @@ def collect_body(key, door, way, instance, invite, nonce, name) -> bytes:
     signature = keys.sign(key, messages.collect_message(door, way, instance, invite, nonce, name))
     return json.dumps({"key": base64.b64encode(keys.spki(key.public_key())).decode("ascii"), "name": name, "invite": invite, "nonce": nonce,
                        "door": door, "way": way, "signature": signature}).encode("ascii")
-
-
-def _hello(invite) -> str:
-    return wire.HELLO_PATH + (f"?invite={invite}" if invite else "")
 
 
 def _answer(got: transport.Answer) -> signed.Answer:

@@ -1,11 +1,12 @@
 """Which way an agent takes to AnnZarro (contract 0.10.0, 6.3 step 2): the encrypted door wherever AnnZarro's key answers there, else the
-page's own port, where every request and every answer is signed.
+page's own port, where every request and every answer is signed. Of several addresses the door is looked for at each, then the page's port.
 
 The door is reachable if a TLS handshake ends there with AnnZarro's key. Everything else is "not reachable", another key too: whoever can
 answer wrongly can also stay silent. **Up by itself, down only at a new prompt:** that rule is the callers'; here is only the choosing."""
 from __future__ import annotations
 
 import re
+import threading
 from typing import NamedTuple, Optional
 
 from annzarro.agent import next_key, signed, wire
@@ -16,6 +17,8 @@ from .door import FIRST_DIAL_S, Door
 from .sentences import CannotConnect
 
 TRY_AGAIN_S = 86400                 # how often an agent on the page's port looks for the door
+MAX_ADDRESSES = 4                   # chosen: of one prompt
+SEARCH_S = 40.0                     # chosen: the longest search over all addresses of a prompt; each port of each has an equal share
 
 
 class Place(NamedTuple):
@@ -40,6 +43,7 @@ class Reached(NamedTuple):
     notes: tuple = ()               # sentences on the way there
     tried: bool = False             # the door was looked for first, and is not there
     agreed: Optional[Agreed] = None     # the protection version, once the agent's record was looked at
+    place: Optional[Place] = None       # where it answered
 
 
 class DoorShut(Exception):
@@ -48,6 +52,14 @@ class DoorShut(Exception):
     def __init__(self, note=None, busy=False):
         super().__init__("not reachable")
         self.note, self.busy = note, busy
+
+
+class NotHere(CannotConnect):
+    """Nothing answers at the page's port, or a program that is not the AnnZarro of the prompt."""
+
+
+class WayClosed(CannotConnect):
+    """AnnZarro itself said, signed, that it takes no agent at the page's port."""
 
 
 def at_the_door(place: Place, key=None, certificate=None, timeout=transport.TIMEOUT_S) -> Door:
@@ -71,13 +83,13 @@ def held(side) -> dict:
     return {"server_key": current, "next_server_key": coming[0] if coming else None}
 
 
-def try_door(place: Place, invite=None, timeout=FIRST_DIAL_S) -> Reached:
+def try_door(place: Place, door: Optional[Door] = None) -> Reached:
     """Raises DoorShut where AnnZarro's key does not answer there."""
     if not place.port:
         raise DoorShut()
-    door = at_the_door(place, timeout=timeout)
+    door = door or at_the_door(place, timeout=FIRST_DIAL_S)
     try:
-        told = door.hello(invite)
+        told = door.hello()
     except signed.NotSent as error:
         step = error.__cause__
         # a program took the connection and did not show AnnZarro's key; everything else is silence
@@ -87,37 +99,95 @@ def try_door(place: Place, invite=None, timeout=FIRST_DIAL_S) -> Reached:
         raise CannotConnect(sentences.nothing_answers(place.url)) from None
     door.timeout = transport.TIMEOUT_S
     learn(door, told.get("next_key"))
-    return Reached(wire.WAY_ENTRANCE, door, _checked(told))
+    return Reached(wire.WAY_ENTRANCE, door, _checked(told), place=place)
 
 
-def try_page(place: Place, invite=None, notes=()) -> Reached:
+def try_page(place: Place, notes=()) -> Reached:
     side, shown = at_the_page(place), place.url
     try:
-        told = side.hello(invite)
+        told = side.hello()
     except signed.WrongKey as error:
-        raise CannotConnect(sentences.wrong_key(error, shown)) from None
+        kind = CannotConnect if error.unknown_host or error.older else NotHere
+        raise kind(sentences.wrong_key(error, shown)) from None
     except signed.WayOff:
-        raise CannotConnect(sentences.way_off(place.port)) from None
+        raise WayClosed(sentences.way_off(place.port)) from None
     except signed.NotSent as error:
         step = error.__cause__
         if isinstance(step, (transport.ConnectionFailed, type(None))):
-            raise CannotConnect(sentences.nothing_answers(shown)) from None
+            raise NotHere(sentences.nothing_answers(shown)) from None
         raise CannotConnect(sentences.Said(step.message, sentences.TELL)) from None
     except signed.NoAnswer:
-        raise CannotConnect(sentences.nothing_answers(shown)) from None
+        raise NotHere(sentences.nothing_answers(shown)) from None
     learn(side, told.get("next_key"))
-    return Reached(wire.WAY_PAGE, side, _checked(told), tuple(notes))
+    return Reached(wire.WAY_PAGE, side, _checked(told), tuple(notes), place=place)
 
 
-def choose(place: Place, invite=None, door=True) -> Reached:
-    """The door, else the page's port. ``door=False``: it was looked for a short while ago."""
-    notes = []
+def try_doors(places) -> Reached:
+    """The first door at which AnnZarro's key answers. Raises DoorShut, with ``notes``: the sentence of each place that has one."""
+    notes, busy = {}, False
+    for place in places:
+        try:
+            door = at_the_door(place, timeout=FIRST_DIAL_S)
+            return _in_time(len(places), try_door, place, door)
+        except DoorShut as shut:
+            notes[place], busy = shut.note, busy or shut.busy
+        except _TooLong:
+            if door.met:                # its key answered: the door is there, and no other way is tried
+                raise CannotConnect(sentences.nothing_answers(place.url)) from None
+    shut = DoorShut(busy=busy)
+    shut.notes = notes
+    raise shut
+
+
+def choose(*places: Place, door=True) -> Reached:
+    """The door at every place, else the page's port at every place. ``door=False``: it was looked for a short while ago. Raises NotHere where
+    this AnnZarro answers at none, with ``others``: what else is to be said of single places."""
+    notes, failed = {}, []
     if door:
         try:
-            return try_door(place, invite)
+            return try_doors(places)
         except DoorShut as shut:
-            notes = [shut.note] if shut.note else []
-    return try_page(place, invite, notes)._replace(tried=door)
+            notes = shut.notes
+    for place in places:
+        note = notes.get(place)
+        try:
+            return _in_time(len(places), try_page, place, [note] if note else [])._replace(tried=door)
+        except WayClosed:
+            raise
+        except _TooLong:
+            failed.append(NotHere(sentences.nothing_answers(place.url)))
+        except CannotConnect as error:
+            failed.append(error)
+    if len(failed) == 1:
+        raise failed[0]
+    nowhere = NotHere(sentences.nowhere([place.url for place in places], places[0].port))
+    nowhere.others = [error.said.text for error in failed if not isinstance(error, NotHere)]
+    raise nowhere
+
+
+class _TooLong(Exception):
+    """A try took longer than its share of the search."""
+
+
+def _in_time(places: int, step, *args):
+    """``step(*args)`` within its share of the search, whatever it waits for: a name that does not resolve, or a program that sends one byte
+    now and then. A try that is given up has sent nothing but a ``hello``."""
+    ended = []
+
+    def run():
+        try:
+            ended.append((step(*args), None))
+        except BaseException as error:      # it belongs to the caller
+            ended.append((None, error))
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(SEARCH_S / (2 * places))
+    if not ended:
+        raise _TooLong()
+    found, error = ended[0]
+    if error:
+        raise error
+    return found
 
 
 def _checked(told) -> dict:

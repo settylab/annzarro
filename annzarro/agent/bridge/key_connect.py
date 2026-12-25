@@ -30,22 +30,23 @@ class Asked(NamedTuple):
 
 def connect(address: str, text: str, name: str, again: bool = False, proxy: Optional[str] = None, ca_file: Optional[str] = None,
             home: Optional[str] = None) -> Said:
-    """What to print; the command then ends with status 0. Raises CannotConnect, records.RecordError and UserFacingError (a bad address)."""
-    place, invite = read_prompt(address, text, proxy, ca_file)
+    """What to print; the command then ends with status 0. ``address``: one, or a list in the order they are tried. Raises CannotConnect, records.RecordError and UserFacingError (a bad address)."""
+    places, invite = read_prompt(address, text, proxy, ca_file)
     name = messages.clean_name(name) or "Agent"
-    asked = Asked(place, invite, name, again, home)
+    asked = Asked(places[0], invite, name, again, home)
     try:
-        reached = _reach(asked)
+        reached = _reach(asked, places)
+        asked = asked._replace(place=reached.place)
         with records.Files(reached.hello["instance"], name, home).hold() as files:
             said = go_on(asked, agreed(asked, reached), files)
     except signed.SignedWayError as error:
-        raise CannotConnect(failed(error, place.url, place.port)) from None
+        raise CannotConnect(failed(error, asked.place.url, asked.place.port)) from None
     return Said("\n".join([*reached.notes, said.text]), said.next)
 
 
 def read_prompt(address, text, proxy=None, ca_file=None):
-    """``(place, invitation)`` of a prompt's address and string. Nothing is sent, and nothing will be for a version that is retired here."""
-    target = transport.parse_url(address)
+    """``(places, invitation)`` of a prompt's addresses and string. Nothing is sent, and nothing will be for a version that is retired here."""
+    urls = dict.fromkeys(transport.parse_url(one).url for one in ([address] if isinstance(address, str) else address))
     try:
         prompt = fingerprint.read_connect_string(text)
     except fingerprint.NotCopiedRight:
@@ -53,13 +54,14 @@ def read_prompt(address, text, proxy=None, ca_file=None):
     except ValueError:
         raise CannotConnect(sentences.NOT_A_STRING) from None
     agreement.prompt_usable()
-    return ways.Place(target.url, prompt.port, prompt.fingerprint, ca=ca_file and os.path.abspath(os.path.expanduser(ca_file)), proxy=proxy), prompt.invitation
+    ca = ca_file and os.path.abspath(os.path.expanduser(ca_file))
+    return [ways.Place(url, prompt.port, prompt.fingerprint, ca=ca, proxy=proxy) for url in urls], prompt.invitation
 
 
 def check(address: str, text: str, proxy: Optional[str] = None, ca_file: Optional[str] = None) -> Said:
     """``annzarro agent check ADDRESS AZC1-...``: the way an agent would take, and how it is protected. Only ``hello`` is asked, and nothing is
     saved. Raises as :func:`connect` does."""
-    place, _ = read_prompt(address, text, proxy, ca_file)
+    (place,), _ = read_prompt(address, text, proxy, ca_file)
     reached = ways.choose(place)
     coming = ways.held(reached.side)["next_server_key"]
     version = agreement.agree(reached.hello.get("versions"), agreement.PROMPT).version
@@ -83,7 +85,7 @@ def failed(error: signed.SignedWayError, address: str, port=0) -> Said:
 
 # ---- the way -----------------------------------------------------------------------------------------------------------------------------
 
-def _reach(asked: Asked) -> ways.Reached:
+def _reach(asked: Asked, places) -> ways.Reached:
     """A new prompt chooses the way anew. With one that was used before, an agent of the door stays there, and one on the page's port looks
     for the door once a day."""
     waiting, *others = _known(asked)
@@ -91,13 +93,13 @@ def _reach(asked: Asked) -> ways.Reached:
     before = next((r for r in ([waiting] if waiting and last_invite(waiting) == asked.invite else []) + [*others, waiting]
                    if r and asked.invite in seen(r)), None)
     if before is None:
-        return ways.choose(asked.place, asked.invite)
+        return ways.choose(*places)
     if before["way"] == wire.WAY_ENTRANCE:
         try:
-            return ways.try_door(asked.place, asked.invite)
+            return ways.try_doors(places)
         except ways.DoorShut as shut:
             raise CannotConnect(sentences.BUSY if shut.busy else sentences.door_gone(asked.place.port)) from None
-    return ways.choose(asked.place, asked.invite, door=time.time() - (before.get("tried_entrance") or 0) >= ways.TRY_AGAIN_S)
+    return ways.choose(*places, door=time.time() - (before.get("tried_entrance") or 0) >= ways.TRY_AGAIN_S)
 
 
 def _known(asked) -> tuple:

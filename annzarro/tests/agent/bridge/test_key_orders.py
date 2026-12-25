@@ -154,7 +154,7 @@ def test_a_request_that_was_refused_is_asked_again(site, monkeypatch):      # no
 def test_a_nonce_that_waited_for_the_lock_is_not_used(site):      # noqa: F811
     from annzarro.agent import keys
     prompt = fingerprint.read_connect_string(site.prompt())
-    reached = ways.try_door(ways.Place(site.address, prompt.port, prompt.fingerprint), prompt.invitation)
+    reached = ways.try_door(ways.Place(site.address, prompt.port, prompt.fingerprint))
     reached.side._until = 0
     site.later(61)
     assert key_connect.collect(reached, keys.new_key(), "Agent A", prompt.invitation)["status"] == "waiting"
@@ -184,7 +184,7 @@ def test_a_line_that_is_no_http_is_not_logged(caplog):
 
 def test_the_authority_file_is_kept_whole_and_the_proxy_is_in_the_command(site, tmp_path, monkeypatch):      # noqa: F811
     monkeypatch.chdir(tmp_path)
-    place, _ = key_connect.read_prompt("https://example.org", site.prompt(), "socks5h://127.0.0.1:1080", "ca.pem")
+    (place,), _ = key_connect.read_prompt("https://example.org", site.prompt(), "socks5h://127.0.0.1:1080", "ca.pem")
     assert place.ca == str(tmp_path / "ca.pem")
     assert "--proxy socks5h://127.0.0.1:1080`" in key_connect.use_tools(place, "A")
     assert "secret" not in key_connect.use_tools(place._replace(proxy="http://me:secret@127.0.0.1:1"), "A")

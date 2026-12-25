@@ -4,10 +4,13 @@ server's answer only names from a fixed list choose one, and no text of it is ev
 ``connect`` prints the sentence and then, last, what to do now on a line that starts with ``Next:``."""
 from __future__ import annotations
 
+import re
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from annzarro import __version__
 from annzarro.agent import version1, wire
+from annzarro.utils.loopback import is_loopback
 
 
 class Said(NamedTuple):
@@ -100,6 +103,20 @@ def another_program(host, port) -> str:
 
 def nothing_answers(address) -> Said:
     return Said(f"Nothing answers at `{address}`. AnnZarro may have stopped or moved. Ask the user for a new prompt.", ASK_PROMPT)
+
+
+def nowhere(addresses, port) -> Said:
+    """No address of a prompt leads to its AnnZarro. ``port``: of the encrypted door, which a tunnel should carry too."""
+    text = f"This AnnZarro does not answer from this computer at {' or '.join(f'`{a}`' for a in addresses)}."
+    parts = [urlsplit(a) for a in addresses]
+    here = next((p for p in parts if is_loopback(p.hostname, names=True)), None)
+    if here is None:
+        return Said(text, "Tell the user: AnnZarro may have stopped, or this computer is outside its network.")
+    # a name goes into a command only if a shell reads nothing else in it
+    there = next((p.hostname for p in parts if p is not here and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", p.hostname)), "<AnnZarro's computer>")
+    ports = dict.fromkeys(filter(None, (here.port or (443 if here.scheme == "https" else 80), port)))
+    return Said(text, f"Tell the user: AnnZarro may have stopped. If it runs on another computer, run `ssh -N {' '.join(f'-L {p}:127.0.0.1:{p}' for p in ports)} {there}` "
+                      f"on this computer and leave it open. Then run this command again.")
 
 
 def door_gone(port) -> Said:

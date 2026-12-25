@@ -9,10 +9,17 @@ from annzarro.agent.bridge.transport import parse_url
 from annzarro.cli import AGENTS_PAGE, main
 
 
-@pytest.mark.parametrize("words", [["http://127.0.0.1:1"], ["--local", "http://127.0.0.1:1"], ["http://127.0.0.1:1", "AZC1-X", "--instance", "a" * 32], []])
+@pytest.mark.parametrize("words", [["http://127.0.0.1:1"], ["--local", "http://127.0.0.1:1"], ["http://127.0.0.1:1", "AZC1-X", "--instance", "a" * 32], [],
+                                   ["AZC1-X", "--instance", "a" * 32], ["--local", "--at", "http://127.0.0.1:1"]])
 def test_connect_needs_the_address_and_the_string_or_local(words, capsys):
     assert main(["agent", "connect", *words]) == 2
     assert "--local" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("words", [["--at", "http://a"], ["http://a", "AZC1-X", "--at", "http://b"], ["AZC1-X", *["--at", "http://a"] * 5]])
+def test_with_at_connect_takes_the_string_alone_and_four_addresses(words, capsys):
+    assert main(["agent", "connect", *words]) == 2
+    assert "up to 4 addresses" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("option", ["--insecure", "--no-verify", "--cert-sha256=" + "ab" * 32, "--code", "--code-file", "--code-stdin"])

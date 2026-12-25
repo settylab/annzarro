@@ -1,5 +1,6 @@
 """``annzarro agent check | connect | unlock | fingerprint | new-key`` and ``annzarro mcp --connect``: the command line of the helper.
 
+    annzarro agent connect AZC1-... [--instance ID] --at ADDRESS [--at ADDRESS] [--name N] [--again] [--proxy P] [--ca FILE]
     annzarro agent connect ADDRESS AZC1-... [--name N] [--again] [--proxy P] [--ca FILE]
     annzarro agent connect --local [--name N]
     annzarro agent connect --app [--instance ID] [--name N]
@@ -21,7 +22,7 @@ import argparse
 import os
 import sys
 
-from annzarro.agent.bridge import app, key_connect, key_local, key_mcp, local, records, sentences
+from annzarro.agent.bridge import app, key_connect, key_local, key_mcp, local, records, sentences, ways
 
 EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for http://), else ALL_PROXY; NO_PROXY is "
               "honoured. A SOCKS proxy (socks5h://host:port) needs the extra annzarro[socks].")
@@ -69,8 +70,10 @@ def add_parsers(subparsers) -> None:
     con = sub.add_parser("connect", help="Ask an AnnZarro to take you as an agent")
     con.add_argument("url", nargs="?", metavar="ADDRESS")
     con.add_argument("string", nargs="?", metavar="AZC1-...", help="The string of the prompt. It is not secret")
+    con.add_argument("--at", action="append", metavar="ADDRESS",
+                     help="An address of the prompt, in place of the ADDRESS before the string. Give it once for each; they are tried in this order")
     con.add_argument("--again", action="store_true", help="Ask for a new connection although the saved one works")
-    con.add_argument("--instance", metavar="ID", help="With --local or --app: which running AnnZarro, by its instance id or the first 8 or more characters")
+    con.add_argument("--instance", metavar="ID", help="With --at, --local or --app: which running AnnZarro on this computer, by its instance id or the first 8 or more characters")
     con.add_argument("--local", action="store_true",
                      help="Connect to an AnnZarro you started on this computer, without a code (the owner still presses Allow)")
     con.add_argument("--app", action="store_true",
@@ -135,15 +138,24 @@ def _said(step) -> int:
 def cmd_connect(args) -> int:
     name = args.name or DEFAULT_NAME
     if args.local or args.app:
-        if args.url or args.local and args.app:
+        if args.url or args.at or args.local and args.app:
             return _fail("--local and --app take no address, and only one of the two is given.", 2)
 
         def here():
             run = app.read_endpoint(args.instance) if args.app else local.run_file_or_why(_state_dir(args), args.instance, local.SIGN_IN_NO_LOCAL)
             return key_local.connect(run, name, again=args.again)
         return _said(here)
+    if args.at:
+        if not args.url or args.string or len(args.at) > ways.MAX_ADDRESSES:
+            return _fail(f"With --at, connect takes the string of a prompt (AZC1-...) and up to {ways.MAX_ADDRESSES} addresses, each after its own --at.", 2)
+
+        def anywhere():
+            instance = local.normalise_instance(args.instance) if args.instance else None
+            runs = (lambda: app.read_endpoint(instance), lambda: local.read_run_file(_state_dir(args), instance))
+            return key_local.connect_anywhere(args.at, args.url, name, runs, again=args.again, proxy=args.proxy, ca_file=args.ca)
+        return _said(anywhere)
     if not args.string or args.instance:
-        return _fail("connect needs the address and the string of a prompt (AZC1-...), or --local or --app. --instance goes with the last two.", 2)
+        return _fail("connect needs the string of a prompt (AZC1-...) and its addresses (--at ADDRESS), or --local or --app. --instance goes with these.", 2)
     return _said(lambda: key_connect.connect(args.url, args.string, name, again=args.again, proxy=args.proxy, ca_file=args.ca))
 
 
