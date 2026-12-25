@@ -278,8 +278,8 @@ def test_a_list_is_for_an_allowed_grant_of_this_user(more):
 
 @pytest.mark.parametrize("way", ["allow", "add"])
 def test_one_that_is_not_there_and_one_that_is_not_the_users_are_refused_alike_after_the_same_work(tmp_path, monkeypatch, way):
-    app = make_world(tmp_path)
-    page = Page(app, "alice")
+    app = make_world(tmp_path, auth=True)
+    page = Page(app, "bob")
     from annzarro.server import access
     real, asked = access.may_read, []
     monkeypatch.setattr(access, "may_read", lambda user, path: asked.append(os.path.basename(str(path))) or (real(user, path) and not str(path).endswith("b.zarr")))

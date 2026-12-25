@@ -17,7 +17,9 @@ from annzarro.tests.browser.waits import dialog_open, expect_stays
 from annzarro.tests.ui_helpers import BROWSER, browser_row
 
 GIVE = "#dsb-several-give"
-STATE = "() => { const d = window.annzarro.getDataset(); return [d.status, d.path, location.href]; }"
+#: the open dataset, the view as the page would save it, and the step of the view's history. Not the address: the page writes it a while after it opened
+STATE = """async () => { const { SessionManager } = await import(new URL('static/js/session-manager.js', document.baseURI).href);
+    const d = window.annzarro.getDataset(); return [d.status, d.path, JSON.stringify(SessionManager.captureView()), (history.state && history.state.azIdx) || 0]; }"""
 
 
 @pytest.fixture
@@ -76,8 +78,8 @@ ALLOW = ".agents-dialog .btn-primary:text-is('Allow')"
 def test_an_agent_gets_the_ticked_datasets_and_the_view_stays(world, made):
     extra = made("c.zarr")
     page = world.page()
-    before = page.evaluate(STATE)
     agents(page)
+    before = page.evaluate(STATE)
     choosing(page, ROW_BUTTON)
     assert world.agent.name in page.inner_text("#dataset-browser-title")
     assert browser_row(page, "/a.zarr").locator(".dsb-name").get_attribute("aria-checked") == "true"
@@ -96,8 +98,8 @@ def test_an_agent_gets_the_ticked_datasets_and_the_view_stays(world, made):
 
 def test_cancel_gives_nothing(world):
     page = world.page()
-    before = page.evaluate(STATE)
     agents(page)
+    before = page.evaluate(STATE)
     choosing(page, ROW_BUTTON)
     tick(page, world.b)
     page.click("#dsb-several-cancel")
@@ -267,13 +269,13 @@ def test_a_request_denied_while_the_question_stands_gets_a_sentence_at_allow(wor
 
 def test_while_the_user_chooses_the_request_still_counts_and_no_second_question_opens(world, tmp_path):
     page = world.page()
-    waiting(world, page, tmp_path)
-    count = "() => document.getElementById('agents-tab-you').textContent"
-    assert page.evaluate(count) == "For you (1)"
+    first = waiting(world, page, tmp_path)
+    count = "() => Number(/\\d+/.exec(document.getElementById('agents-tab-you').textContent)[0])"
+    waits = page.evaluate(count)          # the fixture's agent, which has just come, counts too
     choosing(page, IN_DIALOG)
-    assert page.evaluate(count) == "For you (1)"
+    assert page.evaluate(count) == waits and page.locator(f".agents-card[data-grant='{first.grant}']").count() == 1
     second = StandIn.here(world.state_dir, tmp_path, "Second agent")
-    page.wait_for_function("() => document.getElementById('agents-tab-you').textContent === 'For you (2)'", timeout=30000)
+    page.wait_for_function(f"(n) => ({count})() === n", arg=waits + 1, timeout=30000)
     page.evaluate("(id) => [...document.querySelectorAll(`.agents-card[data-grant='${id}'] button`)].find((b) => b.textContent.startsWith('Review')).click()", second.grant)
     expect_stays(lambda: page.locator(".agents-dialog").count() == 0 and page.is_visible(BROWSER), "a second question never comes", page=page)
     page.click("#dsb-several-cancel")

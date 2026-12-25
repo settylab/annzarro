@@ -12,7 +12,7 @@ const MOST = bodyOf('grant_allow').properties.datasets.maxItems;
 const NAMED = 3;      // contract-value-ok: chosen, how many names a sentence holds; in the dataset browser each refused one is marked as well
 
 /** What is said of datasets the server refused; it says the same of one that does not exist and of one the user may not open. */
-export function refusedWords(paths, names) {
+function refusedWords(paths, names) {
     const more = paths.length - NAMED;
     const listed = `${paths.slice(0, NAMED).map((path) => datasetWords(path, names)).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
     return `Nothing was allowed: ${listed} cannot be opened. ${paths.length === 1 ? 'Its tick is' : 'Their ticks are'} cleared, so you can go on without ${paths.length === 1 ? 'it' : 'them'}.`;
