@@ -278,6 +278,7 @@ export function createPanel(ctx) {
     /** Open the panel at a proposal's card (the notice's Review). */
     function review(proposalId) {
         open();
+        untouched = false;      // the user said which card
         showPart('you');
         const card = [...root.querySelectorAll('[data-proposal]')].find((el) => el.dataset.proposal === proposalId);
         if (card) card.scrollIntoView({ block: 'nearest' });
