@@ -65,9 +65,9 @@ def _asks_unseen(page, mock):
     page.wait_for_selector("#agents-panel:not([hidden])")
 
     def answer():
-        for route in held:
-            route.fallback()
         page.unroute("**/api/v1/agent/state*")
+        for route in held:
+            mock.handle(route)
         expect(page.locator(FOR_YOU)).to_have_text("For you (1)", timeout=30000)
     return answer
 
