@@ -196,7 +196,7 @@ def get_render(config, user, grant, rid) -> dict:
         raise _refuse(error) from None
     _need_may_draw(config, grant, req)
     choice = told.choose(config, req)          # once for the whole answer
-    svg = told.gives_svg(config, req)
+    svg = told.gives_svg(config, req, choice)
     out = renders.shown(config, req, choice=choice)
     names = renders.told_panels(req, choice)
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
@@ -291,7 +291,7 @@ def read_resource(config, user, grant, uri):
         if fmt is None:
             raise renders.RenderError("not_found", 404)
         choice = told.choose(config, req)
-        if fmt == "svg" and choice == told.RAW and not told.gives_svg(config, req):
+        if fmt == "svg" and choice == told.RAW and not told.gives_svg(config, req, choice):
             raise _no_values(config, grant, req["dataset"])          # the agent's own set, drawn while it had Values
         mime, data = _image(config, req, _named(req, panel, choice), fmt, choice)
         renders.hand_out(config, grant["id"], len(data))

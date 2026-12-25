@@ -92,8 +92,11 @@ def choose(config, held) -> str:
     return RAW if grant is not None and datasets.values_allowed(config, grant, held["dataset"]) else strictest(held)
 
 
-def gives_svg(config, held) -> bool:
-    """Whether an SVG drawn for ``held`` may be read NOW: it carries exact coordinates, so an agent's own set needs Values for it too."""
+def gives_svg(config, held, choice) -> bool:
+    """Whether an SVG drawn for ``held`` may be read in the answer ``choice`` was made for: it carries exact coordinates, so an agent's own set
+    needs Values for it too. Of a stored set ``choice`` says it already: one answer asks once, or it could mix two states."""
+    if held.get("stored") is not False:
+        return choice == RAW
     grant = store.read(config)["grants"].get(held["grant"])
     return grant is not None and datasets.values_allowed(config, grant, held["dataset"])
 
