@@ -40,10 +40,11 @@ function panelOf(step, control, doc) {
 
 /** `null` when the middle of `el` is on screen with nothing over it, else why not. A button that is off takes no press, so what it stands on is hit. */
 function hidden(el, doc) {
-    if (el.closest('[inert]')) return 'busy';          // a view is arriving: no press reaches it, and a hit test falls through
+    if (el.closest('[inert]')) return 'busy';          // a view is arriving: no press reaches it
     const r = el.getBoundingClientRect();
     const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     if (!hit) return 'away';
+    if (hit === doc.documentElement) return 'busy';          // the panels are moving (utils/view-motion.js): a hit test finds the root alone
     if (hit === el || el.contains(hit) || (el.disabled && hit.contains(el))) return null;
     return 'covered';
 }

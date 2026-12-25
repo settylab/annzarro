@@ -132,7 +132,8 @@ def test_the_header_and_the_chooser_are_found(opened):
     page = opened()
     page.locator(f".tile[data-tile-id='{P1}'] .tile-split-h").click()
     page.wait_for_selector(".tile-selector [data-guide]")
-    page.wait_for_function("() => !document.querySelector('[inert] [data-guide]')")
+    # the panels move to their new places first, and nothing is ringed meanwhile
+    page.wait_for_function("() => { const r = document.getElementById('app-header').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== document.documentElement; }")
     for name in [n for n, c in CONTROLS.items() if c.place in (HEADER, CHOOSER)]:
         shown = start(page, step(name))
         assert rings(shown["ring"], page.locator(f"[data-guide='{name}']").bounding_box()), (name, why(page, f"[data-guide='{name}']", shown))
@@ -338,7 +339,7 @@ def test_a_control_no_press_reaches_yet_is_not_ringed(opened):
     page.wait_for_function("() => !document.querySelector('[inert] [data-guide]')")
     page.evaluate("() => { document.querySelector('[data-guide=\"header.focused-gene\"]').closest('.focus-col').inert = true; }")
     shown = start(page, step("header.focused-gene"))
-    assert shown["ring"] is None and "still opening the view" in shown["state"]
+    assert shown["ring"] is None and "view is still changing" in shown["state"]
     page.evaluate("() => { document.querySelector('[data-guide=\"header.focused-gene\"]').closest('.focus-col').inert = false; }")
     assert look(page)["ring"]
 

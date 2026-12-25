@@ -6,6 +6,7 @@ import secrets
 from annzarro.agent.describe import plain_label
 
 from . import activity, guides, tools
+from . import proposal_tools  # noqa: F401  (its tools are listed before these, whichever module is imported first)
 from .guide_controls import CONTROLS, PANEL
 
 PANEL_ID = r"^[A-Za-z0-9_.:-]{0,100}$"
