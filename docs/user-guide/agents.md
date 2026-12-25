@@ -35,11 +35,26 @@ annzarro agent unlock
 ```
 
 and paste the key it prints into the page. The page stays unlocked for {limit}`setting:agent.owner_max_age_h|/24` days at most, and
-{limit}`setting:agent.owner_idle_h` hours unused. **Lock** in the panel ends that at once, for every page. **Escape** closes the panel.
+{limit}`setting:agent.owner_idle_h` hours unused. **Lock** in the panel ends that at once, for every page.
+
+### The three parts of the panel
+
+- **For you**: what waits for your decision, then what was drawn for you.
+- **Agents**: the connected agents and what each may do, then **Connect another agent**. Press that line to unfold it.
+- **Activity**: what you and your agents did.
+
+The number at **For you** says how much waits for you. In the other two parts a line says it too, and **Show** takes you
+there. The panel never changes the part by itself. Above the parts, always in sight, are a drawing at work with
+**Cancel**, **Pause all agents** and **Revoke all**.
+
+In a wide window your plots make room for the panel. In a narrow one it covers them. **Fold** turns it
+into a narrow strip that keeps the number; press the strip to unfold it. **Escape** closes the panel. With the focus on a
+part's name, the arrow keys change the part.
 
 ## Connect an agent
 
-Open the dataset the agent may read, then the panel. Under **Connect an agent**:
+Open the dataset the agent may read, then the panel. In its part **Agents**, under **Connect an agent**
+(**Connect another agent** once you have one):
 
 1. **Copy the prompt.** Press **Copy** and paste the text into your agent's chat. If your page is at an
    address that works only on one computer (such as localhost), the panel first asks where the agent runs.
@@ -53,7 +68,7 @@ connected from and whether the connection is encrypted, and asks whether your ag
 **Remove** ends it if not.
 
 **An agent under your own account on AnnZarro's computer** needs no code. Choose that answer in the panel
-and give the agent the shorter prompt. Its request appears under **Waiting for you**. The desktop app works
+and give the agent the shorter prompt. Its request appears under **For you**. The desktop app works
 the same way.
 
 **A program that speaks MCP itself**, without the `annzarro` program, can connect only to a site with HTTPS. There
@@ -71,7 +86,7 @@ says so and has **Use here**. A code whose tab is closed before the agent came h
 
 ## Allow
 
-A request without a code appears under **Waiting for you**. Press **Review…**, check the name, where it came from
+A request without a code appears under **For you**. Press **Review…**, check the name, where it came from
 and when, and allow it only after your agent says it is waiting for you. Select the datasets it may
 read. **Let this agent see my current view** is off unless you select it. It also shows the agent the text you typed into a
 table's search. **Deny** ends the request.
@@ -101,7 +116,7 @@ company that runs the model. Names, labels and pictures can identify a person, s
 
 ## Views it proposes
 
-A proposal appears as a card under **Waiting for you**. It shows who proposed it, why, and what will change.
+A proposal appears as a card under **For you**. It shows who proposed it, why, and what will change.
 
 - **Preview** opens the view with a bar at hand: **Keep** it or **Discard** it. A reload discards it too.
 - **Accept** opens it at once. **Undo** brings your view back.
@@ -114,8 +129,8 @@ The notice of a change names the first three things AnnZarro found changed, with
 ## Plots it draws
 
 Each drawing asks you first, unless you chose Always for that dataset, because the picture leaves AnnZarro for the agent. Your browser tab
-draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. The results are under
-**Drawn for you**, with **Add to view**, **Download** and **Copy Python**. **Add to view** opens the plot in your view, beside what is
+draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. The results are in the part
+**For you**, under **Drawn for you**, with **Add to view**, **Download** and **Copy Python**. **Add to view** opens the plot in your view, beside what is
 there, with the panels it reads; **Undo** takes it back. It shows the cells you have in view, and the dataset it was drawn from has to be open.
 
 ## Pause and Revoke
