@@ -36,7 +36,7 @@ const PHRASES = [
     'Check for Updates Automatically'
 ];
 /** Single words that are names: products, palettes, institutions. */
-const NAMES = new Set(['Chroma', 'Viridis', 'Greys', 'Blues', 'Reds', 'Greens', 'Accent', 'Paired', 'Euclidean', 'Mac', 'Hutch', 'Ensembl', 'Entrez', 'Okabe-Ito']);
+const NAMES = new Set(['Chroma', 'Viridis', 'Greys', 'Blues', 'Reds', 'Greens', 'Accent', 'Paired', 'Python', 'Euclidean', 'Mac', 'Hutch', 'Ensembl', 'Entrez', 'Okabe-Ito']);
 /** A key of the keyboard written with its modifier (Alt+Up, Control+Shift+Z, Ctrl/Cmd-click, Shift+F10). */
 const CHORD = /\b(?:(?:Alt|Control|Ctrl|Shift|Meta|Cmd)[+/])+[A-Za-z0-9-]+/g;
 /** Short sentences that name a control, or a key by itself. Listed whole, so that no name in them lets a label through elsewhere. */

@@ -127,7 +127,7 @@ def saved(served):
             page.goto(_link(root, store))
             until(page, DRAWN, list(PLOTS), timeout=180)
             for pid in PLOTS:
-                page.locator(f".tile[data-tile-id='{pid}'] [aria-label^='Plot options'], .tile[data-tile-id='{pid}'] [title^='Plot options']").first.click()
+                page.locator(f".tile[data-tile-id='{pid}']").get_by_role("button", name=re.compile("Plot options")).first.click()
                 pop = page.locator(POPOVER)
                 with page.expect_download() as script:
                     pop.locator("[data-python='save']").click()

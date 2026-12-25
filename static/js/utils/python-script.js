@@ -26,7 +26,7 @@ async function scriptOf(gd) {
             background: size.transparent ? 'transparent' : 'opaque' }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok || !body.script) throw new Error(body.error || 'The server did not answer.');
+    if (!response.ok || !body.script) throw new Error(body.error || 'AnnZarro did not answer.');
     return body;
 }
 
