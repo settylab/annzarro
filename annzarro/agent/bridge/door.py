@@ -89,7 +89,7 @@ class Door:
     def _ask_as_agent(self, *what, **how):
         """:meth:`_ask` with the agent's certificate. AnnZarro may have its key in a new certificate since: that is learned once more, by a
         connection without the agent's. Before that nothing was sent."""
-        if not self.met:
+        if self.certificate and not self.met:
             self.hello()
         try:
             return self._ask(*what, self.certificate, **how)

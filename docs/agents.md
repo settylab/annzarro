@@ -524,8 +524,8 @@ It makes no request, so the user sees nothing of it.
 A prompt can also name several addresses, each after `--at`: `annzarro agent connect AZC1-... --at http://127.0.0.1:8000 --at http://lab-server:8000`.
 On AnnZarro's own computer, under the user's account, this needs no code (without sign-in, and in the desktop app). Elsewhere the command
 looks for the encrypted address at each of them and then for the page's port at each, in the order given, for 40 seconds at most. If AnnZarro is
-at none, the line that starts with `Next:` has the `ssh` command for the user.
-Without an installed `annzarro`, `uvx "annzarro>=0.10" agent connect ...` does the same where `uv` is there.
+at none, the line that starts with `Next:` has the ssh command for the user.
+Without an installed `annzarro`, `uvx "annzarro>=0.10" agent connect ...` does the same where uv is installed.
 
 For an http address the program uses only a proxy given with `--proxy`. For an https address it also uses the one of `HTTPS_PROXY` or `ALL_PROXY`.
 

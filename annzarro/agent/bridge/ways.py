@@ -160,9 +160,7 @@ def choose(*places: Place, door=True) -> Reached:
             failed.append(NotHere(sentences.nothing_answers(place.url)))
         except CannotConnect as error:
             failed.append(error)
-    if len(failed) == 1:
-        raise failed[0]
-    nowhere = NotHere(sentences.nowhere([place.url for place in places], places[0].port))
+    nowhere = failed[0] if len(failed) == 1 else NotHere(sentences.nowhere([place.url for place in places], places[0].port))
     nowhere.others = [error.said.text for error in failed if not isinstance(error, NotHere)] + [sentences.PROXY_NOT_USED] * any(map(_passes_over, places))
     raise nowhere
 
