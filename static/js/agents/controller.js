@@ -210,7 +210,7 @@ export function createController(env) {
         unlock: () => openUnlock(),
         canUnlock: () => mayUnlock,
         onChanged: () => poller.kick(),
-        onOpen: (open) => { panelOpen = open; button.setExpanded(open); if (open) poller.kick(); },
+        onOpen: (open) => { panelOpen = open; button.setExpanded(open); if (open) { poller.kick(); poller.settled().then(() => panel.opened()); } },
     });
 
     function apply(state) {

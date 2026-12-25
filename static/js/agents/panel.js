@@ -199,12 +199,10 @@ export function createPanel(ctx) {
         activity.refresh();
         paintFoot();
         focusAfter(held);       // the card may be gone: a request whose agent came is another card now
-        if (opening && document.activeElement === root) showWaiting();      // a press in the panel takes the focus: the user went on
-        opening = false;
     }
 
     /** The server was asked and nothing changed there; a dataset may have been opened here. */
-    const looked = () => { opening = false; if (!root.hidden) give.refresh(); };
+    const looked = () => { if (!root.hidden) give.refresh(); };
 
     /** Beside the view the panel starts where the view does; over it, below the header's buttons, so that the Agents button stays reachable. */
     function setTop() {
@@ -237,8 +235,10 @@ export function createPanel(ctx) {
         if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
     }
 
+    /** The server has answered the question the opening asked: it may name an agent that asked a moment ago. A press in the panel took the focus: the user went on. */
+    const opened = () => { if (!root.hidden && document.activeElement === root) showWaiting(); };
+
     let opener = null;
-    let opening = false;        // until the server's first answer, which may name an agent that asked a moment ago
     function open() {
         if (root.hidden && strip.hidden) opener = document.activeElement;
         if (state) {
@@ -250,13 +250,11 @@ export function createPanel(ctx) {
         if (state) refresh(state);
         root.focus({ preventScroll: true });
         showWaiting();
-        opening = true;
         // on the window: every listener on the document has had the key by then, whenever it was added
         keys.addEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(true);
     }
     function leave(what) {
-        opening = false;
         place(what);
         give.forget();
         say(null);
@@ -320,5 +318,5 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, showRequest, refresh, looked, say, review, open, close, fold, placeOf, focusAfter, isOpen: () => !root.hidden };
+    return { el: root, showRequest, refresh, looked, say, review, open, close, fold, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
 }

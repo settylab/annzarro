@@ -427,6 +427,7 @@ def test_a_page_sends_no_view_for_an_agent_of_another_page(world):
     expect(line).to_contain_text("is in another page of yours.")
     expect(second.locator(tick)).to_have_count(0)
     expect_stays(lambda: not sent, "the view of this page is not the agent's to see", page=second, seconds=5.0)
+    show_part(second, "Agents")
     line.locator("button:text-is('Move here')").click()
     with second.expect_request(_is_upload, timeout=30000):
         second.click(".session-card-ask button:text-is('Move')")
