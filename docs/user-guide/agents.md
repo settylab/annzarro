@@ -44,7 +44,7 @@ and paste the key it prints into the page. The page stays unlocked for {limit}`s
 - **Activity**: what you and your agents did.
 
 The number at **For you** says how much waits for you. In the other two parts a line says it too, and **Show** takes you
-there. The panel never changes the part by itself. Above the parts, always in sight, are a drawing at work with
+there. The panel never changes the part by itself. Above the parts, whichever you are in, stand a drawing at work with
 **Cancel**, **Pause all agents** and **Revoke all**.
 
 In a wide window your plots make room for the panel. In a narrow one it covers them. **Fold** turns it

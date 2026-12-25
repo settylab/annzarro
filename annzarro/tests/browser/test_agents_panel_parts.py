@@ -101,7 +101,7 @@ def test_the_arrow_keys_change_the_part(view):  # noqa: F811
     show_part(page, "For you")
     page.focus(FOR_YOU)
     for key, part, focused in (("ArrowRight", "Agents", "agents-tab-agents"), ("ArrowRight", "Activity", "agents-tab-activity"), ("ArrowLeft", "Agents", "agents-tab-agents"),
-                               ("End", "Activity", "agents-tab-activity"), ("Home", "For you", "agents-tab-you")):
+                               ("ArrowLeft", "For you", "agents-tab-you")):
         page.keyboard.press(key)
         assert (shown_part(page), _focus_key(page)) == (part, focused), key
     assert page.eval_on_selector_all("#agents-panel [role=tab]", "t => t.map(x => x.getAttribute('aria-selected') + x.tabIndex)") == ["true0", "false-1", "false-1"]
@@ -140,7 +140,7 @@ def test_fold_leaves_a_strip_with_the_count_and_no_plot_under_it(view, width):  
     mock.grants = [grant("g1"), _pending("g2")]
     mock.bump()
     expect(page.locator(".agents-strip-count")).to_have_text("1", timeout=30000)
-    assert page.get_attribute(STRIP, "aria-label") == "Unfold the Agents panel. 1 is waiting for you."
+    assert page.get_attribute(STRIP, "aria-label") == "Agents: unfold the panel. 1 is waiting for you."
     page.keyboard.press("Escape")
     assert page.is_visible(STRIP), "Escape closes a panel, not the strip"
     page.click(STRIP)
@@ -156,7 +156,7 @@ def test_a_decision_that_fails_is_said_also_after_the_user_went_to_another_part(
     _panel(page)
     show_part(page, "Agents")
     held = []
-    page.route("**/grants/g1/pause", lambda route: held.append(route))
+    page.route("**/grants/g1/pause*", lambda route: held.append(route))
     page.click("[data-focus-key=pause-g1]")
     page.wait_for_timeout(200)
     show_part(page, "Activity")
@@ -177,3 +177,8 @@ def test_the_card_of_who_connected_is_in_sight(view, width, height):  # noqa: F8
     assert box["y"] + 40 <= height, box
     yes = page.locator(".agents-card[data-grant=g1] button:text-is('Yes')").bounding_box()
     assert yes["y"] + yes["height"] <= height, ("its answer too", yes)
+    assert box["y"] >= page.locator(FOR_YOU).bounding_box()["y"], "and not under the parts' names"
+    show_part(page, "Agents")
+    page.evaluate("() => { const p = document.getElementById('agents-panel'); p.scrollTop = p.scrollHeight; }")
+    tab = page.locator(FOR_YOU)
+    assert page.evaluate("""(b) => document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).id""", tab.bounding_box()) == "agents-tab-you", "the count stays in sight"

@@ -37,8 +37,8 @@ body[data-agents-room="strip"] .tile-container { margin-right: 2.75rem; }
 .agents-warning { margin-bottom: 0.75rem; padding: 0.5rem 0.6rem; font-size: 0.85rem; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
 .agents-heading { font-size: 0.95rem; font-weight: 600; margin: 1rem 0 0.4rem; }
 .agents-row, .agents-card { padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; background: var(--az-card-bg); }
-.agents-panel { scroll-padding-top: 3.5rem; }       /* what is scrolled to stands below the head, which stays */
-.agents-tabs { margin: 0.75rem 0 0.5rem; }
+.agents-panel { scroll-padding-top: 6rem; }       /* what is scrolled to stands below the head and the parts' names with the count, which stay */
+.agents-tabs { margin: 0.75rem 0 0.5rem; position: sticky; top: 2.25rem; z-index: 1; background: var(--az-surface); }
 .agents-tabs .nav-link { color: var(--az-text); padding: 0.4rem 0.75rem; }
 .agents-tabs .nav-link.active { font-weight: 600; }
 .agents-waits { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }

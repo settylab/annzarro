@@ -88,7 +88,7 @@ export function createPanel(ctx) {
         close();
     };
     document.body.append(root, strip);
-    // the keys of the tabs (arrows, Home, End) are Bootstrap's, as in Dataset information
+    // the arrow keys of the tabs are Bootstrap's, as in Dataset information
     for (const tab of Object.values(tabs)) globalThis.bootstrap.Tab.getOrCreateInstance(tab);
 
     function showPart(part) {
@@ -106,7 +106,7 @@ export function createPanel(ctx) {
         waits.hidden = !n || shown === 'you';
         if (held && waits.hidden && !root.hidden && shown !== 'you') tabs[shown].focus({ preventScroll: true });
         stripCount.textContent = n ? String(n) : '';
-        const title = `Unfold the Agents panel${n ? `. ${words}` : ''}`;
+        const title = `Agents: unfold the panel${n ? `. ${words}` : ''}`;
         strip.title = title;
         strip.setAttribute('aria-label', title);
     }
@@ -238,6 +238,9 @@ export function createPanel(ctx) {
         place('panel');
         if (state) refresh(state);
         root.focus({ preventScroll: true });
+        // in a low window (a large zoom) what stands above the parts would push the first thing that waits out of sight
+        const first = shown === 'you' && panes.you.querySelector('.agents-card, [data-proposal]');
+        if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
         // on the window: every listener on the document has had the key by then, whenever it was added
         keys.addEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(true);
