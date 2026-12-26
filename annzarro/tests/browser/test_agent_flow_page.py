@@ -116,7 +116,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
             return agent.tool(name, **arguments)["structuredContent"]
 
         _open_panel(page)
-        page.click(".agents-waits:has-text('1 is waiting for you.') button:text-is('Show')")       # the unlock opened the panel, at Agents; the agent asked later
+        page.click(".agents-waits:has-text('1 request is waiting for you.') button:text-is('Show')")       # the unlock opened the panel, at Agents; the agent asked later
         page.click("button:has-text('Review…')")
         dialog_open(page)
         assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")

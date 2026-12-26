@@ -131,11 +131,11 @@ def test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_th
     assert shown_part(page) == "Agents" and _focus_key(page) == "pause-g1"
     for part in ("Agents", "Activity"):
         show_part(page, part)
-        assert page.is_visible(LINE) and "2 are waiting for you." in page.inner_text(LINE)
+        assert page.is_visible(LINE) and "2 requests are waiting for you." in page.inner_text(LINE)
     mock.paused = True
     mock.bump()
     expect(page.locator("button:text-is('Resume all agents')")).to_be_visible(timeout=30000)
-    assert "2 are waiting for you." in page.inner_text(LINE) and page.inner_text(".agents-badge") == "2", "also while all are paused"
+    assert "2 requests are waiting for you." in page.inner_text(LINE) and page.inner_text(".agents-badge") == "2", "also while all are paused"
     page.click(f"{LINE} button:text-is('Show')")
     assert shown_part(page) == "For you" and page.is_hidden(LINE)
     assert page.is_visible(".agents-card[data-grant=g2]") and page.is_visible(".agents-card[data-render=r1]")
@@ -144,7 +144,24 @@ def test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_th
     mock.bump()
     expect(page.locator(FOR_YOU)).to_have_text("For you (1)", timeout=30000)
     show_part(page, "Activity")
-    assert "1 is waiting for you." in page.inner_text(LINE)
+    assert "1 request is waiting for you." in page.inner_text(LINE)
+
+
+@pytest.mark.parametrize("waits, words", [(("render",), "1 request is waiting"), (("proposal",), "1 proposal is waiting"), (("proposal", "proposal"), "2 proposals are waiting"),
+                                          (("proposal", "render"), "2 requests are waiting")], ids=lambda v: v if isinstance(v, str) else "")
+def test_the_button_the_line_and_the_strip_say_what_waits_in_the_same_words(view, waits, words):  # noqa: F811
+    mock = AgentMock()
+    mock.grants, mock.renders = [grant("g1")], [_render(f"r{n}") for n, what in enumerate(waits) if what == "render"]
+    for what in waits:
+        if what == "proposal":
+            mock.propose(_doc(CHANGED))
+    page = view(mock)
+    _panel(page)
+    show_part(page, "Activity")
+    expect(page.locator(".agents-waits span")).to_have_text(f"{words} for you.", timeout=30000)
+    assert page.get_attribute("#btn-agents", "aria-label") == f"Agents: {words}"
+    page.click("button:text-is('Fold')")
+    assert page.get_attribute(STRIP, "aria-label") == page.get_attribute(STRIP, "title") == f"Agents: unfold the panel. {words} for you."
 
 
 def test_a_running_drawing_and_the_stops_for_all_stand_above_every_part(view):  # noqa: F811
@@ -219,7 +236,7 @@ def test_fold_leaves_a_strip_with_the_count_and_no_plot_under_it(view, width):  
     mock.grants = [grant("g1"), _pending("g2")]
     mock.bump()
     expect(page.locator(".agents-strip-count")).to_have_text("1", timeout=30000)
-    assert page.get_attribute(STRIP, "aria-label") == "Agents: unfold the panel. 1 is waiting for you."
+    assert page.get_attribute(STRIP, "aria-label") == "Agents: unfold the panel. 1 request is waiting for you."
     page.keyboard.press("Escape")
     assert page.is_visible(STRIP), "Escape closes a panel, not the strip"
     page.click(STRIP)
