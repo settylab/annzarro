@@ -13,6 +13,7 @@ from annzarro.server.agent.guide_controls import CHOOSER, CONTROLS, HEADER
 from annzarro.tests.browser.test_agents_page import _panel
 from annzarro.tests.browser.test_agents_proposals import P1, P2, T1, _mock, _open, browser, server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_what_will_change import plot, table
+from annzarro.tests.browser.waits import expect_stays
 
 PAGE = "0123456789abcdef"
 TYPES = sorted({t for c in CONTROLS.values() for t in c.types})
@@ -142,11 +143,22 @@ def test_the_header_and_the_chooser_are_found(opened):
 SPLIT_PLACE = ".tile-selector:not([data-is-bottom-selector])"
 
 
+def middle(button):
+    b = button.bounding_box()
+    return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+
+
+def takes_presses(page, x, y):
+    """Wait until a press at this place counts again: for a moment the page ignores one where the box just stood."""
+    page.wait_for_function("([x, y]) => window.dispatchEvent(new MouseEvent('mousedown', { cancelable: true, clientX: x, clientY: y }))", arg=[x, y], timeout=10000)
+
+
 def ringed(page, selector):
-    """Wait until the ring lies round the one element of ``selector`` (the panels may still be moving)."""
+    """Wait until the ring lies round the one element of ``selector`` (the panels may still be moving) and a press on it counts."""
     page.wait_for_function("""(sel) => { const all = document.querySelectorAll(sel), ring = document.querySelector('.agents-guide-ring');
         if (all.length !== 1 || !ring || ring.hidden) return false; const a = all[0].getBoundingClientRect(), b = ring.getBoundingClientRect();
         return ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(a[k] - b[k]) <= 8); }""", arg=selector, timeout=10000)
+    takes_presses(page, *middle(page.locator(selector)))
 
 
 def press_next(page):
@@ -423,13 +435,50 @@ def test_the_second_press_of_a_double_press_reaches_nothing_beneath_the_box(open
     page = opened()
     start(page, *steps)
     page.evaluate(HEARD)
-    button = page.locator("#agents-guide button", has_text=name).bounding_box()
-    x, y = button["x"] + button["width"] / 2, button["y"] + button["height"] / 2
+    x, y = middle(page.locator("#agents-guide button", has_text=name))
     page.mouse.dblclick(x, y)
     assert page.locator("#agents-guide").count() == 0 and page.evaluate("() => window.__heard") == []
-    page.wait_for_timeout(600)          # fixed-wait-ok: longer than the page ignores such a press
+    takes_presses(page, x, y)
     page.mouse.click(x, y)
     assert page.evaluate("() => window.__heard") == ["pointerdown", "mousedown", "click"], "a later press counts"
+
+
+#: "End guide" lies over an entry of the list of new panels: found by the test and not taken for granted, for the places depend on the page.
+OVER_AN_ENTRY = """() => {
+    const box = document.getElementById('agents-guide'), end = [...box.querySelectorAll('button')].find((b) => b.textContent === 'End guide').getBoundingClientRect();
+    const x = end.left + end.width / 2, y = end.top + end.height / 2;
+    const beneath = document.elementsFromPoint(x, y).find((e) => !box.contains(e));
+    const entry = beneath && beneath.closest('[data-guide^="add."]');
+    return entry ? { x, y, entry: entry.dataset.guide } : null;
+}"""
+
+
+@pytest.mark.parametrize("meanwhile", ["nothing", "locked"])
+def test_a_real_double_click_on_end_guide_over_the_list_of_new_panels_adds_none(opened, meanwhile):
+    page = opened()
+    tried = {}
+    for name in ("add.cell-grouping", "add.cell-gene", "add.cell-count", "add.gene-signature"):
+        start(page, step(name))
+        page.wait_for_function("() => document.querySelector('.agents-guide-ring').getClientRects().length > 0", timeout=30000)
+        place = tried[name] = page.evaluate(OVER_AN_ENTRY)
+        if place:
+            break
+        end = page.locator("#agents-guide button:text-is('End guide')")
+        x, y = middle(end)
+        end.click()
+        takes_presses(page, x, y)
+    assert place, f"the button lies over an entry in none of these, so the test shows nothing: {tried}"
+    tiles, focus = page.locator("[data-tile-id] .tile-title").count(), "() => document.activeElement.id"
+    if meanwhile == "locked":
+        page.evaluate("() => document.querySelector('#agents-guide').addEventListener('click', () => setTimeout(() => window.__guide.guides.stop()), true)")
+    page.mouse.dblclick(place["x"], place["y"])
+    after = page.evaluate(focus)
+    takes_presses(page, place["x"], place["y"])
+    expect_stays(lambda: page.locator("[data-tile-id] .tile-title").count() == tiles, "no panel is added", page=page, seconds=1)
+    assert page.locator("#agents-guide").count() == 0 and page.locator("[data-tile-id] .tile-title").count() == tiles
+    assert page.evaluate(focus) == after, "nothing moves the focus later"
+    page.mouse.click(place["x"], place["y"])
+    expect(page.locator("[data-tile-id] .tile-title")).not_to_have_count(tiles, timeout=30000)          # the same press later adds the panel: the place was the right one
 
 
 MOVED = """async () => {

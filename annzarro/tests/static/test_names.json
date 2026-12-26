@@ -2552,6 +2552,7 @@
   "test_a_guide_whose_agent_was_paused_ends_in_the_page",
   "test_a_page_locked_while_a_guide_starts_shows_no_guide",
   "test_a_press_where_the_box_stood_before_the_next_step_reaches_nothing",
+  "test_a_real_double_click_on_end_guide_over_the_list_of_new_panels_adds_none",
   "test_a_second_guide_does_not_start_while_one_runs",
   "test_a_step_whose_panel_is_gone_or_of_another_kind_rings_nothing",
   "test_a_text_that_pretends_to_be_annzarro_stands_in_the_agents_frame_as_text",
