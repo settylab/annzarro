@@ -2,7 +2,7 @@
 // history entry, and what a step changes on screen (utils/url-history.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, MERGE_MS } from '../../../static/js/utils/url-history.js';
+import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, comparable, MERGE_MS } from '../../../static/js/utils/url-history.js';
 
 const run = (policy, steps) => steps.map(([now, path, capped]) => {
     const how = policy.decide({ now, path });
@@ -208,7 +208,7 @@ test('an unrecorded change is a setting, a panel, a share or a focus that differ
     assert.equal(unrecordedChange(base({ id: 'cell-plot-1', size: 5 }), base({ id: 'cell-plot-1', size: 4 })), true);
     assert.equal(unrecordedChange(base({ id: 'cell-plot-1' }, { focusedGene: 'G' }), base({ id: 'cell-plot-1' })), true);
     // a size that follows the plot area is derived, not a change
-    assert.equal(unrecordedChange(base({ id: 'cell-plot-1', pointSize: 7 }), base({ id: 'cell-plot-1', pointSize: 3 })), false);
+    assert.equal(unrecordedChange(base({ id: 'cell-plot-1', autoPointSize: true, pointSize: 7 }), base({ id: 'cell-plot-1', autoPointSize: true, pointSize: 3 })), false);
 });
 
 test('a row height that was dragged is an unrecorded change', () => {
@@ -300,4 +300,12 @@ test('viewJson: an empty zoom or camera is no key, so the draw that sets it by i
     const zoomed = { layout: { panelConfigs: { a: { x: 1, z: null, viewport2D: { xrange: [0, 1] } } } } };
     assert.notEqual(viewJson(zoomed), viewJson(bare), 'a real zoom is still a difference');
     assert.deepEqual(JSON.parse(viewJson(zoomed)).layout.panelConfigs.a.viewport2D, { xrange: [0, 1] });
+});
+
+test('a size without a switch is the user\'s: Cell Count keeps its points\' size and opacity so', () => {
+    for (const [was, now] of [[{}, { pointSize: 6 }], [{ pointSize: 6 }, { pointSize: 9 }], [{ pointOpacity: 1 }, { pointOpacity: 0.4 }]]) {
+        assert.notDeepEqual(comparable(was), comparable(now), 'a step back redraws the plot');
+    }
+    assert.equal(comparable({ pointSize: 9, autoPointSize: true }).pointSize, undefined, "the switch is on: the size is the page's own");
+    assert.equal(comparable({ pointSize: 9, autoPointSize: false }).pointSize, 9);
 });

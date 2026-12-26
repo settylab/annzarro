@@ -739,6 +739,26 @@ def test_the_cell_points_layer_combines_with_filled_isolines_and_takes_a_point_s
         page.locator(f"{S} .ccnt-plot").screenshot(path=os.path.join(shot, "points-fill-lines.png"))
 
 
+def test_undo_goes_back_through_the_size_and_the_opacity_of_the_points(page, served):
+    """Two controls, two steps, and each step back is on the plot itself."""
+    _open(page, served, {CC: _points_config(False, layers={"points": True})})
+    _drawn(page, "density2d")
+    _points_options(page)
+    for step, (field, key, value) in enumerate([(POINT_SIZE, "pointSize", "6"), (POINT_OPACITY, "pointOpacity", "0.4")], 1):
+        page.fill(field, value)
+        page.press(field, "Enter")
+        _drawn(page, "density2d", f"c.{key} === {value}")
+        until(page, "(n) => (((history.state || {}).azIdx) || 0) === n", step)
+    page.keyboard.press("Escape")
+    page.wait_for_selector(PLOT_OPTIONS, state="detached")
+    marker = "([s, size, faint]) => { const t = [...document.querySelector(s + ' .ccnt-plot').data].find((t) => t.type === 'scattergl'); " \
+        "return !!t && t.marker.size === size && ((t.marker.opacity ?? t.opacity ?? 1) < 0.5) === faint; }"
+    until(page, marker, [S, 6, True])
+    for size in (6, 3):
+        page.click("#view-undo")
+        until(page, marker, [S, size, False])
+
+
 def test_the_cell_points_layer_draws_a_seeded_sample_above_the_cap_and_says_so(page, served):
     _open(page, served, {CC: _points_config(True, layers={"fill": True})})
     _drawn(page, "density2d")
