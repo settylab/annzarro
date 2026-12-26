@@ -156,6 +156,7 @@ A proposal appears as a card under **For you**. It shows who proposed it, why, a
 - **Preview** opens the view with a bar at hand: **Keep** it or **Discard** it. A reload discards it too.
 - **Accept** opens it at once. **Undo** brings your view back.
 - **Decline** removes the card.
+- Where the proposal is for a dataset you do not have open, see {ref}`agents-another-dataset`.
 
 An agent asks every time. In its row you can choose **Add panels without asking** or **Change this view without asking**, if your
 site offers them. That holds only in this tab, while you see it and are not at work in it. Each change can be undone, and closing the tab ends it.
@@ -166,7 +167,21 @@ The notice of a change names the first three things AnnZarro found changed, with
 Each drawing asks you first, unless you chose Always for that dataset, because the picture leaves AnnZarro for the agent. Your browser tab
 draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. The results are in the part
 **For you**, under **Drawn for you**, with **Add to view** and **Download**. **Add to view** opens the plot in your view, beside what is
-there, with the panels it reads; **Undo** takes it back. It shows the cells you have in view, and the dataset it was drawn from has to be open.
+there, with the panels it reads; **Undo** takes it back. It shows the cells you have in view.
+
+(agents-another-dataset)=
+### A proposal or a drawing of another dataset
+
+An agent can work with several datasets, and you have one open. A drawing or a proposal of another one has two buttons:
+
+- **Open** *that dataset* **and add** (for a proposal that replaces your view: **and accept**) opens the dataset as you would, with the questions a
+  switch asks, and then adds the plot. One **Undo** takes both back. If the dataset does not open, nothing is added.
+- **Add to this dataset** (or **Accept on this dataset**) shows it with the data you have open. It behaves
+  as a [panel set of another dataset](panel-sets.md) does: columns, genes, cells and groups are matched by name. AnnZarro says which
+  dataset the plot shows now, and names a saved zoom and fixed ranges, which are kept.
+
+The agent is not told which of the two you chose beyond what it may read: if you add a proposal to another dataset, it hears the same
+as if you had declined it there.
 
 ## Pause and Revoke
 

@@ -723,6 +723,9 @@ changed before this choice arrived, so nothing more was allowed": choose again i
 
 **Another dataset.** An allowed agent works with the datasets the user gave it at **Allow**. In a tab on another dataset its row
 offers **Add this dataset** and **Choose datasets…**; nothing else adds one.
+A proposal or a drawing of one of its datasets can still be used there: the user opens its dataset with the same press, or adds it to the dataset
+that is open. You hear nothing of a dataset you were not given: such a proposal ends as `closed`, without a result, whether the user added it
+there or declined it. `closed` is no judgement of the proposal.
 
 **Many datasets.** The user can also let an agent read every dataset they can open, for {limit}`every.DAYS` days at a time. `whoami` then lists the names, up to
 {limit}`every.PAGE` in one answer. Where there are more, it says so: call it again with `after` set to the last name. `complete: false`

@@ -311,9 +311,10 @@ that must fail a named test.
   once per proposal, only in pages whose open dataset is the proposal's, never opens the panel and never takes the
   focus (amendment 1). Both pieces of agent text go through `quoted`.
 - **A page on another dataset** shows the card with the line "For <dataset>, which is not open in this tab." and
-  **Decline** only (decided). Opening that dataset is the user's own act with the user's own controls; then the
-  card is whole. A proposal never switches the dataset (invariant 11), so the card's dataset line of view-diff
-  section 5 never appears for a proposal.
+  three buttons (changed for 0.10.0; it was **Decline** only): **Open <dataset> and accept**, which is the user's own switch of the
+  dataset and then the accept, one history step; **Accept on this dataset**, which opens the proposal over the open one; and **Decline**. The
+  second and Decline end the proposal as `closed`, without a result: the agent is told the same for both. Both ways are the
+  user's press: an unasked apply takes neither, and a proposal never switches the dataset by itself (invariant 11).
 - Polling stays M2's, plus 2 seconds while this page previews a proposal (a withdrawal must be seen promptly).
 
 ### 5.2 What the card holds, top to bottom

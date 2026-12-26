@@ -126,6 +126,21 @@ def _names(rows) -> dict:
     return datasets.shown(_config(), g.agent_user, list(dict.fromkeys(datasets.of_rows([*agents, *rows]))))
 
 
+def _open_name(opened, names_of):
+    """What the page calls the dataset it has open, told apart from the names of the rows (``names_of``), which stay as they are: the answer to a
+    decision, which knows of no open dataset, says those too."""
+    if not opened or datasets.resolve(_config(), g.agent_user, opened) is None:
+        return None
+    here = datasets.whole(_config(), g.agent_user, opened)
+    name = said = datasets.shown(_config(), g.agent_user, list(dict.fromkeys([here, *names_of])))[here]
+    others = {its for path, its in names_of.items() if not datasets.is_open(_config(), g.agent_user, path, opened)}
+    n = 1
+    while said in others:           # a restricted user's names are numbered: the rows' numbers were given without this one
+        n += 1
+        said = f"{name} ({n})"
+    return said
+
+
 def _named(rows, names_of=None):
     """``(rows, {what a row calls a dataset: the name the dataset button shows})`` (``datasets.for_page``)."""
     return datasets.for_page(g.agent_user, rows, _names(rows) if names_of is None else names_of)
@@ -206,12 +221,11 @@ def get_state():
             body[key] = _against_open(body[key], ones)
         sections = ("grants", "requests", "renders", "drawn", "proposals", "guides", "activity_tail")
         kept = sections[:-1] if datasets.restricted(g.agent_user) else sections         # a restricted user's records hold names, no paths
-        here = datasets.whole(_config(), g.agent_user, opened) if opened and datasets.resolve(_config(), g.agent_user, opened) else None
-        names_of = _names([*([{"dataset": here}] if here else []), *(row for key in kept for row in body[key])])       # the open dataset's name is told apart from the rows' too
+        names_of = _names([row for key in kept for row in body[key]])
         for key in sections:
             body[key], names = (_records if key == "activity_tail" else _named)(body[key], names_of)
             body["dataset_names"].update(names)
-        body["open_name"] = names_of[here] if here else None
+        body["open_name"] = _open_name(opened, names_of)
         reply = jsonify(body)
     reply.headers.update(headers)
     return reply

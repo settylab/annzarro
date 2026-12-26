@@ -77,7 +77,7 @@ export async function emptyAtZoom(document, idOf = (id) => id) {
 function nothingInSight(plot) {
     const axes = plot && plot._fullLayout && [plot._fullLayout.xaxis, plot._fullLayout.yaxis];
     if (!axes || !axes.every((axis) => axis && axis.type === 'linear' && Array.isArray(axis.range))) return false;
-    const [[x0, x1], [y0, y1]] = axes.map((axis) => [Math.min(...axis.range), Math.max(...axis.range)]);
+    const [[x0, x1], [y0, y1]] = axes.map(({ range: [a, b] }) => (a < b ? [a, b] : [b, a]));
     const points = (plot.data || []).filter((t) => t.x && t.y && t.x.length && typeof t.x[0] === 'number' && t.visible !== false);
     return points.length > 0 && !points.some((t) => { for (let i = 0; i < t.x.length; i++) if (t.x[i] >= x0 && t.x[i] <= x1 && t.y[i] >= y0 && t.y[i] <= y1) return true; return false; });
 }
