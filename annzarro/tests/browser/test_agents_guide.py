@@ -196,7 +196,8 @@ def test_the_ring_goes_to_what_the_press_made(opened, name):
     pressed = f"[data-guide='{name}']" if name.startswith("panel.") else f".tile-selector[data-is-bottom-selector] [data-guide='{name}']"
     ringed(page, pressed)
     page.locator(pressed).click()
-    made = SPLIT_PLACE if name.startswith("panel.") else f".tile[data-tile-id^='{name.removeprefix('add.')}']:not([data-tile-id='{P1}'])"
+    # below the last panel the list at the bottom is the empty place already
+    made = ".tile-selector[data-is-bottom-selector]" if name == "panel.split-below" else SPLIT_PLACE if name.startswith("panel.") else f".tile[data-tile-id^='{name.removeprefix('add.')}']:not([data-tile-id='{P1}'])"
     page.wait_for_selector(made)
     try:
         ringed(page, made)
@@ -223,6 +224,22 @@ def test_a_place_filled_before_next_is_told_as_filled_and_its_panel_is_the_next_
     page.locator("#agents-guide button", has_text="Back").click()
     says(page, "The new place has its panel.")
     assert look(page)["ring"] is None, "a ring on the split button would ask for a second split"
+
+
+def test_a_split_below_a_panel_that_is_not_the_last_makes_a_place_and_below_the_last_one_it_is_the_list_at_the_bottom(opened):
+    page = opened({P1: plot(P1), P2: plot(P2)})
+    start(page, step("panel.split-below", panel=P1))
+    ringed(page, f".tile[data-tile-id='{P1}'] [data-guide='panel.split-below']")
+    page.locator(f".tile[data-tile-id='{P1}'] [data-guide='panel.split-below']").click()
+    ringed(page, SPLIT_PLACE)
+    says(page, "The new place is here.")
+    page.locator("#agents-guide button", has_text="End guide").click()
+    start(page, step("panel.split-below", panel=P2))
+    ringed(page, f".tile[data-tile-id='{P2}'] [data-guide='panel.split-below']")
+    page.locator(f".tile[data-tile-id='{P2}'] [data-guide='panel.split-below']").click()
+    ringed(page, ".tile-selector[data-is-bottom-selector]")
+    page.locator(".tile-selector[data-is-bottom-selector] [data-guide='add.cell-table']").click()
+    says(page, "The new place has its panel.")
 
 
 def test_only_a_new_panel_of_the_steps_kind_counts_and_two_steps_make_two(opened):

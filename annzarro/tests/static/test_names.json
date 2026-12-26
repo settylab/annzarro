@@ -2588,6 +2588,7 @@
   "test_a_real_double_click_on_end_guide_over_the_list_of_new_panels_adds_none",
   "test_a_second_guide_does_not_start_while_one_runs",
   "test_a_second_press_that_is_held_reaches_nothing_when_it_is_let_go",
+  "test_a_split_below_a_panel_that_is_not_the_last_makes_a_place_and_below_the_last_one_it_is_the_list_at_the_bottom",
   "test_a_step_whose_panel_is_gone_or_of_another_kind_rings_nothing",
   "test_a_text_that_pretends_to_be_annzarro_stands_in_the_agents_frame_as_text",
   "test_a_waiting_guide_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it",
