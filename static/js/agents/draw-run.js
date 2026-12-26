@@ -46,23 +46,27 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
         const beat = globalThis.setInterval(heartbeat, HEARTBEAT_MS);
         held.hold(id, () => gate.release(id));      // only this page can open its gate, so only this page shows Draw now
         await heartbeat();
+        const ids = claimed.panels.map((p) => p.id);
+        const uploaded = new Set();
+        const upload = async (panel, body) => {
+            if (stop || uploaded.has(panel)) return;
+            uploaded.add(panel);
+            try { await api.upload(id, claim, panel, body); } catch (error) {
+                if (!isRefusal(error)) throw error;
+                stop = true;                  // refused: the request is over or not ours any more
+            }
+        };
+        const notDrawn = async (state, reason) => {      // the plots there are stay; the request is over, and the next one begins
+            for (const panel of ids) await upload(panel, uploadBody({ panel, ok: false, state, reason }));
+            if (!stop) await api.done(id, claim);
+        };
         try {
             // nothing of the app boots in the frame until the page is quiet (amendment 3: a request starts when the page has had no input for 2 s)
             if (!await gate.whenIdle(() => stop || isStopped(), id)) return;
             phase = PHASE.drawing;
             const frame = await host.open({ id, dataset: claimed.dataset });
             if (stop) return;
-            const ids = claimed.panels.map((p) => p.id);
             const timeoutMs = limits.plot_s * 1000;
-            const uploaded = new Set();
-            const upload = async (panel, body) => {
-                if (stop || uploaded.has(panel)) return;
-                uploaded.add(panel);
-                try { await api.upload(id, claim, panel, body); } catch (error) {
-                    if (!isRefusal(error)) throw error;
-                    stop = true;                  // refused: the request is over or not ours any more
-                }
-            };
             const hooks = {
                 before: async () => {          // checked again just before the plot is sized: input since the turn was taken ends the wait
                     phase = waiting;
@@ -80,8 +84,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             // filter (R6): the dormant parts stay where they are, and what did not apply comes back on each record as `subset` (utils/subset-record.js)
             const opened = await frame.headless().open(claimed.document, { dataset: claimed.dataset, staged: true, only: ids, timeoutMs, nameCells: claimed.name_cells === true });
             if (opened.status !== 'success') {
-                for (const panel of ids) await upload(panel, uploadBody({ panel, ok: false, state: opened.status || 'error', reason: opened.message || 'The set could not be opened.' }));
-                if (!stop) await api.done(id, claim);
+                await notDrawn(opened.status || 'error', opened.message || 'The set could not be opened.');
                 return;
             }
             const plan = check ? planCheck(((claimed.document.view || {}).layout || {}).hierarchy, ids) : null;      // the rows of the layout, or 720 by 450 each
@@ -113,7 +116,10 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             }
             if (!stop) await api.done(id, claim);
         } catch (error) {
-            if (!stop && error && error.message !== 'stopped') console.warn('Drawing for an agent stopped:', error);
+            if (!stop && !isStopped() && error && error.message !== 'stopped') {
+                console.warn('Drawing for an agent stopped:', error);
+                await notDrawn('error', error.forReader ? error.message : 'The drawing broke off.').catch(() => {});      // the server does not answer: the claim lapses
+            }
         } finally {
             stop = true;      // a heartbeat answered later does not close the next request's frame
             globalThis.clearInterval(beat);

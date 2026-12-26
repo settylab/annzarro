@@ -18,8 +18,15 @@
 
 import { documents } from './contract.js';
 
-/** The longest the frame's app may take to be ready, ms. */
-const READY_MS = 60000;
+/** The longest the frame may take until its app has started, ms: it lists the datasets first, which a slow disk makes long. */
+const START_MS = 60000;
+
+/** `call`, or an error whose words are for the reader (`forReader`) after `ms`. */
+function within(call, ms, words, win) {
+    let timer = null;
+    const late = new Promise((_, reject) => { timer = win.setTimeout(() => reject(Object.assign(new Error(words), { forReader: true })), ms); });
+    return Promise.race([call, late]).finally(() => win.clearTimeout(timer));
+}
 
 /** A hidden tab does not run animation frames: the longest a wait for one lasts, ms. */
 const STEP_MS = 100;
@@ -34,14 +41,13 @@ function tick(win) {
     });
 }
 
-/** Wait for `test()` to return something, checked at every tick (a frame, or the timer where frames are paused), up to `ms`. */
-function until(test, ms, win) {
+/** Wait for `test()` to return something, checked at every tick (a frame, or the timer where frames are paused), while `wanted()`. */
+function until(test, wanted, win) {
     return new Promise((resolve, reject) => {
-        const end = Date.now() + ms;
         const look = () => {
             const found = (() => { try { return test(); } catch { return null; } })();
             if (found) return resolve(found);
-            if (Date.now() > end) return reject(new Error('The drawing frame did not start in time.'));
+            if (!wanted()) return reject(new Error('The drawing frame was closed.'));
             return tick(win).then(look);
         };
         look();
@@ -54,9 +60,10 @@ function until(test, ms, win) {
  * @param {Function} [deps.headers] - () => {header: value} the owner's header when login is off; empty with sign-in
  * @param {Window} [deps.win]
  * @param {Function} [deps.fetchFn]
+ * @param {number} [deps.startMs]
  */
 // export-unused-ok: consumed by the page lane's drawing queue (M2 step 3)
-export function createStageHost({ appUrl, headers = () => ({}), win = window, fetchFn = (...a) => window.fetch(...a) }) {
+export function createStageHost({ appUrl, headers = () => ({}), win = window, fetchFn = (...a) => window.fetch(...a), startMs = START_MS }) {
     let frame = null;
     let claimed = false;
     let cut = null;      // ends the calls under way with an error: what runs in a removed frame never answers
@@ -92,28 +99,34 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
         frame.style.cssText = 'position:fixed;left:-30000px;top:0;width:1440px;height:900px;border:0;opacity:0;pointer-events:none;';
         claimed = true;
         win.annzarroAgentStage = { accepts: (w) => claimed && !!frame && w === frame.contentWindow };
+        const there = frame;
         const address = appUrl(`${STAGE}?dataset_path=${encodeURIComponent(claim.dataset)}`);
         const extra = headers() || {};
-        if (Object.keys(extra).length) {
-            const response = await fetchFn(address, { headers: extra, credentials: 'same-origin' });
-            if (!response.ok) { close(); throw new Error(`The drawing frame was refused (${response.status}).`); }
-            const base = `<base href="${new URL(appUrl('/'), win.location.href).href}">`;
-            frame.srcdoc = (await response.text()).replace('<head>', `<head>${base}`);
-        } else {
-            frame.src = address;
-        }
-        doc.body.appendChild(frame);
-        const there = frame;
+        const start = async () => {
+            if (Object.keys(extra).length) {
+                const response = await fetchFn(address, { headers: extra, credentials: 'same-origin' });
+                if (!response.ok) throw new Error(`The drawing frame was refused (${response.status}).`);
+                const base = `<base href="${new URL(appUrl('/'), win.location.href).href}">`;
+                const text = await response.text();
+                if (frame !== there) return;      // given up meanwhile: a later frame is not this one's
+                there.srcdoc = text.replace('<head>', `<head>${base}`);
+            } else {
+                there.src = address;
+            }
+            doc.body.appendChild(there);
+            const app = await until(() => there.contentWindow && there.contentWindow.annzarroHeadless && there.contentWindow.annzarro, () => frame === there, win);
+            await app.ready;
+        };
         try {
-            await orClosed(until(() => there.contentWindow && there.contentWindow.annzarroHeadless && there.contentWindow.annzarro && there.contentWindow, READY_MS, win));
+            await within(orClosed(start()), startMs, `The drawing did not start: the hidden page AnnZarro draws in was not ready after ${Math.round(startMs / 1000)} seconds.`, win);
         } catch (error) {
-            close();
+            if (frame === there) close();
             throw error;
         }
         return {
             window: () => there.contentWindow,
-            /** The frame's page API (app/headless.js), for the lane's own opening of a set. */
-            headless: () => { const api = there.contentWindow.annzarroHeadless; return { ...api, open: (...args) => orClosed(api.open(...args)) }; },
+            /** The frame's page API (app/headless.js), for the lane's own opening of a set. It reads the dataset's facts before the set's limit begins: hence the longer one here. */
+            headless: () => { const api = there.contentWindow.annzarroHeadless; return { ...api, open: (set, options = {}) => within(orClosed(api.open(set, options)), (options.timeoutMs || 0) + startMs, 'The panel set was not opened in time.', win) }; },
             size,
             /** app/headless.js `run` in the frame; its `resize` is the frame's size. */
             run: (document, options = {}, { before = null, ...hooks } = {}) => {

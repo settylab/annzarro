@@ -61,7 +61,7 @@ import { colourKind } from './utils/memory-guard.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
 import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, noteAnswer, wasDeclined, linkSize, withSubsetSize } from './utils/link-confirm.js';
-import { carriedRequest, intentAfterChoice, intentAfterView, loadKept, saveKept, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
+import { carriedRequest, intentAfterChoice, intentAfterView, inStage, loadKept, saveKept, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
@@ -215,7 +215,9 @@ const App = (function() {
             // what the user does from here on is noted, even before the address follows the view (the opening view's entry)
             _history.watchActions();
             await leaveUndecidedPreview(_history.putState);      // a reload during a proposal's preview: the view from before it
-            const earlyLink = await _parseDeepLink();
+            // the hidden frame of a drawing takes its set alone (app/headless.js): it opens nothing by itself, so nothing is asked where nobody sees it
+            const drawsOnly = inStage();
+            const earlyLink = drawsOnly ? null : await _parseDeepLink();
             let linkLoad = earlyLink ? _beginLinkLoad(earlyLink) : null;
             
             // Check for autosave session before initializing panel manager.
@@ -267,7 +269,7 @@ const App = (function() {
             const autosave = SessionManager.autoRestoreCandidate({ navigation });
             let deepLink = earlyLink;
             // nothing is opened by itself after a session that did not finish: the welcome screen offers it
-            let holdBack = SessionManager.startHeldBack(autosave);
+            let holdBack = drawsOnly || SessionManager.startHeldBack(autosave);
             if (deepLink && deepLink.view && SessionManager.linkDidNotFinishHere()) {
                 holdBack = true;
                 // the reload of a tab that ended while it drew this view: it is
