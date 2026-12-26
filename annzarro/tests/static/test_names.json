@@ -14965,6 +14965,7 @@
   "what leaves the page holds no name and no path of another dataset, and the names in use stay"
  ],
  "annzarro/tests/js/names-of-sets-and-columns.test.mjs": [
+  "${kind}: walks over four datasets, a name given, changed or taken off now and then: each dataset shows its own, and what is given is never written into",
   "a Cell Count: the names of its sets, and the names and colours of its inputs",
   "a column of one group loses its name; a column that names no group keeps it",
   "a condition that finds its column by the title alone is tied to the column",
@@ -14972,6 +14973,7 @@
   "a formula written anew over the second dataset keeps its text there and on the first",
   "a name given here is this dataset\\'s own, and a table whose column is gone still knows whose names it holds",
   "a set moved or changed meanwhile: a name goes to the set it was given to",
+  "a table that keeps names and has none in use: another object with the mark of the dataset that opens",
   "a view an agent sends back does not lose the names kept for sets and columns",
   "the threshold a statistic says is no name given by hand"
  ],
