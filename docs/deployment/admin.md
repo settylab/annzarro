@@ -672,7 +672,7 @@ that is whole and readable for the user AnnZarro runs as, or move it away; after
 A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to
 the machine, not the port on it). On a shared machine use login. The Agents panel says so while login is off.
 
-The settings below are read at start, like the switch.
+The settings below are read at start: a change needs a restart.
 
 | Key | Meaning |
 |---|---|
@@ -710,7 +710,7 @@ When it goes off, agents lose at once what a tick had given them: numbers and SV
 Values whatever AnnZarro sees, and `false` to offer them never.
 
 A proxy in front that asks for its own sign-in must let `<prefix>/mcp`, `<prefix>/agent` and `<prefix>/api/v1/agent/` through: these authenticate
-themselves. (A proxy that sends HTTP Basic credentials is fine: the Agents page ignores a scheme other than `Bearer`.) Behind a proxy, set
+themselves. (A proxy that sends HTTP Basic credentials is fine: AnnZarro ignores a scheme other than `Bearer` there.) Behind a proxy, set
 `server.proxy_count` to the number of proxies: a request that carries `Forwarded` or `X-Forwarded-*` headers while it is 0 is not
 treated as coming from this machine: without sign-in plain HTTP is then refused for it, and the owner's unlock and local pairing with it; with sign-in it counts as plain HTTP. Agents' kept
 view of the page is a file in the state directory's `run/` folder (private, 30 minutes at most, removed when the server stops).

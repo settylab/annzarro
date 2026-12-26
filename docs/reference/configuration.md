@@ -273,14 +273,14 @@ then corrects its estimate with the measured total ("measured" in the subset dia
 
 ## `agent`
 
-AI agent connections ({ref}`admin-agent-connections`). Read once, when the server starts.
+AI agent connections ({ref}`admin-agent-connections`). Read when the server starts, so a change needs a restart.
 
 ```{agent-settings}
 ```
 
 What the settings above do not say:
 
-- `connections`: there is no admin control for it. Off, the server has no agent route at all (none is registered, rather than refused). Agents can act only for a signed-in user or, where login is off, from a page its owner unlocked, or for visitors where `visitors` is on ({ref}`admin-agent-connections`). `annzarro start --agents` turns it on for one run.
+- `connections`: where the file turns it on, an administrator can turn agents off and on again without a restart (**No agents** in **Admin ▸ Settings**). Off in the file, the server has no agent route at all (none is registered, rather than refused). Agents can act only for a signed-in user or, where login is off, from a page its owner unlocked, or for visitors where `visitors` is on ({ref}`admin-agent-connections`). `annzarro start --agents` turns it on for one run.
 - `port`, `entrance`, `plain_http`: which ways agents have, and what each leaves readable, is in {ref}`the hosting checklist <checklist-agent-ways>`. A firewall or a container needs a fixed `port`.
 - `images`: a user who sets it to never has such requests declined at once, with no card.
 - `owner_max_age_h`, `owner_idle_h`: a value outside the range stops the start, and an idle time must not be above its maximum age.

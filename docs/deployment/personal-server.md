@@ -28,7 +28,7 @@ prints it (`Agents connect to https://127.0.0.1:8766 ...` for a page on port 876
 ssh -N -L 8765:127.0.0.1:8765 -L 8766:127.0.0.1:8766 you@workstation
 ```
 
-Then copy the prompt in the **Agents** panel ({doc}`../user-guide/agents`) and answer that the agent runs where your browser is.
+Then copy the prompt in the **Agents** panel ({doc}`../user-guide/agents`). It is the same wherever the agent runs.
 
 ## On a workstation
 

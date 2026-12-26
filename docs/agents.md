@@ -14,8 +14,8 @@ The short version:
 3. Check it, look at the render, and fix what the findings say.
 4. Hand it over as a link, a file or a stored set, and tell the user which one and where it is.
 
-The user decides whether to open it. Nothing you produce changes the user's view until they choose **Open** on a link
-card.
+The user decides whether to open it. Nothing you produce changes their view until they open it, unless they let a connected agent
+{ref}`act without asking <agents-levels>`.
 
 ## What a panel set is
 
@@ -180,7 +180,7 @@ set once in the real app, in a headless browser (the Chrome, Chromium or Edge al
 answered for the user: a "Load all N cells?" question is reported as asked, unless you pass `--yes`, which is the user's
 to give ({ref}`rule 2 <agents-rules>`).
 
-The `render` tool of the connection draws the same check in the user's own browser. **Check images are drawn at the size the layout gives each plot's tile in a {limit}`render.DEFAULT_WINDOW` window. A row with no saved height is as tall as the window shows, so a set of several rows is taller than the window and scrolls, as it does for the user. In the browser a tile's header and open controls take part of the tile, and a row too short for its open controls grows.** A set that has no layout the page can read is drawn at 720 by 450 for each plot, two to a row in `layout.png`, and the answer says so.
+The `render` tool of the connection draws the same check in the user's own browser. Check images are drawn at the size the layout gives each plot's tile in a {limit}`render.DEFAULT_WINDOW` window. A row with no saved height is as tall as the window shows, so a set of several rows is taller than the window and scrolls, as it does for the user. In the browser a tile's header and open controls take part of the tile, and a row too short for its open controls grows. A set that has no layout the page can read is drawn at 720 by 450 for each plot, two to a row in `layout.png`, and the answer says so.
 
 The JSON is the same document as before, with `tiers` ending in `3`, a `render` object (`window`, `layout`, `browser`,
 `seconds`) and a `panels` list with one record per open tile:
@@ -613,7 +613,7 @@ restarted may now lead to another program on the old port, which could read the 
 **Lock** was pressed no longer works: run the command again.
 
 **How long a page stays unlocked.** {limit}`setting:agent.owner_max_age_h|/24` days from the unlock, and no longer than {limit}`setting:agent.owner_idle_h` hours without the page asking the server
-anything; then it is locked again and takes a new key. The panel's foot says until when. **Lock** ends it at once, for every page.
+anything; then it is locked again and takes a new key. The panel says until when. **Lock** ends it at once, for every page.
 A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
 `agent.owner_idle_h`, in whole hours.
 
@@ -710,7 +710,7 @@ asking** lets a proposal of mode `add` arrive, closed, in Current panels. **Chan
 `replace` proposal open, as one step of Undo. The administrator caps what can be chosen (`agent.max_level`; with sign-in the
 default is that nothing above asking is offered).
 
-The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and later tools that return numbers. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off, and with sign-in only where AnnZarro can tell that one person alone reaches it ({ref}`the signs <agent-values-default>`). Where it is not offered, a refusal says so: the user cannot change that.
+The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and the numbers of its plots. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off, and with sign-in only where AnnZarro can tell that one person alone reaches it ({ref}`the signs <agent-values-default>`). Where it is not offered, a refusal says so: the user cannot change that.
 
 A level is held by the tab it was set in: it applies only there, only while that tab is visible and the user is not at work in it,
 and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. A `replace` proposal opens only over the view it came to: where the user changed
@@ -724,14 +724,7 @@ external service, saving, deleting or renaming, anything about agents or setting
 you have not seen as it is now (`why` says so): call `get_view` first. A first filter on a table without one needs no look. The notice names each
 filter that changed, with the words of the one before, and the panels it reaches.
 
-**When a choice arrives late.** Your last answer holds, also over a slow connection and with AnnZarro open in two tabs. Pause, Revoke,
-**Ask every time** and every other choice that gives an agent less always apply once they reach AnnZarro; if the connection loses one,
-the page says that it may not have arrived. A choice that gives an agent more applies only if
-nothing about that agent was decided since the page showed it to you. Otherwise the row shows how it stands now and says "Something
-changed before this choice arrived, so nothing more was allowed": choose again if you still want it.
-
-**Another dataset.** An allowed agent works with the datasets the user gave it at **Allow**. In a tab on another dataset its row
-offers **Add this dataset** and **Choose datasets…**; nothing else adds one.
+**Another dataset.** An allowed agent works with the datasets the user gave it, at **Allow** or later in its row; you cannot add one yourself.
 A proposal or a drawing of one of its datasets can still be used there: the user opens its dataset with the same press, or adds it to the dataset
 that is open. You hear nothing of a dataset you were not given: such a proposal ends as `closed`, without a result, whether the user added it
 there or declined it. `closed` is no judgement of the proposal.
@@ -766,7 +759,7 @@ nothing if that fails or is cancelled. **Start here** starts the guide on the da
 
 **What stays possible.** Plot options is on the list and holds an Export section, with **Copy Python** and **Save Python**, and "Apply to other panels". A guide cannot ring those, but the
 agent's words can name them. The same holds for the dialog behind `header.cells-shown`. An agent's text can also ask for a step that is allowed and
-that you do not want, or pretend to be AnnZarro's: only what stands above the frame is AnnZarro's. If the browser breaks off during a guide, the guide
+that the user does not want, or pretend to be AnnZarro's: only what stands above the frame is AnnZarro's. If the browser breaks off during a guide, the guide
 counts as running until its time is over, and its agent can offer no other before that.
 
 The controls a guide can point at, and no others:
