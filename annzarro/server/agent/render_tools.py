@@ -165,28 +165,23 @@ def _uri(rid, ref, fmt):
 
 def _handed(choice, fmt) -> bool:
     """Whether an image of ``fmt`` is given in an answer that chose ``choice``: an SVG keeps the page's own text (titles, labels), so it needs Values;
-    of a record with no withheld form only a PNG is, which is taken apart and written again without its recipe."""
+    of a record with no withheld form only a PNG is."""
     return choice == told.RAW or (fmt != "svg" if choice == told.WITHHELD else fmt == "png")
 
 
 def _image(config, req, panel, fmt, choice) -> tuple:
-    """``(mime, bytes)`` of a stored image as it is handed out: without Values, without the recipe the page put in it."""
+    """``(mime, bytes)`` of a stored image as an agent gets it: the picture alone, whatever it may read. The recipe the page put in it tells of the page."""
     if not _handed(choice, fmt):
         raise renders.RenderError("not_found", 404)
     path, mime = renders.image_path(config, req, panel, fmt)
-    data = path.read_bytes()
-    if choice != told.RAW:
-        data = render_images.without_recipe(fmt, data)
-        if data is None:
-            raise renders.RenderError("not_found", 404)
+    data = render_images.without_recipe(fmt, path.read_bytes())
+    if data is None:
+        raise renders.RenderError("not_found", 404)
     return mime, data
 
 
-def _read_size(config, req, panel, fmt, image, choice) -> int:
-    """The size of the image an agent reads: the stored file, or the file as it is handed out, measured now (a size kept at upload goes stale when
-    the stripper changes)."""
-    if choice == told.RAW:
-        return image["bytes"]
+def _read_size(config, req, panel, fmt, choice) -> int:
+    """The size of the image an agent reads, measured now: the stored file is longer by what the page wrote beside the picture."""
     try:
         return len(_image(config, req, panel, fmt, choice)[1])
     except (renders.RenderError, OSError):
@@ -218,12 +213,12 @@ def get_render(config, user, grant, rid) -> dict:
                        "subset": got.get("subset") and ({"applied": not _not_applied(got)} if filtered else got["subset"])}
             ref = name["handle"] if name else p["id"]
             images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f) and (values or f != "svg")}
-            item = {**render_linkage.of_panel(req, p["id"], got, document, name), "title": (name or renders.titled(p))["title"], "ok": got["ok"],
+            item = {**render_linkage.of_panel(req, p["id"], got, document, name, agent=True), "title": (name or renders.titled(p))["title"], "ok": got["ok"],
                     "message": got["message"], "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"],
                     **({"subset": got.get("subset")} if choice == told.RAW else {}),
                     **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),
-                    "images": [{"format": f, "bytes": _read_size(config, req, p["id"], f, image, choice), "uri": _uri(rid, ref, f)}
-                               for f, image in images.items()]}
+                    "images": [{"format": f, "bytes": _read_size(config, req, p["id"], f, choice), "uri": _uri(rid, ref, f)}
+                               for f in images]}
             figures.append(item)
             if req["purpose"] == "check":      # attached by the handle: it is read again, and Values may be off by then
                 inline += [{"panel": item["panel"], "format": f, "mime": render_images.MIME[f], "uri": _uri(rid, f"p{i}", f)} for f in images]

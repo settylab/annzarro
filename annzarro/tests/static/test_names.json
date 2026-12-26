@@ -1429,13 +1429,13 @@
   "test_a_right_and_a_wrong_raw_id_get_the_same_refusal",
   "test_control_current_and_cancel_name_the_plot_as_shown",
   "test_control_the_proposal_reply_and_the_agent_form_without_detail_are_clean",
-  "test_control_with_values_the_recipe_keeps_the_raw_id",
   "test_defect_get_render_passes_a_page_reason_that_names_the_raw_id",
   "test_defect_read_resource_hands_the_agent_the_recipe_with_the_raw_ids_and_subset",
   "test_defect_the_python_snippet_names_a_handle_that_export_panels_cannot_select",
   "test_get_proposal_with_detail_tells_the_pages_panel_text_with_the_shown_ids",
   "test_the_shown_ids_of_render_and_proposal_differ_for_alike_plots",
-  "test_two_plots_whose_shown_ids_read_alike_stay_two_handles"
+  "test_two_plots_whose_shown_ids_read_alike_stay_two_handles",
+  "test_with_values_the_answer_names_the_raw_id_and_the_image_holds_none"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool10_scope_browser.py": [
   "test_control_with_values_the_image_keeps_its_whole_recipe",
@@ -1455,22 +1455,22 @@
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool11_images.py": [
   "test_a_recipe_under_another_keyword_or_chunk_type_is_not_handed_on",
+  "test_an_svg_that_is_not_as_the_export_writes_it_is_not_handed_on",
   "test_characterise_a_truncated_png_is_cut_to_signature_and_ihdr",
-  "test_characterise_an_svg_recipe_without_the_key_string_is_handed_on",
   "test_control_a_check_drawing_s_inline_images_and_layout_have_no_recipe",
   "test_control_a_non_png_under_png_is_not_handed_on",
   "test_control_a_png_without_a_recipe_is_unchanged",
   "test_control_a_prefixed_or_uppercase_metadata_with_the_id_is_refused",
-  "test_control_an_inline_set_without_values_keeps_its_recipe_of_the_agents_own_text",
   "test_control_an_svg_is_never_drawn_for_an_agent_view_request",
   "test_control_the_honest_recipe_is_cut_and_the_rest_is_kept_byte_for_byte",
   "test_control_the_svg_recipe_as_the_page_writes_it_is_cut",
-  "test_control_with_values_the_image_keeps_its_recipe",
   "test_control_without_values_every_image_read_has_no_recipe_and_is_a_whole_png",
   "test_defect_bytes_after_iend_are_handed_on",
   "test_defect_get_render_tells_the_size_of_the_image_with_its_recipe",
   "test_defect_values_revoked_get_render_still_tells_the_subset_cell_names",
   "test_defect_values_revoked_the_image_still_hands_the_subset_cell_names",
+  "test_the_image_of_an_agents_own_set_is_the_picture_alone",
+  "test_with_values_too_the_image_an_agent_gets_is_the_picture_alone",
   "test_without_recipe_hands_on_no_recipe_text"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool11_texts.py": [
@@ -1505,6 +1505,7 @@
  "annzarro/tests/agent/plotspec/test_review_probe_tool12_png.py": [
   "test_a_deflate_stream_split_over_several_idat_chunks_is_kept_and_what_follows_its_end_is_cut",
   "test_a_fixed_size_chunk_is_kept_at_its_size_and_dropped_at_any_other",
+  "test_a_jpeg_without_a_picture_is_not_handed_on",
   "test_a_kept_type_of_a_wrong_length_hands_on_no_text",
   "test_a_truncated_deflate_stream_is_kept_as_it_is",
   "test_an_idat_that_is_no_deflate_stream_hands_on_no_text",
@@ -1520,7 +1521,6 @@
   "test_control_bytes_before_the_signature_refuse_the_image",
   "test_control_empty_signature_only_and_short_inputs_hand_on_no_text",
   "test_control_free_bytes_between_signature_and_ihdr_cut_the_image_to_its_signature",
-  "test_control_jpeg_and_webp_are_refused_when_they_carry_the_key_and_otherwise_passed_unchanged",
   "test_control_the_honest_page_png_loses_only_its_recipe_chunk",
   "test_palette_chunks_are_kept_at_their_size",
   "test_sbit_bkgd_and_trns_are_kept_at_the_size_of_their_colour_type",
@@ -1895,7 +1895,7 @@
   "test_make_pairs_every_panel_by_id_and_whole_title",
   "test_the_frame_shows_the_shown_title_of_every_panel_it_draws",
   "test_values_on_at_create_then_off_hands_nothing_of_the_subset",
-  "test_values_on_for_the_whole_life_of_a_request_keeps_the_recipe_and_the_subset"
+  "test_values_on_for_the_whole_life_of_a_request_tells_the_subset_and_hands_the_picture_alone"
  ],
  "annzarro/tests/agent/plotspec/test_tool9_wire.py": [
   "test_a_falsy_part_the_server_refuses_is_written_into_the_step",
@@ -18801,7 +18801,7 @@
   "test_the_pairs_are_made_of_the_document_that_is_stored",
   "test_the_place_of_a_cut_path_holds_no_key_of_a_stored_set",
   "test_the_place_of_a_path_that_cannot_be_left_out_holds_no_key_of_a_stored_set",
-  "test_the_recipe_goes_to_an_agent_with_values_only_and_holds_no_path",
+  "test_the_recipe_goes_to_no_agent_and_the_document_to_one_with_values",
   "test_the_withheld_form_is_left_as_it_is_where_no_path_is_cut"
  ],
  "annzarro/tests/server/test_agent_paths_before_names.py": [
@@ -18826,6 +18826,16 @@
   "test_two_keys_that_are_cut_to_one_stay_two",
   "test_two_keys_that_are_one_without_their_path_hide_no_name",
   "test_what_a_page_reports_of_a_plot_tells_no_folder"
+ ],
+ "annzarro/tests/server/test_agent_picture_alone.py": [
+  "test_a_jpeg_is_the_same_picture_without_what_stands_beside_it",
+  "test_a_jpeg_of_four_colours_keeps_the_mark_that_says_how_they_are_coded",
+  "test_a_webp_is_the_same_picture_without_what_stands_beside_it",
+  "test_an_svg_is_what_a_browser_draws_and_nothing_beside_it",
+  "test_the_command_an_agent_is_told_reads_the_set_and_names_this_plot_alone",
+  "test_the_images_of_a_check_and_its_layout_are_the_pictures_alone",
+  "test_what_is_no_image_is_not_handed_on",
+  "test_what_the_user_has_in_focus_is_in_no_image_an_agent_reads"
  ],
  "annzarro/tests/server/test_agent_plot_spec.py": [
   "test_a_bad_panel_is_bad_arguments_and_the_library_is_not_asked",

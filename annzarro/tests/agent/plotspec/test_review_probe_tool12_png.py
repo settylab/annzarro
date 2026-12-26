@@ -92,9 +92,9 @@ def test_control_a_non_png_under_the_png_format_is_refused(fmt, data):
     assert _wr(fmt, data) is None
 
 
-def test_control_jpeg_and_webp_are_refused_when_they_carry_the_key_and_otherwise_passed_unchanged():
+def test_a_jpeg_without_a_picture_is_not_handed_on():
     jpeg = b"\xff\xd8\xff\xe1\0\x10Exif\0\0" + SECRET + b"\xff\xd9"
-    assert _wr("jpeg", jpeg) == jpeg                    # the page writes no recipe into a JPEG: unchanged by design
+    assert _wr("jpeg", jpeg) is None                    # an application segment and no picture; the formats' own cases: server/test_agent_picture_alone.py
     assert _wr("jpeg", jpeg + b"annzarro-recipe") is None
 
 

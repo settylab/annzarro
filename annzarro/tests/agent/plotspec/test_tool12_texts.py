@@ -136,13 +136,13 @@ def test_values_on_at_create_then_off_hands_nothing_of_the_subset(world, when):
     assert inline["data"]
 
 
-def test_values_on_for_the_whole_life_of_a_request_keeps_the_recipe_and_the_subset(world):
+def test_values_on_for_the_whole_life_of_a_request_tells_the_subset_and_hands_the_picture_alone(world):
     gid = world.agent(values=True)
     from annzarro.tests.agent.plotspec.test_review_probe_tool11_images import _doc
     rid = _render(world, gid, _stored(world, _doc()))["id"]
     _draw(world, gid, rid, lambda drawn: {p: world.ok(_recipe_png(p, drawn), subset={"requested": SUBSET, "applied": SUBSET, "n": 2, "n_total": 9000}) for p in (PID_A, PID_B)})
     got, images = _read_all(world, gid, rid)
-    assert all(r["recipe"] == "embedded" and "subset" in r for r in got["results"]) and all(CELL_A.encode() in d for _, _, d in images)
+    assert all(r["recipe"] == "none" and "subset" in r and "python" in r for r in got["results"]) and not any(CELL_A.encode() in d for _, _, d in images)
 
 
 # ---- minor 2: through as_dict ---------------------------------------------------------------------------------------------------------

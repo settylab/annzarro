@@ -9,9 +9,12 @@ document type, entity declaration and processing instruction refused, so what is
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import re
-from typing import Dict, Optional, Set
+from typing import Callable, Dict, Optional, Set
 from xml.parsers import expat
+from xml.sax.saxutils import escape, quoteattr
 
 SVG_NS = "http://www.w3.org/2000/svg"
 XLINK_NS = "http://www.w3.org/1999/xlink"
@@ -39,7 +42,7 @@ HREFS = ("href", "xlink:href")
 FONT_FACE = re.compile(r'@font-face\{font-family:"Open Sans";font-style:normal;font-weight:400 700;'
                        r'src:url\(data:font/woff2;base64,[A-Za-z0-9+/=]+\) format\("woff2"\);\}')
 
-_DATA_IMAGE = re.compile(r"data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]*")
+_DATA_IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=\s]*)")
 _LOCAL = re.compile(r"#[^\s()'\"\\]+")
 _LOCAL_URL = re.compile(r"""url\(\s*(["']?)#([A-Za-z0-9_-]+)\1\s*\)""", re.I)
 _QUOTED = re.compile(r""""[^"]*"|'[^']*'""")
@@ -195,3 +198,59 @@ def root_attributes(data: bytes) -> Optional[Dict[str, str]]:
     except (_Refused, expat.ExpatError, ValueError, LookupError):
         return None
     return root if refs <= ids else None
+
+
+#: elements that say something and draw nothing
+_UNDRAWN = frozenset(("metadata", "title", "desc"))
+
+
+def drawing(data: bytes, image: Callable[[str, bytes], Optional[bytes]]) -> Optional[bytes]:
+    """``data``, an acceptable file, written again as what a browser draws: no metadata, title, description or comment, no ``class`` and no ``data-``
+    note, an ``id`` only where something points at it. ``image(format, bytes)`` gives an embedded picture back as the picture alone. None for a file that
+    is not acceptable."""
+    if root_attributes(data) is None:
+        return None
+    out, pointed, skipped = [], set(), []
+    parser = expat.ParserCreate("utf-8")
+
+    def picture(value):
+        kind, body = _DATA_IMAGE.fullmatch(value).groups()
+        try:
+            alone = image(kind, base64.b64decode(body))
+        except (binascii.Error, ValueError):
+            alone = None
+        return alone and f"data:image/{kind};base64,{base64.b64encode(alone).decode('ascii')}"
+
+    def start(element, attributes):
+        if skipped or element in _UNDRAWN:
+            skipped.append(element)
+            return
+        out.append(f"<{element}")
+        for name, value in attributes.items():
+            if name in HREFS and element == "image":
+                value = picture(value)
+            elif name in HREFS:
+                pointed.add(value[1:])
+            elif name == "id":
+                out.append((value,))
+                continue
+            elif name == "class" or name.startswith("data-"):
+                continue
+            else:
+                pointed.update(found.group(2) for found in _LOCAL_URL.finditer(value))
+            if value is not None:
+                out.append(f" {name}={quoteattr(value)}")
+        out.append(">")
+
+    def end(element):
+        if skipped:
+            skipped.pop()
+        elif out[-1] == ">":
+            out[-1] = "/>"
+        else:
+            out.append(f"</{element}>")
+
+    parser.StartElementHandler, parser.EndElementHandler = start, end
+    parser.CharacterDataHandler = lambda chunk: None if skipped else out.append(escape(chunk))
+    parser.Parse(data, True)
+    return "".join(part if isinstance(part, str) else f" id={quoteattr(part[0])}" if part[0] in pointed else "" for part in out).encode("utf-8")

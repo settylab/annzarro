@@ -78,10 +78,10 @@ def test_defect_read_resource_hands_the_agent_the_recipe_with_the_raw_ids_and_su
     assert not leaked, f"read_resource returns images whose embedded recipe names the raw panel {leaked[0]!r} (and the subset's cell names)"
 
 
-def test_control_with_values_the_recipe_keeps_the_raw_id(world):
+def test_with_values_the_answer_names_the_raw_id_and_the_image_holds_none(world):
     from annzarro.headless.recipe import png_text
     _, got, images = _drawn_with_recipes(world, values=True)
-    assert sorted(json.loads(png_text(d))["panel"] for d in images) == sorted([PID_A, PID_B])
+    assert sorted(r["panel"] for r in got["results"]) == sorted([PID_A, PID_B]) and [png_text(d) for d in images] == [None, None]
 
 
 # ---- 2. the page's own words about a plot ------------------------------------------------------------------------------------------------

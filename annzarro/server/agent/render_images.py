@@ -95,11 +95,6 @@ def sniff(data: bytes) -> Optional[Tuple[str, int, int]]:
     return None
 
 
-#: the key the page's recipe is stored under (a PNG text chunk, an SVG ``<metadata id>``): ``headless/recipe.py`` reads it back
-RECIPE_KEY = b"annzarro-recipe"
-_SVG_RECIPE = re.compile(rb"<metadata\b[^>]*>(?:(?!</metadata>).)*?annzarro[:-]recipe.*?</metadata>", re.S)
-
-
 #: the chunks a drawing needs: the critical four, and the ancillary ones of fixed numeric form. Every text-bearing or free-form chunk (tEXt, zTXt, iTXt,
 #: iCCP, eXIf, a private type) is left out, whatever its keyword: the honest page writes none of them but its recipe. A kept type is kept only at the
 #: length the PNG specification gives it (``_chunk_fits``), so a numeric chunk cannot carry text; an IDAT is kept only up to the end of its deflate stream
@@ -176,12 +171,66 @@ def _after_deflate_end(inflater, body: bytes) -> Optional[int]:
     return len(inflater.unused_data) if inflater.eof else None
 
 
+#: the JPEG segments a drawing needs: quantization and Huffman tables, frame headers, the restart interval and the scans. Of the application segments
+#: two of fixed form are kept: JFIF without a thumbnail, and Adobe's, which says how the colours are coded
+_JPEG_KEPT = frozenset((0xDA, 0xDB, 0xDD, *range(0xC0, 0xD0))) - {0xC8}
+_JPEG_MARKER = re.compile(rb"\xff+(?![\x00\xff\xd0-\xd7])")
+
+
+def _jpeg_alone(data: bytes) -> Optional[bytes]:
+    out, at = [b"\xff\xd8"], 2
+    while True:
+        found = _JPEG_MARKER.match(data, at)
+        if found is None or found.end() >= len(data):
+            return None
+        marker, at = data[found.end()], found.end() + 1
+        if marker == 0xD9:
+            return b"".join([*out, b"\xff\xd9"])         # everything after the end of the image is cut
+        size = int.from_bytes(data[at:at + 2], "big")
+        body = data[at:at + size]
+        if size < 2 or len(body) < size:
+            return None
+        at += size
+        if marker in _JPEG_KEPT or (marker == 0xE0 and size == 16 and body[2:7] == b"JFIF\0") or (marker == 0xEE and size == 14 and body[2:7] == b"Adobe"):
+            out.append(b"\xff" + bytes((marker,)) + body)
+        if marker == 0xDA:                                # the scan runs to the next marker
+            found = _JPEG_MARKER.search(data, at)
+            if found is None:
+                return None
+            out.append(data[at:found.start()])
+            at = found.start()
+
+
+def _webp_alone(data: bytes) -> Optional[bytes]:
+    data = data[:8 + int.from_bytes(data[4:8], "little")]          # everything after the container is cut
+    out, at, kept = [], 12, set()
+    while at + 8 <= len(data):
+        kind, size = data[at:at + 4], int.from_bytes(data[at + 4:at + 8], "little")
+        body = data[at + 8:at + 8 + size]
+        if len(body) < size:
+            return None
+        at += 8 + size + size % 2
+        if kind == b"VP8X" and size == 10:
+            body = bytes((body[0] & 0x10, 0, 0, 0)) + body[4:]      # only "has transparency" stays true
+        elif kind not in (b"VP8 ", b"VP8L", b"ALPH"):
+            continue
+        if kind not in kept:
+            kept.add(kind)
+            out.append(kind + struct.pack("<I", size) + body + b"\0" * (size % 2))
+    if not kept & {b"VP8 ", b"VP8L"}:
+        return None
+    body = b"WEBP" + b"".join(out)
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
 def without_recipe(fmt: str, data: bytes) -> Optional[bytes]:
-    """``data`` without the recipe the page embedded in it (the view it drew: the set's own ids, subset values and titles), or None when
-    the bytes are no PNG that this reads or a recipe is still in them. A PNG is handed on as the chunks a drawing needs (``_DRAWING_CHUNKS``) up to its IEND; one that stops short of its end is handed on up to its last whole chunk. JPEG and WEBP carry none. What an agent reads of a stored set drawn without Values goes through here; the
-    user's own copy keeps its recipe."""
+    """``data`` as the picture alone, or None when the bytes are no image that this reads: a PNG, JPEG or WebP is written again from the parts a decoder
+    needs, an SVG from the elements and attributes a browser draws (``svg_check.drawing``). What a page put beside the picture, its recipe before
+    all, is in none of them. For an agent; the user's own copy keeps its recipe."""
+    if fmt == "svg":
+        return svg_check.drawing(data, without_recipe)
     if fmt == "png":
-        data = _png_without_recipe(data) if data[:8] == b"\x89PNG\r\n\x1a\n" else None
-    elif fmt == "svg":
-        data = _SVG_RECIPE.sub(b"", data)
-    return None if data is None or RECIPE_KEY in data else data
+        return _png_without_recipe(data) if data[:8] == b"\x89PNG\r\n\x1a\n" else None
+    if fmt == "jpeg":
+        return _jpeg_alone(data) if data[:2] == b"\xff\xd8" else None
+    return _webp_alone(data) if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None

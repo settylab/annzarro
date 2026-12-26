@@ -167,13 +167,11 @@ def test_control_a_prefixed_or_uppercase_metadata_with_the_id_is_refused(variant
     assert without_recipe("svg", SVG_HONEST.replace(b"metadata", variant.encode())) is None
 
 
-def test_characterise_an_svg_recipe_without_the_key_string_is_handed_on():
-    """A ``<metadata>`` with no ``annzarro-recipe`` id and another prefix for the namespace (or nested metadata before it) keeps the recipe:
-    the pattern needs ``annzarro[:-]recipe`` before the first ``</metadata>``. Not reachable: an svg needs Values at render and at upload
-    (renders.create and renders.put_panel ``values_scope_needed``), and ``agent_view`` is made only without Values."""
+def test_an_svg_that_is_not_as_the_export_writes_it_is_not_handed_on():
+    """Nested metadata and another prefix for the namespace: an upload would be refused, and so is the reading."""
     from annzarro.server.agent.render_images import without_recipe
     nested = b'<svg><metadata><metadata>x</metadata><az:recipe xmlns:az="' + NS + b'">' + RECIPE + b"</az:recipe></metadata></svg>"
-    assert RECIPE in without_recipe("svg", nested)
+    assert without_recipe("svg", nested) is None
 
 
 def test_control_an_svg_is_never_drawn_for_an_agent_view_request(world):
@@ -284,16 +282,16 @@ def test_defect_values_revoked_get_render_still_tells_the_subset_cell_names(worl
     assert CELL_A not in json.dumps(got), f"Values off, get_render tells the subset: {json.dumps(got['results'][0].get('subset'))[:200]}"
 
 
-def test_control_with_values_the_image_keeps_its_recipe(world):
+def test_with_values_too_the_image_an_agent_gets_is_the_picture_alone(world):
     gid = world.agent(values=True)
     rid = _render(world, gid, _stored(world, _doc()))["id"]
     _draw(world, gid, rid, lambda drawn: {p: world.ok(_recipe_png(p, drawn)) for p in (PID_A, PID_B)})
     _, images = _read_all(world, gid, rid)
-    assert all(CELL_A.encode() in data and b"annzarro-recipe" in data for _, _, data in images)
+    assert images and all(data == BASE and size == len(data) for _, size, data in images)
 
 
-def test_control_an_inline_set_without_values_keeps_its_recipe_of_the_agents_own_text(world):
-    """A set the agent passes is its own text (check_document ``stored`` False: no ``shown``, no ``agent_view``): the recipe is handed on."""
+def test_the_image_of_an_agents_own_set_is_the_picture_alone(world):
+    """A set the agent passes is its own text, the recipe is not: the page writes it, with more in it than the set."""
     gid = world.agent()
     document = _doc()
     document["view"]["subset"] = {"n": 100, "seed": 0}          # an agent's own set names no cell without Values
@@ -301,4 +299,4 @@ def test_control_an_inline_set_without_values_keeps_its_recipe_of_the_agents_own
     assert made.get("panels") and all("handle" not in p for p in made["panels"]), made.get("panels")
     _draw(world, gid, made["id"], lambda drawn: {p: world.ok(_recipe_png(p, drawn)) for p in (PID_A, PID_B)})
     _, images = _read_all(world, gid, made["id"])
-    assert all(b"annzarro-recipe" in data for _, _, data in images)
+    assert images and all(data == BASE and size == len(data) for _, size, data in images)

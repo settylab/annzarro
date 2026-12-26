@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import struct
+import zlib
 
 import pytest
 
@@ -18,8 +19,17 @@ SEEN = f"state?page={PAGE_ID}&load={PAGE_ID}"          # the state as a page ask
 
 
 def png(w=64, h=48, pad=100):
-    ihdr = struct.pack(">II", w, h) + b"\x08\x02\x00\x00\x00"
-    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00" + b"\x00" * pad
+    """A whole PNG (black, one bit a pixel); each byte of ``pad`` makes the file one byte longer, inside its picture data."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    rows, packer = b"\0" * (h * (1 + (w + 7) // 8)), zlib.compressobj(9)
+    stream, room = packer.compress(rows) + packer.flush(zlib.Z_FULL_FLUSH), pad + 5          # a stored block has 5 bytes before what it holds
+    while room > 65540:
+        take = 65540 if room - 65540 >= 5 else 65000
+        stream, rows, room = stream + b"\0" + struct.pack("<HH", take - 5, take - 5 ^ 0xFFFF) + b"\0" * (take - 5), rows + b"\0" * (take - 5), room - take
+    stream, rows = stream + b"\1" + struct.pack("<HH", room - 5, room - 5 ^ 0xFFFF) + b"\0" * (room - 5), rows + b"\0" * (room - 5)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">II", w, h) + b"\x01\x00\x00\x00\x00")
+            + chunk(b"IDAT", stream + struct.pack(">I", zlib.adler32(rows))) + chunk(b"IEND", b""))
 
 
 def jpeg(w=64, h=48):

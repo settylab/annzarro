@@ -99,10 +99,10 @@ def test_control_r3_values_off_at_create_on_at_read_is_told_raw(world):
     assert REAL not in _text(render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])), "control: withheld while Values are off"
     assert world.page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": True}).status_code == 200
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
-    assert got["results"][0]["recipe"] == "embedded" and REAL in _text(got["results"][0]["notices"])
+    assert "python" in got["results"][0] and REAL in _text(got["results"][0]["notices"])
     _revoke_values(world, gid)
     again = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
-    assert again["results"][0]["recipe"] == "none" and REAL not in _text(again)
+    assert "python" not in again["results"][0] and REAL not in _text(again)
 
 
 def test_control_r3_values_on_throughout_tells_the_raw_title(world):

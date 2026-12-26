@@ -158,8 +158,8 @@ def test_values_off_then_on_then_off_is_told_as_the_grant_is_at_each_answer(worl
         if on or seen:
             _values(world, gid, on)
         got = _get(world, gid, rid)
-        seen.append((REAL in _text(got), got["results"][0]["recipe"]))
-    assert seen == [(False, "none"), (True, "embedded"), (False, "none")]
+        seen.append((REAL in _text(got), "python" in got["results"][0]))
+    assert seen == [(False, False), (True, True), (False, False)]
 
 
 def test_a_page_that_posts_after_values_went_off_is_told_withheld(world):

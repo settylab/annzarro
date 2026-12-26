@@ -196,7 +196,7 @@ def test_a_drawing_and_the_proposal_of_the_same_stored_set_have_one_document(wor
     assert world.ok(set=name, render=made["id"])["status"] == "pending"
 
 
-def test_the_recipe_goes_to_an_agent_with_values_only_and_holds_no_path(world):
+def test_the_recipe_goes_to_no_agent_and_the_document_to_one_with_values(world):
     from annzarro.headless.recipe import png_text
     from annzarro.server.agent import render_tools
     from annzarro.tests.agent.plotspec.test_review_probe_tool11_images import _recipe_png
@@ -210,7 +210,7 @@ def test_the_recipe_goes_to_an_agent_with_values_only_and_holds_no_path(world):
         with world.app.app_context():
             grant = store.read(world.app.config)["grants"][world.gid]
             return render_tools.read_resource(world.app.config, world.user, grant, f"annzarro-render://{made['id']}/p0.png")[1]
-    assert REAL in png_text(read()) and world.data not in png_text(read())
+    assert not png_text(read()) and REAL.encode() not in read()
     assert titles(world.agent("get_render", id=made["id"])[0]["results"][0]["panel_set"]["document"])[PLOT] == f"b.zarr near {REAL}"
     world.scope(values=False)
     assert not png_text(read()) and REAL.encode() not in read()

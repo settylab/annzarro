@@ -1176,6 +1176,8 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
 - **Without a press** (a proposal applied unasked), and in `get_view` where the view has a condition, a panel is only `shown` or `failed`. After a proposal
   applied unasked the page reports the panels once, when all have settled.
 - Whether Values are on is asked once for each answer (`told.choose`) and handed on.
+- **An image an agent gets holds the picture alone**, with Values too: the parts a decoder needs, or what a browser draws of an SVG. The user's own copy keeps
+  its recipe. `get_render` says `recipe` `none`, and its command makes the plot from the panel set.
 
 ### 17.5 Several proposals
 

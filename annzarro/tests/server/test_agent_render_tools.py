@@ -117,7 +117,8 @@ def test_a_finished_drawing_carries_its_code_linkage_and_a_reference_per_image(w
     first = got["results"][0]
     assert got["status"] == "done" and first["panel"] == "cell-plot-a" and first["state"] == "ready"
     assert first["panel_set"]["sha256"] == world.record(rid)["sha256"] and first["panel_set"]["document"]["name"] == "story"
-    assert first["recipe"] == "embedded" and "export_panels" in first["python"] and first["cli"] == "annzarro export a.zarr --from cell-plot-a.png"
+    assert first["recipe"] == "none" and "export_panels" in first["python"] and first["cli"] == (
+        "annzarro export a.zarr --panel-set story.json --panels cell-plot-a --format png --out figures"), first
     assert first["drawn_by"]["for"] == "Agent 1"
     assert first["images"] == [{"format": "png", "bytes": len(png()), "uri": f"annzarro-render://{rid}/cell-plot-a.png"}]
     assert "image_data" not in str(got) and "base64" not in str(got), "no image bytes in the answer"

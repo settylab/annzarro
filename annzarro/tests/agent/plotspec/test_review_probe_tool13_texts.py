@@ -64,8 +64,8 @@ def test_probe13_values_go_off_between_the_two_checks_of_one_get_render(world, m
     asked = []
     monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: asked.append(1) or len(asked) == 1)
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
-    raw = (got["results"][0]["recipe"] == "embedded", "subset" in got["results"][0], REAL in _t(got["results"][0]["notices"]))
-    assert len(asked) == 1 and raw in ((True,) * 3, (False,) * 3), f"one answer mixes both states ({len(asked)} questions): recipe, subset, words raw: {raw}"
+    raw = ("python" in got["results"][0], "subset" in got["results"][0], REAL in _t(got["results"][0]["notices"]))
+    assert len(asked) == 1 and raw in ((True,) * 3, (False,) * 3), f"one answer mixes both states ({len(asked)} questions): lines, subset, words raw: {raw}"
     assert REAL not in _t(render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])), "the next answer asks again"
 
 
