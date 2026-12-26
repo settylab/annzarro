@@ -10,7 +10,7 @@ import pytest
 
 from annzarro.agent import wire
 from annzarro.server.admin import overlay
-from annzarro.server.agent import grants, proposal_tools, store, switch
+from annzarro.server.agent import datasets, grants, proposal_tools, store, switch
 from annzarro.server.policy import agents
 from annzarro.tests.server import agent_keys
 from annzarro.tests.server.admin_helpers import ADMIN, USER, login, make_app, unsafe_headers
@@ -69,16 +69,16 @@ def test_off_the_page_has_no_agent_script_and_on_again_it_has(app, admin):
 def test_a_call_under_way_brings_no_answer_once_agents_are_off(app, admin, monkeypatch):
     page = Tab(app, "a", USER)
     agent, _, _ = connected(app, page)
-    name = next(r.endpoint for r in app.url_map.iter_rules() if r.rule == "/mcp" and "POST" in r.methods)
-    view = app.view_functions[name]
+    assert agent.tool("whoami") == (200, None)
+    real = datasets.note_told
 
-    def slow(*a, **k):
-        reply = view(*a, **k)
+    def meanwhile(*args):               # the answer is being put together
+        real(*args)
         switch_off(app)
-        return reply
-    monkeypatch.setitem(app.view_functions, name, slow)
-    reply = agent.ask("POST", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-    assert reply.status_code == 404 and "tools" not in reply.get_data(as_text=True)
+    monkeypatch.setattr(datasets, "note_told", meanwhile)
+    reply = agent.ask("POST", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}})
+    assert (reply.status_code, reply.get_json()) == (404, {"error": "Not found"})
+    assert agents.turned_off(app.config)
 
 
 def propose(agent):
