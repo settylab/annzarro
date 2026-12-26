@@ -145,6 +145,20 @@ def test_somebody_signed_in_stays_so_and_does_not_use_the_link_up(world):
     assert jane.post(f"{API}/open", {"token": token}).status_code == 200
 
 
+def test_a_second_link_in_a_browser_is_opened_only_when_the_first_is_given_up(world):
+    app, own, alice, jane = world
+    first, second = made(alice, own), made(alice, own)
+    assert jane.post(f"{API}/open", {"token": first["token"]}).status_code == 200
+    reply = jane.post(f"{API}/open", {"token": second["token"]})
+    assert (reply.status_code, reply.get_json()["reason"]) == (409, "another_open") and not reply.headers.getlist("Set-Cookie")
+    assert jane.get("/api/v1/data/obs", query_string={"dataset_path": own}).status_code == 200
+    opened = {link["id"]: link["opened"] for link in alice.get(f"{API}/links").get_json()["links"]}
+    assert opened == {first["id"]: 1, second["id"]: 0}, "nothing is used up"
+    assert jane.post(f"{API}/open", {"token": second["token"], "instead": True}).status_code == 200
+    alice.post(f"{API}/links/{second['id']}/end", {})
+    assert jane.post(f"{API}/open", {"token": made(alice, own)["token"]}).status_code == 200, "one that is over is nothing to give up"
+
+
 def test_a_sign_in_takes_the_guests_cookie_away(world):
     app, own, alice, jane = world
     jane.post(f"{API}/open", {"token": made(alice, own)["token"]})

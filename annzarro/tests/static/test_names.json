@@ -7003,6 +7003,7 @@
   "test_who_may_not_share_without_an_account_has_todays_button"
  ],
  "annzarro/tests/browser/test_share_open.py": [
+  "test_a_second_link_says_that_it_closes_the_first_and_opens_at_the_next_press",
   "test_a_server_that_does_not_answer_is_said",
   "test_a_used_link_says_so_and_the_button_can_be_pressed_again",
   "test_somebody_signed_in_is_told_to_take_a_private_window",
@@ -21903,7 +21904,6 @@
  ],
  "annzarro/tests/server/test_share_rights.py": [
   "test_a_data_folder_that_is_named_no_more_counts_as_lost_and_one_that_is_away_does_not",
-  "test_a_file_changed_by_hand_and_changed_back_lets_the_links_wait",
   "test_a_file_that_cannot_be_read_for_a_moment_opens_nothing_and_holds_nothing",
   "test_a_hold_that_could_not_be_written_is_written_before_the_right_is_given_back",
   "test_a_new_password_and_an_account_that_goes_end_the_links_and_the_list_says_so",
@@ -21913,13 +21913,16 @@
   "test_a_right_that_was_lost_and_comes_back_opens_no_link",
   "test_a_start_without_sign_in_lets_the_links_wait",
   "test_the_command_line_holds_what_it_takes_and_nothing_else",
-  "test_what_takes_nothing_from_the_owner_leaves_the_links_open"
+  "test_what_takes_nothing_from_the_owner_leaves_the_links_open",
+  "test_while_nothing_can_be_said_not_every_request_asks_again",
+  "test_who_asks_for_a_user_while_a_hold_is_written_does_not_wait_for_it"
  ],
  "annzarro/tests/server/test_share_routes.py": [
   "test_a_guest_makes_and_sees_no_links",
   "test_a_link_is_made_and_opens_the_dataset_for_a_browser_without_an_account",
   "test_a_press_that_does_not_come_from_the_links_page_is_refused_signed_in_or_not",
   "test_a_request_that_is_not_understood_makes_no_link",
+  "test_a_second_link_in_a_browser_is_opened_only_when_the_first_is_given_up",
   "test_a_sign_in_takes_the_guests_cookie_away",
   "test_an_administrator_ends_all_links_and_nobody_else_does",
   "test_another_site_opens_no_link",
@@ -21974,7 +21977,9 @@
   "test_no_answer_tells_a_folder_an_account_or_the_computer"
  ],
  "annzarro/tests/server/test_share_view.py": [
+  "test_a_folder_of_the_computer_is_met_wherever_it_lies_and_however_it_is_written",
   "test_a_link_without_a_view_says_so",
+  "test_a_slash_in_a_gene_a_unit_or_an_address_goes_along",
   "test_a_view_that_tells_a_folder_is_refused_and_no_link_is_made",
   "test_links_long_over_leave_the_list",
   "test_no_view_and_one_that_is_too_large_are_refused",

@@ -65,13 +65,16 @@ def _open():
         response = _error(429, "too_many_tries", "Too many tries. Wait a minute.")
         response[0].headers["Retry-After"] = str(wait)
         return response
-    token = request_body.json_object().get("token")
+    body = request_body.json_object()
+    token = body.get("token")
     if not share_links.protected(config):
         if transport.exposed() and share_links.spend(config, token):
             audit.record("share.refused", detail={"reason": "unprotected"}, outcome="refused")
         return _error(403, "unprotected", UNPROTECTED)
     if permissions.current_user()[0] is not None and access.guest() is None:
         return _error(409, "signed_in", "You are signed in here. Open the link in a private window.")
+    if body.get("instead") is not True and share_links.had_one(config) == "share_waits":        # not over: open, or on hold
+        return _error(409, "another_open", "This browser has another shared dataset open. Opening this one closes it; you may need a new link for it.")
     https = transport.site_https(request.environ, config)
     try:
         lid, cookie = share_links.open_with(config, token, request.remote_addr or "", request.headers.get("User-Agent", ""), https=https)

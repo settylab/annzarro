@@ -79,6 +79,19 @@ def test_somebody_signed_in_is_told_to_take_a_private_window(world, token):
     assert opened.value.status == 200, "it was not used up"
 
 
+def test_a_second_link_says_that_it_closes_the_first_and_opens_at_the_next_press(world, token):
+    page, _ = _guest(world, token)
+    page.click(BUTTON)
+    page.wait_for_url(f"{world.root}/?dataset_path=**")
+    second = world.user("POST", "/api/v1/share/links?dataset_path=a.zarr", {"for": "Jane"})["token"]
+    page.goto(f"{world.root}/share#{second}")
+    page.click(BUTTON)
+    page.get_by_text("This browser has another shared dataset open. Opening this one closes it; you may need a new link for it.").wait_for()
+    assert page.inner_text(BUTTON) == "Open this one instead" and page.url.startswith(f"{world.root}/share")
+    with page.expect_request(lambda r: r.is_navigation_request() and "dataset_path=" in r.url):
+        page.click(BUTTON)
+
+
 def test_a_server_that_does_not_answer_is_said(world, token):
     page, _ = _guest(world, token)
     page.route("**/api/v1/share/open", lambda route: route.abort())

@@ -33,7 +33,8 @@ account:
 
 1. Type whom it is for (your list shows it) and for how many days: 7, at most 30.
 2. **Only the first browser that opens it** is ticked: the link is of no use to anybody else afterwards. Whoever changes the computer, or
-   signs in to an account in that browser, needs a new one.
+   signs in to an account in that browser, needs a new one. A browser has one shared dataset open at a time: the page of a second link asks
+   before it closes the first.
 3. Press **Make link** and copy it. It is shown once.
 
 Anybody who has the link can see and copy the **whole dataset**: all cells, all columns and everything stored with them, not only your
