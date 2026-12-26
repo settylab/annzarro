@@ -103,7 +103,7 @@ def test_another_program_at_the_encrypted_port_gets_no_request(site, another_doo
     said, failed = _connect(site, ["http://127.0.0.1:1", site.address], text)
     other.close()
     assert not failed and "Request code: AZA1-" in said, said
-    assert len(other.got) == 2 and b"".join(other.got) == b"", "one try for each address, and not a byte of a request"
+    assert other.tries == 2 and not any(other.got), "one try for each address, and not a byte of a request"
 
 
 @pytest.fixture
