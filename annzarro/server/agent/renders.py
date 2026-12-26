@@ -453,8 +453,9 @@ def _write(path: Path, content: bytes):
 
 
 def alone_path(stored: Path) -> Path:
-    """Where the picture alone of a stored image is kept (render_tools): beside it. The name holds the image's time, so one drawn anew has its own."""
-    return stored.with_name(f"{stored.name}.{stored.stat().st_mtime_ns}.alone")
+    """Where the picture alone of a stored image is kept (render_tools): beside it. The name holds the image's time, so one drawn anew has its own, and
+    the version of the cutting, so an AnnZarro that cuts otherwise uses none an older one kept."""
+    return stored.with_name(f"{stored.name}.{stored.stat().st_mtime_ns}.{render_images.CUT}.alone")
 
 
 def keep_alone(path: Path, content: bytes):

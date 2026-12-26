@@ -223,6 +223,11 @@ def _webp_alone(data: bytes) -> Optional[bytes]:
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
+#: The version of what :func:`without_recipe` hands on, in the name of each picture kept (``renders.alone_path``). Raise it with every change of the
+#: cutting, here or in ``svg_check.drawing``: a picture kept before is then made again.
+CUT = 1
+
+
 def without_recipe(fmt: str, data: bytes) -> Optional[bytes]:
     """``data`` as the picture alone, or None when the bytes are no image that this reads: a PNG, JPEG or WebP is written again from the parts a decoder
     needs, an SVG from the elements and attributes a browser draws (``svg_check.drawing``). What a page put beside the picture, its recipe before

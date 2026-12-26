@@ -110,9 +110,11 @@ def test_the_bytes_of_an_image_are_measured_when_it_is_read(world, monkeypatch):
     told = got["results"][0]["images"][0]
     mime, data = render_tools.read_resource(world.app.config, world.user, world.grant(gid), told["uri"])
     assert told["bytes"] == len(data)
-    monkeypatch.setattr(render_images, "without_recipe", lambda fmt, data: b"1234567")      # the stripper changed after the upload
+    monkeypatch.setattr(render_images, "without_recipe", lambda fmt, data: b"1234567")      # the stripper changed after the upload,
+    monkeypatch.setattr(render_images, "CUT", render_images.CUT + 1)                        # and its version with it: the picture kept before is not used
     again = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
     assert again["results"][0]["images"][0]["bytes"] == 7
+    assert render_tools.read_resource(world.app.config, world.user, world.grant(gid), told["uri"])[1] == b"1234567"
 
 
 def test_a_drawing_whose_dataset_is_gone_is_refused_whatever_is_stored(world, monkeypatch):

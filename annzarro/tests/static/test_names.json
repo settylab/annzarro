@@ -1844,6 +1844,7 @@
  "annzarro/tests/agent/plotspec/test_told_bare_names.py": [
   "test_a_name_that_is_a_word_of_the_sentence_is_withheld_where_the_name_stands",
   "test_a_name_the_page_writes_bare_is_withheld_whatever_it_is",
+  "test_a_sentence_that_names_no_cell_stays_as_it_is",
   "test_control_the_pages_own_words_and_numbers_stay",
   "test_control_the_start_of_a_longer_name_is_not_the_name",
   "test_the_page_still_makes_the_sentence",

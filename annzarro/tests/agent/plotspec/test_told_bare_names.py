@@ -16,9 +16,11 @@ BINNING = "static/js/utils/vocabulary-binning.js"
 LARGE = "static/js/panels/plot-utilities/large-plot.js"
 #: (file, the code that makes it, the sentence with {} for the string)
 SENTENCES = [
-    ("static/js/panels/plot-utilities/plot-update.js", "The focused cell ${name} is not among the cells shown.", "The focused cell {} is not among the cells shown."),
+    ("static/js/panels/plot-utilities/plot-update.js", "The focused cell${cellAfterWords(name)} is not among the cells shown.", "The focused cell {} is not among the cells shown."),
     ("static/js/main.js", "The focused cell ${cell} is in no part: the subset's filter leaves it out.", "The focused cell {} is in no part: the subset's filter leaves it out."),
     ("static/js/utils/notice-rules.js", "${cell} is not among the cells shown, so it is not focused. ", "{} is not among the cells shown, so it is not focused. "),
+    ("static/js/utils/cell-in-words.js", "`the ${kind} \"${name}\"`", 'the cell "{}" is not in this dataset'),
+    ("static/js/utils/coverage.js", "`${entityInWords('cell', cell.name)} is not among the cells shown, and", 'the cell "{}" is not among the cells shown, and a drawing cannot read a cell outside the subset'),
     # utils/coverage.js lines(): `${g.source}: `, then the words of the gap and ` -- ${g.detail}`
     ("static/js/panels/plot-utilities/plot-make.js", "`${series.type}.${series.key}` + (series.column ? `.${series.column}` : '')", "obs.{}: not drawn (12 cells)"),
     ("static/js/panels/plot-utilities/plot-make.js", "`${series.type}.${series.key}` + (series.column ? `.${series.column}` : '')", "layer.counts.{}: not drawn (12 cells)"),
@@ -75,6 +77,12 @@ def test_the_page_still_makes_the_sentence(file, code):
 def test_a_name_the_page_writes_bare_is_withheld_whatever_it_is(sentence):
     wrong = {name: got for name in NAMES if (got := told.teller({name: LABEL})(sentence.format(name))) != sentence.format(LABEL)}
     assert not wrong, f"{len(wrong)} of {len(NAMES)} names"
+
+
+@pytest.mark.parametrize("sentence", ["The focused cell is not among the cells shown.", "the cell in focus is not in this dataset", "the cell in focus not shown",
+                                      "layer.X \u00b7 the cell in focus", "obsp.near \u00b7 one cell"])
+def test_a_sentence_that_names_no_cell_stays_as_it_is(sentence):
+    assert told.teller({"c5": LABEL, "cell_0007": LABEL})(sentence) == sentence
 
 
 def _where_it_stands(sentence, word):
