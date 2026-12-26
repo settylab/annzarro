@@ -718,16 +718,16 @@ def test_the_agents_state_that_comes_before_the_panels_stand_is_shown(on_server,
     ctx, page = _context(browser, mock), None
     try:
         page = ctx.new_page()
-        said, held = [], []
+        said, held, free = [], [], []
         page.on("console", lambda m: said.append(m.text) if m.type == "error" else None)
-        page.route("**/api/v1/policy/effective*", lambda route: held.append(route))
+        page.route("**/api/v1/policy/effective*", lambda route: route.fallback() if free else held.append(route))
         page.goto(root)
         _until_count(page, mock, "GET", "state", 1)
         page.wait_for_selector("#btn-agents[aria-label*='1 allowed, none active']", timeout=15000)
         assert held and page.evaluate(STANDS) is False, "the panels have no place yet"
-        page.unroute("**/api/v1/policy/effective*")
+        free.append(True)
         for route in held:
-            route.continue_()
+            route.fallback()
         page.wait_for_function(f"({STANDS})()", timeout=30000)
         assert [text for text in said if "failed on the state of the agents" in text] == []
         _panel(page)
