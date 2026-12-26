@@ -230,6 +230,21 @@ def test_a_place_filled_before_next_is_told_as_filled_and_its_panel_is_the_next_
     assert look(page)["ring"] is None, "a ring on the split button would ask for a second split"
 
 
+def test_an_empty_place_that_is_closed_again_was_not_filled_by_the_panel_of_the_step_before(opened):
+    page = opened()
+    start(page, step("add.gene-plot"), step("panel.split-side", panel=P1))
+    page.locator(".tile-selector[data-is-bottom-selector] [data-guide='add.gene-plot']").click()
+    says(page, "The new panel is here.")
+    press_next(page)
+    split = f".tile[data-tile-id='{P1}'] [data-guide='panel.split-side']"
+    ringed(page, split)
+    page.locator(split).click()
+    says(page, "The new place is here.")
+    page.locator(f"{SPLIT_PLACE} .tile-close-btn").click()
+    ringed(page, split)
+    assert look(page)["state"] == ""
+
+
 def test_a_split_below_a_panel_that_is_not_the_last_makes_a_place_and_below_the_last_one_it_is_the_list_at_the_bottom(opened):
     page = opened({P1: plot(P1), P2: plot(P2)})
     start(page, step("panel.split-below", panel=P1))
@@ -875,7 +890,9 @@ def test_during_a_guide_pause_is_one_press_on_the_button_away_and_the_guide_step
     page.click(".agents-guide-card button:text-is('Start guide')")
     page.wait_for_selector(RING)
     if control != "plot.options":
-        page.locator(f".tile-selector[data-is-bottom-selector] [data-guide='{control}']").click()
+        add = page.locator(f".tile-selector[data-is-bottom-selector] [data-guide='{control}']")
+        takes_presses(page, *middle(add))          # on a phone the panel stood here when Start guide was pressed
+        add.click()
         says(page, "The new panel is here.")
         page.wait_for_selector(RING)
     page.wait_for_function(BUTTON_FREE)
@@ -884,8 +901,13 @@ def test_during_a_guide_pause_is_one_press_on_the_button_away_and_the_guide_step
         page.wait_for_selector("#agents-panel:not([hidden]) button:text-is('Pause all agents')")
         shown = look(page)
         assert shown["ring"] is None and shown["box"] is None, leave
+        takes_presses(page, *middle(page.locator(leave)))
         page.click(leave)
-        page.wait_for_selector(RING)
+        page.wait_for_selector("#agents-panel", state="hidden")
+        try:
+            page.wait_for_selector(RING, timeout=10000)
+        except playwright.TimeoutError:
+            pytest.fail(f"{leave}: {look(page)}")
 
 
 def test_a_waiting_guide_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it(offered):
