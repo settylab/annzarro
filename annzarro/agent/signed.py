@@ -16,7 +16,7 @@ import json
 import secrets
 import threading
 import time
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from annzarro.agent import fingerprint, keys, messages, versions as protection, wire
 

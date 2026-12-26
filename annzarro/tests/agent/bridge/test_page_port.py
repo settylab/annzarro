@@ -5,6 +5,7 @@ import gzip
 import json
 import threading
 import time
+import typing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -148,9 +149,12 @@ def test_a_call_goes_to_the_very_address_that_answered_the_hello(far, monkeypatc
     assert len(far.asked) == 2 and names == ["127.0.0.1"], "the name was asked for once"
 
 
-@pytest.mark.parametrize("slowly", [False, True], ids=["silent", "a byte now and then"])
-def test_a_hello_is_waited_for_so_long_and_no_longer(far, monkeypatch, slowly):
+@pytest.mark.parametrize("slowly,wakes", [(False, True), (True, True), (False, False)],
+                         ids=["silent", "a byte now and then", "silent, and the end of the connection wakes no reader"])
+def test_a_hello_is_waited_for_so_long_and_no_longer(far, monkeypatch, slowly, wakes):
     monkeypatch.setattr(page_port, "HELLO_S", 1.0)
+    if not wakes:
+        monkeypatch.setattr(page_port._Limit, "_end", lambda self: setattr(self, "over", True))
 
     def turn(handler, whole):
         handler.wfile.write(b"HTTP/1.1 200 OK\r\nX-Long: ")
@@ -166,6 +170,10 @@ def test_a_hello_is_waited_for_so_long_and_no_longer(far, monkeypatch, slowly):
     with pytest.raises(signed.NoAnswer):
         agent(far).request("POST", "/mcp", b"{}")
     assert 0.9 <= time.monotonic() - begun < 3 and len(far.asked) == 1
+
+
+def test_what_send_returns_says_its_types():
+    assert set(typing.get_type_hints(signed.Raw)) == {"status", "headers", "body", "peer"}
 
 
 def test_for_an_http_address_a_proxy_of_the_environment_is_not_used(far, monkeypatch):

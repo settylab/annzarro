@@ -44,7 +44,7 @@ def sender(url, proxy=None, ca_file=None, env=None):
         connection.sock = sock
         end = _Limit(sock, HELLO_S) if path.startswith(f"{wire.HELLO_PATH}?challenge=") else None
         try:
-            sock.settimeout(REPLY_TIMEOUT_S)
+            sock.settimeout(HELLO_S if end else REPLY_TIMEOUT_S)     # not left to `end` alone: on Windows it may wake no reader
             connection.putrequest(method, target.prefix + path, skip_accept_encoding=True)
             for name, value in headers.items():
                 connection.putheader(name, value)
