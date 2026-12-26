@@ -7003,6 +7003,7 @@
   "test_enter_copies_todays_link_and_escape_closes",
   "test_one_press_makes_one_link_below_the_warning",
   "test_the_dialog_has_the_users_own_links_with_their_use_and_leads_to_those_of_others",
+  "test_what_the_server_refuses_is_said_in_sight_below_many_links_too",
   "test_who_may_make_no_links_any_more_still_ends_their_own",
   "test_who_may_not_share_without_an_account_has_todays_button",
   "test_with_many_links_the_choices_and_the_button_are_both_in_sight"

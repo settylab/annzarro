@@ -157,6 +157,16 @@ def test_with_many_links_the_choices_and_the_button_are_both_in_sight(world, siz
         expect(page.locator(f"{DIALOG} >> {at}")).to_be_in_viewport(ratio=1)
 
 
+def test_what_the_server_refuses_is_said_in_sight_below_many_links_too(world):
+    page = _owner(world, prepare=_list([_row(f"link {i}") for i in range(20)]))
+    page.route("**/api/v1/share/links/*/end", lambda route: route.fulfill(status=503, json={"error": "Not now."}))
+    _open(page)
+    page.locator(".share-link-row button").first.click()
+    said = page.locator(f"{DIALOG} [role=alert]")
+    expect(said).to_have_text("Not now.")
+    expect(said).to_be_in_viewport(ratio=1)
+
+
 @pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
 def test_admin_has_everybodys_links_open_on_hold_and_ended_apart(world, size):
     page = world._signed_in().new_page()
