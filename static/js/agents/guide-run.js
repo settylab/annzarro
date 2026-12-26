@@ -7,7 +7,7 @@
  * out), when another dataset opens, and when the page is locked.
  */
 import { asking, locate } from './guide-find.js';
-import { createCallout } from './guide-callout.js';
+import { createCallout, createPresses } from './guide-callout.js';
 
 const GONE = 'The guide ended: its agent was paused, its access ended, or its time ran out.';
 const OTHER = 'The guide ended: it was for another dataset.';
@@ -28,6 +28,7 @@ export function createGuides(env) {
     const doc = env.doc || globalThis.document;
     const frame = env.frame || ((fn) => globalThis.requestAnimationFrame(fn));
     let run = null;             // {id, steps, at, sought, callout}
+    const presses = createPresses(doc);
     let starting = false;
     let stops = 0;              // how often the page was locked
 
@@ -76,17 +77,20 @@ export function createGuides(env) {
 
     return {
         running: () => (run ? run.id : null),
-        /** The user pressed Start guide. Rejects where the server refuses. */
-        async start(guide) {
+        /** The user pressed Start guide (`press`: the event). Rejects where the server refuses. */
+        async start(guide, press) {
+            presses.note(press);
             if (run || starting) return;
             starting = true;
             const at = stops;
             try { await env.api.startGuide(guide.id, { page: env.page }); } finally { starting = false; }
             if (at !== stops) return;            // locked meanwhile: onState ends it at the server once the page is unlocked
+            const panel = doc.getElementById('agents-panel'), stood = panel && panel.getBoundingClientRect();
             env.foldPanel();
+            if (stood) presses.left(stood);
             run = { id: guide.id, dataset: guide.dataset, steps: guide.steps, at: 0, sought: null };
             const mine = run;
-            run.callout = createCallout({ agent: guide.agent, doc, on: {
+            run.callout = createCallout({ agent: guide.agent, doc, presses, on: {
                 back: () => step(-1), next: () => { if (run.at + 1 < run.steps.length) step(1); else finish(true); }, end: () => finish(false) } });
             env.changed();
             loop(mine);

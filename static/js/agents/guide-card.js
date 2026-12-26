@@ -14,7 +14,7 @@ export function guideCard(guide, ctx) {
     const open = ctx.openDataset();
     const here = !!open && sameDatasetPath(open, guide.dataset);
     const problem = h('p', { class: 'small text-danger', attrs: { role: 'status', hidden: true } });
-    const act = (call) => () => call(guide).catch((error) => {
+    const act = (call) => (press) => call(guide, press).catch((error) => {
         console.warn('A guide was not decided:', error);
         problem.textContent = REFUSED;
         problem.hidden = false;

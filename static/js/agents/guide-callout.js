@@ -48,24 +48,51 @@ export function placeBox(target, size, view, keep = []) {
 }
 
 /**
- * For a moment no press counts where the box just stood (`old`): the second one of a double press on it would fall on what lies beneath, and add
- * a panel or change a choice. The page is watched and nothing is laid over it, so what is ringed there stays in reach of the look (guide-find.js).
+ * The second press of a double press on something that goes with the first one would fall on what lies beneath, and add a panel or change a
+ * choice. So for a moment after such a press none counts in that place. The page is watched and nothing is laid over it: what is ringed there
+ * stays in reach of the look (guide-find.js). Without a press on the thing itself, and after one of the keyboard, every press counts.
  */
-function ignorePresses(old, doc) {
-    if (!old.width) return;
-    const ignore = (e) => {
+export function createPresses(doc) {
+    const win = doc.defaultView, now = () => win.performance.now();
+    const types = ['pointerdown', 'mousedown', 'click', 'dblclick'];
+    let last = -Infinity;           // when the user last pressed the box or Start guide
+    let places = [];                // {rect, until, box}: `box`: whether a press on the guide's box counts there
+    let begun = false;              // a press began that does not count, so its end does not either, however late
+
+    const inside = (e) => places.some(({ rect, until, box }) => now() < until && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom
+        && !(box && e.target.closest && e.target.closest('#agents-guide')));
+    function ignore(e) {
+        const ends = e.type === 'click' || e.type === 'dblclick';
         if (e.type === 'click' && !e.detail) return;           // the keyboard's
-        if (e.clientX < old.left || e.clientX > old.right || e.clientY < old.top || e.clientY > old.bottom || (e.target.closest && e.target.closest('#agents-guide'))) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
+        const within = inside(e);
+        if (e.type === 'pointerdown') begun = within;
+        if (within || (ends && begun)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+        if (ends && begun) win.setTimeout(() => { begun = false; rest(); });           // a dblclick comes right after its click
+        else rest();
+    }
+    function rest() {
+        places = places.filter((p) => now() < p.until);
+        if (!places.length && !begun) for (const type of types) win.removeEventListener(type, ignore, true);
+    }
+
+    return {
+        /** The user pressed (a pointerdown or a click). */
+        note(e) { if (e && (e.type !== 'click' || e.detail)) last = now(); },
+        /** What stood at `rect` moves or goes. */
+        left(rect, { box = false } = {}) {
+            if (!rect.width || now() - last >= AFTER_MS) return;
+            places.push({ rect, until: now() + AFTER_MS, box });
+            for (const type of types) win.addEventListener(type, ignore, true);
+            win.setTimeout(rest, AFTER_MS + 1);
+        },
     };
-    const types = ['pointerdown', 'mousedown', 'click'], win = doc.defaultView;
-    for (const type of types) win.addEventListener(type, ignore, true);
-    win.setTimeout(() => { for (const type of types) win.removeEventListener(type, ignore, true); }, AFTER_MS);
 }
 
-/** @param {{agent: string, on: {back: () => void, next: () => void, end: () => void}, doc?: Document}} opts */
-export function createCallout({ agent, on, doc = document }) {
+/** @param {{agent: string, on: {back: () => void, next: () => void, end: () => void}, presses: ReturnType<typeof createPresses>, doc?: Document}} opts */
+export function createCallout({ agent, on, presses, doc = document }) {
     const ring = h('div', { class: 'agents-guide-ring', attrs: { 'aria-hidden': 'true', hidden: true } });
     const what = h('h2', { class: 'agents-guide-what', attrs: { id: 'agents-guide-what' } });
     const where = h('p', { class: 'agents-guide-where' });
@@ -79,6 +106,7 @@ export function createCallout({ agent, on, doc = document }) {
         on: { keydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); on.end(); } } } },
     own, words, h('p', { class: 'agents-guide-press', text: PRESS }),
     h('div', { class: 'agents-guide-foot' }, count, back, next, button('End guide', () => on.end())));
+    for (const type of ['pointerdown', 'click']) box.addEventListener(type, presses.note, true);
     doc.body.append(ring, box);
     let shownStep = null, placed = '', at0 = '';
     const say = (el, text) => { if (el.textContent !== text) el.textContent = text; };      // the same words again are not read out again
@@ -110,7 +138,7 @@ export function createCallout({ agent, on, doc = document }) {
             const view = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
             const key = JSON.stringify([at, size, view, keep.map((k) => [k.left, k.top, k.right, k.bottom].map(Math.round))]);
             if (key === placed || (r && !still)) return;
-            if (placed) ignorePresses(box.getBoundingClientRect(), doc);
+            if (placed) presses.left(box.getBoundingClientRect(), { box: true });
             placed = key;
             const spot = placeBox(r, size, view, keep);
             Object.assign(box.style, { left: `${spot.left}px`, top: `${spot.top}px` });
@@ -119,6 +147,6 @@ export function createCallout({ agent, on, doc = document }) {
         hide() { ring.hidden = true; box.hidden = true; at0 = ''; },
         focus: () => box.focus({ preventScroll: true }),
         hasFocus: () => box.contains(doc.activeElement),
-        remove() { ignorePresses(box.getBoundingClientRect(), doc); ring.remove(); box.remove(); },
+        remove() { presses.left(box.getBoundingClientRect(), { box: true }); ring.remove(); box.remove(); },
     };
 }
