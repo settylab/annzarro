@@ -42,6 +42,11 @@ def _store(path, cells):
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
+    yield from serve(tmp_path_factory)
+
+
+def serve(tmp_path_factory, relative=None):
+    """The server; ``relative``: what stands before the data directory's own name, for one started in the folder above it."""
     data, added, home = (tmp_path_factory.mktemp(name) for name in ("same-data", "same-added", "same-home"))
     os.chmod(home, 0o700)
     for folder, cells in ((data, OPEN), (added, GIVEN)):
@@ -51,9 +56,10 @@ def server(tmp_path_factory):
     site.write_text(f"server:\n  allowed_dirs: [{json.dumps(str(added))}]\nagent:\n  connections: true\n")
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_CONFIG=str(site), ANNZARRO_HEADLESS="1",
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    given, folder = (relative + data.name, str(data.parent)) if relative is not None else (str(data), REPO)
     port = _free_port()
     proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--auth-disabled", "--host", "127.0.0.1", "--port", str(port),
-                             "--data-dir", str(data), "--no-browser"], env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+                             "--data-dir", given, "--no-browser"], env=env, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     root = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 120
     try:

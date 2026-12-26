@@ -2726,6 +2726,9 @@
   "test_activity_names_a_dataset_as_the_button_does_and_shows_no_path",
   "test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_view_after_open"
  ],
+ "annzarro/tests/browser/test_agents_relative_data_dir.py": [
+  "test_the_open_dataset_is_given_read_and_proposed_for"
+ ],
  "annzarro/tests/browser/test_agents_request_code.py": [
   "test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here",
   "test_a_code_allowed_again_after_its_agent_came_does_not_wait",
