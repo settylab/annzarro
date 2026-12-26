@@ -498,7 +498,7 @@ const DataManager = (function() {
         // Store the previous dataset in case we need to revert
         const previousDataset = _currentDataset;
         const previousSubset = _subset;
-        const before = _openBefore.begin({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply });
+        const before = _openBefore.begin({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply, species: _taxonomyId, speciesFrom: _taxonomySource });
         let namesSettled = () => {};
         const namesLoading = _namesLoading = new Promise(resolve => { namesSettled = resolve; });
         const settleNames = () => {
@@ -512,7 +512,7 @@ const DataManager = (function() {
             // Update the current dataset path (will be reverted on error if keepCurrentOnError is true)
             _currentDataset = datasetPath;
             _goneReported = null;
-            if (datasetPath !== previousDataset) _taxonomySource = 'default';
+            if (datasetPath !== previousDataset) { _taxonomySource = 'default'; _taxonomyId = Config.DEFAULTS.TAXONOMY_ID; }
             
             // Check for abort signal before each async operation
             if (signal && signal.aborted) {
@@ -588,7 +588,7 @@ const DataManager = (function() {
                 if (!superseded()) _openBefore.end();
                 if (superseded()) { /* another dataset is current now: its state is not ours to revert or clear */ } else if (keepCurrentOnError && before.dataset) {
                     console.log('Reverting to previous dataset due to error');
-                    ({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply } = before);
+                    ({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply, species: _taxonomyId, speciesFrom: _taxonomySource } = before);
                     _datasetGeneration++;
                     
                     // We're not dispatching datasetLoadError event here anymore
