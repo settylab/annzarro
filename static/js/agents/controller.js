@@ -131,7 +131,7 @@ export function createController(env) {
     });
     win.addEventListener('pagehide', guides.leave);
     const holder = createLevelHolder({ api, page: pageId, ask, target: win });
-    const onScreen = createViewWatch({ target: win, view: () => { const host = proposalHost(); return host ? host.view() : ''; }, now });
+    const onScreen = createViewWatch({ target: win, view: () => { const host = proposalHost(); return host ? host.seen() : { view: '', position: 0, still: false }; } });
     const auto = createAutoApply({
         api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
         gate: createIdleGate({ target: win, loads: loadsInFlight }), watch: onScreen, state: () => latest, host: proposalHost,
@@ -144,12 +144,12 @@ export function createController(env) {
     });
     const cards = new Map();
     const came = new Map();      // proposal id -> the view it came to (`onScreen.look`), where its dataset was open then
-    setAgentHook('proposalArrived', (proposal) => {
+    setAgentHook('proposalArrived', (proposal, waited) => {
         if (isOfOpen(proposal, openDataset())) came.set(proposal.id, onScreen.look());
-        auto.arrived(proposal);
+        if (!waited) auto.arrived(proposal);      // one that waited already was made for a view this page never saw
     });
     const cardEnv = {
-        api, proposals, openDataset, cache: cards, moved: (id) => came.has(id) && !onScreen.same(came.get(id)), keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
+        api, proposals, openDataset, cache: cards, moved: (id) => came.has(id) && onScreen.differs(came.get(id)), keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
         get names() { return latest && latest.dataset_names; },
         get key() { return `${openDataset()}|${onScreen.count()}`; },
     };

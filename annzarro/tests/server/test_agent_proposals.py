@@ -458,7 +458,66 @@ def test_accept_asks_the_levels_and_records_unasked(world, monkeypatch):
     monkeypatch.setattr(levels, "may_apply", lambda config, grant, row, page: asked.append((grant["id"], row["id"], page)) or (True, None))
     pid = world.ok()["proposal"]
     assert world.accept(pid, auto=True).status_code == 200
+    world.result(pid, "accepted")
     assert asked == [(world.gid, pid, PAGE)] and world.get(pid)["applied"] == "unasked"
+
+
+@pytest.fixture
+def opening(world, monkeypatch):
+    """``(world, pid)``: a page was allowed to apply the proposal unasked and has not said yet what became of it."""
+    from annzarro.server.agent import levels
+    monkeypatch.setattr(levels, "may_apply", lambda *given: (True, None))
+    pid = world.ok()["proposal"]
+    assert world.accept(pid, auto=True).get_json() == {"status": "pending"}
+    return world, pid
+
+
+def _lines(world):
+    return [r["text"] for r in activity.of(world.app.config, world.user)[0] if "without asking" in r["text"]]
+
+
+def test_a_proposal_applied_unasked_is_accepted_once_the_page_says_it_is_on_screen(opening):
+    world, pid = opening
+    for tool in ("get_proposal", "wait_for_decision"):
+        told = world.tool(tool, pid)[0]
+        assert (told["status"], told["applied"], told["decided"], told["result"]) == ("pending", None, None, None), tool
+    assert not _lines(world)
+    assert world.result(pid, "accepted").get_json() == {"kept": True}
+    told = world.get(pid)
+    assert (told["status"], told["applied"], told["result"]) == ("accepted", "unasked", None) and told["decided"]
+    world.result(pid, "accepted", panels={"cell-plot-1": {"panel": "cell-plot-1", "state": "ready"}})
+    assert len(_lines(world)) == 1, "the panels' states come later, and are no second change"
+
+
+def test_a_proposal_the_page_did_not_open_waits_for_the_user_and_the_agent_hears_nothing_of_it(opening):
+    world, pid = opening
+    before = world.get(pid)
+    assert world.result(pid, "discarded").get_json() == {"kept": False}
+    assert world.get(pid) == before and before["status"] == "pending" and not _lines(world)
+    assert world.accept(pid).get_json() == {"status": "accepted"} and world.get(pid)["applied"] == "by_user"
+
+
+def test_while_a_page_opens_a_proposal_nobody_else_takes_it_and_a_page_that_is_gone_leaves_a_card(opening, monkeypatch):
+    world, pid = opening
+    other = {"page": "f" * 16}
+    for reply in (world.accept(pid), world.accept(pid, auto=True, **other), world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"})):
+        assert reply.status_code == 409 and reply.get_json() == {"error": "not_pending", "status": "pending", "next": proposals.OPENING}
+    assert world.tool("withdraw_proposal", pid)[0]["status"] == "pending"
+    world.page.post(f"proposals/{pid}/result", world.body(pid, phase="accepted", **other))
+    assert world.get(pid)["status"] == "pending", "only the page that opens it says so"
+    real = proposals.clock
+    monkeypatch.setattr(proposals, "clock", lambda: real() + proposals.OPENING_S + 1)
+    assert world.get(pid)["status"] == "pending"
+    assert world.accept(pid).status_code == 200 and world.get(pid)["applied"] == "by_user"
+
+
+@pytest.mark.parametrize("phase, status", [("accepted", "accepted"), ("discarded", "withdrawn")])
+def test_an_agent_revoked_while_a_page_opens_its_proposal(opening, phase, status):
+    world, pid = opening
+    body = world.body(pid, phase=phase)
+    assert world.page.post(f"grants/{world.gid}/revoke", {}).status_code == 200
+    world.page.post(f"proposals/{pid}/result", body)
+    assert world.rows()[pid]["status"] == status and len(_lines(world)) == (phase == "accepted")
 
 
 def test_a_change_to_a_table_filter_waits_for_the_user_and_the_agent_is_told(world, monkeypatch):
@@ -879,6 +938,7 @@ def test_an_unasked_accept_is_recorded_with_the_pages_name_and_id(tmp_path, monk
     world = World(tmp_path, auth=auth)
     pid = world.ok()["proposal"]
     assert world.accept(pid, auto=True).status_code == 200
+    world.result(pid, "accepted")
     rows = [json.loads(line) for line in open(os.path.join(admin_dir(world.app.config), "audit.jsonl"))]
     [made] = [r for r in rows if r["action"] == "agent.proposal_accept"]
     assert made["detail"]["page"] == PAGE and made["detail"]["applied"] == "unasked"

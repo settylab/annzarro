@@ -24,7 +24,7 @@ from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
 from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
-from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store  # noqa: E402
+from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store, _wait  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
@@ -160,6 +160,11 @@ class World:
     def status(self, proposed):
         return self.tool("get_proposal", proposal=proposed["proposal"])
 
+    def unasked(self, proposed):
+        """Applied without a press, as the agent hears it: once the page has said that it is on screen."""
+        _wait(self.contexts[-1].pages[0], lambda: self.status(proposed)["applied"] is not None, "the page said what became of it")
+        return self.status(proposed)["applied"] == "unasked"
+
     def page(self, dataset=None):
         if self.login:
             ctx = self._signed_in()
@@ -263,7 +268,7 @@ def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world
     page.focus("#btn-open-link")
     proposed = world.propose(9)
     _size_is(page, 9)
-    assert world.status(proposed)["applied"] == "unasked"
+    assert world.unasked(proposed)
     notice = page.wait_for_selector("text=changed this view", timeout=15000)
     assert notice
     assert page.evaluate("() => document.activeElement.id") == "btn-open-link", "the notice takes no focus: the next Enter is not its Undo"
@@ -281,7 +286,7 @@ def test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset(
     document = {"view": view_of({P1: plot(P1, pointSize=9, autoPointSize=False)})}
     proposed = world.tool("propose_view", dataset="b.zarr", set=document, mode="replace", description="points of size 9", reason="to look")
     _size_is(page, 9)
-    assert world.status(proposed)["applied"] == "unasked" and world.grant()["datasets"] == [world.a]
+    assert world.unasked(proposed) and world.grant()["datasets"] == [world.a]
     page.click(f"{NOTICE} button:has-text('Undo')")
     _size_is(page, 3)
 
@@ -299,7 +304,7 @@ def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
     expect_stays(lambda: _size(page) == 3, "nothing changes under the user's hand", page=page, seconds=6.0)
     page.evaluate("() => clearInterval(window.__busy)")
     _size_is(page, 8)
-    assert world.status(busy)["applied"] == "unasked"
+    assert world.unasked(busy)
     asks = world.propose(7, subset=None)
     expect_stays(lambda: _size(page) == 8, "a proposal that names the cells shown always asks", page=page, seconds=6.0)
     assert world.status(asks)["status"] == "pending"
@@ -318,7 +323,7 @@ def test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks
     _set_level(either, page, "change")
     proposed = either.propose(9)
     _size_is(page, 9)
-    assert either.status(proposed)["applied"] == "unasked"
+    assert either.unasked(proposed)
     page.click(f"{NOTICE} button:has-text('Undo')")
     _size_is(page, 3)
     [path] = glob.glob(os.path.join(either.state_dir, "**", "audit.jsonl"), recursive=True)
@@ -336,7 +341,7 @@ def test_three_undos_set_the_agent_to_ask(world):
     for size in (9, 8, 7):
         proposed = world.propose(size)
         _size_is(page, size)
-        assert world.status(proposed)["applied"] == "unasked"
+        assert world.unasked(proposed)
         page.click("#view-undo")
         _size_is(page, 3)
     page.wait_for_selector("text=asks again: you undid its last 3 changes", timeout=15000)

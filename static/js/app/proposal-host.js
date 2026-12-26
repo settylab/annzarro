@@ -10,7 +10,8 @@ import { closePlanPanels, panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
-import { stepLanded, stepUnderWay, stepsOutOfPreview, viewBusyWhen } from './preview-entry.js';
+import { stepLanded, stepUnderWay, stepsOutOfPreview, viewBusyWhen, viewSettled } from './preview-entry.js';
+import { viewOpening } from './open-view.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { viewJson, withoutFilledIn } from '../utils/url-history.js';
 
@@ -63,8 +64,9 @@ export function createProposalHost(page) {
 
     host = {
         position,
-        /** The view on screen as one text, without what the page fills in itself (agents/view-watch.js). */
-        view: () => withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`),
+        /** The view on screen as one text, without what the page fills in itself, its history entry, and whether nothing is on its way (agents/view-watch.js). */
+        seen: () => ({ view: withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`), position: position(),
+            still: viewSettled() && !viewOpening() && !page.history.underWay() }),
         /** The dataset on screen, or null. */
         dataset: () => DataManager.getCurrentDataset() || null,
         keptWhere: () => page.keptIntent().where,

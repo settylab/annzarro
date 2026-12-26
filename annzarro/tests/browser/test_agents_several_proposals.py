@@ -190,4 +190,55 @@ def test_a_plot_that_is_still_loading_when_a_proposal_comes_is_no_change_of_the_
     for route in held:
         route.continue_()
     _size_is(page, 9)
-    assert world.status(row)["applied"] == "unasked"
+    assert world.unasked(row)
+
+
+def _paste(page, link):
+    page.click("#btn-open-link")
+    page.fill("#open-link-field", link)
+    page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=60000)
+
+
+def test_a_view_of_the_users_that_takes_long_to_open_is_not_replaced_by_a_proposal_that_came_meanwhile(unasked):
+    world, page = unasked({})
+    held, holds = [], []
+    page.route("**/data/fingerprint*", lambda route: held.append(route) if holds else route.continue_())
+    _paste(page, levels.link(world.root, world.a, {P1: plot(P1, pointSize=20, autoPointSize=False), P2: plot(P2)}))
+    holds.append(True)
+    page.click("#open-link-open")
+    _wait(page, lambda: held, "the link's dataset is looked for")
+    expect_stays(lambda: _size_now(page) == 3, "the link has not opened", page=page, seconds=6.0)
+    row = world.propose(9)
+    _wait(page, lambda: _arrived(page, row), "the page heard of the proposal", timeout=60.0)
+    expect_stays(lambda: _size_now(page) == 3, "nothing opens before the user's own view", page=page, seconds=4.0)
+    holds.clear()
+    for route in held:
+        route.continue_()
+    _size_is(page, 20)
+    expect_stays(lambda: _size_now(page) == 20 and set(_tiles(page)) == {P1, P2}, "the user's view stays", page=page, seconds=8.0)
+    assert world.status(row)["status"] == "pending"
+
+
+def test_what_the_user_does_while_the_server_answers_is_kept_and_the_agent_hears_pending(unasked):
+    world, page = unasked({})
+    held = []
+    page.route("**/proposals/*/accept", lambda route: held.append((route, route.fetch())))
+    row = world.propose(9)
+    _wait(page, lambda: held, "the server has said yes", timeout=60.0)
+    assert held[0][1].status == 200 and world.status(row)["status"] == "pending"
+    open_point_size(page, P1)
+    page.locator(f"#point-size-input-{P1}").focus()
+    page.keyboard.press("ArrowUp")
+    page.wait_for_function(f"() => window.PanelManager.getPanel('{P1}').getConfig().pointSize > 3")
+    typed = _size_now(page)
+    page.unroute("**/proposals/*/accept")
+    held[0][0].fulfill(response=held[0][1])
+    expect_stays(lambda: _size_now(page) == typed != 9, "what was typed stays", page=page, seconds=6.0)
+    told = world.status(row)
+    assert (told["status"], told["applied"]) == ("pending", None)
+    card = _card(page, row | {"id": row["proposal"]})
+    assert MOVED in page.inner_text(card)
+    page.click(f"{card} button:has-text('Accept')")
+    _size_is(page, 9)
+    _wait(page, lambda: world.status(row)["status"] == "accepted", "a press takes it at once")
+    assert world.status(row)["applied"] == "by_user"

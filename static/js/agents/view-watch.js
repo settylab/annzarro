@@ -1,38 +1,41 @@
 /**
  * @module agents/view-watch
- * Whether the view on screen is still the one a proposal came to. The number of a history entry does not tell: after an Undo another view gets the
- * same number, and one gesture rewrites its entry. So the view itself is compared, without what the page fills in; and a view that differs
- * although nobody acted since is one the page went on filling in (a plot that settled, a table that wrote its filter in its own form).
+ * Whether the view on screen is still the one a proposal came to. Only what the page knows counts: the same entry of the history, the same view but
+ * for the values the page fills in itself (utils/url-history.js `withoutFilledIn`), and nothing on its way at either look (a link, a panel set, a
+ * dataset or other cells being opened, an Undo). Whatever else is found, the view may be another one, and the proposal waits for the user.
  */
 
-const ACTS = ['pointerdown', 'pointerup', 'touchstart', 'keydown', 'wheel', 'input', 'drop', 'popstate'];
-/** What a user does reaches the view this late at most (a search field waits for the next letter): an act so shortly before a look counts as after it. */
-export const REACH_MS = 3000; // export-unused-ok: the test of this module measures against it
+const ACTS = ['pointerdown', 'touchstart', 'keydown', 'wheel', 'input', 'drop', 'popstate'];
 
 /**
  * @param {object} env
  * @param {EventTarget} env.target - where the user's acts are heard (the page's window)
- * @param {() => string} env.view - the view on screen as one text (app/proposal-host.js `view`)
+ * @param {() => ({view: string, position: number, still: boolean})} env.view - the view on screen as one text, its history entry, and whether nothing is
+ *   on its way (app/proposal-host.js `seen`)
  */
-export function createViewWatch({ target, view, now = Date.now }) {
-    let acted = -Infinity;
+export function createViewWatch({ target, view }) {
+    let acts = 0;
     let held = null;
     let changes = 0;
-    for (const name of ACTS) target.addEventListener(name, () => { acted = now(); }, { capture: true, passive: true });
-    const look = () => ({ view: view(), acted, at: now() });
-    const same = (from, to = look()) => from.view === to.view || to.acted < from.at - REACH_MS;
+    for (const name of ACTS) target.addEventListener(name, () => { acts += 1; }, { capture: true, passive: true });
+    const look = () => ({ ...view(), acts });
+    const same = (from, to = look()) => from.still && to.still && from.position === to.position && from.view === to.view;
     return {
-        /** The view now, for `same`. */
+        /** The view now, for the questions below. */
         look,
-        /** Whether nobody changed the view between two looks. */
+        /** Whether the page knows that the view is the one of the look `from`. */
         same,
-        /** An agent's change is on screen, unasked: an act for every look before it. Returns the look after it, for which it is none. */
-        applied() { acted = now(); return { ...look(), at: acted + REACH_MS + 1 }; },
-        /** A number that grows when the view was changed: what is drawn from a comparison with the view holds as long as it stays. */
+        /** The same, and the user did nothing since: what they typed last may not have reached the view yet. */
+        untouched(from) { const now = look(); return same(from, now) && from.acts === now.acts; },
+        /** The look after an agent's own change that began at `stood`. What the user did meanwhile is not the agent's: the view is then not known. */
+        applied(stood) { const now = look(); return { ...now, still: stood.acts === now.acts }; },
+        /** Whether another view is on screen than at the look `from`: what a card says. */
+        differs: (from) => view().view !== from.view,
+        /** A number that grows when the view changes: what is drawn from a comparison with the view holds as long as it stays. */
         count() {
-            const seen = look();
-            if (held && !same(held, seen)) changes += 1;
-            held = seen;
+            const now = view().view;
+            if (held !== null && held !== now) changes += 1;
+            held = now;
             return changes;
         },
     };

@@ -23,6 +23,10 @@ import { leaveForView } from './preview-entry.js';
 // export-unused-ok: the proposal card's threshold is this rule (agents/proposal-card.js)
 export const MAX_PANELS = 24;
 
+let opening = 0;
+/** Whether a view is being opened, from the press on: its dataset is looked for before anything on screen changes. */
+export const viewOpening = () => opening > 0;
+
 /**
  * @param {{history: Object, labelOf: Function, locateStore: Function, applyView: Function, makeRoom: Function, requestKeptSize: Function, linkSeed: Function,
  *   notify: Function, aboutIt: Function, keptIntent: Function}} host
@@ -34,7 +38,11 @@ export function createViewOpener(host) {
      *   the entry written, null when none was pushed. `brought` takes the ids of the panels that only this view brought to the page;
      *   `ready` is called when the entry is made and the view is about to open
      */
-    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null }) {
+    async function replace(given) {
+        opening += 1;
+        try { return await replaceNow(given); } finally { opening -= 1; }
+    }
+    async function replaceNow({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null }) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;

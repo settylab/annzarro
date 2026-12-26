@@ -583,6 +583,8 @@ export function createViewHistory(host) {
         /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
         isSwitch, beginSwitch,
+        /** Whether an entry begun or a step has not landed yet: the view on screen is not the one the history names. */
+        underWay: () => _begun || _stepPending || !!_historyBusy,
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */
         steps: () => _historyEpoch
     };

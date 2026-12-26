@@ -713,7 +713,8 @@ default is that nothing above asking is offered).
 The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and later tools that return numbers. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off, and with sign-in only where AnnZarro can tell that one person alone reaches it ({ref}`the signs <agent-values-default>`). Where it is not offered, a refusal says so: the user cannot change that.
 
 A level is held by the tab it was set in: it applies only there, only while that tab is visible and the user is not at work in it,
-and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. Another tab of the same
+and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. A `replace` proposal opens only over the view it came to: where the user changed
+something since, or another view is still opening, it waits as a card. Until it is on screen you are told `pending`. Another tab of the same
 user shows it, with **Stop**. Each change says what happened, in your words and with what the page itself found changed, and offers **Undo**; three Undos within an hour set that agent back to
 asking.
 

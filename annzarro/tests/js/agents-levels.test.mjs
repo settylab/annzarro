@@ -114,12 +114,12 @@ async function world(over = {}) {
     const { createViewWatch } = await load('agents/view-watch.js');
     const w = {
         state: { paused: false, grants: [{ id: 'g1', level: 'change', level_page: PAGE, paused: false }], proposals: [], renders: [] },
-        visible: true, blocked: false, dataset: 'a.zarr', idle: true, accepted: [], chosen: [], notices: [], asked: [], position: 3, steps: [], removed: [], ids: ['cell-plot-a'],
-        now: 1000, choice: new Promise(() => {}), user: new EventTarget(),
+        visible: true, blocked: false, dataset: 'a.zarr', idle: true, accepted: [], refused: [], chosen: [], notices: [], asked: [], position: 3, steps: [], removed: [], ids: ['cell-plot-a'],
+        now: 1000, choice: new Promise(() => {}), user: new EventTarget(), still: true, waits: 0,
     };
-    w.act = () => { w.now += 1; w.user.dispatchEvent(new Event('keydown')); };
+    w.act = () => { w.user.dispatchEvent(new Event('keydown')); };
     const host = {
-        dataset: () => w.dataset, position: () => w.position, view: () => w.view ?? `entry ${w.position}`, onStep: (fn) => { w.steps.push(fn); return () => {}; },
+        dataset: () => w.dataset, position: () => w.position, seen: () => ({ view: w.view ?? `entry ${w.position}`, position: w.position, still: w.still }), onStep: (fn) => { w.steps.push(fn); return () => {}; },
         notify: (title, message) => w.notices.push(message),
         ask: (title, message, choices, options) => { if (w.afterFirst) { const then = w.afterFirst; w.afterFirst = null; then(w); } w.asked.push({ message, choices: choices.map((c) => c.key), options }); return w.choice; },
         back: async (at) => { w.position = at - 1; for (const fn of w.steps) fn({ said: '' }); },
@@ -131,9 +131,13 @@ async function world(over = {}) {
     const holder = { holds: () => 'change', choose: async (grant, level) => w.chosen.push([grant, level]) };
     w.auto = createAutoApply({
         api: {}, page: PAGE, holder, gate, state: () => w.state, host: () => host, visible: () => w.visible, blocked: () => w.blocked,
-        changed: () => {}, now: () => w.now, setTimer: () => {}, watch: createViewWatch({ target: w.user, view: () => host.view(), now: () => w.now }),
+        changed: () => {}, now: () => w.now, setTimer: (fn) => { w.waits += 1; if (w.landed && w.waits > 3) { w.landed(w); w.landed = null; } setImmediate(fn); },
+        watch: createViewWatch({ target: w.user, view: () => host.seen() }),
         accept: async (proposal, options) => {
-            w.accepted.push({ id: proposal.id, ...options });
+            const { still, ...rest } = options;
+            if (w.answered) { w.answered(w); w.answered = null; }
+            if (!still()) { w.refused.push(proposal.id); return { status: 'changed' }; }
+            w.accepted.push({ id: proposal.id, ...rest });
             if (w.result) return w.result;
             if (proposal.mode === 'add') { w.ids.push('cell-plot-new'); return { status: 'accepted', position: null }; }
             w.position += 1;
@@ -243,7 +247,7 @@ test('a change made after a proposal came makes it wait as a card, unless it was
         ['the user undid the first', 'g1', (w) => { w.position -= 1; w.act(); }, ['p1']],
         ['the user undid the first and changed something else', 'g1', (w) => { w.view = 'another view with the same number'; w.act(); }, ['p1']],
         ['the user changed something since', 'g1', (w) => { w.position += 1; w.act(); }, ['p1']],
-        ['the page went on filling the view in', 'g1', (w) => { w.view = 'the same, settled'; }, ['p1', 'p2']],
+        ['another view came, and nobody pressed anything since', 'g1', (w) => { w.view = 'a link pasted long before'; }, ['p1']],
         ['panels only arrive, closed', 'g2', (w) => { w.position += 1; w.act(); }, ['p1', 'p2']],
     ]) {
         const w = await world({ idle: false });
@@ -259,22 +263,50 @@ test('a change made after a proposal came makes it wait as a card, unless it was
     }
 });
 
-test('a user who types on while a proposal waits for quiet keeps the view, though the entry is the same; so do letters typed just before', async () => {
-    for (const [name, before, after, applied] of [
-        ['typed on', 0, (w) => { w.view = 'search: abc'; w.act(); }, []],
-        ['the last letter reached the view after the proposal came', 400, (w) => { w.view = 'search: abc'; }, []],
-        ['typed long before, and the page settled', 5000, (w) => { w.view = 'search: ab, settled'; }, ['p1']],
+test('without a press a change goes in only where the page knows that the view is the one the proposal came to', async () => {
+    const other = (w) => { w.view = 'another view'; };
+    for (const [name, came, meanwhile, landed, applied] of [
+        ['nothing happened', {}, () => {}, null, ['p1']],
+        ['the user typed on', {}, (w) => { other(w); w.act(); }, null, []],
+        ['what was typed before reached the view late', {}, other, null, []],
+        ['the same view in another entry', {}, (w) => { w.position += 1; }, null, []],
+        ['a view was on its way when it came', { still: false }, (w) => { w.still = true; }, null, []],
+        ['a view on its way since is waited for, and is another one', {}, (w) => { w.still = false; }, (w) => { w.still = true; w.position += 1; other(w); }, []],
+        ['what was on its way did not come', {}, (w) => { w.still = false; }, (w) => { w.still = true; }, ['p1']],
     ]) {
-        const w = await world({ idle: false, view: 'search: ab' });
-        w.act();
-        w.now += before;
+        const w = await world({ idle: false, view: 'the view', landed, ...came });
         await w.propose('p1');
-        after(w);
-        w.now += 2000;
+        meanwhile(w);
         w.goIdle();
         await w.auto.settled();
         assert.deepEqual(w.accepted.map((a) => a.id), applied, name);
     }
+});
+
+test('the same is asked again once the server has said yes: what the user did meanwhile is not replaced', async () => {
+    for (const [name, answered] of [['a key, not in the view yet', (w) => w.act()], ['another view', (w) => { w.view = 'another'; }],
+        ['a step begun', (w) => { w.still = false; }], ['another entry', (w) => { w.position += 1; }]]) {
+        const w = await world({ view: 'the view', answered });
+        await w.propose('p1');
+        await w.auto.settled();
+        assert.deepEqual([w.accepted, w.refused, w.asked.length], [[], ['p1'], 0], name);
+    }
+    const adds = await world({ view: 'the view', answered: (w) => w.act() });
+    await adds.propose('p1', 'add');
+    await adds.auto.settled();
+    assert.deepEqual(adds.accepted.map((a) => a.id), ['p1'], 'added panels replace nothing');
+});
+
+test('what the user does while a change opens is not taken for the agent\u2019s: its next proposal is a card', async () => {
+    const w = await world({ idle: false });
+    const one = await w.propose('p1');
+    const next = { ...one, id: 'p2' };
+    w.state.proposals = [one, next];
+    w.auto.arrived(next);
+    Object.defineProperty(w, 'result', { get() { w.act(); return null; } });
+    w.goIdle();
+    await w.auto.settled();
+    assert.deepEqual(w.accepted.map((a) => a.id), ['p1']);
 });
 
 test('three Undos within an hour set that agent to ask and say so; Undos an hour apart do not', async () => {

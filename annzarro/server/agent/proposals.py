@@ -27,6 +27,7 @@ MAX_PER_USER = 50
 MAX_WAITING = 3                      # chosen: of one agent, all its datasets together; few enough for the user to read
 USER_BYTES = 16 * 1024 * 1024        # chosen (contract 4.2)
 DOCUMENT_KEEP_S = 24 * 3600
+OPENING_S = 60                       # chosen: how long a page may take to say what became of a proposal it applies unasked
 ROW_KEEP_S = 7 * 24 * 3600           # chosen (contract 4.2)
 
 clock = grants.clock
@@ -267,6 +268,21 @@ def stop_ended(config, user) -> None:
 # ---- decisions --------------------------------------------------------------------------------------------------------------------
 
 OPEN_CHANGED = "The open dataset changed, so nothing was done. Choose again on the card."
+OPENING = "A page is opening this proposal just now, so nothing was done. Try again in a minute."
+
+
+def _opened_by(row):
+    """The page that is applying ``row`` unasked now, or None."""
+    mark = row.get("opening")
+    return mark["page"] if mark and mark["until"] > clock() else None
+
+
+def _need_undecided(row) -> None:
+    if row["status"] != form.PENDING:
+        raise ProposalError("not_pending", 409, status=row["status"])
+    if _opened_by(row):
+        raise ProposalError("not_pending", 409, status=form.PENDING, next=OPENING)
+    row.pop("opening", None)
 
 
 def _on_its_dataset(config, row, opened) -> bool:
@@ -275,13 +291,13 @@ def _on_its_dataset(config, row, opened) -> bool:
 
 
 def accept(config, user, pid, sha256, page, auto=False, table_filter=False, opened=None, here=False) -> dict:
-    """One locked step: pending, the same document, the grant and the dataset still the agent's, that dataset the one the page has open
+    """One locked step: pending and not being opened by a page, the same document, the grant and the dataset still the agent's, that dataset the one the page has open
     (``opened``), and, unasked, the level. ``here``: the user adds it to the open dataset, which is another one; the row is then ``closed``, as by a
-    Decline there (:func:`decline`). Returns the row; ``ProposalError`` otherwise."""
+    Decline there (:func:`decline`). Unasked, the row stays pending until ``page`` says what became of it (:func:`opened`). Returns the row;
+    ``ProposalError`` otherwise."""
     def run(data):
         row = find(data, user, pid)
-        if row["status"] != form.PENDING:
-            raise ProposalError("not_pending", 409, status=row["status"])
+        _need_undecided(row)
         if sha256 != row["sha256"]:
             raise ProposalError("hash_mismatch", 409)
         lost = _lost(config, row)
@@ -303,7 +319,10 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False, open
             if table_filter:                              # the page saw it: only the user takes a filter of theirs away
                 row["why"] = form.WHY_TABLE_FILTER
                 return dict(row), "table_filter"
-        _finish(row, "accepted", None, clock(), applied="unasked" if auto else "by_user")
+            until = clock() + OPENING_S
+            row.update(opening={"page": page, "until": until}, expires_ts=max(row["expires_ts"], until))
+            return dict(row), None
+        _finish(row, "accepted", None, clock(), applied="by_user")
         return dict(row), None
     row, lost = update(config, run)
     if lost == "grant":
@@ -316,23 +335,40 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False, open
     return row
 
 
+def opened(config, user, pid, upload):
+    """What ``page`` says of a proposal it was allowed to apply unasked. On screen: the row is ``accepted``, also where its agent lost its access or
+    the time ran out meanwhile. Not opened: it waits for the user again. Returns the row, or None where the page applies nothing of the kind."""
+    def run(data):
+        row = find(data, user, pid)
+        mark = row.get("opening")
+        if not mark or mark["page"] != upload["page"] or upload["sha256"] != row["sha256"] or upload["phase"] == "preview":
+            return None
+        if upload["phase"] == "accepted":
+            if not _on_its_dataset(config, row, upload["dataset"]):
+                return None
+            _finish(row, "accepted", None, clock(), applied="unasked")
+        del row["opening"]
+        return dict(row)
+    return update(config, run)
+
+
 def decline(config, user, pid, opened=None) -> dict:
     """``declined`` with the proposal's own dataset open. With another (or none, or none named) the row is ``closed``, as by "Add to this dataset":
     what became of it there is not the agent's to know, and a plain no would tell the two apart."""
     def run(data):
         row = find(data, user, pid)
-        if row["status"] != form.PENDING:
-            raise ProposalError("not_pending", 409, status=row["status"])
+        _need_undecided(row)
         _finish(row, "declined" if _on_its_dataset(config, row, opened) else "closed", None, clock())
         return dict(row)
     return update(config, run)
 
 
 def withdraw(config, user, gid, pid) -> dict:
-    """The agent's own withdrawal; a proposal that is no longer pending is returned as it is."""
+    """The agent's own withdrawal; a proposal that is no longer pending, or that a page is opening, is returned as it is."""
     def run(data):
         row = find(data, user, pid, gid)
-        if row["status"] == form.PENDING:
+        if row["status"] == form.PENDING and not _opened_by(row):
+            row.pop("opening", None)
             _finish(row, "withdrawn", form.WHY_WITHDRAWN, clock())
         return dict(row)
     return update(config, run)

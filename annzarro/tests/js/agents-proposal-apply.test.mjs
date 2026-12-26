@@ -47,6 +47,22 @@ for (const [mode, step] of [['replace', 'open'], ['add', 'addPanels']]) {
     });
 }
 
+test('without a press nothing is told as accepted that is not on screen: the proposal waits as a card', async (t) => {
+    for (const [name, host, still, status, said] of [
+        ['the view changed while the server answered', {}, () => false, 'changed', ''],
+        ['opening it failed', { open: fails(new Error('test')) }, () => true, 'cancelled', 'not opened: opening it failed'],
+        ['another view overtook it', { open: async () => ({ status: 'cancelled' }) }, () => true, 'cancelled', 'not opened: the view changed meanwhile'],
+        ['it is on screen', {}, () => true, 'accepted', ''],
+    ]) {
+        const { proposals, seen } = decisions(t, { host });
+        const done = await proposals.accept(PROPOSAL, { auto: true, still });
+        assert.equal(done.status, status, name);
+        assert.deepEqual([seen.sent[0].phase, seen.sent[0].page], [status === 'accepted' ? 'accepted' : 'discarded', 'p'], name);
+        assert.ok(seen.said.join('|').includes(said) && !(said === '' && seen.said.length), `${name}: ${seen.said}`);
+        assert.ok(!seen.said.join('|').includes('accepted but'), name);
+    }
+});
+
 test('a preview that fails to open says so, and the view before it comes back', async (t) => {
     const { proposals, seen, bar } = decisions(t, { host: { open: fails(new Error('test')) } });
     await proposals.preview(PROPOSAL);

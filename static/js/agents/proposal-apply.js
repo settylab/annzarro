@@ -71,10 +71,10 @@ let active = null;
 /** How the user takes a proposal whose dataset is not the open one: open that one first, or add it to the open one. */
 export const WAY = Object.freeze({ open: 'open', here: 'here' });
 
-/** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask. */
-export function acceptProposal(proposal, { auto = false } = {}) {
+/** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask; `still`: asked right before it opens, whether it may. */
+export function acceptProposal(proposal, { auto = false, still } = {}) {
     if (!active) return Promise.resolve({ status: 'unavailable' });
-    return active.accept(proposal, { auto });
+    return active.accept(proposal, { auto, still });
 }
 
 /**
@@ -399,7 +399,7 @@ export function createProposals(env) {
     }
 
     /** `way` (WAY): the button the user pressed where the proposal is for another dataset than the one on screen; never with `auto`. */
-    async function accept(proposal, { auto = false, way = null } = {}) {
+    async function accept(proposal, { auto = false, still, way = null } = {}) {
         if (busy || preview) return { status: 'busy' };
         if (way && !viewSettled()) { say('Your view is changing. Try again in a moment.', 'warning'); return { status: 'busy' }; }
         if (way && !auto) {
@@ -417,14 +417,20 @@ export function createProposals(env) {
             }
             return first ? acceptOpen(first.proposal, { into: first.into }) : { status: 'other_dataset' };
         }
-        return acceptOpen(proposal, { auto });
+        return acceptOpen(proposal, { auto, still });
     }
 
     /** Accept a proposal of the dataset on screen. `into`: the history entry it joins (app/proposal-host.js `openDataset`). */
-    async function acceptOpen(proposal, { auto = false, into = null } = {}) {
+    async function acceptOpen(proposal, { auto = false, still = () => true, into = null } = {}) {
         if (!onItsDataset(proposal)) return { status: 'other_dataset' };
         busy = true;
         const on = host().dataset();
+        // a press is an acceptance, whatever becomes of it; unasked, the proposal waits for the user again (the server has it as pending until it is on screen)
+        const failed = async (document, why = 'the view changed meanwhile.') => {
+            if (!auto) { await notOpened(proposal, document, on, why); return; }
+            await send(proposal, PHASE.discarded, null, null, null);
+            say(`The proposal from ${from(proposal)} was not opened: ${why} It waits for you in the Agents panel.`, 'warning');
+        };
         try {
             const got = await load(proposal);
             if (!got.document) return { status: got.problem };
@@ -442,8 +448,12 @@ export function createProposals(env) {
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };
             }
             if (!onItsDataset(proposal)) {          // switched while the server answered: accepted, and nothing to open it on
-                await notOpened(proposal, got.document, on);
+                await failed(got.document);
                 return { status: 'other_dataset' };
+            }
+            if (auto && !still()) {
+                await send(proposal, PHASE.discarded, null, null, null);
+                return { status: 'changed' };
             }
             const adds = proposal.mode === MODE.add;
             let done = null;
@@ -452,7 +462,7 @@ export function createProposals(env) {
                 done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document, { into });
             } catch (error) {
                 console.error('An accepted proposal did not open:', error);
-                await notOpened(proposal, got.document, on, 'opening it failed. If your view changed, Undo returns to it.');
+                await failed(got.document, 'opening it failed. If your view changed, Undo returns to it.');
                 return { status: 'cancelled' };
             }
             if (adds) {
@@ -460,9 +470,10 @@ export function createProposals(env) {
                 return { status: PHASE.accepted, position: null };
             }
             if (done.status !== 'ok') {
-                await notOpened(proposal, got.document, on, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);
+                await failed(got.document, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);
                 return { status: 'cancelled' };
             }
+            if (auto) await send(proposal, PHASE.accepted, null, null, on);      // at once: until then the agent hears "pending"
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);
             sendSettled(proposal, PHASE.accepted, done.subset, on);

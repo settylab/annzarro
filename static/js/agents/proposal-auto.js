@@ -17,6 +17,8 @@ const MODE = named(enums.proposalModes);
 const PHASE = named(enums.proposalPhases);
 
 const ACTING_MS = 3000;
+/** How often the page looks whether a view on its way has come (chosen). */
+const WAIT_MS = 250;
 /** How many changes the notice names before "and N more" (chosen); Review has them all. */
 const NAMED = 3;      // contract-value-ok: a length of the notice, not the number of Undos
 
@@ -45,6 +47,7 @@ export function createAutoApply(env) {
     const undos = new Map();        // grant id -> times of the user's Undos
     let chain = Promise.resolve();
     let acting = null;
+    let applying = null;            // the look before the change being applied now
     let watching = false;
 
     /** Whether this page may apply `proposal` without asking, as far as the page can tell. */
@@ -121,17 +124,27 @@ export function createAutoApply(env) {
         return seen.same(at);
     }
 
+    /** The view a proposal comes to. While a change made here is being applied or settles, that is the view before or after it. */
+    function lookNow() {
+        const now = seen.look();
+        const last = changes[changes.length - 1];
+        return applying || (!now.still && last && last.after.position === now.position && last.after.acts === now.acts ? last.after : now);
+    }
+
     async function apply(proposal, came) {
         if (!mayTry(proposal)) return;
         const still = () => mayTry(proposal) && pending(proposal);
+        const replaces = proposal.mode !== MODE.add;
         if (!(await gate.whenIdle(() => !still())) || !still()) return;
-        if (proposal.mode !== MODE.add && !onItsView(proposal, came)) return;
+        for (; replaces && !seen.look().still; await new Promise((done) => setTimer(done, WAIT_MS))) if (!still()) return;      // something is on its way
+        if (replaces && !onItsView(proposal, came)) return;
         watch();
         const stood = seen.look();
-        const before = proposal.mode === MODE.add ? new Set(host().panelIds()) : null;
-        const result = await accept(proposal, { auto: true });
+        const before = replaces ? null : new Set(host().panelIds());
+        applying = stood;
+        const result = await accept(proposal, { auto: true, still: () => !replaces || seen.untouched(stood) }).finally(() => { applying = null; });
         if (result.status !== PHASE.accepted) return;
-        const change = { grant: proposal.grant, name: proposal.agent, position: result.position, stood, after: seen.applied(), undone: false,
+        const change = { grant: proposal.grant, name: proposal.agent, position: result.position, stood, after: seen.applied(stood), undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
         changes.push(change);
         acting = { name: proposal.agent, until: now() + ACTING_MS };
@@ -144,7 +157,7 @@ export function createAutoApply(env) {
         /** A proposal this page sees for the first time. Judged once: what may not be applied now stays a card. */
         arrived(proposal) {
             if (!mayTry(proposal)) return;
-            const came = { view: seen.look(), changes: changes.length };
+            const came = { view: lookNow(), changes: changes.length };
             chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error));
         },
         /** The name of the agent whose change the button announces now, or null. */

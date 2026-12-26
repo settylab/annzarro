@@ -16,6 +16,7 @@ function stack() {
 export function createProposalNotices({ host, openDataset, review }) {
     const arrived = new Set();
     const told = new Set();
+    let begun = false;              // whether this page had an answer before
     const open = new Map();         // id -> the handle of the notice on screen
 
     function withdraw(id) {
@@ -28,11 +29,13 @@ export function createProposalNotices({ host, openDataset, review }) {
         onState(state) {
             const pending = state.proposals || [];
             for (const id of [...open.keys()]) if (!pending.some((p) => p.id === id)) withdraw(id);
+            const first = !begun;
+            begun = true;
             for (const proposal of pending) {
                 if (!arrived.has(proposal.id)) {
                     arrived.add(proposal.id);
                     const hook = agentHook('proposalArrived');
-                    if (hook) hook(proposal);
+                    if (hook) hook(proposal, first);
                 }
                 const here = openDataset();
                 if (told.has(proposal.id) || !host() || !isOfOpen(proposal, here)) continue;

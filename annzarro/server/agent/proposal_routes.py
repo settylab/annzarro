@@ -96,10 +96,9 @@ def accept(pid):
         upload = _body(form.accept_body, MAX_DECISION)
         row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"], table_filter=upload["table_filter"],
                                opened=upload["dataset"], here=upload["here"])
-        _event(row, 'A proposal of "{agent}" for {dataset} was applied without asking.' if upload["auto"]
-               else 'You added a proposal of "{agent}" for {dataset} to another dataset.' if upload["here"]
-               else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"],
-               unasked=upload["auto"])
+        if not upload["auto"]:              # recorded once it is on screen (``put_result``)
+            _event(row, 'You added a proposal of "{agent}" for {dataset} to another dataset.' if upload["here"]
+                   else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"])
         return jsonify({"status": row["status"]})
     return _answer(run)
 
@@ -117,6 +116,14 @@ def put_result(pid):
         row = proposals.find(proposals.read(_config()), _user(), pid)
         with datasets.telling(_config(), g.agent_user, {"datasets": [row["dataset"]]}):       # what is kept is told to the agent
             upload = _body(form.result_body, MAX_RESULT)
+            settled = proposals.opened(_config(), _user(), pid, upload)
+            if settled and upload["phase"] == "discarded":
+                return jsonify({"kept": False})
+            if settled:
+                _event(settled, 'A proposal of "{agent}" for {dataset} was applied without asking.', "agent.proposal_accept", applied=settled["applied"],
+                       page=upload["page"], unasked=True)
+                if settled["mode"] == "replace" and upload["panels"] is None:
+                    return jsonify({"kept": True})          # on screen; what its panels show follows once they are drawn
             return jsonify({"kept": proposals.result(_config(), _user(), pid, upload)})
     return _answer(run)
 

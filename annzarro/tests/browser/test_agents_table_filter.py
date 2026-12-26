@@ -106,7 +106,7 @@ def test_a_view_that_writes_the_same_filter_as_on_screen_is_still_applied_withou
     made = _send(world, view, page.evaluate(OWN_FILTER))["structuredContent"]
     _size_is(page, 9)
     _rows(page, PASSING)
-    assert world.status(made)["applied"] == "unasked"
+    assert world.unasked(made)
 
 
 U = "cell-table-u"
@@ -177,7 +177,7 @@ def test_the_page_lists_what_changed_apart_from_the_agents_words(seen):
     page.click(".notification-ask button:has-text('Review')")
     page.wait_for_selector(".modal.show .agents-found li:has-text('Hide outliers: off → on')", timeout=15000)
     assert not page.query_selector("img.planted")
-    assert world.status(made)["applied"] == "unasked"
+    assert world.unasked(made)
 
 
 def test_a_comparison_that_fails_says_so_and_the_change_is_applied(seen):
@@ -193,7 +193,7 @@ def test_a_comparison_that_fails_says_so_and_the_change_is_applied(seen):
     made = _send(world, view, page.evaluate(OWN_FILTER))["structuredContent"]
     page.wait_for_selector(f"{FOUND}:has-text('AnnZarro could not list what changed.')", timeout=45000)
     _size_is(page, 9)
-    assert world.status(made)["applied"] == "unasked"
+    assert world.unasked(made)
 
 
 GROUPS = "cell-grouping-g"
