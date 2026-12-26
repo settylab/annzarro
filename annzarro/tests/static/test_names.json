@@ -2606,6 +2606,7 @@
   "test_the_page_took_its_list_from_the_server",
   "test_the_ring_comes_back_after_the_panels_moved",
   "test_the_ring_goes_before_the_next_picture_when_something_asks",
+  "test_the_ring_goes_to_what_the_press_made",
   "test_the_ring_goes_while_the_panel_is_unfolded",
   "test_the_second_press_of_a_double_press_on_start_guide_reaches_nothing_beneath_the_panel",
   "test_the_second_press_of_a_double_press_reaches_nothing_beneath_the_box",

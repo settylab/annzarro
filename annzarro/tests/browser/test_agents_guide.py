@@ -15,7 +15,8 @@ from annzarro.tests.browser.test_agents_proposals import P1, P2, T1, _mock, _ope
 from annzarro.tests.browser.test_what_will_change import plot, table
 from annzarro.tests.browser.waits import expect_stays
 
-expect = pytest.importorskip("playwright.sync_api").expect
+playwright = pytest.importorskip("playwright.sync_api")
+expect = playwright.expect
 
 PAGE = "0123456789abcdef"
 TYPES = sorted({t for c in CONTROLS.values() for t in c.types})
@@ -186,6 +187,22 @@ def test_without_a_split_the_chooser_at_the_bottom_is_meant(opened):
     start(page, step("add.gene-plot"))
     ringed(page, ".tile-selector[data-is-bottom-selector] [data-guide='add.gene-plot']")
     assert "At the bottom of your panels" in look(page)["where"]
+
+
+@pytest.mark.parametrize("name", [n for n, c in CONTROLS.items() if c.place == CHOOSER] + ["panel.split-side", "panel.split-below"])
+def test_the_ring_goes_to_what_the_press_made(opened, name):
+    page = opened()
+    start(page, step(name, panel=P1 if name.startswith("panel.") else None))
+    pressed = f"[data-guide='{name}']" if name.startswith("panel.") else f".tile-selector[data-is-bottom-selector] [data-guide='{name}']"
+    ringed(page, pressed)
+    page.locator(pressed).click()
+    made = SPLIT_PLACE if name.startswith("panel.") else f".tile[data-tile-id^='{name.removeprefix('add.')}']:not([data-tile-id='{P1}'])"
+    page.wait_for_selector(made)
+    try:
+        ringed(page, made)
+    except playwright.TimeoutError:
+        pytest.fail(f"{name}: {look(page)}")
+    assert look(page)["state"] == ("The new place is here." if name.startswith("panel.") else "The new panel is here.")
 
 
 def test_with_two_choosers_open_none_is_ringed(opened):
