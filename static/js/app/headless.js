@@ -162,6 +162,13 @@ const nextFrame = () => new Promise((resolve) => {
  * @param {Function} host.noDataView - a layout is shown without data
  * @returns {Object} the window.annzarroHeadless API
  */
+let _sent = null;
+/**
+ * In a stage frame, where an agent's drawing is made: the view of the document as the agent sent it, else null. That
+ * drawing's recipe is made from it, so it holds nothing the page looked up in the data (a default focus, a cell's row).
+ */
+export const sentView = () => _sent;
+
 export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) {
     let fonts = false;
     let answerYes = false;
@@ -245,6 +252,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
         if (!whole) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
+        _sent = window.__azStage && whole.view ? structuredClone(whole.view) : null;    // copied before the page fills it in
         // staged: every plot waits on the closed list, to be opened one at a time; the other panels are as the set saved them
         const sp = staged ? stagePlan(whole, { only }) : null;
         stagedPlots = sp ? sp.plots : [];

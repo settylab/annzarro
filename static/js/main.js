@@ -5,7 +5,7 @@ import { fontsReady } from './utils/fonts.js';
 import { namesFor, namesMoved, withoutKeptNames, isStoreOf } from './utils/names-of-dataset.js';
 import { namesArrival, namesReady } from './utils/names-notice.js';
 import { notifySettle, beginWork } from './utils/settle-bus.js';
-import { createHeadless, figureBrowser } from './app/headless.js';
+import { createHeadless, figureBrowser, sentView } from './app/headless.js';
 import { recipeView, figureCarries } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
@@ -2144,7 +2144,9 @@ const App = (function() {
     function _figureRecipe(gd, info) {
         const tile = gd && gd.closest ? gd.closest('.tile') : null;
         // A figure is published: it carries what draws its plot and no more (utils/recipe-view.js)
-        const view = recipeView(SessionManager.captureView(), tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
+        const here = SessionManager.captureView(), sent = sentView();      // an agent's drawing: what it sent, on this dataset
+        const view = recipeView(sent ? { v: here.v, annzarro: here.annzarro, ...sent, store: here.store } : here,
+            tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
         const panelSet = { name: 'figure', dataset: view.store ? view.store.path : storeName(DataManager.getCurrentDataset()), view };
         const carries = figureBrowser() ? null : figureCarries(view);       // a headless run has nobody to tell
         if (carries) _showNotification('The figure file holds more than the picture', `So that it can be made again, it holds ${carries}.`, 'info');
