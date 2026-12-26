@@ -6,7 +6,7 @@ import pytest
 
 from annzarro.server.agent import activity, grants, levels, render_tools, renders, store, views
 from annzarro.server.policy import agents as settings
-from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, view_of
+from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, view_of, kept
 from annzarro.tests.server.test_agent_renders import Env, png
 from annzarro.tests.server.test_agent_state_moved import A, ALLOW, B, VIEW_ON, images, level, send, shown, world  # noqa: F401
 
@@ -55,7 +55,7 @@ def test_a_refused_always_tells_nothing_and_the_state_after_it_lets_the_second_t
     assert page.post(f"renders/{rid}/consent", {"always": True, "version": "old"}).get_json() == {"error": "state_moved"}
     state = page.get("state", headers={"If-None-Match": etag})
     assert state.status_code == 200, "the version moved, so a conditional poll is answered in full"
-    assert env.record(rid)["consent"] is False and shown(page, gid)["scopes"]["a.zarr"]["images"] == "ask"
+    assert env.record(rid)["consent"] is False and shown(page, gid)["scopes"][kept(page, "a.zarr")]["images"] == "ask"
     assert page.post(f"renders/{rid}/consent", {"always": True, "version": shown(page, gid)["version"]}).get_json()["always"] is True
 
 
@@ -128,7 +128,7 @@ def test_a_late_allow_with_the_view_or_another_dataset_gives_and_takes_nothing(w
     for body in ({"datasets": ["a.zarr", "b.zarr"], "see_view": True}, {"datasets": ["b.zarr"], "see_view": True}):
         assert moved(page.post(f"grants/{gid}/allow", {**body, "version": old}))
         now = shown(page, gid)
-        assert list(now["scopes"]) == ["a.zarr"] and now["see_view"] is True
+        assert list(now["scopes"]) == [kept(page, "a.zarr")] and now["see_view"] is True
     assert len(rows(page)) == count
 
 
@@ -220,12 +220,12 @@ def test_scope_never_gives_more_than_chosen_or_than_the_cap(world, monkeypatch):
     for stored, cap, asked, had, offered, wants, fresh in itertools.product(RANK, RANK, (None, *RANK), (False, True), (False, True), (None, False, True), (True, False)):
         if asked is None and wants is None:
             continue
-        store.update(app.config, lambda data: data["grants"][gid]["scopes"].update({"a.zarr": {"images": stored, "values": had}}))
+        store.update(app.config, lambda data: data["grants"][gid]["scopes"].update({kept(page, "a.zarr"): {"images": stored, "values": had}}))
         caps.update({"agent.images": cap, "agent.values": offered})
         body = {"dataset": "a.zarr", **({} if asked is None else {"images": asked}), **({} if wants is None else {"values": wants})}
         before = store.read(app.config)["grants"][gid]
         reply = send(page, gid, ("scope", body), version=grants.version(store.read(app.config), before) if fresh else "old")
-        after = store.read(app.config)["grants"][gid]["scopes"]["a.zarr"]
+        after = store.read(app.config)["grants"][gid]["scopes"][kept(page, "a.zarr")]
         case = (stored, cap, asked, had, offered, wants, fresh, reply.status_code, (reply.get_json() or {}).get("error"), after)
         if RANK[after["images"]] > RANK[stored] and not (fresh and after["images"] == asked and RANK[asked] <= RANK[cap]):
             wrong.append(("raised", case))

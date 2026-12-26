@@ -11,7 +11,7 @@ import time
 import pytest
 
 from annzarro.server.agent import activity, grants, limits, proposal_form as form, proposal_tools, proposals, renders, store
-from annzarro.tests.server.agent_helpers import Page, make_world, owner_headers
+from annzarro.tests.server.agent_helpers import Page, kept, make_world, owner_headers
 from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, on_disk, rpc
 from annzarro.tests.server.test_agent_renders import CLAIM, Env, document, png
 
@@ -357,7 +357,7 @@ def test_twelve_racing_accepts_give_one_success_and_eleven_the_true_state(world,
 
     def one():
         try:
-            out.append(proposals.accept(world.app.config, world.user, pid, sha, PAGE)["status"])
+            out.append(proposals.accept(world.app.config, world.user, pid, sha, PAGE, opened="a.zarr")["status"])
         except proposals.ProposalError as error:
             out.append((error.code, error.status, error.data.get("status")))
     threads = [threading.Thread(target=one) for _ in range(12)]
@@ -607,7 +607,7 @@ def test_a_wait_returns_within_a_second_of_what_another_worker_did(world, event)
     time.sleep(1.2)
     began = time.monotonic()
     if event == "accept":       # straight to the store: nothing of this process's memory tells the waiter
-        proposals.accept(world.app.config, world.user, pid, body["sha256"], PAGE)
+        proposals.accept(world.app.config, world.user, pid, body["sha256"], PAGE, opened="a.zarr")
     else:
         proposals.result(world.app.config, world.user, pid, form.result_body({**body, "phase": "preview"}))
     thread.join(10)

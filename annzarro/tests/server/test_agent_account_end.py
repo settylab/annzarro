@@ -11,7 +11,7 @@ from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, proposals, renders, store, tokens
 from annzarro.server.auth import AuthManager
 from annzarro.tests.server.admin_helpers import PASSWORD, USER, login, unsafe_headers
-from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, upload, view_of
+from annzarro.tests.server.agent_helpers import Page, keep_view, kept, make_world, upload, view_of
 from annzarro.tests.server.test_agent_mcp import call, rpc
 from annzarro.tests.server.test_agent_renders import document
 
@@ -161,7 +161,7 @@ def test_a_drawing_that_waits_does_not_outlive_the_access(tmp_path, world, end):
     app, page = world
     token, gid = _agent(app, page)
     with app.app_context():
-        req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset="a.zarr", document=document(),
+        req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset=kept(app, "a.zarr", "bob"), document=document(),
                              purpose="figure", panels=None, formats=None, width=None, height=None, scale=None, reason="")
 
     end(tmp_path, app, page)
@@ -254,9 +254,9 @@ def _everything(app, page):
     seen, is_error = call(app.test_client(), token, "get_view")
     assert not is_error and MARK in json.dumps(seen), "control: the agent sees the view"
     with app.app_context():
-        req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset="a.zarr", document=document(),
+        req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset=kept(app, "a.zarr", "bob"), document=document(),
                              purpose="figure", panels=None, formats=None, width=None, height=None, scale=None, reason="")
-        assert renders.may_draw(app.config, {"id": gid, "user": "user:bob"}, "a.zarr").code != "not_allowed", "control"
+        assert renders.may_draw(app.config, {"id": gid, "user": "user:bob"}, kept(app, "a.zarr", "bob")).code != "not_allowed", "control"
     _proposal(app, gid)
     return token, gid, req["id"]
 
@@ -279,7 +279,7 @@ def test_a_new_account_lists_nothing_of_one_the_store_was_not_told_about(tmp_pat
     _manager(app).create_user("bob", PASSWORD)
 
     with app.app_context():
-        assert renders.may_draw(app.config, {"id": gid, "user": "user:bob"}, "a.zarr").code == "not_allowed", "before any page load"
+        assert renders.may_draw(app.config, {"id": gid, "user": "user:bob"}, kept(app, "a.zarr", "bob")).code == "not_allowed", "before any page load"
     left = _listed(app)
     assert not any(left.values()), left
     assert gid not in store.read(app.config)["grants"] and not (renders.root_dir(app.config) / rid).exists()

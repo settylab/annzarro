@@ -199,3 +199,114 @@ def test_a_dataset_given_by_a_short_name_never_becomes_another_one_when_the_user
 
 def strict_names(tab):
     return tab.get("state").get_json()["dataset_names"]
+
+
+def test_a_name_that_is_told_of_one_dataset_and_shown_of_another_stays_the_first_ones(tmp_path, monkeypatch):
+    """The administrator puts ``more`` in the place of ``more/lab``: the page calls the first one ``more/lab/x.zarr`` now, and the data folder's
+    ``lab/x.zarr``, which was the first one's name."""
+    from annzarro.tests.server.agent_helpers import make_world
+    app = make_world(tmp_path, agent={"connections": True})
+    first, other = make(tmp_path / "more" / "lab" / "x.zarr"), make(tmp_path / "data" / "lab" / "x.zarr")
+    roots = [str(tmp_path / "data"), str(tmp_path / "more" / "lab")]
+    monkeypatch.setattr(confinement, "allowed_roots", lambda config: list(roots))
+    with app.app_context():
+        grant = {"datasets": [str(first), str(other)]}
+        grant["called"] = datasets.names(app.config, None, grant)
+        assert told(app, None, grant) == {"lab/x.zarr": str(first), "lab/x.zarr (2)": str(other)}
+        roots[1] = str(tmp_path / "more")
+        assert datasets.shown(app.config, None, grant["datasets"])[str(other)] == "lab/x.zarr", "control: the page's name of the other one"
+        assert told(app, None, grant) == {"lab/x.zarr": str(first), "lab/x.zarr (2)": str(other)}
+        assert datasets.named_in_grant(app.config, None, grant, "more/lab/x.zarr") == str(first), "the page's name of it, never told of another"
+        first.rename(first.with_name("gone"))
+        assert datasets.named_in_grant(app.config, None, grant, "lab/x.zarr") is None, "nor when the first one cannot be opened any more"
+
+
+def test_a_name_told_only_while_the_user_was_restricted_is_never_another_datasets_later(tmp_path, monkeypatch):
+    from annzarro.server.agent import store
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.rich_store import make_rich_store
+    from annzarro.tests.server.test_agent_told_names import ask
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    first = tmp_path / "data" / "study" / "a.zarr"
+    make_rich_store(first, zarr2=True)
+    tab = Tab(app, "a", "bob")
+    agent, gid, _ = connected(app, tab, datasets=["study/a.zarr"])
+    assert ask(agent, "whoami")["datasets"] == ["study/a.zarr"]
+    assert "once_called" not in store.read(app.config)["grants"][gid], "the name of Allow is not noted once more"
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "store", str(first), actor="root")
+    said = ask(agent, "whoami")
+    assert said["datasets"] == list(said["scopes"]) == ["a.zarr"], "the folder above is not told any more"
+    assert ask(agent, "describe_dataset", dataset="a.zarr")["dataset"] == "a.zarr"
+    assert ask(agent, "describe_dataset", dataset="study/a.zarr")["dataset"] == "a.zarr", "the agent may still say the name of before"
+    assert store.read(app.config)["grants"][gid]["once_called"] == {"a.zarr": str(first)}
+    access.set_restricted(app.config, "bob", False)
+    assert ask(agent, "whoami")["datasets"] == ["study/a.zarr"]
+    assert tab.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "add": True, "version": tab.row(gid)["version"]}).status_code == 200
+    assert ask(agent, "whoami")["datasets"] == ["study/a.zarr", "a.zarr (2)"]
+    grant = store.read(app.config)["grants"][gid]
+    with app.app_context():
+        assert datasets.named_in_grant(app.config, "bob", grant, "a.zarr (2)") == str(tmp_path / "data" / "a.zarr")
+        assert datasets.named_in_grant(app.config, "bob", grant, "a.zarr") == str(first), "it was the first one's name for a while"
+
+
+def test_a_grant_of_an_earlier_version_with_a_short_name_goes_on_working(tmp_path, monkeypatch):
+    """Rights, a drawing with "always", a proposal and the view, for a user who is not restricted."""
+    from annzarro.server.agent import store
+    from annzarro.tests.server.agent_helpers import upload
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.test_agent_proposals import doc
+    from annzarro.tests.server.test_agent_told_names import ask
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent={"connections": True, "values": True})
+    tab = Tab(app, "a")
+    agent, gid, _ = connected(app, tab, datasets=["a.zarr"])
+
+    def shorten(data):
+        grant = data["grants"][gid]
+        grant.update(datasets=["a.zarr"], called={"a.zarr": "a.zarr"}, scopes={"a.zarr": next(iter(grant["scopes"].values()))})
+    store.update(app.config, shorten)
+    whole = str(tmp_path / "data" / "a.zarr")
+    for sent in ("a.zarr", whole):
+        assert tab.post(f"grants/{gid}/scope", {"dataset": sent, "values": True, "version": tab.row(gid)["version"]}).status_code == 200
+    drawn = ask(agent, "render", dataset="a.zarr", set=doc(), reason="To see.", formats=["png", "svg"])
+    assert drawn["status"] == "waiting_for_user"
+    reply = tab.post(f"renders/{drawn['id']}/consent", {"always": True})
+    assert reply.status_code == 200 and reply.get_json()["always"] is True
+    assert ask(agent, "whoami")["scopes"] == {"a.zarr": {"images": "on", "values": True}}
+    assert ask(agent, "propose_view", dataset="a.zarr", set=doc(), mode="replace", description="Two.", reason="To see.")["status"] == "pending"
+    for sent in ("a.zarr", whole):
+        assert tab.put("view", upload(sent, page=tab.load)).status_code == 200
+        assert ask(agent, "get_view")["dataset"] == "a.zarr"
+
+
+def test_a_data_folder_given_as_a_dot_leaves_no_mark_in_what_a_grant_keeps(tmp_path, monkeypatch):
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.test_agent_told_names import ask
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent={"connections": True})
+    monkeypatch.chdir(tmp_path / "data")
+    app.config["data_dir"] = "."
+    whole, tab = str(tmp_path / "data" / "a.zarr"), Tab(app, "a")
+    agent, gid, _ = connected(app, tab, datasets=["./a.zarr", whole, "a.zarr", f"{tmp_path}//data/./a.zarr"])
+    assert tab.row(gid)["datasets"] == [whole] and strict_names(tab)[whole] == "a.zarr"
+    for sent in ("./a.zarr", whole):
+        reply = tab.post(f"grants/{gid}/scope", {"dataset": sent, "images": "on" if sent == whole else "off", "version": tab.row(gid)["version"]})
+        assert reply.status_code == 200, reply.get_data()
+    assert tab.row(gid)["scopes"] == {whole: {"images": "on", "values": False}}
+    assert ask(agent, "whoami")["datasets"] == ["a.zarr"]
+
+
+def test_no_two_datasets_are_shown_by_one_name_whatever_the_order(tmp_path, monkeypatch):
+    """``data/lab/x.zarr`` is the first one's name from the start, and what the second would be lengthened to."""
+    import itertools
+    from annzarro.tests.server.agent_helpers import make_world
+    app = make_world(tmp_path, agent={"connections": True})
+    three = [str(make(tmp_path / path)) for path in ("data/data/lab/x.zarr", "data/lab/x.zarr", "m2/lab/x.zarr")]
+    monkeypatch.setattr(confinement, "allowed_roots", lambda config: [str(tmp_path / "data"), str(tmp_path / "m2" / "lab")])
+    with app.app_context():
+        said = [datasets.shown(app.config, None, list(order)) for order in itertools.permutations(three)]
+        assert len(set(said[0].values())) == 3 and all(one == said[0] for one in said), said[0]
+        grant = {"datasets": three}
+        grant["called"] = datasets.names(app.config, None, grant)
+        assert sorted(told(app, None, grant).values()) == sorted(three)
+        for stored, name in said[0].items():
+            assert datasets.named_in_grant(app.config, None, grant, name) == stored, "each name on the page, too"

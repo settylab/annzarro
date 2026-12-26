@@ -15,7 +15,7 @@ import hashlib
 
 import pytest
 
-from annzarro.tests.server.agent_helpers import PAGE_ID, Page, make_world, upload
+from annzarro.tests.server.agent_helpers import PAGE_ID, Page, kept, make_world, upload
 from annzarro.server.agent import grants, limits, proposal_form as form, renders
 from annzarro.server.agent import page_routes
 from annzarro.tests.server.test_agent_proposals import World
@@ -63,7 +63,7 @@ def test_allow_valid_body_answers_the_public_grant(app_page):
     reply = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr"], "see_view": True})
     body = reply.get_json()
     assert reply.status_code == 200 and set(body) == GRANT_KEYS
-    assert (body["id"], body["status"], body["datasets"], body["see_view"]) == (gid, "allowed", ["a.zarr", "b.zarr"], True)
+    assert (body["id"], body["status"], body["datasets"], body["see_view"]) == (gid, "allowed", [kept(page, "a.zarr"), kept(page, "b.zarr")], True)
 
 
 def test_allow_see_view_is_optional_and_defaults_to_false(app_page):
@@ -82,7 +82,7 @@ def test_allow_takes_unknown_keys_silently(app_page):
 def test_allow_dedupes_the_datasets_it_is_given(app_page):
     _, page = app_page
     reply = page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr", "a.zarr", "b.zarr"]})
-    assert reply.status_code == 200 and reply.get_json()["datasets"] == ["a.zarr", "b.zarr"]
+    assert reply.status_code == 200 and reply.get_json()["datasets"] == [kept(page, "a.zarr"), kept(page, "b.zarr")]
 
 
 @pytest.mark.parametrize("datasets", [None, [], "a.zarr", 1, {"a.zarr": 1}, [1], ["a.zarr", None], ["a.zarr", ["b.zarr"]], ["nope.zarr"],
@@ -98,7 +98,7 @@ def test_allow_at_the_limit_of_50_datasets(app_page):
     assert page_routes.MAX_DATASETS == 50
     refused(page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"] * 51}), 400, "bad_datasets")
     ok = page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"] * 50})
-    assert ok.status_code == 200 and ok.get_json()["datasets"] == ["a.zarr"]
+    assert ok.status_code == 200 and ok.get_json()["datasets"] == [kept(page, "a.zarr")]
     refused(page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"] * 49 + ["nope.zarr"]}), 400, "bad_datasets", refused=["nope.zarr"])
 
 
@@ -231,14 +231,14 @@ def test_scope_add_valid_body_gives_the_dataset(app_page):
     _, page = app_page
     gid = allowed(page)
     reply = _scope(page, gid, {"dataset": "b.zarr", "add": True})
-    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS and reply.get_json()["datasets"] == ["a.zarr", "b.zarr"]
+    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS and reply.get_json()["datasets"] == [kept(page, "a.zarr"), kept(page, "b.zarr")]
 
 
 def test_scope_add_of_a_dataset_it_has_is_a_200_no_op(app_page):
     _, page = app_page
     gid = allowed(page)
     reply = _scope(page, gid, {"dataset": "a.zarr", "add": True})
-    assert reply.status_code == 200 and reply.get_json()["datasets"] == ["a.zarr"]
+    assert reply.status_code == 200 and reply.get_json()["datasets"] == [kept(page, "a.zarr")]
 
 
 @pytest.mark.parametrize("add", [False, 1, 0, "true", "yes", None, [], [True], {}])
@@ -309,9 +309,9 @@ def test_scope_images_valid_body_answers_the_public_grant(app_page):
     _, page = app_page
     gid = allowed(page)
     reply = _scope(page, gid, {"dataset": "a.zarr", "images": "on"})
-    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS and reply.get_json()["scopes"]["a.zarr"]["images"] == "on"
-    assert _scope(page, gid, {"dataset": "a.zarr", "images": "off"}).get_json()["scopes"]["a.zarr"]["images"] == "off"
-    assert _scope(page, gid, {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"]["a.zarr"]["images"] == "ask"
+    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS and reply.get_json()["scopes"][kept(page, "a.zarr")]["images"] == "on"
+    assert _scope(page, gid, {"dataset": "a.zarr", "images": "off"}).get_json()["scopes"][kept(page, "a.zarr")]["images"] == "off"
+    assert _scope(page, gid, {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"][kept(page, "a.zarr")]["images"] == "ask"
 
 
 def test_scope_takes_unknown_keys_beside_images_silently(app_page):
@@ -356,8 +356,8 @@ def test_scope_values_with_the_site_switch_on(tmp_path):
     page = Page(app)
     gid = allowed(page)
     on = _scope(page, gid, {"dataset": "a.zarr", "values": True})
-    assert on.status_code == 200 and on.get_json()["scopes"]["a.zarr"]["values"] is True
-    assert _scope(page, gid, {"dataset": "a.zarr", "values": False}).get_json()["scopes"]["a.zarr"]["values"] is False
+    assert on.status_code == 200 and on.get_json()["scopes"][kept(page, "a.zarr")]["values"] is True
+    assert _scope(page, gid, {"dataset": "a.zarr", "values": False}).get_json()["scopes"][kept(page, "a.zarr")]["values"] is False
     for bad in ("yes", 1, 0, "true", [], {}):
         refused(_scope(page, gid, {"dataset": "a.zarr", "values": bad}), 400, "bad_values")
 
@@ -792,7 +792,7 @@ def test_consent_always_true_is_applied_where_the_site_setting_is_on(env):
     rid = env.make(gid)["id"]
     reply = env.page.post(f"renders/{rid}/consent", {"always": True})
     assert reply.status_code == 200 and reply.get_json()["always"] is True
-    assert env.grant(gid)["scopes"]["a.zarr"]["images"] == "on"
+    assert env.grant(gid)["scopes"][kept(env.app, "a.zarr")]["images"] == "on"
 
 
 def test_consent_after_the_claim_is_not_waiting_and_the_body_is_read_first(env):

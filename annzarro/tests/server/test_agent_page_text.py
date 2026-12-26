@@ -309,8 +309,8 @@ def test_a_dataset_that_is_shown_by_a_longer_name_stays_the_agents_under_both(tm
     assert not is_error, made
     access.add_grant(app.config, "bob", "dir", str(tmp_path / "data" / "x1" / "a"), actor="root")
     [now] = call(client, token, "whoami")[0]["datasets"]
-    assert now == "y1/a/pub/d.zarr"
-    for name in (NAME, now):
+    assert now == NAME, "a name told stays"
+    for name in (NAME, "y1/a/pub/d.zarr"):
         payload, is_error = call(client, token, "describe_dataset", {"dataset": name})
         assert not is_error, payload
     assert strict(page.post(f"renders/{made['id']}/claim", {"kind": "same"}))["claim"]

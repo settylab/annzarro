@@ -7,7 +7,7 @@ import pytest
 from annzarro.server import atomic_store
 from annzarro.server.agent import grants, levels, owner, renders, store
 from annzarro.server.policy import agents as settings
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.agent_helpers import Page, make_world, kept
 from annzarro.tests.server.test_agent_renders import Env
 
 A, B = "a" * 16, "b" * 16
@@ -45,8 +45,11 @@ def send(page, gid, step, **more):
 
 def shown(page, gid):
     """The row of the state, as an answer to a decision has it: without what only the state says, of the open dataset."""
-    row = next(g for g in page.get("state").get_json()["grants"] if g["id"] == gid)
-    return {k: v for k, v in row.items() if k != "is_open"}
+    return next(g for g in as_answered(page.get("state").get_json())["grants"] if g["id"] == gid)
+
+
+def as_answered(state):
+    return {**state, "grants": [{k: v for k, v in row.items() if k != "is_open"} for row in state["grants"]]}
 
 
 def without_version(grant):
@@ -114,11 +117,11 @@ def test_resume_all_needs_the_users_version_and_answers_with_every_grant(world):
     app, page, gid = world
     send(page, gid, ALLOW)
     reply = page.post("pause-all").get_json()
-    state = page.get("state").get_json()
+    state = as_answered(page.get("state").get_json())
     assert reply == {"paused": True, "version": state["version"], "grants": state["grants"]}
     assert page.post("pause-all", {"paused": True}).status_code == 200          # pressed in another tab as well
     refused = page.post("pause-all", {"paused": False, "version": reply["version"]})
-    state = page.get("state").get_json()
+    state = as_answered(page.get("state").get_json())
     assert (refused.status_code, refused.get_json()) == (409, {"error": "state_moved", "paused": True, "version": state["version"], "grants": state["grants"]})
     assert page.post("pause-all", {"paused": False, "version": state["version"]}).get_json()["paused"] is False
 
@@ -140,7 +143,7 @@ def test_of_two_choices_in_one_body_the_lowering_one_applies_on_an_older_state(w
     held = shown(page, gid)["version"]
     reply = send(page, gid, ("scope", {"dataset": "a.zarr", "images": "off", "values": True}), version="old")
     assert (reply.status_code, reply.get_json()["error"]) == (409, "state_moved")
-    assert reply.get_json()["grant"]["scopes"]["a.zarr"] == {"images": "off", "values": False} and reply.get_json()["grant"]["version"] != held
+    assert reply.get_json()["grant"]["scopes"][kept(page, "a.zarr")] == {"images": "off", "values": False} and reply.get_json()["grant"]["version"] != held
 
 
 def test_a_renewal_a_lapse_and_a_use_by_the_agent_move_no_version(world, monkeypatch):
@@ -232,12 +235,12 @@ def test_always_on_a_drawing_is_a_raise_and_draw_alone_is_not(world):
         one = env.make(gid)["id"]
         reply = page.post(f"renders/{one}/consent", {"always": True, "version": "old"})
         assert (reply.status_code, reply.get_json()) == (409, {"error": "state_moved"})
-        assert not renders.read(app.config)["requests"][one]["consent"] and shown(page, gid)["scopes"]["a.zarr"]["images"] == "ask"
+        assert not renders.read(app.config)["requests"][one]["consent"] and shown(page, gid)["scopes"][kept(page, "a.zarr")]["images"] == "ask"
         assert page.post(f"renders/{one}/consent", {"always": False, "version": "old"}).status_code == 200
         env.end(one)
         two = env.make(gid)["id"]
         assert page.post(f"renders/{two}/consent", {"always": True}).get_json()["always"] is True
-        assert shown(page, gid)["scopes"]["a.zarr"]["images"] == "on"
+        assert shown(page, gid)["scopes"][kept(page, "a.zarr")]["images"] == "on"
 
 
 @pytest.mark.parametrize("op, wide, narrow", [("level", "change", "add"), ("images", "on", "ask"), ("view", True, False)])
@@ -251,7 +254,7 @@ def test_a_refused_choice_holds_back_an_older_and_wider_one(world, op, wide, nar
     assert send(page, gid, step(narrow), version="old").status_code == 409
     assert send(page, gid, step(wide), version=fresh).status_code == 409
     now = shown(page, gid)
-    assert {"level": now["level"], "images": (now["scopes"].get("a.zarr") or {}).get("images"), "view": now["see_view"]}[op] != wide
+    assert {"level": now["level"], "images": (now["scopes"].get(kept(page, "a.zarr")) or {}).get("images"), "view": now["see_view"]}[op] != wide
 
 
 def test_an_allow_without_the_view_takes_back_the_view_of_an_earlier_allow(world):
@@ -274,7 +277,7 @@ def test_images_below_the_stored_choice_are_kept_also_under_a_lower_cap(world, m
     caps["agent.images"] = "off"
     assert send(page, gid, images("ask"), version="old").status_code == 200
     caps.clear()
-    assert shown(page, gid)["scopes"]["a.zarr"]["images"] == "ask"
+    assert shown(page, gid)["scopes"][kept(page, "a.zarr")]["images"] == "ask"
 
 
 @pytest.mark.parametrize("claimed", [False, True], ids=["waiting", "being drawn"])

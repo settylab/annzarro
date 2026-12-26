@@ -11,7 +11,7 @@ import struct
 import pytest
 
 from annzarro.server.agent import grants, pages, renders, store
-from annzarro.tests.server.agent_helpers import PAGE_ID, Page, make_world
+from annzarro.tests.server.agent_helpers import PAGE_ID, Page, kept, make_world
 
 CLAIM = "X-AnnZarro-Claim"
 SEEN = f"state?page={PAGE_ID}&load={PAGE_ID}"          # the state as a page asks for it, saying which it is
@@ -70,7 +70,7 @@ class Env:
         return store.read(self.app.config)["grants"][gid]
 
     def make(self, gid, ids=None, **kw):
-        args = dict(dataset="a.zarr", document=document(*(ids or ())), purpose="figure", panels=None, formats=None, width=None, height=None,
+        args = dict(dataset=kept(self.app, "a.zarr"), document=document(*(ids or ())), purpose="figure", panels=None, formats=None, width=None, height=None,
                     scale=None, reason="To check the composition view.")
         args.update(kw)
         return renders.create(self.app.config, self.user, self.grant(gid), **args)
@@ -126,7 +126,7 @@ def test_draw_records_consent_and_always_gives_the_grant_images_on(env):
     made = env.make(gid)
     reply = env.page.post(f"renders/{made['id']}/consent", {"always": True})
     assert reply.status_code == 200 and reply.get_json()["always"] is True
-    assert env.grant(gid)["scopes"]["a.zarr"]["images"] == "on"
+    assert env.grant(gid)["scopes"][kept(env.app, "a.zarr")]["images"] == "on"
     env.end(made["id"])
     second = env.make(gid)
     assert env.page.get("state").get_json()["renders"][-1]["consent_needed"] is False, "with Images on, a drawing runs unasked"
@@ -137,7 +137,7 @@ def test_draw_without_always_leaves_the_scope_alone_and_decline_ends_it(env):
     gid = env.agent()
     a = env.make(gid)
     assert env.page.post(f"renders/{a['id']}/consent", {"always": False}).get_json()["always"] is False
-    assert env.grant(gid)["scopes"]["a.zarr"]["images"] == "ask"
+    assert env.grant(gid)["scopes"][kept(env.app, "a.zarr")]["images"] == "ask"
     env.claim(a["id"])
     b = env.make(gid)
     assert env.page.post(f"renders/{b['id']}/decline").status_code == 200
@@ -160,7 +160,7 @@ def test_the_site_can_refuse_drawings_and_can_refuse_always(tmp_path, monkeypatc
         gid = e2.agent()
         made = e2.make(gid)
         assert e2.page.post(f"renders/{made['id']}/consent", {"always": True}).get_json()["always"] is False
-        assert e2.grant(gid)["scopes"]["a.zarr"]["images"] == "ask"
+        assert e2.grant(gid)["scopes"][kept(e2.app, "a.zarr")]["images"] == "ask"
 
 
 def test_svg_needs_the_values_scope_and_the_site_switch(tmp_path):
@@ -192,7 +192,7 @@ def test_a_claim_returns_the_document_and_is_single(env):
     rid = consented(env, env.agent())
     reply, token = env.claim(rid)
     body = reply.get_json()
-    assert reply.status_code == 200 and token and body["document"]["name"] == "story" and body["dataset"] == "a.zarr"
+    assert reply.status_code == 200 and token and body["document"]["name"] == "story" and body["dataset"] == kept(env.app, "a.zarr")
     assert [p["id"] for p in body["panels"]] == ["cell-plot-a", "cell-plot-b"] and body["limits"]["plot_s"] == 120
     again, _ = env.claim(rid)
     assert again.status_code == 409 and again.get_json()["error"] == "not_waiting"
@@ -699,7 +699,7 @@ def test_under_the_ask_cap_always_is_ignored_and_the_page_does_not_offer_it(tmp_
         made = e.make(gid)
         assert e.page.get("state").get_json()["renders"][0]["always_offered"] is False
         assert e.page.post(f"renders/{made['id']}/consent", {"always": True}).get_json()["always"] is False
-        assert e.grant(gid)["scopes"]["a.zarr"]["images"] == "ask" and e.record(made["id"])["consent"] is True
+        assert e.grant(gid)["scopes"][kept(e.app, "a.zarr")]["images"] == "ask" and e.record(made["id"])["consent"] is True
     on = make_world(tmp_path / "on", auth=False, agent={"connections": True, "images": "on"})
     e2 = Env(on, Page(on))
     with on.app_context():

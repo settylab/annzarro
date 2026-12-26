@@ -14,7 +14,7 @@ import pytest
 
 from annzarro.server.admin import state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, pairing, store
-from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_world, upload
+from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_world, upload, kept
 from annzarro.tests.server.rich_store import make_rich_store
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
@@ -97,8 +97,8 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     allow = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr", "a.zarr"], "see_view": True})
     allowed = allow.get_json()
     assert allow.status_code == 200 and set(allowed) == GRANT_KEYS
-    assert (allowed["status"], allowed["datasets"], allowed["see_view"]) == ("allowed", ["a.zarr", "b.zarr"], True)
-    assert allowed["scopes"] == {d: {"images": "ask", "values": False} for d in ("a.zarr", "b.zarr")}
+    assert (allowed["status"], allowed["datasets"], allowed["see_view"]) == ("allowed", [kept(page, "a.zarr"), kept(page, "b.zarr")], True)
+    assert allowed["scopes"] == {d: {"images": "ask", "values": False} for d in allowed["datasets"]}
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).get_json() == {"error": "not_pending"}
 
     # the read tools, over the real store: its shape and columns, the panel schema, its panel sets, the checker, the view

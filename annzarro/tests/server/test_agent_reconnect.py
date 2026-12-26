@@ -5,7 +5,7 @@ import os
 import pytest
 
 from annzarro.server.agent import grants, limits
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.agent_helpers import Page, make_world, kept
 from annzarro.tests.server.test_agent_mcp import rpc
 
 
@@ -67,7 +67,7 @@ def test_the_page_is_told_what_each_dataset_is_called(page):
     token, gid = page.pair(name="Claude Code")
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False}).status_code == 200
     body = page.get("state").get_json()
-    assert body["dataset_names"] == {"a.zarr": "a.zarr"}
+    assert body["dataset_names"] == {kept(page, "a.zarr"): "a.zarr"}
     assert set(page.get("activity").get_json()) == {"records", "before", "dataset_names"}
 
 

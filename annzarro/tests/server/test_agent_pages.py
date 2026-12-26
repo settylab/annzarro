@@ -5,7 +5,7 @@ import json
 import pytest
 
 from annzarro.server.agent import activity, grants, key_grants, pages, renders, store
-from annzarro.tests.server.agent_helpers import upload
+from annzarro.tests.server.agent_helpers import kept, upload
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 from annzarro.tests.server.test_agent_proposals import document
 from annzarro.tests.server.test_agent_renders import document as plots
@@ -415,7 +415,7 @@ def test_a_drawing_whose_page_is_closed_waits_for_it_and_holds_up_no_other_page(
         _, gid, _ = connected(app, tab, name)
         assert tab.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "on"}).status_code == 200
         with app.app_context():
-            return renders.create(app.config, grants.OWNER, store.read(app.config)["grants"][gid], dataset="a.zarr", document=plots(), purpose="figure",
+            return renders.create(app.config, grants.OWNER, store.read(app.config)["grants"][gid], dataset=kept(app, "a.zarr"), document=plots(), purpose="figure",
                                   panels=None, formats=None, width=None, height=None, scale=None, reason="")["id"]
 
     def status(rid):

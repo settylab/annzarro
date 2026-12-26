@@ -352,11 +352,11 @@ def _changing_names(path):
 #: Module-level names that look mutable and hold no count: tables filled at import, locks, one-time values
 NOT_A_COUNT = {name: "a table written where it is defined; no request changes it" for name in (
     "grants.CAP_RANK", "levels.TEXT", "grants._LOOK_ALIKE", "limits.BUDGETS", "owner._EMPTY", "owner._OPEN_KEYS", "pairing.PBKDF2",
-    "pairing.SCRYPT", "proposal_form.NEXT", "proposal_tools.PROPOSAL", "proposal_tools.TEXT", "proposal_tools._PROPOSED", "proposals.EMPTY", "render_images.EXT", "render_images._FIXED_SIZE", "render_images._SBIT_SIZE", "render_images._BKGD_SIZE", "render_images._TRNS_SIZE",
+    "pairing.SCRYPT", "proposal_form.NEXT", "proposal_form.OPENED", "proposal_tools.PROPOSAL", "proposal_tools.TEXT", "proposal_tools._PROPOSED", "proposals.EMPTY", "render_images.EXT", "render_images._FIXED_SIZE", "render_images._SBIT_SIZE", "render_images._BKGD_SIZE", "render_images._TRNS_SIZE",
     "render_images.MIME", "render_routes.IMAGE_HEADERS", "render_tools.NOT_APPLIED", "tools.RETURNS_STATE", "tools.RETURNS_RESULT", "renders.CLAIM_AFTER_S",
     "renders.EMPTY", "renders._NO_FACTS", "view_form.FACT_KEYS", "store.EMPTY", "svg_check.NAMESPACES", "tools.DATASET", "tools.SET", "limits.COUNTS", "limits.NOT_TOOLS", "errors.ERRORS", "view_form._DROP", "told.KEYS", "told._DROP")}
 NOT_A_COUNT.update({
-    **{f"datasets.{name}": "the words of one refusal, a tuple of sentences" for name in ("NOT_GIVEN", "UNREADABLE")},
+    **{f"datasets.{name}": "the words of one refusal, a tuple of sentences" for name in ("NOT_GIVEN", "UNREADABLE", "MOVED")},
     "accounts._CLEAN": "what a worker found with nothing to purge, under the stores' stamps: a change of a store looks again",
     "files._files": "the cache of the agent files, read again when a file changes",
     "files._registry": "the lock of that cache",

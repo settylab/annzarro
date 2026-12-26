@@ -5,7 +5,7 @@ import pytest
 
 from annzarro.server.policy import REGISTRY, load_declarations
 from annzarro.server.policy import agents as settings
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.agent_helpers import Page, kept, make_world
 
 NAME = "Values (exact coordinates and the numbers of plots)"
 
@@ -48,13 +48,13 @@ def test_every_grants_tick_starts_off_and_is_given_only_where_it_is_offered(tmp_
     token, gid = page.pair()
     reply = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr"], "see_view": False})
     assert reply.status_code == 200
-    assert {d: s["values"] for d, s in reply.get_json()["scopes"].items()} == {"a.zarr": False, "b.zarr": False}
+    assert {d: s["values"] for d, s in reply.get_json()["scopes"].items()} == {kept(page, "a.zarr"): False, kept(page, "b.zarr"): False}
     given = page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": True})
     if auth:
         assert given.status_code == 403 and given.get_json() == {"error": "values_not_offered"}
     else:
-        assert given.status_code == 200 and given.get_json()["scopes"]["a.zarr"]["values"] is True
-        assert given.get_json()["scopes"]["b.zarr"]["values"] is False
+        assert given.status_code == 200 and given.get_json()["scopes"][kept(page, "a.zarr")]["values"] is True
+        assert given.get_json()["scopes"][kept(page, "b.zarr")]["values"] is False
 
 
 def test_the_scope_has_one_name_wherever_a_user_or_an_agent_reads_it():

@@ -4,6 +4,7 @@ An agent that collects a new request makes the store forget the older rows of it
 import pytest
 
 from annzarro.server.agent import grants, levels, page_routes, pages, store
+from annzarro.tests.server.agent_helpers import kept
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 
 
@@ -150,5 +151,5 @@ def test_a_choice_that_stands_in_part_is_told_and_recorded_where_its_row_has_gon
     assert reply.status_code in (403, 409), reply.get_data()
     if reply.status_code == 409:
         told = reply.get_json()["grant"]
-        assert told["id"] == gid and (told["see_view"] is False if path == "allow" else told["scopes"]["a.zarr"]["images"] == "off")
+        assert told["id"] == gid and (told["see_view"] is False if path == "allow" else told["scopes"][kept(app, "a.zarr")]["images"] == "off")
     assert any(row["text"].endswith("changed what \"Agent A\" may receive.") for row in tab.get("activity").get_json()["records"])

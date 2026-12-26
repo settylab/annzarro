@@ -15,7 +15,7 @@ import pytest
 from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, owner, pairing, reach, store, views
 from annzarro.tests.server.agent_keys import Agent
-from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
+from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, kept, make_token, make_world, upload, view_of
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
@@ -511,8 +511,8 @@ def test_allow_makes_a_pending_grant_allowed_with_the_ticked_datasets(world):
     reply = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr", "a.zarr"], "see_view": True})
     grant = reply.get_json()
     assert reply.status_code == 200 and set(grant) == GRANT_KEYS
-    assert (grant["status"], grant["datasets"], grant["see_view"]) == ("allowed", ["a.zarr", "b.zarr"], True)
-    assert grant["scopes"] == {"a.zarr": {"images": "ask", "values": False}, "b.zarr": {"images": "ask", "values": False}}, "C6: ask is the default"
+    assert (grant["status"], grant["datasets"], grant["see_view"]) == ("allowed", [kept(app, "a.zarr"), kept(app, "b.zarr")], True)
+    assert grant["scopes"] == {kept(app, name): {"images": "ask", "values": False} for name in ("a.zarr", "b.zarr")}, "C6: ask is the default"
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).get_json() == {"error": "not_pending"}
 
 
@@ -599,8 +599,8 @@ def test_scope_sets_images_and_values_per_dataset_within_the_admins_limits(tmp_p
     page = Page(app)
     token, gid = allowed(page)
     reply = page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "on", "values": True})
-    assert reply.status_code == 200 and reply.get_json()["scopes"] == {"a.zarr": {"images": "on", "values": True}}
-    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"]["a.zarr"] == {"images": "ask", "values": True}
+    assert reply.status_code == 200 and reply.get_json()["scopes"] == {kept(app, "a.zarr"): {"images": "on", "values": True}}
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"][kept(app, "a.zarr")] == {"images": "ask", "values": True}
     for body, code in (({"dataset": "b.zarr", "images": "on"}, 404), ({"dataset": "a.zarr", "images": "always"}, 400),
                        ({"dataset": "a.zarr", "values": "yes"}, 400), ({"dataset": "a.zarr"}, 400), ({"images": "on"}, 400),
                        ({"dataset": 5, "images": "on"}, 400)):
@@ -637,11 +637,13 @@ def test_set_scope_is_callable_by_the_drawing_lane(world):
     app, page = world
     token, gid = allowed(page)
 
+    whole = kept(app, "a.zarr")
+
     def run(data):
-        grants.set_scope(data, grants.user_key(page.user if app.config["auth_enabled"] else None), gid, "a.zarr", images="on",
+        grants.set_scope(data, grants.user_key(page.user if app.config["auth_enabled"] else None), gid, whole, images="on",
                          seen=grants.version(data, data["grants"][gid]))
         return dict(data["grants"][gid])
-    assert store.update(app.config, run)["scopes"]["a.zarr"]["images"] == "on"
+    assert store.update(app.config, run)["scopes"][whole]["images"] == "on"
 
 
 def test_another_users_grant_is_not_found_for_every_decision(tmp_path):
@@ -703,14 +705,14 @@ def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active(world):
     page.post(f"grants/{gid}/revoke")
     token, gid = _seer(page)
     assert page.put("view", body).status_code == 200
-    kept = view_of(app.config, user)
-    assert (kept["dataset"], kept["view"], kept["panels"], kept["dormant"]) == ("a.zarr", body["view"], records, 0)
+    held = view_of(app.config, user)
+    assert (held["dataset"], held["view"], held["panels"], held["dormant"]) == (kept(app, "a.zarr"), body["view"], records, 0)
     marker = "SECRET-VIEW-MARKER"
     page.put("view", upload(view={"v": 1, "constants": {"focusedGene": marker}}))
     for dirpath, _, names in os.walk(app.config["state_dir"]):
         for name in names:
             if name.startswith("view-"):
-                continue                     # the one place a view is kept (C5); every other file must not hold it
+                continue                     # the one place a view is held (C5); every other file must not hold it
             assert marker not in open(os.path.join(dirpath, name), errors="ignore").read(), f"{name} holds the view"
     page.post(f"grants/{gid}/pause")
     assert page.put("view", body).status_code == 409, "paused"
@@ -972,7 +974,7 @@ def test_scope_with_see_view_alone_changes_only_the_tick(world):
     token, gid = allowed(page)
     assert page.get("state").get_json()["grants"][0]["see_view"] is False
     reply = page.post(f"grants/{gid}/scope", {"see_view": True})
-    assert reply.status_code == 200 and reply.get_json()["see_view"] is True and reply.get_json()["scopes"]["a.zarr"]["images"] == "ask"
+    assert reply.status_code == 200 and reply.get_json()["see_view"] is True and reply.get_json()["scopes"][kept(app, "a.zarr")]["images"] == "ask"
     for bad in ({"see_view": "yes"}, {"see_view": True, "images": "on"}, {"see_view": True, "extra": 1}):
         assert page.post(f"grants/{gid}/scope", bad).status_code == 400, bad
     pending, pending_id = page.pair(name="p")
@@ -983,7 +985,7 @@ def test_scope_with_see_view_alone_changes_only_the_tick(world):
 def test_a_dataset_starts_at_ask_and_never_above_the_admins_cap(tmp_path, cap, default):
     app = make_world(tmp_path, auth=False, agent={"connections": True, "images": cap})
     token, gid = allowed(Page(app))
-    assert Page(app).get("state").get_json()["grants"][0]["scopes"]["a.zarr"]["images"] == default
+    assert Page(app).get("state").get_json()["grants"][0]["scopes"][kept(app, "a.zarr")]["images"] == default
 
 
 @pytest.mark.parametrize("on", [True, False])

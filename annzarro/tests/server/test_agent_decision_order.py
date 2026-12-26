@@ -22,7 +22,7 @@ import pytest
 
 from annzarro.server import atomic_store
 from annzarro.server.agent import activity, grants, identity, instance, key_check, key_grants, levels, limits, owner, store
-from annzarro.tests.server.agent_helpers import make_world
+from annzarro.tests.server.agent_helpers import kept, make_world
 
 RUNS = int(os.environ.get("ANNZARRO_DECISION_RUNS", "600"))               # chosen: well under a minute
 PAIR_RUNS = int(os.environ.get("ANNZARRO_DECISION_PAIR_RUNS", "300"))
@@ -147,7 +147,7 @@ class SimPage:
             return send(at + "scope", {"dataset": DATA, op: arg}, seen)
         if op == "view":
             return send(at + "scope", {"see_view": arg}, seen)
-        return None if MORE in row["datasets"] else send(at + "scope", {"dataset": MORE, "add": True}, seen)
+        return None if any(d.endswith(MORE) for d in row["datasets"]) else send(at + "scope", {"dataset": MORE, "add": True}, seen)
 
     def see(self, request):
         status, answer, op = request.status, request.answer, request.said and request.said[0]
@@ -260,9 +260,9 @@ class Server:
         out = []
         for gid in ids:
             grant = data["grants"][gid]
-            scope = grant["scopes"].get(DATA) or {"images": "off", "values": False}
+            scope = grant["scopes"].get(kept(self.config, DATA)) or {"images": "off", "values": False}
             out.append({"access": grant["status"] == "allowed", "paused": grant["paused"], "level": levels.of(self.config, grant)["level"],
-                        "images": scope["images"], "values": scope["values"], "view": grant["see_view"], "dataset": MORE in grant["datasets"]})
+                        "images": scope["images"], "values": scope["values"], "view": grant["see_view"], "dataset": kept(self.config, MORE) in grant["datasets"]})
         tokens = atomic_store.read_json(owner._tokens_path(self.config), {"tokens": []})["tokens"]
         return out, bool(data["paused"].get(grants.OWNER)), bool(tokens)
 

@@ -3,7 +3,7 @@
 import pytest
 
 from annzarro.server.agent import activity, grants, render_tools, renders, store
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.agent_helpers import Page, kept, make_world
 from annzarro.tests.server.test_agent_renders import CLAIM, Env, claimed, consented, document, finish, png
 
 
@@ -60,7 +60,7 @@ def test_a_valid_set_is_queued_with_the_check_s_cleaned_document_and_recorded(wo
     assert out["status"] == "waiting_for_user" and out["total"] == 1 and out["agent"] == "Agent 1"
     assert renders.document_of(world.app.config, out["id"]) == cleaned, "the cleaned document is what is stored and drawn"
     rows = activity.of(world.app.config, world.user)[0]
-    assert any('asked to draw 1 plots of a.zarr' in r["text"] for r in rows)
+    assert any(r.get("dataset") == kept(world.app, "a.zarr") and f'asked to draw 1 plots of {r["dataset_text"]}' in r["text"] for r in rows)
 
 
 def test_limits_reach_the_agent_as_a_refusal_with_the_seconds_to_wait(world, monkeypatch):
@@ -76,7 +76,7 @@ def test_limits_reach_the_agent_as_a_refusal_with_the_seconds_to_wait(world, mon
 def test_an_agent_reads_only_its_own_drawings_and_gets_references_not_bytes(world):
     gid, other = world.agent(), world.agent()
     rid, token = claimed(world)    # a third agent's request, claimed
-    mine = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="figure", panels=None,
+    mine = renders.create(world.app.config, world.user, world.grant(gid), dataset=kept(world.app, "a.zarr"), document=document(), purpose="figure", panels=None,
                           formats=None, width=800, height=600, scale=2, reason="r")
     with pytest.raises(render_tools.ToolRefusal) as refused:
         render_tools.get_render(world.app.config, world.user, world.grant(other), mine["id"])
@@ -104,7 +104,7 @@ def test_a_finished_drawing_carries_its_code_linkage_and_a_reference_per_image(w
 
 def test_a_check_drawing_offers_its_images_inline_and_its_layout(world):
     gid = world.agent()
-    made = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="check", panels=None,
+    made = renders.create(world.app.config, world.user, world.grant(gid), dataset=kept(world.app, "a.zarr"), document=document(), purpose="check", panels=None,
                           formats=None, width=None, height=None, scale=None, reason="r")
     world.page.post(f"renders/{made['id']}/consent")
     _, token = world.claim(made["id"])
@@ -134,7 +134,7 @@ def test_a_figure_is_read_through_its_reference_by_its_own_grant_only(world):
 
 def test_wait_for_render_returns_at_a_change_or_after_twenty_five_seconds(world):
     gid = world.agent()
-    made = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="figure", panels=None,
+    made = renders.create(world.app.config, world.user, world.grant(gid), dataset=kept(world.app, "a.zarr"), document=document(), purpose="figure", panels=None,
                           formats=None, width=None, height=None, scale=None, reason="r")
     clock = {"t": 0.0}
     slept = []
@@ -192,7 +192,7 @@ def test_the_filter_is_judged_applied_in_its_canonical_form_not_as_written(world
 
 def test_an_answer_that_did_not_wait_carries_the_pause_to_take_and_a_wait_reads_the_status_once(world):
     gid = world.agent()
-    made = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="figure", panels=None,
+    made = renders.create(world.app.config, world.user, world.grant(gid), dataset=kept(world.app, "a.zarr"), document=document(), purpose="figure", panels=None,
                           formats=None, width=None, height=None, scale=None, reason="r")
     given = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
     out = render_tools.unwaited_render(world.app.config, world.user, world.grant(gid), made["id"])

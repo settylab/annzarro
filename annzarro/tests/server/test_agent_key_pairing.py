@@ -6,7 +6,7 @@ import pytest
 
 from annzarro.agent import fingerprint, keys, messages, wire
 from annzarro.server.agent import activity, certificates, collect, grants, identity, key_grants, levels, machine, nonces, owner, store
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.agent_helpers import Page, kept, make_world
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 from annzarro.tests.server.test_agent_owner import handshake
 
@@ -48,7 +48,7 @@ def test_collect_waits_until_the_paste_and_is_allowed_once(made):
     late = tab.paste(agent.code(invite)).get_json()
     assert (row["came"], late["came"], late["status"]) == (False, True, "waiting"), "the same code once more waits for nobody, and the page is told"
     assert tab.post(f"grants/{late['id']}/deny").status_code == 200
-    assert (shown["status"], shown["name"], shown["way"], shown["page"], shown["datasets"]) == ("allowed", "Agent A", "encrypted", "here", ["a.zarr"])
+    assert (shown["status"], shown["name"], shown["way"], shown["page"], shown["datasets"]) == ("allowed", "Agent A", "encrypted", "here", [kept(app, "a.zarr")])
     assert agent.tool("whoami") == (200, None)
     # a lost answer, two hours later, when the invitation has long ended
     clock.on(7200)
@@ -221,14 +221,14 @@ def test_the_same_code_again_replaces_the_first_whole(made):
     clock.on(400)
     told = agent.collect(invite)
     row = other.row(told["grant"])
-    assert (row["datasets"], row["see_view"], row["page"]) == (["b.zarr"], False, "here")
+    assert (row["datasets"], row["see_view"], row["page"]) == ([kept(app, "b.zarr")], False, "here")
 
 
 def test_a_paste_for_an_agent_that_is_connected_changes_nothing_of_it(made):
     app, clock, tab = made
     agent, gid, invite = connected(app, tab)
     tab.paste(agent.code(invite), datasets=["a.zarr", "b.zarr"])
-    assert agent.collect(invite)["grant"] == gid and tab.row(gid)["datasets"] == ["a.zarr"]
+    assert agent.collect(invite)["grant"] == gid and tab.row(gid)["datasets"] == [kept(app, "a.zarr")]
     assert tab.post(f"grants/{gid}/revoke").status_code == 200
     assert agent.collect(invite) == {"status": "ended", "why": "removed"}, "the late paste does not undo a Remove"
 

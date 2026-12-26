@@ -13,7 +13,7 @@ from annzarro.agent import schema
 from annzarro.server import access, static_versions
 from annzarro.server.policy import csp
 from annzarro.server.agent import activity, grants, limits, renders, store
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.agent_helpers import Page, make_world, kept
 from annzarro.tests.server.test_agent_mcp import call, new_session, rpc
 from annzarro.tests.server.test_agent_renders import CLAIM, SEEN, document, png, uri
 
@@ -118,7 +118,7 @@ def test_every_step_asks_even_when_the_switch_was_not_seen(w, monkeypatch):
     queued = w.render(token)["id"]
 
     def off(data):
-        data["grants"][gid]["scopes"]["a.zarr"]["images"] = "off"
+        data["grants"][gid]["scopes"][kept(w.app, "a.zarr")]["images"] = "off"
     store.update(w.app.config, off)
     with pytest.raises(renders.RenderError) as refused:      # not through the route, which ends what may not run before it claims
         renders.claim(w.app.config, w.key, queued, "same")
