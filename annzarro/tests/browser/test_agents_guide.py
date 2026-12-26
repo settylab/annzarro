@@ -248,6 +248,11 @@ def test_plot_options_is_ringed_and_nothing_in_its_menu(opened):
     assert apart(shown["box"], menu), (shown, menu)
     assert shown["ring"] is None or apart(shown["ring"], menu) or rings(shown["ring"], button.bounding_box())
     assert page.locator("#az-popover-layer [data-guide]").count() == 0
+    for name in ("Copy Python", "Save Python"):
+        row = page.locator(f"#az-popover-layer button:text-is('{name}')")
+        row.scroll_into_view_if_needed()
+        shown = look(page)
+        assert row.is_visible() and (shown["ring"] is None or apart(shown["ring"], rect(row))) and apart(shown["box"], rect(row)), name
 
 
 def test_the_guide_waits_while_the_dialog_of_cells_shown_is_open(opened):
@@ -634,9 +639,10 @@ def test_a_guide_waits_in_for_you_and_in_the_one_count(offered):
     _panel(page)
     assert page.inner_text("#agents-tab-you") == "For you (1)" and page.is_visible("#agents-pane-you .agents-guide-card")
     page.click("#agents-tab-activity")
-    assert "1 is waiting for you." in page.inner_text(".agents-waits")
+    assert "1 guide is waiting for you." in page.inner_text(".agents-waits")
     page.locator("#agents-panel button:text-is('Fold')").click()
     assert page.inner_text(".agents-strip-count") == "1"
+    assert page.get_attribute("#agents-strip", "aria-label") == "Agents: unfold the panel. 1 guide is waiting for you."
     mock.paused, mock.guides = True, []          # as the server answers it: a paused agent's guide is withdrawn
     mock.bump()
     expect(page.locator(".agents-strip-count")).to_have_text("", timeout=30000)

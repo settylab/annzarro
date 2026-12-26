@@ -7,7 +7,7 @@ install();
 const { placeBox, whereWords } = await import('../../../static/js/agents/guide-callout.js');
 const { CONTROLS, locate } = await import('../../../static/js/agents/guide-find.js');
 
-const { buttonState, waitingCount } = await import('../../../static/js/agents/button-state.js');
+const { buttonState, waitingCount, waitingWords } = await import('../../../static/js/agents/button-state.js');
 
 const rect = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height });
 const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -44,6 +44,13 @@ test('a guide that waits counts, one the user started does not', () => {
     assert.deepEqual([waitingCount({ guides: [waiting, started] }), waitingCount({ guides: [started] }), waitingCount({ guides: [waiting], proposals: [{ status: 'pending' }] })], [1, 0, 2]);
     assert.equal(buttonState({ guides: [waiting] }, 0).label, 'Agents: 1 guide is waiting');
     assert.equal(buttonState({ guides: [waiting], proposals: [{ status: 'pending' }] }, 0).label, 'Agents: 2 requests are waiting');
+});
+
+test('guides alone are called guides, with anything else they are requests', () => {
+    const guide = { id: 'a', page: null }, proposal = { status: 'pending' };
+    const said = (state, messages) => waitingWords(state, messages);
+    assert.deepEqual([said({ guides: [guide] }), said({ guides: [guide, guide] }), said({ guides: [guide], proposals: [proposal] }), said({ guides: [guide] }, 1), said({ proposals: [proposal] }), said({ guides: [{ id: 'b', page: 'p' }] })],
+        ['1 guide is waiting', '2 guides are waiting', '2 requests are waiting', '2 requests are waiting', '1 proposal is waiting', '']);
 });
 
 test('AnnZarro says which list of new panels it means', () => {
