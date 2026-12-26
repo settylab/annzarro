@@ -83,6 +83,16 @@ def rings(ring, box):
         (ring["left"], ring["top"], ring["right"], ring["bottom"]), (box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"])))
 
 
+BOTH = """(sel) => ['.agents-guide-ring', sel].map((s) => { const all = document.querySelectorAll(s), r = all.length === 1 && all[0].getClientRects().length && all[0].getBoundingClientRect();
+    return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, x: r.x, y: r.y, width: r.width, height: r.height } : null; })"""
+
+
+def ring_and_control(page, selector):
+    """Both boxes of one moment: a plot that is still settling moves its controls, and the ring follows within a frame."""
+    page.evaluate(FRAMES)
+    return page.evaluate(BOTH, selector)
+
+
 BUTTON_FREE = """() => { const r = document.getElementById('btn-agents').getBoundingClientRect();
     return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('#btn-agents') !== null; }"""
 
@@ -129,9 +139,10 @@ def test_every_control_of_a_panel_is_found_and_ringed(opened, kind):
     missed = {}
     for name in names:
         shown = start(page, step(name, panel=pid))
-        real = page.locator(f".tile[data-tile-id='{pid}'] [data-guide='{name}']")
-        if not (real.count() == 1 and rings(shown["ring"], real.bounding_box() or {"x": 0, "y": 0, "width": 0, "height": 0})):
-            missed[name] = why(page, f".tile[data-tile-id='{pid}'] [data-guide='{name}']", shown)
+        real = f".tile[data-tile-id='{pid}'] [data-guide='{name}']"
+        ring, control = ring_and_control(page, real)
+        if control is None or not rings(ring, control):
+            missed[name] = ring, control, why(page, real, shown)
         page.locator("#agents-guide button", has_text="End guide").click()
     # these two kinds have no controls to hide, so no button that does
     assert set(missed) == ({"panel.controls"} if kind in ("gene-signature", "cell-grouping") else set()), "\n".join(f"{k}: {v}" for k, v in missed.items())
