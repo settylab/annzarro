@@ -71,11 +71,22 @@ def spelled(config, text) -> str:
     return text if os.path.isabs(text) else os.path.join(os.getcwd(), base, os.path.normpath(text))
 
 
+def _as_page_reads(config, user_name, text) -> str:
+    """:func:`spelled` for a text of the user's page or an agent. A relative one that is not below the data directory but is there from the
+    server's working directory is that one, as the page's own requests read it: so the page's list spells every dataset where the data
+    directory itself was given as a relative path. Never on a confined server or for a restricted user."""
+    path = spelled(config, written(user_name, text))
+    if os.path.isabs(os.path.expanduser(text)) or restricted(user_name) or confinement.is_confined(config) or os.path.exists(path):
+        return path
+    other = os.path.join(os.getcwd(), os.path.expanduser(text))
+    return other if os.path.exists(other) else path
+
+
 def resolve(config, user_name, text):
     """The real path of dataset ``text`` for the user ``user_name`` (None where login is off), or None when an agent may not use it."""
     if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or is_remote_path(text) or "://" in text:
         return None
-    path = spelled(config, written(user_name, text))
+    path = _as_page_reads(config, user_name, text)
     if restricted(user_name) and not os.path.isabs(text) and path_display.resolve(user_name, text) is None and path_display.unclear(user_name, text, path):
         return None         # a name that was shown for another dataset of theirs: the page answers as for one that is not there
     real = os.path.realpath(path)
@@ -111,14 +122,16 @@ def _top(root) -> bool:
 def file_of(config, user_name, kept):
     """:func:`resolve` for a text AnnZarro kept: the whole path (:func:`whole`), or in a grant of an earlier version a short one. A short one is
     from the data directory; for a restricted user it is none, since it could be read as a name they are shown for another dataset."""
-    return None if restricted(user_name) and isinstance(kept, str) and not os.path.isabs(os.path.expanduser(kept)) else resolve(config, user_name, kept)
+    if isinstance(kept, str) and "\x00" not in kept and "://" not in kept and not os.path.isabs(os.path.expanduser(kept)):
+        kept = None if restricted(user_name) else spelled(config, kept)
+    return resolve(config, user_name, kept)
 
 
 def whole(config, user_name, text) -> str:
     """What AnnZarro keeps of the dataset ``text`` that the user's page sent (:func:`resolve` allowed it): its whole path, links in it as they
     are, so that it means the same whatever folders the user is granted or loses later. Without a "." or an empty part (the data directory can
     be given as "."); a ".." stays, since it can stand behind a link."""
-    drive, path = os.path.splitdrive(spelled(config, written(user_name, text)))
+    drive, path = os.path.splitdrive(_as_page_reads(config, user_name, text))
     return drive + os.sep + os.sep.join(part for part in path.replace(os.altsep or os.sep, os.sep).split(os.sep) if part not in ("", "."))
 
 
