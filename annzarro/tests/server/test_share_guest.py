@@ -175,6 +175,9 @@ def test_panel_sets_kept_in_the_dataset_are_not_the_guests(site):
                 assert "a-set-of-bobs" not in client.get("/api/v1/data/" + where, query_string={**own_query, name: key}).get_data(as_text=True)
     assert "annzarro" not in client.get("/api/v1/datasets/a.zarr/uns/structure").get_json()["uns_structure"]
     ask_for = lambda address: client.get(address, query_string={"dataset_path": "a.zarr"}).get_json()     # noqa: E731
+    details = client.get("/api/v1/datasets/details", query_string={"path": "a.zarr", "check": "0"}).get_json()
+    top = {path.split("/")[0] for path in details["uns_paths"]}
+    assert "palette" in top and "annzarro" not in top and details["uns_count"] == len(top), "the number is of what is told"
     keys, whole = ask_for("/api/v1/data/dataset_structure")["uns"]["keys"], ask_for("/api/v1/zarr/to_anndata")
     assert "palette" in keys and "annzarro" not in keys
     assert "palette" in whole["uns"] and "annzarro" not in whole["uns"] and "annzarro" not in whole["uns_structure"]

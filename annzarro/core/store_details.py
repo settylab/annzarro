@@ -136,7 +136,7 @@ def _describe_group(root) -> Dict[str, Any]:
         found = _keys(root, slot)
         out[f"{key}_keys"] = found["keys"]
         out[f"{key}_total"] = found["total"]
-    out["uns_count"] = len(_names(root["uns"])) if "uns" in root else 0
+    out["uns_count"] = sum(name not in UNS_RESERVED for name in _names(root["uns"])) if "uns" in root else 0
     found = _uns_paths(root)
     out["uns_paths"] = found["paths"]
     out["uns_paths_total"] = found["total"]
