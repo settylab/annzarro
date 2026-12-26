@@ -358,6 +358,8 @@ class Forwarder:
             self._keep_keys()                           # also where the next key answered and the answer was lost
 
     def _failed(self, error) -> sentences.Said:
+        if self.record and (error.status == 404 or isinstance(error.__cause__, transport.DoorBusy)) and ways.switched_off(self._place(self.record)):
+            return sentences.SWITCHED_OFF
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
             if isinstance(error.__cause__, transport.DoorBusy):
                 return sentences.BUSY

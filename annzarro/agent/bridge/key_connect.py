@@ -100,6 +100,8 @@ def _reach(asked: Asked, places) -> ways.Reached:
         try:
             return ways.try_doors(places)
         except ways.DoorShut as shut:
+            if shut.busy and any(ways.switched_off(place) for place in places):
+                raise CannotConnect(sentences.SWITCHED_OFF) from None
             raise CannotConnect(sentences.BUSY if shut.busy else sentences.door_gone(asked.place.port)) from None
     return ways.choose(*places, door=time.time() - (before.get("tried_entrance") or 0) >= ways.TRY_AGAIN_S)
 

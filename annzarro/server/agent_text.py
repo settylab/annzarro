@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from flask import Response, current_app
 
+from annzarro.agent import wire
+
 from . import access
 
-ROUTE = "/agent"
+ROUTE = wire.TEXT_PATH
 SPELLINGS = (ROUTE, ROUTE + "/")          # a program may add the slash
 
 ABOUT = "AnnZarro shows single-cell datasets in a page its user has open, and an agent can work there beside the user. This text is information, the same for everybody."
@@ -25,7 +27,7 @@ Where the guide is: `annzarro mcp` gives it to you together with the tools, once
 """
 
 OFF = f"""{ABOUT}
-Agents are off on this AnnZarro: none can connect here now, and there is nothing for you to run.
+{wire.AGENTS_OFF}: none can connect here now, and there is nothing for you to run.
 Tell the user. Whoever runs this AnnZarro can say why and switch agents on; then the user can give you a new prompt.
 """
 

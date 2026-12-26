@@ -8,6 +8,9 @@ their own literals on purpose (``annzarro/tests/agent/test_wire_shared.py`` scan
 API = "/api/v1/agent"
 MCP_PATH = "/mcp"
 HELLO_PATH = API + "/hello"
+#: the text anybody may read, and how it begins to say that agents are off
+TEXT_PATH = "/agent"
+AGENTS_OFF = "Agents are off on this AnnZarro"
 PAIR_PATH = API + "/pair"
 LOCAL_HELLO_PATH = API + "/local/hello"
 LOCAL_UNLOCK_PATH = API + "/local/unlock"

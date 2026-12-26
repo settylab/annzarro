@@ -5,6 +5,7 @@ The door is reachable if a TLS handshake ends there with AnnZarro's key. Everyth
 answer wrongly can also stay silent. **Up by itself, down only at a new prompt:** that rule is the callers'; here is only the choosing."""
 from __future__ import annotations
 
+import http.client
 import re
 import threading
 from typing import NamedTuple, Optional
@@ -83,6 +84,15 @@ def held(side) -> dict:
     return {"server_key": current, "next_server_key": coming[0] if coming else None}
 
 
+def switched_off(place: Place) -> bool:
+    """Whether the page says that agents are off. Its text is not signed, so it may choose a sentence and nothing else; nothing of the agent is sent."""
+    try:
+        told = page_port.sender(place.url, proxy=place.proxy, ca_file=place.ca)("GET", wire.TEXT_PATH, {}, None)
+    except (signed.NotSent, OSError, http.client.HTTPException):
+        return False
+    return told.status == 200 and wire.AGENTS_OFF.encode("ascii") in told.body
+
+
 def try_door(place: Place, door: Optional[Door] = None) -> Reached:
     """Raises DoorShut where AnnZarro's key does not answer there."""
     if not place.port:
@@ -107,6 +117,8 @@ def try_page(place: Place, notes=()) -> Reached:
     try:
         told = side.hello()
     except signed.WrongKey as error:
+        if error.status == 404 and switched_off(place):
+            raise CannotConnect(sentences.SWITCHED_OFF) from None
         kind = CannotConnect if error.unknown_host or error.older else NotHere
         raise kind(sentences.wrong_key(error, shown)) from None
     except signed.WayOff:

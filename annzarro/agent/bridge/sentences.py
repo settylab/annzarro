@@ -43,6 +43,8 @@ BUSY = Said("AnnZarro's agent door is busy. Try again in a minute.", "Run this c
 LOST = Said("No answer came that can be trusted. The call may have happened. Nothing was repeated.", "Run this command again.")
 UNKNOWN = Said("AnnZarro does not know this agent any more: its permission was taken back, or AnnZarro was given a new key. Connect again.", ASK_PROMPT)
 INVITATION_ENDED = Said("The prompt you used is too old: its invitation has ended. Ask the user for a new prompt. Nothing was allowed.", ASK_PROMPT)
+SWITCHED_OFF = Said("The page at this address says that agents are off on this AnnZarro now. What was connected stays, and works again when an "
+                    "administrator turns agents on. Do not retry in a loop.", TELL)
 PAUSED = Said("The user has paused this agent. Wait; do not retry in a loop.", "Wait until the user ends the pause.")
 MOVED_UP = "This agent now uses AnnZarro's encrypted door."
 

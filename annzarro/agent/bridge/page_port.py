@@ -42,7 +42,7 @@ def sender(url, proxy=None, ca_file=None, env=None):
         kind = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
         connection = kind(target.host, target.port)
         connection.sock = sock
-        end = _Limit(sock, HELLO_S) if path.startswith(f"{wire.HELLO_PATH}?challenge=") else None
+        end = _Limit(sock, HELLO_S) if path == wire.TEXT_PATH or path.startswith(f"{wire.HELLO_PATH}?challenge=") else None
         try:
             sock.settimeout(HELLO_S if end else REPLY_TIMEOUT_S)     # not left to `end` alone: on Windows it may wake no reader
             connection.putrequest(method, target.prefix + path, skip_accept_encoding=True)
