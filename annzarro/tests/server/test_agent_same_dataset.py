@@ -441,3 +441,29 @@ def test_the_state_is_told_anew_when_the_folders_change_that_name_a_dataset(tmp_
     assert then.status_code == 200
     if not restricted:
         assert [list(reply.get_json()["dataset_names"].values()) for reply in (first, then)] == [["lab/x.zarr"], ["more/lab/x.zarr"]]
+
+
+@pytest.mark.parametrize("restricted", [False, True], ids=["an ordinary user", "restricted since"])
+def test_activity_names_a_dataset_by_its_whole_path_however_long_that_is(tmp_path, monkeypatch, restricted):
+    """Two paths of some 400 characters that differ near their end. The sentence holds one shortened; what the page calls it is worked out from
+    the whole one."""
+    from annzarro.server.agent import activity
+    from annzarro.tests.server.agent_keys import Tab
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    above = tmp_path.joinpath("data", *["SECRETPARENT" + "p" * 48] * 6)
+    both = [str(make(above / side / "lab" / "x.zarr")) for side in ("one", "two")]
+    assert all(380 < len(path) < 900 for path in both) and both[0][:300] == both[1][:300]
+    with app.app_context():
+        for path in both:
+            activity.record(app.config, user="user:bob", action="agent.tool", agent="A", via="agent",
+                            **activity.about(app.config, "user:bob", '"{agent}" looked at {dataset}.', path, agent="A"))
+    if restricted:
+        access.set_restricted(app.config, "bob", True)
+        for path in both:
+            access.add_grant(app.config, "bob", "dir", os.path.dirname(path), actor="root")
+    tab = Tab(app, "a", "bob")
+    state = tab.get("state").get_json()
+    names = [state["dataset_names"][row["dataset"]] for row in state["activity_tail"] if "looked at" in row["text"]]
+    assert len(set(names)) == 2 and all(name.endswith("lab/x.zarr") for name in names), names
+    if restricted:
+        assert set(names) == {"one/lab/x.zarr", "two/lab/x.zarr"}, "no folder above what they were granted"

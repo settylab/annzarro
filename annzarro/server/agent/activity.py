@@ -27,6 +27,7 @@ KEEP = 1000
 KEEP_VISITOR = 100       # chosen: there can be many visitors, and all records are one file
 PAGE = 50
 TEXT_CHARS = 300          # a sentence of AnnZarro's with an agent's name and a dataset at their longest: its end is never cut off
+PATH_CHARS = 1000         # a dataset as a record keeps it, by which the page names it: the longest text that is taken for one (datasets.resolve)
 
 
 def path(config) -> str:
@@ -68,7 +69,7 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
         rows.append({"id": str(seq), "seq": seq, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "agent": agent,
                      "grant": grant, "user": user, "account": account, "text": text,
                      # the sentence holds the path as ``phrase`` cut it; the page shows the dataset's name in its place
-                     **({"dataset": label(dataset, TEXT_CHARS), "dataset_text": label(dataset, 100)} if dataset else {})})
+                     **({"dataset": label(dataset, PATH_CHARS), "dataset_text": label(dataset, 100)} if dataset else {})})
         mine = [i for i, r in enumerate(rows) if r["user"] == user]       # 1,000 records per user, not one budget for everyone
         for i in reversed(mine[:-(KEEP_VISITOR if user.startswith("visitor:") else KEEP)]):
             del rows[i]

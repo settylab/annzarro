@@ -18701,6 +18701,7 @@
   "test_a_restricted_users_row_says_no_more_of_the_agents_names_than_the_page_shows",
   "test_a_short_name_an_earlier_version_kept_is_never_looked_for_outside_the_data_folder",
   "test_a_text_gives_an_agent_what_the_page_opens",
+  "test_activity_names_a_dataset_by_its_whole_path_however_long_that_is",
   "test_an_agents_row_says_what_the_agent_calls_a_dataset_where_the_page_says_it_otherwise",
   "test_an_old_grant_with_one_name_for_two_datasets_tells_them_apart",
   "test_no_two_datasets_are_shown_by_one_name_whatever_the_order",
