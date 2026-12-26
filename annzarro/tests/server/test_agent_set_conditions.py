@@ -2,7 +2,7 @@
 import pytest
 
 from annzarro.agent import check
-from annzarro.server.agent import activity, renders, set_conditions
+from annzarro.server.agent import activity, renders, set_conditions, told
 from annzarro.tests.server.test_agent_render_tools import FakeChecked, call, world  # noqa: F401  (a fixture)
 from annzarro.tests.server.test_agent_renders import document, finish
 
@@ -90,6 +90,11 @@ NOT_SAID = {
     "filteredCells": "a note of the rows that passed, which no plot reads", "filteredGenes": "the same for genes", "subsettedGenes": "kept for old links; no plot reads it",
     "binning": "it cuts every cell into bins and leaves none out", "small": "it joins or leaves out groups by their size alone", "minSize": "the same for an UpSet plot",
 }
+
+
+def test_every_condition_is_said_or_has_a_reason_not_to_be():
+    assert told.CONDITIONS <= set(SAID) | set(NOT_SAID) and not set(SAID) & set(NOT_SAID)
+    assert [key for key in SAID if not told.has_condition(SAID[key])] == [], "what is said holds an agent's numbers back too"
 
 
 @pytest.mark.parametrize("key", SAID)
