@@ -47,7 +47,7 @@ def path_shown(dataset):
 
 def register_export_script_routes(app, api_version):
     @app.route(f"/api/{api_version}/export/python", methods=["POST"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def export_python_file():
         dataset = request.args.get("dataset_path")
         if dataset:

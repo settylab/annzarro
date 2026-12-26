@@ -374,7 +374,8 @@ def enforce():
     # the data directory (403 vs 401), and the 403 named the server's roots.
     if config.get("auth_enabled", False):
         from .core import is_logged_in, login_required_response
-        if not is_logged_in():
+        from . import access
+        if not is_logged_in() and access.guest() is None:
             return login_required_response()
     roots = allowed_roots(config)
     outside = [path for path in paths if not is_inside(path, roots)]

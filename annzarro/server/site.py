@@ -535,7 +535,7 @@ def register_routes(app: Flask) -> None:
     from . import access
 
     @app.route("/site/<kind>", methods=["GET"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def site_page(kind):
         site = current(app)
         if kind == "data":
@@ -554,7 +554,7 @@ def register_routes(app: Flask) -> None:
         return _page(app, site, text.label, text.page_html)
 
     @app.route("/robots.txt", methods=["GET"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def site_robots():
         if not current(app).noindex(app.config.get("auth_enabled", False)):
             return _not_found()
@@ -563,7 +563,7 @@ def register_routes(app: Flask) -> None:
         return response
 
     @app.route("/.well-known/security.txt", methods=["GET"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def site_security_txt():
         site = current(app)
         if not site.security_contact:

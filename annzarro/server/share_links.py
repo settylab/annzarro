@@ -186,19 +186,29 @@ def protected(config, https=False) -> bool:
     return not https and (transport.from_loopback() or share_policy.plain_http(config))
 
 
-def requester(config):
-    """``guest:<link>`` where this request's cookie opens a link now, else None."""
+def _by_cookie(config):
+    """``(id, link, browser)`` of the link this request's cookie belongs to, open or not, else None."""
     if not has_request_context() or not cookie_sent():
         return None
     sent = request.cookies.get(cookie_name(config), "")
     if not _TOKEN.match(sent):
         return None
-    digest, now = _digest(sent), clock()
-    for lid, link in read(config).items():
-        browser = link["browsers"].get(digest)
-        if browser is not None:
-            return PREFIX + lid if protected(config, browser["https"]) and _live(config, link, now) else None
-    return None
+    digest = _digest(sent)
+    return next(((lid, link, link["browsers"][digest]) for lid, link in read(config).items() if digest in link["browsers"]), None)
+
+
+def had_one(config) -> bool:
+    """Whether this browser opened a link here once."""
+    return _by_cookie(config) is not None
+
+
+def requester(config):
+    """``guest:<link>`` where this request's cookie opens a link now, else None."""
+    found = _by_cookie(config)
+    if found is None:
+        return None
+    lid, link, browser = found
+    return PREFIX + lid if protected(config, browser["https"]) and _live(config, link, clock()) else None
 
 
 def dataset_of(user, config=None):

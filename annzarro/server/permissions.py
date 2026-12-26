@@ -62,7 +62,10 @@ def current_user():
         return None, False
     username = session.get("user_id")
     if not username:                    # nobody, or whose session ended since: they ask still, and no longer as an admin
-        return request.environ.get(ASKED_BY), False
+        if request.environ.get(ASKED_BY) is None:        # or who came by a share link
+            from . import share_links
+            request.environ[ASKED_BY] = share_links.requester(current_app.config)
+        return request.environ[ASKED_BY], False
     manager = getattr(current_app, "auth_manager", None)
     if manager is None:
         return username, bool(session.get("is_admin", False))

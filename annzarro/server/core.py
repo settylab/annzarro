@@ -301,12 +301,13 @@ def require_auth(f):
             return f(*args, **kwargs)
             
         # Check if user is logged in (in session)
-        if not is_logged_in():
+        from annzarro.server import access
+        if not is_logged_in() and access.guest() is None:
             logger.warning(f"Unauthenticated access attempt to {request.path}")
             return login_required_response()
             
         # User is authenticated, proceed with the original function
-        logger.debug(f"Authenticated access to {request.path} by {session['user_id']}")
+        logger.debug(f"Authenticated access to {request.path} by {session.get('user_id')}")
         return f(*args, **kwargs)
     return decorated_function
 
@@ -481,6 +482,9 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # a data request whose client has gone is not started (client_gone.py)
     from annzarro.server import client_gone
     client_gone.install(app)
+    # whoever came by a share link reaches the marked addresses only: before any hook that says something of a path (access.py)
+    from annzarro.server import access
+    app.before_request(access.close_to_guests)
     app.before_request(confinement.resolve_relative_dataset_paths)
     app.before_request(confinement.enforce)
     # who may read which dataset: right after confinement, so it sees the final path (access.py)
@@ -901,14 +905,14 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
         return csrf.set_login_cookie(response, nonce)
 
     @app.route("/login", methods=["GET"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def login_page():
         """Login page"""
         return render_login(next_url=safe_next(request.args.get("next"), request.script_root),
                             fragment="")
     
     @app.route("/login", methods=["POST"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     @csrf.exempt
     def login():
         """Handle login POST request"""
@@ -953,7 +957,7 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
             )
     
     @app.route("/logout", methods=["GET", "POST"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def logout():
         """Sign out. POST only (csrf.enforce asks the token of a logged-in
         requester): a link or an image on another page must not do it. GET

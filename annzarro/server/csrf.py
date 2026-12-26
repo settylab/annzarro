@@ -178,7 +178,11 @@ def enforce():
     if current_app.config.get("auth_enabled", False):
         from .core import is_logged_in
         if not is_logged_in():
-            return None
+            from . import access, share_links
+            if access.guest() is None or access.gate_of(current_app, request.endpoint) not in access.PATH_KINDS or share_links.csrf_ok():
+                return None
+            log_refusal(access.guest())
+            return refuse()
         form = request.endpoint == "logout"
         if csrf_ok(allow_form=form):
             return None

@@ -64,6 +64,9 @@ def test_every_other_address_is_not_there(site):
     closed = [(rule, method) for rule, method in addresses(app) if rule.endpoint not in READS | PAGE]
     assert len(closed) > 60
     for rule, method in closed:
+        if rule.endpoint == "agent.collect":       # a program's: its cookies are left out before AnnZarro sees the request
+            assert ask(client, rule, method, own).get_json() == ask(app.test_client(), rule, method, own).get_json()
+            continue
         reply = ask(client, rule, method, own)
         assert (reply.status_code, reply.get_json()) == (404, {"error": "Not found", "reason": "not_found"}), (method, rule.rule)
 
@@ -121,7 +124,7 @@ def test_a_guests_change_of_nothing_still_needs_the_page_it_came_from(site):
     app, data = site
     own = os.path.join(data, "a.zarr")
     _, client = guest(app, own)
-    post = lambda **headers: client.post("/api/v1/data/cell_groups", json={"dataset_path": own}, headers=headers)     # noqa: E731
+    post = lambda **headers: client.post("/api/v1/data/cell_groups", query_string={"dataset_path": own}, json={}, headers=headers)     # noqa: E731
     assert post().status_code == 403 and post(**{"X-AnnZarro-CSRF": "x" * 64}).status_code == 403
     with app.test_request_context(headers={"Cookie": f"{share_links.cookie_name(app.config)}={client.get_cookie(share_links.cookie_name(app.config)).value}"}):
         token = share_links.csrf_token()

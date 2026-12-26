@@ -192,7 +192,7 @@ def _for_requester(config, path, result):
 
 def register_dataset_details_routes(app_, api_version):
     @app_.route(f"/api/{api_version}/datasets/details", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def dataset_details():
         from . import data_routes
         path = request.args.get("path")

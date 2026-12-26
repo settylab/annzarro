@@ -100,7 +100,7 @@ import urllib.parse
 from flask import current_app, g, has_app_context, has_request_context, jsonify, request
 
 from ..core.remote import _Prefix, get_remote_policy, is_remote_path, validate_remote_url
-from . import atomic_store, confinement, permissions
+from . import atomic_store, confinement, permissions, share_links
 from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
@@ -117,22 +117,26 @@ URL_ENDPOINTS = {"validate_zarr_url": "url"}
 FOLDER_ENDPOINTS = {"list_dataset_folder": "folder", "list_dataset_search": "folder", "text_search": "folder"}
 
 
-def gate(kind):
-    """Declare the gate of a route; place it directly under ``@app.route``."""
+def gate(kind, guest=False):
+    """Declare the gate of a route; place it directly under ``@app.route``. ``guest``: whoever came by a share link is answered too
+    (:mod:`share_links`); without it the address is not there for them."""
     if kind not in GATE_KINDS:
         raise ValueError(f"unknown gate kind {kind!r}; one of {', '.join(GATE_KINDS)}")
 
     def declare_on(view):
         view._annzarro_gate = kind
+        view._annzarro_guest = bool(guest)
         return view
     return declare_on
 
 
-def declare(app, endpoint, kind):
+def declare(app, endpoint, kind, guest=False):
     """Declare the gate of an endpoint that has no view of ours to decorate (Flask's ``static``)."""
     if kind not in GATE_KINDS:
         raise ValueError(f"unknown gate kind {kind!r}; one of {', '.join(GATE_KINDS)}")
     app.extensions.setdefault("annzarro_gates", {})[endpoint] = kind
+    if guest:
+        app.extensions.setdefault("annzarro_guest_gates", set()).add(endpoint)
 
 
 def gate_of(app, endpoint):
@@ -141,6 +145,12 @@ def gate_of(app, endpoint):
     if declared:
         return declared
     return getattr(app.view_functions.get(endpoint), "_annzarro_gate", None)
+
+
+def open_to_guests(app, endpoint):
+    """Whether ``endpoint`` is marked as open to whoever came by a share link."""
+    return endpoint in app.extensions.get("annzarro_guest_gates", ()) or \
+        getattr(app.view_functions.get(endpoint), "_annzarro_guest", False) is True
 
 
 #: Grant kinds, as stored.
@@ -218,7 +228,7 @@ def is_restricted(user, config=None):
     """
     if not user:
         return False
-    if _is_gone(user):
+    if share_links.is_guest(user) or _is_gone(user):
         return True
     principals, error = _read(config)
     if error:
@@ -419,6 +429,12 @@ def grants_of(user, config=None):
     memo = g.__dict__.setdefault("_access_grants", {}) if has_request_context() else None
     if memo is not None and user in memo:
         return memo[user]
+    if share_links.is_guest(user):       # one dataset while the link is open; kept for this request only
+        path = share_links.dataset_of(user, config)
+        grants = Grants([_resolve({"kind": "store", "path": path}, confinement.allowed_roots(config), get_remote_policy())] if path else [])
+        if memo is not None:
+            memo[user] = grants
+        return grants
     principals, error = _read(config)
     stamp = _overlay_stamp(config)
     now = time.monotonic()
@@ -458,6 +474,8 @@ def may_read(user, path):
     if "://" in path:
         return False      # file:// and the like are not paths of ours
     real = os.path.realpath(os.path.expanduser(path))
+    if share_links.is_guest(user):       # the dataset itself: nothing above it and no part of it
+        return any(real == own or _same_file(real, own) for own in grants.local)
     if grants.allows_local(real):
         return True
     # ``realpath`` keeps the case and Unicode form a link's target text or the configured data
@@ -470,6 +488,13 @@ def may_read(user, path):
     # The remembered spelling is only a hint: it may make a path match a grant, so the two are checked to be the
     # same file now, and a wrong or stale entry can cause a refusal but never an allow.
     return _same_where_it_exists(real, spelled)
+
+
+def _same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def _same_where_it_exists(a, b):
@@ -877,6 +902,12 @@ def is_admin(user):
     return _is_admin(user)
 
 
+def guest():
+    """``guest:<link>`` where the current request comes by a share link and nobody is signed in, else None."""
+    user = permissions.current_user()[0]
+    return user if share_links.is_guest(user) else None
+
+
 def restricted_user():
     """The name of the current requester when they are a logged-in non-admin who is restricted, else None."""
     user, is_admin = permissions.current_user()
@@ -936,6 +967,20 @@ def _named(endpoint):
     return named
 
 
+def close_to_guests():
+    """``before_request`` hook, ahead of every other that looks at a path: for a guest an address without the mark is not there, and
+    the browser whose link ended is told so."""
+    if request.endpoint is None or not share_links.cookie_sent():
+        return None
+    is_open = open_to_guests(current_app, request.endpoint)
+    if guest() is not None:
+        return None if is_open else (jsonify({"error": "Not found", "reason": "not_found"}), 404)
+    if is_open and permissions.current_user()[0] is None and gate_of(current_app, request.endpoint) in PATH_KINDS \
+            and share_links.had_one(current_app.config):
+        return jsonify({"error": "This link has ended.", "reason": "share_ended"}), 401
+    return None
+
+
 def enforce():
     """``before_request`` hook: undeclared endpoints and unreadable paths answer 404."""
     endpoint = request.endpoint
@@ -962,7 +1007,11 @@ def enforce():
     if not is_restricted_requester():
         return None
     user = permissions.current_user()[0]
-    for value, segment in _named(endpoint):
+    named = _named(endpoint)
+    if share_links.is_guest(user) and (not any(value for value, _ in named) or any(
+            len(request.args.getlist(name)) > 1 for name in confinement.PATH_ARGS + ("path",))):
+        return not_found()          # a guest says which dataset, always, and once
+    for value, segment in named:
         if not _readable(user, value) or value in g.get("unclear_names", ()):
             _log_refusal(user, spelled(value))
             return not_found(value, segment=segment, endpoint=endpoint)
@@ -1000,11 +1049,13 @@ def mark_vary(response):
     kind = gate_of(current_app, request.endpoint) if request.endpoint else None
     if kind in DATA_KINDS:
         response.vary.add("Cookie")
+        if share_links.cookie_sent() and guest() is not None:
+            response.headers["Cache-Control"] = "no-store"
     return response
 
 
 def install(app):
     """Register the gate's hooks (call right after ``confinement.enforce``)."""
-    declare(app, "static", "public")
+    declare(app, "static", "public", guest=True)
     app.before_request(enforce)
     app.after_request(mark_vary)

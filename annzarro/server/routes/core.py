@@ -388,7 +388,7 @@ def register_core_routes(app, api_version):
             }), 500
 
     @app.route(f"/api/{api_version}/datasets/<path:dataset_path>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_dataset_info(dataset_path: str):
         """
         Get information about a dataset.
