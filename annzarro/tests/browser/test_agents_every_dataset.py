@@ -7,7 +7,7 @@ import time
 
 from annzarro.tests.browser.agent_standin import StandIn
 from annzarro.tests.browser.agents_parts import show_part
-from annzarro.tests.browser.test_agents_choose_datasets import (ALLOW, GIVE, IN_DIALOG, agents, choosing, closed, granted, made, tick,  # noqa: F401
+from annzarro.tests.browser.test_agents_choose_datasets import (ALLOW, GIVE, IN_DIALOG, agents, browser_row, choosing, closed, granted, made, tick,  # noqa: F401
                                                                 waiting, world)
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.waits import dialog_open
@@ -135,3 +135,39 @@ def test_a_pasted_code_takes_the_tick_too(world, tmp_path):  # noqa: F811
     gone(page)
     page.wait_for_function("() => document.querySelector('#agents-pane-you').textContent.includes('Waiting for the agent with this code')")
     assert agent.collect()["status"] == "allowed" and granted(world, agent.grant)["every"]["until"] and reads(agent, "b.zarr")
+
+
+def test_its_rows_have_their_names_while_the_next_state_is_on_its_way(world, made):  # noqa: F811
+    """One dataset used under the rule and one of the same name given beside it, then taken away: each answer brings the names."""
+    south = made("south/b.zarr")
+    page = world.page()
+    agents(page)
+    press(page, RULE, "Every dataset I can open")
+    confirm(page, "Let it")
+    page.locator(RULE, has_text="Can read every dataset you can open, until").wait_for()
+    assert reads(world.agent, "b.zarr")
+    used, given = page.locator(f"{RULE} .agents-scope", has_text="Used:"), page.locator(".agents-row .agents-scope-name")
+    used.wait_for(timeout=30000)
+    held, holding = [], []
+    page.route("**/api/v1/agent/state*", lambda route: held.append(route) if holding else route.continue_())
+
+    def late(press_it, count):
+        """What the rows say after ``press_it`` while the state is held back, once ``count`` datasets are given by name."""
+        holding.append(True)
+        with page.expect_request(lambda r: "/agent/state" in r.url, timeout=30000):
+            press_it()
+        page.wait_for_function("n => document.querySelectorAll('.agents-row .agents-scope-name').length === n", arg=count, timeout=30000)
+        said = given.all_text_contents(), used.all_text_contents()
+        holding.clear()
+        while held:
+            held.pop().continue_()
+        return said
+
+    choosing(page, ".agents-row button:has-text('Choose datasets')")
+    page.fill("#dsb-search", "b.zarr")
+    browser_row(page, south).locator(".dsb-name").click()
+    names, of_used = late(lambda: page.click(GIVE), 2)
+    assert "south" in names[1] and len(of_used) == 1 and "south" not in of_used[0], (names, of_used)
+    page.locator(".agents-row button[aria-label*='south']", has_text="Take away").click()
+    names, of_used = late(lambda: confirm(page, "Take away"), 1)
+    assert "a.zarr" in names[0] and "b.zarr" in of_used[0] and "south" not in of_used[0], (names, of_used)

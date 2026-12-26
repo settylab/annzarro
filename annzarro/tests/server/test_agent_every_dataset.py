@@ -851,6 +851,23 @@ def test_a_name_used_under_the_rule_does_not_pass_to_a_dataset_given_later(tmp_p
     assert row["agent_calls"] == {str(mine): "lab/x.zarr", str(later): "lab/x.zarr (2)"}, "and what the agent calls each"
 
 
+def test_an_answer_brings_the_names_of_what_the_row_shows_as_used_however_many_there_are(site, tmp_path):
+    app, _, tab = site
+    agent, gid, _ = connected(app, tab, every=True)
+    for n in range(every.READ_SHOWN + 1):
+        make(tmp_path / "data" / f"s{n}" / "x.zarr")
+    look_again()
+    for n in range(every.READ_SHOWN + 1):
+        assert reads(agent, f"s{n}/x.zarr") is True
+    reply = decide(tab, gid, "every", every=True)
+    assert reply.status_code == 200, reply.get_json()
+    row = reply.get_json()
+    assert len(row["every"]["read"]) == every.READ_SHOWN < row["every"]["used"]
+    state = tab.poll()
+    told = {path: row["dataset_names"][path] for path in row["every"]["read"]}
+    assert len(set(told.values())) == every.READ_SHOWN and told == {path: state["dataset_names"][path] for path in told}
+
+
 @pytest.mark.parametrize("off", [False, True], ids=["the rule on", "switched off since"])
 @pytest.mark.parametrize("listed", [True, False], ids=["listed", "never listed"])
 def test_a_name_the_agent_was_only_shown_under_the_rule_does_not_pass_to_a_dataset_given_later(tmp_path, monkeypatch, listed, off):
