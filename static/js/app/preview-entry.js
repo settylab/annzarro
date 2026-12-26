@@ -203,11 +203,11 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 /** How the page says that a view is being applied (app/proposal-host.js). */
 export function viewBusyWhen(test) { applying = test; }
 
-/** The one test of whether the view on screen may be read as the user's (see the top of this file). */
-export function viewSettled() {
+/** The one test of whether the view on screen may be read as the user's (see the top of this file). `busy`: another test of whether a view is being applied. */
+export function viewSettled(busy = applying) {
     if (typeof window === 'undefined') return true;
     if (active || ending || stepping || stepsOutOfPreview() !== 0) return false;
-    return !applying();
+    return !busy();
 }
 export const viewEpoch = () => serial;
 

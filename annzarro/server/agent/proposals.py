@@ -336,8 +336,8 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False, open
 
 
 def opened(config, user, pid, upload):
-    """What ``page`` says of a proposal it was allowed to apply unasked. On screen: the row is ``accepted``, also where its agent lost its access or
-    the time ran out meanwhile. Not opened: it waits for the user again. Returns the row, or None where the page applies nothing of the kind."""
+    """What ``page`` says of a proposal it was allowed to apply unasked. On screen: the row is ``accepted``, also where its agent lost its access,
+    the user declined it in another page or the time ran out meanwhile. Not opened: it waits for the user again. Returns the row, or None where the page applies nothing of the kind."""
     def run(data):
         row = find(data, user, pid)
         mark = row.get("opening")
@@ -354,10 +354,12 @@ def opened(config, user, pid, upload):
 
 def decline(config, user, pid, opened=None) -> dict:
     """``declined`` with the proposal's own dataset open. With another (or none, or none named) the row is ``closed``, as by "Add to this dataset":
-    what became of it there is not the agent's to know, and a plain no would tell the two apart."""
+    what became of it there is not the agent's to know, and a plain no would tell the two apart. The user's no counts at once, also while a page is
+    opening the proposal: where it is on screen all the same, ``opened`` says so."""
     def run(data):
         row = find(data, user, pid)
-        _need_undecided(row)
+        if row["status"] != form.PENDING:
+            raise ProposalError("not_pending", 409, status=row["status"])
         _finish(row, "declined" if _on_its_dataset(config, row, opened) else "closed", None, clock())
         return dict(row)
     return update(config, run)

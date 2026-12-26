@@ -271,6 +271,7 @@ test('without a press a change goes in only where the page knows that the view i
         ['what was typed before reached the view late', {}, other, null, []],
         ['the same view in another entry', {}, (w) => { w.position += 1; }, null, []],
         ['a view was on its way when it came', { still: false }, (w) => { w.still = true; }, null, []],
+        ['a view was on its way when it came, and its plots still draw', { still: false }, (w) => { w.still = true; w.position += 1; other(w); }, null, []],
         ['a view on its way since is waited for, and is another one', {}, (w) => { w.still = false; }, (w) => { w.still = true; w.position += 1; other(w); }, []],
         ['what was on its way did not come', {}, (w) => { w.still = false; }, (w) => { w.still = true; }, ['p1']],
     ]) {

@@ -193,17 +193,37 @@ def test_a_plot_that_is_still_loading_when_a_proposal_comes_is_no_change_of_the_
     assert world.unasked(row)
 
 
+def test_a_plot_the_user_has_just_recolored_may_go_on_loading(unasked):
+    world, page = unasked({P2: plot(P2)})
+    held, holds = [], [True]
+    page.route("**/api/v1/data/**", lambda route: held.append(route) if holds and "grp" in route.request.url + (route.request.post_data or "") else route.continue_())
+    for select, value in ((f"#color-type-select-{P2}", "obs"), (f".tile[data-tile-id='{P2}'] .axis-key-select[data-axis='color']", "grp")):
+        page.wait_for_function("([s, v]) => [...document.querySelector(s).options].some((o) => o.value === v)", arg=[select, value])
+        page.evaluate("([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }", [select, value])
+    _wait(page, lambda: held, "the plot's color was asked for")
+    row = world.propose(9)
+    _wait(page, lambda: _arrived(page, row), "the page heard of the proposal", timeout=60.0)
+    expect_stays(lambda: _size_now(page) == 3, "nothing changes while a plot loads", page=page, seconds=3.0)
+    holds.clear()
+    for route in held:
+        route.continue_()
+    _size_is(page, 9)
+    assert world.unasked(row)
+
+
 def _paste(page, link):
     page.click("#btn-open-link")
     page.fill("#open-link-field", link)
     page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=60000)
 
 
-def test_a_view_of_the_users_that_takes_long_to_open_is_not_replaced_by_a_proposal_that_came_meanwhile(unasked):
+@pytest.mark.parametrize("plots", [False, True], ids=["its dataset", "its dataset, then its plots"])
+def test_a_view_of_the_users_that_takes_long_to_open_is_not_replaced_by_a_proposal_that_came_meanwhile(unasked, plots):
     world, page = unasked({})
-    held, holds = [], []
+    held, holds, drawn = [], [], []
+    page.route("**/api/v1/data/**", lambda route: drawn.append(route) if plots and "grp" in route.request.url + (route.request.post_data or "") else route.continue_())
     page.route("**/data/fingerprint*", lambda route: held.append(route) if holds else route.continue_())
-    _paste(page, levels.link(world.root, world.a, {P1: plot(P1, pointSize=20, autoPointSize=False), P2: plot(P2)}))
+    _paste(page, levels.link(world.root, world.a, {P1: plot(P1, pointSize=20, autoPointSize=False), P2: plot(P2, color={"type": "obs", "key": "grp", "column": ""})}))
     holds.append(True)
     page.click("#open-link-open")
     _wait(page, lambda: held, "the link's dataset is looked for")
@@ -215,6 +235,12 @@ def test_a_view_of_the_users_that_takes_long_to_open_is_not_replaced_by_a_propos
     for route in held:
         route.continue_()
     _size_is(page, 20)
+    if plots:
+        _wait(page, lambda: drawn, "a plot of the user's view asks for its data")
+        expect_stays(lambda: _size_now(page) == 20, "the plots are not there yet", page=page, seconds=4.0)
+        plots = False
+        for route in drawn:
+            route.continue_()
     expect_stays(lambda: _size_now(page) == 20 and set(_tiles(page)) == {P1, P2}, "the user's view stays", page=page, seconds=8.0)
     assert world.status(row)["status"] == "pending"
 
@@ -231,8 +257,8 @@ def test_what_the_user_does_while_the_server_answers_is_kept_and_the_agent_hears
     page.keyboard.press("ArrowUp")
     page.wait_for_function(f"() => window.PanelManager.getPanel('{P1}').getConfig().pointSize > 3")
     typed = _size_now(page)
-    page.unroute("**/proposals/*/accept")
     held[0][0].fulfill(response=held[0][1])
+    page.unroute("**/proposals/*/accept")
     expect_stays(lambda: _size_now(page) == typed != 9, "what was typed stays", page=page, seconds=6.0)
     told = world.status(row)
     assert (told["status"], told["applied"]) == ("pending", None)

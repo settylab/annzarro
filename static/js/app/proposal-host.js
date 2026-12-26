@@ -35,7 +35,8 @@ const STEP_WAIT_MS = 5000;
 export function createProposalHost(page) {
     const entries = createIntentEntries();
     // a link, a set or a restore is applying (its marker holds), or a dataset is being opened
-    viewBusyWhen(() => SessionManager.restoreMarker()?.hold > 0 || DatasetState.get()?.status === 'opening');
+    const applying = (drawing) => { const marker = SessionManager.restoreMarker(); return marker?.hold > (drawing ? marker.drawing : 0) || DatasetState.get()?.status === 'opening'; };
+    viewBusyWhen(() => applying(false));
     let last = position();
     let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
     const landed = new Set();
@@ -64,9 +65,9 @@ export function createProposalHost(page) {
 
     host = {
         position,
-        /** The view on screen as one text, without what the page fills in itself, its history entry, and whether nothing is on its way (agents/view-watch.js). */
+        /** The view on screen as one text, without what the page fills in itself, its history entry, and whether nothing is on its way: a view is, until its panels stand, and what they draw then is no other view (agents/view-watch.js). */
         seen: () => ({ view: withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`), position: position(),
-            still: viewSettled() && !viewOpening() && !page.history.underWay() }),
+            still: viewSettled(() => applying(true)) && !viewOpening() && !page.history.underWay() }),
         /** The dataset on screen, or null. */
         dataset: () => DataManager.getCurrentDataset() || null,
         keptWhere: () => page.keptIntent().where,

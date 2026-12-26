@@ -1098,7 +1098,8 @@ const App = (function() {
                 });
             }
             if (onBuilt) onBuilt([...PanelManager.panelStates().keys()].filter((id) => !there.has(id)));
-            await drawn;
+            _history.shown();
+            await SessionManager.whileDrawing(drawn);
         }
         if (gone()) return _superseded;     // overtaken while the panels were built (a history step, another dataset): nothing to say about itself
         _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said, unreadFilterWords(view, what, (DataManager.getSubset() || {}).subset));

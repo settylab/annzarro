@@ -18,13 +18,14 @@ import { withKeptNamesOf } from '../utils/names-of-dataset.js';
 import { SessionManager } from '../session-manager.js';
 import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
 import { leaveForView } from './preview-entry.js';
+import { once } from './view-arrival.js';
 
 /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
 // export-unused-ok: the proposal card's threshold is this rule (agents/proposal-card.js)
 export const MAX_PANELS = 24;
 
 let opening = 0;
-/** Whether a view is being opened, from the press on: its dataset is looked for before anything on screen changes. */
+/** Whether a view is being opened, from the press on (its dataset is looked for before anything on screen changes) until its panels stand; they may still draw. */
 export const viewOpening = () => opening > 0;
 
 /**
@@ -40,9 +41,10 @@ export function createViewOpener(host) {
      */
     async function replace(given) {
         opening += 1;
-        try { return await replaceNow(given); } finally { opening -= 1; }
+        const shown = once(() => { opening -= 1; });
+        try { return await replaceNow(given, shown); } finally { shown(); }
     }
-    async function replaceNow({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null }) {
+    async function replaceNow({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null }, shown) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
@@ -62,7 +64,7 @@ export function createViewOpener(host) {
         let had = new Map();
         const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter, what, retry,
             onArrive: () => { had = PanelManager.panelStates(); host.makeRoom(incoming); if (stuck) stuck.over(incoming); },      // the view on screen stays until the dataset is in
-            onBuilt: (ids) => brought.push(...ids.filter((id) => !had.has(id))) });
+            onBuilt: (ids) => { shown(); brought.push(...ids.filter((id) => !had.has(id))); } });
         if (applied && applied.status === 'cancelled') {
             if (applied.failed) host.history.takeBack(pushed);      // nothing of it was applied: back to the entry of the view on screen
             return { status: 'cancelled', failed: !!applied.failed, tooMany, tiles, position };

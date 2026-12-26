@@ -72,6 +72,7 @@ export function createViewHistory(host) {
     const applier = createHistoryApplier({ ...host, again: () => _historyAgain });
     const ledger = createStepLedger();
     let _entryBase;                 // the key (dataset and view) of the entry before the one on screen, when this page pushed the one on screen; undefined after a step
+    let _shown = false;             // the view of that entry is on screen, and only its panels draw
     let _stepPending = false;       // a step of the user's (a button, a key) is on its way: more presses queue behind it
     let _queued = 0;                // the presses made meanwhile, signed (Undo -1, Redo +1): the landing takes them in one history.go
     let _stepTimer = null;
@@ -488,6 +489,7 @@ export function createViewHistory(host) {
         _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
         _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
         _begun = true;
+        _shown = false;
         return joined ? 'joined' : true;
     }
 
@@ -502,6 +504,7 @@ export function createViewHistory(host) {
         await _syncUrlNow({ key: _actionKey });
         if (epoch !== _historyEpoch || _historyBusy || _entryBase === undefined || position !== ((history.state && history.state.azIdx) || 0)) return false;
         _begun = true;
+        _shown = false;
         _syncUrlSoon();
         return true;
     }
@@ -584,7 +587,9 @@ export function createViewHistory(host) {
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
         isSwitch, beginSwitch,
         /** Whether an entry begun or a step has not landed yet: the view on screen is not the one the history names. */
-        underWay: () => _begun || _stepPending || !!_historyBusy,
+        underWay: () => (_begun && !_shown) || _stepPending || !!_historyBusy,
+        /** The view of the entry begun last is on screen. */
+        shown: () => { _shown = true; },
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */
         steps: () => _historyEpoch
     };

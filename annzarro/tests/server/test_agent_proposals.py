@@ -500,7 +500,7 @@ def test_a_proposal_the_page_did_not_open_waits_for_the_user_and_the_agent_hears
 def test_while_a_page_opens_a_proposal_nobody_else_takes_it_and_a_page_that_is_gone_leaves_a_card(opening, monkeypatch):
     world, pid = opening
     other = {"page": "f" * 16}
-    for reply in (world.accept(pid), world.accept(pid, auto=True, **other), world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"})):
+    for reply in (world.accept(pid), world.accept(pid, auto=True, **other)):
         assert reply.status_code == 409 and reply.get_json() == {"error": "not_pending", "status": "pending", "next": proposals.OPENING}
     assert world.tool("withdraw_proposal", pid)[0]["status"] == "pending"
     world.page.post(f"proposals/{pid}/result", world.body(pid, phase="accepted", **other))
@@ -509,6 +509,15 @@ def test_while_a_page_opens_a_proposal_nobody_else_takes_it_and_a_page_that_is_g
     monkeypatch.setattr(proposals, "clock", lambda: real() + proposals.OPENING_S + 1)
     assert world.get(pid)["status"] == "pending"
     assert world.accept(pid).status_code == 200 and world.get(pid)["applied"] == "by_user"
+
+
+@pytest.mark.parametrize("phase, status", [("accepted", "accepted"), ("discarded", "declined")])
+def test_the_users_no_counts_at_once_while_a_page_opens_the_proposal(opening, phase, status):
+    world, pid = opening
+    assert world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"}).status_code == 200
+    assert world.get(pid)["status"] == "declined"
+    world.page.post(f"proposals/{pid}/result", world.body(pid, phase=phase))
+    assert world.get(pid)["status"] == status and len(_lines(world)) == (phase == "accepted"), "what is on screen is not called declined"
 
 
 @pytest.mark.parametrize("phase, status", [("accepted", "accepted"), ("discarded", "withdrawn")])
