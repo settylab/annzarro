@@ -11,6 +11,8 @@ import { panelTypeFromTileId } from '../utils/deeplink.js';
 import { controlsElementOf } from '../utils/controls-visibility.js';
 
 export const CONTROLS = contract.guideControls;
+/** What makes an empty place: beside a panel, below it. */
+const SPLITS = ['panel.split-side', 'panel.split-below'];
 const PLACES = { header: '#app-header, #dataset-stats', chooser: '.tile-selector' };
 
 /**
@@ -37,16 +39,21 @@ export const standing = (doc = document) => [...panels(doc), ...places(doc)].map
 /**
  * What a press on `name` makes, once it is there: a panel of the kind that control adds, or the empty place of a split. `stood`: the ids at
  * the start of the guide; `others`: what other steps found; `had`: what this step found before. Told by what is on the page, whoever made it. An
- * empty place that was found and has a panel now is `filled`. Null where nothing of the kind is there.
+ * empty place that was found and has a panel now is `filled`. Below the last panel the list at the bottom is the empty place already: a split goes
+ * there with the focus (panel-manager.js), and that is what tells it. Null where nothing of the kind is there.
  */
 export function madeBy(name, { stood, others, had }, doc = document) {
-    const [family, what] = String(name).split('.');
-    const splits = family === 'panel' && what.startsWith('split-');
-    if (family !== 'add' && !splits) return null;
-    const all = splits ? places(doc) : panels(doc).filter((tile) => panelTypeFromTileId(tile.dataset.tileId) === what);
-    const el = all.find((e) => e.dataset.tileId === had) || all.find((e) => ![...stood, ...others].includes(e.dataset.tileId));
-    if (el) return { el, id: el.dataset.tileId, made: splits ? 'place' : 'panel' };
-    return splits && had && panels(doc).some((tile) => !stood.includes(tile.dataset.tileId)) ? { el: null, id: had, made: 'filled' } : null;
+    const splits = SPLITS.includes(name);
+    if (!splits && CONTROLS[name]?.place !== 'chooser') return null;
+    const id = (el) => el.dataset.tileId;
+    const kind = String(name).split('.')[1];
+    const all = splits ? places(doc) : panels(doc).filter((tile) => panelTypeFromTileId(id(tile)) === kind);
+    const el = all.find((e) => id(e) === had) || all.find((e) => ![...stood, ...others].includes(id(e)));
+    if (el) return { el, id: id(el), made: splits ? 'place' : 'panel' };
+    if (!splits) return null;
+    if (had && panels(doc).some((tile) => !stood.includes(id(tile)))) return { el: null, id: had, made: 'filled' };
+    const below = name === SPLITS[1] && doc.querySelector(`${PLACES.chooser}[data-is-bottom-selector="true"]`);
+    return below && (id(below) === had || below.contains(doc.activeElement)) ? { el: below, id: id(below), made: 'place' } : null;
 }
 
 /** The panel of a step, named by AnnZarro: `{tile, kind, title}`. The title is the page's, and data. */
