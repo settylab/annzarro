@@ -1,6 +1,6 @@
 """Which cells a set chooses, in words made of the set itself: :func:`words`, the one function for the card of a drawing, the finished one and
 Activity. An agent's reason may leave it out, and a picture of few cells tells their values. For the user's own pages: a set the dataset stores
-names values, so an agent's answer does not carry them. Not said: a factor's levels and bins, colour limits, the smallest group kept."""
+names values, so an agent's answer does not carry them. Not said: a factor's bins, colour limits that leave every point in, the smallest group kept, a 3D camera."""
 from __future__ import annotations
 
 import re
@@ -11,7 +11,8 @@ from annzarro.agent.filter_intent import CELL_NAMES, js_string, stored_subset
 SHOWN = 4             # chosen: conditions named of one list; the rest is counted
 VALUES = 3            # chosen: values named of one condition
 TEXT = 60             # chosen: characters of a column or a value
-LONGEST = 600         # chosen: characters of one sentence, a list in lists included
+LONGEST = 300         # chosen: characters of one sentence, a list in lists included
+SENTENCES = 6         # chosen: sentences of one set; the rest is counted
 
 _WORDS = {"in": "is", "not_in": "is not", "contains": "contains", "not_contains": "does not contain", "starts_with": "starts with",
           "not_starts_with": "does not start with", "ends_with": "ends with", "not_ends_with": "does not end with", "empty": "is empty",
@@ -46,8 +47,7 @@ def _of_subset(c) -> str:
             return f"({_joined(c[group], _of_subset, word)})"
     column, op, value = _name(c["col"]), c["op"], c.get("value")
     if "values" in c:
-        more = len(c["values"]) - VALUES
-        return f"{column} {_WORDS[op]} {', '.join(map(_quoted, c['values'][:VALUES]))}" + (f" or {more} more" if more > 0 else "")
+        return f"{column} {_WORDS[op]} {_listed(c['values'])}"
     if op == "between":
         return f"{column} between {_value(value[0])} and {_value(value[1])}"
     said = "" if value is None else f" {_quoted(value) if isinstance(value, str) else _value(value)}"
@@ -71,9 +71,38 @@ def _range(ends):
     return isinstance(ends, list) and len(ends) == 2 and f"{_value(ends[0])} to {_value(ends[1])}"
 
 
+def _listed(values) -> str:
+    more = len(values) - VALUES
+    return ", ".join(map(_quoted, values[:VALUES])) + (f" or {more} more" if more > 0 else "")
+
+
+def _factors(value) -> list:
+    """Every factor in a panel's settings: what has a source and says which of its levels are on."""
+    inside = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    own = [value] if isinstance(value, dict) and "source" in value else []
+    return own + [f for v in inside for f in _factors(v)]
+
+
+def _of_factor(factor) -> list:
+    """Its levels, by the ids a panel writes (``c:`` before a name of the data)."""
+    kept, out = factor.get("ticked") if factor.get("fixed") is True else None if factor.get("ticked") else factor.get("levels"), factor.get("unticked")
+    return _groups("Only", kept) + _groups("Without", out)
+
+
+def _groups(said, ids) -> list:
+    """A group of several factors has a list of ids for its key."""
+    names = [", ".join(js_string(v).removeprefix("c:") for v in (i if isinstance(i, list) else [i])) for i in ids] if isinstance(ids, list) else []
+    return [f"{said} the groups {_listed(names)}"] if names else []
+
+
+def _outside(config) -> str:
+    low, high = (None if config.get(k) is None else _value(config[k]) for k in ("colorMin", "colorMax"))
+    return f"{low} to {high}" if low and high else f"its range (from {low})" if low else f"its range (up to {high})" if high else "its range"
+
+
 def words(document, drawn) -> list:
-    """One sentence for the subset's filter, one for each table's filter and search, one for each zoom of the plots ``drawn`` (ids). A table is
-    named whether a plot follows it or not. A condition that is refused chooses nothing and is not said."""
+    """One sentence for the subset's filter, one for each table's filter and search, one for each zoom of the plots ``drawn`` (ids). A table
+    and a grouping are named whether a plot follows them or not. A condition that is refused chooses nothing and is not said."""
     view = document.get("view") if isinstance(document.get("view"), dict) else {}
     layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
     configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else {}
@@ -89,8 +118,15 @@ def words(document, drawn) -> list:
             out.append(f"A table keeps only rows where {_rows(rows)}")
         if search and isinstance(search, str):
             out.append(f"A table keeps only rows with {_quoted(search)}")
+        out += [s for factor in _factors(config) for s in _of_factor(factor)]
+        if isinstance(visible := config.get("visible"), dict):
+            out += _groups("Only" if visible.get("mode") == "only" else "Without", visible.get("keys"))
+        if tile in drawn and config.get("hideOutliers") is True:
+            zoomed.append(f"A plot leaves out points whose color is outside {_outside(config)}")
         if tile in drawn and isinstance(zoom, dict):
             ends = [f"{axis} {said}" for axis in "xy" if (said := _range(zoom.get(f"{axis}range")))]
             if ends:
                 zoomed.append(f"A plot is zoomed to {', '.join(ends)}")
-    return [label(s, LONGEST) + "." for s in out + zoomed]
+    said = out + zoomed
+    more = len(said) - SENTENCES
+    return [label(s, LONGEST) + "." for s in said[:SENTENCES]] + ([f"And {more} more condition{'s' if more > 1 else ''}."] if more > 0 else [])

@@ -65,6 +65,16 @@ def test_the_groups_a_factor_keeps_or_leaves_out_are_said(factor, said):
     assert words(with_view(cell_count_c={"split": {"source": source, **factor}})) == said
 
 
+def test_the_groups_a_grouping_shows_are_said():
+    for mode, said in (("only", "Only the groups “d1, @na”, “d2”."), ("except", "Without the groups “d1, @na”, “d2”.")):
+        assert words(with_view(cell_grouping_g={"visible": {"mode": mode, "keys": [["c:d1", "@na"], ["c:d2"]]}})) == [said]
+
+
+def test_a_set_with_very_many_conditions_stays_short():
+    said = words(with_view(**{f"cell_table_{i}": {"searchText": "x" * 5000} for i in range(50)}))
+    assert len(said) == 7 and said[-1] == "And 44 more conditions." and len(" ".join(said)) < 2000
+
+
 def test_cells_left_out_by_the_color_range_are_said():
     assert words(with_view(cell_plot_a={"hideOutliers": True, "colorMin": 1, "colorMax": 2})) == ["A plot leaves out points whose color is outside 1 to 2."]
     assert words(with_view(cell_plot_a={"hideOutliers": True, "colorMin": 41.5})) == ["A plot leaves out points whose color is outside its range (from 41.5)."]

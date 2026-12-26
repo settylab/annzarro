@@ -18971,6 +18971,7 @@
   "test_without_add_an_unknown_dataset_is_still_refused"
  ],
  "annzarro/tests/server/test_agent_set_conditions.py": [
+  "test_a_set_with_very_many_conditions_stays_short",
   "test_a_set_without_a_condition_says_nothing",
   "test_a_tables_filter_and_its_search_and_a_zoom_are_said",
   "test_a_text_of_the_set_stands_in_quotes_and_cannot_end_them",
@@ -18978,6 +18979,7 @@
   "test_conditions_are_joined_and_those_left_out_are_counted",
   "test_each_condition_of_the_subset_is_said",
   "test_the_groups_a_factor_keeps_or_leaves_out_are_said",
+  "test_the_groups_a_grouping_shows_are_said",
   "test_the_page_is_told_before_and_after_and_in_activity_and_the_agent_is_not"
  ],
  "annzarro/tests/server/test_agent_signed_fields.py": [
