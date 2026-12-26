@@ -5,6 +5,7 @@
  */
 import { h, button, clock, quoted, framed, framedBlock } from './dom.js';
 import { oneLine } from './connect-prompt.js';
+import { datasetElement } from './dataset-name.js';
 import { isOfOpen } from './open-dataset.js';
 import { changesOnScreen, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
@@ -77,7 +78,7 @@ function body(proposal, got, ctx) {
 }
 
 /**
- * @param {object} ctx - {api, proposals (agents/proposal-apply.js), openDataset(): path|null, keptWhere(), cache: Map, key: string}
+ * @param {object} ctx - {api, proposals (agents/proposal-apply.js), openDataset(): path|null, keptWhere(), names (`dataset_names`), cache: Map, key: string}
  *   `cache` keeps what was drawn of each proposal; `key` says for which dataset and history entry it still holds
  */
 export function proposalCard(proposal, ctx) {
@@ -91,7 +92,7 @@ export function proposalCard(proposal, ctx) {
         framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, `${oneLine(proposal.agent, limits.nameChars)} wrote`));
     const decline = button('Decline', () => proposals.decline(proposal), { focusKey: `decline-p-${proposal.id}` });
     if (!here) {
-        card.append(h('p', { class: 'small agents-proposal-elsewhere', text: `For ${oneLine(proposal.dataset, 80)}, which is not open in this tab.` }), decline);
+        card.append(h('p', { class: 'small agents-proposal-elsewhere', }, 'For ', datasetElement(proposal.dataset, ctx.names), ', which is not open in this tab.'), decline);
         return card;
     }
     const host = h('div', { class: 'agents-proposal-body' });

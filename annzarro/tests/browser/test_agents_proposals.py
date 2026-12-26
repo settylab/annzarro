@@ -760,10 +760,11 @@ def test_a_proposal_for_a_dataset_of_the_same_name_is_for_another_dataset(server
     _, a, _ = server
     mock = _mock(a)
     mock.elsewhere.add("a.zarr")
+    mock.dataset_names["a.zarr"] = "one/a.zarr"
     ctx, page = _open(browser, server, mock)
     row = mock.propose(_doc(CHANGED), dataset="a.zarr")
     card = _card(page, row, ready=False)
-    assert "which is not open in this tab." in page.inner_text(card)
+    assert "For one/a.zarr, which is not open in this tab." in page.inner_text(card), "named as the rest of the panel names it"
     assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") == ["Decline"]
     expect_stays(lambda: page.query_selector(".notification-ask") is None, "no notice offers it", page=page, seconds=3.0)
     assert not mock.count("POST", "accept") and not _results(mock) and _tiles(page) == [P1]

@@ -123,6 +123,7 @@ export function createController(env) {
     const cards = new Map();
     const cardEnv = {
         api, proposals, openDataset, cache: cards, keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
+        get names() { return latest && latest.dataset_names; },
         get key() { const host = proposalHost(); return `${openDataset()}|${host ? host.position() : 0}`; },
     };
     const notices = createProposalNotices({ host: proposalHost, openDataset, review: (proposal) => panel.review(proposal.id) });
