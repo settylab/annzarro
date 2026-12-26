@@ -8,6 +8,21 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.11 (2026-12-26)
+
+### Changed
+- **The notice of names kept from another dataset quotes each name, on one line and at most 60 characters long.**
+
+### Fixed
+- **The ⋯ menu of a factor or a table column stays open while the panel updates.** It closed by itself when new counts arrived or another column
+  had been read.
+- **AnnZarro reads its configuration and saved panel sets, and writes its log, in UTF-8 on every system.** On Windows it took the system's
+  encoding, so a folder with an accent in its name, written in a configuration file, was not found.
+- **The names a dataset gives its index and its layers are checked before they are read.**
+- **Picking up a panel near the top no longer scrolls the page by a few pixels.** The rectangle that shows where it lands was off by as much.
+- **A tooltip no longer stays away from a button that has the keyboard focus.** When the pointer left a button while its tooltip was still appearing, and the keyboard reached the button at that moment, no tooltip was shown until the focus came again.
+- **Undo takes back the size and the opacity of the points in a Cell Count Plot.** It named the change and left the plot as it was.
+
 ## 0.9.10 (2026-12-26)
 
 ### Changed
