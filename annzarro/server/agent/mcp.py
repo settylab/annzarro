@@ -175,7 +175,7 @@ def _read_resource(rid, params):
         tools._spend(ctx, "figures")          # counted before the grant is asked, as a tool call is (3i item 2)
         tools._need_allowed(ctx)
         mime, data = render_tools.read_resource(ctx.config, ctx.user, ctx.grant, params.get("uri"))
-        tools._about_drawing(ctx, params["uri"][len(render_tools.URI_PREFIX):].partition("/")[0])
+        tools._about_drawing(ctx, params["uri"].partition("://")[2].partition("/")[0])
         reply = _result(rid, {"contents": [{"uri": params["uri"], "mimeType": mime, "blob": base64.b64encode(data).decode("ascii")}]})
         return tools.last_look(ctx) or reply
     except tools.ToolError as error:
