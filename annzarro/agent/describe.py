@@ -487,7 +487,7 @@ def describe_dataset(dataset, *, stats: bool = False, gene: Optional[str] = None
     if not name_single:
         for column in out["obs"]["columns"]:
             column.pop("first_labels", None)
-        out["group_names"] = "in stats, for groups of two or more cells; pass stats"
+        out["group_names"] = "in stats, for groups of two or more cells; pass stats. A column that is not read there tells none"
     if about:
         out["about"] = _about(path, is_remote)
     else:
