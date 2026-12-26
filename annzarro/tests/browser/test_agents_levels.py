@@ -448,7 +448,7 @@ def test_a_view_sent_back_keeps_the_score_method_and_the_hidden_groups_and_a_los
         del view["layout"]["panelConfigs"][boxes]["cellScore"]
         world.tool("propose_view", dataset=world.a, set={"view": view}, mode="replace", description="smaller points", reason="to look")
         _size_is(page, 6)
-        page.wait_for_selector(f"{CHANGED}:has-text('Score of a section: sum → default')", timeout=15000)
+        page.wait_for_selector(f"{CHANGED}:has-text('Score of a section: “sum” → default')", timeout=15000)
     finally:
         world.close()
 
