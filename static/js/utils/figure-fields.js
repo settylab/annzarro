@@ -52,4 +52,4 @@ export const PANEL_KEYS = Object.freeze({
 export const LEFT_OUT = words('hoverInfo hoverOff showHoverInfo enableZoom enablePan colorsPast');
 
 /** A plot's x, y, z and color name their data with these and no other (`history`, the earlier choices, is not one). */
-export const SOURCE_KEYS = words('type key column locked log logFloor label');
+export const SOURCE_KEYS = words('type key column locked log logFloor layer stat groupWas follow label labelFull');
