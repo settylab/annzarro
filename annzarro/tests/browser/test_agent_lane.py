@@ -183,10 +183,13 @@ def test_an_agents_drawing_records_the_sample_that_was_drawn(browser, sampled_ag
         view = read_recipe(str(tmp_path / "drawn.png"))["panel_set"]["view"]
         # what the page itself records for this dataset when no cells are named
         own = context.new_page()
-        own.goto(f"{root}/?dataset={urllib.parse.quote(dataset)}")
-        read = """async () => { const { DataManager } = await import('/static/js/data-manager.js'); return DataManager.getSubsetForView() ?? null; }"""
-        own.wait_for_function(f"async () => (await ({read})()) !== null", timeout=60000)
-        shown = own.evaluate(read)
+        own.goto(f"{root}/?dataset_path={urllib.parse.quote(dataset, safe='/')}")
+        read = "async () => (await import('/static/js/data-manager.js')).DataManager.getSubsetForView() ?? null"
+        for _ in range(300):
+            shown = own.evaluate(read)
+            if shown:
+                break
+            own.wait_for_timeout(200)
         assert view.get("subset") == shown and shown, (view.get("subset"), shown)
     finally:
         context.close()
