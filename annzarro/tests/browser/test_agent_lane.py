@@ -7,6 +7,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -137,6 +138,58 @@ def test_an_agents_drawing_carries_the_set_as_the_agent_sent_it(page, agents, tm
         assert set(constants.items()) <= set(sent.items()), (sent, constants)
         seen.append(set(constants))
     assert seen[1] == seen[2], "a cell that exists and one that does not give the same recipe"
+
+
+@pytest.fixture(scope="module")
+def sampled_agents(tmp_path_factory):
+    """As `agents`, with the dataset (200 cells) above the size limit, so a view that names no cells draws the default sample."""
+    before = {name: os.environ.get(name) for name in ("ANNZARRO_ELECTRON_MODE", "HOME")}
+    os.environ.update(ANNZARRO_ELECTRON_MODE="1", HOME=str(tmp_path_factory.mktemp("sampledhome")))
+    config = CONFIG + "  defaults:\n    subset_threshold: 100\n    subset_size: 50\n"
+    try:
+        root, proc = _serve(tmp_path_factory, config)
+    finally:
+        for name, value in before.items():
+            os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
+    home = next(h for h in tmp_path_factory.getbasetemp().glob("home*") if (h / "config.yaml").read_text() == config)
+    try:
+        yield root, {"state_dir": str(home)}
+    finally:
+        proc.terminate()
+        proc.wait(10)
+
+
+def test_an_agents_drawing_records_the_sample_that_was_drawn(browser, sampled_agents, tmp_path):
+    """A set that names no cells, on a dataset above the limit: the figure says which cells are in it, as the page's own does."""
+    root, state = sampled_agents
+    agent, owner_header, _ = _agent_with_the_view_tick(root, state, tmp_path)
+    now = _http(root, "GET", "/api/v1/agent/state", headers=owner_header)
+    dataset = next(g for g in now["grants"] if g["status"] == "allowed")["datasets"][0]
+    dataset = dataset if isinstance(dataset, str) else dataset["path"]
+    made = agent.tool("render", dataset=dataset, set=_doc())["structuredContent"]
+    assert made.get("id"), made
+    _http(root, "POST", f"/api/v1/agent/renders/{made['id']}/consent", {}, owner_header)
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, extra_http_headers=owner_header)
+    context.add_init_script(INSTRUMENT)
+    try:
+        page = context.new_page()
+        with page.expect_response(lambda r: r.url.endswith(f"/renders/{made['id']}/done"), timeout=150000):
+            page.goto(root + "/agent/lane")
+        got = agent.tool("get_render", id=made["id"])["structuredContent"]
+        assert got["ok"] == got["total"], got
+        url = f"{root}/api/v1/agent/renders/{made['id']}/panels/{got['results'][0]['panel']}/png"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=owner_header), timeout=20) as reply:
+            (tmp_path / "drawn.png").write_bytes(reply.read())
+        view = read_recipe(str(tmp_path / "drawn.png"))["panel_set"]["view"]
+        # what the page itself records for this dataset when no cells are named
+        own = context.new_page()
+        own.goto(f"{root}/?dataset={urllib.parse.quote(dataset)}")
+        read = """async () => { const { DataManager } = await import('/static/js/data-manager.js'); return DataManager.getSubsetForView() ?? null; }"""
+        own.wait_for_function(f"async () => (await ({read})()) !== null", timeout=60000)
+        shown = own.evaluate(read)
+        assert view.get("subset") == shown and shown, (view.get("subset"), shown)
+    finally:
+        context.close()
 
 
 #: what the app's preload does to the page (desktop/electron/preload.js markRoot)
