@@ -12,6 +12,7 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
 import { axisName } from '../../utils/plot-titles.js';
 import { axisOrder } from './grouping-look.js';
+import { pointerPaused } from './resize-stretch.js';
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks } from '../../utils/categories.js';
@@ -556,6 +557,7 @@ export function trackGesture(gd) {
     window.addEventListener('pointerup', finish, true);
     window.addEventListener('pointercancel', finish, true);
   }, true);
+  gd.addEventListener('az-refitting', () => { g.down = g.pending = g.click = g.late = null; });     // a resize ends the press (resize-stretch.js)
   g.settle = (commit) => {
     if (g.down) { g.pending = commit; return; }           // pressed: decide on release
     if (g.click) { const at = g.click; g.click = null; deferFocus(gd, at, commit, at.seq); }   // the click just released
@@ -643,7 +645,7 @@ export function attachLazyNames(plotContainer) {
 function redrawHover(plotContainer) {
     const at = plotContainer.__pointerAt;
     const area = plotContainer.querySelector && plotContainer.querySelector('.nsewdrag');
-    if (!at || !area || typeof MouseEvent === 'undefined') return;
+    if (!at || !area || typeof MouseEvent === 'undefined' || pointerPaused(plotContainer)) return;
     area.dispatchEvent(new MouseEvent('mousemove', { clientX: at.clientX, clientY: at.clientY, bubbles: true }));
 }
 
