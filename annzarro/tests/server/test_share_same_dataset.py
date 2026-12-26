@@ -200,7 +200,7 @@ def test_a_dataset_whose_names_take_long_is_asked_again_and_read_anew_once(share
 def test_the_last_use_is_noted_once_a_minute(shared, monkeypatch):
     app, own, alice, jane, lid = shared
     now = share_links.clock()
-    last = lambda: alice.get(f"{API}/links").get_json()["links"][0]["last"]     # noqa: E731
+    last = lambda: next(iter(share_links_of(app)[lid]["browsers"].values()))["last"]     # noqa: E731
     monkeypatch.setattr(share_links, "clock", lambda: now + 30)
     ask(jane, own)
     before = last()

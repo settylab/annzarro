@@ -95,19 +95,19 @@ def test_one_press_makes_one_link_below_the_warning(world, size):
 def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
     now = time.time()
     row = lambda name, state, **more: {"id": name, "owner": "alice", "mine": True, "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state,    # noqa: E731
-                                       "why": None, "first_only": True, "opened": 0, "last": None, "address": None, **more}
-    rows = [row("new", "open"), row("used", "open", last=now, address="192.0.2.1"), row("over", "ended"), row("moved", "waits", why="replaced"),
+                                       "why": None, "first_only": True, "opened": 0, "last": None, **more}
+    rows = [row("new", "open"), row("used", "open", last="2026-12-24", opened=1), row("many", "open", last="2026-12-25", opened=3), row("over", "ended"), row("moved", "waits", why="replaced"),
             row("out", "waits", why="leads_out"), row("off", "waits", why="turned_off"), row("right", "waits", why="right_lost"),
             row("password", "ended", why="new_password"), row("gone", "ended", why="account_gone")]
     page = _owner(world, prepare=lambda p: p.route("**/api/v1/share/links", lambda route: route.fulfill(json={"may_share": True, "links": rows})))
     _open(page)
-    said = {name: page.locator(".share-link-row", has=page.locator(f"strong:text-is('{name}')")) for name in ("new", "used", "over", "moved", "out", "off", "right", "password", "gone")}
-    for name, words in (("new", "Not opened yet"), ("used", "from 192.0.2.1"), ("over", "Ended \u00b7 Never opened"), ("moved", "look before you resume"),
+    said = {name: page.locator(".share-link-row", has=page.locator(f"strong:text-is('{name}')")) for name in ("new", "used", "many", "over", "moved", "out", "off", "right", "password", "gone")}
+    for name, words in (("new", "Not opened yet"), ("used", "Last used 2026-12-24 in 1 browser"), ("many", "Last used 2026-12-25 in 3 browsers"), ("over", "Ended \u00b7 Never opened"), ("moved", "look before you resume"),
                         ("out", "a link to a file outside of it"), ("off", "were turned off"), ("right", "could not share it for a while"),
                         ("password", "got a new password"), ("gone", "account was removed")):
         expect(said[name]).to_contain_text(words)
     buttons = {name: at.locator("button").all_inner_texts() for name, at in said.items()}
-    assert buttons == {"new": ["End now"], "used": ["End now"], **{n: [] for n in ("over", "password", "gone")},
+    assert buttons == {"new": ["End now"], "used": ["End now"], "many": ["End now"], **{n: [] for n in ("over", "password", "gone")},
                        **{n: ["Resume", "End now"] for n in ("moved", "out", "off", "right")}}
 
 
@@ -115,7 +115,7 @@ def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
 def test_the_links_of_others_stand_apart_and_say_whose_they_are(world, size):
     now = time.time()
     rows = [{"id": name, "owner": owner, "mine": mine, "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state, "why": why,
-             "first_only": True, "opened": 0, "last": None, "address": None}
+             "first_only": True, "opened": 0, "last": None}
             for name, owner, mine, state, why in (("one", "root", True, "open", None), ("two", "a-long-name-of-somebody-else", False, "open", None),
                                                   ("three", "bob", False, "waits", "right_lost"))]
     page = _owner(world, size, prepare=lambda p: p.route("**/api/v1/share/links", lambda route: route.fulfill(json={"may_share": True, "links": rows})))
