@@ -415,5 +415,5 @@ def test_activity_shows_no_folder_above_a_grant_however_long_the_path(tmp_path, 
                  'You accepted a proposal of "Test agent" for team/d.zarr.', '"Test agent" asked to draw 1 plots of team/d.zarr.',
                  'You let "Test agent" draw 1 plots of team/d.zarr and receive the images.'):
         assert said in texts, (said, texts)
-    assert records["dataset_names"] == {"team/d.zarr": "team/d.zarr"}
-    assert {r["dataset_text"] for r in records["records"] if "dataset" in r} == {"team/d.zarr"}
+    assert records["dataset_names"] == {name: name for name in ("team/d.zarr", "team/e.zarr")}
+    assert {r["dataset_text"] for r in records["records"] if "dataset" in r} == {"team/d.zarr", "team/e.zarr"}

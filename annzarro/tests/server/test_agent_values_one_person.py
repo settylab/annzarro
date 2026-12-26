@@ -10,7 +10,7 @@ from annzarro.server.agent import datasets, errors, render_tools, renders, store
 from annzarro.server.agent.grants import user_key
 from annzarro.server.policy import agents as settings
 from annzarro.tests.server.admin_helpers import PASSWORD, USER, _once, unsafe_headers
-from annzarro.tests.server.agent_helpers import Page, SiteClient, make_token, state_dir_of
+from annzarro.tests.server.agent_helpers import Page, SiteClient, kept, make_token, state_dir_of
 from annzarro.tests.server.rich_store import make_rich_store
 
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><path d="M0 0L1 1"/></svg>'
@@ -64,7 +64,7 @@ def test_one_account_on_this_computer_without_a_proxy_is_offered_values_and_the_
     app = one_account(tmp_path)
     _, gid = make_token(app, USER, datasets=["a.zarr"])
     row = next(g for g in Page(app, USER).get("state").get_json()["grants"] if g["id"] == gid)
-    assert row["scopes"]["a.zarr"]["values"] is False
+    assert row["scopes"][kept(app, "a.zarr", USER)]["values"] is False
     assert offered(app) is True
 
 
@@ -200,7 +200,7 @@ def drawn(tmp_path):
     def grant():
         return store.read(app.config)["grants"][gid]
     with app.test_request_context():
-        made = renders.create(app.config, user_key(USER), grant(), dataset="a.zarr", document=document(), purpose="figure", panels=None,
+        made = renders.create(app.config, user_key(USER), grant(), dataset=kept(app, "a.zarr", USER), document=document(), purpose="figure", panels=None,
                               formats=["svg"], width=None, height=None, scale=None, reason="", values=True)
     token = page.post(f"renders/{made['id']}/claim", {"kind": "same"}).get_json()["claim"]
     body = {"ok": True, "state": "ready", "images": {"svg": uri(SVG, "image/svg+xml")}, "seconds": 1, "browser": "Chrome/1"}
@@ -224,7 +224,7 @@ def test_going_off_reaches_the_tick_the_state_and_a_drawing_already_made(drawn):
     page.client.get("/api/v1/agent/state", headers=PROXY)
     after = page.get("state", headers={"If-None-Match": before.headers["ETag"]})
     assert after.status_code == 200, "the page is not told that nothing changed"
-    assert next(g for g in after.get_json()["grants"] if g["id"] == gid)["scopes"]["a.zarr"]["values"] is False
+    assert next(g for g in after.get_json()["grants"] if g["id"] == gid)["scopes"][kept(app, "a.zarr", USER)]["values"] is False
     with pytest.raises(render_tools.ToolRefusal) as refused:
         read()
     assert (refused.value.code, refused.value.message) == ("values_not_offered", errors.sentence("values_not_offered"))
