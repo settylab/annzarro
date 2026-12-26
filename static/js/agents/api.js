@@ -63,6 +63,12 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         return data;
     }
 
+    /** Whether the server says that agents are off: at the address anybody may read, which answers also then. */
+    async function agentsOff() {
+        const response = await fetchImpl(url('/agent'), { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
+        return response.ok && (await response.text()).includes('Agents are off on this AnnZarro');
+    }
+
     const post = async (path, body = {}) => json(await call('POST', path, body));
     const asPage = (path, more = {}) => {
         const said = new URLSearchParams(Object.entries({ page: getPage(), ...more }).filter(([, value]) => value)).toString();
@@ -100,6 +106,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             const open = getOpen();
             const response = await call('GET', asPage('state', { load: getPage() && load, open }), undefined, etag ? { 'If-None-Match': etag } : {});
             if (response.status === 304) return { status: 'unchanged' };
+            if (response.status === 404 && await agentsOff()) return { status: 'off' };
             if (response.status === 403) {
                 const data = await readJson(response);
                 if (data && data.error === 'locked') return { status: 'locked', sent: sent.get(response) };

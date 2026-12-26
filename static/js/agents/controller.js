@@ -163,6 +163,7 @@ export function createController(env) {
         },
         onState: (s) => apply(s),
         onLocked: (sent) => refusedHere(sent),
+        onOff: () => gotOff(),
         now,
     });
 
@@ -325,6 +326,7 @@ export function createController(env) {
 
     function apply(state) {
         if (mode === 'locked') return;
+        if (mode === 'off' && tellOn && (state.grants || []).length) say(state.paused ? ON_AGAIN_PAUSED : ON_AGAIN);
         if (latest && !latest.visitor !== !state.visitor) { forget(); latest = null; }      // a visitor unlocked the page, here or in another tab: another user's agents
         ended.note(latest, state);
         latest = state;
@@ -414,6 +416,28 @@ export function createController(env) {
         }
         // the lock icon shows only on a loopback page; elsewhere nothing is shown at all (amendment 4), unless visitors may have agents
         if (visitorStore || isLoopbackHost(loc.hostname)) button.lock(); else button.hide();
+    }
+
+    const TURNED_OFF = 'An administrator has turned agents off here.';
+    const ON_AGAIN = 'Agents are on again here.';
+    const ON_AGAIN_PAUSED = `${ON_AGAIN} Yours are paused: open Agents and press Resume all agents to go on.`;
+    const say = (text) => (env.notify || (() => {}))('Agents', text, 'info');
+    let tellOn = false;
+
+    /** Agents went off on the server while this page was open: nothing of them stays in it. Said once, and only to a user who had something of it. */
+    function gotOff() {
+        if (mode === 'off') return;
+        const had = panelOpen || !!(latest && (latest.grants || []).length);
+        forget();
+        mode = 'off';
+        opening = false;
+        latest = null;
+        shown += 1;
+        visit += 1;
+        panel.close();
+        button.hide();
+        tellOn = had;
+        if (had) say(TURNED_OFF);
     }
 
     const NOT_ANSWERED = 'AnnZarro did not answer. The key this page held is no longer kept in this browser; it ends when AnnZarro stops.';

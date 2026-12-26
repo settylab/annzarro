@@ -82,6 +82,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
         told: { request: createTold(areas.tab, hello.instance), agent: createTold(areas.browser, hello.instance) },
         desktop, reportLane: createLaneReporter(globalThis.api),
         proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },
+        notify: (...said) => { const host = proposalHost(); if (host) host.notify(...said); },
         onDataset: (fn) => DatasetState.subscribe(fn),
         readView: () => SessionManager.captureView(),
         readDrawn: addedFrom,

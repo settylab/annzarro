@@ -288,3 +288,12 @@ test("poller (re-review L1): an answer that lands after stop() (Lock) does not r
     await pending;
     assert.deepEqual(seen, []);
 });
+
+test("poller: agents off on the server is told, and the page goes on asking without the old ETag", async () => {
+    const tags = [], seen = [], timers = [], answers = [{ status: "changed", state: { grants: [grant()] }, etag: '"a"' }, { status: "off" }, { status: "changed", state: { grants: [] }, etag: '"b"' }];
+    const p = createPoller({ read: async (tag) => { tags.push(tag); return answers.shift(); }, onState: (s) => seen.push(s.grants.length), onLocked() {}, onOff: () => seen.push("off"),
+        now: () => NOW, setTimer: (fn, ms) => timers.push(ms), clearTimer() {} });
+    await p.kick(); await p.kick(); await p.kick();
+    assert.deepEqual([tags, seen], [[null, '"a"', null], [1, "off", 0]]);
+    assert.equal(timers[1], OPEN_MS);
+});
