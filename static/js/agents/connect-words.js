@@ -12,7 +12,8 @@ export const STATE_MOVED = 'Something changed before this choice arrived, so not
 export const UNENCRYPTED_PAGE = 'This page reached you unencrypted. Somebody on the way could have changed it, and this prompt with it.';
 export const WSL = 'An agent inside WSL normally cannot reach this app. Run the agent in Windows.';
 
-export const OPEN_DATASET_FIRST = 'Open a dataset first: an agent can only read datasets that are open here when you allow it.';
+/** Advice, no condition: the question that allows an agent takes chosen datasets too. */
+export const OPEN_DATASET_FIRST = 'Open a dataset first, or press Choose datasets\u2026 when you allow the agent. It can only read the datasets you name there.';
 
 /** Where an agent of the user's own account finds AnnZarro without the prompt's addresses. */
 export const NO_CODE_HERE = 'An agent on AnnZarro\u2019s computer under your account needs no code: its request appears under For you.';

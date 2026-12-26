@@ -2524,6 +2524,7 @@
   "test_allow_asks_again_without_a_dataset_that_is_gone",
   "test_allow_comes_back_with_the_chosen_ones_and_what_was_set_before",
   "test_an_agent_gets_the_ticked_datasets_and_the_view_stays",
+  "test_an_agent_is_connected_without_an_open_dataset",
   "test_cancel_gives_nothing",
   "test_leaving_the_browser_comes_back_to_the_question_unchanged",
   "test_the_panel_says_why_there_is_a_lock_and_offers_values_here",

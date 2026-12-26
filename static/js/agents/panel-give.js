@@ -138,7 +138,7 @@ export function createGiveSection(env) {
         painted = key;
         const held = top.contains(document.activeElement);
         repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt', attrs: { tabindex: '-1' } }),
-            noDataset ? h('p', { class: 'small fw-semibold mb-1', text: OPEN_DATASET_FIRST }) : null, ...promptParts(shown, known)]);
+            noDataset ? h('p', { class: 'small mb-1', text: OPEN_DATASET_FIRST }) : null, ...promptParts(shown, known)]);
         // the control that held the focus is gone (Retry): the next one to press, else the heading of the step
         if (held && !top.contains(document.activeElement)) (top.querySelector('button') || top.firstChild).focus({ preventScroll: true });
     }

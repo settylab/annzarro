@@ -71,7 +71,7 @@ test('without an open dataset step 1 says so, and no longer once one is open; a 
     let open = false;
     const section = createGiveSection({ api: { makePrompt: async () => { throw new Error('no'); } }, getState: () => ({ policy: { reach: {} } }), instance: () => '3f9c21ab6d0e4c57a1b2c3d4e5f60718', isOpen: () => true, paste: async () => 'Wrong.', location, hasDataset: () => open });
     section.refresh();
-    assert.ok(section.el.textContent.includes('Open a dataset first'));
+    assert.ok(section.el.textContent.includes('Open a dataset first, or press Choose datasets\u2026 when you allow the agent'));
     open = true;
     section.refresh();
     assert.ok(!section.el.textContent.includes('Open a dataset first'));

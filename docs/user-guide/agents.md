@@ -53,15 +53,16 @@ part's name, the arrow keys change the part.
 
 ## Connect an agent
 
-Open the dataset the agent may read, then the panel. In its part **Agents**, under **Connect an agent**
-(**Connect another agent** once you have one):
+Open the dataset the agent may read, then the panel. You can also leave every dataset closed and choose some when
+you allow the agent. In the part **Agents**, under **Connect an agent** (**Connect another agent** once you have one):
 
 1. **Copy the prompt.** Press **Copy** and paste the text into your agent's chat. It is the same wherever
    the agent runs: its command tries the addresses in it. Where AnnZarro has no address for other computers,
    the panel says what to do.
 2. **Paste the agent's code.** The agent prints a request code that starts with `AZA1-`. Paste it under
    **Allow an agent** and press **Continue…**.
-3. **Allow.** Select the datasets the agent may read and press **Allow**. Then tell your agent to go on.
+3. **Allow.** Select the datasets the agent may read; **Choose datasets…** adds others to the list. Press **Allow**,
+   then tell your agent to go on.
 
 Paste only a code that your own agent printed: whoever holds the key behind it becomes the agent. The
 page then waits up to {limit}`key_grants.REQUEST_S|/60|words` minutes. When the agent comes, the panel says its name, where it

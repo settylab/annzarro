@@ -3,13 +3,14 @@ without sign-in. Also what the Agents panel says of Values and of the lock.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import json
 import os
 import shutil
 
 import pytest
 
 from annzarro.server.agent import owner
-from annzarro.tests.browser.agent_standin import StandIn
+from annzarro.tests.browser.agent_standin import StandIn, takes_page
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_levels import World, browser, owner_server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_agents_proposals import _store
@@ -348,6 +349,40 @@ def test_a_pasted_code_takes_chosen_datasets_too(world, tmp_path):
     page.wait_for_selector(".agents-dialog", state="detached")
     page.wait_for_function("() => document.querySelector('#agents-pane-you').textContent.includes('Waiting for the agent with this code')")
     assert agent.collect()["status"] == "allowed" and granted(world, agent.grant)["datasets"] == [world.a, world.b]
+
+
+def test_an_agent_is_connected_without_an_open_dataset(world, tmp_path):
+    """The panel says how, stops nobody, and still nothing is open afterwards."""
+    ctx = world.browser.new_context(viewport={"width": 1500, "height": 1000})
+    world.contexts.append(ctx)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(world.key)}, {json.dumps(world.headers[owner.HEADER])});")
+    takes_page(ctx, world.instance, world.page_id)
+    page = ctx.new_page()
+    page.goto(world.root + "/")
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
+    agents(page)
+    status = "() => window.annzarro.getDataset().status"
+    before = page.evaluate(status)
+    assert before != "open"
+    assert "or press Choose datasets… when you allow the agent" in page.inner_text(".agents-give")
+    connect = world.user("POST", "/api/v1/agent/prompt", {})["connect"]
+    agent = StandIn(f"`annzarro agent connect {world.root} {connect} --name <a short name for yourself>`", tmp_path, "Pasted agent")
+    page.fill("#agents-paste", agent.printed())
+    page.click("#agents-panel button:has-text('Continue')")
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert page.is_disabled(ALLOW), "no dataset is named yet"
+    choosing(page, IN_DIALOG)
+    tick(page, world.b)
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_function("() => document.querySelector('#agents-pane-you').textContent.includes('Waiting for the agent with this code')")
+    assert agent.collect()["status"] == "allowed" and granted(world, agent.grant)["datasets"] == [world.b]
+    assert not agent.tool("describe_dataset", dataset=world.b)["isError"] and page.evaluate(status) == before
 
 
 def test_the_panel_says_why_there_is_a_lock_and_offers_values_here(world):
