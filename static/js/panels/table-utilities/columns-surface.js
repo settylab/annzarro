@@ -6,7 +6,7 @@
 import { DataManager } from '../../data-manager.js';
 import { createPopover } from '../../ui/popover.js';
 import { mountTickList } from '../../ui/tick-list.js';
-import { createEntityCard } from '../../ui/entity-card.js';
+import { createCardRedraw, createEntityCard } from '../../ui/entity-card.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { tableHalfOf } from '../../utils/table-source.js';
@@ -251,7 +251,11 @@ function createColumnsSurface({ id, rows, view, button }) {
             return half && source ? source.label.toLowerCase() : column.type;
         };
 
-        function paintCards() {
+        const redraw = createCardRedraw({ cards: () => cards, draw: drawCards,
+            menus: () => view.columns().map((c) => [getColumnKey(c), view.itemsOf(c, { list: true }).filter((i) => !i.note)]) });
+        const paintCards = redraw.paint;
+
+        function drawCards() {
             // the control that had the focus keeps it, or its card's head does when the control is gone
             const at = cardList.contains(document.activeElement) ? document.activeElement : null;
             const atKey = at && at.closest('.az-card').dataset.key;
@@ -271,7 +275,7 @@ function createColumnsSurface({ id, rows, view, button }) {
                     rename: { label: name, active: naming && naming.key === key ? naming.text : null, onSave: (text) => view.rename(key, text),
                         onDraft: (text) => { naming = text === null ? null : { key, text }; } }, missing: !!state.failed || state.op === 'remove',
                     summary: [typeWord(column), state.text].filter(Boolean).join(' \u00b7 '), dragType: `az-column-${id}`, controls,
-                    menu: { items: view.itemsOf(column, { list: true }).filter((i) => i.op !== 'rename'), label: `${name}: column menu`, onOp: (op) => view.run(op, column) } });
+                    menu: { items: view.itemsOf(column, { list: true }).filter((i) => i.op !== 'rename'), label: `${name}: column menu`, onOp: (op) => view.run(op, column) }, onMenuClose: redraw.menuClosed });
                 card.element.dataset.key = key;
                 if (state.fraction !== null && state.fraction !== undefined) {
                     card.element.classList.add('az-col-progress');
@@ -334,7 +338,7 @@ function createColumnsSurface({ id, rows, view, button }) {
             for (const type of OFFER_EVENTS) document.removeEventListener(type, onOffer);
             offView();
             offStore();
-            for (const card of cards) card.destroy();
+            redraw.destroy();
             editor?.destroy();
             if (list) list.destroy();
         };

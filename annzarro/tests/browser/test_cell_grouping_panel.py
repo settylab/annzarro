@@ -944,3 +944,53 @@ def test_a_press_on_a_button_of_the_status_row_holds_while_the_panel_is_repainte
     else:
         page.mouse.up()
     _ready(page)
+
+
+MENU = "[data-popover='card-menu']"
+
+
+def _menu_open_while_the_reply_is_held(page, served):
+    """Two factors, the second taken away, its reply held, and the menu of the first open. Returns the held requests."""
+    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE, CONDITION])})
+    _ready(page)
+    held = []
+    page.route("**/api/v1/data/cell_groups*", lambda route: held.append(route))
+    page.click(f"{A} .az-card[data-index='1'] .az-card__more")
+    with page.expect_request("**/api/v1/data/cell_groups*"):
+        page.click(f"{MENU} [data-op='remove']")
+    until(page, "(s) => document.querySelectorAll(s + ' .az-card').length === 1", A)
+    page.click(f"{A} .az-card .az-card__more")
+    page.wait_for_selector(MENU)
+    return held
+
+
+@pytest.mark.parametrize("way", ["escape", "beside", "duplicate"])
+def test_a_reply_leaves_the_open_menu_of_a_factor_alone_and_its_card_is_drawn_when_the_menu_closes(page, served, way):
+    held = _menu_open_while_the_reply_is_held(page, served)
+    page.evaluate("(s) => { document.querySelector(s + ' .az-card').dataset.before = 'yes'; }", A)
+    for route in held:
+        route.continue_()
+    page.unroute("**/api/v1/data/cell_groups*")
+    _ready(page)
+    assert page.locator(MENU).count() == 1, "the reply closed the menu under the pointer"
+    if way == "duplicate":
+        page.click(f"{MENU} [data-op='duplicate']")
+        until(page, "(s) => document.querySelectorAll(s + ' .az-card').length === 2", A)
+        _ready(page)
+    elif way == "escape":
+        page.keyboard.press("Escape")
+    else:
+        page.click(f"{A} .cgrp-status__text")
+    until(page, "([m, s]) => !document.querySelector(m) && !document.querySelector(s + ' .az-card[data-before]')", [MENU, A])
+    if way == "escape":
+        assert page.evaluate("() => document.activeElement.className").endswith("az-card__more"), "the focus stays on the card's button"
+
+
+def test_a_factor_that_goes_takes_its_open_menu_with_it_at_once(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
+    _ready(page)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'condition'}})", GA)
+    page.click(f"{A} .az-card[data-index='1'] .az-card__more")
+    page.wait_for_selector(MENU)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).undo()", GA)
+    until(page, "([m, s]) => !document.querySelector(m) && document.querySelectorAll(s + ' .az-card').length === 1", [MENU, A])
