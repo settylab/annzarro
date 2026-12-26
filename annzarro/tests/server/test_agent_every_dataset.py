@@ -23,7 +23,7 @@ DAY = 86400
 
 def make(path):
     path.mkdir(parents=True, exist_ok=True)
-    (path / "zarr.json").write_text("{}")
+    (path / ".zgroup").write_text('{"zarr_format": 2}')          # every zarr opens it; one of format 3 only zarr 3
     return path
 
 
