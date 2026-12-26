@@ -48,6 +48,7 @@ const KINDS = {
         criteria: list(n, (i) => ({ data: 'k', origData: 'obs_k_main', type: 'string', condition: '=', value: [`${p}${i}`] })) } } }),
     columns: (n, p) => view({ 'cell-table-t': { title: 'T', columns: list(n, (i) => ({ type: 'obs', key: `${p}${i}`, column: '' })) } }),
     'columns with another layer': (n, p) => view({ 'gene-table-t': { title: 'T', columns: list(n, (i) => ({ type: 'gene', key: `g${i}`, column: '', layer: p })) } }),
+    'columns that also grew': (n, p) => view({ 'gene-table-t': { title: 'T', columns: list(n + p.charCodeAt(0) - 65, (i) => ({ type: 'gene', key: `g${i}`, column: '', layer: p })) } }),
     sections: (n, p) => view({ 'cell-gene-c': { title: 'C', sections: list(n, (i) => ({ gene: `${p}${i}` })) } }),
     'sections with a title': (n, p) => view({ 'cell-gene-c': { title: 'C', sections: list(n, (i) => ({ title: `s${i}`, gene: `${p}${i}` })) } }),
     'sections of one title': (n, p) => view({ 'cell-gene-c': { title: 'C', sections: list(n, (i) => ({ title: 's', gene: `g${turned(n, p)(i) + (p === 'C' ? 1 : 0)}` })) } }),

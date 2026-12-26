@@ -8,50 +8,11 @@ import { openedForm, compareOpened, isKnown } from '../panels/schema/opened-form
 import { linkPanels } from '../utils/portable-link.js';
 import { sameFilter } from '../utils/same-filter.js';
 import { TOLD_TOGETHER } from '../utils/panel-summary.js';
-import { canon, equal, isShown, isSource } from '../utils/value-diff.js';
+import { canon, equal, isShown, isSource, pairUp, OF_A_SOURCE } from '../utils/value-diff.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const OF_A_SOURCE = ['type', 'key', 'column'];
 /** A list of things, each of which comes and goes by itself; numbers in a list (a range, bin edges) are one value. */
 const isSet = (list) => list.every((v) => typeof v !== 'number' && typeof v !== 'boolean' && v !== null);
-
-/** What a thing in a list is, whatever else is set of it: a factor and a section by their source, a set by its condition, a column by its key, a group by its own. */
-function whatItIs(v) {
-    const source = isObject(v.source) ? v.source : isSource(v) ? v : null;
-    if (source) return canon([OF_A_SOURCE.map((k) => source[k] ?? ''), v.member ?? null]);
-    return canon(v.source ?? v.gene ?? v.key ?? (v.data ? [v.data, v.condition] : v));
-}
-
-/**
- * Which of `to` is each of `from`: `{pairs: Map index -> index, unsure}`. The same thing with the same settings first, then the same thing; what is left is one
- * that was made another in its place, as long as the others kept theirs. `unsure`: some of what is left on both sides may be one thing, and nobody knows which.
- */
-function pairUp(from, to) {
-    const pairs = new Map(), taken = new Set(), [a, b] = [from, to].map((list) => list.map(canon)), [ofA, ofB] = [from, to].map((list) => list.map(whatItIs));
-    const pair = (i, j) => { pairs.set(i, j); taken.add(j); };
-    /** Text -> the places in `texts` that hold it, of those `is` lets through: one pass, as a list can be long. */
-    const places = (texts, is) => {
-        const out = new Map();
-        texts.forEach((text, at) => { if (!is(at)) return; if (!out.has(text)) out.set(text, []); out.get(text).push(at); });
-        return out;
-    };
-    a.forEach((text, i) => { if (text === b[i]) pair(i, i); });
-    const equalTo = places(b, (j) => !taken.has(j));
-    a.forEach((text, i) => { if (!pairs.has(i) && equalTo.get(text)?.length) pair(i, equalTo.get(text).shift()); });
-    let unsure = false;
-    const [rest, same] = [places(ofA, (i) => !pairs.has(i)), places(ofB, (j) => !taken.has(j))];
-    for (const [what, mine] of rest) {
-        const theirs = same.get(what) || [];
-        for (const i of mine) if (ofB[i] === what && !taken.has(i)) pair(i, i);
-        const [here, there] = [mine.filter((i) => !pairs.has(i)), theirs.filter((j) => !taken.has(j))];
-        if (here.length && there.length && (mine.length > 1 || theirs.length > 1)) unsure = true;
-        here.slice(0, there.length).forEach((i, n) => pair(i, there[n]));
-    }
-    const [here, there] = [a.map((_, i) => i).filter((i) => !pairs.has(i)), b.map((_, j) => j).filter((j) => !taken.has(j))];
-    if ([...pairs].every(([i, j]) => i === j) && here.join() === there.join()) here.forEach((i) => pair(i, i));
-    else unsure = unsure || (here.length > 0 && there.length > 0);
-    return { pairs, unsure };
-}
 
 /** {@link partWithout} for a list of things with settings of their own (factors, sets, sections, columns), wherever each of them stands now. */
 function thingsWithout(now, before, after, clash, name) {

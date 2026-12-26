@@ -83,6 +83,49 @@ function beyond(list, other) {
 /** `[only in a, only in b]`. */
 const onlyIn = (a, b) => [beyond(a, b), beyond(b, a)];
 
+/** What a source is; whatever else is set of it is a part. */
+export const OF_A_SOURCE = ['type', 'key', 'column'];
+
+/** What a thing in a list is, whatever else is set of it: a factor and a section by their source, a set by its condition, a column by its key, a group by its own. */
+function whatItIs(v) {
+    const source = isObject(v.source) ? v.source : isSource(v) ? v : null;
+    if (source) return canon([OF_A_SOURCE.map((k) => source[k] ?? ''), v.member ?? null]);
+    return canon(v.source ?? v.gene ?? v.key ?? (v.data ? [v.data, v.condition] : v));
+}
+
+/**
+ * Which of `to` is each of `from`: `{pairs: Map index -> index, unsure}`. The same thing with the same settings first, then the same thing; what is left is one
+ * that was made another in its place, as long as the others kept theirs. `unsure`: some of what is left on both sides may be one thing, and nobody knows which;
+ * `guessed`: of several of one source or key, one came or went, and only their places say which.
+ */
+export function pairUp(from, to) {
+    const pairs = new Map(), taken = new Set(), [a, b] = [from, to].map((list) => list.map(canon)), [ofA, ofB] = [from, to].map((list) => list.map(whatItIs));
+    const pair = (i, j) => { pairs.set(i, j); taken.add(j); };
+    /** Text -> the places in `texts` that hold it, of those `is` lets through: one pass, as a list can be long. */
+    const places = (texts, is) => {
+        const out = new Map();
+        texts.forEach((text, at) => { if (!is(at)) return; if (!out.has(text)) out.set(text, []); out.get(text).push(at); });
+        return out;
+    };
+    a.forEach((text, i) => { if (text === b[i]) pair(i, i); });
+    const equalTo = places(b, (j) => !taken.has(j));
+    a.forEach((text, i) => { if (!pairs.has(i) && equalTo.get(text)?.length) pair(i, equalTo.get(text).shift()); });
+    let unsure = false, guessed = false;
+    const [rest, same] = [places(ofA, (i) => !pairs.has(i)), places(ofB, (j) => !taken.has(j))];
+    for (const [what, mine] of rest) {
+        const theirs = same.get(what) || [];
+        for (const i of mine) if (ofB[i] === what && !taken.has(i)) pair(i, i);
+        const [here, there] = [mine.filter((i) => !pairs.has(i)), theirs.filter((j) => !taken.has(j))];
+        if (here.length && there.length && (mine.length > 1 || theirs.length > 1)) unsure = true;
+        if ((here.length || there.length) && (mine.length > 1 || theirs.length > 1)) guessed = true;
+        here.slice(0, there.length).forEach((i, n) => pair(i, there[n]));
+    }
+    const [here, there] = [a.map((_, i) => i).filter((i) => !pairs.has(i)), b.map((_, j) => j).filter((j) => !taken.has(j))];
+    if ([...pairs].every(([i, j]) => i === j) && here.join() === there.join()) here.forEach((i) => pair(i, i));
+    else unsure = unsure || (here.length > 0 && there.length > 0);
+    return { pairs, unsure, guessed };
+}
+
 /**
  * @param {*} a - the value now
  * @param {*} b - the value to come
@@ -122,6 +165,14 @@ export function valueDiff(a, b, label, ctx = {}, path = []) {
         }
         if (HIDDEN.includes(path[path.length - 1])) return inSight(come, gone);
         // one thing that is there on both sides and differs in a part of it is told by that part
+        const found = was.every(isObject) && will.every(isObject) ? pairUp(was, will) : { unsure: true };
+        if (!found.unsure && !found.guessed && found.pairs.size) {
+            const taken = new Set(found.pairs.values()), one = was.length > 1 || will.length > 1, kept = [...found.pairs].sort(([i], [j]) => i - j);
+            const left = [['taken out', was.filter((_, i) => !found.pairs.has(i))], ['added', will.filter((_, j) => !taken.has(j))]].filter(([, list]) => list.length);
+            return [...kept.flatMap(([i, j]) => valueDiff(isSource(was[i]) ? was[i] : { ...was[i] }, will[j], one ? `${label} ${i + 1}` : label, ctx, [...path, String(i)])),
+                ...(kept.some(([, j], n) => n && j < kept[n - 1][1]) ? [{ path, label: `${label} \u00b7 order: changed`, old: null, new: null }] : []),
+                ...left.map(([word, list]) => ({ path, label: `${label}, ${word}`, old: null, new: some(list, titleOf) }))];
+        }
         const pairs = gone.length === come.length && gone.every((v, i) => isObject(v) && isObject(come[i]));
         if (pairs) {
             const at = new Map(was.map((v, i) => [v, i]));

@@ -416,3 +416,34 @@ test('the first step stands beside a small one that came after the user, in the 
         for (const text of said) { assert.match(text, first); assert.match(text, /\(one step; what you had before could not be told\)/); }
     }
 });
+
+test('an entry of a list that also grew or shrank is told by the part of it that differs, and another agent\'s part never stands in it', async () => {
+    const factors = (...partitionings) => ({ [G]: { title: 'Mine', partitionings } }), D = { type: 'obs', key: 'donor', column: '' };
+    const w = page(factors({ source: S }));
+    await w.agent(factors({ source: S, order: { by: 'size' } }, { source: D }), 'One');
+    await w.agent(factors({ source: S, order: { by: 'size' }, unticked: ['c:a'] }, { source: D }), 'Two');
+    assert.deepEqual(w.notice('One'), ['“Mine” Factors 1 · order · by: default → “size”', '“Mine” Factors, added: “source donor”']);
+    assert.deepEqual(w.notice('Two'), ['“Mine” Factors 1, now hidden: “a”']);
+    const both = page(factors({ source: S }));
+    await both.agent(factors({ source: S, order: { by: 'size' } }), 'One');
+    await both.agent(factors({ source: S, order: { by: 'size' }, unticked: ['c:a'] }, { source: D }), 'Two');
+    assert.deepEqual(both.notice('Two'), ['“Mine” Factors 1, now hidden: “a”', '“Mine” Factors, added: “source donor”']);
+    const less = page(factors({ source: D }, { source: S }));
+    await less.agent(factors({ source: S, unticked: ['c:a'] }), 'One');
+    assert.deepEqual(less.notice('One'), ['“Mine” Factors 2, now hidden: “a”', '“Mine” Factors, taken out: “source donor”']);
+    const user = page(factors({ source: S }));
+    await user.agent(factors({ source: S, order: { by: 'size' } }, { source: D }), 'One');
+    await user.user(factors({ source: S, order: { by: 'size' }, unticked: ['c:a'] }, { source: D }));
+    assert.deepEqual(user.notice('One'), ['“Mine” Factors 1 · order · by: default → “size”', '“Mine” Factors, added: “source donor”']);
+    const moved = page(factors({ source: S }, { source: D }));
+    await moved.agent(factors({ source: D, order: { by: 'size' } }, { source: S, unticked: ['c:a'] }), 'One');
+    assert.deepEqual(moved.notice('One'), ['“Mine” Factors 1, now hidden: “a”', '“Mine” Factors 2 · order · by: default → “size”', '“Mine” Factors · order: changed']);
+    // two of one source: which is not known, so both are told whole
+    const twins = page(factors({ source: S, order: { by: 'size' } }, { source: S }));
+    await twins.agent(factors({ source: S, unticked: ['c:a'] }), 'One');
+    assert.match(twins.notice('One').join(' | '), /taken out: .*order by size/);
+    const column = (key, more = {}) => ({ type: 'gene', key, column: '', ...more }), genes = (...columns) => ({ 'gene-table-t': { title: 'Genes', columns } });
+    const c = page(genes(column('g1')));
+    await c.agent(genes(column('g1', { layer: 'counts' }), column('h')), 'One');
+    assert.deepEqual(c.notice('One'), ['“Genes” Extra columns 1 · layer: default → “counts”', '“Genes” Extra columns, added: “h”']);
+});
