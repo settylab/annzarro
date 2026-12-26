@@ -148,6 +148,16 @@ def test_the_dialog_has_the_users_own_links_with_their_use_and_leads_to_those_of
 
 
 @pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
+def test_with_many_links_the_choices_and_the_button_are_both_in_sight(world, size):
+    page = _owner(world, size, prepare=_list([_row(f"link {i}") for i in range(20)]))
+    _open(page)
+    expect(page.locator(f"{DIALOG} .share-link-row")).to_have_count(20)
+    expect(page.locator(f"{DIALOG} >> text=Copy link")).to_be_focused()
+    for at in ("text=Copy link", "text=Signed-in users only"):
+        expect(page.locator(f"{DIALOG} >> {at}")).to_be_in_viewport(ratio=1)
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
 def test_admin_has_everybodys_links_open_on_hold_and_ended_apart(world, size):
     page = world._signed_in().new_page()
     page.set_viewport_size({"width": size[0], "height": size[1]})
