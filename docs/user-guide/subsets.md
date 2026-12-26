@@ -180,7 +180,8 @@ conditions this dataset lacks, ticked and greyed, under **Not in this dataset**,
 have them. Only **Forget** (the × beside one), or switching the subset off (every cell), removes them.
 Browser Back, share links and panel sets apply the subset they recorded when opened, and never carry a filter or ask a question
 themselves. What a share link or panel set applies (a filter, a balance) then carries on to the next switch you make, as if you had
-applied it by hand; one that shows every cell leaves what you had kept alone. If the check
+applied it by hand; one that shows every cell leaves what you had kept alone. If AnnZarro cannot read the
+filter of a link or panel set, or a part of it (one from a newer version, say, or one written by hand), a **Filter not read** notice says so. If the check
 cannot be made (the server is busy reading other datasets, say), the dataset opens on the size
 alone and a **Filter not checked** notice says so.
 

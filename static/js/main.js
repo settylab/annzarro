@@ -38,7 +38,7 @@ import { appRoot } from './utils/app-url.js';
 import { clearSiteStorage, clearSiteStorageNow, bareUrl } from './utils/site-storage.js';
 import { shouldAutoRestore, navigationType, cameFromOwnPage } from './utils/last-sessions.js';
 import { lastSessionElement } from './utils/last-session-card.js';
-import { sameSubset, describeParts, partSpec } from './utils/subset.js';
+import { sameSubset, describeParts, partSpec, unreadFilterWords } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { count } from './utils/count.js';
 import { day, clock } from './utils/day.js';
@@ -1101,7 +1101,7 @@ const App = (function() {
             await drawn;
         }
         if (gone()) return _superseded;     // overtaken while the panels were built (a history step, another dataset): nothing to say about itself
-        _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said);
+        _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said, unreadFilterWords(view, what, (DataManager.getSubset() || {}).subset));
         namesReady();
         return { status: 'success' };
     }
@@ -1448,18 +1448,18 @@ const App = (function() {
      * cells and genes once a large store's names are hashed.
      * @private
      */
-    function _afterViewOpened(view, located, cmp, said) {
+    function _afterViewOpened(view, located, cmp, said, unread = []) {
         if (!located) return;
         // One notice, every point in it
-        const parts = [];
-        let title = null;
+        const parts = [...unread];
+        let title = unread.length ? 'Filter not read' : null;
         if (located.repointed) {
             const how = located.repointed.match === 'same' || located.repointed.match === 'fields'
                 ? 'has the same cells and genes'
                 : located.repointed.match === 'abs'
                     ? 'is where the view was saved'
                     : 'has the same name (this view records no fingerprint to check it by)';
-            title = 'Opened on another path';
+            title = title || 'Opened on another path';
             parts.push(`${located.repointed.from} is not ${hw.onHere}. Opened ${located.repointed.to}, which ${how}.`);
         }
         if (said && !said.strong) {
@@ -1473,7 +1473,7 @@ const App = (function() {
         }
         if (parts.length) {
             // it lists fields when the store differs: stays until closed
-            _showNotification(title, parts.join('\n\n'), 'info', said && !said.strong ? 0 : undefined);
+            _showNotification(title, parts.join('\n\n'), 'info', unread.length || (said && !said.strong) ? 0 : undefined);
         }
         const savedFp = located.saved && located.saved.fp;
         if (cmp && hasDataTier(savedFp) && !cmp.dataKnown && cmp.level !== 'different') {
