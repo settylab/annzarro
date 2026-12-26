@@ -337,7 +337,7 @@ def test_a_text_that_pretends_to_be_annzarro_stands_in_the_agents_frame_as_text(
     assert page.evaluate("() => window.__pwned") is None
 
 
-def test_the_keyboard_alone_goes_through_a_guide_and_nothing_else_is_touched(opened):
+def test_the_keyboard_alone_goes_through_a_guide_and_nothing_else_is_touched(opened, server):  # noqa: F811
     page = opened()
     # the page writes its address by itself shortly after a view opened
     page.wait_for_function("() => { const w = window; if (w.__at !== location.href) { w.__at = location.href; w.__since = performance.now(); } return performance.now() - w.__since > 2000; }")
@@ -360,7 +360,7 @@ def test_the_keyboard_alone_goes_through_a_guide_and_nothing_else_is_touched(ope
     assert look(page)["count"] == "Step 1 of 2"
     page.keyboard.press("Escape")
     assert look(page)["box"] is None and page.evaluate("() => document.activeElement.id") == "btn-agents"
-    assert kept(page, "calls") == [["start", "a1", {"page": PAGE}], ["end", "a1", {"page": PAGE, "done": False}]]
+    assert kept(page, "calls") == [["start", "a1", {"page": PAGE, "dataset": server[1]}], ["end", "a1", {"page": PAGE, "done": False}]]
     assert kept(page, "untrusted") == [], "a guide pressed or typed"
     assert page.evaluate("() => [location.href, history.length, document.getElementById('subset-button').textContent]") == before
 
