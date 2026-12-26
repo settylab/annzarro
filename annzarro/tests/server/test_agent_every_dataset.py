@@ -944,3 +944,71 @@ def test_the_row_says_whether_an_agent_under_the_rule_may_read_the_open_dataset(
     assert is_open("a.zarr") == {gid: False, plain: False}, "taken away"
     assert decide(tab, gid, "every", every=False).status_code == 200
     assert is_open("b.zarr") == {gid: False, plain: True}, "the rule is off"
+
+
+# ---- "Take away" of what the row shows, whether or not the user can still open it ----------------------------------------------------
+
+@pytest.fixture
+def granted_folders(tmp_path, monkeypatch):
+    """``(app, tab, paths, grant, take_back)``: bob is restricted and has the folders "one" and "two", each with a dataset of the same name."""
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent=EVERYTHING)
+    access.set_restricted(app.config, "bob", True)
+    paths = [str(make(tmp_path / "data" / "top" / side / "lab" / "x.zarr")) for side in ("one", "two")]
+
+    def grant(path):
+        access.add_grant(app.config, "bob", "dir", os.path.dirname(path), actor="root")
+        look_again()
+
+    def take_back(path):
+        assert access.remove_grant(app.config, "bob", os.path.dirname(path))
+        look_again()
+    for path in paths:
+        grant(path)
+    return app, Tab(app, "a", "bob"), paths, grant, take_back
+
+
+def told_done(app, tab):
+    return [row["text"] for row in activity.of(app.config, grants.user_key(tab.user), limit=50)[0] if " took " in row["text"]]
+
+
+@pytest.mark.parametrize("rule", [False, True], ids=["by name alone", "with the rule"])
+@pytest.mark.parametrize("lost", [[1], [0, 1]], ids=["one of two taken back", "both taken back"])
+def test_a_dataset_the_user_can_no_longer_open_is_taken_away_for_good(granted_folders, rule, lost):
+    app, tab, paths, grant, take_back = granted_folders
+    agent, gid, _ = connected(app, tab, datasets=paths, **({"every": True} if rule else {}))
+    called = ask(agent, "whoami")["datasets"]
+    for n in lost:
+        take_back(paths[n])
+    row = tab.row(gid)["datasets"]
+    assert len(set(row)) == 2
+    assert decide(tab, gid, "scope", dataset=row[1], remove=True).status_code == 200
+    assert store.read(app.config)["grants"][gid]["datasets"] == [paths[0]] and len(told_done(app, tab)) == 1
+    for n in lost:
+        grant(paths[n])
+    assert [name for name in called if reads(agent, name) is True] == ["one/lab/x.zarr"], "nor when the folder is granted again"
+
+
+def test_one_used_under_the_rule_is_kept_out_though_the_user_can_no_longer_open_it(granted_folders):
+    app, tab, paths, grant, take_back = granted_folders
+    take_back(paths[1])
+    agent, gid, _ = connected(app, tab, datasets=[], every=True)
+    assert reads(agent, "lab/x.zarr") is True
+    take_back(paths[0])
+    [name] = tab.row(gid)["every"]["read"]
+    assert decide(tab, gid, "scope", dataset=name, remove=True).status_code == 200
+    assert [row["path"] for row in store.read(app.config)["grants"][gid]["every"]["out"]] == [paths[0]]
+    grant(paths[0])
+    assert reads(agent, "lab/x.zarr") != True and ask(agent, "whoami")["datasets"] == []          # noqa: E712
+
+
+@pytest.mark.parametrize("rule", [False, True], ids=["by name alone", "with the rule"])
+def test_take_away_of_what_the_agent_does_not_have_is_refused_and_not_told_as_done(site, rule):
+    app, _, tab = site
+    _, gid, _ = connected(app, tab, **({"every": True} if rule else {}))
+    reply = decide(tab, gid, "scope", dataset="b.zarr", remove=True)          # it was neither given by name nor used
+    assert (reply.status_code, reply.get_json()["error"]) == (404, "dataset_not_in_grant")
+    kept_now = store.read(app.config)["grants"][gid]
+    assert not (kept_now.get("every") or {}).get("out") and told_done(app, tab) == []
+    for _ in range(2):          # pressed in two tabs
+        reply = decide(tab, gid, "scope", dataset="a.zarr", remove=True)
+        assert reply.status_code == (200 if _ == 0 or rule else 404)
