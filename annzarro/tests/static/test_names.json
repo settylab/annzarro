@@ -7209,11 +7209,13 @@
   "test_a_tab_that_slept_keeps_its_marker_when_another_tab_opens_the_same_link"
  ],
  "annzarro/tests/browser/test_table_add_column.py": [
+  "test_a_burst_of_columns_builds_the_table_once",
   "test_a_cards_menu_opens_inside_the_columns_list_and_removes_the_column",
   "test_a_range_and_the_all_row_are_each_one_undo_step",
   "test_a_table_has_no_add_row_of_the_grouping_panel",
   "test_adding_a_column_keeps_the_sort_the_page_and_the_scroll",
-  "test_columns_go_in_by_keyboard_alone_with_one_table_build_for_the_burst",
+  "test_columns_added_after_a_build_go_into_one_more",
+  "test_columns_go_in_by_keyboard_alone",
   "test_enter_on_a_column_menu_does_not_sort_and_the_menu_opens_from_the_header",
   "test_removing_a_column_while_it_is_read_stops_its_request",
   "test_removing_a_filtered_column_removes_its_condition_and_undo_brings_both_back",
