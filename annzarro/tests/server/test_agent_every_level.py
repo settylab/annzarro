@@ -159,16 +159,17 @@ def test_what_the_user_chose_for_a_file_wins_over_the_rule_by_whatever_path(site
             assert waits(tab, made) is (named == "ask"), dataset
 
 
-def test_of_two_entries_of_one_file_the_stricter_counts(site):  # noqa: F811
+@pytest.mark.parametrize("strict", ["a.zarr", "link.zarr"])
+def test_of_two_entries_of_one_file_the_stricter_counts(site, strict):  # noqa: F811
     """A link given by name that was pointed at another dataset the agent has by name too."""
     app, _, tab = site
     link(app, "link.zarr", "b.zarr")
     agent, gid, _ = connected(app, tab, datasets=["a.zarr", "link.zarr"])
     app.config["agent"]["values"] = True
-    plain, linked = tab.row(gid)["datasets"]
-    for entry, images, values in ((plain, "off", False), (linked, "on", True)):
-        assert decide(tab, gid, "scope", dataset=entry, images=images).status_code == 200
-        if values:
+    for entry in tab.row(gid)["datasets"]:
+        off = os.path.basename(entry) == strict
+        assert decide(tab, gid, "scope", dataset=entry, images="off" if off else "on").status_code == 200
+        if not off:
             assert decide(tab, gid, "scope", dataset=entry, values=True).status_code == 200
     os.unlink(os.path.join(app.config["data_dir"], "link.zarr"))
     link(app, "link.zarr", "a.zarr")
