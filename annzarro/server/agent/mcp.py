@@ -68,6 +68,8 @@ def wire_size(payload, ctx=None) -> int:
 
 def _tool_result(rid, payload, is_error=False, ctx=None):
     payload = _for_agent(payload, ctx)
+    if ctx is not None and ctx.grant is not None:
+        datasets.note_told(ctx.config, ctx.user_name, ctx.grant)
     images = []
     inline = payload.pop("_inline", None) if isinstance(payload, dict) else None
     for item in inline or ():      # small check images travel with the answer (A3); figures are only references

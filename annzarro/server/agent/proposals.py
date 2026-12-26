@@ -237,7 +237,7 @@ def _record_lost(config, row, lost) -> None:
     if lost != "grant":
         activity.record(config, user=row["user"], **activity.about(config, row["user"], lost.record, row["dataset"], agent=row["agent"]),
                         action="agent.proposal_ended", grant=row["grant"], agent=row["agent"],
-                        detail={"proposal": row["id"], "dataset": row["dataset"][:100], "why": lost.ended})
+                        detail={"proposal": row["id"], "dataset": datasets.audited(row["dataset"]), "why": lost.ended})
 
 
 def _withdraw_where(config, lost_of) -> None:

@@ -116,8 +116,15 @@ def file_of(config, user_name, kept):
 
 def whole(config, user_name, text) -> str:
     """What AnnZarro keeps of the dataset ``text`` that the user's page sent (:func:`resolve` allowed it): its whole path, links in it as they
-    are, so that it means the same whatever folders the user is granted or loses later."""
-    return spelled(config, written(user_name, text))
+    are, so that it means the same whatever folders the user is granted or loses later. Without a "." or an empty part (the data directory can
+    be given as "."); a ".." stays, since it can stand behind a link."""
+    drive, path = os.path.splitdrive(spelled(config, written(user_name, text)))
+    return drive + os.sep + os.sep.join(part for part in path.replace(os.altsep or os.sep, os.sep).split(os.sep) if part not in ("", "."))
+
+
+def audited(kept) -> str:
+    """A dataset in the administrator's log: its path, of a very long one the end, which holds the name."""
+    return kept if len(kept) <= 300 else "…" + kept[-299:]
 
 
 def _whole(root) -> bool:
@@ -145,27 +152,46 @@ def _name(config, user_name, stored) -> str:
     return os.path.basename(real)
 
 
+def _told_before(grant) -> list:
+    """``[(name, the grant's own entry)]`` of every name its agent was told: at Allow and Add (``called``), and since (``once_called``, :func:`note_told`)."""
+    return [(name, stored) for stored, name in (grant.get("called") or {}).items()] + list((grant.get("once_called") or {}).items())
+
+
 def names(config, user_name, grant) -> dict:
-    """``{the grant's own entry: the agent's name of it}``, each name once (two roots may hold the same relative path). The name an agent was told
-    when the user gave the dataset (``grant["called"]``) stays that dataset's as long as the grant lasts, whatever folders are added or taken
-    back since: a name never comes to mean another dataset. A restricted user's agent is told the names their page shows (:func:`shown`)."""
-    entries, called = grant["datasets"], grant.get("called") or {}
+    """``{the grant's own entry: the agent's name of it}``, each name once (two roots may hold the same relative path). A restricted user's agent
+    is told the names their page shows (:func:`shown`).
+
+    The name told when the user gave the dataset (``grant["called"]``) stays, whatever folders are added or taken back since, unless it holds a
+    folder above what a restricted user is shown now. No name an agent was ever told of one dataset is told of another."""
+    entries, called, before = grant["datasets"], grant.get("called") or {}, _told_before(grant)
+    hidden, of_page = restricted(user_name), shown(config, user_name, entries)
     out, taken = {}, set()
     for stored in entries:
-        if stored in called and called[stored] not in taken:          # an earlier version could note one name for two
-            out[stored] = called[stored]
-            taken.add(called[stored])
-    new = [stored for stored in entries if stored not in out]
-    of_page = shown(config, user_name, entries) if new and restricted(user_name) else {}
-    for stored in new:
-        name = first = of_page.get(stored) or _name(config, user_name, stored)
-        n = 1
-        while name in taken:
-            n += 1
-            name = f"{first} ({n})"
+        name = called.get(stored)
+        if name is None or name in taken or hidden and not ("/" + _name(config, user_name, stored)).endswith("/" + name):
+            others = taken | {name for name, holder in before if holder != stored} | {name for holder, name in of_page.items() if holder != stored}
+            name = first = of_page[stored] if hidden else _name(config, user_name, stored)
+            n = 1
+            while name in others:
+                n += 1
+                name = f"{first} ({n})"
         taken.add(name)
         out[stored] = name
-    return {stored: out[stored] for stored in entries}
+    return out
+
+
+def note_told(config, user_name, grant) -> None:
+    """Keep the names an agent is told now that are not those of Allow and Add, so that none of them passes to another dataset later. Written only
+    where a name is new, which takes a change of the user's folders."""
+    known, called = {name for name, _ in _told_before(grant)}, grant.get("called") or {}
+    new = {name: stored for stored, name in names(config, user_name, grant).items() if stored in called and name not in known}
+    if new:
+        from . import store
+
+        def add(data):
+            if grant["id"] in data["grants"]:
+                data["grants"][grant["id"]].setdefault("once_called", {}).update(new)
+        store.update(config, add)
 
 
 def shown(config, user_name, paths) -> dict:
@@ -175,21 +201,26 @@ def shown(config, user_name, paths) -> dict:
     real = {p: os.path.realpath(spelled(config, p)) for p in paths}
     out = {p: _name(config, user_name, p) for p in paths}
     numbered = restricted(user_name)
-    for name in set(out.values()):
-        same = [p for p in out if out[p] == name]
-        apart = sorted({real[p] for p in same})
-        if len(apart) < 2:
-            continue
+    lengths = {}
+    while True:
+        held = {}
+        for p in paths:
+            held.setdefault(out[p], {})[real[p]] = None
+        name = next((name for name in sorted(held) if len(held[name]) > 1), None)
+        if name is None:
+            break
+        same, apart = [p for p in out if out[p] == name], sorted(held[name])
         if numbered:
             for p in same:
                 n = apart.index(real[p])
                 out[p] = f"{name} ({n + 1})" if n else name
             continue
         parts = {r: r.split(os.sep) for r in apart}
-        depth = 2
+        depth = max(lengths.get(r, 1) for r in apart) + 1
         while depth < max(map(len, parts.values())) and len({tuple(v[-depth:]) for v in parts.values()}) < len(apart):
             depth += 1
-        for p in same:
+        for p in same:          # a longer name can be another one's: then those two are looked at again
+            lengths[real[p]] = depth
             out[p] = "/".join(parts[real[p]][-depth:])
     return out
 
@@ -238,13 +269,20 @@ def named_in_grant(config, user_name, grant, text, kept=False):
     return None
 
 
+def _by_other_name(config, user_name, grant, text):
+    """The entry an agent means by a ``text`` it is not told now, or None: the dataset it was told so before, though that one cannot be opened any
+    more; else the one the user's page calls so now; else the entry itself."""
+    names_of = [*_told_before(grant), *((name, stored) for stored, name in shown(config, user_name, grant["datasets"]).items())]
+    return next((stored for name, stored in names_of if name == text), text if text in grant["datasets"] else None)
+
+
 def _entry(config, user_name, grant, text, kept):
     """The grant's own entry that ``text`` means (``kept``: see :func:`named_in_grant`), whether or not it can be used now, or None. A dataset that
     is not in the grant is never looked for."""
     if not kept:
-        found = next((stored for stored, name in names(config, user_name, grant).items() if name == text), None)
-        if found is not None:
-            return found
+        told_now = names(config, user_name, grant)
+        found = next((stored for stored, name in told_now.items() if name == text), None)
+        return found if found is not None else _by_other_name(config, user_name, grant, text)
     return text if text in grant["datasets"] else None
 
 
@@ -263,7 +301,7 @@ def refusal(config, user_name, grant, text, kept=False) -> Optional[Refused]:
         if named_in_grant(config, user_name, grant, text, kept) is not None:
             return None
         text = _entry(config, user_name, grant, text, kept)
-        if text is None:
+        if text not in grant["datasets"]:       # none, or one whose name this agent was told and that is not in the grant any more
             return NOT_GIVEN
     elif file_of(config, user_name, text) is not None:
         return None

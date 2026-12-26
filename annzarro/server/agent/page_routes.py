@@ -319,10 +319,10 @@ def _add_datasets(gid, body):
         return _error(error, gid)
     if len(new) == 1:
         line = activity.about(_config(), _user(), 'You let "{name}" work with {dataset}.', new[0], name=grant["name"])
-        _event(grant, line["text"], "agent.scope_add", about=line["dataset"], dataset=new[0][:100])
+        _event(grant, line["text"], "agent.scope_add", about=line["dataset"], dataset=datasets.audited(new[0]))
     elif new:
         _event(grant, activity.phrase('You let "{name}" work with {n} more datasets.', name=grant["name"], n=str(len(new))), "agent.scope_add",
-               datasets=[dataset[:100] for dataset in new])
+               datasets=[datasets.audited(dataset) for dataset in new])
     return jsonify(_now(gid, grant))
 
 
@@ -350,7 +350,7 @@ def scope(gid):
         entry = datasets.named_in_grant(_config(), g.agent_user, grants.owned(data, _user(), gid), dataset, kept=True) or dataset
         return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on, seen=body.get("version"))
     reply = _decide(gid, "scope", run,
-                    'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
+                    'You changed what "{name}" may receive.', {"dataset": datasets.audited(dataset), "images": images, "values": values})
     if reply.status_code == 404 and reply.get_json()["error"] == "dataset_not_in_grant":
         return guard.refuse("dataset_not_in_grant", 404)
     _stop_drawings()

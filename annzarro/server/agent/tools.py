@@ -319,7 +319,7 @@ def check_panel_set(ctx, args):
     return result.as_dict()
 
 
-def with_values_words(answer, config, grant, dataset, told) -> dict:
+def with_values_words(answer, config, grant, dataset, told=None) -> dict:
     """``answer`` with the sentence that says why its numbers are not given, where Values are the reason."""
     refused = datasets.values_refused(config, grant, dataset, told) if answer["numbers"]["status"] == "not_allowed" else None
     return {**answer, "numbers": {**answer["numbers"], "message": refused[1]}} if refused else answer

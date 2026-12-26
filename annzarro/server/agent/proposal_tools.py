@@ -28,7 +28,7 @@ RENDER_REQUEST, RENDER_DATASET, RENDER_UNFINISHED, RENDER_DOCUMENT, RENDER_IMAGE
 def _record(ctx, text, action, *, outcome="ok", **detail):
     activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, text, ctx.dataset, agent=ctx.grant["name"]),
                     action=action, grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
-                    detail={"dataset": (ctx.dataset or "")[:100], **detail}, outcome=outcome)
+                    detail={"dataset": datasets.audited(ctx.dataset or ""), **detail}, outcome=outcome)
 
 
 def _refused_by_check(ctx, findings):

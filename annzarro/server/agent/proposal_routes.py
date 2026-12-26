@@ -54,7 +54,7 @@ def _event(row, text, action, *, unasked=False, **detail):
         said = f"{said.rstrip('.')} (page {g.agent_page})."
     activity.record(_config(), user=_user(), text=said, action=action, dataset=about["dataset"],
                     grant=row["grant"], agent=row["agent"], via="web", address=request.remote_addr,
-                    detail={"proposal": row["id"], "sha256": row["sha256"], "mode": row["mode"], "dataset": row["dataset"][:100], **detail})
+                    detail={"proposal": row["id"], "sha256": row["sha256"], "mode": row["mode"], "dataset": datasets.audited(row["dataset"]), **detail})
 
 
 def _row(pid):
