@@ -1,5 +1,6 @@
 """A file of the agents' state that cannot be read (cut short by a full disk, edited by hand): AnnZarro runs without agents, says which file it is and
 leaves it as it is."""
+import json
 import os
 
 import pytest
@@ -135,6 +136,52 @@ def test_a_running_server_says_which_file_to_the_page_and_not_to_the_agent(runni
         assert (reply.status_code, reply.get_json()) == (503, {"error": "state_unreadable", "message": reply.get_json()["message"]})
         assert os.path.basename(path) not in reply.get_data(as_text=True)
     assert open(path, encoding="utf-8").read() == CUT
+
+
+WRONG = {"a list": "[]", "null": "null", "rows of another kind": None, "a row without its fields": {"x": {}}, "a row that is a number": {"x": 7}}
+
+
+@pytest.mark.parametrize("form", WRONG)
+@pytest.mark.parametrize("what", ["agents", "proposals", "guides", "activity"])
+def test_a_running_server_names_a_file_of_another_form_too(running, what, form):
+    app, tab, agent = running
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    path, rows = KEPT[what](app.config), WRONG[form]
+    if not isinstance(rows, str):
+        rows = rows and (list(rows.values()) if what == "activity" else rows)
+        rows = json.dumps({ROWS[what]: ({} if what == "activity" else []) if rows is None else rows})
+    cut(path, rows)
+    reply = tab.get("state")
+    assert (reply.status_code, reply.get_json()["error"]) == (503, "state_unreadable") and path in reply.get_json()["reason"]
+    if what == "agents":
+        reply = agent.ask("POST", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}})
+        assert (reply.status_code, reply.get_json()["error"]) == (503, "state_unreadable")
+    assert path in start_again(app).test_client().get("/api/v1/agent/cannot-start").get_json()["reason"], "a start says the same"
+    assert open(path, encoding="utf-8").read() == rows, "it is left as it is"
+
+
+@pytest.mark.parametrize("field, value", [("datasets", "a.zarr"), ("datasets", [7]), ("scopes", []), ("expires_ts", "soon"), ("paused", "no"), ("user", None)])
+def test_a_field_of_another_kind_is_not_read_as_if_it_were_right(running, field, value):
+    app, tab, agent = running
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    path = store.path(app.config)
+    whole = json.load(open(path, encoding="utf-8"))
+    next(iter(whole["grants"].values()))[field] = value
+    cut(path, json.dumps(whole))
+    reply = tab.get("state")
+    assert (reply.status_code, path in reply.get_json().get("reason", "")) == (503, True)
+    assert agent.ask("POST", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}}).status_code == 503
+    assert path in start_again(app).test_client().get("/api/v1/agent/cannot-start").get_json()["reason"]
+
+
+@pytest.mark.parametrize("text", ["[]", "null", '{"x": 7}', '{"x": {"y": 7}}', '{"tokens": 7, "keys": 7}'])
+@pytest.mark.parametrize("name", RUN)
+def test_a_file_of_the_run_of_another_form_is_no_bare_error(running, name, text):
+    app, tab, agent = running
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    cut(RUN[name](app.config), text)
+    replies = [tab.get("state"), tab.post("prompt", {}), agent.ask("POST", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}})]
+    assert [r.status_code for r in replies if r.status_code == 500] == []
 
 
 def test_a_user_who_may_not_read_paths_is_told_no_path(tmp_path, monkeypatch):
