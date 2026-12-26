@@ -20,13 +20,16 @@ NOT_OPEN = "This link does not open a dataset. It may have ended or been used. A
 #: chosen: tries a minute to open a link, for each address (and worker)
 TRIES = 20
 MAX_FOR = 100
-_FIELDS = {"for", "days", "first_only"}
+_FIELDS = {"for", "days", "first_only", "view"}
 _REFUSED = {"may_not_share": (403, "Your account may not make share links. An administrator can allow it."),
             "too_many_links": (409, f"You have {share_links.MAX_LINKS} open links. End one first."),
             "leads_out": (409, "This dataset holds links to files outside of it, so it cannot be shared this way."),
             "too_large": (409, "This dataset has too many files to be looked through, so it cannot be shared this way."),
             "unreadable": (409, "The cells and genes of this dataset cannot be read, so it cannot be shared this way."),
             "busy": (503, "The dataset is still being read. Try again in a moment."),
+            "bad_view": (400, "The view was not understood, or is too large. Share the dataset without it."),
+            "view_has_path": (400, "The view holds the path of a folder, in a title, a text or a condition. Take it out, or share the dataset without "
+                                   "the view."),
             "bad_days": (400, f"A link lasts 1 to {share_links.MAX_DAYS} days.")}
 
 
@@ -96,11 +99,20 @@ def _make():
         return data_routes._reader_error_response(exc, path)
     try:
         lid, token = share_links.make(config, user, os.path.realpath(path), body.get("for", "").strip(), body.get("days", share_links.DAYS),
-                                      body.get("first_only", True))
+                                      body.get("first_only", True), body.get("view"))
     except share_links.ShareError as exc:
         return _error(*_named(exc.code))
     audit.record("share.made", target=lid, detail={"dataset": os.path.realpath(path)})
     return _harden(jsonify({"id": lid, "token": token, "ends": share_links.read(config)[lid]["ends"], "only_here": only_here}))
+
+
+def _view():
+    """The view that came with the link of the guest who asks; nobody else has one."""
+    from . import share_view
+    who = access.guest()
+    if who is None:
+        return _error(404, "not_found", "Not found")
+    return _harden(jsonify({"view": share_view.read(current_app.config, who[len(share_links.PREFIX):])}))
 
 
 def _named(code):
@@ -158,6 +170,7 @@ def add_to(app, api_version) -> None:
     store_confine.on_leave(lambda root: share_links.left(config, root))
     app.add_url_rule("/share", "share_page", access.gate("public", guest=True)(_page), methods=["GET"])
     app.add_url_rule(f"{api}/open", "share_open", access.gate("public", guest=True)(_open), methods=["POST"])
+    app.add_url_rule(f"{api}/view", "share_view", access.gate("public", guest=True)(_view), methods=["GET"])
     for route, name, view, kind, method in ((f"{api}/links", "share_make", _make, "dataset", "POST"), (f"{api}/links", "share_list", _links, "public", "GET"),
                                             (f"{api}/links/<lid>/end", "share_end", _end, "public", "POST"),
                                             (f"{api}/links/<lid>/go-on", "share_go_on", _go_on, "public", "POST"),

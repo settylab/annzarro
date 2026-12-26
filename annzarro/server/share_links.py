@@ -29,6 +29,8 @@ DAY_S = 86400
 DAYS, MAX_DAYS = 7, 30
 #: chosen: the links one user can have open, and the browsers one link remembers (one that is for the first browser only has one)
 MAX_LINKS, MAX_BROWSERS = 50, 100
+#: chosen: of the links that are over, each owner's list keeps so many, for so long
+KEEP_OVER, KEEP_OVER_S = 50, 30 * DAY_S
 #: chosen: seconds between two writes of a browser's last use
 TOUCH_S = 60
 #: chosen: seconds between two times that a link has its dataset read anew because another file number stands there
@@ -128,16 +130,41 @@ def make(config, owner, path, for_whom="", days=DAYS, first_only=True, view=None
         raise ShareError("may_not_share")
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
         raise ShareError("bad_days")
+    from . import share_view
+    if view is not None:
+        try:
+            view = share_view.cleaned(config, view, path)
+        except share_view.ViewError as exc:
+            raise ShareError(exc.code) from None
     stamp = _stamp(path)
-    now, lid, token = clock(), secrets.token_hex(8), secrets.token_urlsafe(32)
+    now, lid, token, gone = clock(), secrets.token_hex(8), secrets.token_urlsafe(32), []
 
     def add(links):
         if sum(1 for link in links.values() if link["owner"] == owner and link["state"] != ENDED and now < link["ends"]) >= MAX_LINKS:
             raise ShareError("too_many_links")
+        gone[:] = _long_over(links, owner, now)
+        for old in gone:
+            del links[old]
         links[lid] = {"owner": owner, "account": account_of(config, "user:" + owner), "path": path, "token": _digest(token), "for": for_whom,
-                      "made": now, "ends": now + days * DAY_S, "first_only": bool(first_only), "state": "open", "browsers": {}, "view": view, "stamp": stamp}
-    _update(config, add)
+                      "made": now, "ends": now + days * DAY_S, "first_only": bool(first_only), "state": "open", "browsers": {}, "stamp": stamp}
+    if view is not None:
+        share_view.keep(config, lid, view)
+    try:
+        _update(config, add)
+    except BaseException:
+        share_view.forget(config, lid)
+        raise
+    for old in gone:
+        share_view.forget(config, old)
     return lid, token
+
+
+def _long_over(links, owner, now) -> list:
+    """The links of ``owner`` that are over and that their list need not show any more."""
+    over = {lid: link.get("ended", link["ends"]) for lid, link in links.items()
+            if link["owner"] == owner and (link["state"] == ENDED or link["ends"] <= now)}
+    newest = sorted(over, key=over.get, reverse=True)
+    return [lid for i, lid in enumerate(newest) if i >= KEEP_OVER or over[lid] < now - KEEP_OVER_S]
 
 
 def open_with(config, token, address="", agent="", https=False):
@@ -176,7 +203,11 @@ def end(config, lid, owner=None) -> bool:
             return False
         link["state"], link["ended"] = ENDED, clock()
         return True
-    return _update(config, close)
+    from . import share_view
+    done = _update(config, close)
+    if done:
+        share_view.forget(config, lid)
+    return done
 
 
 def hold(config, lid, why) -> bool:
@@ -268,12 +299,17 @@ def touch(config) -> None:
 def end_all(config) -> int:
     """End every link that is not ended yet; how many."""
     def close(links):
-        now, ended = clock(), 0
-        for link in links.values():
+        now, ended = clock(), []
+        for lid, link in links.items():
             if link["state"] != ENDED:
-                link["state"], link["ended"], ended = ENDED, now, ended + 1
+                link["state"], link["ended"] = ENDED, now
+                ended.append(lid)
         return ended
-    return _update(config, close)
+    from . import share_view
+    ended = _update(config, close)
+    for lid in ended:
+        share_view.forget(config, lid)
+    return len(ended)
 
 
 # -- the guest of a request ------------------------------------------------------------------

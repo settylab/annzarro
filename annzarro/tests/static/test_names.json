@@ -21916,6 +21916,16 @@
   "test_the_last_use_is_noted_once_a_minute",
   "test_the_same_dataset_goes_on_and_so_does_a_copy_of_it_in_its_place"
  ],
+ "annzarro/tests/server/test_share_view.py": [
+  "test_a_link_without_a_view_says_so",
+  "test_a_view_that_tells_a_folder_is_refused_and_no_link_is_made",
+  "test_links_long_over_leave_the_list",
+  "test_no_view_and_one_that_is_too_large_are_refused",
+  "test_nobody_else_is_told_a_view",
+  "test_the_guest_gets_the_view_with_its_cells_and_without_places",
+  "test_the_view_is_gone_with_its_link",
+  "test_what_is_the_owners_to_give_does_not_go_along"
+ ],
  "annzarro/tests/server/test_shown_names_open_their_dataset.py": [
   "test_a_link_out_of_a_granted_folder_does_not_make_a_name_unclear",
   "test_a_name_from_before_a_second_grant_does_not_open_the_second",
