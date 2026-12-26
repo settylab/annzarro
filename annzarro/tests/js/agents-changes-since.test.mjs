@@ -347,3 +347,72 @@ test('a setting AnnZarro does not know is told as one text, and taken as one', a
     for (const text of Object.values(said)) assert.doesNotMatch(text, /a 1, b 3/);
     assert.match(said.One, /“mystery: a 1, b 1” → “mystery: a 2, b 2”, changed again since/);
 });
+
+/* What several hands make of one value, step by step: the user's view, then each view with who brought it (null: the user). */
+const R = (a, b, more = {}) => plot({ ...(a === undefined ? {} : { colorMin: a }), ...(b === undefined ? {} : { colorMax: b }), ...more });
+const F = (a, b, more = {}) => ({ [T]: { title: 'Cells', columns: [A], ...more, searchBuilderConfig: { logic: 'AND', criteria: [{ data: 'A', origData: 'obs_A_main', condition: 'between', value: [a, b], type: 'num' }] } } });
+const Q = (more = {}) => ({ [T]: { title: 'Cells', columns: [A], ...more } });
+const N = (n, values, more = {}) => ({ ...plot(more), subset: { n, ...(values ? { where: [{ col: 'k', op: 'in', values }] } : {}) } });
+const O = { hideOutliers: true }, L = { pageLength: 25 }, U = null, LOG = { color: { type: 'obs', key: 'n', column: '', log: true } };
+const SEQUENCES = {
+    'range': [R(), [R(5, 30, O), 'One'], [R(5, 100, O), U], [R(5, 100, { ...O, pointSize: 4 }), 'One'], [R(6, 100, { ...O, pointSize: 4 }), 'One']],
+    'range, the user had 1 to 9': [R(1, 9), [R(5, 30), 'One'], [R(7, 30), U], [R(7, 30.5), 'One']],
+    'condition': [Q(), [F('5', '30'), 'One'], [F('5', '100'), U], [F('5', '100', L), 'One'], [F('6', '100', L), 'One']],
+    'condition, the user had 1 to 200': [F('1', '200'), [F('5', '30'), 'One'], [F('5', '100'), U], [F('5', '100', L), 'One'], [F('6', '100', L), 'One']],
+    'cells': [plot({}), [N(100, ['a']), 'One'], [N(200, ['a']), U], [N(200, ['a'], { pointSize: 4 }), 'One'], [N(190, ['a'], { pointSize: 4 }), 'One']],
+    'cells, the user had 500': [N(500), [N(100, ['a']), 'One'], [N(200, ['a']), U], [N(200, ['a'], { pointSize: 4 }), 'One'], [N(190, ['a'], { pointSize: 4 }), 'One']],
+    'two agents, range': [R(), [R(5, 30), 'One'], [R(5, 30.5), 'Two']],
+    'two agents, condition': [F('1', '9'), [F('5', '30'), 'One'], [F('5', '30.5'), 'Two']],
+    'two agents, search': [Q(), [Q({ searchText: 'a.b' }), 'One'], [Q({ searchText: 'a.b', searchRegex: true }), 'Two']],
+    'two agents, cells': [N(100, ['a']), [N(200, ['b']), 'One'], [N(300, ['b']), 'Two']],
+    'two agents, a setting nobody knows': [plot({ mystery: { a: 1, b: 1 } }), [plot({ mystery: { a: 2, b: 2 } }), 'One'], [plot({ mystery: { a: 2, b: 3 } }), 'Two']],
+    'two agents, the units of a range': [R(5, 30, LOG), [R(5, 40, LOG), 'One'], [R(5, 40, { ...LOG, colorRangeUnits: 'data' }), 'Two']],
+    'size, one step': [plot({ autoPointSize: true, pointSize: 3 }), [plot({ autoPointSize: false, pointSize: 9 }), 'One']],
+};
+// and with a second agent where the user was
+for (const [name, [first, ...steps]] of Object.entries(SEQUENCES)) if (steps.some(([, by]) => by === U)) SEQUENCES[`${name}; Two for the user`] = [first, ...steps.map(([v, by]) => [v, by || 'Two'])];
+SEQUENCES['range, the user, then Two'] = [R(), [R(5, 30, O), 'One'], [R(5, 100, O), U], [R(6, 100, O), 'Two']];
+
+/** What the notice and Review say after the first `n` steps; Review closes the notice, so each look has a page of its own. */
+async function after(name, n) {
+    const [user, ...steps] = SEQUENCES[name], out = {};
+    for (const who of new Set(steps.slice(0, n).map(([, by]) => by).filter(Boolean))) {
+        const w = page(user);
+        for (const [v, by] of steps.slice(0, n)) await (by ? w.agent(v, by) : w.user(v));
+        out[who] = [w.notice(who).join(' | ')];
+        out[who].push((await w.review(who)).join(' | '));
+    }
+    return out;
+}
+
+/** The value a line gives as the one before, of the settings told as one. */
+const beforeIn = (line) => (line.match(/(?:Color range|Cells shown|does not know): (.+?) (?:\(by “\w+”\) )?→/) || line.match(/Before: (.+?)\.(?: |$)/) || [])[1];
+for (const [name, [, ...steps]] of Object.entries(SEQUENCES)) {
+    test(`an agent's part is never told as the user's, and never dropped while it stands: ${name}`, async () => {
+        // what the user had, in the words of the agent's first step on it
+        const had = beforeIn((await after(name, 1)).One[1]);
+        for (let n = 1; n <= steps.length; n += 1) {
+            if (steps[n - 1][1] === U) continue;
+            for (const [who, texts] of Object.entries(await after(name, n))) {
+                for (const text of texts) {
+                    const at = `${who} after step ${n}: ${text}`, lines = text.split(' | ');
+                    const words = /^size/.test(name) ? /Point size/ : /Color range|Filter of|· criteria|Search of|Cells shown|does not know/;
+                    assert.ok(lines.some((line) => words.test(line)), `named: ${at}`);
+                    for (const line of lines) {
+                        const before = beforeIn(line);
+                        // the notice cuts a long value
+                        const isTheirs = before === undefined || (had !== undefined && (before === had || (before.endsWith('…”') && had.startsWith(before.slice(0, -2)))));
+                        assert.ok(isTheirs || /\(by “|could not be told/.test(line), `not the user's: ${line} (${at})`);
+                    }
+                }
+            }
+        }
+    });
+}
+test('the first step stands beside a small one that came after the user, in the notice and in Review', async () => {
+    for (const [name, first] of [['range', /Color range: default → “5 to 30”, changed again since/], ['range, the user had 1 to 9', /Color range: “1 to 9” → “5 to 30”, changed again since/],
+        ['condition, the user had 1 to 200', /A between 5,30\. Before: A between 1,200\. Changed again since\./], ['cells', /“the default” → “100 cells, [^|]*, changed again since/], ['cells, the user had 500', /“500 cells” → “100 cells, [^|]*, changed again since/]]) {
+        const said = (await after(name, SEQUENCES[name].length - 1)).One;
+        for (const text of said) { assert.match(text, first); assert.match(text, /\(one step; what you had before could not be told\)/); }
+    }
+});

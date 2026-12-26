@@ -104,7 +104,7 @@ function filterLines(changed, titleOf, rowsOf) {
     return changed.flatMap((one) => Object.entries(PART).filter(([part]) => one[part]).map(([part, word]) => {
         const [old, now] = one[part];
         const head = `${word} of ${quoted(titleOf(one.panel))}`, text = filterText(head, old, now);
-        return { text, whole: text + inFull(rowsOf(one.panel), text), head, old, new: now, panel: one.panel, of: FILTER_SETTINGS, hides: true };
+        return { text, whole: text + inFull(rowsOf(one.panel), text), head, old, new: now, panel: one.panel, of: FILTER_SETTINGS, part, hides: true };
     }));
 }
 

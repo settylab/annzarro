@@ -71,17 +71,30 @@ function thingsWithout(now, before, after, clash, name) {
     return without.map(({ v }) => v);
 }
 
-/** What one line tells as one value goes or stays as one: where anything of it is not the step's any more, `out` keeps all of it as it is `now`. */
-function keepTogether(name, out, now, alike) {
+/** Whether something the step changed is still there, in a value of which somebody changed a part since. */
+function stands(now, before, after) {
+    if (equal(before, after)) return false;
+    if (equal(now, after)) return true;
+    if (![now, after].every((v) => v !== null && typeof v === 'object')) return false;
+    return Object.keys(after).some((k) => stands(now[k], before?.[k], after[k]));
+}
+
+/**
+ * What one line tells as one value goes or stays as one: where anything of it is not the step's any more, `out` keeps all of it as it is `now`.
+ * `part`: called with the settings of it where the rest of what the step gave it still stands.
+ */
+function keepTogether(name, out, [now, before, after], alike, part = () => {}) {
     for (const keys of Object.values(TOLD_TOGETHER[name] || {})) {
         if (keys.every(alike)) continue;
+        if (keys.some((k) => (alike(k) ? !equal(before[k], after[k]) : stands(now[k], before[k], after[k])))) part(keys);
         for (const k of keys) if (now[k] === undefined) delete out[k]; else out[k] = now[k];
     }
     return out;
 }
 
 /**
- * `now` without what `after` has that `before` had not. `clash`: called where somebody else changed the same thing since and the two cannot be told apart;
+ * `now` without what `after` has that `before` had not. `clash`: called where somebody else changed the same thing since and the two cannot be told apart, with
+ * the settings where they are parts of what one line tells as one;
  * `name`: the setting that holds it.
  */
 function partWithout(now, before, after, clash = () => {}, name = '') {
@@ -106,7 +119,8 @@ function partWithout(now, before, after, clash = () => {}, name = '') {
             const value = partWithout(now[k], was[k], after[k], clash, k);
             if (value === undefined) delete out[k]; else out[k] = value;
         }
-        keepTogether(name, out, now, (k) => equal(now[k], after[k]));
+        // a palette asks: no step without a press has one
+        keepTogether(name, out, [now, was, after], (k) => equal(now[k], after[k]), /^colors?$/.test(name) ? undefined : clash);
         return before === undefined && !Object.keys(out).length ? undefined : out;
     }
     return now;
@@ -121,10 +135,11 @@ function configWithout(type, now, before, after, clash) {
     for (const k of Object.keys({ ...before, ...after })) {
         if (k === '_closed' || (k === 'searchBuilderConfig' ? sameFilter(before[k], after[k]) : equal(before[k], after[k]))) continue;
         // what AnnZarro does not know is told as one text
-        const value = alike(k) ? before[k] : isKnown(type, k) ? partWithout(now[k], before[k], after[k], () => clash(k), k) : now[k];
+        const value = alike(k) ? before[k] : isKnown(type, k) ? partWithout(now[k], before[k], after[k], (keys) => clash(k, !!keys), k) : now[k];
+        if (!isKnown(type, k) && !alike(k) && stands(now[k], before[k], after[k])) clash(k, true);
         if (value === undefined) delete out[k]; else out[k] = value;
     }
-    return keepTogether('config', out, now, alike);
+    return keepTogether('config', out, [now, before, after], alike, (keys) => clash(keys[0], true));
 }
 
 const panelsOf = (view) => new Map(linkPanels(view).map((p) => [p.id, p]));
@@ -133,9 +148,9 @@ const isClosed = (p) => !!p.config._closed;
 /**
  * @param {Object} now - the view on screen
  * @param {Array<{before: Object, after: Object}>} steps - the newest first: the views before and after each
- * @returns {{view: Object, clashes: Array<{step: Object, panel: ?string, key: string}>, added: Set<string>}} `added`: panels the steps brought, which
+ * @returns {{view: Object, clashes: Array<{step: Object, panel: ?string, key: string, part: boolean}>, added: Set<string>}} `added`: panels the steps brought, which
  *   stay in the view, so that a later step on one is told too; `clashes`: the settings of a step that somebody else changed since, so that
- *   what of it still stands cannot be said by comparing
+ *   what of it still stands cannot be said by comparing; `part`: of a value one line tells, a part is the step's still and another is not
  */
 export function viewWithout(now, steps) {
     let view = now;
@@ -148,12 +163,13 @@ export function viewWithout(now, steps) {
             if (b && !a && !n) { configs[id] = b.config; open.set(id, !isClosed(b)); }
             else if (!b && a && n) added.add(id);
             else if (b && a && n) {
-                configs[id] = configWithout(n.type, n.config, b.config, a.config, (key) => clashes.push({ step, panel: id, key }));
+                configs[id] = configWithout(n.type, n.config, b.config, a.config, (key, part) => clashes.push({ step, panel: id, key, part }));
                 if (isClosed(b) !== isClosed(a) && isClosed(n) === isClosed(a)) open.set(id, !isClosed(b));
             }
         }
         const same = open.size === on.size && [...open].every(([id, is]) => on.has(id) && !isClosed(on.get(id)) === is);
-        const rest = Object.fromEntries(Object.entries(partWithout({ ...view, layout: null }, { ...step.before, layout: null }, { ...step.after, layout: null }, undefined, 'view') || {}).filter(([k]) => k !== 'layout'));
+        const rest = Object.fromEntries(Object.entries(partWithout({ ...view, layout: null }, { ...step.before, layout: null }, { ...step.after, layout: null },
+            (keys) => { if (keys) clashes.push({ step, panel: null, key: keys[0], part: true }); }, 'view') || {}).filter(([k]) => k !== 'layout'));
         const panelConfigs = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, open.get(id) ? Object.fromEntries(Object.entries(config).filter(([k]) => k !== '_closed')) : { ...config, _closed: true }]));
         view = { ...rest, layout: { ...view.layout, panelConfigs, ...(same ? {} : { hierarchy: [...open].filter(([, is]) => is).map(([id]) => ({ type: 'tile', id })) }) } };
     }

@@ -50,6 +50,7 @@ function saidSince(mine, steps, base, now) {
     return out;
 }
 
+const NOT_TOLD = ' (one step; what you had before could not be told)';
 const settings = ({ panel, of }) => (of || []).map((key) => `${panel}|${key}`);
 
 /**
@@ -87,10 +88,16 @@ async function comparedSince({ changes, mine, shown, now, compare }) {
     const whole = !yours ? told0 : withOther(told0, yours, others.length === 1 ? `by ${quoted(others[0])}` : 'by another agent');
     const closed = new Set(linkPanels(now).filter((p) => p.config._closed).map((p) => p.id));
     whole.others.push(...[...own.added].map((id) => newLine(id, titleIn(now, id), closed.has(id))));
+    // a value of which an agent's part still stands beside somebody else's: neither what it was before nor whose it is can be said in one line
+    const inPart = (line, clashes) => clashes.filter(({ panel, key, part }) => part && settings(line).includes(`${panel}|${key}`) && (!line.part || (line.part === 'search') === TOLD_TOGETHER.config.search.includes(key)));
+    const noted = (line) => ({ ...line, text: line.text + NOT_TOLD, whole: line.whole + NOT_TOLD });
+    for (const lines of ['filters', 'others']) whole[lines] = whole[lines].map((line, i) => (inPart(line, [...own.clashes, ...had.clashes]).length ? noted(told0[lines][i]) : line));
     const about = (c) => new Set([...c.told.filters, ...c.told.others].flatMap(settings));
+    // what a step was made of is not the user's where an agent had changed the same thing before it
+    const asItWas = (step, line) => (changes.slice(changes.indexOf(step) + 1).some((c) => c.told && settings(line).some((s) => about(c).has(s))) ? noted(line) : line);
     const [last, first] = [about(newest), new Set(before.filter((c) => c.told).flatMap((c) => [...about(c)]))];
     // where somebody else changed the same thing since, the step is said as it was
-    const steps = own.clashes.filter(({ step }) => shown.includes(step) && step.told)
+    const steps = own.clashes.filter(({ step, part }) => !part && shown.includes(step) && step.told)
         .flatMap(({ step, panel, key }) => [...step.told.filters, ...step.told.others].filter((line) => line.hides && settings(line).includes(`${panel}|${key}`)).map((line) => [step, line]));
     const isLast = (line) => !settings(line).length || settings(line).some((s) => last.has(s)) || !settings(line).some((s) => first.has(s) || !before.length);
     const isOld = (line) => !isLast(line) && settings(line).some((s) => first.has(s));
@@ -99,8 +106,8 @@ async function comparedSince({ changes, mine, shown, now, compare }) {
     // and one that somebody changed again since is not on screen any more
     const is = (view, id, key) => (id ? settingsOf(view, id) : view)[key];
     const stands = ({ panel, of }) => of.every((key) => (key === 'searchBuilderConfig' ? sameFilter(is(newest.after, panel, key), is(now, panel, key)) : equal(is(newest.after, panel, key), is(now, panel, key))));
-    const gone = (list, again, before0) => list.filter((line) => line.old !== undefined && (line.panel || TOLD_TOGETHER.view.cells.includes(line.of[0])) && settings(line).length && !settings(line).some((s) => lines.has(s) || said.has(s)))
-        .map((line) => { const more = stands(line) ? before0 : again; return { ...line, text: line.text + more, whole: line.whole + more }; });
+    const gone = (list, again, before0) => list.filter((line) => line.old !== undefined && (line.panel || TOLD_TOGETHER.view.cells.includes(line.of[0])) && settings(line).length && !settings(line).some((s) => lines.has(s) || said.has(s)) && !inPart(line, own.clashes.filter(({ step }) => step === newest)).length)
+        .map((line) => { const back = stands(line), more = back ? before0 : again, one = { ...line, text: line.text + more, whole: line.whole + more }; return back ? one : asItWas(newest, one); });
     const told = { ...whole, filters: [...whole.filters.filter((l) => !isOld(l)), ...gone(newest.told.filters, ' Changed again since.', ' As it was before.')],
         others: [...whole.others.filter((l) => !isOld(l)), ...gone(newest.told.others, ', changed again since', ', as it was before')] };
     const reaches = told.filters.length > 0 || !whole.filters.some(isOld);
@@ -108,8 +115,17 @@ async function comparedSince({ changes, mine, shown, now, compare }) {
     const texts = new Map([told.others, old.others].map((lines) => [lines, new Set(lines.map((l) => l.text))]));
     for (const [step, line] of new Set(steps)) {
         const into = step === newest ? told.others : old.others;
-        const note = ' (one step; what you had before could not be told)';
-        if (!texts.get(into).has(line.text)) into.push({ ...line, text: line.text + note, whole: line.whole + note });
+        if (!texts.get(into).has(line.text)) into.push(noted(line));
+    }
+    // a step of which a part still stands is said for as long as it does, whatever the agent did next
+    for (const step of new Set(own.clashes.filter(({ step: one, part }) => part && shown.includes(one) && one.told).map((c) => c.step))) {
+        const of = own.clashes.filter((c) => c.step === step);
+        for (const [list, more] of [['filters', ' Changed again since.'], ['others', ', changed again since']]) {
+            for (const line of step.told[list].filter((one) => inPart(one, of).length)) {
+                // `hides`: named in the notice itself, never only counted there
+                (step === newest ? told : old)[list].push(asItWas(step, { ...line, text: line.text + more, whole: line.whole + more, hides: true }));
+            }
+        }
     }
     return { told: { ...told, reach: reaches ? whole.reach : [] }, earlier: linesOf(old) };
 }
