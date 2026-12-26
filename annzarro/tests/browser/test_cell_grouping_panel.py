@@ -986,6 +986,17 @@ def test_a_reply_leaves_the_open_menu_of_a_factor_alone_and_its_card_is_drawn_wh
         assert page.evaluate("() => document.activeElement.className").endswith("az-card__more"), "the focus stays on the card's button"
 
 
+def test_two_factors_of_one_column_that_change_places_close_the_open_menu(page, served):
+    """An entry acts on the place of its card: "Remove" under the old menu would take the other factor."""
+    named = {**CELL_TYPE, "labels": {"label": "Mine"}}
+    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE, named])})
+    _ready(page)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__more")
+    page.wait_for_selector(MENU)
+    page.evaluate("([id, partitionings]) => window.PanelManager.getPanel(id).updateConfig({partitionings})", [GA, [named, CELL_TYPE]])
+    until(page, "(m) => !document.querySelector(m)", MENU)
+
+
 def test_a_factor_that_goes_takes_its_open_menu_with_it_at_once(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
     _ready(page)

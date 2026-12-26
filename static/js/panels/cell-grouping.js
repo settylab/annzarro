@@ -635,7 +635,7 @@ function createFactors({ D, id, model, on }) {
     }
 
     const cards = [];       // the entity cards on the page now: their menus are destroyed when the list is drawn again
-    const redraw = createCardRedraw({ cards: () => cards, draw, menus: () => { const m = model(), ps = m.recipe.partitionings; return ps.map((p, i) => [p.source, cardMenuItems(i, ps.length, factorKind(p), m.missing.has(i))]); } });
+    const redraw = createCardRedraw({ cards: () => cards, draw, menus: () => { const m = model(), ps = m.recipe.partitionings; return ps.map((p, i) => [p, cardMenuItems(i, ps.length, factorKind(p), m.missing.has(i))]); } });
 
     function card(i, p, n) {
         const m = model();

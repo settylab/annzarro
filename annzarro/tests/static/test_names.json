@@ -3875,7 +3875,8 @@
   "test_the_add_menu_names_the_source_of_each_entry",
   "test_the_cell_name_column_makes_one_group_per_cell",
   "test_the_grouping_tile_has_no_hide_controls_and_a_table_still_toggles",
-  "test_too_many_groups_is_refused_with_the_count_and_the_way_out"
+  "test_too_many_groups_is_refused_with_the_count_and_the_way_out",
+  "test_two_factors_of_one_column_that_change_places_close_the_open_menu"
  ],
  "annzarro/tests/browser/test_cell_grouping_popovers.py": [
   "test_each_form_is_its_own_popover",
@@ -4650,6 +4651,7 @@
   "test_narrow_upset_exports"
  ],
  "annzarro/tests/browser/test_entity_cards.py": [
+  "test_a_change_under_an_open_menu_of_a_section_is_drawn_when_it_closes_and_so_is_its_undo",
   "test_a_rename_in_progress_survives_a_redraw_of_the_list",
   "test_a_twelve_character_title_shows_in_full_at_700px",
   "test_card_head_opens_the_source",
