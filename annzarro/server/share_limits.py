@@ -75,7 +75,7 @@ class _Followed:
 
 def follow(response, guest) -> None:
     """Let ``response`` end with the link of ``guest`` where it is sent block by block."""
-    if not response.is_streamed:
+    if not response.is_streamed or response.status_code >= 400:          # an error is no calculation any more
         return
     app, places, held = current_app._get_current_object(), _places(), g.pop("share_place", None)
 
