@@ -164,6 +164,27 @@ def test_the_button_the_line_and_the_strip_say_what_waits_in_the_same_words(view
     assert page.get_attribute(STRIP, "aria-label") == page.get_attribute(STRIP, "title") == f"Agents: unfold the panel. {words} for you."
 
 
+def test_a_drawing_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it(view):  # noqa: F811
+    mock = AgentMock()
+    mock.grants, mock.renders = [grant("g1")], [_render("r1")]
+    page = view(mock)
+    _panel(page)
+    page.wait_for_selector(".agents-card[data-render=r1] button:text-is('Draw')")
+    mock.renders = [{**_render("r1", status="declined"), "status_why": "The user paused all agents."}]      # what the server makes of it at the press
+    page.click("button:text-is('Pause all agents')")
+    line = page.locator("#agents-pane-you .agents-ended")
+    expect(line).to_contain_text("’s drawing ended before you answered, because you paused all agents.", timeout=30000)
+    assert "Claude Code" in line.locator(".agents-frame-text").inner_text(), "the name stands in the agent's frame"
+    assert _focus_key(page) == "pause-all" and page.inner_text(FOR_YOU) == "For you" and page.locator(".agents-badge:visible").count() == 0
+    assert "Nothing is waiting." in page.inner_text("#agents-pane-you")
+    mock.renders = []
+    mock.bump()
+    expect_stays(lambda: line.count() == 1, "no later answer takes the line away", page=page, seconds=3)
+    line.locator("button:text-is('Dismiss')").click()
+    expect(line).to_have_count(0)
+    assert page.evaluate("() => document.activeElement.textContent") == "Waiting for you", "the focus stays in the part"
+
+
 def test_a_running_drawing_and_the_stops_for_all_stand_above_every_part(view):  # noqa: F811
     mock = AgentMock()
     mock.grants, mock.renders = [grant("g1")], [_render("r1", status="waiting_idle")]

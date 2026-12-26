@@ -1,14 +1,16 @@
 """static/js/agents/contract.json is what the server says to the page: written by ``python -m annzarro.server.agent.contract``, held current
 here, and every word in it held to the module that owns it (design 0.10.0, one source, section 6 and check 1)."""
 import argparse
+import inspect
 import json
 import math
 import os
+import re
 
 import pytest
 
 from annzarro.agent.bridge import command as bridge_command
-from annzarro.server.agent import contract, page_routes, proposal_routes, render_routes, request_routes
+from annzarro.server.agent import contract, page_routes, proposal_routes, render_routes, renders, request_routes
 from annzarro.server.agent.shape import Shape, WHOLE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -346,3 +348,11 @@ if __name__ == "__main__":   # pragma: no cover
         with open(VECTORS, "w", encoding="utf-8") as out:
             out.write(json.dumps(vectors(), indent=1, sort_keys=True) + "\n")
         print(VECTORS)
+
+
+def test_the_reasons_the_panel_tells_of_are_the_servers():
+    """static/js/agents/ended.js knows a drawing's end by the server's sentence: each it names is one the server says."""
+    with open(os.path.join(ROOT, "static", "js", "agents", "ended.js"), encoding="utf-8") as fh:
+        named = re.findall(r"^    '(The [^']+\.|Images [^']+\.)':", fh.read(), re.M)
+    source = inspect.getsource(renders)
+    assert len(named) == 4 and not [sentence for sentence in named if f'"{sentence}"' not in source], named

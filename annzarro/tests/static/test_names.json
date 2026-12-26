@@ -2593,6 +2593,7 @@
  ],
  "annzarro/tests/browser/test_agents_panel_parts.py": [
   "test_a_decision_that_fails_is_said_also_after_the_user_went_to_another_part",
+  "test_a_drawing_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it",
   "test_a_running_drawing_and_the_stops_for_all_stand_above_every_part",
   "test_an_agent_that_asked_just_before_the_opening_counts_unless_the_user_went_on",
   "test_fold_leaves_a_strip_with_the_count_and_no_plot_under_it",
@@ -10022,6 +10023,12 @@
   "the planned sizes follow the page\\'s own arithmetic for a row without a height",
   "the upload carries the plot facts, and images only for a plot that was drawn",
   "tile sizes come from the layout tree, nothing is drawn to read them"
+ ],
+ "annzarro/tests/js/agents-ended.test.mjs": [
+  "a drawing that waited says which press ended it",
+  "a line stays until the user dismisses it, whatever comes later, and none is left for another user",
+  "a proposal is told when its agent was revoked, not when it was decided or its agent ended the session",
+  "nothing is said of what the user answered, of what time or the agent ended, and of what did not wait for them"
  ],
  "annzarro/tests/js/agents-evux-page.test.mjs": [
   "a dataset is called what the server says the dataset button calls it, the whole path its tooltip",
@@ -21368,6 +21375,7 @@
   "test_the_dollar_finder_sees_a_dollar_inside_a_group",
   "test_the_levels_are_the_registry_s_and_not_a_second_list",
   "test_the_page_runs_what_the_limits_say_about_each_other",
+  "test_the_reasons_the_panel_tells_of_are_the_servers",
   "test_the_shape_and_the_tool_gate_are_one_validator",
   "test_the_vectors_reach_every_key_and_both_verdicts",
   "test_violation_names_the_bound_a_value_breaks"
