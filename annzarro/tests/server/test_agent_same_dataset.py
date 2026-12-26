@@ -1,4 +1,5 @@
 """One text means one dataset: what an agent is given under a text is the file the page opens under it (``datasets.resolve``)."""
+import json
 import os
 
 import pytest
@@ -119,6 +120,8 @@ def test_what_waits_ends_when_the_datasets_link_is_pointed_at_another_file(tmp_p
     from annzarro.tests.server.rich_store import make_rich_store
     from annzarro.tests.server.test_agent_proposals import doc
     from annzarro.tests.server.test_agent_told_names import ask
+    tmp_path = tmp_path / ("d" * max(1, 90 - len(str(tmp_path / "data")) - 1))          # so long that a sentence holds only the beginning of the link's path
+    tmp_path.mkdir()
     app, _ = agent_keys.world(tmp_path, monkeypatch, agent={"connections": True})
     data = tmp_path / "data"
     old, new = (make_rich_store(data / f"{name}.zarr", zarr2=True) and data / f"{name}.zarr" for name in ("old", "new"))
@@ -139,7 +142,14 @@ def test_what_waits_ends_when_the_datasets_link_is_pointed_at_another_file(tmp_p
     rows = proposals.read(app.config)["proposals"][pid], renders.read(app.config)["requests"][rid]
     why = "Another file lies at the dataset's place now."
     assert [(r["status"], r["why"]) for r in rows] == ([("withdrawn", why), ("declined", why)] if ends else [("pending", None), ("queued", "")])
-    assert str(data) not in tab.get("state").get_data(as_text=True).replace(str(link), ""), "the page is not told where the file is"
+    state = tab.poll()
+
+    def written(text):
+        return json.dumps(text, ensure_ascii=False)[1:-1]
+    said = json.dumps(state, ensure_ascii=False)
+    for text in (str(link), *(row["dataset_text"] for row in state["activity_tail"] if row.get("dataset_text"))):
+        said = said.replace(written(text), "")          # the second as far as a sentence holds it: the page puts the name in its place
+    assert not [text for text in (str(data), "old.zarr", "new.zarr") if written(text) in said], "the page is not told where the file is"
     ask(agent, "describe_dataset", dataset="current.zarr")
     assert ask(agent, "propose_view", **propose)["status"] == "pending", "the agent goes on with what lies there now"
 
