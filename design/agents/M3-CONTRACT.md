@@ -1165,7 +1165,7 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
 - **No single cell is named.** `describe_dataset` counts the groups of one cell (`single_cell_levels`) without their names, and tells no lowest and highest value where
   only one cell has a value. A group the user picked or hid in a view the agent may see is told by its name, also where it holds one cell.
   `get_view` writes `<cell name>` for a focused or locked cell. A document sent back with it keeps the user's own cells
-  there. An agent's own document that names a cell, has a condition on the cell names or searches in a Cell Table is refused: `cell_named`, the same
+  there. An agent's own document that names a cell, has a condition on the cell names, colors or places a plot by them (or by a column with a group for each cell) or searches in a Cell Table is refused: `cell_named`, the same
   whether the cell exists or not. `render` refuses `<cell name>` (`cell_withheld`), but for the focus, which it leaves out.
 - **No number of a set with a condition.** A condition is anything that chooses cells or genes: the cells shown, the filter or search of a table, chosen levels, bins, a set
   by a threshold, hidden outliers, the smallest group. `get_render`, `get_proposal` and `get_view` then leave out the counts and every sentence that
@@ -1221,7 +1221,9 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
 ### 17.7 What stays
 
 - A right taken away and given again while a tool works is not noticed. Between the last look and the last byte there is a moment that no look can close.
-- The picture of a drawing shows numbers and can show the values of single cells, with Values off as well: that is what Images gives.
+- The picture of a drawing shows the names of groups and numbers and can show the values of single cells, with Values off as well: that is what Images gives. A
+  group of one cell is named like any other.
+- A picture drawn while Values were on stays as it was drawn. A page loaded before an update draws as before until it is loaded anew.
 - A group without a cell is still named, with 0 cells.
 - A dataset given by name that is a link: `Take away` keeps out the file it leads to at that moment.
 - A proposal that waits for a filter its agent has not seen can tell it that a table has one, not which condition it holds.

@@ -129,8 +129,8 @@ It cannot accept a proposal for you or give itself more access, and it changes y
 
 Two choices for each dataset, in the agent's row, decide what more it gets:
 
-- **Images**: whether it may have plots drawn: **Off**, **Ask each time** or **Always**. A picture can show numbers and the values of single cells,
-  also while **Values** is off.
+- **Images**: whether it may have plots drawn: **Off**, **Ask each time** or **Always**. A picture can show the names of groups, numbers and the values of single
+  cells, also while **Values** is off.
 - **Values (exact coordinates and the numbers of plots)**: the numbers behind the plots, such as cell counts and
   colour ranges. It is off until you tick it. Without it, the agent is not told how many cells a filter leaves, nor the name of a single cell.
   Where a site does not offer it, a line says so in its place.

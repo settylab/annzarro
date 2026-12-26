@@ -167,8 +167,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "write the whole filter and delete the two marks, propose new panels with `add`, or ask the user"),
     Row(("cell_withheld",), ("note",), "the set holds `<cell name>`, which `get_view` writes for a cell while Values are off: in a proposal the page keeps the "
         "user's own cell there; `render` refuses the set", "for a drawing, leave out the locked cell, the condition or the search"),
-    Row(("cell_named",), ("error",), "without Values, a set you write names no single cell: no focused or locked cell, no condition on the cell names, no search in a "
-        "Cell Table (it reads them)", "leave it out (the user's own focus stays), choose cells by a column, or ask the user to turn Values on"),
+    Row(("cell_named",), ("error",), "without Values, a set you write names no single cell: no focused or locked cell, no condition on the cell names, no plot "
+        "colored or placed by them (or by a column with a group for each cell), no search in a Cell Table (it reads them)", "leave it out (the user's own focus stays), choose cells by a column, or ask the user to turn Values on"),
     Row(("typed_text_withheld",), ("note",), "without Values, the text typed into the filter or search of a table is not repeated", "the table may show fewer rows than the dataset has: "
         "do not read it as unfiltered, and say so when you report"),
     Row(("names_not_checked",), ("note",), f"the cell or gene names of the dataset were not read (`message` gives the reason; the check reads no more than "
@@ -1073,6 +1073,11 @@ def _check_cells_named(walker: _Walker, cfg: Dict[str, Any]) -> None:
         walker.say(*CELL_NAMED, key, hint=CELL_NAMED_HINT)
 
 
+def _is_cell_ids(col: Optional[Dict[str, Any]], facts: DatasetFacts) -> bool:
+    """Whether a column has a group for each cell, so that it names them."""
+    return bool(col) and col.get("kind") == "categorical" and col.get("categories") == facts.n_obs > 1
+
+
 def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cfg: Dict[str, Any], add: Callable[[Dict[str, Any]], None],
                 values: bool = True, stored: bool = False) -> None:
     slots = walker.schema["slots"]
@@ -1088,8 +1093,10 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
         say = lambda level, code, message, *extra, **kw: walker.say(level, code, message, *(parts + extra), **kw)    # noqa: E731
         if _is_table_slot(entry):
             cols, full = tables[slot]
-            if entry["indexKey"] and key == "_index" and entry["axis"] == "cells" and (item["factor"] or ref.get("hiddenLevels")) and not (values or stored):
-                say(*CELL_NAMED, "key", hint=CELL_NAMED_HINT)          # a group for each cell
+            # a figure prints them: a tick, a legend entry or a group for each cell. A plot's hover and a table's column are in no figure
+            drawn = item["factor"] or ref.get("hiddenLevels") or (walker.entry.get("plot") and parts[0] != "hoverInfo")
+            if drawn and entry["axis"] == "cells" and not (values or stored) and (entry["indexKey"] and key == "_index" or _is_cell_ids(cols.get(key), facts)):
+                say(*CELL_NAMED, "key", hint=CELL_NAMED_HINT)
                 continue
             if (entry["indexKey"] and key == "_index") or key in cols:
                 col = cols.get(key)
