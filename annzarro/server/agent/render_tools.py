@@ -115,13 +115,7 @@ def render(config, user, user_name, grant, args) -> dict:
     return {**_shown(config, grant, made, choice), **({"findings": findings} if findings else {}), "next": NEXT_AFTER_RENDER}
 
 
-def subset_not_applied(record) -> bool:
-    """Whether the drawing shows other cells than the set asked for. The comparison is the shared one (``filter_intent.same_subset``: the
-    server's own canonical form of what the set wrote), never a raw compare of the two."""
-    from annzarro.agent.filter_intent import same_subset
-    if not isinstance(record, dict) or not isinstance(record.get("requested"), dict):
-        return False
-    return not same_subset(record["requested"], record.get("applied"))
+subset_not_applied = told.subset_not_applied
 
 
 def _not_applied(got) -> bool:
@@ -150,7 +144,10 @@ NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_render 
 
 def _shown(config, grant, req, choice) -> dict:
     """A drawing as its agent is told it: its dataset by the name the agent knows."""
-    return {**renders.shown(config, req, choice=choice), "dataset": datasets.told_as(config, renders._name(req["user"]), grant, req["dataset"])}
+    out = renders.shown(config, req, choice=choice)
+    if told.no_numbers(config, req):
+        out["status_why"] = told.without_numbers(out["status_why"], "why")
+    return {**out, "dataset": datasets.told_as(config, renders._name(req["user"]), grant, req["dataset"])}
 
 
 def _need_may_draw(config, grant, req):
@@ -205,7 +202,7 @@ def get_render(config, user, grant, rid) -> dict:
         raise _refuse(error) from None
     _need_may_draw(config, grant, req)
     choice = told.choose(config, req)          # once for the whole answer
-    svg = told.gives_svg(config, req, choice)
+    svg, bare = told.gives_svg(config, req, choice), told.no_numbers(config, req)
     out = _shown(config, grant, req, choice)
     names = renders.told_panels(req, choice)
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
@@ -216,6 +213,9 @@ def get_render(config, user, grant, rid) -> dict:
             if not stored:
                 continue
             got, name = renders.told_facts(stored, choice), names[i] if names else None
+            if bare:
+                facts = told.without_numbers({k: got.get(k) for k in ("message", "reason", "why", "coverage", "notices")})
+                got = {**got, **facts, "subset": got.get("subset") and {"applied": not _not_applied(got)}, "subset_applied": not _not_applied(got)}
             ref = name["handle"] if name else p["id"]
             images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f) and (svg or f != "svg")}
             item = {**render_linkage.of_panel(req, p["id"], got, document, name), "title": (name or renders.titled(p))["title"], "ok": got["ok"],

@@ -180,7 +180,9 @@ def row(*, pid, user, grant, agent, dataset, mode, description, reason, document
             "counted": counted_by_layout(document),
             "has_subset": has_subset(document), "subset": view_form.subset_of(document["view"]["subset"]) if has_subset(document) else None,
             "warnings": sum(1 for f in findings if f.get("level") == "warning"),
-            "render": render, "withheld": withheld, "stored": bool(stored), "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
+            "render": render, "withheld": withheld, "stored": bool(stored), 
+            # a set that does not say which cells, or only adds plots, shows the cells of the open view, and that can have a filter
+            "filtered": mode == "add" or not has_subset(document) or told.has_condition(document), "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
             "bytes": len(text.encode("utf-8")) + (len(json.dumps(withheld["pairs"])) if withheld else 0)}, text
 
 
@@ -310,10 +312,11 @@ NEXT = {
 }
 
 
-def _latest_result(record, detail, choice):
+def _latest_result(record, detail, choice, bare):
     """The newest result of any phase. ``detail``: whether the agent may also have the message, coverage and notices of a panel; its
     state it always has (contract 4.3, decided at the hand-out). ``choice``: what ``told.choose`` said for this answer. Without Values the panels
-    are named as they are told, and of the filter only the counts are given (its conditions are typed text)."""
+    are named as they are told, and of the filter only the counts are given (its conditions are typed text). ``bare`` (``told.no_numbers``): no number
+    of the page's is given, and of the filter only whether it was applied."""
     if not record["results"]:
         return None
     phase, got = max(record["results"].items(), key=lambda item: item[1]["at"])
@@ -326,21 +329,24 @@ def _latest_result(record, detail, choice):
             more = {"note": told.NO_FORM}
             handles = {p["id"]: f"p{i}" for i, p in enumerate(record["panels"])}
             panels = {handles[k]: {"state": v["state"]} if isinstance(v, dict) and v.get("state") in told.WORDS else {} for k, v in panels.items() if k in handles}
+    if bare:
+        subset = got["subset"] and {"applied": not told.subset_not_applied(got["subset"])}
+        panels = told.without_numbers(panels)
     if panels is not None and not detail:
         panels = {k: ({"state": v["state"]} if isinstance(v, dict) and "state" in v else {}) for k, v in panels.items()}
     return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": subset, **more}
 
 
-def public(record, form, *, now, document=None, findings=None, detail=False, choice=None) -> dict:
+def public(record, form, *, now, document=None, findings=None, detail=False, choice=None, bare=None) -> dict:
     """One row as it is told. ``form``: ``card`` (``state.proposals``), ``page`` (``GET proposals/<id>``, with ``document`` text and
     ``findings``) or ``agent`` (``get_proposal``; ``detail`` and ``choice`` as in :func:`_latest_result`; without
-    a choice, as while Values are off). The agent form never holds the document."""
+    a choice, as while Values are off; ``bare`` likewise). The agent form never holds the document."""
     if form == "agent":
         looked = reviewing(record, now)
         return {"proposal": record["id"], "dataset": record["dataset"], "mode": record["mode"], "status": record["status"],
                 "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]), "sha256": record["sha256"],
                 "reviewing": looked, "decided": iso(record["decided_ts"]), "applied": record["applied"], "why": record["why"],
-                "result": _latest_result(record, detail, choice or told.strictest(record)), "next": NEXT["reviewing" if looked else record["status"]]}
+                "result": _latest_result(record, detail, choice or told.strictest(record), record.get("filtered", True) if bare is None else bare), "next": NEXT["reviewing" if looked else record["status"]]}
     out = {"id": record["id"], "grant": record["grant"], "agent": record["agent"], "dataset": record["dataset"], "mode": record["mode"],
            "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
            "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],

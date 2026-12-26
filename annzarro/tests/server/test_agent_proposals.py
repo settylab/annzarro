@@ -556,6 +556,7 @@ def test_a_result_is_kept_in_its_normal_form_and_only_for_the_proposals_panels(w
 
 
 def test_a_result_holds_no_condition_the_proposal_did_not_name(world):
+    world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "values": True})      # else no part of a filter is told
     mine = {"col": "a_column", "op": "in", "values": ["x", "y"]}
     pid = world.ok(set=doc(subset={"where": [mine]}))["proposal"]
     applied = {"where": [{**mine, "values": ["x", "USERS_OWN"]}, {"col": "USERS_COLUMN", "op": "==", "value": 1},
@@ -830,6 +831,7 @@ def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_proposal(world
 
 
 def test_a_result_holds_the_users_n_and_seed_no_more_than_their_filter(world):
+    world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "values": True})      # else no part of a filter is told
     mine = {"col": "a_column", "op": "contains", "value": "x"}
     for spec, kept in (({"where": [mine]}, {"where": [mine]}), ({"where": [mine], "n": 100, "seed": 1}, {"where": [mine], "n": 100, "seed": 1})):
         pid = world.ok(set=doc(subset=spec))["proposal"]

@@ -1,0 +1,175 @@
+"""Values off and a set with a condition: an answer says what was drawn and why something is missing, and leaves the page's numbers out."""
+import copy
+import json
+
+import pytest
+
+from annzarro.server.agent import grants, render_tools, renders, told
+from annzarro.tests.server.agent_helpers import make_world, Page, upload
+from annzarro.tests.server.test_agent_mcp import call, on_disk
+from annzarro.tests.server.test_agent_proposals import doc, TILE, World
+from annzarro.tests.server.test_agent_renders import CLAIM, document, Env, png
+
+WHERE = {"where": [{"col": "a_column", "op": ">", "value": 7}]}
+CONDITIONS = {
+    "subset": {"view": {"subset": WHERE}},
+    "table filter": {"config": {"searchBuilderConfig": {"logic": "AND", "criteria": [{"data": "a", "condition": ">", "value": ["7"]}]}}},
+    "table search": {"config": {"searchText": "abc"}},
+    "colour limits": {"config": {"hideOutliers": True, "colorMax": 7}},
+    "levels": {"config": {"x": {"source": {}, "levels": ["a"]}}},
+    "bins": {"config": {"x": {"source": {}, "binning": {"range": [0, 7]}}}},
+}
+
+
+def with_condition(made, name):
+    made, extra = copy.deepcopy(made), CONDITIONS[name]
+    made["view"].update(extra.get("view", {}))
+    if "config" in extra:
+        configs = made["view"]["layout"].setdefault("panelConfigs", {})
+        first = next(iter(configs), TILE)
+        configs[first] = {**configs.get(first, {}), **extra["config"]}
+    return made
+
+
+def record(n):
+    """What a page reports of a plot that shows ``n`` of 200 cells."""
+    return {"state": "ready", "message": f"{n} cells pass the filter.",
+            "coverage": {"shown": n, "total": 200, "unit": "cells", "role": "restricts", "complete": False, "headline": f"{n} of 200 cells",
+                         "lines": [f"{200 - n:,} filtered out", "Gene CD8A is drawn"],
+                         "gaps": [{"reason": "filtered", "kind": "levels", "detail": f"{200 - n} cells", "source": "levels", "count": 200 - n}]},
+            "notices": [{"kind": "filtered", "level": "notice", "origin": "gap", "reason": "filtered", "text": f"{200 - n} cells are hidden"}]}
+
+
+def subset(n, spec=WHERE):
+    return {"requested": spec, "applied": spec, "n": n, "n_total": 200}
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    app = make_world(tmp_path)
+    e = Env(app, Page(app))
+    monkeypatch.setattr(renders, "clock", lambda: e.now)
+    monkeypatch.setattr(grants, "clock", lambda: e.now)
+    with app.app_context():
+        yield e
+
+
+def drawn(env, document_, n, values=False, spec=WHERE):
+    gid = env.agent(images="on", values=values)
+    rid = env.make(gid, document=document_)["id"]
+    token = env.claim(rid)[1]
+    env.put(rid, token, "cell-plot-a", env.ok(png(), **record(n), subset=subset(n, spec)))
+    env.put(rid, token, "cell-plot-b", {**env.ok(png()), "ok": False, "images": {}, "state": "error", "reason": f"{n} cells are too many"})
+    env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+    return gid, rid
+
+
+def answer(env, gid, rid):
+    return render_tools.get_render(env.app.config, env.user, env.grant(gid), rid)
+
+
+def plain(answer, *ids):
+    text = json.dumps(answer, sort_keys=True, default=str)
+    for one in ids:
+        text = text.replace(one, "ID")
+    return text
+
+
+@pytest.mark.parametrize("name", list(CONDITIONS))
+def test_a_drawing_with_a_condition_answers_the_same_for_37_and_38_cells(env, name):
+    made = with_condition(document(), name)
+    told_ = []
+    for n in (37, 38):
+        gid, rid = drawn(env, made, n)
+        out = answer(env, gid, rid)
+        told_.append(plain(out, gid, rid, out["agent"]))
+    assert told_[0] == told_[1]
+
+
+def test_a_drawing_with_a_condition_still_says_what_is_missing_and_whether_the_filter_was_applied(env):
+    made = with_condition(document(), "subset")
+    first, second = answer(env, *drawn(env, made, 37))["results"]
+    assert first["subset"] == {"applied": True} and "findings" not in first
+    assert first["coverage"] == {"unit": "cells", "role": "restricts", "complete": False, "headline": "", "lines": ["", "Gene CD8A is drawn"],
+                                 "gaps": [{"reason": "filtered", "kind": "levels", "detail": "", "source": "levels"}]}
+    assert first["notices"] == [{"kind": "filtered", "level": "notice", "origin": "gap", "reason": "filtered", "text": ""}]
+    assert second["state"] == "error" and second["reason"] == ""
+    gid, rid = drawn(env, made, 37, spec=None)
+    env_answer = answer(env, gid, rid)["results"][0]
+    assert env_answer["subset"] == {"applied": True}, "the page named no filter it was asked for"
+
+
+def test_a_drawing_that_did_not_apply_its_filter_says_so_without_a_number(env):
+    gid = env.agent(images="on")
+    rid = env.make(gid, document=with_condition(document(), "subset"))["id"]
+    token = env.claim(rid)[1]
+    env.put(rid, token, "cell-plot-a", env.ok(png(), **record(37), subset={**subset(37), "applied": {"n": 37}}))
+    first = answer(env, gid, rid)["results"][0]
+    assert first["subset"] == {"applied": False} and [f["code"] for f in first["findings"]] == ["subset_not_applied"]
+
+
+@pytest.mark.parametrize("made,values", [(document(), False), (with_condition(document(), "subset"), True)])
+def test_a_set_without_a_condition_and_an_agent_with_values_get_every_number(env, made, values):
+    gid, rid = drawn(env, made, 37, values=values)
+    out = answer(env, gid, rid)
+    first, sent = out["results"][0], record(37)
+    assert first["coverage"] == sent["coverage"] and first["notices"] == sent["notices"] and first["message"] == sent["message"]
+    assert first["subset"]["n"] == 37 and first["subset"]["n_total"] == 200 and out["status_why"] == "37 cells are too many"
+
+
+def test_values_are_asked_at_each_answer(env):
+    gid, rid = drawn(env, with_condition(document(), "subset"), 37)
+    scope = lambda on: env.page.post(f"grants/{gid}/scope", {"dataset": on_disk(env.app, "a.zarr"), "values": on})   # noqa: E731
+    seen = lambda: answer(env, gid, rid)["results"][0]["coverage"].get("shown")   # noqa: E731
+    assert seen() is None
+    assert scope(True).status_code == 200 and seen() == 37
+    assert scope(False).status_code == 200 and seen() is None
+
+
+@pytest.mark.parametrize("args", [{"set": doc(subset=WHERE)}, {"set": doc(), "mode": "add"}, {"set": doc()}],
+                         ids=["filter", "added to the open view", "cells of the open view"])
+def test_the_result_of_a_proposal_is_the_same_for_37_and_38_cells(tmp_path, args):
+    world = World(tmp_path)
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    pid = world.ok(**args)["proposal"]
+    told_ = []
+    for n in (37, 38):
+        assert world.result(pid, "preview", panels={TILE: record(n)}, subset=subset(n)).status_code == 200
+        got = world.get(pid)["result"]
+        told_.append({**got, "at": None})
+    assert told_[0] == told_[1] and told_[0]["panels"][TILE]["coverage"]["complete"] is False
+    assert told_[0]["subset"] == ({"applied": True} if "subset" in args["set"]["view"] else None)
+    world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "values": True})
+    assert world.get(pid)["result"]["panels"][TILE]["coverage"]["shown"] == 38
+
+
+def test_the_result_of_a_proposal_that_names_its_cells_without_a_condition_keeps_its_numbers(tmp_path):
+    world = World(tmp_path)
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    spec = {"n": 100, "seed": 0}
+    pid = world.ok(set=doc(subset=spec))["proposal"]
+    world.result(pid, "preview", panels={TILE: record(100)}, subset=subset(100, spec))
+    got = world.get(pid)["result"]
+    assert got["subset"]["n"] == 100 and got["panels"][TILE]["coverage"]["shown"] == 100
+
+
+@pytest.mark.parametrize("name", [None, *CONDITIONS])
+def test_the_view_of_the_user_tells_its_numbers_only_without_a_condition(tmp_path, name):
+    world = World(tmp_path)
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    view = doc()["view"] if name is None else with_condition(doc(), name)["view"]
+    told_ = []
+    for n in (37, 38):
+        assert world.page.put("view", upload(view=view, panels={TILE: record(n)})).status_code == 200
+        out, is_error = call(world.client, world.token, "get_view")
+        assert not is_error and "filtered" not in out
+        told_.append({**out, "age_s": 0})
+    assert (told_[0] == told_[1]) is (name is not None)
+    assert told_[0]["panels"][TILE]["coverage"].get("shown") == (37 if name is None else None)
+    world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "values": True})
+    assert call(world.client, world.token, "get_view")[0]["panels"][TILE]["coverage"]["shown"] == 38
+
+
+def test_what_is_a_condition():
+    assert not told.has_condition({"view": {"subset": {"n": 5, "where": []}, "layout": {"panelConfigs": {"a": {"searchText": "", "hideOutliers": False}}}}})
+    assert told.has_condition({"view": {"panels": [{"type": "cell-count", "config": {"y": {"binning": {"bins": 5}}}}]}})

@@ -132,7 +132,7 @@ box, AnnZarro never receives your view for it.
 The agent's row can give it more or less, dataset by dataset. **Images** decides whether it may have plots drawn.
 Images can show the values of single cells, also while **Values** is off.
 **Values (exact coordinates and the numbers of plots)** also gives it the numbers behind the plots, such as cell counts and
-colour ranges. It is off until you tick it. Where a site does not offer it, a line says so in its place.
+colour ranges. Without it, an agent is not told how many cells a filter leaves. It is off until you tick it. Where a site does not offer it, a line says so in its place.
 
 **Choose datasets…** in the row gives the agent more datasets, all you ticked in one step. If one of them cannot be opened, none is added:
 AnnZarro names it and clears its tick, and one more press adds the others. Each starts with **Images** at **Ask each time** and without

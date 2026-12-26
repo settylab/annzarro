@@ -95,15 +95,67 @@ def choose(config, held) -> str:
 def gives_svg(config, held, choice) -> bool:
     """Whether an SVG drawn for ``held`` may be read in the answer ``choice`` was made for: it carries exact coordinates, so an agent's own set
     needs Values for it too. Of a stored set ``choice`` says it already: one answer asks once, or it could mix two states."""
-    if held.get("stored") is not False:
-        return choice == RAW
+    return choice == RAW if held.get("stored") is not False else _values_now(config, held)
+
+
+def _values_now(config, held) -> bool:
     grant = store.read(config)["grants"].get(held["grant"])
     return grant is not None and datasets.values_allowed(config, grant, held["dataset"])
+
+
+def no_numbers(config, held) -> bool:
+    """Whether the answer about ``held`` leaves the page's numbers out: Values are off now, and the set chooses cells or genes by a condition
+    (``filtered``, :func:`has_condition`; a record without the mark counts as one that does). How many are left is a number of the data, whoever wrote the set."""
+    return held.get("filtered", True) and not _values_now(config, held)
 
 
 def strictest(held) -> str:
     """The choice for ``held`` while Values are off."""
     return RAW if held.get("stored") is False else WITHHELD if held.get("withheld") else NOTHING
+
+
+# ---- the numbers of a set with a condition ---------------------------------------------------------------------------------------------
+
+#: The keys, at any depth of a set, that choose cells or genes by a value: the subset's and a table's filter, a table's search, a factor's levels and
+#: bins, what a Cell Plot or Gene Plot hides outside its colour limits, the smallest group kept. A number of cells to draw (``n``) is no condition.
+CONDITIONS = frozenset({"where", "criteria", "searchText", "filteredCells", "filteredGenes", "subsettedGenes", "levels", "binning", "hideOutliers",
+                        "small", "minSize"})
+_COUNTED = re.compile(r"(?<![^\W\d])\d")         # a number of a sentence, and not the digit of a name (CD8A)
+
+
+def has_condition(document) -> bool:
+    """Whether a set, or a view, holds one of :data:`CONDITIONS` that is not empty."""
+    todo = [document]
+    while todo:
+        value = todo.pop()
+        if isinstance(value, dict):
+            if any(value.get(key) for key in CONDITIONS):
+                return True
+            todo.extend(value.values())
+        elif isinstance(value, list):
+            todo.extend(value)
+    return False
+
+
+def without_numbers(value, key=""):
+    """What a page reports of a plot without its numbers and without each sentence that holds one; states, reasons and kinds stay."""
+    if isinstance(value, dict):
+        made = ((k, without_numbers(v, k)) for k, v in value.items())
+        return {k: v for k, v in made if v is not _DROP}
+    if isinstance(value, list):
+        return [v for v in (without_numbers(x, key) for x in value) if v is not _DROP]
+    if isinstance(value, str) and key in TEXTS:
+        return "" if _COUNTED.search(_LABEL.sub("", value)) else value          # `<free text 1>` stands for a name
+    return _DROP if isinstance(value, (int, float)) and not isinstance(value, bool) else value
+
+
+def subset_not_applied(record) -> bool:
+    """Whether the drawing shows other cells than the set asked for. The comparison is the shared one (``filter_intent.same_subset``: the
+    server's own canonical form of what the set wrote), never a raw compare of the two."""
+    from annzarro.agent.filter_intent import same_subset
+    if not isinstance(record, dict) or not isinstance(record.get("requested"), dict):
+        return False
+    return not same_subset(record["requested"], record.get("applied"))
 
 
 # ---- made when the record is stored ------------------------------------------------------------------------------------------------

@@ -168,7 +168,8 @@ def _told(ctx, pid) -> dict:
     _need_dataset(ctx, row)
     # decided at the hand-out (contract 4.3): a panel's state is always told, the rest only where its images or its view would be
     detail = bool(ctx.grant["see_view"]) or renders.may_draw(ctx.config, ctx.grant, row["dataset"]).answer == "on"
-    return {**form.public(row, "agent", now=proposals.clock(), detail=detail, choice=told.choose(ctx.config, row)),
+    return {**form.public(row, "agent", now=proposals.clock(), detail=detail, choice=told.choose(ctx.config, row),
+                          bare=told.no_numbers(ctx.config, row)),
             "dataset": datasets.told_as(ctx.config, ctx.user_name, ctx.grant, row["dataset"])}
 
 
