@@ -7,7 +7,7 @@
  * `adoptUnrecordedViewport`).
  * Pure: no DOM.
  */
-import { namesFor } from '../utils/names-of-dataset.js';
+import { namesFor, namesMoved, withKeptNamesOf } from '../utils/names-of-dataset.js';
 
 const NOTED = ['filteredCells', 'filteredGenes', 'currentEntries', 'closedSelection', 'subsettedCells', 'subsettedGenes'];
 const ZOOM = ['viewport2D', 'viewport3D', 'camera'];
@@ -38,17 +38,19 @@ function keptOf(configs) {
 
 /**
  * @param {object} document - a panel set's document
- * @param {{made: string, open: string}} paths - the dataset it was made for and the one on screen
+ * @param {{made: string, open: string, shown: ?object}} on - the dataset it was made for, the one on screen, and the view there where it
+ *   replaces that: names the user gave on other datasets stay kept in a grouping that comes back
  * @returns {{document: object, kept: object, byName: boolean}} a copy to open over another dataset; `kept`: see `keptOf`; `byName`: groups are
  *   chosen in it, and matched by their names
  */
-export function forAnother(document, { made, open }) {
+export function forAnother(document, { made, open, shown = null }) {
     const copy = structuredClone(document);
-    const view = copy.view || {};
+    const view = withKeptNamesOf(copy.view || {}, shown);      // before the move: a grouping with names of its own is not looked at after it
+    copy.view = view;
     if (view.constants) for (const key of ['taxonomyId', 'taxonomySource']) delete view.constants[key];
     delete view.store;      // the page would take what it opens for that dataset's
     const panels = (view.layout && view.layout.panelConfigs) || {};
-    for (const id of Object.keys(panels)) panels[id] = namesFor(panels[id], made, open);
+    for (const id of Object.keys(panels)) panels[id] = namesFor(namesMoved(panels[id], made), made, open);
     const configs = Object.values(panels);
     for (const config of configs) for (const key of NOTED) delete config[key];
     for (const [id, config] of Object.entries(panels)) {

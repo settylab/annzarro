@@ -369,7 +369,7 @@ export function createProposals(env) {
         const on = host().dataset();
         const got = await load(proposal);
         if (!got.document) { say(NOT_READ, 'warning'); return { status: got.problem }; }
-        const another = forAnother(got.document, { made: proposal.dataset, open: on });
+        const another = forAnother(got.document, { made: proposal.dataset, open: on, shown: proposal.mode === MODE.add ? null : SessionManager.captureView() });
         try {
             await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: on, here: true });
         } catch (error) {
