@@ -18,7 +18,13 @@ function refusedWords(paths, names) {
     return `Nothing was allowed: ${listed} cannot be opened. ${paths.length === 1 ? 'Its tick is' : 'Their ticks are'} cleared, so you can go on without ${paths.length === 1 ? 'it' : 'them'}.`;
 }
 
-let asking = false;      // one question at a time, also while it has stepped aside for the dataset browser
+/** The question that is asked now, also while it has stepped aside for the dataset browser: one at a time. An answer on its way holds up no other. */
+let asked = null;
+function takeTurn() {
+    let done;
+    const mine = asked = new Promise((resolve) => { done = resolve; });
+    return () => { if (asked === mine) asked = null; done(); };
+}
 
 const counted = (n) => (n === 1 ? 'Add 1 dataset' : `Add ${n} datasets`);
 
@@ -50,12 +56,12 @@ export function chooseForAgent(grant, { images, names, add }) {
  * @param {() => boolean} o.still - false once the page was locked, or shows another user's agents
  */
 export async function allowWithDatasets(datasets, o) {
-    if (asking) return;
-    asking = true;
-    try { await askUntilAnswered(datasets, o); } finally { asking = false; }
+    if (asked) return;
+    const turn = { end: takeTurn() };
+    try { await askUntilAnswered(datasets, o, turn); } finally { turn.end(); }
 }
 
-async function askUntilAnswered(datasets, { ask, send, again, still }) {
+async function askUntilAnswered(datasets, { ask, send, again, still }, turn) {
     let kept = { datasets: datasets.map((d) => ({ ...d, off: false })), note: null };
     for (;;) {
         const answer = await ask(kept);
@@ -71,8 +77,11 @@ async function askUntilAnswered(datasets, { ask, send, again, still }) {
             });
             kept = { ...chosen, datasets: [...listed, ...added.map((path) => ({ path, label: datasetWords(path), off: false }))], note: null };
         } else {
+            turn.end();
             const refused = await send(chosen);
             if (!refused) return;
+            while (asked) await asked;      // the user has gone on to another agent meanwhile
+            turn.end = takeTurn();
             kept = { ...chosen, datasets: listed.map((d) => (refused.includes(d.path) ? { ...d, off: true } : d)), note: refusedWords(refused) };
         }
         const now = still() && await again(kept);
