@@ -140,6 +140,7 @@ def app(tmp_path, monkeypatch):
     access.set_restricted(made.config, "bob", True)
     made.folder, made.clock = str(data), LoginClock()
     monkeypatch.setattr(core, "time", made.clock)
+    monkeypatch.setattr("annzarro.server.share_routes.TRIES", 10 ** 6)       # as the refreshes: no pair is split by the limit on tries
     return made
 
 
