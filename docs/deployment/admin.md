@@ -660,9 +660,9 @@ run `annzarro agent new-key --now`.
 run `annzarro agent new-key --now`, which ends all agents of everybody). The files say who was allowed when the copy was made: an agent that was revoked since would
 be allowed again, and on a running AnnZarro without sign-in a page that was locked since would be open again.
 
-**A file that cannot be read.** Where `agents.json` or another file of the agents in the state directory is damaged, for example by a full disk, AnnZarro runs and no agent works.
+**A file that cannot be read.** Where `agents.json` or another file of the agents in the state directory is damaged, for example by a full disk, or was put back by another user so that AnnZarro may not read it, AnnZarro runs and no agent works.
 The log and, for an administrator or on the computer where AnnZarro runs, the **Agents** button say which file it is. AnnZarro leaves it as it is. Put back a copy
-that is whole, or move it away; after a start with such a file, restart AnnZarro.
+that is whole and readable for the user AnnZarro runs as, or move it away; after a start with such a file, restart AnnZarro.
 
 #### Codes, shared machines and settings
 

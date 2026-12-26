@@ -100,6 +100,12 @@ def test_another_file_that_may_not_be_read_is_no_word_about_agents(running, monk
 ROWS = {"agents": "grants", "proposals": "proposals", "guides": "guides", "drawings": "requests", "activity": "records"}
 
 
+def test_a_grant_that_lacks_what_every_grant_has_keeps_only_the_agents_off(running):
+    app, _, _ = running
+    cut(store.path(app.config), '{"grants": {"x": {"key": "k"}}}')
+    assert "agents.json" in start_again(app).test_client().get("/api/v1/agent/cannot-start").get_json()["reason"]
+
+
 @pytest.mark.parametrize("rows", ["7", '{"x": 7}', "[7]"])
 @pytest.mark.parametrize("what", KEPT)
 def test_a_file_edited_into_another_form_keeps_only_the_agents_off(running, what, rows):
