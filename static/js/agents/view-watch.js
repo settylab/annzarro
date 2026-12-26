@@ -11,7 +11,7 @@ const ACTS = ['pointerdown', 'touchstart', 'keydown', 'wheel', 'input', 'drop', 
  * @param {object} env
  * @param {EventTarget} env.target - where the user's acts are heard (the page's window)
  * @param {() => ({view: string, position: number, still: boolean})} env.view - the view on screen as one text, its history entry, and whether nothing is
- *   on its way (app/proposal-host.js `seen`)
+ *   on its way (app/proposal-host.js `seen`); an empty text: not known, as before the panels stand
  */
 export function createViewWatch({ target, view }) {
     let acts = 0;
@@ -29,8 +29,8 @@ export function createViewWatch({ target, view }) {
         untouched(from) { const now = look(); return same(from, now) && from.acts === now.acts; },
         /** The look after an agent's own change that began at `stood`. What the user did meanwhile is not the agent's: the view is then not known. */
         applied(stood) { const now = look(); return { ...now, still: stood.acts === now.acts }; },
-        /** Whether another view is on screen than at the look `from`: what a card says. */
-        differs: (from) => view().view !== from.view,
+        /** Whether another view is on screen than at the look `from`: what a card says. A look before the panels stood takes the first view that is known. */
+        differs(from) { const now = view().view; if (!from.view) from.view = now; return now !== from.view; },
         /** A number that grows when the view changes: what is drawn from a comparison with the view holds as long as it stays. */
         count() {
             const now = view().view;

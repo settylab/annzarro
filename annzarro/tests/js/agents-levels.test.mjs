@@ -169,6 +169,25 @@ test('a proposal under a level of this page is accepted with auto, announced wit
     assert.equal(w.auto.acting(), null);
 });
 
+test('a proposal that comes before the panels stand waits as a card for good, and its card says no change of the view until there is one', async () => {
+    const { createViewWatch } = await load('agents/view-watch.js');
+    const w = await world({ view: '', still: false, idle: false });
+    await w.propose();
+    let shown = { view: '', position: 0, still: false };
+    const watch = createViewWatch({ target: new EventTarget(), view: () => shown });
+    const came = watch.look();
+    assert.equal(watch.differs(came), false, 'not known yet');
+    Object.assign(w, { view: 'the link of the user', still: true });       // the page has come to rest
+    shown = { view: 'the link of the user', position: 0, still: true };
+    w.goIdle();
+    await w.auto.settled();
+    assert.deepEqual(w.accepted, [], 'it was made for a view this page did not know');
+    assert.equal(watch.differs(came), false, 'the first view that is known is the one it came to, for the sentence');
+    assert.equal(watch.same(came), false, 'and not for going in without a press');
+    shown = { ...shown, view: 'another colour' };
+    assert.equal(watch.differs(came), true);
+});
+
 test('the notice names what the page found changed, three of them, beside the words of the agent; Review has them all', async () => {
     const w = await world({ lines: ['a', 'b', 'c', 'd', 'e'] });
     await w.propose();

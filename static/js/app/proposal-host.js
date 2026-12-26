@@ -67,8 +67,8 @@ export function createProposalHost(page) {
     host = {
         position,
         /** The view on screen as one text, without what the page fills in itself, its history entry, and whether nothing is on its way: a view is, until its panels stand, and what they draw then is no other view (agents/view-watch.js). */
-        seen: () => ({ view: withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`), position: position(),
-            still: viewSettled(() => applying(viewsDrawing())) && !viewOpening() && !page.history.underWay() }),
+        seen: () => (!page.panels.isReady() ? { view: '', position: position(), still: false } : { view: withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`), position: position(),
+            still: viewSettled(() => applying(viewsDrawing())) && !viewOpening() && !page.history.underWay() }),       // before the panels have their place: not known
         /** The dataset on screen, or null. */
         dataset: () => DataManager.getCurrentDataset() || null,
         keptWhere: () => page.keptIntent().where,

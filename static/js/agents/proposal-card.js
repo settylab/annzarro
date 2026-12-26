@@ -11,6 +11,7 @@ import { WAY } from './proposal-apply.js';
 import { titleIn } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
 import { changesOnScreen, diffOnScreen } from '../app/kept-filter.js';
+import { PanelManager } from '../panel-manager.js';
 import { SessionManager } from '../session-manager.js';
 import { panelSetToView, closePlanPanels } from '../utils/deeplink.js';
 import { panelIconStrip, savedSetPanels } from '../ui/panel-entry.js';
@@ -96,7 +97,7 @@ export function proposalCard(proposal, ctx) {
         h('div', {}, framed(proposal.agent), ` proposes · ${MODE_WORDS[proposal.mode] || MODE_WORDS.replace}`),
         h('div', { class: 'small text-muted', text: clock(proposal.created) }),
         framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, proposal.agent));
-    const view = proposal.unseen_filters && here ? SessionManager.captureView() : null;
+    const view = proposal.unseen_filters && here && PanelManager.isReady() ? SessionManager.captureView() : null;
     for (const id of proposal.unseen_filters || []) {
         const title = view && titleIn(view, id);
         if (title) card.append(h('p', { class: 'small mb-1 agents-unseen-filter', text: `${quoted(title)} has a filter this agent has not seen.` }));

@@ -82,7 +82,10 @@ export function createPoller({ read, onState, onLocked, onOff = () => {}, contex
             if (r.status === 'changed') { etag = r.etag; last = r.state; onState(r.state); }
         } catch (error) {
             failures += 1;
-            if (answered) console.error('The page failed on the state of the agents:', error);      // a fault of the page, not of the connection
+            if (answered) {         // a fault of the page, not of the connection: it has not shown this answer, so the whole one is asked for
+                etag = null;
+                console.error('The page failed on the state of the agents:', error);
+            }
         } finally {
             running = false;
         }

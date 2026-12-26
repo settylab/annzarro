@@ -2746,6 +2746,7 @@
   "test_polling_asks_every_30_s_when_there_are_no_agents_and_every_20_s_when_there_are",
   "test_polling_on_an_unlocked_page_with_login_off_asks_every_20_s_even_with_no_agent",
   "test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all",
+  "test_the_agents_state_that_comes_before_the_panels_stand_is_shown",
   "test_the_always_tick_follows_the_render_record_not_the_page_s_own_guess",
   "test_the_button_does_not_push_the_header_past_the_window",
   "test_the_consent_card_names_kinds_in_annzarros_words_and_frames_the_agents_titles",
@@ -10186,6 +10187,7 @@
   "poller: a kick while a request runs makes one more request, not two at once",
   "poller: agents off on the server is told, and the page goes on asking without the old ETag",
   "poller: an answer older than what is shown is dropped with its ETag, and the state is asked again at once",
+  "poller: an answer the page failed on is asked for whole again, so it is shown though nothing changed since",
   "poller: errors back off from 20 s to a minute and recover",
   "poller: locked stops it for good until kicked again",
   "poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state",
@@ -10378,6 +10380,7 @@
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
   "a page that goes gives its levels back with keepalive; a level set to ask stops the renewals",
   "a page with input waits until idle, and applies nothing if the tab was hidden or the proposal ended while it waited",
+  "a proposal that comes before the panels stand waits as a card for good, and its card says no change of the view until there is one",
   "a proposal under a level of this page is accepted with auto, announced with Undo and Review, and the button says so for 3 s",
   "a refused accept leaves the card and says nothing",
   "a renewal refused for good ends the holding here; one without an answer does not",
@@ -10473,6 +10476,7 @@
   "without a press nothing is told as accepted that is not on screen: the proposal waits as a card"
  ],
  "annzarro/tests/js/agents-proposal-wiring.test.mjs": [
+  "a card with a filter its agent has not seen is drawn before the panels stand too, without the name of the table",
   "another dataset opened is asked about at once: the rows say nothing of it yet",
   "with the modules there is no error",
   "without the proposal modules the console has an error and each proposal a card that says so"

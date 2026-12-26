@@ -83,3 +83,20 @@ test('another dataset opened is asked about at once: the rows say nothing of it 
     await controller.poller.settled();
     assert.deepEqual(asked, ['b.zarr']);
 });
+
+test('a card with a filter its agent has not seen is drawn before the panels stand too, without the name of the table', async (t) => {
+    watchErrors(t);
+    globalThis.window = Object.assign(new EventTarget(), { location: { origin: 'http://127.0.0.1:39487', pathname: '/', search: '', hash: '' }, history: { state: null } });
+    t.after(() => { delete globalThis.window; });
+    globalThis.location = { origin: 'http://127.0.0.1:39487', hostname: '127.0.0.1', pathname: '/', protocol: 'http:' };
+    install();
+    const { proposalCard } = await import('../../../static/js/agents/proposal-card.js');
+    const { PanelManager } = await import('../../../static/js/panel-manager.js');
+    assert.equal(PanelManager.isReady(), false);
+    const proposal = { id: 'b'.repeat(32), agent: 'Claude', dataset: 'a.zarr', is_open: true, held_against: 'a.zarr', mode: 'replace', description: 'one', reason: 'two', created: '2026-12-26T10:00:00Z',
+        unseen_filters: ['cell-table-a'] };
+    const card = proposalCard(proposal, { proposals: { previewing: () => null, opening: () => false, load: () => new Promise(() => {}) }, openDataset: () => 'a.zarr', keptWhere: () => undefined, names: {},
+        cache: new Map(), key: 'k', moved: () => false });
+    assert.match(card.textContent, /Accept/);
+    assert.equal(card.querySelectorAll('.agents-unseen-filter').length, 0);
+});

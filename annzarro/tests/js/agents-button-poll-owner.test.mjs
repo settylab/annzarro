@@ -146,6 +146,19 @@ test("poller: sends the ETag back, keeps going at the cadence, a 304 keeps the s
     assert.equal(r.timers.at(-1).ms, OPEN_MS, "no grants left: an open page is still heard of");
 });
 
+test("poller: an answer the page failed on is asked for whole again, so it is shown though nothing changed since", async () => {
+    const timers = [], tags = [], seen = [];
+    let stands = false;
+    const p = createPoller({ read: async (tag) => { tags.push(tag); return tag ? { status: "unchanged" } : { status: "changed", state: { grants: [] }, etag: "e" }; }, now: () => NOW,
+        clearTimer() {}, onLocked() {}, onState: (s) => { if (!stands) throw new Error("a fault of the page"); seen.push(s); }, setTimer: (fn) => timers.push(fn) });
+    const said = console.error;
+    console.error = () => {};
+    try { await p.kick(); } finally { console.error = said; }
+    stands = true;
+    for (let i = 0; i < 2; i++) { timers.at(-1)(); await p.settled(); }
+    assert.deepEqual([tags, seen.length], [[null, null, "e"], 1]);
+});
+
 test("poller: with no grants it asks every 30 s, so that the server knows the page is open", async () => {
     const r = rig([{ status: "changed", state: { grants: [] }, etag: "x" }]);
     await r.poller.kick();

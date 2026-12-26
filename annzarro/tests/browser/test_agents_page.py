@@ -173,6 +173,9 @@ def _chosen(request):
     return body
 
 
+STANDS = """async () => (await import(new URL('static/js/panel-manager.js', document.baseURI).href)).PanelManager.isReady()"""
+
+
 def _until_count(page, mock, method, tail, at_least):
     """Wait on the condition "the mock has seen `at_least` such requests" (the page asks the test through an exposed function)."""
     if not getattr(page, "_agents_mock_exposed", False):
@@ -705,6 +708,33 @@ def _clocked(browser, mock):
     page = ctx.new_page()
     page.clock.install()
     return ctx, page
+
+
+def test_the_agents_state_that_comes_before_the_panels_stand_is_shown(on_server, browser):
+    """The page waits for its settings before it makes the place of the panels; the first answer about the agents may be quicker."""
+    root, _ = on_server
+    mock = AgentMock(login=True)
+    mock.grants = [grant("g1")]
+    ctx, page = _context(browser, mock), None
+    try:
+        page = ctx.new_page()
+        said, held = [], []
+        page.on("console", lambda m: said.append(m.text) if m.type == "error" else None)
+        page.route("**/api/v1/policy/effective*", lambda route: held.append(route))
+        page.goto(root)
+        _until_count(page, mock, "GET", "state", 1)
+        page.wait_for_selector("#btn-agents[aria-label*='1 allowed, none active']", timeout=15000)
+        assert held and page.evaluate(STANDS) is False, "the panels have no place yet"
+        page.unroute("**/api/v1/policy/effective*")
+        for route in held:
+            route.continue_()
+        page.wait_for_function(f"({STANDS})()", timeout=30000)
+        assert [text for text in said if "failed on the state of the agents" in text] == []
+        _panel(page)
+        show_part(page, "Agents")
+        page.wait_for_selector(".agents-row[data-grant='g1']", timeout=5000)
+    finally:
+        ctx.close()
 
 
 def test_polling_asks_every_30_s_when_there_are_no_agents_and_every_20_s_when_there_are(on_server, browser):
