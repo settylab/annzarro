@@ -275,7 +275,7 @@ def test_auth_me(app, open_app):
     assert isinstance(me.pop("remote_stores"), bool)
     assert me.pop("csrf"), "a signed-in page can fetch its current token (utils/csrf.js)"
     assert me == {"auth_enabled": True, "username": "root", "is_admin": True, "exposed": False,
-                  "may_open_any_path": True, "restricted": False, "can_refresh": True, "may_share": True}
+                  "may_open_any_path": True, "restricted": False, "can_refresh": True, "may_share": True, "has_shared": False}
     bob = _client(app, "bob").get("/api/v1/auth/me").get_json()
     assert (bob["is_admin"], bob["may_share"]) == (False, False)          # links that need no account: administrators, unless the setting says users
     assert app.test_client().get("/api/v1/auth/me").status_code == 401

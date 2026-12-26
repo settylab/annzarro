@@ -153,7 +153,7 @@ def test_an_administrator_ends_all_links_and_nobody_else_does(world):
     made(alice, own), made(alice, own)
     assert alice.post(f"{API}/end-all", {}).status_code == 403
     reply = Browser(app, "root").post(f"{API}/end-all", {})
-    assert (reply.status_code, reply.get_json()) == (200, {"ended": 2})
+    assert (reply.status_code, reply.get_json()) == (200, {"ended": 2, "owners": {"alice": 2}})
     assert {link["state"] for link in share_links_of(app).values()} == {share_links.ENDED}
 
 
