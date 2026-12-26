@@ -157,7 +157,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   D1 view-diff compares saved-form configs and shows "Other settings: <keys>" and "Layout: arrangement changed" (no
   false Unchanged); D2 `link` / `open` copy the set's description into the link's view, and the field goes to Q10;
   D3 `agent.connections` is a read-only Settings row; D4 the Connect text and the token file carry the full
-  32-character instance id (an 8-character prefix can be forged); D5 the default grant name is "AnnZarro bridge"
+  32-character instance id (an 8-character prefix can be forged); D5 the default grant name is "Agent"
   (no account name); D6 is amendment 5; D7 is design-0100-filter-intent; D8 a note `column_name_not_checked` where
   obsm columns are checked by position only. Routing: D1, D2(a), D8 to the filter-intent M1 lane; D3 to server-core;
   D4 to the page lane (Connect text) and the bridge; D5 to the bridge.

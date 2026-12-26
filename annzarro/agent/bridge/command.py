@@ -26,7 +26,7 @@ from annzarro.agent.bridge import app, key_connect, key_local, key_mcp, local, r
 
 EXTRA_HELP = ("For an http address only this proxy is used; for an https address else that of HTTPS_PROXY or ALL_PROXY, and NO_PROXY is "
               "honoured. A SOCKS proxy (socks5h://host:port) needs the extra annzarro[socks].")
-DEFAULT_NAME = "AnnZarro bridge"  # no account name: it is sent to the server and shown in its grant list (D5)
+DEFAULT_NAME = "Agent"  # no account name: it is sent to the server and shown in its grant list (D5)
 
 
 def _state_dir(args) -> str:
