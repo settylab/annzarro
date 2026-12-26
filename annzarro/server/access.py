@@ -97,7 +97,7 @@ import time
 import unicodedata
 import urllib.parse
 
-from flask import current_app, g, has_request_context, jsonify, request
+from flask import current_app, g, has_app_context, has_request_context, jsonify, request
 
 from ..core.remote import _Prefix, get_remote_policy, is_remote_path, validate_remote_url
 from . import atomic_store, confinement, permissions
@@ -213,14 +213,23 @@ def is_restricted(user, config=None):
 
     False for no entry (the default), for ``restricted: false`` and for a
     missing user name. True when ``access.json`` is unreadable: whoever asks
-    cannot be shown to be unrestricted. Callers skip admins first.
+    cannot be shown to be unrestricted. True for an account that is not there
+    (it was removed while its request runs). Callers skip admins first.
     """
     if not user:
         return False
+    if _is_gone(user):
+        return True
     principals, error = _read(config)
     if error:
         return True
     return any(_flag(principals[name]) for name in principals_of(user) if name in principals)
+
+
+def _is_gone(user):
+    """Whether there is a users table to ask, and no such account in it. Without sign-in, and for the command line, there is none."""
+    manager = getattr(current_app, "auth_manager", None) if has_app_context() else None
+    return manager is not None and manager.get_user(user) is None
 
 
 def _is_admin(user):

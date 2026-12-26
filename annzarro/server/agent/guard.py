@@ -24,7 +24,7 @@ from functools import wraps
 
 from flask import abort, current_app, g, jsonify, request, session
 
-from annzarro.server import access, csrf, listeners
+from annzarro.server import access, csrf, listeners, permissions
 from annzarro.server.policy import agents as settings
 from annzarro.utils import host_words
 from annzarro.utils.loopback import is_loopback
@@ -317,6 +317,7 @@ def _no_cookies():
     when the request began, so its content is dropped below the dict's change tracking: the request sees an empty session and the
     browser's cookie is neither rewritten nor deleted."""
     request.environ.pop("HTTP_COOKIE", None)
+    request.environ.pop(permissions.ASKED_BY, None)
     request.__dict__.pop("cookies", None)
     dict.clear(session._get_current_object())
 
