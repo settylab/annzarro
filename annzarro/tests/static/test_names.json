@@ -5844,6 +5844,10 @@
   "test_an_obs_colour_keeps_each_cells_value_across_the_same_switch",
   "test_an_obsp_colour_keeps_each_cells_value_when_the_plot_goes_3d_and_back"
  ],
+ "annzarro/tests/browser/test_one_paint_per_resize.py": [
+  "test_a_resize_paints_each_plot_once",
+  "test_a_size_that_changes_without_a_resize_is_painted_at_once"
+ ],
  "annzarro/tests/browser/test_open_link.py": [
   "test_a_link_from_another_server_opens_the_same_panels_here_and_nothing_leaves_this_origin",
   "test_a_link_pasted_outside_a_field_is_offered_never_opened_by_itself",
@@ -13242,6 +13246,7 @@
  ],
  "annzarro/tests/js/gl-markers.test.mjs": [
   "a new opacity carries the selection opacities Plotly derived from the old one (render drift)",
+  "just before a fit the new size is set and nothing is painted: the fit paints",
   "opacity: refused for Plotly\\'s per-point colours, applied to scattergl-calc.js ones",
   "restyleMarkers: 2D plots go to the scene (the highlight at twice the size), 3D and fallback restyle",
   "the focused marker falls back to a restyle when the trace or the axes are not as expected",

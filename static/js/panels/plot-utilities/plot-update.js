@@ -1422,9 +1422,9 @@ export async function drawOutsideRing(plotContainer, data, settings, name) {
  *
  * @param {HTMLElement} plotContainer - The Plotly plot.
  * @param {Object} settings - Plot settings (pointSize, pointOpacity).
- * @returns {Promise<void>} Resolves once Plotly has applied both restyles.
+ * @param {{paint?: boolean}} [how] - `paint: false` just before a fit, which paints every point itself (2D plots). Resolves once both restyles are applied.
  */
-export async function restyleMarkers(plotContainer, settings) {
+export async function restyleMarkers(plotContainer, settings, { paint = true } = {}) {
     // a large plot's highlight is a shape: its size follows the points, its colours the theme
     // the large plot's focus shape alongside, awaited at the end: the sizes go to the scene at once, before anything
     // waits, so a resize fit that follows this call (plot-make.js __azPreFit) reads their padding
@@ -1447,7 +1447,7 @@ export async function restyleMarkers(plotContainer, settings) {
         return keepsOwnMarker(trace) ? null
             : isHighlight(trace) ? { size: focusSize(settings), opacity: focusParams(settings).opacity }
             : { size: settings.pointSize, opacity: settings.pointOpacity };
-    })) {
+    }, paint)) {
         // the regl scene takes size and opacity; the colour goes through Plotly
         for (const i of greyIdx) {
             const color = greyOf(plotContainer.data[i]).color;

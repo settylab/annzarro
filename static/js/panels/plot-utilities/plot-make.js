@@ -756,8 +756,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       if (!applyAutoPointStyle(settings, autoPointCount(plotContainer, settings, keepsOwnMarker), pointStyleBase(), area, true)) return;
       showPointStyle(id, settings);
       plotContainer.__azRestyling = (plotContainer.__azRestyling || 0) + 1;
-      // the regl scene takes the sizes at once (gl-markers.js); the fit that follows reads their padding
-      restyleMarkers(plotContainer, settings).catch(err => console.warn('Point size/opacity not updated:', err && err.message))
+      // the regl scene takes the sizes at once (gl-markers.js); the fit that follows reads their padding, and paints them
+      restyleMarkers(plotContainer, settings, { paint: false }).catch(err => console.warn('Point size/opacity not updated:', err && err.message))
         .finally(() => restyleDone(plotContainer));
     };
     // An image export at its own size: the automatic values for its plot
