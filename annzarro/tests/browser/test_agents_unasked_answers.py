@@ -18,7 +18,7 @@ from annzarro.tests.browser.test_agents_proposals import N, _array, _categorical
 from annzarro.tests.browser.test_what_will_change import view_of  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
-CELL, LIMIT, NUMBERS = 5, 5, (4, 6)
+CELL, LIMIT, NUMBERS = 5, 5, (4.5, 6.5)
 T, G, X, S = "cell-table-T", "gene-table-G", "cell-plot-X", "gene-signature-S"
 STEP = "() => (history.state || {}).azIdx || 0"
 IDS_AND_TIMES = {"proposal", "created", "expires", "decided", "at", "age_s"}
@@ -89,6 +89,15 @@ def _heard(value):
     return [_heard(v) for v in value] if isinstance(value, list) else value
 
 
+def _differences(one, other, where=""):
+    """Each place where two answers differ, with both values."""
+    if isinstance(one, dict) and isinstance(other, dict):
+        return [d for k in sorted({*one, *other}) for d in _differences(one.get(k), other.get(k), f"{where}/{k}")]
+    if isinstance(one, (list, tuple)) and isinstance(other, (list, tuple)) and len(one) == len(other):
+        return [d for i, (a, b) in enumerate(zip(one, other)) for d in _differences(a, b, f"{where}/{i}")]
+    return [] if one == other else [f"{where}: {one!r} and {other!r}"]
+
+
 def _told(server, browser, folder, way, values):  # noqa: F811
     """Everything the agent hears, in order."""
     folder.mkdir()
@@ -101,10 +110,12 @@ def _told(server, browser, folder, way, values):  # noqa: F811
 
     def view(where):
         """``get_view`` once the page has sent a view whose open panels ``where`` holds for."""
+        before = None
         for _ in range(12):
             got = world.tool("get_view")
-            if got["view"] and where(set(got["panels"] or {})):
+            if got["view"] and where(set(got["panels"] or {})) and _heard(got) == before:          # twice the same: the page has come to rest
                 break
+            before = _heard(got)
             expect_stays(lambda: True, "the page sends its view at its own time and the tool has a call limit", page=page, seconds=5.0)
         else:
             raise AssertionError(f"the page did not send the view: {sorted(got['panels'] or {})}")
@@ -153,9 +164,9 @@ def _both(servers, browser, tmp_path, monkeypatch, way, values):  # noqa: F811
 @pytest.mark.parametrize("way", WAYS)
 def test_the_agent_hears_the_same_whatever_the_number_is(servers, browser, tmp_path, monkeypatch, way):  # noqa: F811
     one, other = _both(servers, browser, tmp_path, monkeypatch, way, values=False)
-    assert one == other
+    assert not _differences(one, other), "\n".join(_differences(one, other))
 
 
 def test_with_values_the_two_differ(servers, browser, tmp_path, monkeypatch):  # noqa: F811
     one, other = _both(servers, browser, tmp_path, monkeypatch, "filter", values=True)
-    assert [name for name, _ in one] == [name for name, _ in other] and one != other
+    assert [name for name, _ in one] == [name for name, _ in other] and _differences(one, other)
