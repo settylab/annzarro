@@ -11,6 +11,7 @@ import { notify } from './notify.js';
 import { VOCABULARY } from './vocabulary.js';
 
 const SHOWN = 4;
+const LONGEST = 60;
 let _said = new Set();
 /** @type {Map<string, Object>} grouping -> its groups as last worked out, not looked at yet */
 let _waiting = new Map();
@@ -18,6 +19,13 @@ let _ready = true;
 let _timer = null;
 /** @type {WeakMap<Object, string>} the dataset that was open when a reply was first read: a switch still shows the old one's groups */
 const _datasetOf = new WeakMap();
+
+/** A name as the notice says it: in quotes, on one line, at most `LONGEST` characters. Names come with sets and links other people made. */
+// export-unused-ok: the Node tests read it
+export function shownName(name) {
+    const all = [...String(name).replace(/[\p{C}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim()];
+    return `"${all.slice(0, LONGEST).join('')}${all.length > LONGEST ? '…' : ''}"`;
+}
 
 /** Something opens: what is kept may be said again, once it is open (`namesReady`). */
 export function namesArrival() {
@@ -81,8 +89,8 @@ function flush() {
     const V = VOCABULARY.keptNames;
     for (const from of new Set(hits.map((w) => w.from))) {
         const of = hits.filter((w) => w.from === from);
-        const lines = of.map((w) => V.line(w.title, w.hit.names.slice(0, SHOWN), w.hit.names.length - SHOWN));
-        notify(V.title(nameInMark(from)), [...lines, V.where].join('\n'), 'info', 0,
+        const lines = of.map((w) => V.line(shownName(w.title), w.hit.names.slice(0, SHOWN).map((n) => ({ is: shownName(n.is), was: shownName(n.was) })), w.hit.names.length - SHOWN));
+        notify(V.title(shownName(nameInMark(from))), [...lines, V.where].join('\n'), 'info', 0,
             { label: V.use, run: () => of.forEach((w) => w.use(w.id, from)) });
     }
 }

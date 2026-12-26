@@ -14808,6 +14808,7 @@
   "names given here are this dataset\\'s own, beside the ones kept",
   "names, colours and places are kept aside on another dataset; choices and palettes stay",
   "the dataset a view was saved on: by its path in any spelling, never by its file name alone",
+  "the notice quotes each name in one line of at most 60 characters",
   "the same dataset, and settings with no names, are left alone",
   "the saved form names no folder, and two files of one name are told apart",
   "used here too: in use on both, and a name given here wins",

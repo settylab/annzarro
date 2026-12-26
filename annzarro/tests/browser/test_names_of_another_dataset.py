@@ -121,7 +121,7 @@ def test_a_switch_leaves_the_names_behind_and_brings_them_back(page, served, fac
     _legend(page, b, PLAIN)
     notice = page.locator(NOTICE)
     notice.wait_for(timeout=30000)
-    assert "came along from a.zarr" in notice.inner_text() and "1 was called B cells" in notice.inner_text()
+    assert 'came along from "a.zarr"' in notice.inner_text() and '"1" was called "B cells"' in notice.inner_text()
     assert notice.count() == 1
     open_dataset(page, a)
     _legend(page, a, NAMED)
@@ -249,7 +249,7 @@ def test_a_bin_named_by_hand_is_left_behind_too(page, served):
     open_dataset(page, b)
     notice = page.locator(NOTICE)
     notice.wait_for(timeout=30000)
-    assert "was called Low middle" in notice.inner_text()
+    assert 'was called "Low middle"' in notice.inner_text()
     assert not page.evaluate(has, [PLOT, "Low middle"])
 
 

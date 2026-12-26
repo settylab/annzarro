@@ -34,8 +34,8 @@ const oneSpelling = (path) => String(path).replace(/\\/g, '/').replace(/^(?:\.\/
 // export-unused-ok: the Node tests write settings with it
 export const datasetMark = (path) => `${fileName(path)}#${hashString(oneSpelling(path))}`;
 
-/** The file name in a mark. */
-export const nameInMark = (mark) => String(mark).replace(/#[0-9a-f]+$/, '');
+/** The file name in a mark; the last part alone, should a mark hold a path. */
+export const nameInMark = (mark) => String(mark).replace(/#[0-9a-f]+$/, '').replace(/^.*[\\/]/s, '');
 
 /**
  * Whether the dataset open at `path` (`relPath`: the same within the data folder, null outside it) is the one a view was saved on. Strict:
