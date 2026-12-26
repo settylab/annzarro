@@ -1,9 +1,10 @@
-"""Names, colors and places given to groups belong to the dataset they were given on.
+"""Names, colors and places given to groups belong to the dataset they were given on, and so does a chosen species.
 
 Two made-up datasets with the same cells, genes and cluster names, where cluster "1" holds other cells: over the second one the names
 of the first are kept but not used, a notice offers them, and the first one has them again."""
 import base64
 import json
+import shutil
 import urllib.parse
 
 import numpy as np
@@ -11,11 +12,12 @@ import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import test_gene_set_panel as gene_set  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 from annzarro.tests.e2e.dsb_servers import start  # noqa: E402
 from annzarro.tests.server.test_categorical_codes import _categorical  # noqa: E402
 from annzarro.tests.server.test_focus_rows import _array, _dataframe  # noqa: E402
-from annzarro.tests.ui_helpers import open_dataset  # noqa: E402
+from annzarro.tests.ui_helpers import open_dataset, start_open_dataset  # noqa: E402
 from annzarro.tests.zarr_compat import open_group  # noqa: E402
 
 N = 200
@@ -269,3 +271,59 @@ def test_the_address_brings_the_kept_names_back_and_no_folder_is_in_them(page, s
     _open(page, base, b, view)
     _legend(page, b, NAMED)
     expect_stays(lambda: page.locator(NOTICE).count() == 0, "no notice is expected, so there is no event to wait for", page=page, seconds=1)
+
+
+@pytest.mark.parametrize("over, species", [("mouse_ens.zarr", "10090"), ("symbols.zarr", "9606"), (None, "10116")],
+                         ids=["it-says-mouse", "it-says-nothing", "its-own"])
+def test_the_species_of_a_set_is_for_its_own_dataset(tmp_path_factory, over, species):
+    data = gene_set._species_stores(tmp_path_factory)
+    for name in ("first.zarr", "symbols.zarr"):
+        shutil.copytree(gene_set.STORE, data / name)
+    base, proc = start(tmp_path_factory.mktemp("home"), data)
+    try:
+        with playwright.sync_playwright() as p:
+            browser = p.chromium.launch()
+            context, page, services, errors = gene_set._open(browser, base)
+            asked = []
+            page.on("request", lambda r: asked.append(r.url + (r.post_data or "")) if "mygene.info" in r.url else None)
+            page.goto(gene_set._species_link(base, data / "first.zarr", taxonomy="10116"))
+            gene_set._ready(page)
+            _save(page, "rat")
+            open_dataset(page, str(data / (over or "first.zarr")), base=base)
+            _load(page, "rat", "current")
+            gene_set._ready(page)
+            gene_set.until(page, "([sel, tax]) => { const v = document.querySelector(sel).value; return v.includes({10090: 'Mus musculus', 9606: 'not checked', 10116: 'Rattus'}[tax]); }",
+                           [gene_set.SPECIES_FIELD, species])
+            assert gene_set._taxonomy(page)[0] == species
+            page.click(f"{gene_set.GS} .gs-run")
+            with page.expect_request(lambda r: "mygene.info" in r.url):
+                page.click(f"{gene_set.GS} .gs-consent button:has-text('Send')")
+            assert asked and all(f"species={species}" in text for text in asked), asked
+            assert not errors, errors
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(20)
+
+
+def test_a_dataset_that_does_not_open_leaves_the_chosen_species(tmp_path_factory):
+    data = gene_set._species_stores(tmp_path_factory)
+    shutil.copytree(gene_set.STORE, data / "first.zarr")
+    base, proc = start(tmp_path_factory.mktemp("home"), data)
+    try:
+        with playwright.sync_playwright() as p:
+            browser = p.chromium.launch()
+            context, page, services, errors = gene_set._open(browser, base)
+            page.goto(gene_set._species_link(base, data / "first.zarr", taxonomy="10116"))
+            gene_set._ready(page)
+            before = gene_set._taxonomy(page)
+            assert before[0] == "10116"
+            page.route("**/api/v1/data/dataset_structure*mouse_ens*", lambda route: route.fulfill(status=500, json={"detail": "no"}))
+            start_open_dataset(page, str(data / "mouse_ens.zarr"))
+            page.locator(".notification-error").first.wait_for(timeout=30000)
+            assert page.evaluate("() => window.DataManager ? window.DataManager.getCurrentDataset() : null") in (None, str(data / "first.zarr"))
+            assert gene_set._taxonomy(page) == before
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(20)

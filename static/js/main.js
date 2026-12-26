@@ -924,7 +924,7 @@ const App = (function() {
      * them by) and species. Shared by opening a view and stepping the history.
      * @private
      */
-    async function _applyConstants(constants, datasetPath) {
+    async function _applyConstants(constants, datasetPath, own = true) {
         if (constants.focusedGene) {
             DataManager.setFocusedGene(constants.focusedGene);
         }
@@ -948,7 +948,8 @@ const App = (function() {
                 if (cell && !cell.shown && cell.row !== null) _noticeFocusOutside(constants.focusedCell);
             }
         }
-        if (constants.taxonomyId) {
+        // the species of another dataset is not this one's: the panel finds it, or says that it is not checked
+        if (constants.taxonomyId && own) {
             DataManager.setTaxonomyId(constants.taxonomyId,
                 { source: constants.taxonomySource === 'inferred' ? 'inferred' : 'explicit' });
         }
@@ -1055,7 +1056,7 @@ const App = (function() {
             // 2. Restore the focused gene (drives highlighting + the gene selector), the cell, the species.
             const of = located.saved ? located.saved.abs || located.saved.path : datasetPath;
             const own = !located.saved || isStoreOf(located.saved, datasetPath, located.probe && located.probe.relPath);
-            await _applyConstants(view.constants || {}, datasetPath);
+            await _applyConstants(view.constants || {}, datasetPath, own);
             if (gone()) return _superseded;
             ({ view, closedPanels } = _withNamesFor({ view, closedPanels }, own ? datasetPath : of, datasetPath));
 
