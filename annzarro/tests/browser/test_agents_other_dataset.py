@@ -236,6 +236,40 @@ def test_a_drawn_plot_of_one_bin_says_that_its_group_is_another_here(server, bro
     ctx.close()
 
 
+GROUPING = {"id": "cell-grouping-G", "version": 1, "title": "Types", "partitionings": [{"source": {"type": "obs", "key": "A"}, "labels": {"c:x": "B cells"}}]}
+LEGEND = """([id, named]) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+    return !!(g && g._fullData) && g._fullData.some((t) => t.x && t.x.length && t.name === 'x') === !named && g._fullData.some((t) => t.name === 'B cells') === named; }"""
+
+
+@pytest.mark.parametrize("way", ["drawn", "replace", "add"])
+def test_names_given_to_groups_come_along_unused_and_one_press_uses_them(server, browser, way):  # noqa: F811
+    """As after a switch: cluster 1 of another dataset is another cluster, so the plot shows this dataset's own names until the user says so."""
+    _, a, b = server
+    drawn = "cell-plot-D"
+    of_groups = {**plot(drawn, color={"type": "cell-group", "key": "cell-grouping-G", "column": ""}), "title": "Drawn"}
+    configs = {drawn: of_groups, "cell-grouping-G": GROUPING}
+    if way == "drawn":
+        ctx, page, _ = _with_drawing(browser, server, b, configs)
+        page.click(".agents-drawn-plot button:has-text('Add to this dataset')")
+    else:
+        doc = _doc({drawn: of_groups})
+        doc["view"]["layout"]["panelConfigs"]["cell-grouping-G"] = GROUPING
+        ctx, page, _, _, card = _elsewhere(browser, server, doc, mode=way)
+        page.click(f"{card} button:has-text('{'Add to' if way == 'add' else 'Accept on'} this dataset')")
+    _says(page, "It shows a.zarr now, not b.zarr.")
+    if way == "add":
+        page.wait_for_function("() => window.PanelManager.getAllPanels().length === 3", timeout=60000)
+        page.evaluate("() => { for (const p of window.PanelManager.getAllPanels()) if (p.getConfig().title === 'Drawn') window.PanelManager.reopenClosedPanel(p.getId()); }")
+    shown = page.evaluate("() => window.PanelManager.getAllPanels().find((p) => p.getConfig().title === 'Drawn').getId()")
+    page.wait_for_function(LEGEND, arg=[shown, False], timeout=60000)
+    notice = page.locator(".notification", has_text="Names and colors of groups came along from b.zarr")
+    notice.wait_for(timeout=30000)
+    assert "x was called B cells" in notice.inner_text()
+    notice.get_by_role("button", name="Use them here too").click()
+    page.wait_for_function(LEGEND, arg=[shown, True], timeout=60000)
+    ctx.close()
+
+
 def test_a_drawing_that_is_gone_after_the_switch_adds_nothing(server, browser):  # noqa: F811
     _, _, b = server
     ctx, page, mock = _with_drawing(browser, server, b)

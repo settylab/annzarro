@@ -2654,6 +2654,7 @@
   "test_a_proposal_that_adds_panels_has_both_ways_too",
   "test_a_zoom_is_kept_and_named_and_one_that_would_show_nothing_is_reset",
   "test_accept_on_this_dataset_says_which_one_it_shows_and_sends_no_result",
+  "test_names_given_to_groups_come_along_unused_and_one_press_uses_them",
   "test_neither_way_is_taken_without_the_users_press",
   "test_open_and_accept_is_one_step_there_and_back",
   "test_what_ended_during_the_switch_is_not_accepted"
@@ -10326,6 +10327,8 @@
   "a zoom is given without its record of axes, so that the page resets one that would show nothing",
   "cells, bins and conditions stay as in a panel set of another dataset",
   "columns, genes, groups by name, zoom and ranges stay, and the document given is not changed",
+  "names, colors and places given to groups are kept for the dataset it was made for, and not used here",
+  "the dataset a document says it was saved on goes, so that the page does not take it for that one",
   "the species and the rows a table noted for itself are left out",
   "the words: which dataset, what is kept, and groups by name"
  ],

@@ -5,7 +5,11 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { forAnother, anotherWords } from '../../../static/js/agents/other-dataset.js';
+import { forAnother as ofPaths, anotherWords } from '../../../static/js/agents/other-dataset.js';
+import { datasetMark, keptNames, namesFor } from '../../../static/js/utils/names-of-dataset.js';
+
+const A = '/data/a.zarr', B = '/data/b.zarr';
+const forAnother = (document) => ofPaths(document, { made: A, open: B });
 
 const set = (panelConfigs, view = {}) => ({ view: { v: 1, ...view, layout: { hierarchy: [], panelConfigs } } });
 const made = (config, id = 'cell-plot-A') => { const out = forAnother(set({ [id]: config })); return { ...out, config: out.document.view.layout.panelConfigs[id] }; };
@@ -51,4 +55,19 @@ test('a zoom is given without its record of axes, so that the page resets one th
     const given = set({ 'cell-plot-A': { viewport2D: zoom }, 'cell-count-A': { viewport2D: { ...zoom } } });
     const { panelConfigs } = forAnother(given).document.view.layout;
     assert.deepEqual(panelConfigs, { 'cell-plot-A': { viewport2D: { xrange: [0, 1], yrange: [0, 1] } }, 'cell-count-A': { viewport2D: { ...zoom } } });
+});
+
+test('names, colors and places given to groups are kept for the dataset it was made for, and not used here', () => {
+    const grouping = { partitionings: [{ source: { type: 'obs', key: 'leiden' }, labels: { 'c:1': 'B cells' }, unticked: ['c:2'] }], groupOverrides: [{ key: ['c:3'], label: 'T cells', color: '#ff0000' }] };
+    const given = set({ 'cell-grouping-A': grouping });
+    const config = forAnother(given).document.view.layout.panelConfigs['cell-grouping-A'];
+    assert.deepEqual([config.partitionings, config.groupOverrides], [[{ source: { type: 'obs', key: 'leiden' }, unticked: ['c:2'] }], undefined]);
+    assert.deepEqual(keptNames(config).map((k) => k.from), [datasetMark(A)]);
+    assert.equal(namesFor(config, B, B), config, 'the page finds nothing more to do when it opens it');
+    assert.deepEqual(namesFor(config, B, A).partitionings, grouping.partitionings, 'on their own dataset they are in use again');
+});
+
+test('the dataset a document says it was saved on goes, so that the page does not take it for that one', () => {
+    const given = set({ 'cell-plot-A': {} }, { store: { path: 'a.zarr', name: 'a.zarr' } });
+    assert.equal('store' in forAnother(given).document.view, false);
 });
