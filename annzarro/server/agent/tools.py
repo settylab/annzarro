@@ -278,7 +278,8 @@ def resolve_set(config, user_name, dataset_path, value):
     object), or ``dataset:<name>`` for a set stored in that dataset. Never a file path, share link or address: an agent does not choose
     what the server reads, and ``https://`` sources are refused (M2-CONTRACT section 5)."""
     if value is None or isinstance(value, dict):
-        return value
+        from annzarro.agent.check import without_focus_standin
+        return without_focus_standin(value)
     if not isinstance(value, str):
         raise ToolError("bad_arguments", "set must be a panel set document (an object) or the name of a set stored in the dataset.")
     text = value.strip()

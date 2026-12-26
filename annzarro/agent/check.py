@@ -85,9 +85,19 @@ FILTER_MARKS = ("criteria_total", "withheld")
 #: What stands for a cell's name where Values are off: in the answers (``plotspec/redact.py``) and in the view ``get_view`` tells.
 CELL_STANDIN = "<cell name>"
 CELL_NAMED = ("error", "cell_named", "This names a single cell, or reads the cell names. That needs Values, whether the cell is there or not.")
+CELL_KEPT = ("note", "cell_withheld", "`get_view` withheld a cell's name here: a proposal keeps what the user has, and a drawing cannot be made of it.")
 CELL_NAMED_HINT = "Leave it out: the user's own focused and locked cells stay. Choose cells by a column, or ask the user to turn Values on."
 FILTER_WITHHELD = ("This table has a filter, and its conditions are withheld: it may show fewer rows than the dataset has. A view sent back without them "
                    "would delete the filter.")
+
+
+def without_focus_standin(document: Any) -> Any:
+    """``document`` without a focused cell that is only the stand-in: the page keeps the user's own, and a drawing marks none."""
+    view = document.get("view") if isinstance(document, dict) else None
+    constants = view.get("constants") if isinstance(view, dict) else None
+    if not isinstance(constants, dict) or constants.get("focusedCell") != CELL_STANDIN:
+        return document
+    return {**document, "view": {**view, "constants": {k: v for k, v in constants.items() if k != "focusedCell"}}}
 
 
 def filter_conditions(node: Any) -> int:
@@ -155,6 +165,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "is repeated: it is written as `<free text N>`", "ask again when `message` says so; else say so when you report; with Values the text is shown"),
     Row(("filter_left_out",), ("error",), "the set holds a table whose filter `get_view` left out (`criteria_total`, `withheld`): opened like this it would lose the filter",
         "write the whole filter and delete the two marks, propose new panels with `add`, or ask the user"),
+    Row(("cell_withheld",), ("note",), "the set holds `<cell name>`, which `get_view` writes for a cell while Values are off: in a proposal the page keeps the "
+        "user's own cell there; `render` refuses the set", "for a drawing, leave out the locked cell, the condition or the search"),
     Row(("cell_named",), ("error",), "without Values, a set you write names no single cell: no focused or locked cell, no condition on the cell names, no search in a "
         "Cell Table (it reads them)", "leave it out (the user's own focus stays), choose cells by a column, or ask the user to turn Values on"),
     Row(("typed_text_withheld",), ("note",), "without Values, the text typed into the filter or search of a table is not repeated", "the table may show fewer rows than the dataset has: "
@@ -1054,6 +1066,8 @@ def _check_cells_named(walker: _Walker, cfg: Dict[str, Any]) -> None:
     """The places of a panel, beyond its references and its named strings, where a set the caller wrote picks cells by name."""
     if walker.entry.get("entity") != "cells" or "searchBuilderConfig" not in walker.entry["keys"]:
         return
+    if cfg.get("searchText") == CELL_STANDIN:
+        walker.say(*CELL_KEPT, "searchText")
     lists = [k for k, spec in walker.entry["keys"].items() if spec.get("holds") == "names" and cfg.get(k)]
     for key in lists + ["searchText"] * (cfg.get("searchText") not in (None, "", CELL_STANDIN)) + ["searchBuilderConfig"] * _reads_cell_names(cfg.get("searchBuilderConfig")):
         walker.say(*CELL_NAMED, key, hint=CELL_NAMED_HINT)
@@ -1116,7 +1130,9 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                 if entity == "cells" and not values:  # a cell's name is neither confirmed nor denied with data values off (Q15 (a), L24)
                     if stored:
                         say("note", "focus_not_checked", "A locked reference names a cell; it was not looked up: this connection does not read data values.", "column")
-                    elif ref["column"] != CELL_STANDIN:
+                    elif ref["column"] == CELL_STANDIN:
+                        say(*CELL_KEPT, "column")
+                    else:
                         say(*CELL_NAMED, "column", hint=CELL_NAMED_HINT)
                     continue
                 names = facts.names(entity) if entity else None
@@ -1305,14 +1321,18 @@ def _levels_of(facts: DatasetFacts) -> Callable[[Any], Optional[Set[str]]]:
 
 def _subset_cells_named(subset: Dict[str, Any], add: Callable[[Dict[str, Any]], None]) -> None:
     """A subset the caller wrote that reads the cell names, in a condition at any depth or to balance by."""
-    def names(c: Any) -> bool:
+    def read(c: Any, path: Tuple[Any, ...]) -> None:
         if filter_intent.is_group(c):
-            return any(names(m) for logic in ("any", "all") if isinstance(c.get(logic), list) for m in c[logic])
-        given = c.get("values") if isinstance(c, dict) else None
-        return isinstance(c, dict) and c.get("col") == filter_intent.CELL_NAMES and not (given and given == [CELL_STANDIN] * len(given))
-    where = subset.get("where") if isinstance(subset.get("where"), list) else []
-    for path in [("where", i) for i, c in enumerate(where) if names(c)] + [("balance",)] * (filter_intent.stored_subset(subset)["balance"] == filter_intent.CELL_NAMES):
-        add(finding(*CELL_NAMED, path=pointer("view", "subset", *path), hint=CELL_NAMED_HINT))
+            for logic in ("any", "all"):
+                for i, member in enumerate(c[logic] if isinstance(c.get(logic), list) else ()):
+                    read(member, path + (logic, i))
+        elif isinstance(c, dict) and c.get("col") == filter_intent.CELL_NAMES:
+            kept = c.get("values") == [CELL_STANDIN]
+            add(finding(*(CELL_KEPT if kept else CELL_NAMED), path=pointer("view", "subset", *path), hint="" if kept else CELL_NAMED_HINT))
+    for i, condition in enumerate(subset.get("where") if isinstance(subset.get("where"), list) else ()):
+        read(condition, ("where", i))
+    if filter_intent.stored_subset(subset)["balance"] == filter_intent.CELL_NAMES:
+        add(finding(*CELL_NAMED, path=pointer("view", "subset", "balance"), hint=CELL_NAMED_HINT))
 
 
 def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, Any]], None]) -> bool:

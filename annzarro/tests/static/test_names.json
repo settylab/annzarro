@@ -2106,7 +2106,6 @@
   "test_a_value_the_page_refuses_stays_an_error",
   "test_every_code_raised_at_another_level_than_its_table_is_registered_as_newly_read",
   "test_pin",
-  "test_pin_a_locked_cell_with_values_off_is_a_note_and_a_gene_is_still_looked_up",
   "test_pin_a_locked_cell_with_values_off_is_refused_and_a_gene_is_still_looked_up",
   "test_pin_a_panel_without_facts_is_read_by_tier_1_alone",
   "test_pin_reference_closed",
@@ -10453,6 +10452,12 @@
   "a connect string goes into a command only in its exact form",
   "every single changed character, and every two neighbours swapped, is noticed",
   "the check characters are the ones of the contract\\'s table"
+ ],
+ "annzarro/tests/js/agents-users-cells.test.mjs": [
+  "a condition the user does not have keeps the stand-in: it never shows more cells without a word",
+  "a set without the stand-in is the same object",
+  "a view sent back unchanged is the view on screen",
+  "where the user locks no cell the plot follows the focus, and another plot\\'s cell is never taken"
  ],
  "annzarro/tests/js/agents-view-upload.test.mjs": [
   "a card that opens while the view is being read stops the send",
@@ -19319,7 +19324,10 @@
   "test_without_a_list_an_agent_has_the_version_it_uses"
  ],
  "annzarro/tests/server/test_agent_view_cell_names.py": [
+  "test_a_drawing_is_not_made_of_a_withheld_search_and_the_withheld_focus_is_left_out",
+  "test_a_proposal_may_hold_what_was_withheld",
   "test_a_short_name_changes_no_other_text",
+  "test_each_tool_refuses_a_cells_name_alike",
   "test_no_cell_is_named_and_everything_else_stays",
   "test_the_view_it_tells_is_not_refused_when_it_comes_back"
  ],

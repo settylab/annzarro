@@ -364,7 +364,7 @@ def without_cells(view, panels):
         out = {k: config(ptype, v) for k, v in value.items()}
         if out.get("locked") is True and isinstance(out.get("column"), str) and out["column"] and config_ref_entity(schema, entry, out.get("type")) == "cells":
             out["column"] = standin(out["column"])
-        if ptype == "cell-table" and isinstance(out.get("searchText"), str) and out["searchText"]:
+        if entry.get("entity") == "cells" and isinstance(out.get("searchText"), str) and out["searchText"]:
             out["searchText"] = CELL_STANDIN
         source = out.get("source") if isinstance(out.get("source"), dict) else out
         if source.get("type") == "obs" and source.get("key") == CELL_NAMES:       # its levels are cells

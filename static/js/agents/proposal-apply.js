@@ -4,6 +4,7 @@
  * names the hash. `acceptProposal(proposal, {auto})` is the function behind Accept (and the seam of the levels above Ask).
  */
 import { theAgent } from './dom.js';
+import { withUsersCells } from './users-cells.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
@@ -150,7 +151,8 @@ export function createProposals(env) {
             documents.set(key, found);
             found.catch(() => documents.delete(key));
         }
-        return found;
+        // the checked document is kept as it came; the user's own cells are those of the view on screen now
+        return found.then((got) => (got.document ? { ...got, document: withUsersCells(got.document, SessionManager.captureView()) } : got));
     }
 
     const host = () => env.host();

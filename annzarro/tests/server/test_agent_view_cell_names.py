@@ -43,3 +43,39 @@ def test_a_short_name_changes_no_other_text(name):
     view["layout"]["panelConfigs"]["gene-plot-a"]["color"].pop("locked")
     out, _ = view_form.without_cells(view, None)
     assert out["layout"]["panelConfigs"]["cell-table-a"]["title"] == "Layer L1 and gate 10" and out["layout"]["hierarchy"] == view["layout"]["hierarchy"]
+
+
+def _asked(tmp_path, tool, view):
+    from annzarro.tests.server.agent_helpers import Page, make_world
+    from annzarro.tests.server.test_agent_mcp import allowed, call
+    app = make_world(tmp_path, agent={"connections": True, "values": True})
+    token, _ = allowed(Page(app))
+    more = {"mode": "replace", "description": "One plot.", "reason": "To see."} if tool == "propose_view" else {}
+    return json.dumps(call(app.test_client(), token, tool, {"dataset": "a.zarr", "set": {"name": "s", "view": view}, **more})[0])
+
+
+FOCUS = {"v": 1, "constants": {"focusedCell": CELL_STANDIN}, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-table-a"}],
+                                                                        "panelConfigs": {"cell-table-a": {"id": "cell-table-a"}}}}
+SEARCH = {**FOCUS, "constants": {}, "layout": {**FOCUS["layout"], "panelConfigs": {"cell-table-a": {"id": "cell-table-a", "searchText": CELL_STANDIN}}}}
+
+
+@pytest.mark.parametrize("tool", ["render", "propose_view", "check_panel_set"])
+@pytest.mark.parametrize("name", [CELL, "NO_SUCH_CELL"])
+def test_each_tool_refuses_a_cells_name_alike(tmp_path, tool, name):
+    assert "cell_named" in _asked(tmp_path, tool, {**FOCUS, "constants": {"focusedCell": name}})
+
+
+def test_a_drawing_is_not_made_of_a_withheld_search_and_the_withheld_focus_is_left_out(tmp_path):
+    from annzarro.server.agent import tools
+    assert "cell_withheld" in _asked(tmp_path / "a", "render", SEARCH)
+    assert "cell_" not in _asked(tmp_path / "b", "render", FOCUS).replace("cell_plot", "")
+    assert tools.resolve_set(None, None, None, {"view": FOCUS})["view"]["constants"] == {}
+
+
+def test_a_proposal_may_hold_what_was_withheld(tmp_path):
+    from annzarro.tests.server.test_agent_proposals import World, doc
+    world = World(tmp_path)
+    made = doc()
+    made["view"] = {**made["view"], "constants": {"focusedCell": CELL_STANDIN}, "subset": {"where": [{"col": "_index", "op": "in", "values": [CELL_STANDIN]}]}}
+    told = world.ok(set=made)
+    assert "cell_withheld" in [f["code"] for f in told["findings"]] and "cell_named" not in json.dumps(told)
