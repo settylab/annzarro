@@ -86,7 +86,7 @@ def test_one_press_makes_one_link_below_the_warning(world, size):
     again = page.locator("text=Make another link")
     expect(again).to_be_disabled()
     expect(page.locator(".share-link-row", has_text=who)).to_have_count(1)
-    assert top("text=Make another link") < top(".share-links")
+    assert top("text=Make another link") < top("section:has-text('Your links') .share-links")
     page.fill("#share-for", "Sam")
     expect(again).to_be_enabled()
     assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
