@@ -40,6 +40,8 @@ test("a full share URL gives the same dataset and payload whatever its scheme, h
 test("bare tails, a bare payload, the legacy ?view= and a mail-wrapped copy", () => {
   const dp = "x.zarr";
   assert.deepEqual(parseLinkText(`?dataset_path=${dp}#view=${PAYLOAD}`), { kind: "link", datasetPath: dp, payload: PAYLOAD, host: null });
+  const shared = "https://lab.example.org/annzarro/share#abc-DEF_1.1";
+  assert.deepEqual(parseLinkText(`<${shared}>`), { kind: "invalid", reason: "browser", message: LINK_MESSAGES.browser, address: shared });
   assert.deepEqual(parseLinkText(`dataset_path=${dp}`), { kind: "link", datasetPath: dp, payload: null, host: null });
   assert.deepEqual(parseLinkText(`#view=${PAYLOAD}`), { kind: "link", datasetPath: null, payload: PAYLOAD, host: null });
   assert.deepEqual(parseLinkText(PAYLOAD), { kind: "link", datasetPath: null, payload: PAYLOAD, host: null });

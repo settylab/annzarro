@@ -138,3 +138,13 @@ def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it
     page.reload()
     page.get_by_text("This link has ended.").wait_for()
     assert page.locator("#share-open, input[type=password]").count() == 0
+
+
+def test_a_link_without_sign_in_pasted_into_the_page_goes_to_a_browser(world):
+    page, address = _owner(world), "https://lab.example.org/share#abc-DEF_1.1"
+    page.click("#btn-open-link")
+    page.fill("#open-link-field", address)
+    away = page.get_by_role("link", name="Open in browser")
+    expect(away).to_have_attribute("href", address)
+    expect(away).to_have_attribute("target", "_blank")
+    expect(page.locator("#open-link-open")).to_be_disabled()

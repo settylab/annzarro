@@ -663,7 +663,7 @@ const App = (function() {
      */
     async function _previewLink(text) {
         const parsed = parseLinkText(text);
-        if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
+        if (parsed.kind === 'invalid') return { ok: false, message: parsed.message, address: parsed.address };
         if (parsed.kind === 'panel-set') {
             return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load panel set dialog, as ${hw.uploadedFile} does.` };
         }

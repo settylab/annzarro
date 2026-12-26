@@ -25,7 +25,8 @@ export const LINK_MESSAGES = Object.freeze({
     unreadable: 'This is not a link or panel set AnnZarro can read.',
     cut: 'This link is cut short; its view cannot be read. Ask for it again, or for a panel set.',
     tooLong: (n) => `Too long to be a link (${Number(n).toLocaleString('en-US')} characters).`,
-    noDataset: 'This link names no dataset, and none is open.'
+    noDataset: 'This link names no dataset, and none is open.',
+    browser: 'This link opens in a browser, not here.'
 });
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -80,6 +81,8 @@ export function parseLinkText(input) {
         const hash = text.indexOf('#');
         const before = hash < 0 ? text : text.slice(0, hash);
         fragment = hash < 0 ? '' : text.slice(hash + 1);
+        // a share link that needs no account (js/share-dialog.js): its page is the only place that can open it
+        if (/^[\w.-]+$/.test(fragment) && /\/share$/.test(before)) return { kind: 'invalid', reason: 'browser', message: LINK_MESSAGES.browser, address: text };
         const q = before.indexOf('?');
         query = q < 0 ? '' : before.slice(q + 1);
     } else if (PAYLOAD.test(text)) {

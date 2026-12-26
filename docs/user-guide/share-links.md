@@ -24,6 +24,32 @@ selected. Press Ctrl+C (Cmd+C on a Mac) to copy it, and close the field with **Ã
 Share link (1) and the copy field (2) shown when the clipboard is not available.
 ```
 
+(share-without-account)=
+### For somebody without an account
+
+Where people sign in, an administrator, or an account an administrator allows it, gets a dialog from **Share link**. **Signed-in users
+only** with **Copy link** is the link above; Enter copies it. **Anyone with this link** makes a link that opens this one dataset without an
+account:
+
+1. Type whom it is for (your list shows it) and for how many days: 7, at most 30.
+2. **Only the first browser that opens it** is ticked: the link is of no use to anybody else afterwards. Whoever changes the computer needs
+   a new one.
+3. Press **Make link** and copy it. It is shown once.
+
+Anybody who has the link can see and copy the **whole dataset**: all cells, all columns and everything stored with them, not only your
+view. They see your view first and may change it and save pictures; they get no list, no other dataset, no panel sets and no agents.
+
+**Your links**, in the same dialog, says for each until when it works and when and from which address it was last used. AnnZarro does not
+know who that was.
+
+- **End now** ends a link at once. What somebody saw or saved before stays with them.
+- A link is **on hold** when the cells, genes or columns of the dataset changed, when another dataset took its place or when something in
+  it is a link to a file outside of it. Open the dataset and look; **Resume** lets the link go on to the dataset as it is now. Changed values
+  alone do not hold it: the guest sees them.
+- Such a link opens in a browser only. Pasted into **Open linkâ€¦**, it offers **Open in browser**.
+
+The administrator's settings are in {ref}`admin-share-links`.
+
 ## What a link contains
 
 A link has two parts:

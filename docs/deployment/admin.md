@@ -724,14 +724,14 @@ on the server, no agents.
 
 - [`share.links`]{#policy-share-links} (`server.share_links`): `admins` (the default), `users` or `off`. With `users`, each account needs
   [`share.links.user`]{#policy-share-links-user} as well, which is off by default. An account that sees only granted datasets never makes
-  one. `off` stops every such link at once; when links are on again, each waits until its owner lets it go on.
+  one. `off` stops every such link at once; when links are on again, each waits until its owner presses **Resume**.
 - [`share.plain_http`]{#policy-share-plain-http} (`server.share_links_http`, `false` by default): such a link works over HTTPS, or on
   this computer alone. With `true` it also works over plain HTTP, and others on the network can then read it and see the data. Behind a
   reverse proxy set `server.proxy_count`; a proxy on the same machine that is not declared and sends no header looks like this computer.
 - A link ends by its date, when its owner or an administrator ends it, when the owner may no longer share or open the dataset, and when
   the owner's password changes. What somebody saved before stays with them.
 - A link waits for its owner when another dataset stands in the place of the shared one, when that cannot be told, and when a file link in
-  the dataset leads out of it. A dataset with such a file link gets no share link. The owner lets it go on, to the dataset as it is then, or ends it.
+  the dataset leads out of it. A dataset with such a file link gets no share link. With **Resume** the owner lets it go on, to the dataset as it is then, or ends it.
 - A view shared with the link goes along without folders and without panels' own consents. One that holds a folder's path in a title, a
   text or a condition is refused.
 - Each worker answers at most 600 requests a minute of one link, and runs one calculation of a link and two of all links at a time.
