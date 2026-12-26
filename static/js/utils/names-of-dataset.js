@@ -152,7 +152,7 @@ export function putNames(settings, names) {
 
 /**
  * The settings of a panel for the dataset that opens: the names of the dataset they come from are kept aside, the ones kept for
- * this dataset are in use again. The same object when there is nothing to do.
+ * this dataset are in use again. The same object when there is nothing to do, else another one: the input is not changed.
  * @param {Object} settings - a panel's configuration
  * @param {?string} from - the path of the dataset the settings belong to, when they do not say it themselves
  * @param {?string} to - the path of the dataset that opens
@@ -169,7 +169,7 @@ export function namesFor(settings, from, to) {
     const mine = kept[there] || null;
     delete kept[there];
     if (!names && !mine && !mark) return settings;
-    let next = putNames(rest, mine);
+    let next = { ...putNames(rest, mine) };      // never the settings given: the mark is written here, and the caller hands on only another object
     delete next.namesOf;
     if (Object.keys(kept).length) next.namesOf = { here: there, kept };
     if (OTHER_DATASET_NAMES === 'use' && names && !mine) next = putNames(next, names);
