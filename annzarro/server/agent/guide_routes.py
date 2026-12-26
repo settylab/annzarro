@@ -34,7 +34,7 @@ def _answer(shape, call):
 
 def start(gid):
     def run(body):
-        row = guides.start(current_app.config, g.agent_key, gid, body["page"], body["dataset"])
+        row = guides.start(current_app.config, g.agent_key, gid, body["page"], body["dataset"], body["here"])
         _decided(row, 'You started a guide of "{agent}" for {dataset}.', "agent.guide_start")
         return row
     return _answer(guides.START_BODY, run)

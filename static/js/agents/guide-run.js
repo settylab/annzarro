@@ -3,21 +3,26 @@
  * presses, types, chooses or changes the view: the page is read, scrolled to the ringed control once a step, and drawn over.
  *
  * What is on the page is looked at before every frame, so a dialog that opens finds no ring beside it, and a control that went or came twice
- * is not ringed. Where a step's control makes a panel or an empty place and that is there, the step points at what was made. The guide ends when the server's state no longer holds it (its agent was paused or revoked, or lost the dataset; another file lies
- * at the dataset's place; its time ran out), when another dataset opens, and when the page is locked. Whether the open dataset is the guide's
- * the server judges at the start; after that, it is the one that was open then.
+ * is not ringed. Where a step's control makes a panel or an empty place and that is there, the step points at what was made.
+ *
+ * The guide ends when the server's state no longer holds it (its agent was paused or revoked, or lost the dataset; another file lies at the
+ * dataset's place; its time ran out), when another dataset opens than was open at the start, and when the page is locked. Whether that one is the
+ * guide's own the server judges at the start; over another one it starts only where the user pressed Start here.
  */
 import { asking, locate, locateMade, madeBy, standing } from './guide-find.js';
 import { createCallout, createPresses } from './guide-callout.js';
 
 const GONE = 'The guide ended: its agent was paused, its access ended, its dataset was replaced, or its time ran out.';
-const OTHER = 'The guide ended: it was for another dataset.';
+const OTHER = 'The guide ended: another dataset was opened.';
+const NOT_OPENED = 'The dataset did not open, so the guide did not start.';
+const NOT_STARTED = 'The guide did not start. It may have ended.';
 
 /**
  * @param {object} env
  * @param {object} env.api - startGuide, declineGuide, endGuide
  * @param {string} env.page - this load of the page
  * @param {() => string|null} env.dataset - the dataset on screen
+ * @param {(path: string) => Promise<any>} env.switchTo - open a dataset as the user does, with what a switch asks
  * @param {() => void} env.foldPanel - fold the Agents panel to its strip, so that nothing lies over the view
  * @param {() => Promise<void>} env.declined - the card goes, and the focus to the next one
  * @param {() => void} env.changed - ask the server for the state, and draw the cards again
@@ -82,15 +87,30 @@ export function createGuides(env) {
         look();
     }
 
-    return {
-        running: () => (run ? run.id : null),
-        /** The user pressed Start guide (`press`: the event). Rejects where the server refuses. */
-        async start(guide, press) {
+    const guides = {
+        /** What runs, or is about to: one at a time. */
+        running: () => (run ? run.id : starting ? 'starting' : null),
+        /** The user pressed "Open ... and start". The panel is drawn anew while the dataset changes, so what went wrong is said in a notice. */
+        async openAndStart(guide, press) {
+            presses.note(press);
+            if (run || starting) return;
+            starting = true;
+            const at = stops, before = env.dataset();
+            env.changed();
+            try { await env.switchTo(guide.dataset); } catch (error) { console.warn('The dataset of a guide did not open:', error); } finally { starting = false; }
+            if (at !== stops) return;
+            const now = env.dataset();
+            if (!now || now === before) env.say(NOT_OPENED);
+            else await guides.start(guide).catch((error) => env.say((error.data && error.data.next) || NOT_STARTED));
+            if (!run) env.changed();
+        },
+        /** The user pressed Start guide, or Start here (`here`); `press`: the event. Rejects where the server refuses. */
+        async start(guide, press, here = false) {
             presses.note(press);
             if (run || starting) return;
             starting = true;
             const at = stops, on = env.dataset();
-            try { await env.api.startGuide(guide.id, { page: env.page, dataset: on }); } finally { starting = false; }
+            try { await env.api.startGuide(guide.id, { page: env.page, dataset: on, ...(here ? { here } : {}) }); } finally { starting = false; }
             if (at !== stops) return;            // locked meanwhile: onState ends it at the server once the page is unlocked
             const panel = doc.getElementById('agents-panel'), stood = panel && panel.getBoundingClientRect();
             env.foldPanel();
@@ -117,4 +137,5 @@ export function createGuides(env) {
         /** The page closes. */
         leave() { if (run) env.api.endGuide(run.id, { page: env.page, done: false }, true).catch(() => {}); },
     };
+    return guides;
 }

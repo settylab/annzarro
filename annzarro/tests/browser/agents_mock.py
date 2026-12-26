@@ -228,7 +228,7 @@ class AgentMock:
         shape = {"start": guides_module.START_BODY, "decline": guides_module.DECLINE_BODY, "end": guides_module.END_BODY}[op]
         if shape.refusal(body) is not None:
             return 400, {"error": "bad_body"}, {}
-        if op == "start" and not self.is_open(row["dataset"], body.get("dataset")):
+        if op == "start" and not (body.get("here") and body.get("dataset")) and not self.is_open(row["dataset"], body.get("dataset")):
             return 409, {"error": "other_dataset", "next": guides_module.NOT_OPEN}, {}
         if op == "start":
             row.update(status="running", page=body["page"])

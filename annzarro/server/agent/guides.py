@@ -46,9 +46,9 @@ NEXT = {
 
 clock = grants.clock
 
-NOT_OPEN = "This guide belongs to another dataset. Open that one, then start it."
-START_BODY = Shape({"page": {"type": "string", "pattern": PAGE_ID}, "dataset": OPENED}, required=("page",),
-                   about="the page that shows the guide, and the dataset it has open: without it no guide starts")
+NOT_OPEN = "Another dataset is open now. Choose again how to start the guide."
+START_BODY = Shape({"page": {"type": "string", "pattern": PAGE_ID}, "dataset": OPENED, "here": {"type": "boolean", "default": False}}, required=("page",),
+                   about="the page that shows the guide, the dataset it has open (without it no guide starts), and whether the user pressed Start here")
 DECLINE_BODY = Shape({}, about="nothing travels from the user to the agent")
 END_BODY = Shape({"page": {"type": "string", "pattern": PAGE_ID}, "done": {"type": "boolean"}}, required=("page", "done"),
                  about="the page that showed the guide, and whether the user came to its last step")
@@ -165,12 +165,12 @@ def _waiting(data, user, gid) -> dict:
     return row
 
 
-def start(config, user, gid, page, opened) -> dict:
-    """The user pressed Start guide in ``page``, which has the dataset ``opened``: the guide's own, or nothing starts. One guide at a time in
-    one page."""
+def start(config, user, gid, page, opened, here=False) -> dict:
+    """The user started the guide in ``page``, which has the dataset ``opened``: the guide's own, or nothing starts, unless they pressed Start
+    here (``here``). The agent is not told which. One guide at a time in one page."""
     def run(data):
         row = _waiting(data, user, gid)
-        if not datasets.is_open(config, proposals._name(user), row["dataset"], opened):
+        if not (here and opened) and not datasets.is_open(config, proposals._name(user), row["dataset"], opened):
             raise GuideError("other_dataset", 409, next=NOT_OPEN)
         if any(r["status"] == RUNNING and r["user"] == user and r["page"] == page for r in data["guides"].values()):
             raise GuideError("one_at_a_time", 409)

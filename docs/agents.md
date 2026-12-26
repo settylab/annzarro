@@ -743,13 +743,16 @@ The user sees a card with **Start guide** and **Decline** in the Agents panel, u
 agent's text stands below, in the frame of agent text. **Back**, **Next** and **End guide** are the user's, and so is every press: neither AnnZarro
 nor the agent presses, types or changes the view, and AnnZarro does not move the keyboard focus to a ringed control.
 
+Where another dataset is open, the card has two buttons instead. **Open** *name* **and start** opens the guide's dataset first, as the user's own switch does, and starts
+nothing if that fails or is cancelled. **Start here** starts the guide on the dataset that is open. The agent is not told which of them was pressed, nor which dataset is open.
+
 - If the controls of a panel are hidden, AnnZarro rings the button that shows them and says so.
 - A control that is missing, or found twice, or stands in one of several panels that fit, is not ringed, and the step says why.
 - For a new panel, AnnZarro rings the list in the empty place a split made, else the one at the bottom, and says which. With two such empty places it
   rings neither.
-- While a dialog, a question or the Agents panel is open, nothing of the guide is on the page. It comes back when the user has closed it.
 - When the user has added the panel, or made the empty place, that a step is about, the ring goes to it and the step says so. A new panel of another kind does not count.
-- One guide runs in a page at a time. It ends when its agent is paused, revoked or loses the dataset, when another dataset opens, and after
+- While a dialog, a question or the Agents panel is open, nothing of the guide is on the page. It comes back when the user has closed it.
+- One guide runs in a page at a time. It ends when its agent is paused, revoked or loses the guide's dataset, when the user opens another dataset, and after
   {limit}`guides.EXPIRES_S|/60` minutes. While it runs, no proposal is applied without asking.
 
 **What stays possible.** Plot options is on the list and holds an Export section, with **Copy Python** and **Save Python**, and "Apply to other panels". A guide cannot ring those, but the
