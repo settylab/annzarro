@@ -113,3 +113,13 @@ def test_what_the_user_sets_in_the_row_goes_to_the_dataset_of_that_line(two, whi
     assert {name: scope["values"] for name, scope in told.items()} == {name: n == which for n, name in enumerate(names)}
     shown = tab.row(gid)["scopes"]
     assert [shown[d]["values"] for d in tab.row(gid)["datasets"]].count(True) == 1 and shown[line]["values"] is True
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["the first", "the second"])
+def test_the_sentence_that_asks_for_values_names_the_dataset_as_the_agent_does(two, which):
+    app, tab, given = two
+    agent, _, names, _ = given_both(app, tab, given, True)
+    reply = agent.ask("POST", wire.MCP_PATH, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "render", "arguments": {"dataset": names[which], "set": doc(), "reason": "To see.", "formats": ["svg"]}}})
+    said = reply.get_json()["result"]["structuredContent"]
+    assert said["error"] == "values_scope_needed" and f"Values for {names[which]}. " in said["message"]

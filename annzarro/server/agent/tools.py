@@ -319,9 +319,9 @@ def check_panel_set(ctx, args):
     return result.as_dict()
 
 
-def with_values_words(answer, config, grant, dataset) -> dict:
+def with_values_words(answer, config, grant, dataset, told) -> dict:
     """``answer`` with the sentence that says why its numbers are not given, where Values are the reason."""
-    refused = datasets.values_refused(config, grant, dataset) if answer["numbers"]["status"] == "not_allowed" else None
+    refused = datasets.values_refused(config, grant, dataset, told) if answer["numbers"]["status"] == "not_allowed" else None
     return {**answer, "numbers": {**answer["numbers"], "message": refused[1]}} if refused else answer
 
 
@@ -341,9 +341,11 @@ def plot_spec(ctx, args):
     try:
         # the bound is of what is SENT: the JSON-RPC body of the reply (the answer goes out twice, as text and as structuredContent), measured
         # after ``for_agent`` (applied by ``mcp._tool_result``), which can lengthen a path (the agent's name of a dataset): ``wire_size`` applies it.
+        name = _told(ctx, ctx.dataset)
+
         def say(answer):
-            return with_values_words(answer, ctx.config, ctx.grant, ctx.dataset)
-        answer = say(specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=_told(ctx, ctx.dataset),
+            return with_values_words(answer, ctx.config, ctx.grant, ctx.dataset, name)
+        answer = say(specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=name,
                          values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), holder=ctx.grant["id"],
                          site=site_lines(ctx.config), measure=lambda a: mcp.wire_size(say(a), ctx)))
     except NoSuchPanel:

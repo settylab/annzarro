@@ -60,15 +60,22 @@ def written(user_name, text):
     return path_display.resolve(user_name, text) or text
 
 
+def spelled(config, text) -> str:
+    """The path ``text`` names, links in it as they are: from the data directory where it is relative, as the page reads it
+    (``confinement.resolve_relative_dataset_paths``): a ".." is taken back in the text, not behind a link."""
+    from annzarro.utils.paths import default_data_dir
+    text, base = os.path.expanduser(text), os.path.expanduser(config.get("data_dir") or str(default_data_dir()))
+    return text if os.path.isabs(text) else os.path.join(os.getcwd(), base, os.path.normpath(text))
+
+
 def resolve(config, user_name, text):
     """The real path of dataset ``text`` for the user ``user_name`` (None where login is off), or None when an agent may not use it."""
     if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or is_remote_path(text) or "://" in text:
         return None
-    text = written(user_name, text)
-    data_dir = config.get("data_dir")
-    from annzarro.utils.paths import default_data_dir
-    base = data_dir or str(default_data_dir())
-    real = os.path.realpath(os.path.join(base, os.path.expanduser(text)))
+    path = spelled(config, written(user_name, text))
+    if restricted(user_name) and not os.path.isabs(text) and path_display.resolve(user_name, text) is None and path_display.unclear(user_name, text, path):
+        return None         # a name that was shown for another dataset of theirs: the page answers as for one that is not there
+    real = os.path.realpath(path)
     # every question is asked of every path, so that one that is not there and one the user may not read take the same work
     there = os.path.exists(real)
     inside = confinement.is_inside(real, confinement.allowed_roots(config))      # always: even where the server itself is not confined
@@ -100,12 +107,13 @@ def _name(config, user_name, stored) -> str:
     """What an agent is told the grant's dataset ``stored`` is called: the name the dataset button shows (from the data directory; for a
     restricted user from the granted folder down). Outside the data directory, where the button shows the whole path, it is named from the
     allowed root that holds it, or from its own folder where that root is at the top of the file system, so that it is never a server path."""
-    base = _data_dir(config)
-    spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
-    real = os.path.realpath(spelled)
+    base, path = _data_dir(config), spelled(config, stored)
+    real, as_kept = os.path.realpath(path), os.path.abspath(path)
+    if os.path.realpath(as_kept) != real:
+        as_kept = real          # a ".." behind a link: the path without it is another one
     if restricted(user_name):
         return access.display_path(user_name, real).replace(os.sep, "/")
-    for path, root in ((spelled, base), (real, os.path.realpath(base))):      # as spelled first: a link in the data directory keeps its name
+    for path, root in ((as_kept, base), (real, os.path.realpath(base))):      # as spelled first: a link in the data directory keeps its name
         if not _whole(root) and _below(path, root):
             return os.path.relpath(path, root).replace(os.sep, "/")
     for root in confinement.allowed_roots(config):
@@ -136,8 +144,7 @@ def shown(config, user_name, paths) -> dict:
     """``{path: what the page calls it}``, the same in any order: the name of :func:`names`; two spellings of one dataset share it, and two
     datasets that would bear one name take as many of their parent folders as tell them apart. A restricted user's are numbered in the
     order of their real paths instead: the folders above a grant are not theirs to learn."""
-    base = _data_dir(config)
-    real = {p: os.path.realpath(os.path.join(base, os.path.expanduser(p))) for p in paths}
+    real = {p: os.path.realpath(spelled(config, p)) for p in paths}
     out = {p: _name(config, user_name, p) for p in paths}
     numbered = restricted(user_name)
     for name in set(out.values()):
@@ -272,8 +279,8 @@ def _rewrites(config, user_name, grant) -> dict:
         if not _whole(root):
             out[root.rstrip(os.sep) + os.sep] = ("", "")
     for stored, name in names(config, user_name, grant).items():
-        spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
-        for path in (stored, spelled, os.path.realpath(spelled)):
+        kept_as = spelled(config, stored)
+        for path in (stored, kept_as, os.path.realpath(kept_as)):
             if os.path.isabs(path):
                 out[path] = (name, _ENDS)
     return out
@@ -353,13 +360,13 @@ def values_allowed(config, grant, name) -> bool:
     return values_refused(config, grant, name) is None
 
 
-def values_refused(config, grant, name):
+def values_refused(config, grant, name, told=None):
     """Why this agent may not learn data values of ``name``, as ``(code, sentence)``, or None where it may: a user is not sent to a tick that is
-    not offered here."""
+    not offered here. ``told``: what the agent calls that dataset (:func:`told_as`)."""
     if not settings.setting(config, "agent.values"):
         return "values_not_offered", errors.sentence("values_not_offered")
     if not (grant.get("scopes") or {}).get(name, {}).get("values"):
-        return "values_scope_needed", errors.sentence("values_scope_needed", dataset=label(name), agent=label(grant.get("name")))
+        return "values_scope_needed", errors.sentence("values_scope_needed", dataset=label(told or name), agent=label(grant.get("name")))
     return None
 
 

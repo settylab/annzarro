@@ -18571,6 +18571,11 @@
   "test_a_request_that_left_the_store_is_shown_as_it_was_decided",
   "test_an_agent_that_collects_before_the_page_has_its_answer_is_no_error"
  ],
+ "annzarro/tests/server/test_agent_same_dataset.py": [
+  "test_a_data_folder_written_with_a_way_back_behind_a_link_is_the_one_the_page_reads",
+  "test_a_name_a_restricted_user_was_shown_for_another_dataset_means_none",
+  "test_a_text_gives_an_agent_what_the_page_opens"
+ ],
  "annzarro/tests/server/test_agent_scope_add.py": [
   "test_a_dataset_the_account_lost_since_the_tick_gets_the_words_of_one_that_never_was",
   "test_a_list_chosen_on_an_older_state_is_refused_whole",
@@ -18749,6 +18754,7 @@
  "annzarro/tests/server/test_agent_told_names.py": [
   "test_a_kept_view_is_told_by_the_name_of_its_dataset",
   "test_every_tool_reads_the_dataset_of_the_name_it_was_told",
+  "test_the_sentence_that_asks_for_values_names_the_dataset_as_the_agent_does",
   "test_what_the_user_sets_in_the_row_goes_to_the_dataset_of_that_line"
  ],
  "annzarro/tests/server/test_agent_tool_answers.py": [

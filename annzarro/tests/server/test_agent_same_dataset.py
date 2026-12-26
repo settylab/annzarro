@@ -1,0 +1,71 @@
+"""One text means one dataset: what an agent is given under a text is the file the page opens under it (``datasets.resolve``)."""
+import os
+
+import pytest
+from flask import request
+
+from annzarro.server import access, confinement
+from annzarro.server.agent import datasets
+from annzarro.tests.server import agent_keys
+
+
+def make(path):
+    path.mkdir(parents=True)
+    (path / "zarr.json").write_text("{}")
+    return path
+
+
+def page_opens(app, text):
+    """The real path the page's routes read for ``text``."""
+    confinement.resolve_relative_dataset_paths()
+    path = request.args["dataset_path"]
+    return os.path.realpath(path)
+
+
+@pytest.fixture(scope="module")
+def linked(tmp_path_factory):
+    """The data folder has ``x.zarr`` and a link ``way`` to ``far/deep``; ``far`` has an ``x.zarr`` too."""
+    from annzarro.tests.server.agent_helpers import make_world
+    tmp = tmp_path_factory.mktemp("linked")
+    app, data = make_world(tmp, agent={"connections": True}), tmp / "data"
+    make(data / "x.zarr"), make(data / "far" / "x.zarr"), (data / "far" / "deep").mkdir()
+    (data / "way").symlink_to(data / "far" / "deep", target_is_directory=True)
+    return app, data
+
+
+@pytest.mark.parametrize("text", ["x.zarr", "far/x.zarr", "way/../x.zarr", "./x.zarr", "far/../x.zarr", "far//x.zarr", "/x.zarr", "/way/../x.zarr"])
+def test_a_text_gives_an_agent_what_the_page_opens(linked, text):
+    app, data = linked
+    text = f"{data}{text}" if text[0] == "/" else text
+    with app.test_request_context("/api/v1/data/fingerprint", query_string={"dataset_path": text}):
+        page = page_opens(app, text)
+        assert os.path.exists(page) and datasets.resolve(app.config, None, text) == page
+        grant = {"datasets": [text]}
+        assert datasets.names(app.config, None, grant) == {text: os.path.relpath(page, data)}, "and it is told by that one's name"
+        assert datasets.in_grant(app.config, None, grant, os.path.relpath(page, data)) == page
+
+
+def test_a_name_a_restricted_user_was_shown_for_another_dataset_means_none(tmp_path, monkeypatch):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    here = make(tmp_path / "data" / "lab" / "x.zarr")
+    there = [make(tmp_path / "data" / side / "lab" / "x.zarr") for side in ("one", "two")]
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "store", str(here), actor="root")
+    access.add_grant(app.config, "bob", "dir", str(there[0].parent), actor="root")
+    with app.app_context():
+        assert datasets.resolve(app.config, "bob", "lab/x.zarr") == str(there[0])
+        access.add_grant(app.config, "bob", "dir", str(there[1].parent), actor="root")          # now the two are told apart by a longer name
+        assert datasets.resolve(app.config, "bob", "one/lab/x.zarr") == str(there[0])
+        assert datasets.resolve(app.config, "bob", "lab/x.zarr") is None, "the page says that it is not there"
+        assert datasets.resolve(app.config, "bob", str(here)) == str(here), "AnnZarro's own record of it is a path"
+
+
+def test_a_data_folder_written_with_a_way_back_behind_a_link_is_the_one_the_page_reads(tmp_path):
+    from annzarro.tests.server.agent_helpers import make_world
+    app = make_world(tmp_path, agent={"connections": True})
+    far = make(tmp_path / "far" / "data" / "x.zarr")
+    (tmp_path / "far" / "deep").mkdir()
+    (tmp_path / "way").symlink_to(tmp_path / "far" / "deep", target_is_directory=True)
+    app.config["data_dir"] = f"{tmp_path}/way/../data"
+    with app.test_request_context("/api/v1/data/fingerprint", query_string={"dataset_path": "x.zarr"}):
+        assert page_opens(app, "x.zarr") == str(far) == datasets.resolve(app.config, None, "x.zarr")

@@ -57,7 +57,7 @@ def _refuse(error):
 
 
 def _no_values(config, grant, dataset) -> ToolRefusal:
-    code, words = datasets.values_refused(config, grant, dataset) or ("not_found", sentence("not_found"))
+    code, words = datasets.values_refused(config, grant, dataset, datasets.told_as(config, renders._name(grant["user"]), grant, dataset)) or ("not_found", sentence("not_found"))
     return ToolRefusal(code, words, 403)
 
 
