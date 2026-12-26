@@ -250,7 +250,12 @@ def found(config, user_name) -> Found:
                     if walk.found is not None:
                         _kept[key] = walk.found
                 walk.done.set()
-        threading.Thread(target=run, daemon=True, name="agent-datasets").start()
+        try:
+            threading.Thread(target=run, daemon=True, name="agent-datasets").start()
+        except RuntimeError:          # no thread to be had: the next call begins anew
+            with _lock:
+                _running.pop(key, None)
+            walk.done.set()
     if not walk.done.wait(WAIT_S) or walk.found is None:
         raise Busy()
     return walk.found

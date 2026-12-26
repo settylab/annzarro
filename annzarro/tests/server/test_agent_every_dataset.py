@@ -263,6 +263,21 @@ def test_it_holds_from_its_start_to_its_end_and_not_when_the_clock_was_set_back(
 
 # ---- the walk's cost ----------------------------------------------------------------------------------------------------------
 
+def test_a_search_that_could_not_start_is_begun_anew_by_the_next_call(world, monkeypatch):
+    real = threading.Thread.start
+
+    def refused(thread):
+        if thread.name == "agent-datasets":
+            raise RuntimeError("can't start new thread")
+        real(thread)
+    monkeypatch.setattr(every, "WAIT_S", 5)
+    with monkeypatch.context() as full:
+        full.setattr(threading.Thread, "start", refused)
+        with pytest.raises(every.Busy):
+            world.names()
+    assert world.names()
+
+
 def test_two_calls_at_once_share_one_walk_and_a_slow_one_is_not_waited_for_without_end(world, monkeypatch):
     walks, go, real = [], threading.Event(), store_walk.iter_stores
 
