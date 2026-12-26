@@ -310,8 +310,7 @@ const App = (function() {
             // Notices raised by modules that cannot import main.js (utils/notify.js)
             document.addEventListener(NOTIFY_EVENT, (e) => {
                 const { title, message, type, duration, action } = e.detail || {};
-                const shown = _showNotification(title || '', message || '', type || 'warning', duration, action);
-                e.detail.close = () => _removeNotification(shown);
+                e.detail.close = _removeNotification.bind(null, _showNotification(title || '', message || '', type || 'warning', duration, action));
             });
 
             // Load available datasets
