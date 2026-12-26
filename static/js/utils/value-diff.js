@@ -127,10 +127,26 @@ export function pairUp(from, to) {
 }
 
 /**
+ * What the user knows each thing in a list by: the name it was given, where no other has it, else its source, its key or its condition.
+ * `named`: the same list with the names given by hand, where `list` is without them.
+ */
+function namesOf(list, titleOf, named) {
+    const given = (Array.isArray(named) && named.length === list.length && named.every(isObject) ? named : list).map((v) => v.title || v.name || (!isSource(v) && v.label) || ''), often = new Map();
+    for (const name of given) often.set(name, (often.get(name) || 0) + 1);
+    return list.map((v, i) => {
+        if (given[i] && often.get(given[i]) === 1) return String(given[i]);
+        if (isSource(v)) return sourceText(v, titleOf);
+        const { source, member, gene, key } = v;
+        if (source ?? gene ?? key) return [source ?? gene ?? key, member].filter((part) => !absent(part)).map((part) => valueText(part, titleOf)).join(' ');
+        return isCondition(v) ? `${v.data || v.origData} ${v.condition}` : valueText(v, titleOf);
+    });
+}
+
+/**
  * @param {*} a - the value now
  * @param {*} b - the value to come
  * @param {string} label - what the setting is called
- * @param {{titleOf?: (id: string) => ?string, unset?: string, known?: (key: string) => boolean}} [ctx] - `unset`: the word for a setting that is not given; `known`: whether
+ * @param {{titleOf?: (id: string) => ?string, unset?: string, known?: (key: string) => boolean, named?: *}} [ctx] - `named`: `a` with the names given by hand; `unset`: the word for a setting that is not given; `known`: whether
  *   AnnZarro has a setting of that name: any other can be anybody's text, and stands in quotes
  * @param {string[]} [path] - the keys that led here
  * @returns {Array<{path: string[], label: string, old: ?string, new: ?string}>} none when the two mean the same
@@ -167,10 +183,12 @@ export function valueDiff(a, b, label, ctx = {}, path = []) {
         // one thing that is there on both sides and differs in a part of it is told by that part
         const found = was.every(isObject) && will.every(isObject) ? pairUp(was, will) : { unsure: true };
         if (!found.unsure && !found.guessed && found.pairs.size) {
+            // a number is a place in both lists; an entry that stands elsewhere now is told by what it is
+            const names = namesOf(was, titleOf, path.length ? null : ctx.named), nth = (i, j) => (i === j ? `${label} ${i + 1}` : `${label}, ${quotedLine(names[i], SHORT)}`);
             const taken = new Set(found.pairs.values()), one = was.length > 1 || will.length > 1, kept = [...found.pairs].sort(([i], [j]) => i - j);
             const left = [['taken out', was.filter((_, i) => !found.pairs.has(i))], ['added', will.filter((_, j) => !taken.has(j))]].filter(([, list]) => list.length);
-            return [...kept.flatMap(([i, j]) => valueDiff(isSource(was[i]) ? was[i] : { ...was[i] }, will[j], one ? `${label} ${i + 1}` : label, ctx, [...path, String(i)])),
-                ...(kept.some(([, j], n) => n && j < kept[n - 1][1]) ? [{ path, label: `${label} \u00b7 order: changed`, old: null, new: null }] : []),
+            return [...kept.flatMap(([i, j]) => valueDiff(isSource(was[i]) ? was[i] : { ...was[i] }, will[j], one ? nth(i, j) : label, ctx, [...path, String(i)])),
+                ...(kept.some(([, j], n) => n && j < kept[n - 1][1]) ? [{ path, label: `${label} \u00b7 order`, old: kept.map(([i]) => names[i]).join(', '), new: [...kept].sort(([, i], [, j]) => i - j).map(([i]) => names[i]).join(', ') }] : []),
                 ...left.map(([word, list]) => ({ path, label: `${label}, ${word}`, old: null, new: some(list, titleOf) }))];
         }
         const pairs = gone.length === come.length && gone.every((v, i) => isObject(v) && isObject(come[i]));

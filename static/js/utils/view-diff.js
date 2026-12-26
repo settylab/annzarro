@@ -273,7 +273,7 @@ function changed(was, will, titles, env) {
     for (const k of differing.filter(key => !said.has(key))) {
         // a look is compared as it opens: with what the page fills in
         const [x, y] = classOf(will.type, k) === 'K7' || !isKnown(will.type, k) || isLookKey(will.type, k) ? found.values.get(k) : [a[k], b[k]];
-        const rowsOf = (label, one, two) => valueDiff(one, two, label, ctx).map(({ path, ...row }) => ({ ...row, ...(hides(k, path) ? { hides: true } : {}), ...rowsKey([k]) }));
+        const rowsOf = (label, one, two) => valueDiff(one, two, label, { ...ctx, named: a[k] }).map(({ path, ...row }) => ({ ...row, ...(hides(k, path) ? { hides: true } : {}), ...rowsKey([k]) }));
         // what nobody declared is one value, and its name is not repeated: it can be any text
         if (!isKnown(will.type, k)) { out.push({ label: 'A setting AnnZarro does not know', ...unknownValues(k, x, y), of: [k] }); continue; }
         // an agent's own words stand in the user's figure: the line says whose they are

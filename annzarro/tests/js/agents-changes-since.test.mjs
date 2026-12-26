@@ -430,14 +430,14 @@ test('an entry of a list that also grew or shrank is told by the part of it that
     assert.deepEqual(both.notice('Two'), ['“Mine” Factors 1, now hidden: “a”', '“Mine” Factors, added: “source donor”']);
     const less = page(factors({ source: D }, { source: S }));
     await less.agent(factors({ source: S, unticked: ['c:a'] }), 'One');
-    assert.deepEqual(less.notice('One'), ['“Mine” Factors 2, now hidden: “a”', '“Mine” Factors, taken out: “source donor”']);
+    assert.deepEqual(less.notice('One'), ['“Mine” Factors, “cluster”, now hidden: “a”', '“Mine” Factors, taken out: “source donor”']);
     const user = page(factors({ source: S }));
     await user.agent(factors({ source: S, order: { by: 'size' } }, { source: D }), 'One');
     await user.user(factors({ source: S, order: { by: 'size' }, unticked: ['c:a'] }, { source: D }));
     assert.deepEqual(user.notice('One'), ['“Mine” Factors 1 · order · by: default → “size”', '“Mine” Factors, added: “source donor”']);
     const moved = page(factors({ source: S }, { source: D }));
     await moved.agent(factors({ source: D, order: { by: 'size' } }, { source: S, unticked: ['c:a'] }), 'One');
-    assert.deepEqual(moved.notice('One'), ['“Mine” Factors 1, now hidden: “a”', '“Mine” Factors 2 · order · by: default → “size”', '“Mine” Factors · order: changed']);
+    assert.deepEqual(moved.notice('One'), ['“Mine” Factors, “cluster”, now hidden: “a”', '“Mine” Factors, “donor” · order · by: default → “size”', '“Mine” Factors · order: “cluster, donor” → “donor, cluster”']);
     // two of one source: which is not known, so both are told whole
     const twins = page(factors({ source: S, order: { by: 'size' } }, { source: S }));
     await twins.agent(factors({ source: S, unticked: ['c:a'] }), 'One');
@@ -446,4 +446,27 @@ test('an entry of a list that also grew or shrank is told by the part of it that
     const c = page(genes(column('g1')));
     await c.agent(genes(column('g1', { layer: 'counts' }), column('h')), 'One');
     assert.deepEqual(c.notice('One'), ['“Genes” Extra columns 1 · layer: default → “counts”', '“Genes” Extra columns, added: “h”']);
+});
+
+test('an entry that stands in another place now is told by what it is, not by a number, and an order by the names', async () => {
+    const factors = (...partitionings) => ({ [G]: { title: 'Mine', partitionings } }), [D, E] = ['donor', 'site'].map((key) => ({ type: 'obs', key, column: '' }));
+    const s = { source: S }, d = { source: D }, e = { source: E }, hid = { source: S, unticked: ['c:a'] };
+    const set = (name, more) => ({ name, source: S, member: { levels: [name] }, ...more }), sets = (...list) => ({ 'cell-count-c': { title: 'Mine', x: { source: S }, sets: list } });
+    const genes = (...columns) => ({ 'gene-table-t': { title: 'Genes', columns } }), column = (key, more) => ({ type: 'gene', key, column: '', ...more });
+    for (const [user, next, lines] of [
+        [factors(s), factors(d, hid), ['“Mine” Factors, “cluster”, now hidden: “a”', '“Mine” Factors, added: “source donor”']],
+        [factors(s, d, e), factors(s, { source: E, unticked: ['c:a'] }), ['“Mine” Factors, “site”, now hidden: “a”', '“Mine” Factors, taken out: “source donor”']],
+        [factors(s, d, e), factors(e, hid, d), ['“Mine” Factors, “cluster”, now hidden: “a”', '“Mine” Factors · order: “cluster, donor, site” → “site, cluster, donor”']],
+        [factors(s, d), factors(d, s, e), ['“Mine” Factors · order: “cluster, donor” → “donor, cluster”', '“Mine” Factors, added: “source site”']],
+        [factors(s, d), factors(s, { source: D, unticked: ['c:a'] }, e), ['“Mine” Factors 2, now hidden: “a”', '“Mine” Factors, added: “source site”']],
+        [genes(column('g1')), genes(column('h'), column('g1', { layer: 'counts' })), ['“Genes” Extra columns, “g1” · layer: default → “counts”', '“Genes” Extra columns, added: “h”']],
+    ]) {
+        const w = page(user);
+        await w.agent(next);
+        assert.deepEqual(w.notice(), lines);
+    }
+    // a name the user gave says it, unless two have it
+    const w = page(sets(set('Mine one'), set('Other')));
+    await w.agent(sets(set('New'), set('Mine one', { shade: 1 }), set('Other')));
+    assert.match(w.notice().join(' | '), /Sets, “Mine one” · “shade”/);
 });
