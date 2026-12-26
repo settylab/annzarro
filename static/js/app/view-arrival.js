@@ -73,3 +73,14 @@ export function once(fn) {
     let done = false;
     return () => { if (!done) { done = true; fn(); } };
 }
+
+let drawing = 0;
+/** How many of the views being applied are on screen: their panels stand, with their settings, and only draw. */
+export const viewsDrawing = () => drawing;
+
+/** Waits for the panels of a view, which stand from now on (`shown` is called), to draw. */
+export async function whileDrawing(drawn, shown) {
+    drawing += 1;
+    shown();
+    try { await drawn; } finally { drawing -= 1; }
+}

@@ -1115,7 +1115,6 @@ const SessionManager = (function() {
     // -- the restore marker ------------------------------------------------------
 
     let _hold = 0;           // restores running now (beginRestore .. endRestore)
-    let _drawing = 0;        // of these, those whose view is on screen: its panels stand, with their settings, and only draw
     let _marker = null;      // this page's marker, as written
     const _stored = markerStore(window, PAGE_ID, lockedWindowId);
     const _note = drawingNote(window, PAGE_ID, { own: lockedWindowId, isGone: windowIsGone });
@@ -1161,12 +1160,6 @@ const SessionManager = (function() {
     function endRestore() {
         if (!(_hold = Math.max(0, _hold - 1)) && _autosaveHeld === 'room') _autosaveHeld = false;
         _scheduleSettle();
-    }
-
-    /** Waits for the panels of a restored view, which stand already, to draw. */
-    async function whileDrawing(drawn) {
-        _drawing++;
-        try { await drawn; } finally { _drawing--; }
     }
 
     function _scheduleSettle() {
@@ -1227,7 +1220,7 @@ const SessionManager = (function() {
 
     /** Whether a restore is running or this page's marker stands (for tests). */
     function restoreMarker() {
-        return _marker ? { ..._marker, hold: _hold, drawing: _drawing } : null;
+        return _marker ? { ..._marker, hold: _hold } : null;
     }
     
     /**
@@ -1294,7 +1287,6 @@ const SessionManager = (function() {
         linkDidNotFinishHere,
         beginRestore,
         endRestore,
-        whileDrawing,
         restoreMarker,
         leaveOnPurpose,
         notifyPanelUpdate,

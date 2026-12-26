@@ -126,7 +126,7 @@ import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { noticeText } from './ui/change-card.js';
 import { createCardExtras, registerSourceOrder } from './app/card-extras.js';
 import { ownNavigation } from './utils/own-navigation.js';
-import { createArrival, adoptViewStyle, once } from './app/view-arrival.js';
+import { createArrival, adoptViewStyle, once, whileDrawing } from './app/view-arrival.js';
 import './utils/webgl-blocked.js';
 import './utils/dialog-close.js';
 import {
@@ -1098,8 +1098,7 @@ const App = (function() {
                 });
             }
             if (onBuilt) onBuilt([...PanelManager.panelStates().keys()].filter((id) => !there.has(id)));
-            _history.shown();
-            await SessionManager.whileDrawing(drawn);
+            await whileDrawing(drawn, _history.shown);
         }
         if (gone()) return _superseded;     // overtaken while the panels were built (a history step, another dataset): nothing to say about itself
         _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said, unreadFilterWords(view, what, (DataManager.getSubset() || {}).subset));
