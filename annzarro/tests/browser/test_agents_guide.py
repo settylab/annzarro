@@ -205,6 +205,40 @@ def test_the_ring_goes_to_what_the_press_made(opened, name):
     assert look(page)["state"] == ("The new place is here." if name.startswith("panel.") else "The new panel is here.")
 
 
+def says(page, words):
+    page.wait_for_function("(t) => document.querySelector('.agents-guide-state').textContent === t", arg=words, timeout=10000)
+
+
+def test_a_place_filled_before_next_is_told_as_filled_and_its_panel_is_the_next_steps(opened):
+    page = opened()
+    start(page, step("panel.split-side", panel=P1), step("add.gene-plot"))
+    split = f".tile[data-tile-id='{P1}'] [data-guide='panel.split-side']"
+    ringed(page, split)
+    page.locator(split).click()
+    ringed(page, SPLIT_PLACE)
+    page.locator(f"{SPLIT_PLACE} [data-guide='add.gene-plot']").click()
+    says(page, "The new place has its panel.")
+    press_next(page)
+    ringed(page, ".tile[data-tile-id^='gene-plot']")
+    page.locator("#agents-guide button", has_text="Back").click()
+    says(page, "The new place has its panel.")
+    assert look(page)["ring"] is None, "a ring on the split button would ask for a second split"
+
+
+def test_only_a_new_panel_of_the_steps_kind_counts_and_two_steps_make_two(opened):
+    page = opened()
+    start(page, step("add.gene-plot"), step("add.gene-plot"))
+    bottom = ".tile-selector[data-is-bottom-selector] [data-guide='add.{}']".format
+    ringed(page, bottom("gene-plot"))
+    page.locator(bottom("cell-table")).click()
+    page.wait_for_selector(".tile[data-tile-id^='cell-table']")
+    assert look(page)["what"].endswith("Gene Plot") and look(page)["state"] != "The new panel is here."
+    page.locator(bottom("gene-plot")).click()
+    ringed(page, ".tile[data-tile-id^='gene-plot']")
+    press_next(page)
+    ringed(page, bottom("gene-plot"))
+
+
 def test_with_two_choosers_open_none_is_ringed(opened):
     page = opened({P1: plot(P1), P2: plot(P2)})
     for pid in (P1, P2):
