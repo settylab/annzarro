@@ -127,19 +127,23 @@ export function pairUp(from, to) {
 }
 
 /**
- * What the user knows each thing in a list by: the name it was given, where no other has it, else its source, its key or its condition.
+ * What the user knows each thing in a list by: the name it was given, where no other has it, else its source, its key or its condition; with its kind
+ * where two read the same.
  * `named`: the same list with the names given by hand, where `list` is without them.
  */
 function namesOf(list, titleOf, named) {
     const given = (Array.isArray(named) && named.length === list.length && named.every(isObject) ? named : list).map((v) => v.title || v.name || (!isSource(v) && v.label) || ''), often = new Map();
     for (const name of given) often.set(name, (often.get(name) || 0) + 1);
-    return list.map((v, i) => {
+    const texts = list.map((v, i) => {
         if (given[i] && often.get(given[i]) === 1) return String(given[i]);
         if (isSource(v)) return sourceText(v, titleOf);
         const { source, member, gene, key } = v;
         if (source ?? gene ?? key) return [source ?? gene ?? key, member].filter((part) => !absent(part)).map((part) => valueText(part, titleOf)).join(' ');
         return isCondition(v) ? `${v.data || v.origData} ${v.condition}` : valueText(v, titleOf);
     });
+    const count = new Map(), typeOf = (v) => (isSource(v) ? v : v.source)?.type;
+    for (const text of texts) count.set(text, (count.get(text) || 0) + 1);
+    return texts.map((text, i) => (count.get(text) > 1 && typeOf(list[i]) ? `${text} (${typeOf(list[i])})` : text));
 }
 
 /**

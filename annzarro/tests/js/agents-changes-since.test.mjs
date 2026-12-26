@@ -459,6 +459,8 @@ test('an entry that stands in another place now is told by what it is, not by a 
         [factors(s, d, e), factors(e, hid, d), ['“Mine” Factors, “cluster”, now hidden: “a”', '“Mine” Factors · order: “cluster, donor, site” → “site, cluster, donor”']],
         [factors(s, d), factors(d, s, e), ['“Mine” Factors · order: “cluster, donor” → “donor, cluster”', '“Mine” Factors, added: “source site”']],
         [factors(s, d), factors(s, { source: D, unticked: ['c:a'] }, e), ['“Mine” Factors 2, now hidden: “a”', '“Mine” Factors, added: “source site”']],
+        // two of one name: the kind says which
+        [factors(s, { source: { ...S, type: 'gene' } }), factors(d, s, { source: { ...S, type: 'gene' }, unticked: ['c:a'] }), ['“Mine” Factors, “cluster (gene)”, now hidden: “a”', '“Mine” Factors, added: “source donor”']],
         [genes(column('g1')), genes(column('h'), column('g1', { layer: 'counts' })), ['“Genes” Extra columns, “g1” · layer: default → “counts”', '“Genes” Extra columns, added: “h”']],
     ]) {
         const w = page(user);
