@@ -125,6 +125,16 @@ test("a setting this version does not know, which an agent's view leaves out, co
   assert.equal(diffViews(side(marks), { ...side(will), origin: "proposal" }).same, true, "a mark of the page's own");
 });
 
+test("the names the page keeps for other datasets are no difference of the user's own views; ones an agent sends are", () => {
+  const kept = { namesOf: { here: "a.zarr#1", kept: { "b.zarr#2": { groups: [] } } } };
+  const [bare, held] = [sized(3), sized(3, kept)];
+  const open = (config) => side(view({ open: { "cell-plot-1": config } }));
+  const alone = (config) => ({ dataset: "a.zarr", panels: [{ id: "cell-plot-1", type: "cell-plot", title: "cell-plot-1", config }] });
+  for (const [a, b] of [[bare, held], [held, bare], [held, held]]) for (const of of [open, alone]) assert.equal(diffViews(open(a), of(b)).same, true);
+  assert.equal(diffViews(open(held), { ...open(bare), origin: "proposal" }).same, true, "the page puts them back itself");
+  assert.deepEqual(changesOf(diffViews(open(bare), { ...open(held), origin: "proposal" }), "cell-plot-1"), ["Other settings: 1 unknown setting: null → null"]);
+});
+
 test("an unrelated view: every panel New, every open one Closed by this", () => {
   const d = diffViews(side(view({ open: { "cell-plot-1": plot() } })), side(view({ open: { "cell-plot-2": plot() } })));
   assert.equal(status(d, "cell-plot-2"), "new");

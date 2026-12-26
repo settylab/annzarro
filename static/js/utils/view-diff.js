@@ -26,6 +26,7 @@
 import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
+import { withoutKeptNames } from './names-of-dataset.js';
 import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
@@ -245,13 +246,16 @@ const followsOf = (panel, env) => {
     return [...(typeof id === 'string' && id && id !== 'none' ? [id] : []), ...(env.uses.get(panel.id) || [])];
 };
 
+/** A side without the names the page keeps for other datasets: it looks after them itself. Those in a view an agent wrote are the agent's, and count. */
+const bare = (side) => ({ ...side, view: withoutKeptNames(side.view), ...(side.panels ? { panels: withoutKeptNames({ panels: side.panels }).panels } : {}) });
+
 /**
  * @param {{dataset?: ?string, view?: ?Object, panels?: Array, sessionStyles?: Object, siteStyle?: Object, fill?: Function}} before - what is on screen
  *   (`sessionStyles`: the session's default look; `siteStyle`: the built-in look; `fill(type, config)`: what the dataset fills in, when the page has it)
  * @param {{dataset?: ?string, view?: ?Object, panels?: Array, styleOnly?: boolean}} after - what would open
  */
 export function diffViews(before, after) {
-    const a = before || {}, b = after || {};
+    const a = bare(before || {}), b = after && after.origin === 'proposal' ? after : bare(after || {});
     // the same store by another spelling (a relative path against an absolute one) is not a change of dataset
     const moved = !!(a.dataset && b.dataset) && !sameDatasetPath(a.dataset, b.dataset);
     const dataset = moved ? (nameOf(a.dataset) === nameOf(b.dataset) ? { old: a.dataset, new: b.dataset } : { old: nameOf(a.dataset), new: nameOf(b.dataset) }) : null;

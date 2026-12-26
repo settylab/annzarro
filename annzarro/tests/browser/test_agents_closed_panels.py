@@ -15,13 +15,10 @@ Q = "cell-plot-Q"
 
 
 @pytest.fixture
-def shown(owner_server, browser, request, tmp_path, monkeypatch):  # noqa: F811
+def shown(owner_server, browser, request, tmp_path):  # noqa: F811
     """``(world, page)``: an agent that may see the view, and a page with the plot of the test and the panels of the parameter."""
-    connected, link = levels.connected, levels.link
-    monkeypatch.setattr(levels, "connected", lambda *given: connected(*given, see_view=True))
-    monkeypatch.setattr(levels, "link", lambda root, store, panels, **more: link(root, store, {**panels, **request.param}, **more))
-    world = levels.World(owner_server, browser, levels._agent_name(request), tmp_path)
-    page = world.page()
+    world = levels.World(owner_server, browser, levels._agent_name(request), tmp_path, see_view=True)
+    page = world.page(panels={P1: plot(P1, pointSize=3, autoPointSize=False), **request.param})
     for tile in request.param:
         page.wait_for_selector(f".tile[data-tile-id='{tile}']", timeout=60000)
     yield world, page

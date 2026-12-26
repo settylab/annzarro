@@ -17095,6 +17095,7 @@
   "the Cells shown row names the conditions: the first three, then 'and n more'",
   "the log scale of a data reference that the incoming panel omits is a change",
   "the module is pure: no DOM, no fetch, no data manager",
+  "the names the page keeps for other datasets are no difference of the user's own views; ones an agent sends are",
   "the same store by a relative and an absolute path is not a dataset change; two stores of one name show their paths",
   "the same view changes nothing",
   "the settings of a data reference that the incoming panel omits are changes: log scale and its floor, layer, locked",
