@@ -419,7 +419,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         rows.append([now, len(chosen)])
         data["requests"][rid] = {
             "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
-            "real": datasets.resolve(config, _name(user), dataset),
+            "real": datasets.file_of(config, _name(user), dataset),
             "purpose": purpose, "withheld": {"panels": as_told} if as_told is not None else None, "stored": bool(stored),
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": plain_label(reason or "", KEPT_CHARS), "sha256": document_hash(document),

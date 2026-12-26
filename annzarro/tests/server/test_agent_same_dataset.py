@@ -141,3 +141,61 @@ def test_what_waits_ends_when_the_datasets_link_is_pointed_at_another_file(tmp_p
     assert str(data) not in tab.get("state").get_data(as_text=True).replace(str(link), ""), "the page is not told where the file is"
     ask(agent, "describe_dataset", dataset="current.zarr")
     assert ask(agent, "propose_view", **propose)["status"] == "pending", "the agent goes on with what lies there now"
+
+
+def test_an_old_grant_with_one_name_for_two_datasets_tells_them_apart(tmp_path):
+    from annzarro.tests.server.agent_helpers import make_world
+    app = make_world(tmp_path, agent={"connections": True})
+    one, two = (str(make(tmp_path / "data" / side / "x.zarr")) for side in ("one", "two"))
+    grant = {"datasets": [one, two], "called": {one: "x.zarr", two: "x.zarr"}}
+    with app.app_context():
+        assert told(app, None, grant) == {"x.zarr": one, "two/x.zarr": two}
+
+
+@pytest.mark.parametrize("way", ["given now", "given by an earlier version"])
+def test_a_dataset_given_by_a_short_name_never_becomes_another_one_when_the_user_is_restricted(tmp_path, monkeypatch, way):
+    from annzarro.agent import wire
+    from annzarro.server.agent import proposals, renders, store, views
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.rich_store import make_rich_store
+    from annzarro.tests.server.test_agent_proposals import doc
+    from annzarro.tests.server.test_agent_told_names import ask
+    from annzarro.tests.server.agent_helpers import upload
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    first, other = (tmp_path / "data" / side / "x.zarr" for side in ("lab", "one/lab"))
+    for path in (first, other):
+        make_rich_store(path, zarr2=True)
+    tab, name = Tab(app, "a", "bob"), "lab/x.zarr"
+    agent, gid, _ = connected(app, tab, datasets=[name])
+    if way == "given now":
+        assert store.read(app.config)["grants"][gid]["datasets"] == [str(first)]
+        assert tab.row(gid)["datasets"] == [str(first)] and strict_names(tab)[str(first)] == name, "the page shows the name as before"
+        assert tab.post(f"grants/{gid}/scope", {"dataset": name, "images": "on", "version": tab.row(gid)["version"]}).status_code == 200
+        assert tab.post(f"grants/{gid}/scope", {"see_view": True, "version": tab.row(gid)["version"]}).status_code == 200
+        reply = tab.put("view", upload(name, page=tab.load))
+        assert reply.status_code == 200, reply.get_data()
+        assert ask(agent, "get_view")["dataset"] == name
+        assert [v["dataset"] for v in views._read(app.config, "user:bob").values()] == [str(first)]
+    else:
+        def shorten(data):
+            grant = data["grants"][gid]
+            grant.update(datasets=[name], called={name: name}, scopes={name: next(iter(grant["scopes"].values()))})
+        store.update(app.config, shorten)
+        ask(agent, "describe_dataset", dataset=name)          # for everybody who is not restricted it goes on
+    pid = ask(agent, "propose_view", dataset=name, set=doc(), mode="replace", description="Two.", reason="To see.")["proposal"]
+    rid = ask(agent, "render", dataset=name, set=doc(), reason="To see.")["id"]
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "dir", str(other.parent), actor="root")
+    said = agent.ask("POST", wire.MCP_PATH, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "describe_dataset", "arguments": {"dataset": name}}}).get_json()["result"]
+    assert said["isError"] and said["structuredContent"]["message"] == datasets.UNREADABLE.sentence
+    state = tab.get("state")
+    assert state.status_code == 200 and str(tmp_path) not in state.get_data(as_text=True), "a restricted user is told no whole path"
+    assert proposals.read(app.config)["proposals"][pid]["status"] == "withdrawn"
+    assert renders.read(app.config)["requests"][rid]["status"] == "declined"
+    if way == "given now":
+        assert ask(agent, "get_view")["dataset"] is None
+
+
+def strict_names(tab):
+    return tab.get("state").get_json()["dataset_names"]

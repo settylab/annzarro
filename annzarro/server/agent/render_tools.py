@@ -79,7 +79,7 @@ def render(config, user, user_name, grant, args) -> dict:
     missing = datasets.missing_set(real, document)
     if missing is not None:
         raise ToolRefusal("set_not_found", sentence("set_not_found"), 404, {"sets": missing})
-    given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
+    given = next(d for d in grant["datasets"] if datasets.file_of(config, user_name, d) == real)
     values = datasets.values_allowed(config, grant, given)
     reason, cut, stored = args.get("reason") or "", [], False
     try:

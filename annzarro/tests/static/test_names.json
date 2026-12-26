@@ -18573,10 +18573,12 @@
  ],
  "annzarro/tests/server/test_agent_same_dataset.py": [
   "test_a_data_folder_written_with_a_way_back_behind_a_link_is_the_one_the_page_reads",
+  "test_a_dataset_given_by_a_short_name_never_becomes_another_one_when_the_user_is_restricted",
   "test_a_name_a_restricted_user_was_shown_for_another_dataset_means_none",
   "test_a_name_an_agent_was_told_never_passes_to_another_dataset_when_a_folder_is_added",
   "test_a_name_an_agent_was_told_never_passes_to_another_dataset_when_a_folder_is_taken_back",
   "test_a_text_gives_an_agent_what_the_page_opens",
+  "test_an_old_grant_with_one_name_for_two_datasets_tells_them_apart",
   "test_what_waits_ends_when_the_datasets_link_is_pointed_at_another_file"
  ],
  "annzarro/tests/server/test_agent_scope_add.py": [

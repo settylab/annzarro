@@ -101,6 +101,18 @@ def _top(root) -> bool:
     return _whole(os.path.dirname(root.rstrip(os.sep) or os.sep))
 
 
+def file_of(config, user_name, kept):
+    """:func:`resolve` for a text AnnZarro kept: the whole path (:func:`whole`), or in a grant of an earlier version a short one. A short one is
+    from the data directory; for a restricted user it is none, since it could be read as a name they are shown for another dataset."""
+    return None if restricted(user_name) and isinstance(kept, str) and not os.path.isabs(os.path.expanduser(kept)) else resolve(config, user_name, kept)
+
+
+def whole(config, user_name, text) -> str:
+    """What AnnZarro keeps of the dataset ``text`` that the user's page sent (:func:`resolve` allowed it): its whole path, links in it as they
+    are, so that it means the same whatever folders the user is granted or loses later."""
+    return spelled(config, written(user_name, text))
+
+
 def _whole(root) -> bool:
     """Whether nothing is above ``root``."""
     return os.path.dirname(root) == root
@@ -131,8 +143,12 @@ def names(config, user_name, grant) -> dict:
     when the user gave the dataset (``grant["called"]``) stays that dataset's as long as the grant lasts, whatever folders are added or taken
     back since: a name never comes to mean another dataset. A restricted user's agent is told the names their page shows (:func:`shown`)."""
     entries, called = grant["datasets"], grant.get("called") or {}
-    out = {stored: called[stored] for stored in entries if stored in called}
-    taken, new = set(out.values()), [stored for stored in entries if stored not in called]
+    out, taken = {}, set()
+    for stored in entries:
+        if stored in called and called[stored] not in taken:          # an earlier version could note one name for two
+            out[stored] = called[stored]
+            taken.add(called[stored])
+    new = [stored for stored in entries if stored not in out]
     of_page = shown(config, user_name, entries) if new and restricted(user_name) else {}
     for stored in new:
         name = first = of_page.get(stored) or _name(config, user_name, stored)
@@ -205,11 +221,12 @@ def named_in_grant(config, user_name, grant, text, kept=False):
 
     ``text`` is what an agent says: the name it was told, else an entry or a path. With ``kept`` it is what AnnZarro kept or the user's page
     sends: an entry or a path, and never a name an agent was told, which may be the spelling of another entry."""
-    real = resolve(config, user_name, _entry(config, user_name, grant, text, kept) or text)
+    entry = _entry(config, user_name, grant, text, kept)
+    real = resolve(config, user_name, text) if entry is None else file_of(config, user_name, entry)
     if real is None:
         return None
     for named in grant["datasets"]:
-        if resolve(config, user_name, named) == real:
+        if file_of(config, user_name, named) == real:
             return named
     return None
 
@@ -241,7 +258,7 @@ def refusal(config, user_name, grant, text, kept=False) -> Optional[Refused]:
         text = _entry(config, user_name, grant, text, kept)
         if text is None:
             return NOT_GIVEN
-    elif resolve(config, user_name, text) is not None:
+    elif file_of(config, user_name, text) is not None:
         return None
     return UNREADABLE
 
@@ -249,13 +266,13 @@ def refusal(config, user_name, grant, text, kept=False) -> Optional[Refused]:
 def moved(config, user_name, row) -> Optional[Refused]:
     """:data:`MOVED` when the waiting proposal or drawing ``row`` was made for another file (``row["real"]``) than its dataset names now: a link
     in the data directory was pointed elsewhere. A dataset written anew at its place is the same one."""
-    return MOVED if row.get("real") not in (None, resolve(config, user_name, row["dataset"])) else None
+    return MOVED if row.get("real") not in (None, file_of(config, user_name, row["dataset"])) else None
 
 
 def in_grant(config, user_name, grant, text, kept=False):
     """The real path of ``text`` when it is one of the grant's datasets and the user can still read it, else None."""
     named = named_in_grant(config, user_name, grant, text, kept)
-    return None if named is None else resolve(config, user_name, named)
+    return None if named is None else file_of(config, user_name, named)
 
 
 #: a server path begins here: not inside a longer path or a name (a URL's "://" does begin one)

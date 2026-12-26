@@ -178,15 +178,14 @@ REVOKED = 'You revoked "{name}".'
 
 def _clean_datasets(raw):
     """``(chosen, refused)`` of the datasets the user ticked (a list ``ALLOW_BODY`` accepted): those this user may give an agent, and the others as
-    they were sent. A restricted user's page sends the names it is shown; the grant keeps the path, which no later grant renames."""
+    they were sent. A restricted user's page sends the names it is shown; the grant keeps the whole path, which no later grant renames."""
     out, refused = {}, []
     for text in raw:
-        dataset = datasets.written(g.agent_user, text)
-        real = datasets.resolve(_config(), g.agent_user, dataset)
+        real = datasets.resolve(_config(), g.agent_user, text)
         if real is None:
             refused.append(text)
         else:
-            out.setdefault(real, dataset)          # two spellings of one dataset are one
+            out.setdefault(real, datasets.whole(_config(), g.agent_user, text))          # two spellings of one dataset are one
     return out, refused
 
 
@@ -287,7 +286,7 @@ def _add_datasets(gid, body):
 
     def run(data):
         grant = grants.owned(data, _user(), gid)
-        have = {datasets.resolve(_config(), g.agent_user, dataset) for dataset in grant["datasets"]}
+        have = {datasets.file_of(_config(), g.agent_user, dataset) for dataset in grant["datasets"]}
         new = [dataset for real, dataset in chosen.items() if real not in have]
         if grant["status"] == "allowed" and not new:
             grants.decided(grant)
@@ -411,9 +410,10 @@ def put_view():
     if not any(datasets.in_grant(_config(), g.agent_user, x, upload["dataset"], kept=True) for x in seeing):
         views.drop_page(_config(), _user(), upload["page"])
         return guard.refuse("no_view_grant", 409)
-    with datasets.telling(_config(), g.agent_user, {"datasets": [upload["dataset"]]}):          # what is kept is told to agents
+    dataset = datasets.whole(_config(), g.agent_user, upload["dataset"])
+    with datasets.telling(_config(), g.agent_user, {"datasets": [dataset]}):          # what is kept is told to agents
         view, panels = views.normal(upload["view"], upload["panels"])
-    if not views.put(_config(), _user(), upload["page"], upload["dataset"], view, panels, upload["dormant"]):
+    if not views.put(_config(), _user(), upload["page"], dataset, view, panels, upload["dormant"]):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})
 

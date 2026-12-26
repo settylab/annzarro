@@ -128,7 +128,7 @@ def _in_scope(ctx, args):
         _log_refused(ctx, name, refused)
         raise dataset_refused(refused)
     ctx.dataset = given          # what records and answers name it by
-    return datasets.resolve(ctx.config, ctx.user_name, given)
+    return datasets.file_of(ctx.config, ctx.user_name, given)
 
 
 #: keys of a property that only the server reads: they are not part of the published ``inputSchema``

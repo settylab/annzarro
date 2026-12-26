@@ -42,7 +42,7 @@ def whole_file(config, req, panel, got) -> str:
     from annzarro.server.routes.export_script import path_shown
     try:
         view = renders.document_of(config, req["id"]).get("view")
-        path, web = path_shown(datasets.resolve(config, renders._name(req["user"]), req["dataset"]))
+        path, web = path_shown(datasets.file_of(config, renders._name(req["user"]), req["dataset"]))
         return script.export_script(view, panel, dataset=path, web_address=web, fmt=next(iter(got.get("images") or {}), "png"),
                                     **{name: req.get(name) or None for name in ("width", "height", "scale")})
     except (OSError, ValueError, AttributeError, InputError):
