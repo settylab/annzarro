@@ -3,11 +3,11 @@
  * presses, types, chooses or changes the view: the page is read, scrolled to the ringed control once a step, and drawn over.
  *
  * What is on the page is looked at before every frame, so a dialog that opens finds no ring beside it, and a control that went or came twice
- * is not ringed. The guide ends when the server's state no longer holds it (its agent was paused or revoked, or lost the dataset; another file lies
+ * is not ringed. Where a step's control makes a panel or an empty place and that is there, the step points at what was made. The guide ends when the server's state no longer holds it (its agent was paused or revoked, or lost the dataset; another file lies
  * at the dataset's place; its time ran out), when another dataset opens, and when the page is locked. Whether the open dataset is the guide's
  * the server judges at the start; after that, it is the one that was open then.
  */
-import { asking, locate } from './guide-find.js';
+import { asking, locate, locateMade, madeBy, standing } from './guide-find.js';
 import { createCallout, createPresses } from './guide-callout.js';
 
 const GONE = 'The guide ended: its agent was paused, its access ended, its dataset was replaced, or its time ran out.';
@@ -27,7 +27,7 @@ const OTHER = 'The guide ended: it was for another dataset.';
 export function createGuides(env) {
     const doc = env.doc || globalThis.document;
     const frame = env.frame || ((fn) => globalThis.requestAnimationFrame(fn));
-    let run = null;             // {id, openThen, steps, at, sought, callout}; openThen: what the page had open at the start
+    let run = null;             // {id, openThen, steps, at, sought, stood, made, callout}; openThen: what the page had open at the start; stood, made: `find`
     const presses = createPresses(doc);
     let starting = false;
     let stops = 0;              // how often the page was locked
@@ -49,11 +49,19 @@ export function createGuides(env) {
         env.api.endGuide(id, { page: env.page, done }).catch((error) => console.warn('The end of a guide was not told:', error)).then(env.changed);
     }
 
+    /** What step `at` points at now. What it made is its own: a later step of the same control makes another one. */
+    function find() {
+        const { steps, at, stood, made } = run;
+        const now = madeBy(steps[at].control, { stood, others: made.filter((id, i) => id && i !== at), had: made[at] }, doc);
+        if (now) made[at] = now.id;
+        return now ? locateMade(now, doc) : locate(steps[at], doc);
+    }
+
     function look() {
         if (env.dataset() !== run.openThen) { const { id } = run; close(OTHER); env.api.endGuide(id, { page: env.page, done: false }).catch(() => {}).then(env.changed); return; }
         if (asking(doc)) { run.callout.hide(); return; }
-        const found = locate(run.steps[run.at], doc);
-        const key = `${run.at}|${found.way}`;
+        const found = find();
+        const key = `${run.at}|${found.way}|${found.made}`;
         if (found.why === 'away' && run.sought !== key) {
             run.sought = key;            // once: the user may scroll away again
             found.seek.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -87,7 +95,7 @@ export function createGuides(env) {
             const panel = doc.getElementById('agents-panel'), stood = panel && panel.getBoundingClientRect();
             env.foldPanel();
             if (stood) presses.left(stood);
-            run = { id: guide.id, openThen: on, steps: guide.steps, at: 0, sought: null };
+            run = { id: guide.id, openThen: on, steps: guide.steps, at: 0, sought: null, stood: standing(doc), made: [] };
             const mine = run;
             run.callout = createCallout({ agent: guide.agent, doc, presses, on: {
                 back: () => step(-1), next: () => { if (run.at + 1 < run.steps.length) step(1); else finish(true); }, end: () => finish(false) } });

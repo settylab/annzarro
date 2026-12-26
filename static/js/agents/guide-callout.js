@@ -13,6 +13,7 @@ const AFTER_MS = 400;          // chosen: longer than the pause within a double 
 
 const PLACE = { header: 'At the top of the page. ', chooser: 'In the list of new panels. ', split: 'In the empty place among your panels. ', bottom: 'At the bottom of your panels. ' };
 const PRESS = 'You press it. AnnZarro and the agent never do.';
+const ALONE = 'Nothing else is part of this step.';
 const WHY = {
     unknown: 'AnnZarro does not know this control.',
     'no-panel': 'No open panel has it now.',
@@ -25,11 +26,13 @@ const WHY = {
     busy: 'The view is still changing. Wait a moment.',
 };
 
+const MADE = { panel: 'The new panel is here.', place: 'The new place is here.', filled: 'The new place has its panel.' };
+
 /** AnnZarro's line of where the control is, and that the step is this control alone. */
 // export-unused-ok: held by agents-guide.test.mjs
 export function whereWords(name, panel, chooser = null) {
     const place = panel ? `In the ${panel.kind} ${quoted(panel.title, TITLE_MAX)}. ` : PLACE[chooser || CONTROLS[name]?.place] || '';
-    return `${place}Nothing else is part of this step.`;
+    return place + ALONE;
 }
 
 const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
@@ -123,8 +126,8 @@ export function createCallout({ agent, on, presses, doc = document }) {
                 say(next, at + 1 < steps.length ? 'Next' : 'Done');
                 back.setAttribute('aria-disabled', String(at === 0));
             }
-            say(where, whereWords(step.control, found.panel, found.chooser));
-            say(state, found.why ? WHY[found.why] : found.off ? 'It is off now, so pressing it does nothing.' : '');
+            say(where, found.made ? ALONE : whereWords(step.control, found.panel, found.chooser));
+            say(state, found.why ? WHY[found.why] : found.made ? MADE[found.made] : found.off ? 'It is off now, so pressing it does nothing.' : '');
             box.hidden = false;
             const r = found.el ? found.el.getBoundingClientRect() : null;
             // while the control moves (the panels take their new places) nothing is ringed: the ring comes where it stands still

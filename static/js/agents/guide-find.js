@@ -27,10 +27,31 @@ export const asking = (doc = document) => doc.body.classList.contains('modal-ope
 
 const answer = (why, more = {}) => ({ el: null, way: false, off: false, panel: null, chooser: null, ...more, why });
 
+const panels = (doc) => [...doc.querySelectorAll('.tile[data-tile-id]')].filter((tile) => tile.dataset.tileId && !tile.querySelector('.tile-selector'));
+/** The empty places a split made; the list at the bottom, which every view has, is none. */
+const places = (doc) => [...doc.querySelectorAll(PLACES.chooser)].filter((el) => el.dataset.isBottomSelector !== 'true' && drawn(el));
+
+/** The ids of the open panels and the empty places. */
+export const standing = (doc = document) => [...panels(doc), ...places(doc)].map((el) => el.dataset.tileId);
+
+/**
+ * What a press on `name` makes, once it is there: a panel of the kind that control adds, or the empty place of a split. `stood`: the ids at
+ * the start of the guide; `others`: what other steps found; `had`: what this step found before. Told by what is on the page, whoever made it. An
+ * empty place that was found and has a panel now is `filled`. Null where nothing of the kind is there.
+ */
+export function madeBy(name, { stood, others, had }, doc = document) {
+    const [family, what] = String(name).split('.');
+    const splits = family === 'panel' && what.startsWith('split-');
+    if (family !== 'add' && !splits) return null;
+    const all = splits ? places(doc) : panels(doc).filter((tile) => panelTypeFromTileId(tile.dataset.tileId) === what);
+    const el = all.find((e) => e.dataset.tileId === had) || all.find((e) => ![...stood, ...others].includes(e.dataset.tileId));
+    if (el) return { el, id: el.dataset.tileId, made: splits ? 'place' : 'panel' };
+    return splits && had && panels(doc).some((tile) => !stood.includes(tile.dataset.tileId)) ? { el: null, id: had, made: 'filled' } : null;
+}
+
 /** The panel of a step, named by AnnZarro: `{tile, kind, title}`. The title is the page's, and data. */
 function panelOf(step, control, doc) {
-    const fits = [...doc.querySelectorAll('.tile[data-tile-id]')].filter((tile) => tile.dataset.tileId && !tile.querySelector('.tile-selector')
-        && (step.panel ? tile.dataset.tileId === step.panel : true)
+    const fits = panels(doc).filter((tile) => (step.panel ? tile.dataset.tileId === step.panel : true)
         && (!control.types.length || control.types.includes(panelTypeFromTileId(tile.dataset.tileId))));
     if (fits.length !== 1) return { why: fits.length ? 'which' : 'no-panel' };
     const [tile] = fits;
@@ -52,6 +73,12 @@ function hidden(el, doc) {
 function only(name, roots) {
     const found = roots.flatMap((root) => [...root.querySelectorAll(`[data-guide="${name}"]`)]);
     return found.length === 1 ? { el: found[0] } : { why: found.length ? 'twice' : 'absent' };
+}
+
+/** `made` (madeBy), as `locate` answers: the whole of it is ringed. */
+export function locateMade({ el, made }, doc = document) {
+    const why = el && hidden(el, doc);
+    return answer(why, { made, el: why ? null : el, seek: el });
 }
 
 /**
