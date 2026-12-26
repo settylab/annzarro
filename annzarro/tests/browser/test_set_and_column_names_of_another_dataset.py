@@ -178,6 +178,7 @@ def test_the_notice_goes_with_the_dataset_it_was_said_on(page, served, case):
     page.locator(NOTICE).wait_for(timeout=30000)
     open_dataset(page, a)
     _wait(page, panel, True)
+    page.locator(NOTICE).wait_for(state="detached", timeout=5000)         # it fades first
     waits.expect_stays(lambda: page.locator(NOTICE).count() == 0, "no notice is expected, so there is no event to wait for", page=page, seconds=1)
     open_dataset(page, b)
     page.locator(NOTICE).wait_for(timeout=30000)

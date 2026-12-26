@@ -25,7 +25,7 @@ HEADS = """([id, heads]) => { const t = document.querySelector(`.tile[data-tile-
 def test_a_switch_ends_with_a_failed_formula_in_a_table(page, served, columns):
     base, a, b = served
     _, view = _table([{"type": "var", "key": "mean", "column": ""}, *columns])
-    heads = ["mean", *[c["formula"]["text"] for c in columns]]
+    heads = ["mean", *[f"{c['formula']['text']} (failed)" for c in columns]]
     _open(page, base, a, view)
     page.wait_for_function(HEADS, arg=[TABLE, heads], timeout=30000)
     for path in (b, a):
@@ -39,6 +39,6 @@ def test_a_switch_ends_after_the_column_a_formula_reads_was_removed(page, served
     _open(page, base, a, view)
     page.wait_for_function(HEADS, arg=[TABLE, ["mean", "one text"]], timeout=30000)
     remove_column(page, TABLE, "mean")
-    page.wait_for_function(HEADS, arg=[TABLE, ["one text"]], timeout=30000)
+    page.wait_for_function(HEADS, arg=[TABLE, ["one text (failed)"]], timeout=30000)
     open_dataset(page, b, timeout=20_000)
-    page.wait_for_function(HEADS, arg=[TABLE, ["one text"]], timeout=30000)
+    page.wait_for_function(HEADS, arg=[TABLE, ["one text (failed)"]], timeout=30000)
