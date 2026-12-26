@@ -6993,6 +6993,11 @@
   "test_not_final_before_a_delayed_draw_has_ended",
   "test_not_final_while_a_reply_is_held_back_and_final_in_fact_afterwards"
  ],
+ "annzarro/tests/browser/test_share_open.py": [
+  "test_a_server_that_does_not_answer_is_said",
+  "test_a_used_link_says_so_and_the_button_can_be_pressed_again",
+  "test_the_token_leaves_the_address_and_is_sent_once_at_the_press"
+ ],
  "annzarro/tests/browser/test_shared_badge_press.py": [
   "test_a_press_in_a_shared_badge_runs_when_the_tile_s_wait_ends_under_it"
  ],

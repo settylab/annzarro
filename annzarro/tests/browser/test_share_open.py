@@ -1,0 +1,72 @@
+"""The page a share link leads to, in a real browser: the token leaves the address before anything is asked, and is sent only at the press."""
+import json
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.server import share_routes  # noqa: E402
+from annzarro.tests.browser.test_agents_levels import World, _agent_name, browser, login_server  # noqa: E402,F401
+
+BUTTON = "#share-open"
+
+
+@pytest.fixture
+def world(login_server, browser, request, tmp_path):  # noqa: F811
+    w = World(login_server, browser, _agent_name(request), tmp_path)
+    yield w
+    w.close()
+
+
+@pytest.fixture
+def token(world):
+    return world.user("POST", "/api/v1/share/links?dataset_path=a.zarr", {"for": "Jane"})["token"]
+
+
+def _guest(world, link, size=(1440, 900)):
+    """A browser without an account at the link's page, and every request it makes: (method, address, body)."""
+    context = world.browser.new_context(viewport={"width": size[0], "height": size[1]})
+    world.contexts.append(context)
+    page, asked = context.new_page(), []
+    page.on("request", lambda r: asked.append((r.method, r.url, r.post_data)))
+    page.goto(f"{world.root}/share#{link}")
+    page.wait_for_selector(BUTTON)
+    page.wait_for_function("() => !location.hash")
+    return page, asked
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
+def test_the_token_leaves_the_address_and_is_sent_once_at_the_press(world, token, size):
+    page, asked = _guest(world, token, size)
+    assert token not in page.url and token not in page.content()
+    assert not [a for a in asked if a[0] != "GET" or token in a[1]]        # nothing is told before the press
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    with page.expect_request(lambda r: r.is_navigation_request() and "dataset_path=" in r.url) as opened:
+        page.click(BUTTON)
+    assert opened.value.url == f"{world.root}/?dataset_path=a.zarr"
+    told = [a for a in asked if token in a[1] or token in (a[2] or "")]
+    assert [(method, url, json.loads(body)) for method, url, body in told] == [("POST", f"{world.root}/api/v1/share/open", {"token": token})]
+    reply = page.context.request.get(f"{world.root}/api/v1/data/fingerprint?dataset_path=a.zarr")
+    assert reply.status == 200
+    page.wait_for_load_state()
+    page.go_back()
+    assert token not in page.url
+
+
+def test_a_used_link_says_so_and_the_button_can_be_pressed_again(world, token):
+    first, _ = _guest(world, token)
+    with first.expect_response(lambda r: r.url.endswith("/share/open")) as done:
+        first.click(BUTTON)
+    assert done.value.status == 200
+    second, _ = _guest(world, token)
+    second.click(BUTTON)
+    second.get_by_text(share_routes.NOT_OPEN).wait_for()
+    assert second.locator(BUTTON).is_enabled() and second.url.startswith(f"{world.root}/share")
+
+
+def test_a_server_that_does_not_answer_is_said(world, token):
+    page, _ = _guest(world, token)
+    page.route("**/api/v1/share/open", lambda route: route.abort())
+    page.click(BUTTON)
+    page.get_by_text("AnnZarro did not answer. Try again.").wait_for()
+    assert page.locator(BUTTON).is_enabled()
