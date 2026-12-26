@@ -19,8 +19,8 @@ SETTLE_S = 2.0
 
 
 class Cached:
-    def __init__(self, path, default):
-        self.path, self.default = path, default
+    def __init__(self, path, default, form=None):
+        self.path, self.default, self.form = path, default, form
         self._stamp, self._value = None, None
         self._lock = threading.Lock()
 
@@ -31,7 +31,7 @@ class Cached:
         with self._lock:
             young = time.time() - stamp[1] / 1e9 < SETTLE_S
             if stamp != self._stamp or young or self._value is None:
-                self._value = atomic_store.read_json(self.path, self.default)
+                self._value = atomic_store.read_json(self.path, self.default, self.form)
                 self._stamp = stamp
             return self._value
 
@@ -40,10 +40,10 @@ _files = {}
 _registry = threading.Lock()
 
 
-def cached(path, default):
+def cached(path, default, form=None):
     key = os.path.realpath(path)
     with _registry:
         found = _files.get(key)
         if found is None:
-            found = _files[key] = Cached(key, default)
+            found = _files[key] = Cached(key, default, form)
         return found

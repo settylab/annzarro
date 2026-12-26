@@ -18,7 +18,7 @@ from flask import g, has_app_context
 from annzarro.agent.describe import plain_label as label          # the user's own records: a path is cut by the reply that shows them
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
-from . import datasets, grants, store, tokens
+from . import datasets, forms, grants, store, tokens
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -73,7 +73,7 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
         mine = [i for i, r in enumerate(rows) if r["user"] == user]       # 1,000 records per user, not one budget for everyone
         for i in reversed(mine[:-(KEEP_VISITOR if user.startswith("visitor:") else KEEP)]):
             del rows[i]
-    atomic_store.update_json(path(config), add, default={"records": [], "next": 0})
+    atomic_store.update_json(path(config), add, default={"records": [], "next": 0}, form=forms.ACTIVITY)
     actor = actor or (user[5:] if user.startswith("user:") else user)
     audit.append(admin_dir(config, create=True), actor=actor, addr=address, via=via if via != "agent" else f"agent:{grant}",
                  action=action, target=grant, detail=detail or {}, outcome=outcome, max_mb=audit_max_mb(config))
@@ -84,12 +84,12 @@ def forget(config, user, which=None) -> None:
     empty. The audit log keeps its own. Writes nothing when there is none."""
     def gone(record):
         return record["user"] == user and (which is None or which(record))
-    if not os.path.exists(path(config)) or not any(map(gone, atomic_store.read_json(path(config), {}).get("records", []))):
+    if not os.path.exists(path(config)) or not any(map(gone, atomic_store.read_json(path(config), {}, forms.ACTIVITY).get("records", []))):
         return
 
     def drop(data):
         data["records"] = [r for r in data.get("records", []) if not gone(r)]
-    atomic_store.update_json(path(config), drop, default={"records": [], "next": 0})
+    atomic_store.update_json(path(config), drop, default={"records": [], "next": 0}, form=forms.ACTIVITY)
 
 
 def _shown(record):
@@ -100,7 +100,7 @@ def _shown(record):
 
 def of(config, user, *, grant=None, before=None, limit=PAGE):
     """The user's records, newest first: ``(records, cursor)`` where ``cursor`` (an id for ``before``) is None at the end."""
-    data = atomic_store.read_json(path(config), {"records": []})
+    data = atomic_store.read_json(path(config), {"records": []}, forms.ACTIVITY)
     rows = [r for r in data.get("records", []) if r["user"] == user and (grant is None or r["grant"] == grant)]
     if before is not None:
         rows = [r for r in rows if r["seq"] < before]

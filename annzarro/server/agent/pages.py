@@ -17,7 +17,7 @@ import os
 
 from annzarro.server import atomic_store
 
-from . import grants, owner
+from . import forms, grants, owner
 from .files import cached
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ def _path(config) -> str:
 
 def _all(config) -> dict:
     try:
-        return cached(_path(config), {}).get()
+        return cached(_path(config), {}, forms.PAGES).get()
     except (OSError, ValueError):
         return {}
 
@@ -100,7 +100,7 @@ def _change(config, user, page, mutate, make=True):
     path = _path(config)
     with atomic_store.locked(path):
         try:
-            data = atomic_store.read_json(path, {})
+            data = atomic_store.read_json(path, {}, forms.PAGES)
         except ValueError:
             data = {}
         now, mine = grants.clock(), data.setdefault(user, {})
@@ -162,7 +162,7 @@ def goodbye(config, user, page, load, count=1) -> bool:
 def close(config, user) -> None:
     """Lock: no page of the user is open until it is heard of again."""
     if _all(config).get(user):
-        atomic_store.update_json(_path(config), lambda data: data.pop(user, None), default={})
+        atomic_store.update_json(_path(config), lambda data: data.pop(user, None), default={}, form=forms.PAGES)
 
 
 def restarted(config) -> None:
@@ -178,7 +178,7 @@ def restarted(config) -> None:
             if not data[user]:
                 del data[user]
     try:
-        atomic_store.update_json(_path(config), keep, default={})
+        atomic_store.update_json(_path(config), keep, default={}, form=forms.PAGES)
     except ValueError:
         os.unlink(_path(config))
 

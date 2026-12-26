@@ -1,4 +1,4 @@
-"""A file of the agents' state that cannot be read: cut short by a full disk, edited by hand, or put back by another user. AnnZarro runs, no agent works, the file is left as it
+"""A file of the agents' state that cannot be read: cut short by a full disk, edited by hand into another form (:mod:`.forms`), or put back by another user. AnnZarro runs, no agent works, the file is left as it
 is, and whoever may read paths of this computer is told which one it is."""
 from __future__ import annotations
 
@@ -26,24 +26,17 @@ def problem(path):
 
 
 def _kept(config) -> dict:
-    """``{path: (the key of its rows, what holds them)}`` of the files that no start makes anew."""
-    from . import activity, guides, proposals, renders, store
-    return {store.path(config): ("grants", dict), proposals._path(config): ("proposals", dict), guides._path(config): ("guides", dict),
-            renders._path(config): ("requests", dict), activity.path(config): ("records", list)}
-
-
-def _look(path, key, form) -> None:
-    """Raise what keeps the file from being what it should be."""
-    rows = atomic_store.read_json(path, {}).get(key, form())
-    if not isinstance(rows, form) or not all(isinstance(row, dict) for row in (rows.values() if form is dict else rows)):
-        raise TypeError(key)
+    """``{path: its form}`` of the files that no start makes anew."""
+    from . import activity, forms, guides, proposals, renders, store
+    return {store.path(config): forms.GRANTS, proposals._path(config): forms.PROPOSALS, guides._path(config): forms.GUIDES,
+            renders._path(config): forms.DRAWINGS, activity.path(config): forms.ACTIVITY}
 
 
 def at_start(config):
     """The problem with the first of the agents' files that is there and does not hold what it should, or None. Whatever reading one raises, AnnZarro
     starts."""
     from . import store
-    looks = [(path, lambda path=path, rows=rows: _look(path, *rows)) for path, rows in _kept(config).items()]
+    looks = [(path, lambda path=path, form=form: atomic_store.read_json(path, {}, form)) for path, form in _kept(config).items()]
     for path, look in [*looks, (store.path(config), lambda: store.read(config))]:        # the start itself works with every row of the grants
         try:
             look()

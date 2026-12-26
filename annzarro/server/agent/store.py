@@ -17,7 +17,7 @@ import os
 from contextlib import contextmanager
 
 from annzarro.server import atomic_store
-from . import grants, key_grants
+from . import forms, grants, key_grants
 from .files import cached
 from .instance import state_dir
 from annzarro.utils import private_files
@@ -45,7 +45,7 @@ def _filled(data):
 
 def read(config) -> dict:
     """The store as it is now, with what the clock and the closed pages have ended. Treat it as read-only."""
-    return key_grants.settled(config, _filled(cached(path(config), EMPTY).get()), grants.clock())
+    return key_grants.settled(config, _filled(cached(path(config), EMPTY, forms.GRANTS).get()), grants.clock())
 
 
 def update(config, mutate):
@@ -56,7 +56,7 @@ def update(config, mutate):
         private_files.makedirs(directory)
 
     with atomic_store.locked(path(config)):
-        data = atomic_store.read_json(path(config), copy.deepcopy(EMPTY))
+        data = atomic_store.read_json(path(config), copy.deepcopy(EMPTY), forms.GRANTS)
         before = json.dumps(data, sort_keys=True)
         result = refusal = None
         try:
@@ -76,4 +76,4 @@ def update(config, mutate):
 def held(config):
     """The store as it is now, under its lock: for a step in another file that must not pass a decision of the user. Read-only."""
     with atomic_store.locked(path(config)):
-        yield key_grants.settle(config, _filled(atomic_store.read_json(path(config), copy.deepcopy(EMPTY))), grants.clock())
+        yield key_grants.settle(config, _filled(atomic_store.read_json(path(config), copy.deepcopy(EMPTY), forms.GRANTS)), grants.clock())

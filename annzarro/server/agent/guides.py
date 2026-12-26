@@ -16,7 +16,7 @@ from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
 from annzarro.utils import private_files
 
-from . import datasets, grants, proposals, store
+from . import datasets, forms, grants, proposals, store
 from .instance import state_dir
 from .proposal_form import OPENED, iso
 from .shape import PAGE_ID, Shape
@@ -75,7 +75,7 @@ def _path(config) -> str:
 
 
 def _load(config) -> dict:
-    return atomic_store.read_json(_path(config), json.loads(json.dumps(EMPTY)))
+    return atomic_store.read_json(_path(config), json.loads(json.dumps(EMPTY)), forms.GUIDES)
 
 
 def _finish(row, status, now, why=None) -> None:
@@ -118,7 +118,7 @@ def update(config, user, mutate):
     def run(data):
         _sweep(config, data, clock(), user)
         return mutate(data)
-    return atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)))
+    return atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)), form=forms.GUIDES)
 
 
 def current(config, user) -> dict:

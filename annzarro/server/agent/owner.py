@@ -42,7 +42,7 @@ from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
 from annzarro.utils import process
 from annzarro.utils.loopback import is_loopback
-from . import versions
+from . import forms, versions
 from .files import cached
 from .instance import state_dir
 from annzarro.utils import private_files, windows_access
@@ -236,7 +236,7 @@ def issue_token(config) -> str:
     def add(data):
         rows = [r for r in data.get("tokens", []) if _live(config, r, now)]      # ended rows go before the cap drops a live one
         data["tokens"] = (rows + [entry])[-MAX_TOKENS:]
-    atomic_store.update_json(_tokens_path(config), add, default={"tokens": []})
+    atomic_store.update_json(_tokens_path(config), add, default={"tokens": []}, form=forms.TOKENS)
     return token
 
 
@@ -252,7 +252,7 @@ def _row_of(config, token):
     if not os.path.exists(path):
         return None
     wanted = _digest(token)
-    rows = cached(path, {"tokens": []}).get().get("tokens", [])
+    rows = cached(path, {"tokens": []}, forms.TOKENS).get().get("tokens", [])
     return next((r for r in rows if isinstance(r, dict) and r.get("hash") == wanted), None)
 
 
@@ -267,7 +267,7 @@ def token_valid(config, token) -> bool:
         return True
     path, wanted = _tokens_path(config), _digest(token)
     with atomic_store.locked(path):
-        data = atomic_store.read_json(path, {"tokens": []})
+        data = atomic_store.read_json(path, {"tokens": []}, forms.TOKENS)
         found = next((r for r in data.get("tokens", []) if isinstance(r, dict) and r.get("hash") == wanted), None)
         if found is None:
             return False
@@ -299,14 +299,14 @@ def revoke_token(config, token) -> bool:
         kept = [r for r in rows if r.get("hash") != wanted]
         data["tokens"] = kept
         return len(kept) != len(rows)
-    return atomic_store.update_json(path, drop, default={"tokens": []})
+    return atomic_store.update_json(path, drop, default={"tokens": []}, form=forms.TOKENS)
 
 
 def clear_tokens(config) -> None:
     """Every token ends: at start and at a clean stop."""
     path = _tokens_path(config)
     if os.path.exists(path):
-        atomic_store.update_json(path, lambda data: data.update(tokens=[]), default={"tokens": []})
+        atomic_store.update_json(path, lambda data: data.update(tokens=[]), default={"tokens": []}, form=forms.TOKENS)
 
 
 # ---- the run file and the handshake -----------------------------------------------------------------------------------------
@@ -525,7 +525,7 @@ def _iso(when: float) -> str:
 
 
 def _handshake(config, mutate):
-    return atomic_store.update_json(str(run_dir(config) / HANDSHAKE_FILE), mutate, default=dict(_EMPTY))
+    return atomic_store.update_json(str(run_dir(config) / HANDSHAKE_FILE), mutate, default=dict(_EMPTY), form=forms.HANDSHAKE)
 
 
 def _prune(data, now):
@@ -611,7 +611,7 @@ def exchange_key(config, key):
     remove_open_files(config, older_than=KEY_TTL_S)          # a file whose five minutes are over
     digest = _digest(key) if isinstance(key, str) and len(key) <= 200 and key.isascii() else None
     try:
-        held = atomic_store.read_json(str(run_dir(config) / HANDSHAKE_FILE), dict(_EMPTY))
+        held = atomic_store.read_json(str(run_dir(config) / HANDSHAKE_FILE), dict(_EMPTY), forms.HANDSHAKE)
     except ValueError:
         held = {}
     if digest is None or digest not in held.get("keys", {}):
@@ -633,7 +633,7 @@ def lock(config) -> None:
     with atomic_store.locked(path):
         clear_tokens(config)
         try:
-            data = atomic_store.read_json(path, dict(_EMPTY))
+            data = atomic_store.read_json(path, dict(_EMPTY), forms.HANDSHAKE)
         except ValueError:
             data = None                                        # no key is found in such a file
         if data and data.get("keys"):

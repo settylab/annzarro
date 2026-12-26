@@ -27,7 +27,7 @@ from typing import NamedTuple, Optional
 from annzarro.agent.describe import KEPT_CHARS, cut_paths, label, plain_label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, page_text, pages, render_images, set_conditions, told, tokens, view_form
+from . import datasets, forms, grants, page_text, pages, render_images, set_conditions, told, tokens, view_form
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -207,7 +207,7 @@ def _filled(data):
 
 def _load(config) -> dict:
     try:
-        return _filled(atomic_store.read_json(_path(config), EMPTY))
+        return _filled(atomic_store.read_json(_path(config), EMPTY, forms.DRAWINGS))
     except ValueError:
         return _filled({})
 
@@ -236,7 +236,7 @@ def update(config, mutate):
         sweep(config, data, clock(), dropped)
         return mutate(data)
     try:
-        return atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)))
+        return atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)), form=forms.DRAWINGS)
     finally:
         for rid in dropped:
             shutil.rmtree(root_dir(config) / rid, ignore_errors=True)

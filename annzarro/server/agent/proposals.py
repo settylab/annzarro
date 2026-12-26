@@ -16,7 +16,7 @@ from pathlib import Path
 
 from annzarro.server import atomic_store
 
-from . import activity, datasets, grants, levels, proposal_form as form, store, table_filters, tokens, views
+from . import activity, datasets, forms, grants, levels, proposal_form as form, store, table_filters, tokens, views
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -50,7 +50,7 @@ def _path(config) -> str:
 
 
 def _load(config) -> dict:
-    return atomic_store.read_json(_path(config), json.loads(json.dumps(EMPTY)))
+    return atomic_store.read_json(_path(config), json.loads(json.dumps(EMPTY)), forms.PROPOSALS)
 
 
 def _finish(row, status, why, now, applied=None):
@@ -101,7 +101,7 @@ def update(config, mutate):
     def run(data):
         sweep(data, clock(), dropped)
         return mutate(data)
-    result = atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)))
+    result = atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)), form=forms.PROPOSALS)
     _remove_documents(config, dropped)          # only after the rows that no longer name them are written
     return result
 

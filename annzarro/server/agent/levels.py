@@ -20,7 +20,7 @@ import os
 from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
 
-from . import activity, grants, key_grants, owner, pages, store
+from . import activity, forms, grants, key_grants, owner, pages, store
 from .files import cached
 
 FILE = "levels.json"
@@ -53,7 +53,7 @@ def _rank(level) -> int:
 
 def _rows(config) -> dict:
     """The file as it is now; treat it as read-only."""
-    return cached(path(config), {}).get()
+    return cached(path(config), {}, forms.LEVELS).get()
 
 
 def _ended(config, data, gid, row, now):
@@ -114,7 +114,7 @@ def _update(config, mutate):
     """``mutate(rows)`` under the file's lock; written only when it changed something."""
     where = path(config)
     with atomic_store.locked(where):
-        rows = atomic_store.read_json(where, {})
+        rows = atomic_store.read_json(where, {}, forms.LEVELS)
         before = {k: dict(v) for k, v in rows.items()}
         result = mutate(rows)
         if rows != before:

@@ -144,24 +144,28 @@ def _open(path):
 
 
 class Unreadable(ValueError):
-    """The file at ``path`` is there and holds no JSON."""
+    """The file at ``path`` is there and holds no JSON, or not what it should."""
 
     def __init__(self, path, why):
         super().__init__(f"{path} cannot be read: {why}")
         self.path = str(path)
 
 
-def read_json(path, default=None):
+def read_json(path, default=None, form=None):
     """The parsed file, or a copy of ``default`` when it does not exist.
 
     Raises :class:`Unreadable` when the file exists and is not
-    valid JSON, including when it is empty."""
+    valid JSON, including when it is empty, and when ``form(data)`` raises
+    ``TypeError``."""
     try:
         with _open(path) as f:
-            return json.load(f)
+            data = json.load(f)
+        if form is not None:
+            form(data)
+        return data
     except FileNotFoundError:
         return copy.deepcopy(default)
-    except ValueError as error:
+    except (ValueError, TypeError) as error:
         raise Unreadable(path, error) from error
 
 
@@ -209,7 +213,7 @@ def write_bytes(path, data, mode=0o600, durable=True):
         _fsync_dir(directory)
 
 
-def update_json(path, mutate, default=None):
+def update_json(path, mutate, default=None, form=None):
     """Read ``path`` (``default`` when missing), call ``mutate(data)`` and
     write the result, all under :func:`locked`.
 
@@ -217,7 +221,7 @@ def update_json(path, mutate, default=None):
     returned here. If it raises, nothing is written and the exception
     propagates. It must not call :func:`locked` on the same path."""
     with locked(path):
-        data = read_json(path, default)
+        data = read_json(path, default, form)
         result = mutate(data)
         write_json(path, data)
         return result
