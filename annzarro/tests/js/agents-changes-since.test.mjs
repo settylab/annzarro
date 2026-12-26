@@ -288,3 +288,22 @@ test('a list as long as a set can hold is compared in one pass, in the card, the
     const found = await counted('things in a list, moved', async () => viewWithout(now, [{ before, after }]));
     assert.deepEqual([found.clashes.length, found.view.layout.panelConfigs[T].columns.some((c) => c.layer)], [0, false]);
 });
+
+test('what the user had is never read from a line of another panel, whatever its id', () => {
+    const line = (panel, label, old, of) => ({ panel, head: '“M” ', row: { label, old, new: '9' }, old, new: '9', of });
+    const none = { filters: [], reach: [], losses: [] }, told = { ...none, others: [line('p', 'Size', '8', ['pointSize'])] };
+    // the ids and settings below, joined with a sign between them, read like the panel, the title and the label of the line above
+    for (const other of [line('p|“M”', 'Size', '7', ['|Size']), line('p|“M” ', '', '7', ['Size']), { ...line('p|“M” |Size', '', '7', ['x']), head: '' }]) {
+        const [{ text }] = mods.withOther(told, { ...none, others: [other] }, 'by “Two”').others;
+        assert.equal(text, '“M” Size: 8 (by “Two”) → 9, as you had it', JSON.stringify(other));
+    }
+});
+test('each list told in full ends with a full stop', async () => {
+    const table = (from) => view({ [T]: { title: 'T', columns: [], searchBuilderConfig: { logic: 'AND', criteria: Array.from({ length: 8 }, (_, i) => ({ data: 'grp', origData: 'obs_grp_main', type: 'num', condition: '<', value: [String(from + i)] })) } } });
+    const [a, b] = [table(10), table(50)], said = (v) => quote(v.layout.panelConfigs[T].searchBuilderConfig);
+    const diff = await mods.diffViews({ view: a }, { view: b, origin: 'proposal' });
+    const text = `${said(b).split(' and ').slice(0, 4).join(' and ')} and 4 more conditions`;
+    const [line] = mods.linesOf(mods.changeTold(diff, [{ panel: T, filter: [text, text] }], { view: a }, { view: b }));
+    const parts = line.whole.split(' In full: ');
+    assert.ok(parts.length > 2 && parts.every((part) => part.endsWith('.')), line.whole);
+});

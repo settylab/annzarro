@@ -98,7 +98,7 @@ function filterText(head, old, now, other = null) {
     return old === now ? `${head} changed: ${now}.` : `${head}: ${now}.${before === null ? '' : ` Before: ${before}.`}`;
 }
 /** Where the server's words count what they leave out, everything a filter holds, from the page's own comparison (`rows`). What is in quotes is not the server's. */
-const inFull = (rows, text) => (/\bmore\b/.test(text.replace(/“[^”]*”/g, '')) ? rows.map((c) => ` In full: ${changeLine(c, true)}`).join('') : '');
+const inFull = (rows, text) => (/\bmore\b/.test(text.replace(/“[^”]*”/g, '')) ? rows.map((c) => ` In full: ${changeLine(c, true)}.`).join('') : '');
 /** One sentence for each filter and search that changes. `changed` is the server's answer: its words are AnnZarro's, with every value in quotes. */
 function filterLines(changed, titleOf, rowsOf) {
     return changed.flatMap((one) => Object.entries(PART).filter(([part]) => one[part]).map(([part, word]) => {
@@ -163,13 +163,13 @@ function changeLine({ key, label, old, new: now, holds }, whole = false, other =
 
 /** The lines `told` where the value before may be another agent's: `had`, the same against what the user had. `by`: whose it is. */
 export function withOther(told, had, by) {
-    const at = (line) => `${line.panel}|${line.head}|${line.row ? line.row.label : ''}`;
-    // by its place, and each setting of a panel that has a line; the first of two in one place counts
-    const places = (lines) => new Map([...lines.flatMap((l) => (l.of || []).map((k) => [`${l.panel} ${k}`, l])), ...[...lines].reverse().map((l) => [at(l), l])]);
+    const at = (line) => JSON.stringify([line.panel, line.head, line.row ? line.row.label : '']), settings = (line) => (line.of || []).map((k) => JSON.stringify([line.panel, k]));
+    // the first of two lines in one place counts
+    const places = (lines) => ({ byPlace: new Map([...lines].reverse().map((l) => [at(l), l])), told: new Set(lines.flatMap(settings)) });
     const mark = (lines, theirs, write) => lines.map((line) => {
-        const mine = theirs.get(at(line));
+        const mine = theirs.byPlace.get(at(line));
         if (line.old === undefined || (!line.row ? false : line.old === null) || (mine && mine.old === line.old)) return line;
-        const known = mine || !(line.of || []).some((k) => theirs.has(`${line.panel} ${k}`));
+        const known = mine || !settings(line).some((s) => theirs.told.has(s));
         return known ? { ...line, ...write(line, { by, yours: mine ? mine.old : undefined }) } : line;
     });
     return { ...told, filters: mark(told.filters, places(had.filters), (l, other) => { const text = filterText(l.head, l.old, l.new, other); return { text, whole: text + l.whole.slice(l.text.length) }; }),
