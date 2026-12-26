@@ -108,7 +108,8 @@ def _less(ctx, was) -> bool:
     if was["see_view"] and not now["see_view"]:
         return True
     offered = _offered(config)
-    for dataset in ctx.about or was["datasets"]:
+    chosen = ("datasets", "scopes", "every")          # nothing chosen anew: nothing to work out for each dataset
+    for dataset in () if offered == ctx.offered and all(was.get(k) == now.get(k) for k in chosen) else ctx.about or was["datasets"]:
         before, after = (grants.scope_of(config, ctx.user_name, grant, dataset) for grant in (was, now))
         if before["values"] and ctx.offered[0] and not (after["values"] and offered[0]):
             return True
