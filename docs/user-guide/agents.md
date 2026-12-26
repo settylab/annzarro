@@ -142,6 +142,7 @@ colour ranges. Without it, an agent is not told how many cells a filter leaves. 
 **Choose datasets…** in the row gives the agent more datasets, all you ticked in one step. If one of them cannot be opened, none is added:
 AnnZarro names it and clears its tick, and one more press adds the others. Each starts with **Images** at **Ask each time** and without
 **Values**. **Add this dataset** adds just the one you have open.
+An agent reads only datasets in the data folders, also where you are an administrator whose page can open others.
 
 The agent reads what lies at the dataset's place now. If a link in the data folder is pointed at another file, the agent reads that
 file from then on, as your own page does. A proposal or a drawing that was still waiting ends.

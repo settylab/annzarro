@@ -5,7 +5,8 @@
  */
 import { h, button, clock, framed, quoted } from './dom.js';
 import { askInCard } from '../ui/card-dialog.js';
-import { limits } from './contract.js';
+import { enums, limits } from './contract.js';
+import { named } from './enum-names.js';
 import { agentCalls, datasetElement, datasetWords } from './dataset-name.js';
 import { IMAGES_SHOW, imagesSelect } from './images-select.js';
 
@@ -14,6 +15,8 @@ const LABEL = 'Every dataset I can open here, now and later';
 const READS = 'The agent can read the names of all of them. What it reads leaves this AnnZarro for wherever the agent runs and for the service behind it.';
 const ENDS = `It ends by itself after ${DAYS} days. Images ask each time until you choose otherwise in its row, and Values are not included.`;
 const KEEP_ONE = 'To keep a dataset out, allow the agent first without this, then choose in its row.';
+const LEVEL = named(enums.levels);
+const COUNTS_THERE = 'What it may do without asking counts for these datasets too, while one is open.';
 const ALL_USERS = 'You are an administrator: these are the datasets of all users.';
 
 /** What the server says it would reach. */
@@ -106,7 +109,7 @@ export function everyLines(grant, ctx, card) {
     if (!rule && !offered) return [];
     const set = (on) => act(grant.id, (api) => api.everyDataset(grant.id, on, grant.version));
     const ask = async () => {
-        if (await askInCard(card, ['Let ', framed(grant.name), ` read every dataset you can open here, now and later? ${READS} ${ENDS}${policy.every_of_all_users ? ` ${ALL_USERS}` : ''}`], 'Let it')) set(true);
+        if (await askInCard(card, ['Let ', framed(grant.name), ` read every dataset you can open here, now and later? ${READS} ${ENDS}${grant.level && grant.level !== LEVEL.ask ? ` ${COUNTS_THERE}` : ''}${policy.every_of_all_users ? ` ${ALL_USERS}` : ''}`], 'Let it')) set(true);
     };
     const live = !!(rule && rule.until);
     const over = !!(rule && rule.begun && !live);
