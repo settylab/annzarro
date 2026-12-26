@@ -20,11 +20,13 @@ const only = (object, keys) => Object.fromEntries(keys.filter((key) => object[ke
 
 /**
  * What a panel's settings hold and a figure never does, at any depth: the choices remembered for other data (`history`),
- * the fields shown on hovering (`hoverInfo`), an answer given to a question (`consent`) and the names kept for other
- * datasets (`namesOf`). A panel's own bookkeeping (a key starting `_`) is no setting.
+ * the fields shown on hovering (`hoverInfo`), an answer given to a question (`consent`), the names kept for other
+ * datasets (`namesOf`) and the rows a live panel holds by name (no saved view does: deeplink.js DERIVED_CONFIG_KEYS).
+ * A panel's own bookkeeping (a key starting `_`) is no setting.
  */
 // export-unused-ok: the Node test holds a panel against it
-export const LEFT_OUT = Object.freeze(['history', 'hoverInfo', 'consent', 'namesOf']);
+export const LEFT_OUT = Object.freeze(['history', 'hoverInfo', 'consent', 'namesOf',
+    'currentEntries', 'filteredCells', 'closedSelection', 'filteredGenes']);
 
 /** `value` without what LEFT_OUT names, copied. */
 function forgetful(value) {

@@ -34,7 +34,8 @@ const view = () => ({
         panelConfigs: {
             'cell-plot-a': { id: 'cell-plot-a', title: 'KEEP_title', x: axis('0'), y: axis('1'), z: null, tableFilter: 'none',
                 color: { type: 'obs', key: 'leiden', column: '', history: { obs: { key: 'MARK_history' } } },
-                hoverInfo: [{ type: 'obs', key: 'MARK_hover' }], consent: 'MARK_consent', namesOf: { here: 'MARK_here' }, colorsPast: 'grey', highlightFocusedCell: false },
+                hoverInfo: [{ type: 'obs', key: 'MARK_hover' }], consent: 'MARK_consent', namesOf: { here: 'MARK_here' },
+                currentEntries: ['MARK_row'], filteredCells: ['MARK_row'], filteredGenes: ['MARK_row'], closedSelection: ['MARK_row'], colorsPast: 'grey', highlightFocusedCell: false },
             'cell-table-t': { id: 'cell-table-t', title: 'MARK_tableTitle', searchText: 'MARK_search', columns: [{ type: 'obs', key: 'MARK_column', column: '' }] },
             'gene-signature-s': { id: 'gene-signature-s', title: 'MARK_signature', genes: ['MARK_listed'] },
             'cell-plot-z': { id: 'cell-plot-z', title: 'MARK_closed', x: { type: 'obs', key: 'MARK_closedColumn', column: '' } }
@@ -60,6 +61,7 @@ test('a panel goes in whole: a setting nobody knows comes through unchanged', ()
     const plot = v.layout.panelConfigs['cell-plot-a'];
     Object.assign(plot, { aKeyNobodyKnows: { deep: [1, 2] }, hiddenTomorrow: true });
     plot.color.alsoUnknown = ['B'];
+    plot.sections = [{ source: 'gene-signature-s', rows: 'set', unknownInASection: 'median' }];
     const out = recipeView(v, 'cell-plot-a', null).layout.panelConfigs['cell-plot-a'];
     const expected = structuredClone(plot);
     for (const key of LEFT_OUT) delete expected[key];
