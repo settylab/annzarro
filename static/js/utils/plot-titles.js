@@ -12,6 +12,7 @@
 
 import { isProviderType, settingTitle } from './source-registry.js';
 import { plotlyText } from './escape-html.js';
+import { columnInWords } from './cell-in-words.js';
 
 /**
  * Shorten `text` in the middle with an ellipsis until `fits(candidate)`.
@@ -54,7 +55,7 @@ export function colourTitle(color) {
 /** The same title as plain text, for the page itself (a tooltip): names as they are, a provider's two lines apart by '<br>'. */
 export function colourTitleText(color) {
     if (!color || !color.key) return '';
-    const { type, key, column } = color;
+    const { type, key } = color, column = columnInWords(color);
     // a provider's source is named by its entity's title (its load keeps it in the setting); a score's in two
     // lines, the signature, then the method and layer (a title that leaves the app names both)
     if (isProviderType(type)) return settingTitle(color, '<br>');
@@ -70,7 +71,8 @@ export function axisName(settings, axis) {
     if (!a || !a.key) return axis;
     // a provider's source (a gene score) is named by its entity's title, not by the panel id it is stored under
     if (isProviderType(a.type)) return settingTitle(a, ' · ');
-    return `${a.type}.${a.key}` + (a.column ? `.${a.column}` : '');
+    const column = columnInWords(a);
+    return `${a.type}.${a.key}` + (!column ? '' : column === a.column ? `.${column}` : ` · ${column}`);
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

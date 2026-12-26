@@ -49,6 +49,7 @@ import { DataManager } from '../data-manager.js';
 import { subsetRecord } from '../utils/subset-record.js';
 import { createInspect, reveal } from './headless-inspect.js';
 import { appliedSubset } from './headless-subset.js';
+import { leaveOutCellNames } from '../utils/cell-in-words.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
 /** A frame that is never painted (a hidden page) must not hold a run: the longest a frame is waited for, in ms. */
@@ -233,7 +234,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     /** The tile ids a plan opens, in layout order. */
     const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
 
-    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false, only = null } = {}) {
+    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false, only = null, nameCells = true } = {}) {
+        leaveOutCellNames(nameCells ? null : (name) => (DataManager.getGenes() || []).includes(name));
         _browser = String(browser || '');
         answerYes = !!yes;
         fonts = false;

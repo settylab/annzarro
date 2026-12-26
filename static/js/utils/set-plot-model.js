@@ -24,6 +24,7 @@ import { GROUP_SOURCE, PANEL_SOURCES } from '../panels/cell-grouping/factors.js'
 import { setColours } from './set-colours.js';
 import { displayOrder, lettersOf } from './set-order.js';
 import { limit } from './limits.js';
+import { columnInWords } from './cell-in-words.js';
 
 const W = VOCABULARY.countSets;
 const P = VOCABULARY.phrase;
@@ -149,7 +150,7 @@ export function setText(set, ctx = {}) {
             if (source.type === 'layer') return W.condition(gene, op, figure(set.member.value), source.key);
             return W.condition(sourceName(source, ctx.titleOf), op, figure(set.member.value));
         }
-        case 'neighbors': return W.neighbors.text(source.column || '', source.key);
+        case 'neighbors': return W.neighbors.text(columnInWords(source) || '', source.key);
         default: {
             const separator = ctx.separatorOf ? ctx.separatorOf(source.key) : ' | ';
             return W.group(title || source.key, set.member.groupWas.join(separator));

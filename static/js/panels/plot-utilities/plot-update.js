@@ -49,6 +49,7 @@ import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large
 import { large3dPointSize, large3dOpacity, large3dLookTags } from '../../utils/large-3d-look.js';
 import { discCanaryLimit } from '../../utils/disc-canary.js';
 import { Config } from '../../config.js';
+import { cellInWords } from '../../utils/cell-in-words.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
@@ -1099,10 +1100,11 @@ export function noteFocusOutside(plotContainer, data, settings, entityType = nul
   DataManager.locateCell(name).then(cell => {
     if (DataManager.getFocusedCell() !== name || !plotContainer.isConnected) return;
     if (!(cell && !cell.shown && cell.row !== null)) return clear();
+    const shown = cellInWords(name) === name ? ` ${name}` : '';
     setStatusTag(plotContainer, 'focus', {
-      text: `${name} not shown`,
-      title: `The focused cell ${name} is not in this part, so this plot has no marker for it`,
-      pop: { text: `The focused cell ${name} is not among the cells shown.`,
+      text: `${cellInWords(name)} not shown`,
+      title: `The focused cell${shown} is not in this part, so this plot has no marker for it`,
+      pop: { text: `The focused cell${shown} is not among the cells shown.`,
              actions: [['focus-part', 'Go to its part']] }
     });
   }).catch(() => {});

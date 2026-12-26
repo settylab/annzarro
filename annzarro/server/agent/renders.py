@@ -619,12 +619,12 @@ def _claimable(config, req) -> bool:
     return verdict.answer == "on" or (verdict.answer == "ask" and bool(req.get("clicked")))
 
 
-def _claimed_document(config, req):
+def _claimed_document(config, req, choice):
     """The document as the user's page receives it now: the titles are chosen first (:func:`_drawn_document`) and the paths are cut last,
     since one queued before its user was restricted may still name a path. Where that cannot be left out, the request ends here."""
     user, rid = req["user"], req["id"]
     try:
-        return page_text.as_shown(_name(user), _drawn_document(config, req), lambda document, _: drop_user_keys(document)).document
+        return page_text.as_shown(_name(user), _drawn_document(config, req, choice), lambda document, _: drop_user_keys(document)).document
     except (page_text.PathLeft, ValueError):          # ValueError: a number that is not JSON, which no page could read
         def stop(data):
             req = find(data, user, rid)
@@ -671,18 +671,19 @@ def claim(config, user, rid, kind):
     held, now = withheld_of(config, rid), _withheld_now(config, req)
     if now != held:          # the form that belongs to the document this page is given, whoever its user is when it uploads
         _write(root_dir(config) / rid / "withheld.json", json.dumps(now, separators=(",", ":")).encode("utf-8"))
-    document = _claimed_document(config, req)
+    may = told.choose(config, req)          # asked once: the titles in the document and the names of cells go by one answer
+    document = _claimed_document(config, req, may.choice)
     lim = limits(config)
     return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document,
             "purpose": req["purpose"], "formats": req["formats"], "width": req["width"], "height": req["height"], "scale": req["scale"],
             "panels": [titled(p) for p in req["panels"]], "limits": {"plot_s": lim["plot_s"], "request_s": lim["request_s"], "image_bytes": lim["image_bytes"]},
-            "for": req["agent"]}
+            "name_cells": may.values, "for": req["agent"]}
 
 
-def _drawn_document(config, req):
-    """The document the page draws. Values are asked now, as the page takes the request: without them the titles of EVERY panel are drawn as the
+def _drawn_document(config, req, choice):
+    """The document the page draws. ``choice`` is asked as the page takes the request: without Values the titles of EVERY panel are drawn as the
     agent is told them (a plot's, and a table's, a grouping's or a signature's that a plot quotes); the stored document keeps its own text."""
-    document, choice, titles = document_of(config, req["id"]), told.choose(config, req).choice, {}
+    document, titles = document_of(config, req["id"]), {}
     if choice != told.RAW:
         titles = _withheld_now(config, req).get("titles") if choice == told.WITHHELD else None
         if titles is None:

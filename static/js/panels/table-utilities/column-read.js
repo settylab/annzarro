@@ -4,6 +4,7 @@
  * a derived column (the line tool, utils/line-select.js) reads its two sources the same way.
  */
 import { DataManager } from '../../data-manager.js';
+import { columnInWords } from '../../utils/cell-in-words.js';
 import { isDerived, derivedValues } from '../../utils/line-select.js';
 import { isScoreColumn } from '../../utils/score-column.js';
 import { tableHalfOf } from '../../utils/table-source.js';
@@ -367,7 +368,7 @@ export function getColumnDisplayName(column) {
         } else if (FOCUSED_GENE_COLUMNS.has(column.column)) {
             return `${column.key}: no gene (unresolved placeholder)`;
         } else if (column.column) {
-            return `${column.key}: ${column.column}${notShown(column.column)}`;
+            return `${column.key}: ${columnInWords(column)}${notShown(column.column)}`;
         }
         return `${column.key}`;
     }

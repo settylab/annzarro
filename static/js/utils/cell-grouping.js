@@ -25,6 +25,7 @@
  * Pure, so Node tests cover it.
  */
 import { VOCABULARY } from './vocabulary.js';
+import { columnInWords } from './cell-in-words.js';
 import { normalizeBinning, effectiveBinning, levelLabels } from './binning.js';
 import { RESERVED, parseLevelId } from './level-id.js';
 import { groupOverridesOf } from './group-overrides.js';
@@ -368,7 +369,7 @@ export function groupingHasher(recipe, upstream) {
 export function sourceName(source, titleOf) {
     const title = titleOf ? titleOf(source) : undefined;
     if (typeof title === 'string' && title) return title;
-    if (source.type === 'layer' || source.type === 'obsp') return source.column || source.key;
+    if (source.type === 'layer' || source.type === 'obsp') return columnInWords(source) || source.key;
     if (source.type === 'obsm') return source.column ? `${source.key} ${source.column}` : source.key;
     return source.key;
 }

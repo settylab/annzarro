@@ -44,6 +44,7 @@
  * fails to classify lands there and is displayed as such.
  */
 import { hw } from './host-words.js';
+import { cellInWords, cellNamesLeftOut } from './cell-in-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
 import { KIND_LABEL, KIND_CHIP, KIND_ORDER } from './coverage-kinds.js';
 import { countOrText as fmt } from './count.js';
@@ -696,6 +697,9 @@ export function classifyColumn({ column, response, expected = null, unit = 'valu
  * @param {Object} [opts] `{ source, unit, total, role }`
  * @returns {Coverage}
  */
+/** How a sentence names a cell or a gene. */
+const entityText = (kind, name) => (kind === 'cell' && cellNamesLeftOut() ? cellInWords(name) : `the ${kind} "${name}"`);
+
 export function missingEntity(kind, name, { source = '', unit = 'values', total = null, role = ROLE.RESTRICTS } = {}) {
     // TWO conditions, not one. `cellIndex === -1` collapses them, and they have
     // different consequences for the reader: a stale name is a dataset
@@ -713,7 +717,7 @@ export function missingEntity(kind, name, { source = '', unit = 'values', total 
     }
     return Coverage.missing(
         GAP.UNAVAILABLE,
-        `the ${kind} "${name}" is not in this dataset`,
+        `${entityText(kind, name)} is not in this dataset`,
         { source, unit, total, role }
     );
 }
@@ -735,7 +739,7 @@ export function unreadableCell(cell, opts = {}) {
         const { source = '', unit = 'values', total = null, role = ROLE.RESTRICTS } = opts;
         return Coverage.missing(
             GAP.UNAVAILABLE,
-            `the cell "${cell.name}" is not among the cells shown, and ${hw.cannotReadCell} `
+            `${entityText('cell', cell.name)} is not among the cells shown, and ${hw.cannotReadCell} `
             + 'read a cell outside the subset',
             { source, unit, total, role }
         );

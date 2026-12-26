@@ -1180,6 +1180,8 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
   (`schema.drop_user_keys`); the page writes them, or shows the key.
 - **An image an agent gets holds the picture alone**, with Values too: the parts a decoder needs, or what a browser draws of an SVG. The user's own copy keeps
   its recipe. `get_render` says `recipe` `none`, and its command makes the plot from the panel set.
+- **Without Values a drawing prints no cell's name**: the claim's `name_cells` tells the page, and an axis, a color's title, a set's label or a notice says
+  "the cell in focus" ("one cell" where the set locks it). The plot is the same. The page itself and the command line name the cell.
 
 ### 17.5 Several proposals
 
