@@ -261,15 +261,14 @@ def test_rows_have_their_names_while_the_next_state_is_on_its_way(world, made, t
         else:
             route.continue_()
 
-    def late(count):
-        """The rows' names while the state is held back, once there are `count` of them."""
+    def names_after(press, count):
+        """The rows' names after a press, once there are `count` of them and the page has asked for the state, which is held back."""
+        holding.append(True)
+        with page.expect_request(lambda request: "/api/v1/agent/state" in request.url):
+            page.click(press)
         page.wait_for_function("([sel, n]) => document.querySelectorAll(sel).length === n", arg=[row, count], timeout=30000)
         names = page.locator(row).all_text_contents()
-        for _ in range(300):            # until the page has asked for the state: after a dialog that has closed first
-            if held:
-                break
-            page.wait_for_timeout(100)
-        assert held and page.locator(row).all_text_contents() == names, "the state had not come"
+        assert held, "no state came through"
         holding.clear()
         while held:
             held.pop().continue_()
@@ -277,17 +276,13 @@ def test_rows_have_their_names_while_the_next_state_is_on_its_way(world, made, t
 
     row = f".agents-row[data-grant='{agent.grant}'] .agents-scope-name"
     page.route("**/api/v1/agent/state*", state)
-    holding.append(True)
-    page.click(ALLOW)
-    names = late(2)
+    names = names_after(ALLOW, 2)
     assert "north" in names[0] and "south" in names[1], names
     agents(page)
     choosing(page, f".agents-row[data-grant='{agent.grant}'] button:has-text('Choose datasets')")
     page.fill("#dsb-search", "x.zarr")
     browser_row(page, east).locator(".dsb-name").click()
-    holding.append(True)
-    page.click(GIVE)
-    names = late(3)
+    names = names_after(GIVE, 3)
     assert [side for side, name in zip(("north", "south", "east"), names) if side in name] == ["north", "south", "east"], names
 
 
