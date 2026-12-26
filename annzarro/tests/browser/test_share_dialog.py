@@ -123,7 +123,7 @@ def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it
     assert "\n".join(errors + refused) == ""                                          # nothing is asked that a guest is not given
     name = page.locator("#dataset-button")
     expect(name).to_be_disabled()
-    expect(name).to_have_text("a.zarr")
+    expect(name).to_have_text("a.zarr", use_inner_text=True)
     for away in ("#btn-save-session", "#btn-load-session", "#btn-share-link", "#btn-open-link", "#btn-agents", "#refresh-dataset"):
         assert page.locator(f"{away}:visible").count() == 0, away
     for key in ("Control+s", "Control+o", "l"):
