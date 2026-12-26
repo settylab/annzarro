@@ -12,7 +12,7 @@ const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
 
 /** The proposal modules, with a page that has `dataset()` open. */
 const modules = (dataset) => ({
-    proposalHost: () => ({ dataset, position: () => 0, keptWhere: () => undefined, onStep: () => () => {} }), proposalCard: () => null,
+    proposalHost: () => ({ dataset, position: () => 0, view: () => '', keptWhere: () => undefined, onStep: () => () => {} }), proposalCard: () => null,
     createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
     createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
 });

@@ -111,13 +111,15 @@ test('a page that goes gives its levels back with keepalive; a level set to ask 
 
 async function world(over = {}) {
     const { createAutoApply } = await load('agents/proposal-auto.js');
+    const { createViewWatch } = await load('agents/view-watch.js');
     const w = {
         state: { paused: false, grants: [{ id: 'g1', level: 'change', level_page: PAGE, paused: false }], proposals: [], renders: [] },
         visible: true, blocked: false, dataset: 'a.zarr', idle: true, accepted: [], chosen: [], notices: [], asked: [], position: 3, steps: [], removed: [], ids: ['cell-plot-a'],
-        now: 1000, choice: new Promise(() => {}),
+        now: 1000, choice: new Promise(() => {}), user: new EventTarget(),
     };
+    w.act = () => { w.now += 1; w.user.dispatchEvent(new Event('keydown')); };
     const host = {
-        dataset: () => w.dataset, position: () => w.position, onStep: (fn) => { w.steps.push(fn); return () => {}; },
+        dataset: () => w.dataset, position: () => w.position, view: () => w.view ?? `entry ${w.position}`, onStep: (fn) => { w.steps.push(fn); return () => {}; },
         notify: (title, message) => w.notices.push(message),
         ask: (title, message, choices, options) => { if (w.afterFirst) { const then = w.afterFirst; w.afterFirst = null; then(w); } w.asked.push({ message, choices: choices.map((c) => c.key), options }); return w.choice; },
         back: async (at) => { w.position = at - 1; for (const fn of w.steps) fn({ said: '' }); },
@@ -129,7 +131,7 @@ async function world(over = {}) {
     const holder = { holds: () => 'change', choose: async (grant, level) => w.chosen.push([grant, level]) };
     w.auto = createAutoApply({
         api: {}, page: PAGE, holder, gate, state: () => w.state, host: () => host, visible: () => w.visible, blocked: () => w.blocked,
-        changed: () => {}, now: () => w.now, setTimer: () => {},
+        changed: () => {}, now: () => w.now, setTimer: () => {}, watch: createViewWatch({ target: w.user, view: () => host.view(), now: () => w.now }),
         accept: async (proposal, options) => {
             w.accepted.push({ id: proposal.id, ...options });
             if (w.result) return w.result;
@@ -238,9 +240,11 @@ test('a change made after a proposal came makes it wait as a card, unless it was
     for (const [name, second, meanwhile, applied] of [
         ['two of one agent in a row', 'g1', null, ['p1', 'p2']],
         ['the second of another agent', 'g2', null, ['p1']],
-        ['the user undid the first', 'g1', (w) => { w.position -= 1; }, ['p1']],
-        ['the user changed something since', 'g1', (w) => { w.position += 1; }, ['p1']],
-        ['panels only arrive, closed', 'g2', (w) => { w.position += 1; }, ['p1', 'p2']],
+        ['the user undid the first', 'g1', (w) => { w.position -= 1; w.act(); }, ['p1']],
+        ['the user undid the first and changed something else', 'g1', (w) => { w.view = 'another view with the same number'; w.act(); }, ['p1']],
+        ['the user changed something since', 'g1', (w) => { w.position += 1; w.act(); }, ['p1']],
+        ['the page went on filling the view in', 'g1', (w) => { w.view = 'the same, settled'; }, ['p1', 'p2']],
+        ['panels only arrive, closed', 'g2', (w) => { w.position += 1; w.act(); }, ['p1', 'p2']],
     ]) {
         const w = await world({ idle: false });
         w.state.grants.push({ ...w.state.grants[0], id: 'g2' });
@@ -249,6 +253,24 @@ test('a change made after a proposal came makes it wait as a card, unless it was
         w.state.proposals = [one, next];
         w.auto.arrived(next);
         w.afterFirst = meanwhile;
+        w.goIdle();
+        await w.auto.settled();
+        assert.deepEqual(w.accepted.map((a) => a.id), applied, name);
+    }
+});
+
+test('a user who types on while a proposal waits for quiet keeps the view, though the entry is the same; so do letters typed just before', async () => {
+    for (const [name, before, after, applied] of [
+        ['typed on', 0, (w) => { w.view = 'search: abc'; w.act(); }, []],
+        ['the last letter reached the view after the proposal came', 400, (w) => { w.view = 'search: abc'; }, []],
+        ['typed long before, and the page settled', 5000, (w) => { w.view = 'search: ab, settled'; }, ['p1']],
+    ]) {
+        const w = await world({ idle: false, view: 'search: ab' });
+        w.act();
+        w.now += before;
+        await w.propose('p1');
+        after(w);
+        w.now += 2000;
         w.goIdle();
         await w.auto.settled();
         assert.deepEqual(w.accepted.map((a) => a.id), applied, name);

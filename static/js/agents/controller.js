@@ -13,6 +13,7 @@ import { agentHook, setAgentHook } from './hooks.js';
 import { createLevelHolder } from './levels-hold.js';
 import { createAutoApply } from './proposal-auto.js';
 import { createIdleGate } from './draw-gate.js';
+import { createViewWatch } from './view-watch.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
@@ -130,9 +131,10 @@ export function createController(env) {
     });
     win.addEventListener('pagehide', guides.leave);
     const holder = createLevelHolder({ api, page: pageId, ask, target: win });
+    const onScreen = createViewWatch({ target: win, view: () => { const host = proposalHost(); return host ? host.view() : ''; }, now });
     const auto = createAutoApply({
         api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
-        gate: createIdleGate({ target: win, loads: loadsInFlight }), state: () => latest, host: proposalHost,
+        gate: createIdleGate({ target: win, loads: loadsInFlight }), watch: onScreen, state: () => latest, host: proposalHost,
         accept: acceptProposal, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
@@ -141,15 +143,15 @@ export function createController(env) {
         changed: () => { if (latest) showButton(); poller.kick(); },
     });
     const cards = new Map();
-    const came = new Map();      // proposal id -> the view it came to (`cardEnv.key`), where its dataset was open then
+    const came = new Map();      // proposal id -> the view it came to (`onScreen.look`), where its dataset was open then
     setAgentHook('proposalArrived', (proposal) => {
-        if (isOfOpen(proposal, openDataset())) came.set(proposal.id, cardEnv.key);
+        if (isOfOpen(proposal, openDataset())) came.set(proposal.id, onScreen.look());
         auto.arrived(proposal);
     });
     const cardEnv = {
-        api, proposals, openDataset, cache: cards, came, keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
+        api, proposals, openDataset, cache: cards, moved: (id) => came.has(id) && !onScreen.same(came.get(id)), keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
         get names() { return latest && latest.dataset_names; },
-        get key() { const host = proposalHost(); return `${openDataset()}|${host ? host.position() : 0}`; },
+        get key() { return `${openDataset()}|${onScreen.count()}`; },
     };
     const notices = createProposalNotices({ host: proposalHost, openDataset, review: (proposal) => panel.review(proposal.id) });
     let stopStep = null;
@@ -353,8 +355,9 @@ export function createController(env) {
     // Another history entry or dataset: what a card compares is another view. The history also reports on every press (it writes the pending
     // change first), so a repaint then would replace the button under the pointer and the click would be lost.
     function repaintCards() {
-        if (!latest || cardEnv.key === paintedKey) return;
-        paintedKey = cardEnv.key;
+        const { key } = cardEnv;
+        if (!latest || key === paintedKey) return;
+        paintedKey = key;
         panel.refresh(latest);
     }
 

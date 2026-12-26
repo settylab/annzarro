@@ -34,14 +34,14 @@ export const UNDO_WINDOW_MS = ms('undoWindowS');
 export const UNDOS = limits.undosMax;
 
 /**
- * @param {object} env - {api, page, holder, gate (draw-gate.js createIdleGate), state(), host() (app/proposal-host.js), accept (proposal,
+ * @param {object} env - {api, page, holder, gate (draw-gate.js createIdleGate), watch (view-watch.js), state(), host() (app/proposal-host.js), accept (proposal,
  *   opts), visible(), blocked(), changed(), now, setTimer}
  */
 export function createAutoApply(env) {
-    const { api, page, holder, gate, state, host, accept } = env;
+    const { api, page, holder, gate, watch: seen, state, host, accept } = env;
     const now = env.now || Date.now;
     const setTimer = env.setTimer || ((fn, ms) => globalThis.setTimeout(fn, ms));
-    const changes = [];             // {grant, position, before, ids, undone}: what was applied unasked
+    const changes = [];             // {grant, position, stood, after, ids, undone}: what was applied unasked, and the view before and after it
     const undos = new Map();        // grant id -> times of the user's Undos
     let chain = Promise.resolve();
     let acting = null;
@@ -111,14 +111,14 @@ export function createAutoApply(env) {
     }
 
     /**
-     * Whether the view is still the one `proposal` came to (`came`: the history position then, and how many changes were made unasked by
-     * then), but for what its own agent changed unasked since: two in a row are meant one on top of the other. Another agent's change, or one
-     * of the user's (an Undo too), makes a `replace` a question.
+     * Whether the view is still the one `proposal` came to (`came`: the view then, and how many changes were made unasked by then), but for
+     * what its own agent changed unasked since: two in a row are meant one on top of the other. Another agent's change, or one of the
+     * user's (an Undo too), makes a `replace` a question.
      */
     function onItsView(proposal, came) {
-        let at = came.position;
-        for (const c of changes.slice(came.changes)) if (c.position && c.grant === proposal.grant && c.before === at) at = c.position;
-        return host().position() === at;
+        let at = came.view;
+        for (const c of changes.slice(came.changes)) if (c.grant === proposal.grant && seen.same(at, c.stood)) at = c.after;
+        return seen.same(at);
     }
 
     async function apply(proposal, came) {
@@ -127,11 +127,11 @@ export function createAutoApply(env) {
         if (!(await gate.whenIdle(() => !still())) || !still()) return;
         if (proposal.mode !== MODE.add && !onItsView(proposal, came)) return;
         watch();
-        const stood = host().position();
+        const stood = seen.look();
         const before = proposal.mode === MODE.add ? new Set(host().panelIds()) : null;
         const result = await accept(proposal, { auto: true });
         if (result.status !== PHASE.accepted) return;
-        const change = { grant: proposal.grant, name: proposal.agent, position: result.position, before: stood, undone: false,
+        const change = { grant: proposal.grant, name: proposal.agent, position: result.position, stood, after: seen.applied(), undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
         changes.push(change);
         acting = { name: proposal.agent, until: now() + ACTING_MS };
@@ -144,7 +144,7 @@ export function createAutoApply(env) {
         /** A proposal this page sees for the first time. Judged once: what may not be applied now stays a card. */
         arrived(proposal) {
             if (!mayTry(proposal)) return;
-            const came = { position: host().position(), changes: changes.length };
+            const came = { view: seen.look(), changes: changes.length };
             chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error));
         },
         /** The name of the agent whose change the button announces now, or null. */

@@ -12,6 +12,7 @@ import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
 import { stepLanded, stepUnderWay, stepsOutOfPreview, viewBusyWhen } from './preview-entry.js';
 import { DatasetState } from '../utils/dataset-state.js';
+import { viewJson, withoutFilledIn } from '../utils/url-history.js';
 
 let host = null;
 let viewWrites = 0;
@@ -62,6 +63,8 @@ export function createProposalHost(page) {
 
     host = {
         position,
+        /** The view on screen as one text, without what the page fills in itself (agents/view-watch.js). */
+        view: () => withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`),
         /** The dataset on screen, or null. */
         dataset: () => DataManager.getCurrentDataset() || null,
         keptWhere: () => page.keptIntent().where,

@@ -2887,8 +2887,11 @@
  ],
  "annzarro/tests/browser/test_agents_several_proposals.py": [
   "test_a_change_of_the_users_own_is_said_and_listed_too",
+  "test_a_plot_that_is_still_loading_when_a_proposal_comes_is_no_change_of_the_view",
+  "test_after_an_undo_another_change_with_the_same_place_in_the_history_is_still_a_change",
   "test_after_one_is_accepted_the_other_card_says_so_and_compares_with_the_view_now_and_undo_takes_back_one",
-  "test_two_proposals_have_a_card_each_the_older_first_and_one_is_previewed_at_a_time"
+  "test_two_proposals_have_a_card_each_the_older_first_and_one_is_previewed_at_a_time",
+  "test_what_the_user_goes_on_typing_while_a_proposal_arrives_is_not_replaced"
  ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
@@ -10348,6 +10351,7 @@
   "a refused accept leaves the card and says nothing",
   "a renewal refused for good ends the holding here; one without an answer does not",
   "a renewal the server answers with another page or ask ends the holding here",
+  "a user who types on while a proposal waits for quiet keeps the view, though the entry is the same; so do letters typed just before",
   "an agent that left for another page is not renewed here, also where the answer comes during the renewals",
   "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
@@ -10475,6 +10479,7 @@
   "a view sent back unchanged is the view on screen",
   "of two conditions of the user none is guessed, and the card says so",
   "the user\\'s condition is found wherever it stands, also in a group and as a part of a name",
+  "where the user has no focused cell the stand-in goes",
   "where the user locks no cell the plot follows the focus, and another plot\\'s cell is never taken"
  ],
  "annzarro/tests/js/agents-view-upload.test.mjs": [
@@ -19352,7 +19357,8 @@
   "test_each_tool_refuses_a_cells_name_alike",
   "test_no_cell_is_named_and_everything_else_stays",
   "test_the_page_knows_the_same_stand_in",
-  "test_the_view_it_tells_is_not_refused_when_it_comes_back"
+  "test_the_view_it_tells_is_not_refused_when_it_comes_back",
+  "test_whether_a_cell_is_focused_is_not_told"
  ],
  "annzarro/tests/server/test_agent_view_form.py": [
   "test_a_filter_that_is_not_kept_is_never_told_as_no_filter",

@@ -84,7 +84,7 @@ function body(proposal, got, ctx) {
 
 /**
  * @param {object} ctx - {api, proposals (agents/proposal-apply.js), openDataset(): path|null, keptWhere(), names (`dataset_names`), cache: Map, key: string}
- *   `cache` keeps what was drawn of each proposal; `key` says for which dataset and history entry it still holds; `came` (id -> key): the view it came to
+ *   `cache` keeps what was drawn of each proposal; `key` says for which dataset and view it still holds; `moved(id)`: the view was changed since the proposal came
  */
 export function proposalCard(proposal, ctx) {
     const { proposals } = ctx;
@@ -103,8 +103,7 @@ export function proposalCard(proposal, ctx) {
         return card;
     }
     // of several, one accepted changes the view the others were made for: said, for a proposal that replaces the view
-    const moved = ctx.came && ctx.came.has(proposal.id) && ctx.came.get(proposal.id) !== ctx.key;
-    if (proposal.mode !== MODE.add && moved && !previewing) card.append(h('p', { class: 'small agents-proposal-moved', text: MOVED }));
+    if (proposal.mode !== MODE.add && !previewing && ctx.moved?.(proposal.id)) card.append(h('p', { class: 'small agents-proposal-moved', text: MOVED }));
     const host = h('div', { class: 'agents-proposal-body' });
     const problem = h('p', { class: 'small text-danger agents-proposal-problem', attrs: { role: 'status', hidden: true } });
     const buttons = [];

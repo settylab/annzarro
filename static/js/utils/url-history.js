@@ -149,25 +149,25 @@ export function viewJson(view) {
 const pagesOwn = (config) => Object.entries(follows()).filter(([, on]) => on in config && config[on] !== false).map(([k]) => k);
 
 /**
- * Whether two keys of a view (`path\nviewJson`) differ only in what the page fills in itself, which is no step of the user's: the store
- * record, whose fingerprint arrives late, and a value that follows its switch (a point size worked out again once a plot has settled).
+ * The key of a view (`path\nviewJson`) without what the page fills in itself, which is no step of the user's: the store record, whose
+ * fingerprint arrives late, and a value that follows its switch (a point size worked out again once a plot has settled).
  */
-export function sameButFilledIn(a, b) {
+export function withoutFilledIn(key) {
   const settings = (config) => {
     if (!config || typeof config !== 'object') return config;
     const own = pagesOwn(config);
     return Object.fromEntries(Object.entries(config).filter(([k]) => !own.includes(k)));
   };
-  const without = (key) => {
-    const [path, json] = key.split('\n');
-    if (!json) return `${path}\n`;
-    const view = JSON.parse(json);
-    const configs = view.layout && view.layout.panelConfigs;
-    if (configs) view.layout.panelConfigs = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, settings(config)]));
-    return `${path}\n${JSON.stringify({ ...view, store: undefined })}`;
-  };
-  return without(a) === without(b);
+  const [path, json] = key.split('\n');
+  if (!json) return `${path}\n`;
+  const view = JSON.parse(json);
+  const configs = view.layout && view.layout.panelConfigs;
+  if (configs) view.layout.panelConfigs = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, settings(config)]));
+  return `${path}\n${JSON.stringify({ ...view, store: undefined })}`;
 }
+
+/** Whether two keys of a view differ only in what the page fills in itself. */
+export const sameButFilledIn = (a, b) => withoutFilledIn(a) === withoutFilledIn(b);
 
 /** JSON with the keys of every object sorted: equal values give equal text. */
 export function stableStringify(value) {
