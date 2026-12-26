@@ -19,7 +19,7 @@ from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "guides", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
-GRANT_KEYS = {"every", "id", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
+GRANT_KEYS = {"every", "id", "marks", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 STATE_ONLY = {"is_open"}           # an answer to a decision does not say it: only the state is asked with the open dataset
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "program", "desktop", "local_connect", "host_known", "hosted"}

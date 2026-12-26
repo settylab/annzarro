@@ -502,8 +502,9 @@
         "remove": {
           "type": "object",
           "properties": {
-            "dataset": {
-              "type": "string"
+            "mark": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
             },
             "remove": {
               "type": "boolean",
@@ -514,11 +515,11 @@
             "version": {}
           },
           "required": [
-            "dataset",
+            "mark",
             "remove"
           ],
           "additionalProperties": false,
-          "about": "take a dataset away from an allowed grant"
+          "about": "take a dataset away from an allowed grant: the one its row has this mark for"
         },
         "keep_out": {
           "type": "object",
@@ -531,23 +532,40 @@
               },
               "minItems": 1
             },
-            "add": {
+            "keep_out": {
               "type": "boolean",
               "enum": [
                 true
               ]
             },
-            "version": {},
-            "keep_out": {
-              "type": "boolean"
-            }
+            "version": {}
           },
           "required": [
             "datasets",
             "keep_out"
           ],
           "additionalProperties": false,
-          "about": "keep datasets out of every dataset the user can open, or let them back in: all of these or none"
+          "about": "keep datasets out of every dataset the user can open: all of these or none"
+        },
+        "let_back": {
+          "type": "object",
+          "properties": {
+            "let_back": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "minItems": 1,
+              "maxItems": 50
+            },
+            "version": {}
+          },
+          "required": [
+            "let_back"
+          ],
+          "additionalProperties": false,
+          "about": "datasets kept out, by their marks, are no longer: all of these or none"
         },
         "see_view": {
           "type": "object",

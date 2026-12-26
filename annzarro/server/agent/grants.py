@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import secrets
 import time
 from datetime import datetime, timezone
@@ -40,6 +41,8 @@ IMAGE_SCOPES = ("off", "ask", "on")
 OWNER = "owner"
 VISITOR = "visitor:"         # and 16 hex characters (:mod:`.visitors`)
 VISITOR_LEFT = "visitor_left"
+MARK_CHARS = 16           # of the mark that stands for one dataset of a grant (:func:`mark`)
+MARK_PATTERN = r"^[0-9a-f]{16}$"
 
 clock = time.time          # tests move the clock here
 
@@ -226,6 +229,7 @@ def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:
             out["ended"], out["same_name_as"] = grant.get("ended_by"), same_name_as(data, grant, clock())
     if data is not None:
         out["version"] = version(data, grant)
+        out["marks"] = marks(grant, [*out["datasets"], *(out["every"] or {}).get("read", ())])
     return out
 
 
@@ -330,9 +334,33 @@ def default_images(images_cap="on"):
     return "ask" if CAP_RANK[images_cap] >= CAP_RANK["ask"] else "off"
 
 
+def mark(grant, path) -> str:
+    """What the page sends back to say which dataset of this grant it means, whatever the dataset is called there and whether or not the user can
+    still open it. It is made with a key that stays in the store: it tells nobody anything of the path, and another grant's is another."""
+    return hmac.new(bytes.fromhex(grant["mark_key"]), path.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:MARK_CHARS]
+
+
+def marks(grant, paths) -> dict:
+    return {path: mark(grant, path) for path in paths} if grant.get("mark_key") else {}
+
+
+def make_mark_keys(config, user) -> None:
+    """A grant that an earlier version made gets its key when the user's page first asks for the state."""
+    from . import store
+
+    def lacking(data):
+        return [grant for grant in data["grants"].values() if grant["user"] == user and grant["status"] == "allowed" and not grant.get("mark_key")]
+
+    def run(data):
+        for grant in lacking(data):
+            grant["mark_key"] = secrets.token_hex(32)
+    if lacking(store.read(config)):
+        store.update(config, run)
+
+
 def given(datasets, see_view, images_cap, called, rule=None) -> dict:
     """What an allowed agent may have, as its row keeps it. ``rule``: the user ticked "every dataset I can open" (:func:`.every.new`)."""
-    return {**({"every": rule} if rule else {}), "datasets": list(datasets), "see_view": bool(see_view), "called": dict(called or {}),
+    return {**({"every": rule} if rule else {}), "mark_key": secrets.token_hex(32), "datasets": list(datasets), "see_view": bool(see_view), "called": dict(called or {}),
             "scopes": {d: {"images": default_images(images_cap), "values": False} for d in datasets}}
 
 
@@ -504,17 +532,17 @@ def keep_out(data, user, gid, rows):
     return grant
 
 
-def let_back(data, user, gid, find, seen):
-    """The way back for datasets kept out: ``find(paths)`` gives those of the kept paths that are meant, or None where one is not kept out."""
+def let_back(data, user, gid, meant, seen):
+    """The way back for datasets kept out: ``meant``, their marks. All or none."""
     grant = owned(data, user, gid)
     current(data, grant, seen)
     if grant["status"] != "allowed":
         raise GrantError("not_allowed", 409)
     rule = grant.get("every") or every.none()
-    paths = find([row["path"] for row in rule["out"]])
-    if not paths:
+    found = {of: row for row in rule["out"] for of in marks(grant, [row["path"]]).values() if of in meant}
+    if len(found) != len(set(meant)):
         raise GrantError("dataset_not_in_grant", 404)
-    for known in [row for row in rule["out"] if row["path"] in paths]:
+    for known in found.values():
         every.let_in(rule, known)
     decided(grant)
     return grant

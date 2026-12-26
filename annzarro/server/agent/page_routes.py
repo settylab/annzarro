@@ -36,10 +36,13 @@ SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean"
                        about="add this dataset to an allowed grant")
 SCOPE_ADD_SEVERAL_BODY = Shape({"datasets": {**ALLOW_BODY.properties["datasets"], "minItems": 1}, "add": {"type": "boolean", "enum": [True]}, **SEEN},
                                required=("datasets", "add"), about="add all of these datasets to an allowed grant, or none")
-SCOPE_REMOVE_BODY = Shape({"dataset": {"type": "string"}, "remove": {"type": "boolean", "enum": [True]}, **SEEN}, required=("dataset", "remove"),
-                          about="take a dataset away from an allowed grant")
-SCOPE_KEEP_OUT_BODY = Shape({**SCOPE_ADD_SEVERAL_BODY.properties, "keep_out": {"type": "boolean"}}, required=("datasets", "keep_out"),
-                            about="keep datasets out of every dataset the user can open, or let them back in: all of these or none")
+MARK = {"type": "string", "pattern": grants.MARK_PATTERN}
+SCOPE_REMOVE_BODY = Shape({"mark": MARK, "remove": {"type": "boolean", "enum": [True]}, **SEEN}, required=("mark", "remove"),
+                          about="take a dataset away from an allowed grant: the one its row has this mark for")
+SCOPE_KEEP_OUT_BODY = Shape({"datasets": SCOPE_ADD_SEVERAL_BODY.properties["datasets"], "keep_out": {"type": "boolean", "enum": [True]}, **SEEN}, required=("datasets", "keep_out"),
+                            about="keep datasets out of every dataset the user can open: all of these or none")
+SCOPE_LET_BACK_BODY = Shape({"let_back": {"type": "array", "items": MARK, "minItems": 1, "maxItems": ALLOW_BODY.properties["datasets"]["maxItems"]}, **SEEN}, required=("let_back",),
+                            about="datasets kept out, by their marks, are no longer: all of these or none")
 EVERY_BODY = Shape({"every": {"type": "boolean"}, **SEEN}, required=("every",),
                    about="let the agent read every dataset the user can open, for 7 days from now, or no longer")
 SCOPE_VIEW_BODY = Shape({"see_view": {}, **SEEN}, required=("see_view",), about="the row's tick after Allow")
@@ -187,6 +190,7 @@ def get_state():
     token, page, load, opened = request.headers.get(owner.HEADER), _asked(), _asked("load"), request.args.get("open")
     if page and load:
         pages.heard(_config(), _user(), page, load)
+    grants.make_mark_keys(_config(), _user())
     ones = _open_ones(opened)
     tag = state_module.etag(_config(), _user(), _instance(), token, page, [opened, ones, _folders()])
     headers = {"ETag": tag, "Cache-Control": "no-store"}
@@ -400,15 +404,17 @@ def _take_away(gid, body):
     """"Take away": of a dataset given by name and of one the agent has under the rule. The dataset may be gone, or no longer the user's to open."""
     if SCOPE_REMOVE_BODY.refusal(body) is not None:
         return guard.refuse("bad_scope", 400)
-    config = _config()
-    if datasets.real_of(config, body["dataset"]) is None:
-        return guard.refuse("dataset_not_in_grant", 404)
-    dataset = datasets.whole(config, g.agent_user, body["dataset"])
-    real = datasets.real_of(config, dataset)
-    lost = _losing({real: dataset})
-    reply = _decide(gid, "scope_remove", lambda data: grants.take_away(data, _user(), gid, *lost(data, gid)[0]),
-                    lambda grant: activity.about(config, _user(), 'You took {dataset} away from "{name}".', dataset, name=grant["name"])["text"],
-                    {"about": datasets.said(config, g.agent_user, dataset), "dataset": datasets.audited(dataset)})
+    config, lost = _config(), {}
+
+    def run(data):          # the row's own path, found under the store's lock: neither its name nor what the user may open now decides which it is
+        grant = grants.owned(data, _user(), gid)
+        path = next((path for path, its in grants.marks(grant, [*grant["datasets"], *every.lists(grant)["used"]]).items() if its == body["mark"]), None)
+        if path is None:
+            raise grants.GrantError("dataset_not_in_grant", 404)
+        lost.update(about=datasets.said(config, g.agent_user, path), dataset=datasets.audited(path), path=path)
+        return grants.take_away(data, _user(), gid, *_losing({datasets.real_of(config, path): path})(data, gid)[0])
+    reply = _decide(gid, "scope_remove", run,
+                    lambda grant: activity.about(config, _user(), 'You took {dataset} away from "{name}".', lost.pop("path"), name=grant["name"])["text"], lost)
     _took_away()
     return reply
 
@@ -433,18 +439,11 @@ def _took_away():
 
 
 def _keep_out(gid, body):
-    """Datasets kept out of the rule, before it is set or while it holds, and the way back for them."""
+    """Datasets kept out of the rule, before it is set or while it holds."""
     refused = SCOPE_KEEP_OUT_BODY.refusal(body)
     if refused is not None:
         return _bad_datasets() if refused == "datasets" else guard.refuse("bad_scope", 400)
     raw = body["datasets"]
-    if not body["keep_out"]:
-        def meant(paths):
-            names = _kept_names(paths)
-            found = {path for path in paths if path in raw or names[path] in raw and datasets.restricted(g.agent_user)}
-            return found if len(found) == len(set(raw)) else None
-        return _decide(gid, "every_let_back", lambda data: grants.let_back(data, _user(), gid, meant, body.get("version")),
-                       'You no longer keep some datasets out of what "{name}" may read.', {"datasets": len(raw)})
     if not every.offered(_config(), _user()):
         return guard.refuse("every_not_offered", 403)
     chosen, refused = _clean_datasets(raw)
@@ -458,21 +457,27 @@ def _keep_out(gid, body):
     return reply
 
 
-def _kept_names(paths) -> dict:
-    return _names([{"datasets": paths}])
+def _let_back(gid, body):
+    if SCOPE_LET_BACK_BODY.refusal(body) is not None:
+        return guard.refuse("bad_scope", 400)
+    return _decide(gid, "every_let_back", lambda data: grants.let_back(data, _user(), gid, body["let_back"], body.get("version")),
+                   'You no longer keep some datasets out of what "{name}" may read.', {"datasets": len(set(body["let_back"]))})
 
 
 def get_lists(gid):
     """The datasets of one agent that the state only counts: those it used under the rule and those the user keeps out."""
     try:
-        told = every.lists(grants.owned(store.read(_config()), _user(), gid))
+        grant = grants.owned(store.read(_config()), _user(), gid)
     except grants.GrantError as error:
         return _error(error, gid)
-    names = _kept_names([*told["used"], *told["out"]])
-    if datasets.restricted(g.agent_user):          # their page learns no path: it sends the names back
+    told = every.lists(grant)
+    names = _names([{"datasets": [*told["used"], *told["out"]]}])
+    marks = grants.marks(grant, names)
+    if datasets.restricted(g.agent_user):          # their page learns no path
         told = {key: [names[path] for path in paths] for key, paths in told.items()}
+        marks = {names[path]: its for path, its in marks.items()}
         names = {name: name for name in names.values()}
-    return jsonify({**told, "dataset_names": names})
+    return jsonify({**told, "dataset_names": names, "marks": marks})
 
 
 def set_every(gid):
@@ -507,6 +512,8 @@ def scope(gid):
         return _take_away(gid, body)
     if "keep_out" in body:
         return _keep_out(gid, body)
+    if "let_back" in body:
+        return _let_back(gid, body)
     if "add" in body:
         return _add_datasets(gid, body)
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
@@ -638,7 +645,7 @@ ROUTES = (
     Route("grant_revoke", "POST", "grants/<gid>/revoke", revoke),
     Route("grant_pause", "POST", "grants/<gid>/pause", pause),
     Route("grant_resume", "POST", "grants/<gid>/resume", resume, RESUME_BODY),
-    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "add_several": SCOPE_ADD_SEVERAL_BODY, "remove": SCOPE_REMOVE_BODY, "keep_out": SCOPE_KEEP_OUT_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
+    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "add_several": SCOPE_ADD_SEVERAL_BODY, "remove": SCOPE_REMOVE_BODY, "keep_out": SCOPE_KEEP_OUT_BODY, "let_back": SCOPE_LET_BACK_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
     Route("grant_every", "POST", "grants/<gid>/every", set_every, EVERY_BODY),
     Route("every", "GET", "every", get_every),
     Route("grant_lists", "GET", "grants/<gid>/every", get_lists),

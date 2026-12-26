@@ -44,11 +44,11 @@ export function everyTick({ policy, checked = false, look }) {
     return { nodes: [h('div', { class: 'form-check mt-2' }, input, h('label', { class: 'form-check-label', text: LABEL, attrs: { for: 'agents-allow-every' } })), about], on: () => !!input.checked, onChange: (then) => input.addEventListener('change', then) };
 }
 
-/** "Take away" of one dataset, asked once. */
-export function takeAway(grant, dataset, { act, names }, card) {
+/** "Take away" of one dataset, asked once. The mark says which one: a name can be another dataset's by the time it is pressed. */
+export function takeAway(grant, dataset, { act, names, marks = grant.marks }, card) {
     return button('Take away', async () => {
         const yes = await askInCard(card, ['Take ', framed(datasetWords(dataset, names)), ' away from ', framed(grant.name), '? What it read already stays with it.'], 'Take away');
-        if (yes) act(grant.id, (api) => api.takeAway(grant.id, dataset, grant.version));
+        if (yes) act(grant.id, (api) => api.takeAway(grant.id, marks[dataset], grant.version));
     }, { focusKey: `take-${grant.id}-${dataset}`, attrs: { 'aria-label': `Take ${datasetWords(dataset, names)} away from ${quoted(grant.name)}` } });
 }
 
@@ -80,8 +80,8 @@ function keptOut(grant, ctx, live) {
     const back = live ? 'Let the agent read it' : 'No longer keep out';      // while the rule holds, the agent has it at once
     return [button('Keep datasets out\u2026', () => keepOut(grant), { focusKey: `every-out-${grant.id}` }),
         ...(n ? [fold(`every-kept-${grant.id}`, `Kept out: ${n} dataset${n === 1 ? '' : 's'}`, async () => {
-            const { out, dataset_names: names } = await everyLists(grant);
-            return out.map((d) => line(datasetElement(d, names), ' ', button(back, () => act(grant.id, (api) => api.keepOut(grant.id, [d], grant.version, false)),
+            const { out, dataset_names: names, marks } = await everyLists(grant);
+            return out.map((d) => line(datasetElement(d, names), ' ', button(back, () => act(grant.id, (api) => api.letBack(grant.id, [marks[d]], grant.version)),
                 { focusKey: `back-${grant.id}-${d}`, attrs: { 'aria-label': `${back}: ${datasetWords(d, names)}` } })));
         })] : [])];
 }
@@ -99,9 +99,9 @@ export function everyLines(grant, ctx, card) {
     const live = !!(rule && rule.until);
     const over = !!(rule && rule.begun && !live);
     const press = (text, run, key) => button(text, run, { focusKey: `every-${key}-${grant.id}` });
-    const used = (d, its) => {
+    const used = (d, its, marks = grant.marks) => {
         const called = agentCalls(grant, d);
-        return line('Used: ', datasetElement(d, its), ' ', ...(called ? [h('span', { class: 'text-muted agents-calls', text: `The agent calls it ${called}. ` })] : []), takeAway(grant, d, { ...ctx, names: its }, card));
+        return line('Used: ', datasetElement(d, its), ' ', ...(called ? [h('span', { class: 'text-muted agents-calls', text: `The agent calls it ${called}. ` })] : []), takeAway(grant, d, { ...ctx, names: its, marks }, card));
     };
     return [h('div', { class: 'agents-every small mt-1' },
         ...(live ? [h('div', { text: `Can read every dataset you can open, until ${clock(rule.until)}.` })] : over ? [h('div', { text: 'No longer reads every dataset you can open.' })] : []),
@@ -112,6 +112,6 @@ export function everyLines(grant, ctx, card) {
         ...(live ? rule.read.map((d) => used(d, names)) : []),
         ...(live && rule.used > rule.read.length ? [fold(`every-used-${grant.id}`, `Show all ${rule.used} it used`, async () => {
             const all = await ctx.everyLists(grant);
-            return all.used.map((d) => used(d, all.dataset_names));
+            return all.used.map((d) => used(d, all.dataset_names, all.marks));
         })] : []))];
 }

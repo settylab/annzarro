@@ -55,8 +55,8 @@ test('the row says until when, what stays out and what was used, and offers it t
 test('the way back says what it does while the rule holds', async () => {
     for (const [until, words] of [['2026-12-31T10:00:00Z', 'Let the agent read it'], [null, 'No longer keep out']]) {
         const sent = [];
-        const ctx = { policy: { every_dataset: true }, names: {}, everyLists: async () => ({ out: ['/d/y.zarr'], used: [], dataset_names: { '/d/y.zarr': 'lab/y.zarr' } }),
-            act: (id, call) => call({ keepOut: (...a) => sent.push(a) }) };
+        const ctx = { policy: { every_dataset: true }, names: {}, everyLists: async () => ({ out: ['/d/y.zarr'], used: [], dataset_names: { '/d/y.zarr': 'lab/y.zarr' }, marks: { '/d/y.zarr': 'a1' } }),
+            act: (id, call) => call({ letBack: (...a) => sent.push(a) }) };
         const [row] = everyLines(grant({ id: `g${words.length}`, every: { until, begun: true, out: 1, used: 0, read: [] } }), ctx, null);
         const list = row.querySelector('details');
         assert.doesNotMatch(row.textContent, /y\.zarr/, 'asked for when it is opened');
@@ -65,7 +65,7 @@ test('the way back says what it does while the rule holds', async () => {
         await settle();
         assert.match(list.textContent, new RegExp(`lab/y\\.zarr.*${words}`));
         list.querySelector('button').listeners.click[0]();
-        assert.deepEqual(sent[0].slice(1), [['/d/y.zarr'], '1', false]);
+        assert.deepEqual(sent[0].slice(1), [['a1'], '1']);
     }
 });
 

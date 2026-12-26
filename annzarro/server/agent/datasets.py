@@ -281,6 +281,8 @@ def for_page(user_name, rows, names_of) -> tuple:
             scopes, row["scopes"] = row["scopes"], {}
             for stored, scope in scopes.items():
                 row["scopes"].setdefault(names_of[stored], scope)
+        if "marks" in row:
+            row["marks"] = {names_of[stored]: its for stored, its in reversed(row["marks"].items())}
         if "agent_calls" in row:
             row["agent_calls"] = {names_of[stored]: name for stored, name in row["agent_calls"].items()}
         out.append(row)

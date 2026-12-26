@@ -1,5 +1,6 @@
 """The rule "every dataset I can open here": which datasets it reaches, what they are called, and what ends it. The walk behind it has its own
 tests in ``test_store_walk.py``."""
+import hashlib
 import os
 import threading
 
@@ -353,6 +354,23 @@ def decide(tab, gid, action, seen=None, **body):
     return tab.post(f"grants/{gid}/{action}", {**body, "version": seen or tab.row(gid)["version"]})
 
 
+def mark_of(tab, gid, marks, dataset) -> str:
+    """The mark among ``marks``, which the page was told, of ``dataset``: what its row says, or the dataset at that place, whatever the row calls it."""
+    if dataset in marks:
+        return marks[dataset]
+    grant, real = store.read(tab.app.config)["grants"][gid], os.path.realpath(kept(tab, dataset, tab.user))
+    its = {grants.mark(grant, path) for paths in ([*grant["datasets"]], *every.lists(grant).values()) for path in paths if os.path.realpath(path) == real}
+    return next((mark for mark in marks.values() if mark in its), "0" * 16)
+
+
+def take_away(tab, gid, dataset, seen=None):
+    return decide(tab, gid, "scope", seen, mark=mark_of(tab, gid, tab.row(gid)["marks"], dataset), remove=True)
+
+
+def let_back(tab, gid, dataset, seen=None):
+    return decide(tab, gid, "scope", seen, let_back=[mark_of(tab, gid, tab.get(f"grants/{gid}/every").get_json()["marks"], dataset)])
+
+
 def reads(agent, dataset):
     told = ask(agent, "describe_dataset", dataset=dataset)
     return told if isinstance(told, str) else True
@@ -404,7 +422,7 @@ def test_a_dataset_taken_away_stays_out_until_the_user_says_otherwise(site):
     agent, gid, _ = connected(app, tab, every=True)
     for name in ("a.zarr", "b.zarr"):          # one given by name, one under the rule
         assert reads(agent, name) is True
-        assert decide(tab, gid, "scope", seen="old", dataset=name, remove=True).status_code == 200
+        assert take_away(tab, gid, name, seen="old").status_code == 200
         assert reads(agent, name) == "not_in_scope"
     row = tab.row(gid)
     assert row["datasets"] == [] and row["scopes"] == {} and row["every"]["out"] == 2 and ask(agent, "whoami")["datasets"] == []
@@ -424,19 +442,20 @@ def test_take_away_without_the_rule_and_of_what_the_agent_does_not_have(site):
     app, _, tab = site
     agent, gid, _ = connected(app, tab, datasets=["a.zarr", "b.zarr"])
     before = tab.row(gid)["version"]
-    assert decide(tab, gid, "scope", dataset="a.zarr", remove=True).status_code == 200
+    assert take_away(tab, gid, "a.zarr").status_code == 200
     assert tab.row(gid)["datasets"] == [kept(app, "b.zarr", tab.user)] and reads(agent, "a.zarr") == "not_in_scope"
     assert decide(tab, gid, "scope", seen=before, dataset="a.zarr", add=True).status_code == 409, "an add pressed before it"
-    assert decide(tab, gid, "scope", dataset="a.zarr", remove=True).get_json()["error"] == "dataset_not_in_grant"
+    assert take_away(tab, gid, "a.zarr").get_json()["error"] == "dataset_not_in_grant"
 
 
 def test_the_501st_taken_away_ends_the_rule(site, monkeypatch):
     app, _, tab = site
     agent, gid, _ = connected(app, tab, every=True)
     monkeypatch.setattr(every, "MAX_OUT", 1)
-    decide(tab, gid, "scope", dataset="b.zarr", remove=True)
+    assert reads(agent, "b.zarr") is True
+    take_away(tab, gid, "b.zarr")
     assert tab.row(gid)["every"]["until"]
-    decide(tab, gid, "scope", dataset="a.zarr", remove=True)
+    take_away(tab, gid, "a.zarr")
     assert tab.row(gid)["every"] == {"until": None, "begun": True, "out": 1, "read": [], "used": 0} and ask(agent, "whoami")["datasets"] == []
 
 
@@ -445,7 +464,8 @@ def test_the_view_follows_the_rule_and_not_a_dataset_taken_away(site):
     agent, gid, _ = connected(app, tab, datasets=[], every=True)
     sent = upload("b.zarr", page=tab.load)
     assert tab.put("view", sent).status_code == 200 and ask(agent, "get_view")["dataset"] == "b.zarr"
-    decide(tab, gid, "scope", dataset="b.zarr", remove=True)
+    assert reads(agent, "b.zarr") is True
+    take_away(tab, gid, "b.zarr")
     assert ask(agent, "get_view")["dataset"] is None and tab.put("view", sent).status_code == 409
 
 
@@ -536,7 +556,7 @@ def test_the_page_of_a_restricted_user_is_told_no_path_of_what_was_read(tmp_path
     assert reads(agent, "lab/x.zarr") is True and reads(agent, "a.zarr") == "not_in_scope"
     answer = tab.poll()
     assert tab.row(gid)["every"]["read"] == ["lab/x.zarr"] and str(tmp_path) not in str(answer)
-    assert decide(tab, gid, "scope", dataset="lab/x.zarr", remove=True).status_code == 200
+    assert take_away(tab, gid, "lab/x.zarr").status_code == 200
     assert reads(agent, "lab/x.zarr") == "not_in_scope" and tab.row(gid)["every"]["read"] == []
 
 
@@ -568,7 +588,7 @@ def test_every_tool_and_what_waits_end_with_the_rule(site, end):
     waits = tab.poll()
     assert len(waits["guides"]) == 1 and [r["id"] for r in waits["renders"]] == [drawing] and waits["renders"][0]["consent_needed"] is True and len(waits["proposals"]) == 1
     if end == "taken away":
-        assert decide(tab, gid, "scope", dataset=tab.row(gid)["every"]["read"][0], remove=True).status_code == 200
+        assert take_away(tab, gid, tab.row(gid)["every"]["read"][0]).status_code == 200
     elif end == "switched off":
         assert decide(tab, gid, "every", every=False).status_code == 200
     elif end == "ran out":
@@ -627,11 +647,11 @@ def test_the_list_of_those_kept_out_has_a_way_back_for_each(site):
     told = tab.get(f"grants/{gid}/every").get_json()
     assert sorted(told["dataset_names"][path] for path in told["out"]) == ["a.zarr", "b.zarr"] and told["used"] == []
     back = next(path for path in told["out"] if told["dataset_names"][path] == "b.zarr")
-    late = decide(tab, gid, "scope", seen="old", datasets=[back], keep_out=False)
+    late = let_back(tab, gid, back, seen="old")
     assert (late.status_code, late.get_json()["error"]) == (409, "state_moved"), "it raises"
-    assert decide(tab, gid, "scope", datasets=[back], keep_out=False).status_code == 200
+    assert let_back(tab, gid, back).status_code == 200
     assert ask(agent, "whoami")["datasets"] == ["b.zarr"] and tab.row(gid)["every"]["out"] == 1
-    assert decide(tab, gid, "scope", datasets=[back], keep_out=False).get_json()["error"] == "dataset_not_in_grant"
+    assert let_back(tab, gid, back).get_json()["error"] == "dataset_not_in_grant"
 
 
 def test_kept_out_takes_away_what_was_given_by_name_and_a_later_name_wins(site):
@@ -657,7 +677,7 @@ def test_only_what_the_account_may_open_can_be_kept_out_and_all_or_none(tmp_path
     assert keep_out(tab, gid, "lab/x.zarr").status_code == 200
     told = tab.get(f"grants/{gid}/every").get_json()
     assert told["out"] == ["lab/x.zarr"] and str(tmp_path) not in str(told)
-    assert decide(tab, gid, "scope", datasets=["lab/x.zarr"], keep_out=False).status_code == 200 and tab.row(gid)["every"]["out"] == 0
+    assert let_back(tab, gid, "lab/x.zarr").status_code == 200 and tab.row(gid)["every"]["out"] == 0
 
 
 def test_more_than_the_list_holds_is_refused_and_nothing_is_kept_out(site, monkeypatch):
@@ -728,7 +748,7 @@ def test_a_name_whose_dataset_was_taken_away_never_means_another_one(two_of_one_
     names = {meant(name): name for name in told}
     assert set(names) == set(real.values()), "each name leads to its own dataset"
     first_name, second_name = names[real[first]], names[real[second]]
-    assert decide(tab, gid, "scope", dataset=first, remove=True).status_code == 200
+    assert take_away(tab, gid, first).status_code == 200
     assert reads(agent, first_name) == "not_in_scope", "it was the other one's"
     assert ask(agent, "whoami")["datasets"] == [second_name] and meant(second_name) == real[second]
     assert decide(tab, gid, "scope", dataset=first, add=True).status_code == 200
@@ -739,7 +759,7 @@ def test_a_dataset_given_later_does_not_take_the_name_of_one_taken_away(two_of_o
     app, tab, (first, second) = two_of_one_name
     agent, gid, _ = connected(app, tab, datasets=[first])
     [name] = ask(agent, "whoami")["datasets"]
-    assert decide(tab, gid, "scope", dataset=first, remove=True).status_code == 200
+    assert take_away(tab, gid, first).status_code == 200
     assert decide(tab, gid, "scope", dataset=second, add=True).status_code == 200
     [other] = ask(agent, "whoami")["datasets"]
     assert other != name and reads(agent, name) == "not_in_scope" and reads(agent, other) is True
@@ -758,7 +778,7 @@ def test_what_waits_for_a_dataset_ends_with_it_and_passes_to_no_other(two_of_one
     assert guide["dataset"] == first, "told by the name the agent knows"
     state = tab.poll()
     assert [len(state[what]) for what in ("guides", "proposals", "renders")] == [1, 1, 1]
-    done = decide(tab, gid, "scope", dataset=given[0], remove=True) if how == "taken away" else keep_out(tab, gid, given[0])
+    done = take_away(tab, gid, given[0]) if how == "taken away" else keep_out(tab, gid, given[0])
     assert done.status_code == 200, done.get_json()
     state = tab.poll()
     assert state["guides"] == state["proposals"] == [] and [r["status"] for r in state["renders"]] == ["declined"]
@@ -777,7 +797,7 @@ def test_what_ended_with_a_dataset_stays_ended_when_it_is_given_back_at_once(two
     guide = ask(agent, "propose_guide", dataset=first, **WITH_A_DATASET["propose_guide"])["guide"]
     proposal = ask(agent, "propose_view", dataset=first, **WITH_A_DATASET["propose_view"])["proposal"]
     drawing = ask(agent, "render", dataset=first, **WITH_A_DATASET["render"])["id"]
-    done = decide(tab, gid, "scope", dataset=given[0], remove=True) if how == "taken away" else keep_out(tab, gid, given[0])
+    done = take_away(tab, gid, given[0]) if how == "taken away" else keep_out(tab, gid, given[0])
     assert done.status_code == 200
     assert decide(tab, gid, "scope", dataset=given[0] if spelled == "as before" else real, add=True).status_code == 200
     assert meant(first) == real
@@ -791,7 +811,7 @@ def test_the_rule_gives_no_other_dataset_the_name_of_one_taken_away(two_of_one_n
     app, tab, (first, second) = two_of_one_name
     agent, gid, _ = connected(app, tab, datasets=[first])
     [name] = ask(agent, "whoami")["datasets"]
-    assert decide(tab, gid, "scope", dataset=first, remove=True).status_code == 200
+    assert take_away(tab, gid, first).status_code == 200
     assert decide(tab, gid, "every", every=True).status_code == 200
     assert name not in ask(agent, "whoami")["datasets"] and reads(agent, name) == "not_in_scope"
 
@@ -807,7 +827,7 @@ def test_an_agent_whose_names_were_never_written_down_keeps_them_when_one_is_tak
     if told_first:
         assert sorted(ask(agent, "whoami")["datasets"]) == sorted(told.values())
     names = {datasets.real_of(app.config, stored): name for stored, name in told.items()}
-    assert decide(tab, gid, "scope", dataset=first, remove=True).status_code == 200
+    assert take_away(tab, gid, first).status_code == 200
     assert ask(agent, "whoami")["datasets"] == [names[real[second]]] and meant(names[real[second]]) == real[second]
     assert reads(agent, names[real[first]]) == "not_in_scope"
 
@@ -823,7 +843,7 @@ def test_the_page_says_two_datasets_apart_after_one_was_taken_away(two_of_one_na
         return state, {row["id"]: [state["dataset_names"][d] for d in row["datasets"]] for row in state["grants"]}
     _, before = said()
     assert len(set(before[gid])) == 2 and before[other_gid] == before[gid][:1]
-    assert decide(tab, gid, "scope", dataset=first, remove=True).status_code == 200
+    assert take_away(tab, gid, first).status_code == 200
     state, after = said()
     assert after == {gid: before[gid][1:], other_gid: before[other_gid]}
     line = next(row for row in state["activity_tail"] if " took " in row["text"])
@@ -926,21 +946,22 @@ def test_the_rule_reaches_the_datasets_of_a_relative_data_folder(tmp_path, monke
     opened = f"{app.config['data_dir']}/lab/x.zarr"
     row = next(row for row in tab.get(f"state?open={opened}").get_json()["grants"] if row["id"] == gid)
     assert row["is_open"], "as the page's own list spells it"
-    assert decide(tab, gid, "scope", dataset=opened, remove=True).status_code == 200
+    assert take_away(tab, gid, opened).status_code == 200
     assert reads(agent, "lab/x.zarr") == "not_in_scope"
     assert str(path) not in str(ask(agent, "whoami"))
 
 
 def test_the_row_says_whether_an_agent_under_the_rule_may_read_the_open_dataset(site):
     app, clock, tab = site
-    _, gid, _ = connected(app, tab, datasets=[], every=True)
+    agent, gid, _ = connected(app, tab, datasets=[], every=True)
     _, plain, _ = connected(app, tab, name="Agent B", datasets=["b.zarr"])
 
     def is_open(opened):
         return {row["id"]: row["is_open"] for row in tab.get(f"state?open={opened}").get_json()["grants"]}
     assert is_open("a.zarr") == {gid: True, plain: False} and is_open("b.zarr") == {gid: True, plain: True}
     assert is_open("none.zarr") == {gid: False, plain: False}
-    assert decide(tab, gid, "scope", dataset="a.zarr", remove=True).status_code == 200
+    assert reads(agent, "a.zarr") is True
+    assert take_away(tab, gid, "a.zarr").status_code == 200
     assert is_open("a.zarr") == {gid: False, plain: False}, "taken away"
     assert decide(tab, gid, "every", every=False).status_code == 200
     assert is_open("b.zarr") == {gid: False, plain: True}, "the rule is off"
@@ -981,7 +1002,7 @@ def test_a_dataset_the_user_can_no_longer_open_is_taken_away_for_good(granted_fo
         take_back(paths[n])
     row = tab.row(gid)["datasets"]
     assert len(set(row)) == 2
-    assert decide(tab, gid, "scope", dataset=row[1], remove=True).status_code == 200
+    assert take_away(tab, gid, row[1]).status_code == 200
     assert store.read(app.config)["grants"][gid]["datasets"] == [paths[0]] and len(told_done(app, tab)) == 1
     for n in lost:
         grant(paths[n])
@@ -995,7 +1016,7 @@ def test_one_used_under_the_rule_is_kept_out_though_the_user_can_no_longer_open_
     assert reads(agent, "lab/x.zarr") is True
     take_back(paths[0])
     [name] = tab.row(gid)["every"]["read"]
-    assert decide(tab, gid, "scope", dataset=name, remove=True).status_code == 200
+    assert take_away(tab, gid, name).status_code == 200
     assert [row["path"] for row in store.read(app.config)["grants"][gid]["every"]["out"]] == [paths[0]]
     grant(paths[0])
     assert reads(agent, "lab/x.zarr") != True and ask(agent, "whoami")["datasets"] == []          # noqa: E712
@@ -1005,10 +1026,93 @@ def test_one_used_under_the_rule_is_kept_out_though_the_user_can_no_longer_open_
 def test_take_away_of_what_the_agent_does_not_have_is_refused_and_not_told_as_done(site, rule):
     app, _, tab = site
     _, gid, _ = connected(app, tab, **({"every": True} if rule else {}))
-    reply = decide(tab, gid, "scope", dataset="b.zarr", remove=True)          # it was neither given by name nor used
+    reply = take_away(tab, gid, "b.zarr")          # it was neither given by name nor used
     assert (reply.status_code, reply.get_json()["error"]) == (404, "dataset_not_in_grant")
     kept_now = store.read(app.config)["grants"][gid]
     assert not (kept_now.get("every") or {}).get("out") and told_done(app, tab) == []
-    for _ in range(2):          # pressed in two tabs
-        reply = decide(tab, gid, "scope", dataset="a.zarr", remove=True)
-        assert reply.status_code == (200 if _ == 0 or rule else 404)
+    for again in (False, True):          # pressed in two tabs
+        reply = take_away(tab, gid, "a.zarr")
+        assert reply.status_code == (404 if again else 200)
+
+
+def stored(app, gid):
+    return store.read(app.config)["grants"][gid]
+
+
+def test_a_mark_is_one_dataset_of_one_agent(granted_folders):
+    app, tab, paths, _, take_back = granted_folders
+    _, gid, _ = connected(app, tab, datasets=paths)
+    _, other, _ = connected(app, tab, name="second", datasets=paths)
+    for path in paths:
+        take_back(path)
+    marks, theirs = tab.row(gid)["marks"], tab.row(other)["marks"]
+    assert list(marks) == tab.row(gid)["datasets"] and len({*marks.values(), *theirs.values()}) == 4, "another agent's marks are others"
+    refused = [decide(tab, gid, "scope", mark=mark, remove=True) for mark in (theirs["x.zarr"], "0" * 16)]
+    assert [(r.status_code, r.get_json()) for r in refused] == [(404, {"error": "dataset_not_in_grant"})] * 2, "the same words for both"
+    assert stored(app, gid)["datasets"] == paths == stored(app, other)["datasets"]
+    assert decide(tab, gid, "scope", mark=marks["x.zarr"], remove=True).status_code == 200
+    assert tab.row(gid)["datasets"] == ["x.zarr (2)"], "the other agent has both still"
+    late = decide(tab, gid, "scope", "old", mark=marks["x.zarr"], remove=True)
+    assert late.status_code == 404 and stored(app, gid)["datasets"] == [paths[1]], "an old page's press does not reach the other one"
+
+
+def test_an_old_mark_means_the_same_dataset_after_it_was_given_back(site):
+    app, _, tab = site
+    agent, gid, _ = connected(app, tab, datasets=["a.zarr", "b.zarr"])
+    row = tab.row(gid)
+    assert take_away(tab, gid, "a.zarr").status_code == 200
+    assert decide(tab, gid, "scope", dataset="a.zarr", add=True).status_code == 200
+    assert decide(tab, gid, "scope", "old", mark=row["marks"][kept(app, "a.zarr", tab.user)], remove=True).status_code == 200
+    assert reads(agent, "a.zarr") == "not_in_scope" and reads(agent, "b.zarr") is True
+
+
+def test_the_way_back_is_the_one_pressed_though_the_user_can_no_longer_open_them(granted_folders):
+    app, tab, paths, grant, take_back = granted_folders
+    agent, gid, _ = connected(app, tab, datasets=[], every=True)
+    assert keep_out(tab, gid, "one/lab/x.zarr", "two/lab/x.zarr").status_code == 200
+    for path in paths:
+        take_back(path)
+    told = tab.get(f"grants/{gid}/every").get_json()
+    assert told["out"] == ["x.zarr", "x.zarr (2)"] == list(told["marks"])
+    assert let_back(tab, gid, "x.zarr (2)").status_code == 200
+    assert [row["path"] for row in stored(app, gid)["every"]["out"]] == [paths[0]]
+    grant(paths[1])
+    assert ask(agent, "whoami")["datasets"] == ["lab/x.zarr"] and reads(agent, "lab/x.zarr") is True
+    take_back(paths[1])
+    grant(paths[0])
+    assert ask(agent, "whoami")["datasets"] == [], "the other one stays out"
+
+
+def test_neither_mark_nor_key_is_told_to_the_agent_and_the_key_to_nobody(site):
+    app, _, tab = site
+    agent, gid, _ = connected(app, tab, every=True)
+    assert reads(agent, "b.zarr") is True
+    row, key = tab.row(gid), stored(app, gid)["mark_key"]
+    assert len(row["marks"]) == 2 and all(hashlib.sha256(path.encode()).hexdigest()[:16] != mark for path, mark in row["marks"].items())
+    told = "".join(str(ask(agent, tool, **args)) for tool, args in (("whoami", {}), ("get_view", {}), ("describe_dataset", {"dataset": "a.zarr"})))
+    assert not [mark for mark in row["marks"].values() if mark in told] and key not in told
+    assert take_away(tab, gid, "a.zarr").status_code == 200
+    page = tab.get("state").get_data(as_text=True) + tab.get(f"grants/{gid}/every").get_data(as_text=True) + tab.get("activity").get_data(as_text=True)
+    assert key not in page and key not in str(activity.of(app.config, grants.user_key(tab.user), limit=50))
+
+
+def test_a_grant_of_an_earlier_version_gets_its_marks(site):
+    app, _, tab = site
+    agent, gid, _ = connected(app, tab)
+    store.update(app.config, lambda data: data["grants"][gid].pop("mark_key") and None)
+    assert take_away(tab, gid, "a.zarr").status_code == 200 and reads(agent, "a.zarr") == "not_in_scope"
+
+
+@pytest.mark.parametrize("lost", [[0], [1], [0, 1]], ids=["first", "second", "both"])
+def test_images_and_keep_out_of_one_the_user_can_no_longer_open_are_refused_or_reach_that_one(granted_folders, lost):
+    app, tab, paths, _, take_back = granted_folders
+    _, gid, _ = connected(app, tab, datasets=paths, every=True)
+    for n in lost:
+        take_back(paths[n])
+    for n, name in enumerate(tab.row(gid)["datasets"]):
+        before = {path: dict(scope) for path, scope in stored(app, gid)["scopes"].items()}
+        reply = decide(tab, gid, "scope", dataset=name, images="off")
+        changed = [path for path, scope in stored(app, gid)["scopes"].items() if scope != before[path]]
+        assert (reply.status_code, changed) == ((404, []) if n in lost else (200, [paths[n]]))
+        if n in lost:
+            assert keep_out(tab, gid, name).status_code == 400 and stored(app, gid)["every"]["out"] == [] and stored(app, gid)["datasets"] == paths

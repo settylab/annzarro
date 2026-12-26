@@ -140,9 +140,11 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** "Choose datasets…" of an allowed agent: all of them in one change, or none (`refused` names those that cannot be opened). */
         addDatasets: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, add: true, version }),
         /** "Take away": the agent loses this dataset, given by name or not; it always applies. */
-        takeAway: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, remove: true, version }),
-        /** Datasets kept out of that rule, also before it is set, or let back in: all of them or none. */
-        keepOut: (grant, datasets, version, out = true) => decide(`grants/${id(grant)}/scope`, { datasets, keep_out: out, version }),
+        takeAway: (grant, mark, version) => decide(`grants/${id(grant)}/scope`, { mark, remove: true, version }),
+        /** Datasets kept out of that rule, also before it is set: all of them or none. */
+        keepOut: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, keep_out: true, version }),
+        /** Datasets kept out, by the marks of their rows, are no longer. */
+        letBack: (grant, marks, version) => decide(`grants/${id(grant)}/scope`, { let_back: marks, version }),
         /** The datasets the agent used under the rule, the last one first, and those kept out: the state only counts them. */
         everyLists: (grant) => call('GET', `grants/${id(grant)}/every`).then(json),
         /** Every dataset the user can open, for 7 days from now, or only the ones they name. */
