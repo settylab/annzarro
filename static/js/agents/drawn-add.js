@@ -58,31 +58,7 @@ export const addedFrom = () => Object.fromEntries(drawnFrom);
 /** Whether the drawing was made from the dataset on screen, as the server's last answer says. */
 export const ofThisDataset = (drawn) => isOfOpen(drawn, proposalHost().dataset());
 
-/** How long a plot added with its zoom is waited for before it is looked at (chosen). */
-const DRAWN_WAIT_MS = 15000;
-
-/**
- * The titles, quoted, of the open plots of `document` whose saved 2D zoom shows no point of the dataset on screen: the plots are looked at once
- * drawn. A plot that cannot be read says nothing.
- */
-export async function emptyAtZoom(document, idOf = (id) => id) {
-    const zoomed = Object.entries((document.view && document.view.layout && document.view.layout.panelConfigs) || {}).filter(([, c]) => c.viewport2D).map(([id, c]) => [idOf(id), c.title]);
-    if (!zoomed.length) return [];
-    const headless = globalThis.annzarroHeadless;
-    try { if (headless && headless.settled) await headless.settled(zoomed.map(([id]) => id), { timeoutMs: DRAWN_WAIT_MS }); } catch { /* read as it stands */ }
-    return zoomed.filter(([id]) => nothingInSight(globalThis.document.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"] .js-plotly-plot`))).map(([id, title]) => quoted(title || id, 60));
-}
-
-/** Whether a drawn 2D plot has points and none of them within its axes. */
-function nothingInSight(plot) {
-    const axes = plot && plot._fullLayout && [plot._fullLayout.xaxis, plot._fullLayout.yaxis];
-    if (!axes || !axes.every((axis) => axis && axis.type === 'linear' && Array.isArray(axis.range))) return false;
-    const [[x0, x1], [y0, y1]] = axes.map(({ range: [a, b] }) => (a < b ? [a, b] : [b, a]));
-    const points = (plot.data || []).filter((t) => t.x && t.y && t.x.length && typeof t.x[0] === 'number' && t.visible !== false);
-    return points.length > 0 && !points.some((t) => { for (let i = 0; i < t.x.length; i++) if (t.x[i] >= x0 && t.x[i] <= x1 && t.y[i] >= y0 && t.y[i] <= y1) return true; return false; });
-}
-
-/** Open the drawn plot `panel` of the panel set `document`, which the drawing `drawing` (its id) holds; returns the panel's id. Throws where it did not open, and leaves nothing of it on the page. */
+/** Open the drawn plot `panel` of the panel set `document`, which the drawing `drawing` (its id) holds. Throws where it did not open, and leaves nothing of it on the page. */
 export function addPlot(document, panel, drawing) {
     const entries = plotEntries(document, panel);
     const ids = entries.map((entry) => entry.id);
@@ -95,5 +71,4 @@ export function addPlot(document, panel, drawing) {
     for (const id of ids) added.add(id);
     drawnFrom.set(ids[0], drawing);
     if (!watching) { watching = true; proposalHost().onStep(stepped); }
-    return ids[0];
 }

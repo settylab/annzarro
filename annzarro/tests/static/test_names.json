@@ -2650,9 +2650,9 @@
   "test_a_drawing_that_is_gone_after_the_switch_adds_nothing",
   "test_a_drawn_plot_of_another_dataset_is_added_in_one_step",
   "test_a_drawn_plot_of_one_bin_says_that_its_group_is_another_here",
-  "test_a_kept_zoom_is_named_and_an_empty_plot_said",
   "test_a_no_after_the_switch_leaves_the_dataset_with_the_users_own_panels",
   "test_a_proposal_that_adds_panels_has_both_ways_too",
+  "test_a_zoom_is_kept_and_named_and_one_that_would_show_nothing_is_reset",
   "test_accept_on_this_dataset_says_which_one_it_shows_and_sends_no_result",
   "test_neither_way_is_taken_without_the_users_press",
   "test_open_and_accept_is_one_step_there_and_back",
@@ -10307,6 +10307,7 @@
   "the state is asked about the dataset that is open then, and its rows hold for that one"
  ],
  "annzarro/tests/js/agents-other-dataset.test.mjs": [
+  "a zoom is given without its record of axes, so that the page resets one that would show nothing",
   "cells, bins and conditions stay as in a panel set of another dataset",
   "columns, genes, groups by name, zoom and ranges stay, and the document given is not changed",
   "the species and the rows a table noted for itself are left out",

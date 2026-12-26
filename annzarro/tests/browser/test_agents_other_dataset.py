@@ -180,14 +180,15 @@ def test_neither_way_is_taken_without_the_users_press(server, browser):  # noqa:
     ctx.close()
 
 
-def test_a_kept_zoom_is_named_and_an_empty_plot_said(server, browser):  # noqa: F811
-    far = {"xrange": [90, 91], "yrange": [90, 91]}
+def test_a_zoom_is_kept_and_named_and_one_that_would_show_nothing_is_reset(server, browser):  # noqa: F811
     umap = {axis: {"type": "obsm", "key": "X_umap", "column": n} for axis, n in (("x", "0"), ("y", "1"))}
-    doc = _doc({P1: ONE[P1], P3: {**plot(P3), **umap, "z": None, "title": "Far", "viewport2D": far}})
+    near, far = ({"axes": "elsewhere", "xrange": list(r), "yrange": list(r)} for r in ((-0.5, 0.5), (90, 91)))
+    doc = _doc({pid: {**plot(pid), **umap, "z": None, "viewport2D": zoom} for pid, zoom in ((P1, near), (P3, far))})
     ctx, page, _, _, card = _elsewhere(browser, server, doc)
     page.click(f"{card} button:has-text('Accept on this dataset')")
-    _says(page, "It shows a.zarr now, not b.zarr. Zoom is as set for b.zarr. "
-                "Nothing is in sight at that zoom in \u201cFar\u201d. Zoom out to see it.")
+    _says(page, "It shows a.zarr now, not b.zarr. Zoom is as set for b.zarr. A zoom that would show nothing is reset.")
+    page.wait_for_function("""([near, far]) => { const zoom = (id) => window.PanelManager.getPanel(id).getConfig().viewport2D;
+        return !zoom(far) && zoom(near) && zoom(near).xrange[0] === -0.5 && zoom(near).axes !== 'elsewhere'; }""", arg=[P1, P3], timeout=30000)
     ctx.close()
 
 

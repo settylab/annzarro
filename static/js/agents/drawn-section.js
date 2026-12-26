@@ -9,7 +9,7 @@
 import { h, button, clock, quoted } from './dom.js';
 import { agentText, agentName } from './frame.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
-import { addPlot, notNow, ofThisDataset, emptyAtZoom } from './drawn-add.js';
+import { addPlot, notNow, ofThisDataset } from './drawn-add.js';
 import { forAnother, anotherWords } from './other-dataset.js';
 import { twoWays } from './two-ways.js';
 import { proposalHost } from '../app/proposal-host.js';
@@ -69,9 +69,8 @@ function plotRow(api, drawn, panel, note, { names, fresh, openName }) {
         const on = proposalHost().dataset();
         const another = forAnother(await documentOf());
         if (notNow() || proposalHost().dataset() !== on) { tell(notNow() || OTHER); return; }
-        const id = addPlot(another.document, panel, drawn.id);
-        const empty = await emptyAtZoom(another.document, (made) => (made === panel.id ? id : made));
-        tell(['Added to your view.', ...anotherWords(another, { made: name, open: openName(), empty })].join(' '));
+        addPlot(another.document, panel, drawn.id);
+        tell(['Added to your view.', ...anotherWords(another, { made: name, open: openName() })].join(' '));
     }, say);
     const buttons = ofThisDataset(drawn) ? [button('Add to view', add, { kind: 'primary' })] : twoWays(name, { open, here, add: true, key: `${drawn.id}-${panel.id}` });
     return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-start mb-2' }, thumb(api, panel.urls[first], panel.title || panel.id),

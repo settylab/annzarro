@@ -11,7 +11,6 @@ import { checkedDocument, outlineIds, changesTableFilter, changeLines } from './
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
-import { emptyAtZoom } from './drawn-add.js';
 import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
@@ -389,8 +388,7 @@ export function createProposals(env) {
             const done = await host().open(another.document);
             if (done.status !== 'ok') return failed(done.failed ? 'its data could not be loaded. Your view is unchanged.' : 'the view changed meanwhile.');
             await host().keep(done.position, done.pruned);
-            const empty = await emptyAtZoom(another.document);
-            say([`Proposal from ${from(proposal)} added.`, ...anotherWords(another, { made, open, empty }), ...done.losses, 'Undo returns to the view you had.'].join(' '));
+            say([`Proposal from ${from(proposal)} added.`, ...anotherWords(another, { made, open }), ...done.losses, 'Undo returns to the view you had.'].join(' '));
             return { status: 'here', position: done.position };
         } catch (error) {
             console.error('A proposal did not open over another dataset:', error);

@@ -178,7 +178,7 @@ An agent can work with several datasets, and you have one open. A drawing or a p
   switch asks, and then adds the plot. One **Undo** takes both back. If the dataset does not open, nothing is added.
 - **Add to this dataset** (or **Accept on this dataset**) shows it with the data you have open. It behaves
   as a [panel set of another dataset](panel-sets.md) does: columns, genes, cells and groups are matched by name. AnnZarro says which
-  dataset the plot shows now, and names a saved zoom and fixed ranges, which are kept.
+  dataset the plot shows now, and names a saved zoom and fixed ranges, which are kept; a zoom that would show nothing is reset.
 
 The agent is not told which of the two you chose beyond what it may read: if you add a proposal to another dataset, it hears the same
 as if you had declined it there.

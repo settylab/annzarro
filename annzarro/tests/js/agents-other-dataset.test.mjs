@@ -40,9 +40,15 @@ test('the words: which dataset, what is kept, and groups by name', () => {
     const words = (config, id) => anotherWords(made(config, id), names).join(' ');
     assert.equal(words({}), 'It shows b.zarr now, not a.zarr.');
     assert.match(words({ viewport2D: {}, colorMax: 2, hideOutliers: true }), /Zoom and color range are as set for a\.zarr; cells outside the range are not shown\./);
-    assert.match(words({ viewport2D: {} }), /Zoom is as set for a\.zarr\.$/);
+    assert.match(words({ viewport2D: {} }), /Zoom is as set for a\.zarr\. A zoom that would show nothing is reset\.$/);
     assert.match(words({ mode: 'violin', limits: [0, 1] }, 'cell-gene-A'), /Value axis is as set for a\.zarr; cells outside the range are not shown\./);
     assert.match(words({ mode: 'dots', limits: [0, 1], dotMin: 0 }, 'cell-gene-A'), /Color range and dot sizes are as set for a\.zarr\.$/);
     assert.match(words({ cellAxis: { ticked: ['c:T'] } }), /Groups are matched by name\.$/);
-    assert.match(anotherWords(made({ viewport2D: {} }), { ...names, empty: ['"UMAP"'] }).join(' '), /Nothing is in sight at that zoom in "UMAP"\. Zoom out to see it\./);
+});
+
+test('a zoom is given without its record of axes, so that the page resets one that would show nothing', () => {
+    const zoom = { axes: 'k', xrange: [0, 1], yrange: [0, 1] };
+    const given = set({ 'cell-plot-A': { viewport2D: zoom }, 'cell-count-A': { viewport2D: { ...zoom } } });
+    const { panelConfigs } = forAnother(given).document.view.layout;
+    assert.deepEqual(panelConfigs, { 'cell-plot-A': { viewport2D: { xrange: [0, 1], yrange: [0, 1] } }, 'cell-count-A': { viewport2D: { ...zoom } } });
 });
