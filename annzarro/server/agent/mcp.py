@@ -13,6 +13,7 @@ from annzarro import __version__
 from annzarro.agent import wire
 from annzarro.agent.describe import dumps, finite
 from annzarro.server import client_gone, listeners
+from annzarro.server.policy import agents as settings
 
 from . import datasets, guard, limits, store, tools
 
@@ -87,7 +88,10 @@ def _context():
     grant = g.get("agent_grant")
     if grant is not None:
         paused = bool(store.read(current_app.config)["paused"].get(grant["user"], False))
-    gone = client_gone.probe_of(request.environ) if client_gone.enabled(current_app.config) else None
+    config, left = current_app.config, client_gone.probe_of(request.environ) if client_gone.enabled(current_app.config) else None
+
+    def gone():
+        return bool(left and left()) or settings.turned_off(config)
     return tools.Context(current_app.config, grant, paused, request.remote_addr or "", session=g.get("agent_session"), gone=gone)
 
 

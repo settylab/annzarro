@@ -40,7 +40,7 @@ def _page(app):
 
 def test_the_key_is_declared_off_and_alone():
     key = REGISTRY.get("agent.connections")
-    assert key is not None and key.default is False and key.scope == "config" and key.restart
+    assert key is not None and key.default is False and key.scope == "server" and key.combine == "restrict"
     assert key.client is False, "the page is not told about a switch that has no page behaviour"
 
 

@@ -48,6 +48,15 @@ def load(config):
     return _watcher(config).get()
 
 
+def read_now(config):
+    """The ``policy`` part as the file has it now, not as this request saw it before; None when the file is corrupt."""
+    watcher = _watcher(config)
+    watcher.invalidate()
+    data = watcher.get()
+    layer = data.get("policy", {}) if isinstance(data, dict) and watcher.error is None else None
+    return layer if isinstance(layer, dict) else None
+
+
 def status(config):
     """``{"ok": bool, "error": str or None}``: whether the overlay file parsed."""
     watcher = _watcher(config)

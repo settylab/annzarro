@@ -31,7 +31,8 @@ Tell the user. Whoever runs this AnnZarro can say why and switch agents on; then
 
 
 def _answer():
-    on = "annzarro_agent" in current_app.extensions          # not merely configured: they can be off at start
+    from .policy import agents
+    on = "annzarro_agent" in current_app.extensions and not agents.turned_off(current_app.config)          # not merely configured: they can be off at start
     return Response(ON if on else OFF, mimetype="text/plain", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 

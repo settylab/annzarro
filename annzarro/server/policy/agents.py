@@ -2,11 +2,14 @@
 
 ``agent.connections`` is the switch. Off, which is the default, the server has no agent route (none is registered, not merely
 refused), the page ships no Agents button and no agent script, and nothing is written for agents in the state directory. The other
-``agent.*`` keys say what an agent may be given and how often; they do nothing while the switch is off. All are configuration keys read
-when the server starts (``restart``), so a change needs a restart and the admin pages show them read-only: "off" has to mean absent,
-and a live switch could not.
+``agent.*`` keys say what an agent may be given and how often; they do nothing while the switch is off. They are configuration keys read
+when the server starts (``restart``): the admin pages show them read-only.
 
-``enabled(config)`` is the reader of the switch and ``setting(config, name)`` of the others (the validated value, or the key's default
+An administrator can turn off, and on again, what the configuration has on: the admin page writes it into ``overlay.json``, and
+``turned_off(config)`` looks there anew at each call (``server/agent/switch.py`` asks it for every request). What the configuration has not on,
+the page cannot turn on: the server started without agents.
+
+``enabled(config)`` is the reader of the configuration's switch and ``setting(config, name)`` of the others (the validated value, or the key's default
 where the operator set nothing or something invalid). The tests that hold "off means absent" are
 tests/server/test_agents_off_means_absent.py.
 """
@@ -39,10 +42,13 @@ def _declare(name, type_, default, label, description):
                 guide=policy_guide(name, _GUIDE), label=label, description=description))
 
 
-_declare(KEY, Bool(), False, "Agent connections",
-         "Whether AI agents may connect to this server. Off by default: the server then has no agent address at all, the page shows "
-         "no Agents button and no agent script, and nothing is stored for agents. It is read when the server starts, so a change needs a restart. "
-         "Agents can only act for a signed-in user or, where login is off, from a page its owner unlocked, or for visitors where agent.visitors is on.")
+declare(Key(
+    name=KEY, type=Bool(), default=False, scope="server", combine="restrict", area="features", config_path=KEY,
+    client=False, guide=policy_guide(KEY, _GUIDE), label="Agent connections",
+    description="Whether AI agents may connect to this server. The configuration file has to turn them on, which it does not by default; where it "
+                "does, you can turn them off here, and on again. Off holds at once for everybody: no Agents button, no answer to any agent, and what "
+                "waited for a user ends. On again, every agent is paused until its user resumes it. The port stays reserved until a restart; nobody "
+                "is answered on it."))
 _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True: "on", False: "off"}), "on", "Images for agents",
          "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "
          "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
@@ -125,6 +131,18 @@ def enabled(config: Mapping[str, Any]) -> bool:
     from annzarro.server.policy import config_lookup
     found, raw = config_lookup(config, YAML)
     return bool(found and raw is True)
+
+
+def turned_off(config: Mapping[str, Any]) -> bool:
+    """Whether an administrator has agents turned off now, read anew, also within one request. A file that does not say clearly that they are on, or that
+    cannot be read, is off."""
+    from annzarro.server.admin import overlay
+    from annzarro.server.policy import config_lookup
+    layer = overlay.read_now(config)
+    if layer is None:
+        return True
+    found, locked = config_lookup(config, "policy.locked")
+    return layer.get(KEY, True) is not True and not (found and isinstance(locked, (list, tuple)) and KEY in locked)
 
 
 def setting(config: Mapping[str, Any], name: str) -> Any:

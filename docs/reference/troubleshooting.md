@@ -65,6 +65,7 @@ tunnel); with sign-in, only to an administrator.
 | "… is held by another program" | Another program has the port on a loopback address | Stop it, or start AnnZarro on another port |
 | "the agent port … is in use (`agent.port`)" | Another program has the port you set | Stop it, or set `agent.port` to another one; `0` lets AnnZarro choose |
 | No button at all, and nothing in the log about agents | Agent connections are not on: `annzarro config show` prints `agent.connections` | Start with `--agents`, or set `agent: {connections: true}` |
+| "An administrator has turned agents off here." | **No agents** is on in **Admin ▸ Settings** ({ref}`admin-agent-connections`) | Ask your administrator. When agents are on again, open Agents and press **Resume all agents**; no agent has to connect anew |
 
 ### My agent cannot connect
 

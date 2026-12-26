@@ -22,8 +22,8 @@ from typing import Any, Dict, Mapping
 from flask import current_app, jsonify, request
 
 from .. import atomic_store, request_body
-from ..policy import OVERLAY, USER, PolicyValueError, engine, status_for
-from ..policy.resolver import CONFLICTS, UNKNOWN_KEY
+from ..policy import OVERLAY, USER, PolicyValueError, agents, engine, status_for
+from ..policy.resolver import CONFIG_CEILING, CONFLICTS, UNKNOWN_KEY
 from .. import desktop_owner, desktop_policy
 from . import audit, overlay, state_dir
 from .guard import require_admin
@@ -332,6 +332,16 @@ def _order_refusals(eng, stored, changes) -> Dict[str, str]:
     return errors
 
 
+def _agents_go_on(before, after) -> bool:
+    return before.get(agents.KEY, True) is not True and after.get(agents.KEY, True) is True
+
+
+def _quiet_agents(config) -> None:
+    if agents.enabled(config):              # else the server has nothing of agents, and loads nothing of them
+        from ..agent import switch
+        switch.quiet(config)
+
+
 # -- views --------------------------------------------------------------------
 
 @require_admin(owner=True)
@@ -357,9 +367,13 @@ def policy():
         update = eng.apply_update(OVERLAY, before, changes)
         if update.errors:
             raise _Refused(update.errors)
+        if changes.get(agents.KEY) is True and not agents.enabled(config):
+            raise _Refused({agents.KEY: CONFIG_CEILING})        # also where the file says nothing: the server started without agents
         out_of_order = _order_refusals(eng, update.stored, changes)
         if out_of_order:
             raise _Refused({name: "out_of_order" for name in out_of_order}, out_of_order)
+        if _agents_go_on(before, update.stored):
+            _quiet_agents(config)           # before they can go on; where it fails, nothing is written
         if update.stored:
             data["policy"] = update.stored
         else:
@@ -373,6 +387,11 @@ def policy():
         return _refusal(refused.errors, {**_messages(eng, changes, refused.errors), **refused.messages})
     except ValueError as exc:
         return _unreadable(exc)
+    if _agents_go_on(update.stored, before):
+        try:
+            _quiet_agents(config)           # they are off already; this holds also where the file that says so is lost
+        except Exception:
+            logger.exception("Agents are off, but what waited for their users could not be ended yet; it is ended before they go on again")
     saved = _record("overlay", changes, _diff(before, update.stored, changes, eng))
     return jsonify({**_server_view(eng, config), "capped": update.capped, **({} if saved else {"audit_failed": True})})
 

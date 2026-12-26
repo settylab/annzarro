@@ -65,8 +65,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   the server reread a dataset from disk. `admins` keeps the button for administrators, `off` hides it
   for everyone. AnnZarro's own checks for changed files keep running either way.
 - **Agent connections are off, or you mean them.** `agent.connections` ({ref}`admin-agent-connections`) is `false` by default: no
-  agent address, no Agents button, nothing stored for agents. It is read at start, so check the running server, not the file you meant to
-  deploy. Keep it off on a public site. If you turn it on:
+  agent address, no Agents button, nothing stored for agents. The file is read at start, so check the running server, not the file you meant to
+  deploy. An administrator can turn agents off at once in **Admin ▸ Settings**. Keep it off on a public site. If you turn it on:
   - **Keep login on.** Without it only a page unlocked by the owner can use agents (or every visitor's, with `agent.visitors`), and every user of
     the machine can still open the server and see its data.
   - **Let the agents' computers reach the encrypted port.** Set `agent.port` and open it. What the way without it leaves readable is under

@@ -116,6 +116,12 @@ class _Places:
         with self._lock:
             return bool(self._held)
 
+    def end_all(self) -> None:
+        with self._lock:
+            for place in self._held:
+                place.deadline = 0
+        self.end_late()
+
     def end_late(self) -> None:
         """Wake every thread whose connection had its time; the thread then closes it."""
         with self._lock:
@@ -267,7 +273,7 @@ class _Server(BaseWSGIServer):
     """One address of the entrance."""
     multithread = True
 
-    def __init__(self, listening, app, door, places, agent_of):
+    def __init__(self, listening, app, door, places, agent_of, config):
         host, port = listening.getsockname()[:2]
         self._closing = threading.RLock()
         super().__init__(host, port, app, handler=_Handler, fd=listening.fileno())        # takes a copy of the socket
@@ -275,6 +281,7 @@ class _Server(BaseWSGIServer):
         self.socket.setblocking(False)      # workers share it: where another one was faster, accept() must not wait for the next connection
         self.door = door                    # its context is not given to the base class, which would shake hands in the accept loop
         self.places, self.agent_of = places, agent_of
+        self.config = config
 
     def server_close(self):
         """The loop's thread and the stop both call this. Python marks a socket closed before the system closes it, so without the lock the
@@ -283,10 +290,12 @@ class _Server(BaseWSGIServer):
             super().server_close()
 
     def service_actions(self):
+        if settings.turned_off(self.config):
+            self.places.end_all()
         self.places.end_late()              # at every turn of the accept loop, twice a second at least
 
     def process_request(self, request, client_address):
-        place = self.places.take(request)
+        place = None if settings.turned_off(self.config) else self.places.take(request)
         if place is None:
             request.close()
             return
@@ -343,7 +352,7 @@ class Entrance:
 
     def start(self, app) -> None:
         self._places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
-        self._servers = [_Server(sock, filtered, self._key, self._places, partial(_agent_of, app.config)) for sock in self._sockets]
+        self._servers = [_Server(sock, filtered, self._key, self._places, partial(_agent_of, app.config), app.config) for sock in self._sockets]
         for server in self._servers:
             threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
 

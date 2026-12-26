@@ -2893,6 +2893,9 @@
   "test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals",
   "test_while_a_view_opens_slowly_the_users_own_is_on_screen_and_they_can_go_on"
  ],
+ "annzarro/tests/browser/test_agents_switched_off.py": [
+  "test_an_open_page_loses_its_agents_at_once_and_finds_them_paused"
+ ],
  "annzarro/tests/browser/test_agents_table_filter.py": [
   "test_a_change_of_the_filter_waits_for_the_user_who_can_undo_it",
   "test_a_closed_grouping_that_turns_a_group_off_is_said_of_the_plot_that_reads_it",
@@ -10115,6 +10118,7 @@
   "paused: what waits for the user is counted all the same",
   "poller (re-review L1): an answer that lands after stop() (Lock) does not reach onState",
   "poller: a kick while a request runs makes one more request, not two at once",
+  "poller: agents off on the server is told, and the page goes on asking without the old ETag",
   "poller: an answer older than what is shown is dropped with its ETag, and the state is asked again at once",
   "poller: errors back off from 20 s to a minute and recover",
   "poller: locked stops it for good until kicked again",
@@ -17905,7 +17909,7 @@
   "test_activity_pages_of_fifty_and_the_cursor_is_null_at_the_end",
   "test_after_600_wrong_tries_in_a_minute_the_right_code_pairs_at_once",
   "test_agent_chosen_text_in_a_record_is_cleaned_and_cut",
-  "test_agent_connections_is_a_read_only_row_of_the_settings_payload_with_its_value",
+  "test_agent_connections_is_a_row_of_the_settings_payload_that_cannot_go_beyond_the_file",
   "test_agents_get_nothing_outside_the_data_directories_even_where_the_server_itself_is_not_confined",
   "test_allow_makes_a_pending_grant_allowed_with_the_ticked_datasets",
   "test_allow_needs_a_boolean_for_see_view",
@@ -19130,6 +19134,22 @@
   "test_the_font_rule_is_the_one_fonts_js_writes",
   "test_the_style_sheet_is_the_export_s_font_and_nothing_else",
   "test_the_ways_out_are_refused"
+ ],
+ "annzarro/tests/server/test_agent_switch.py": [
+  "test_a_call_under_way_brings_no_answer_once_agents_are_off",
+  "test_a_decision_made_before_does_not_count_after",
+  "test_a_failure_to_pause_leaves_agents_off",
+  "test_a_file_that_does_not_say_it_clearly_is_off",
+  "test_a_wait_ends_when_agents_go_off",
+  "test_another_setting_pauses_nobody",
+  "test_off_every_agent_route_answers_as_an_unknown_address",
+  "test_off_quiets_at_once_also_where_the_file_that_says_so_is_lost",
+  "test_off_the_page_has_no_agent_script_and_on_again_it_has",
+  "test_on_again_every_agent_is_paused_and_nothing_that_waited_is_there",
+  "test_only_an_administrator_and_a_line_in_the_log",
+  "test_the_agents_are_paused_before_the_gate_opens",
+  "test_the_encrypted_port_ends_what_is_open_and_takes_nobody_until_agents_are_on_again",
+  "test_the_page_cannot_open_what_the_file_does_not"
  ],
  "annzarro/tests/server/test_agent_text.py": [
   "test_everybody_reads_the_same_text",

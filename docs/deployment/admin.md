@@ -588,8 +588,19 @@ exists, and a restart reads every dataset again. What nothing detects, whatever 
 [`agent.connections`]{#policy-agent-connections}: `false` (the default) or `true`, set as `agent.connections` in the
 configuration file, or for one run with `annzarro start --agents`. Off, the server has no agent address (no route is registered,
 so there is nothing to refuse), the page carries no Agents button, lock icon or agent script, and nothing is written for agents in
-the state directory. The switch is read when the server starts, so a change needs a restart, and the Settings page shows it
-read-only. Leave it off on a public site.
+the state directory. The file is read when the server starts, so a change there needs a restart. Leave it off on a public site.
+
+**No agents**, a switch in **Admin ▸ Settings**, turns agents off while AnnZarro runs, and on again. It needs login and an administrator. The
+file goes before it: where the file does not say `true`, the switch cannot turn agents on, and the page says so. While it is off:
+
+- It holds at once and for everybody: agents and the helper get the answer of an address that does not exist, also for a call that was under
+  way, and connections to the encrypted port are ended. The port stays reserved until a restart; nobody is answered on it.
+- Open pages lose the Agents button and the panel, at the latest after half a minute, and tell a user who had agents why.
+- What waited ends: proposals, drawings, guides and requests that wait for their agent.
+- What users allowed is kept and runs out as usual. You still see every user's agents under **Users**, and can revoke them.
+
+When you turn agents on again, every agent is paused, and its user goes on with **Resume all agents**. Nobody has to connect anew. The change
+is in the audit log, as every setting is.
 
 On, an agent can do something only for a user who has allowed it in AnnZarro. The server checks who that user is in one of four
 ways, and the address a request comes from never counts, loopback included:

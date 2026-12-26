@@ -714,7 +714,8 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
     from annzarro.server.policy import agents as agent_switch
     if agent_switch.enabled(config):
         from annzarro.server.agent.signed_way import SignedWay
-        app.wsgi_app = SignedWay(app, app.wsgi_app)
+        from annzarro.server.agent.switch import Gate
+        app.wsgi_app = Gate(app, SignedWay(app, app.wsgi_app))
 
     # A fixed mount point (server.url_prefix), e.g. /explore behind nginx
     inside = app.wsgi_app

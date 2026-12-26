@@ -40,8 +40,8 @@ def register_static_routes(app, api_version):
             csrf_token=token,
             stage=stage,
             stage_csp=csp.stage_policy(map_hash),
-            agents_on="annzarro_agent" in app.extensions,      # not merely configured: they can be off at start
-            agents_blocked="annzarro_agent_problem" in app.extensions,
+            agents_on="annzarro_agent" in app.extensions and not agents.turned_off(app.config),      # not merely configured: they can be off at start
+            agents_blocked="annzarro_agent_problem" in app.extensions and not agents.turned_off(app.config),
             import_map=import_map,
         )
         user = permissions.current_user()[0]

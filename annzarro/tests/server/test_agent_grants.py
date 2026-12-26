@@ -989,18 +989,18 @@ def test_a_dataset_starts_at_ask_and_never_above_the_admins_cap(tmp_path, cap, d
 
 
 @pytest.mark.parametrize("on", [True, False])
-def test_agent_connections_is_a_read_only_row_of_the_settings_payload_with_its_value(tmp_path, on):
-    """D3: an administrator must be able to see whether agents are on without reading a file; the key stays a restart-only config key."""
+def test_agent_connections_is_a_row_of_the_settings_payload_that_cannot_go_beyond_the_file(tmp_path, on):
+    """D3: an administrator must be able to see whether agents are on without reading a file, and can turn off what the file has on."""
     app = make_world(tmp_path, auth=True, agent={"connections": on})
     admin = Page(app, "root")
     keys = {k["name"]: k for k in admin.client.get("/api/v1/admin/policy").get_json()["keys"]}
     row = keys["agent.connections"]
-    assert (row["value"], row["scope"], row["restart"], row["config_file_setting"]) == (on, "config", True, True)
+    assert (row["value"], row["scope"], row["restart"], row["config_file_setting"]) == (on, "server", False, False)
     assert row["config_value"] is on and row["label"] == "Agent connections"
     assert {"agent.images", "agent.values", "agent.public_url", "agent.reach_note"} <= set(keys)
     from annzarro.tests.server.admin_helpers import unsafe_headers
     reply = admin.client.put("/api/v1/admin/policy", data=json.dumps({"agent.connections": not on}), headers=unsafe_headers(admin.client))
-    assert reply.status_code == 409 and reply.get_json()["reason"] == "config_scope"
+    assert (reply.status_code, reply.get_json().get("reason")) == ((200, None) if on else (409, "config_ceiling"))
     assert app.config["agent"]["connections"] is on
 
 

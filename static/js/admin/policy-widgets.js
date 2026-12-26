@@ -464,7 +464,8 @@ export function renderPolicy(el, policy, { onChange, onRefused, onRemoveUnknown,
         fixedNote = 'read-only, from the config file' } = view;
     const keys = (policy.keys || []).filter((k) => !k.section && (!areas || areas.includes(k.area)));     // a key with a `section` has its control on that page
     const master = keys.find((k) => k.name === 'outbound.allow_external');
-    let groups = groupByArea(keys.filter((k) => k !== master));
+    const agents = keys.find((k) => k.name === 'agent.connections');
+    let groups = groupByArea(keys.filter((k) => k !== master && k !== agents));
     if (areas) groups = areas.map((a) => groups.find((g) => g.area === a)).filter(Boolean);
     const rowView = { sourceLabels, hostsLabel, showKeyNames, notes };
     const blocks = [];
@@ -474,6 +475,7 @@ export function renderPolicy(el, policy, { onChange, onRefused, onRemoveUnknown,
     if (master) {
         blocks.push(renderMasterSwitch(master, onChange, { sourceLabels, showKeyNames, text: masterText, title: masterTitle }));
     }
+    if (agents) blocks.push(renderMasterSwitch(agents, onChange, { sourceLabels, showKeyNames, ...NO_AGENTS }));
     for (const group of groups) {
         const readOnlyArea = group.keys.every((k) => !keyState(k).editable);
         const limits = group.area === 'limits';
@@ -538,16 +540,23 @@ export function renderUserPolicy(el, policy, { onChange, onRefused, onRemoveUnkn
     setChildren(el, blocks);
 }
 
+const NO_AGENTS = {
+    id: 'policy-no-agents', title: 'No agents', ceiling: true,
+    text: 'Turns agents off for everybody at once: no Agents button, no panel, and no agent is answered. When you turn them on again, every agent '
+        + 'stays paused until its user resumes it. The port stays reserved until a restart; nobody is answered on it.',
+};
+
 /**
- * "Gene Set Analysis: no external services", the inverse of `outbound.allow_external`, as the
- * header switch of the tab: on means the key is false.
+ * "Gene Set Analysis: no external services", the inverse of `outbound.allow_external`, and "No agents", that of `agent.connections`, as the
+ * header switches of the tab: on means the key is false. The page cannot turn on what the configuration file has off.
  */
-function renderMasterSwitch(key, onChange, { sourceLabels = {}, showKeyNames = true, text = null, title = null } = {}) {
-    const state = keyState(key);
-    const noExternal = key.value === false;
+function renderMasterSwitch(key, onChange, { sourceLabels = {}, showKeyNames = true, text = null, title = null, id = 'policy-no-external', ceiling = false } = {}) {
+    const fileOff = ceiling && key.config_value !== true;
+    const state = fileOff ? { editable: false, note: 'Off in the config file, so it cannot be turned on here.' } : keyState(key);
+    const noExternal = fileOff || key.value === false;
     const message = h('span', { class: 'text-danger small ms-2', role: 'alert', hidden: true });
     const input = h('input', {
-        class: 'form-check-input', type: 'checkbox', role: 'switch', id: 'policy-no-external', checked: noExternal,
+        class: 'form-check-input', type: 'checkbox', role: 'switch', id, checked: noExternal,
         disabled: !state.editable,
         onchange: async (e) => {
             message.hidden = true;
@@ -568,9 +577,10 @@ function renderMasterSwitch(key, onChange, { sourceLabels = {}, showKeyNames = t
                 showKeyNames ? h('code', { class: 'small text-muted', text: key.name }) : null),
             h('div', { class: 'small text-muted' }, ...(text ? [text] : ['Stops the browser from contacting any outside service.',
                 ' It does not affect remote datasets: the server reading s3://, gs:// and http(s):// stores is set under ',
-                h('a', { href: '#data', text: 'Data sources' }), '.']))),
+                h('a', { href: '#data', text: 'Data sources' }), '.'])),
+            state.note ? h('div', { class: 'small text-muted fst-italic', text: state.note }) : null),
         h('div', { class: 'form-check form-switch m-0' }, input,
-            h('label', { class: 'form-check-label', for: 'policy-no-external', text: noExternal ? 'on' : 'off' }),
+            h('label', { class: 'form-check-label', for: id, text: noExternal ? 'on' : 'off' }),
             h('span', { class: 'ms-2' }, badge(sourceLabels[key.locked ? 'locked' : (key.source || 'default')] || (key.locked ? 'locked' : (key.source || 'default')), key.locked ? 'dark' : (SOURCE_TONE[key.source] || 'secondary'))),
             message));
 }

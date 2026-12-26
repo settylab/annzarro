@@ -20,6 +20,7 @@ from flask import current_app, g, jsonify, request
 
 from annzarro.agent import keys, messages, wire
 from annzarro.server import client_gone, listeners
+from annzarro.server.policy import agents as settings
 
 from . import (activity, certificates, grants, guard, identity, key_check, key_grants, levels, limits, nonces, owner, pages, proposals, signed_way,
                store, tokens, versions, views)
@@ -210,7 +211,7 @@ def _view():
         opened = current_app.extensions.get("annzarro_agent_entrance")
         gone = client_gone.probe_of(request.environ) if client_gone.enabled(config) else None
         end = time.monotonic() + HOLD_S
-        while given and time.monotonic() < end and not (gone and gone()) and not getattr(opened, "closed", False):
+        while given and time.monotonic() < end and not (gone and gone()) and not getattr(opened, "closed", False) and not settings.turned_off(config):
             time.sleep(HOLD_POLL_S)
             data, now = store.read(config), grants.clock()
             if (key_check.live(config, key) or _collectable(config, data, key, invite, now)
