@@ -387,6 +387,73 @@ def test_a_second_guide_does_not_start_while_one_runs(opened):
     assert page.locator("#agents-guide").count() == 1
 
 
+LOCKED_MEANWHILE = """async () => {
+    const { createGuides } = await import('/static/js/agents/guide-run.js');
+    const path = window.annzarro.getDataset().path;
+    let answer;
+    const seen = { folded: 0 };
+    const guides = createGuides({ api: { startGuide: () => new Promise((done) => { answer = done; }), declineGuide: async () => ({}), endGuide: async () => ({}) },
+        page: '0123456789abcdef', dataset: () => path, same: (a, b) => a === b, foldPanel: () => { seen.folded += 1; }, declined: async () => {}, changed: () => {}, say: () => {} });
+    const guide = { id: 'a1', agent: 'Claude Code', dataset: path, title: 'T', steps: [{ control: 'plot.options', panel: null, text: 'Words.' }] };
+    const pressed = guides.start(guide);
+    guides.stop();
+    answer({});
+    await pressed;
+    const locked = [guides.running(), document.querySelectorAll('#agents-guide, .agents-guide-ring').length, seen.folded];
+    const again = guides.start(guide);
+    answer({});
+    await again;
+    return { locked, again: guides.running() };
+}"""
+
+
+def test_a_page_locked_while_a_guide_starts_shows_no_guide(opened):
+    got = opened().evaluate(LOCKED_MEANWHILE)
+    assert got["locked"] == [None, 0, 0], "neither the box nor the ring, and the panel is left alone"
+    assert got["again"] == "a1", "a later start is not held back"
+
+
+#: Every press that something outside the guide's box hears of.
+HEARD = """() => { window.__heard = []; for (const type of ['pointerdown', 'mousedown', 'click']) {
+    document.addEventListener(type, (e) => { if (!e.target.closest('#agents-guide')) window.__heard.push(type); }); } }"""
+
+
+@pytest.mark.parametrize("steps, name", [((step("plot.options"),), "Done"), ((step("plot.options"), step("header.focused-gene")), "End guide")])
+def test_the_second_press_of_a_double_press_reaches_nothing_beneath_the_box(opened, steps, name):
+    page = opened()
+    start(page, *steps)
+    page.evaluate(HEARD)
+    button = page.locator("#agents-guide button", has_text=name).bounding_box()
+    x, y = button["x"] + button["width"] / 2, button["y"] + button["height"] / 2
+    page.mouse.dblclick(x, y)
+    assert page.locator("#agents-guide").count() == 0 and page.evaluate("() => window.__heard") == []
+    page.wait_for_timeout(600)          # fixed-wait-ok: longer than the page ignores such a press
+    page.mouse.click(x, y)
+    assert page.evaluate("() => window.__heard") == ["pointerdown", "mousedown", "click"], "a later press counts"
+
+
+MOVED = """async () => {
+    const box = document.getElementById('agents-guide'), next = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Next');
+    const old = box.getBoundingClientRect(), at = next.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2;
+    next.click();
+    const inside = () => { const r = box.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+    for (let n = 0; n < 60 && inside(); n += 1) await new Promise(requestAnimationFrame);
+    const press = (cx, cy, detail) => document.elementFromPoint(cx, cy).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: cx, clientY: cy, detail }));
+    window.__heard = [];
+    press(x, y, 1);
+    const beneath = window.__heard.length;
+    press(x, y, 0);
+    return { moved: !inside(), beneath, keyboard: window.__heard.length };
+}"""
+
+
+def test_a_press_where_the_box_stood_before_the_next_step_reaches_nothing(opened):
+    page = opened()
+    start(page, step("header.focused-gene"), step("add.gene-plot"))
+    page.evaluate(HEARD)
+    assert page.evaluate(MOVED) == {"moved": True, "beneath": 0, "keyboard": 1}, "a press of the keyboard is no double press"
+
+
 def test_a_control_no_press_reaches_yet_is_not_ringed(opened):
     page = opened()
     page.wait_for_function("() => !document.querySelector('[inert] [data-guide]')")

@@ -206,6 +206,27 @@ def test_ended_guides_do_not_pile_up(world, monkeypatch):
     assert len(json.loads((guides.root_dir(world.app.config) / "index.json").read_text())["guides"]) <= 3
 
 
+@pytest.mark.parametrize("how", ["done", "ended", "declined", "superseded", "withdrawn", "expired"])
+def test_an_ended_guide_keeps_nothing_of_what_the_agent_wrote(world, monkeypatch, how):
+    gid = world.made(title="Quokka title", texts=["Quokka text."])
+    if how in ("done", "ended"):
+        world.start(gid)
+        world.post(gid, "end", {"page": PAGE, "done": how == "done"})
+    elif how == "declined":
+        world.post(gid, "decline")
+    elif how == "superseded":
+        world.made()
+    elif how == "withdrawn":
+        world.page.post(f"grants/{world.gid}/pause")
+        world.shown()
+    else:
+        now = guides.clock()
+        monkeypatch.setattr(guides, "clock", lambda: now + guides.EXPIRES_S + 1)
+        world.shown()
+    row = guides._load(world.app.config)["guides"][gid]
+    assert row["status"] == how and "Quokka" not in json.dumps(row)
+
+
 def test_the_dataset_in_the_card_is_the_users_own(world):
     world.made()
     [card] = world.page.get("state").get_json()["guides"]
