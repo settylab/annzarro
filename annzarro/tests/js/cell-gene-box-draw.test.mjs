@@ -196,3 +196,71 @@ test('All values on boxes that hold only their record (single cells) draws the o
     assert.deepEqual(traceOf(all, 'points').y, traceOf(outliers, 'points').y);
     assert.deepEqual(traceOf(all, 'points').y, [100]);
 });
+
+// ---- All values on a violin
+const cells = (n, over = {}) => { const values = Float64Array.from(line(n)); return { label: 'g', section: null, record: summarize(values), count: n, unit: 'cells', values, ...over }; };
+
+test("a Box's All values does not reach a violin, nor a violin's a box: the figure is the one without it", () => {
+    const fig = (mode, box) => boxFigure({ mode, boxes: 'gene_cells', items: [cells(40), cells(30)], ...(box ? { box } : {}) });
+    assert.deepEqual(fig('violin', { points: 'all' }), fig('violin'));
+    assert.equal(traceOf(fig('violin'), 'points'), undefined);
+    assert.deepEqual(fig('box', { violinPoints: 'all' }), fig('box'));
+});
+
+test('All values on a violin: every value once, inside the outline, the same figure twice', () => {
+    for (const swap of [false, true]) {
+        const make = () => boxFigure({ mode: 'violin', boxes: 'gene_cells', swap, items: [cells(300), cells(200, { label: 'h', pointName: (k) => `cell ${k}` })], box: { violinPoints: 'all', width: 0.9 } });
+        const fig = make();
+        assert.deepEqual(fig, make());
+        const [along, across] = swap ? ['y', 'x'] : ['x', 'y'];
+        const dots = traceOf(fig, 'points');
+        assert.deepEqual([...dots[across]].sort((a, b) => a - b), [...line(300), ...line(200)].sort((a, b) => a - b));
+        assert.ok(dots.hovertext[300].startsWith('cell 0 · h · '), dots.hovertext[300]);
+        // the outline: up its left side, down its right one; the half width at a value lies on the line between two of its points
+        const shape = traceOf(fig, 'violins');
+        const starts = [0, shape[along].indexOf(null) + 1];
+        const widest = [0, 0];
+        dots[across].forEach((v, k) => {
+            const at = k < 300 ? 0 : 1;
+            const xs = shape[across].slice(starts[at], starts[at] + 64);
+            const half = shape[along].slice(starts[at], starts[at] + 64).map((x) => at - x);
+            const j = Math.min(62, Math.max(0, xs.findIndex((x) => x > v) - 1));
+            const room = half[j] + ((v - xs[j]) / (xs[j + 1] - xs[j])) * (half[j + 1] - half[j]);
+            assert.ok(Math.abs(dots[along][k] - at) <= room + 1e-9, `${v} is ${Math.abs(dots[along][k] - at)} from the middle, the violin ${room} wide there`);
+            widest[at] = Math.max(widest[at], Math.abs(dots[along][k] - at) / room);
+        });
+        for (const share of widest) assert.ok(share > 0.9, 'and they fill it');
+    }
+});
+
+test('All values on a violin of equal values, of gaps and of group values', () => {
+    const same = boxFigure({ mode: 'violin', boxes: 'gene_cells', items: [cells(3, { values: Float64Array.from([2, 2, 2]), record: summarize([2, 2, 2]) })], box: { violinPoints: 'all' } });
+    assert.deepEqual(traceOf(same, 'points').y, [2, 2, 2]);
+    assert.equal(new Set(traceOf(same, 'points').x).size, 3, 'side by side on their line');
+    const gap = [1, NaN, 3, 4];
+    const gaps = boxFigure({ mode: 'violin', boxes: 'gene_cells', items: [cells(4, { values: Float64Array.from(gap), record: summarize(gap) })], box: { violinPoints: 'all' } });
+    assert.deepEqual(traceOf(gaps, 'points').y, [1, 3, 4]);
+    const held = boxesOf({ values: Float64Array.from(line(24)), rows: 2, groups: 12 }, [{ label: 'g1' }, { label: 'g2' }], Array.from({ length: 12 }, (_, i) => ({ label: `T${i}` })), 'gene_groups');
+    const groups = traceOf(boxFigure({ mode: 'violin', boxes: 'gene_groups', items: held, box: { violinPoints: 'all' } }), 'points');
+    assert.equal(groups.y.length, 24);
+    assert.ok(groups.hovertext[13].startsWith('T1 · g2 · '), groups.hovertext[13]);
+});
+
+test('All values on a violin at 5,000 points and not at 5,001, nor of a sample or without values: the figure says so', () => {
+    const fig = (...held) => boxFigure({ mode: 'violin', boxes: 'gene_cells', items: held, box: { violinPoints: 'all' } });
+    const full = fig(cells(2500), cells(2500));
+    assert.equal(traceOf(full, 'points').y.length, 5000);
+    assert.equal('valuesNotDrawn' in full, false);
+    for (const [held, want] of [[[cells(2500), cells(2501)], { points: 5001, loaded: true, whole: true, ok: false }],
+        [[cells(30, { count: 40 })], { points: 30, loaded: true, whole: false, ok: false }],
+        [[cells(30, { values: undefined })], { points: 30, loaded: false, whole: false, ok: false }]]) {
+        const left = fig(...held);
+        assert.equal(traceOf(left, 'points'), undefined);
+        assert.deepEqual(left.valuesNotDrawn, want);
+    }
+});
+
+test('a Box of more than 5,000 single cells that was stored with All values is drawn as it was', () => {
+    const fig = boxFigure({ mode: 'box', boxes: 'gene_cells', items: [cells(6000)], box: { points: 'all' } });
+    assert.equal(traceOf(fig, 'points').y.length, 6000);
+});

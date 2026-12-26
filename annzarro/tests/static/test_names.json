@@ -1977,12 +1977,14 @@
   "test_a_column_whose_levels_are_not_known_without_computing_says_nothing",
   "test_a_group_over_genes_holds_the_rows_of_its_section",
   "test_a_key_the_arrangement_leaves_without_effect_is_named",
+  "test_all_values_on_a_violin_is_named_above_the_points_a_plot_draws",
   "test_boxes_over_cells_a_swarm_and_the_other_modes_are_not_said_to_hold_few",
   "test_keys_that_act_and_keys_kept_for_another_mode_are_not_named",
   "test_levels_that_are_turned_off_are_not_counted",
   "test_the_groups_of_a_grouping_in_the_set_are_counted_as_the_product_of_its_factors",
   "test_the_line_is_ten_values_for_a_violin_and_five_for_a_box",
   "test_the_split_by_groups_that_gene_over_cells_leaves_out_is_named",
+  "test_what_a_condition_leaves_is_not_told_by_it",
   "test_without_cell_groups_a_box_holds_one_value"
  ],
  "annzarro/tests/agent/test_check_cell_named.py": [
@@ -3373,7 +3375,10 @@
   "test_a_one_row_section_says_what_each_cell_holds_and_its_box_names_the_method",
   "test_a_plot_over_the_ask_first_limit_asks_first_and_draws_once_answered",
   "test_a_plot_over_the_refuse_limit_is_refused_and_try_anyway_draws_it",
-  "test_cluster_and_all_values_say_why_they_do_not_apply",
+  "test_a_stored_all_values_above_the_number_stays_chosen_and_the_plot_says_why_it_draws_none",
+  "test_a_violin_stored_with_the_all_values_of_a_box_draws_no_dots",
+  "test_all_values_of_single_cells_are_drawn_and_greyed_above_the_number",
+  "test_cluster_says_why_they_do_not_apply",
   "test_groups_and_the_statistic_are_disabled_with_their_titles_and_come_back",
   "test_it_asks_for_boxes_and_nothing_else_and_scale_asks_nothing",
   "test_scale_draws_the_scaled_numbers",
@@ -11064,6 +11069,7 @@
  ],
  "annzarro/tests/js/cell-gene-box-config.test.mjs": [
   "Box and Violin are registry rows that draw Color only and call it Value",
+  "a Violin's points have a key of their own: all is kept, none is the default, anything else is dropped",
   "a link without boxes is Gene over groups, and the default is stored as nothing",
   "box keeps only what is off its default and drops what is not allowed, with a problem line",
   "box.mean is kept when true, and left out when false (the default) or not allowed",
@@ -11076,8 +11082,13 @@
  ],
  "annzarro/tests/js/cell-gene-box-draw.test.mjs": [
   "All values draw each value once, jittered by a fixed function: the same figure twice",
+  "All values on a violin at 5,000 points and not at 5,001, nor of a sample or without values: the figure says so",
+  "All values on a violin of equal values, of gaps and of group values",
+  "All values on a violin: every value once, inside the outline, the same figure twice",
   "All values on boxes that hold only their record (single cells) draws the outliers they kept, as Outliers does",
   "Swap exchanges x and y and nothing else",
+  "a Box of more than 5,000 single cells that was stored with All values is drawn as it was",
+  "a Box's All values does not reach a violin, nor a violin's a box: the figure is the one without it",
   "a box with more outliers than are drawn says how many, and the figure reports the total not drawn",
   "a box's bar runs from Q1 to Q3, the lines hold the whiskers and the median, the opacity and width are the options'",
   "a violin stays within min and max, its greatest width is the box width, and a single value is a line",
@@ -11099,6 +11110,7 @@
   "the notice for a plot over box_values says the count and the limit, and offers the ways"
  ],
  "annzarro/tests/js/cell-gene-box-options.test.mjs": [
+  "All values is greyed with its reason in a Violin and in a Box of single cells: too many points, a sample, nothing loaded",
   "Box extras: a reference line, a mean marker and the medians as text; none of them in a figure that does not ask",
   "Box extras: the words and the stored keys",
   "Gene labels and Group labels act on the axis of the boxes only, with the reason on the other",
@@ -11108,13 +11120,13 @@
   "Values ▾ in Box and Violin is the value axis: its words, and the key a log scale is stored under",
   "Values ▾ log scale (a box only): a log axis, its range in log10 units, linear when a value is not above 0, and a violin never",
   "a click on the strip legend or any other axis is no box",
-  "the Boxes fields are shown in Box and Violin only, the inner box in Violin only, and write the stored keys",
+  "the Boxes fields are shown in Box and Violin only, the inner box in Violin only, Points a field for each, and write the stored keys",
   "the Boxes section holds Whiskers, Points, width, opacity, color and, in Violin, the inner box; it sits after Dots",
   "the CSV has one line per box, in the order drawn, with the numbers of the hover",
   "the box axis labels, the sections\\' titles and the value axis range follow their options",
   "the capped-outliers note says how many and why",
   "the controls a box cannot act on say why: not drawn, one color, each box has its color, the legend is off",
-  "under Gene, over cells All values is greyed in the Points select with its reason, and nothing else is"
+  "the number of All values is one constant: the schema and the guide say it"
  ],
  "annzarro/tests/js/cell-gene-cell-score.test.mjs": [
   "a section the method cannot score is a row with no key and the reason as its label; the others are unchanged",

@@ -60,6 +60,8 @@ PLOTS = {
     "cell-gene-C": ({"version": 1, "mode": "dots", "cellAxis": {"type": "cell-group", "key": GROUPING},
                      "sections": [{"source": SIG, "rows": "genes"}], "color": {"stat": "mean", "layer": "logged"},
                      "size": {"stat": "fraction_of_cells", "layer": "logged"}}, {GROUPING, SIG}),
+    "cell-gene-V": ({"version": 1, "mode": "violin", "boxes": "gene_cells", "box": {"violinPoints": "all"}, "sections": [{"gene": GENES[0]}, {"gene": GENES[1]}],
+                     "color": {"stat": "mean", "layer": "logged"}}, set()),
     "cell-count-N": ({"version": 1, "mode": "bar", "x": {"source": {"type": "table", "key": CELLS}},
                       "split": {"source": {"type": "cell-group", "key": GROUPING}}}, {CELLS, GROUPING}),
 }
@@ -125,6 +127,9 @@ def saved(served):
             context.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
             page = context.new_page()
             page.goto(_link(root, store))
+            for pid in PLOTS:            # a plot below the window is drawn when it is seen
+                page.locator(f".tile[data-tile-id='{pid}']").evaluate("(tile) => tile.scrollIntoView({ block: 'end' })")
+                until(page, DRAWN, [pid], timeout=180)
             until(page, DRAWN, list(PLOTS), timeout=180)
             for pid in PLOTS:
                 page.locator(f".tile[data-tile-id='{pid}']").get_by_role("button", name=re.compile("Plot options")).first.click()

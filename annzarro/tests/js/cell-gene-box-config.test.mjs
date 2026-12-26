@@ -66,6 +66,13 @@ test('box keeps only what is off its default and drops what is not allowed, with
     assert.equal(norm({ mode: 'box', box: 'wide' }).problems.length, 1);
 });
 
+test("a Violin's points have a key of their own: all is kept, none is the default, anything else is dropped", () => {
+    assert.deepEqual(norm({ mode: 'violin', box: { violinPoints: 'all', points: 'none' } }).config.box, { points: 'none', violinPoints: 'all' });
+    assert.equal('box' in norm({ mode: 'violin', box: { violinPoints: 'none' } }).config, false);
+    const r = norm({ mode: 'violin', box: { violinPoints: 'outliers' } });
+    assert.deepEqual(['box' in r.config, r.problems.length], [false, 1]);
+});
+
 test('no height is read or drawn in Box and Violin, whatever a stored 3D says', () => {
     const config = { view: '3d', height: { stat: 'sum', layer: 'X' } };
     assert.equal(heightOf(norm({ mode: 'dots', ...config }).config).stat, 'sum');

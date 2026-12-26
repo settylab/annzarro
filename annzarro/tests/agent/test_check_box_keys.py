@@ -2,7 +2,8 @@
 without effect: ``check`` says both (step 6, points 6 and 7)."""
 import pytest
 
-from annzarro.tests.agent.test_check_tier12_schema import make_facts, run
+from annzarro.agent.check import check_document
+from annzarro.tests.agent.test_check_tier12_schema import document, make_facts, run
 
 GENES = [{"gene": "g1"}, {"gene": "g2"}]
 
@@ -91,7 +92,6 @@ def test_the_split_by_groups_that_gene_over_cells_leaves_out_is_named():
     (plot(boxes="gene_cells", cells="groups"), "cells"),
     (plot(boxes="group_cells", cellAxis=axis(), color={"stat": "fraction_of_cells"}), "color/stat"),
     (plot(boxes="gene_cells", scale="group"), "scale"),
-    (plot("box", boxes="gene_cells", box={"points": "all"}), "box/points"),
     (plot("violin", boxes="group_cells", cellAxis=axis(), box={"points": "all"}), "box/points"),
 ])
 def test_a_key_the_arrangement_leaves_without_effect_is_named(configs, key):
@@ -103,6 +103,39 @@ def test_keys_that_act_and_keys_kept_for_another_mode_are_not_named():
     for configs in (plot(boxes="group_cells", cellAxis=axis(), cells="groups", color={"stat": "mean", "layer": "counts"}, scale="var"),
                     plot(cellAxis=axis(), color={"stat": "fraction_of_cells"}, scale="group"),
                     plot("box", cellAxis=axis(), box={"points": "all"}),
+                    plot("box", boxes="gene_cells", box={"points": "all"}),
+                    plot("violin", boxes="gene_cells", box={"violinPoints": "all"}),
+                    plot("box", boxes="gene_cells", box={"violinPoints": "all"}),
                     plot("dots", cells="groups", boxes="gene_cells", cellAxis=axis(), scale="group"),
                     plot("swarm", boxes="group_cells", cellAxis=axis(), box={"points": "all"})):
         assert said(configs, "key_ignored") == [], configs
+
+
+def said_of(cells, configs, subset=None, **kw):
+    """The ``key_ignored`` findings on a dataset of ``cells`` cells."""
+    facts = make_facts(n_obs=cells)
+    facts.n_obs = cells
+    doc = document(configs)
+    if subset is not None:
+        doc["view"]["subset"] = subset
+    return [f for f in check_document(doc, facts, **kw).findings if f["code"] == "key_ignored"]
+
+
+def test_all_values_on_a_violin_is_named_above_the_points_a_plot_draws():
+    for boxes, more in (("gene_cells", {}), ("group_cells", {"cellAxis": axis()}), ("gene_cells", {"cellAxis": axis(), "cells": "groups"})):
+        configs = plot(boxes=boxes, box={"violinPoints": "all"}, **more)
+        assert said_of(2500, configs) == []                                  # two genes: 5,000 points
+        [f] = said_of(2501, configs)
+        assert f["level"] == "warning" and f["path"].endswith("cell-gene-a/box/violinPoints") and "up to 5,000 points" in f["message"]
+    assert said_of(10 ** 6, plot(cellAxis=axis(), box={"violinPoints": "all"})) == []      # three group values a gene, however many cells
+    assert len(said_of(100, plot(cellAxis=axis("ct"), box={"violinPoints": "all"}, sections=[{"gene": f"g{i}"} for i in range(17)]))) == 1
+
+
+def test_what_a_condition_leaves_is_not_told_by_it():
+    """The dataset's own size and the genes of the set decide, so two conditions that leave few and many cells read the same, and no count is said."""
+    configs = plot(boxes="gene_cells", box={"violinPoints": "all"})
+    few, many = ({"where": [{"col": "count", "op": "<", "values": [n]}]} for n in (10, 10_000))
+    [a], [b] = said_of(20_000, configs, few, values=False), said_of(20_000, configs, many, values=False)
+    assert a == b == said_of(20_000, configs, values=False)[0]
+    assert "20,000" not in a["message"] and "20000" not in str(a)
+    assert said_of(2000, configs, few, values=False) == said_of(2000, configs, many, values=False) == []

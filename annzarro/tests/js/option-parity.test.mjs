@@ -56,6 +56,7 @@ const ONLY = Object.freeze({
     // Box and Violin (cellgene-box-legend-083 A.6): only the Cell-Gene Plot has them
     boxWhiskers: { has: CG, row: 'A.6', why: 'Box and Violin: Tukey or min to max' },
     boxPoints: { has: CG, row: 'A.6', why: 'Box: outliers, all values or none' },
+    violinPoints: { has: CG, row: 'A.6', why: 'Violin: all values as dots, or none' },
     boxWidth: { has: CG, row: 'A.6', why: 'Box and Violin width' },
     boxOpacity: { has: CG, row: 'A.6', why: 'Box and Violin fill opacity' },
     boxColor: { has: CG, row: 'A.6', why: 'the color of every box (Group, over genes colors each by its group)' },
