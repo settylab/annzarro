@@ -8,6 +8,7 @@ mark ``gate(kind, guest=True)`` on a route; every other route answers as one tha
 the file as it is now, so an end holds in every worker at once, and asks again whether the owner may still share and may still open the dataset."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import hmac
@@ -231,11 +232,17 @@ def hold_all(config, why) -> None:
         _update(config, wait)
 
 
+#: The real paths of datasets a read led out of while their links could not be written: until that is done, no guest reads them in this process
+_led_out: set = set()
+
+
 def left(config, root) -> None:
     """A file link in the dataset at the real path ``root`` leads out of it, whoever read there: its share links wait."""
+    _led_out.add(root)
     for lid, link in read(config).items():
         if link["path"] == root and link["state"] == "open":
             hold(config, lid, "leads_out")
+    _led_out.discard(root)
 
 
 def go_on(config, lid, owner=None) -> bool:
@@ -266,6 +273,10 @@ def look(config, user):
     if link is None:
         return None
     path, stamp = link["path"], link["stamp"]
+    if path in _led_out:            # what was read from outside may be kept in memory: no file would be opened, and no link met
+        with contextlib.suppress(OSError):
+            left(config, path)
+        return WAITS
     now = share_stamp.cheap(path)
     if now is not None and now == stamp["cheap"]:
         return None

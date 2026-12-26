@@ -116,8 +116,28 @@ def test_a_link_out_where_the_share_links_cannot_be_written_stops_the_guest_and_
         raise OSError(28, "No space left on device")
     monkeypatch.setattr(share_links, "_update", full)
     reply = {"guest": jane, "owner": alice}[reader].get(OBS, query_string={"dataset_path": own, "columns": "leiden"})
-    assert reply.status_code == (500 if reader == "guest" else 200) and state(app, lid) == "open"
+    assert reply.status_code == (401 if reader == "guest" else 200) and state(app, lid) == "open"
     assert ("error" in reply.get_json()) == (reader == "guest")
+
+
+def test_what_the_owner_read_from_outside_is_not_kept_for_the_guest_while_the_hold_cannot_be_written(shared, monkeypatch):
+    app, own, alice, jane, lid = shared
+    other = os.path.join(os.path.dirname(own), "b.zarr")
+    shutil.rmtree(os.path.join(own, "obs", "leiden"))
+    os.symlink(os.path.join(other, "obs", "leiden"), os.path.join(own, "obs", "leiden"))
+    write, asked = share_links._update, {"dataset_path": own, "columns": "leiden"}
+
+    def full(*_, **__):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(share_links, "_update", full)
+    assert alice.get(OBS, query_string=asked).status_code == 200
+    for _ in range(2):
+        assert (jane.get(OBS, query_string=asked).status_code, ask(jane, own), state(app, lid)) == (401, (401, "share_waits"), "open")
+    monkeypatch.setattr(share_links, "_update", write)               # there is room again: the hold is written at the next request
+    assert ask(jane, own) == (401, "share_waits") and state(app, lid) == share_links.WAITS
+    os.unlink(os.path.join(own, "obs", "leiden"))
+    shutil.copytree(os.path.join(other, "obs", "leiden"), os.path.join(own, "obs", "leiden"))
+    assert alice.post(f"{API}/links/{lid}/go-on", {}).status_code == 200 and ask(jane, own)[0] == 200
 
 
 def test_an_end_while_the_answer_is_made_takes_the_answer_back(shared, monkeypatch):
