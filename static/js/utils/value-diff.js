@@ -74,12 +74,14 @@ export function valueText(value, titleOf, depth = 0) {
 
 const some = (items, titleOf) => items.map((v) => valueText(v, titleOf)).join(', ');
 
-/** `[only in a, only in b]`, each item as often as it is there more. */
-function onlyIn(a, b) {
-    const left = [...b];
-    const gone = a.filter((x) => { const i = left.findIndex((y) => equal(x, y)); if (i >= 0) left.splice(i, 1); return i < 0; });
-    return [gone, left];
+/** The items of `list` that `other` has not, each as often as it is there more. One pass, by the text of each: a list can hold a hundred thousand. */
+function beyond(list, other) {
+    const left = new Map();
+    for (const text of other.map(canon)) left.set(text, (left.get(text) || 0) + 1);
+    return list.filter((v) => { const text = canon(v), n = left.get(text) || 0; if (n) left.set(text, n - 1); return !n; });
 }
+/** `[only in a, only in b]`. */
+const onlyIn = (a, b) => [beyond(a, b), beyond(b, a)];
 
 /**
  * @param {*} a - the value now

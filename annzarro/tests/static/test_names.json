@@ -10256,6 +10256,7 @@
   "where AnnZarro goes on by itself, nobody is told to restart it"
  ],
  "annzarro/tests/js/agents-changes-since.test.mjs": [
+  "a list as long as a set can hold is compared in one pass, in the card, the notice and Review",
   "a part that leaves something out is still said after any other part of the same setting changed: ${name}",
   "a step back to what the user had says so; three steps in a row are one; a new panel is new, and what is hidden in it later is said",
   "another agent\\'s value is not taken for the user\\'s",

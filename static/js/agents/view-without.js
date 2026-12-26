@@ -26,18 +26,27 @@ function whatItIs(v) {
  * that was made another in its place, as long as the others kept theirs. `unsure`: some of what is left on both sides may be one thing, and nobody knows which.
  */
 function pairUp(from, to) {
-    const pairs = new Map(), taken = new Set();
-    const left = (list, has) => list.map((_, i) => i).filter((i) => !has(i));
+    const pairs = new Map(), taken = new Set(), [a, b] = [from, to].map((list) => list.map(canon)), [ofA, ofB] = [from, to].map((list) => list.map(whatItIs));
     const pair = (i, j) => { pairs.set(i, j); taken.add(j); };
-    from.forEach((v, i) => { const j = equal(v, to[i]) ? i : to.findIndex((x, at) => !taken.has(at) && equal(x, v) && !equal(x, from[at])); if (j >= 0 && !taken.has(j)) pair(i, j); });
+    /** Text -> the places in `texts` that hold it, of those `is` lets through: one pass, as a list can be long. */
+    const places = (texts, is) => {
+        const out = new Map();
+        texts.forEach((text, at) => { if (!is(at)) return; if (!out.has(text)) out.set(text, []); out.get(text).push(at); });
+        return out;
+    };
+    a.forEach((text, i) => { if (text === b[i]) pair(i, i); });
+    const equalTo = places(b, (j) => !taken.has(j));
+    a.forEach((text, i) => { if (!pairs.has(i) && equalTo.get(text)?.length) pair(i, equalTo.get(text).shift()); });
     let unsure = false;
-    for (const i of left(from, (at) => pairs.has(at))) {
-        const same = left(to, (at) => taken.has(at)).filter((j) => whatItIs(to[j]) === whatItIs(from[i]));
-        const twins = left(from, (at) => pairs.has(at)).filter((k) => whatItIs(from[k]) === whatItIs(from[i]));
-        if (same.length > 1 || (same.length && twins.length > 1)) unsure = unsure || !same.includes(i);
-        if (same.length) pair(i, same.includes(i) ? i : same[0]);
+    const [rest, same] = [places(ofA, (i) => !pairs.has(i)), places(ofB, (j) => !taken.has(j))];
+    for (const [what, mine] of rest) {
+        const theirs = same.get(what) || [];
+        for (const i of mine) if (ofB[i] === what && !taken.has(i)) pair(i, i);
+        const [here, there] = [mine.filter((i) => !pairs.has(i)), theirs.filter((j) => !taken.has(j))];
+        if (here.length && there.length && (mine.length > 1 || theirs.length > 1)) unsure = true;
+        here.slice(0, there.length).forEach((i, n) => pair(i, there[n]));
     }
-    const [here, there] = [left(from, (i) => pairs.has(i)), left(to, (j) => taken.has(j))];
+    const [here, there] = [a.map((_, i) => i).filter((i) => !pairs.has(i)), b.map((_, j) => j).filter((j) => !taken.has(j))];
     if ([...pairs].every(([i, j]) => i === j) && here.join() === there.join()) here.forEach((i) => pair(i, i));
     else unsure = unsure || (here.length > 0 && there.length > 0);
     return { pairs, unsure };
@@ -53,8 +62,8 @@ function thingsWithout(now, before, after, clash) {
         const old = step.pairs.get(i);
         return old === undefined ? null : { v: partWithout(v, before[old], after[i], clash), old };       // null: the step brought it
     }).filter(Boolean);
-    const kept = new Set(step.pairs.values());
-    before.forEach((v, old) => { if (!kept.has(old) && !now.some((x) => equal(x, v))) without.splice(Math.min(old, without.length), 0, { v, old }); });
+    const kept = new Set(step.pairs.values()), there = new Set(now.map(canon));
+    before.forEach((v, old) => { if (!kept.has(old) && !there.has(canon(v))) without.splice(Math.min(old, without.length), 0, { v, old }); });
     // the order is the step's too, where nobody moved anything since
     const moved = [...step.pairs].some(([, old], n, all) => n && old < all[n - 1][1]), stands = now.length === after.length && [...since.pairs].every(([i, j]) => i === j);
     if (moved && stands) without.sort((x, y) => x.old - y.old);
@@ -69,7 +78,7 @@ function partWithout(now, before, after, clash = () => {}) {
         const was = Array.isArray(before) ? before : [];
         if (![now, after, was].every(isSet)) return now;
         if ([now, after, was].every((list) => list.every(isObject))) return thingsWithout(now, was, after, clash);
-        const lacks = (list) => (v) => !list.some((x) => equal(x, v));
+        const lacks = (list) => { const texts = new Set(list.map(canon)); return (v) => !texts.has(canon(v)); };
         const [came, went] = [after.filter(lacks(was)), was.filter(lacks(after))];
         return [...now.filter(lacks(came)), ...went.filter(lacks(now))];
     }

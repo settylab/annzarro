@@ -240,7 +240,7 @@ const madeTitle = ({ id, config }) => !config.title || config.title === id || /^
 const asRead = (title) => String(title).normalize('NFKC').toLowerCase().replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}]/gu, '');
 
 const listed = (sign, genes) => (genes.length ? [`${sign} ${genes.map(quoted).join(', ')}`] : []);
-const moved = (was, will) => [...listed('+', will.filter((g) => !was.includes(g))), ...listed('-', was.filter((g) => !will.includes(g)))].join(', ');
+const moved = (was, will) => { const [old, now] = [new Set(was), new Set(will)]; return [...listed('+', will.filter((g) => !old.has(g))), ...listed('-', was.filter((g) => !now.has(g)))].join(', '); };
 
 const genesOf = (p) => (p && Array.isArray(p.config.genes) ? { genes: p.config.genes, down: p.config.down || [] } : null);
 const otherGenes = (was, will) => {

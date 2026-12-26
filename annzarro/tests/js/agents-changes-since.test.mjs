@@ -262,3 +262,29 @@ test('one of a list that was moved and changed by somebody else is said as the s
     await gone.user(sets(y, x));
     assert.match(gone.notice().join(' | '), /changed again since/, 'the user took it out');
 });
+
+test('a list as long as a set can hold is compared in one pass, in the card, the notice and Review', async () => {
+    const many = 130000;            // levels of five digits in the 1 MiB an agent's request may have
+    const ids = (from) => Array.from({ length: many }, (_, i) => `c:${10000 + from + i}`), hidden = (list) => plot({ color: { ...S, hiddenLevels: list } });
+    // every comparison reads the text of a value: so many for each entry, whatever its length; one more than that ends the test at once
+    const { stringify } = JSON;
+    const counted = async (what, run) => {
+        let texts = 0;
+        JSON.stringify = (...given) => { texts += 1; if (texts > 60 * many) throw new Error(`${what}: more than 60 texts for each entry`); return stringify(...given); };
+        try { return await run(); } finally { JSON.stringify = stringify; }
+    };
+    const w = page(hidden(ids(0)));
+    await counted('the card and the notice', () => w.agent(hidden(ids(many))));
+    assert.match(w.notice().join(' '), /now hidden: “140000, /);
+    await counted('the notice after a change of the user\'s', () => w.user(hidden([...ids(many), 'c:mine'])));
+    assert.doesNotMatch(w.notice().join(' '), /mine|could not be told/);
+    const all = (await counted('Review', () => w.review())).join(' ');
+    assert.ok(all.includes('140000, ') && all.includes(String(10000 + 2 * many - 1)) && !all.includes('mine'), 'whole, and only the agent\'s');
+
+    const columns = (layer) => ({ [T]: { title: 'Genes', columns: Array.from({ length: 5000 }, (_, i) => ({ type: 'gene', key: `g${i}`, column: '', ...(layer ? { layer } : {}) })) } });
+    const { viewWithout } = await load('agents/view-without.js');
+    const [before, after, now] = [columns(), columns('counts'), columns('counts')].map(view);
+    now.layout.panelConfigs[T].columns.reverse();
+    const found = await counted('things in a list, moved', async () => viewWithout(now, [{ before, after }]));
+    assert.deepEqual([found.clashes.length, found.view.layout.panelConfigs[T].columns.some((c) => c.layer)], [0, false]);
+});
