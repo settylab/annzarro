@@ -2677,6 +2677,7 @@
   "test_a_dialog_that_opens_does_not_answer_the_notice_of_a_change",
   "test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card",
   "test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends_the_level",
+  "test_a_view_sent_back_keeps_the_score_method_and_the_hidden_groups_and_a_lost_one_is_named",
   "test_add_this_dataset_asks_and_then_the_agent_may_work_with_it",
   "test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes",
   "test_every_panel_type_is_in_the_walk",
@@ -15302,6 +15303,11 @@
   "${type}: every key the normaliser writes is declared",
   "the five normalised types are the five the design names"
  ],
+ "annzarro/tests/js/panel-schema-read-keys.test.mjs": [
+  "every key the page reads from a panel\\u2019s settings is described by the schema",
+  "nothing is listed as no panel\\u2019s that the schema describes or nobody reads",
+  "the script sees the keys it is there for, and a new one"
+ ],
  "annzarro/tests/js/panel-schema-words.test.mjs": [
   "--confirm names a key the schema does not have",
   "--confirm takes several keys, and only keys the snapshot holds (review 3, 6)",
@@ -17070,8 +17076,10 @@
   "every setting a data reference declares is compared, less its labels and memory (K5)",
   "focus and subset changes come first, in their own list, as old and new",
   "hidden levels, which the summary shows as a count, are Changed when the levels differ",
+  "how a section shown as one row is scored is said by its name, set, changed and gone",
   "kept parts: a view's filter replaces them, a proposal's leaves them, and the card says which",
   "key order and the closed marker do not make a change",
+  "levels hidden in a legend leave points out, so the row that says them comes first",
   "no kept row without dormant parts, or when the incoming view is silent, null or sets no filter",
   "nothing on either side is no change and does not throw",
   "panels given directly (a set with only panelConfigs) compare like a view's",
@@ -22122,6 +22130,7 @@
   "test_pin_the_length_of_an_id_is_128",
   "test_pin_the_users_own_and_the_row_names_are_never_kept",
   "test_pin_tiles_of_is_depth_first_in_layout_order_and_takes_any_tile_with_a_string_id",
+  "test_the_levels_hidden_in_a_legend_and_the_score_of_a_section_are_told",
   "test_the_longest_id_is_the_schemas_maxLength",
   "test_the_plots_follow_the_schema",
   "test_the_shape_of_an_id_is_the_schemas_pattern",

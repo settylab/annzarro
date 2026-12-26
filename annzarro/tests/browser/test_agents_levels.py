@@ -98,7 +98,7 @@ def _http(root, method, path, body=None, headers=None):
 class World:
     """One agent of its own, and the pages of one user who owns the server."""
 
-    def __init__(self, server, browser, name, folder):
+    def __init__(self, server, browser, name, folder, see_view=False):
         self.root, self.a, self.b, state, self.login = server
         self.browser, self.contexts = browser, []
         self.state_dir = state["state_dir"]
@@ -112,7 +112,7 @@ class World:
             if grant["status"] == "allowed":
                 self.user("POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {})
         self.page_id = secrets.token_hex(8)          # of the first tab ``page`` opens: the agent belongs to it
-        self.agent = connected(self.root, self.user, folder, name, self.page_id, [self.a])
+        self.agent = connected(self.root, self.user, folder, name, self.page_id, [self.a], see_view=see_view)
         self.gid = self.agent.grant
         with open(os.path.join(self.state_dir, "instance-id")) as handle:
             self.instance = handle.read().strip()
@@ -166,7 +166,7 @@ class World:
         _wait(self.contexts[-1].pages[0], lambda: self.status(proposed)["applied"] is not None, "the page said what became of it")
         return self.status(proposed)["applied"] == "unasked"
 
-    def page(self, dataset=None):
+    def page(self, dataset=None, panels=None):
         if self.login:
             ctx = self._signed_in()
         else:
@@ -177,7 +177,7 @@ class World:
             takes_page(ctx, self.instance, self.page_id)
             self.page_id = None
         page = ctx.new_page()
-        page.goto(link(self.root, dataset or self.a, {P1: plot(P1, pointSize=3, autoPointSize=False)}))
+        page.goto(link(self.root, dataset or self.a, panels or {P1: plot(P1, pointSize=3, autoPointSize=False)}))
         page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
         page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
         page.wait_for_selector("#btn-agents:not([hidden])", timeout=30000)
@@ -420,6 +420,37 @@ def test_undo_in_the_notice_works_after_a_step_away_and_back_with_every_panel_ty
     page.click(f"{CHANGED} button:text-is('Undo')")
     _size_is(page, 3)
     page.wait_for_selector(CHANGED, state="detached", timeout=15000)
+
+
+def test_a_view_sent_back_keeps_the_score_method_and_the_hidden_groups_and_a_lost_one_is_named(owner_server, browser, request, tmp_path):
+    """What get_view tells is what an agent sends back: a key it does not tell would be lost with any change."""
+    world, boxes = World(owner_server, browser, _agent_name(request), tmp_path, see_view=True), "cell-gene-B"
+    kept = "([plot, boxes]) => [window.PanelManager.getPanel(plot), window.PanelManager.getPanel(boxes)].map((p) => p && p.getConfig()).map((c) => c && (c.color.hiddenLevels || c.cellScore || null))"
+    try:
+        color = {"type": "obs", "key": "A", "column": "", "hiddenLevels": ["x"]}
+        page = world.page(panels={P1: plot(P1, pointSize=3, autoPointSize=False, color=color),
+                                  boxes: {"id": boxes, "title": "Boxes", "mode": "box", "boxes": "gene_cells", "sections": [{"gene": "g0"}], "cellScore": "sum"}})
+        page.wait_for_selector(f".tile[data-tile-id='{boxes}']", timeout=60000)
+        assert page.evaluate(kept, [P1, boxes]) == [["x"], "sum"]
+        _set_level(world, page, "change")
+        _wait(page, lambda: world.tool("get_view").get("view"), "the agent has the view")
+        view = world.tool("get_view")["view"]
+        configs = view["layout"]["panelConfigs"]
+        assert (configs[P1]["color"].get("hiddenLevels"), configs[boxes].get("cellScore")) == (["x"], "sum")
+        configs[P1]["pointSize"] = 9
+        world.tool("propose_view", dataset=world.a, set={"view": view}, mode="replace", description="larger points", reason="to look")
+        _size_is(page, 9)
+        page.wait_for_selector(f"{CHANGED} button:text-is('Undo')", timeout=15000)
+        assert page.evaluate(kept, [P1, boxes]) == [["x"], "sum"]
+        assert "Score of a section" not in page.inner_text(CHANGED)
+        view = world.tool("get_view")["view"]
+        view["layout"]["panelConfigs"][P1]["pointSize"] = 6
+        del view["layout"]["panelConfigs"][boxes]["cellScore"]
+        world.tool("propose_view", dataset=world.a, set={"view": view}, mode="replace", description="smaller points", reason="to look")
+        _size_is(page, 6)
+        page.wait_for_selector(f"{CHANGED}:has-text('Score of a section: sum → default')", timeout=15000)
+    finally:
+        world.close()
 
 
 def test_undo_in_the_notice_pressed_right_after_an_edit_leaves_the_edit(world):

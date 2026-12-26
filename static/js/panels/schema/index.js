@@ -65,14 +65,15 @@ export const labelOf = (type, key) => (keySpec(type, key) || {}).label || key;
 
 /**
  * Whether a setting leaves cells, genes or groups out of what is drawn: Hide NaN and Hide outliers, a table's filter and search and which table a panel
- * follows, the groups a grouping shows, its small groups while a side hides them, and the colour range while a side hides outliers (`forms`: both sides).
+ * follows, the groups a grouping shows, its small groups while a side hides them, the colour range while a side hides outliers, and a colour with levels hidden in the legend (`forms`: both sides).
  */
 export function leavesOut(type, key, forms = []) {
     const { rule, via, param } = keySpec(type, key) || {};
     const rules = [].concat(rule || []);
     return rule === 'points.drop' || rules.includes('table.filter') || via === 'filter' || (type === 'cell-grouping' && param === 'visible')
         || (type === 'cell-grouping' && param === 'small' && forms.some((form) => form.small && form.small.mode === 'hide'))
-        || (rules.includes('points.drop') && forms.some((form) => form.hideOutliers));
+        || (rules.includes('points.drop') && forms.some((form) => form.hideOutliers))
+        || forms.some((form) => Array.isArray(form[key]?.hiddenLevels) && form[key].hiddenLevels.length > 0);
 }
 
 /** The top-level keys of a type whose spec carries the attribute (`holds`, `zoom`, `filledAtOpen`, ...), in declaration order. */

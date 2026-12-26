@@ -1088,7 +1088,7 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
         say = lambda level, code, message, *extra, **kw: walker.say(level, code, message, *(parts + extra), **kw)    # noqa: E731
         if _is_table_slot(entry):
             cols, full = tables[slot]
-            if entry["indexKey"] and key == "_index" and entry["axis"] == "cells" and item["factor"] and not (values or stored):
+            if entry["indexKey"] and key == "_index" and entry["axis"] == "cells" and (item["factor"] or ref.get("hiddenLevels")) and not (values or stored):
                 say(*CELL_NAMED, "key", hint=CELL_NAMED_HINT)          # a group for each cell
                 continue
             if (entry["indexKey"] and key == "_index") or key in cols:

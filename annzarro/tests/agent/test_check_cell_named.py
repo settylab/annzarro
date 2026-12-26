@@ -29,6 +29,7 @@ WAYS = {
     "a part of a name": lambda name: _view(plot(), subset={"where": [{"col": "_index", "op": "contains", "value": name}]}),
     "a table's filter": lambda name: _panel("cell-table", searchBuilderConfig=_filter(data="Cell ID", origData="_index", value=[name])),
     "a table's search": lambda name: _panel("cell-table", searchText=name),
+    "a cell hidden in a legend": lambda name: _panel("cell-plot", color={"type": "obs", "key": "_index", "column": "", "hiddenLevels": [name]}),
     "a list of cells": lambda name: _panel("cell-table", filteredCells=[name]),
 }
 

@@ -49,7 +49,7 @@ KEPT = {
                   "valueScale"},
 }
 #: Class R: the keys the normaliser replaces or drops without saying so.
-REPAIRED = {"cell-count": set(), "cell-gene": {"color", "size", "version", "valueRefOff"}}
+REPAIRED = {"cell-count": set(), "cell-gene": {"color", "size", "version", "valueRefOff", "cellScore"}}
 
 NORMALISE = """async (items) => {
     const { normalizeCountPlot } = await import('/static/js/utils/count-plot-model.js');

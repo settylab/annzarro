@@ -226,6 +226,24 @@ test("hidden levels, which the summary shows as a count, are Changed when the le
   assert.equal(rowsOf(a, b).status, "changed");
 });
 
+test("levels hidden in a legend leave points out, so the row that says them comes first", () => {
+  const cells = (color) => side(view({ open: { "cell-plot-1": plot({ colorScale: color.scale, color: { type: "obs", key: "cell_type", column: "", ...color.more } }) } }));
+  const rows = (a, b) => diffViews(cells(a), cells(b)).panels[0].changes;
+  const [first] = rows({ scale: "Portland", more: {} }, { scale: "Viridis", more: { hiddenLevels: ["c:B"] } });
+  assert.equal(first.hides, true);
+  assert.match(changeText(first), /^Color by: .*1 hidden/);
+  assert.ok(rows({ scale: "Portland", more: {} }, { scale: "Viridis", more: {} }).every((row) => !row.hides), "none hidden: no such row");
+});
+
+test("how a section shown as one row is scored is said by its name, set, changed and gone", () => {
+  const box = (more) => side(view({ open: { "cell-gene-1": { mode: "box", boxes: "group_cells", sections: [{ source: "gene-signature-S", rows: "set" }], ...more } } }));
+  const said = (a, b) => diffViews(box(a), box(b)).panels[0].changes.map(changeText);
+  assert.deepEqual(said({}, { cellScore: "zscore_mean" }), ["Score of a section: default → zscore_mean"]);
+  assert.deepEqual(said({ cellScore: "zscore_mean" }, { cellScore: "sum" }), ["Score of a section: zscore_mean → sum"]);
+  assert.deepEqual(said({ cellScore: "zscore_mean" }, {}), ["Score of a section: zscore_mean → default"]);
+  assert.equal(diffViews(box({}), box({ cellScore: "mean" })).same, true);
+});
+
 test("transient state and values at their default are not a change", () => {
   const a = only({ viewport2D: { xrange: [0, 1], yrange: [0, 1] }, pointOpacity: undefined });
   const b = only({ viewport2D: { xrange: [5, 6], yrange: [5, 6] } });

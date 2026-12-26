@@ -198,3 +198,9 @@ def test_the_longest_id_is_the_schemas_maxLength(patched):
 def test_the_shape_of_an_id_is_the_schemas_pattern(patched):
     patched(lambda s: s["document"]["view"]["keys"]["layout"]["keys"]["hierarchy"]["items"]["keys"]["id"].update(pattern="^[a-z-]+$"))
     assert view_form.panel_type("cell-plot-a") == "cell-plot" and view_form.panel_type("cell-plot-1") is None, HOW + "id pattern"
+
+
+def test_the_levels_hidden_in_a_legend_and_the_score_of_a_section_are_told():
+    color = {"type": "obs", "key": "A", "column": "", "hiddenLevels": ["c:x"]}
+    assert _config("cell-plot", {"color": color})["color"] == color
+    assert _config("cell-gene", {"cellScore": "zscore_mean"}) == {"cellScore": "zscore_mean"}

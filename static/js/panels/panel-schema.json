@@ -492,6 +492,14 @@
         "rule": "color.log10",
         "param": "floor"
       },
+      "hiddenLevels": {
+        "kind": "list",
+        "doc": "Color of a Cell Plot by groups or categories: the ids of the levels that are not drawn (hidden in the legend). A level that comes later is drawn.",
+        "items": {
+          "kind": "string",
+          "doc": "A level id."
+        }
+      },
       "layer": {
         "kind": "string",
         "doc": "A provider's layer."
@@ -803,7 +811,7 @@
         },
         "color": {
           "kind": "dataRef",
-          "doc": "What colors the points. type \"none\" (the default) draws neutral points. A numeric source uses colorScale and the color range; a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor. Left out, the page takes the dataset's clustering column where there is one; write type \"none\" for no color.",
+          "doc": "What colors the points. type \"none\" (the default) draws neutral points. A numeric source uses colorScale and the color range; a categorical one uses categoryPalette, and `hiddenLevels` lists the levels that are not drawn. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor. Left out, the page takes the dataset's clustering column where there is one; write type \"none\" for no color.",
           "slots": [
             "obs",
             "obsm",
@@ -818,7 +826,8 @@
           "extraFields": [
             "locked",
             "log",
-            "logFloor"
+            "logFloor",
+            "hiddenLevels"
           ],
           "via": "axis",
           "filledAtOpen": true,
@@ -5554,6 +5563,21 @@
           "rule": "cellgene.boxes",
           "param": "cells",
           "label": "Cells per box"
+        },
+        "cellScore": {
+          "kind": "enum",
+          "doc": "Box, violin and swarm over cells: how a section shown as one row is scored in each cell. Stored only when it is not \"mean\". The old id \"detected\" is read as fraction_of_genes.",
+          "values": [
+            "zscore_mean",
+            "mean",
+            "sum",
+            "control_adjusted",
+            "fraction_of_genes",
+            "fraction_of_total"
+          ],
+          "family": "score",
+          "label": "Score of a section",
+          "default": "mean"
         },
         "view": {
           "kind": "enum",

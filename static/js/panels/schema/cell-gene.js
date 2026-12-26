@@ -12,6 +12,7 @@ import { cellGroupType } from '../../utils/cell-group-source.js';
 import { Config } from '../../config.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { ROWS } from '../cell-gene/entries.js';
+import { METHODS } from '../../utils/signature-options.js';
 import { GENE_SCOPES, GROUP_SCOPES, LINKAGES, DISTANCES, DEFAULT_CLUSTER } from '../cell-gene/options.js';
 import { DEFAULT_LAYER, DEFAULT_COLOR, DEFAULT_SIZE } from '../cell-gene/sections.js';
 import '../cell-gene/options.js';   // registers the panel's own Plot Options fields, so fieldsOf('cell-gene') works
@@ -91,6 +92,7 @@ export const descriptor = {
         }, { open: true, plots: 'data', rule: 'cellgene.cluster', param: 'cluster', label: 'Clustering' }),
         boxes: enumOf('Box, violin and swarm: what one box holds (gene over groups, group over genes, gene over cells, group over cells). Kept while the mode is dots or heatmap.', BOXES, { default: DEFAULT_BOXES, plots: 'data', rule: 'cellgene.boxes', param: 'boxes', label: 'Box contents' }),
         cells: enumOf('Box, violin and swarm of "gene over cells": "groups" splits the cells by the Groups; absent is every cell in one box per gene. Stored only as "groups".', ['groups'], { plots: 'data', rule: 'cellgene.boxes', param: 'cells', label: 'Cells per box' }),
+        cellScore: enumOf('Box, violin and swarm over cells: how a section shown as one row is scored in each cell. Stored only when it is not "mean". The old id "detected" is read as fraction_of_genes.', METHODS, { default: 'mean', family: 'score', label: 'Score of a section' }),
         view: enumOf('"3d" draws the plot as a 3D scene of bars; absent is the flat 2D view. Not for box, violin and swarm.', ['3d'], { plots: 'look', label: 'View' }),
         height: statistic('3D only: the statistic that sets the bars\' height; absent is the same as Color.', STATISTIC_IDS, DEFAULT_COLOR, 'Height statistic'),
         heightLimits: pair('3D only: fixed range of the bars\' height.', 'Height limits', 'height_limits'),

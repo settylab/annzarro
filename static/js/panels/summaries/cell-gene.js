@@ -22,10 +22,11 @@ export function summarizeCellGene(config, ctx) {
     const settings = [];
     if (distribution) changed(settings, 'One box per', config.boxes, 'gene_groups', (v) => ({ gene_cells: 'gene, over cells', group_genes: 'group, over genes', group_cells: 'group, over cells' }[v] || v));
     if (distribution && config.box && config.box.swarm === 'jitter') settings.push({ label: 'Swarm layout', value: 'jitter' });
+    changed(settings, 'Score of a section', config.cellScore, 'mean');
     changed(settings, 'Scale', config.scale, undefined);
     changed(settings, 'View', config.view, '2d');
     changed(settings, 'Swap axes', config.swap, false, () => 'yes');
     keyed(inputs, { Groups: ['cellAxis'], 'Gene #': ['sections'], 'Section #': ['sections'], Color: ['color'], Size: ['size'] });
-    keyed(settings, { 'One box per': ['boxes'], 'Swarm layout': ['box'], Scale: ['scale'], View: ['view'], 'Swap axes': ['swap'] });
+    keyed(settings, { 'One box per': ['boxes'], 'Swarm layout': ['box'], 'Score of a section': ['cellScore'], Scale: ['scale'], View: ['view'], 'Swap axes': ['swap'] });
     return { short, inputs, settings, size: [{ label: 'Genes', value: 'Known when the panel is open.' }] };
 }
