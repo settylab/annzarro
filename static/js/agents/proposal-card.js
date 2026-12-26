@@ -8,9 +8,9 @@ import { h, button, clock, quoted, framed, framedBlock } from './dom.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { twoWays } from './two-ways.js';
 import { WAY } from './proposal-apply.js';
-import { titleIn } from './proposal-check.js';
+import { titled, titleIn } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
-import { changesOnScreen, diffOnScreen } from '../app/kept-filter.js';
+import { changesOnScreen, diffOnScreen, namesInSet } from '../app/kept-filter.js';
 import { PanelManager } from '../panel-manager.js';
 import { SessionManager } from '../session-manager.js';
 import { panelSetToView, closePlanPanels } from '../utils/deeplink.js';
@@ -57,6 +57,12 @@ function picture(api, proposal) {
         ' before proposing. It shows the proposal, not your screen.'), img);
 }
 
+/** The names and colors a set to add gives by itself, in words, before the press. */
+function namesOf(panels) {
+    const lines = [...namesInSet(panels)].flatMap(([id, given]) => [...given.names, ...given.colours].map((line) => `${quoted(titled(panels.find((p) => p.id === id)))}: ${line}`));
+    return lines.length ? [h('ul', { class: 'agents-proposal-names small', attrs: { 'aria-label': 'Names it gives' } }, ...lines.map((text) => h('li', { text })))] : [];
+}
+
 /** What the card holds that depends on the checked document and on the view on screen. */
 function body(proposal, got, ctx) {
     const { page, document: doc } = got;
@@ -65,7 +71,7 @@ function body(proposal, got, ctx) {
     if (proposal.mode === MODE.add) {
         const panels = closePlanPanels(plan).closedPanels;      // every panel of the set, the open ones first
         out.append(h('p', { class: 'mb-1', text: `Adds ${panels.length} panel${panels.length === 1 ? '' : 's'} to Current panels, closed. Nothing on screen changes.` }),
-            savedSetPanels(savedSummaries(panels, referencesWithin(panels))));
+            savedSetPanels(savedSummaries(panels, referencesWithin(panels))), ...namesOf(panels));
     } else {
         const dataset = ctx.openDataset();
         out.append(changesOnScreen(dataset, plan.view, undefined, ctx.keptWhere(), SessionManager, 'proposal'));

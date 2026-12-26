@@ -257,8 +257,8 @@ def own_result(record, upload, pairs=None) -> dict:
 OPENED = {"type": ["string", "null"], "maxLength": 1000, "default": None}
 ACCEPT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
                     "auto": {"type": "boolean", "default": False}, "filters": {"type": ["object", "null"], "default": None},
-                    "dataset": OPENED, "here": {"type": "boolean", "default": False}},
-                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, the filter and search of each table of the page where it was, and whether the user pressed for the open dataset instead of the proposal's own")
+                    "names_compared": {"type": "boolean", "default": False}, "dataset": OPENED, "here": {"type": "boolean", "default": False}},
+                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, the filter and search of each table of the page where it was, whether the page looked that no name of a group changes, and whether the user pressed for the open dataset instead of the proposal's own")
 DECLINE_BODY = Shape({"dataset": OPENED}, about="the dataset the page has open; nothing else travels")
 RESULT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
                      "phase": {"type": "string", "enum": list(PHASES)}, "panels": {"type": ["object", "null"], "default": None},

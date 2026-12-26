@@ -51,7 +51,7 @@ def test_a_proposal_is_accepted_only_on_its_own_dataset(two, which, auto):  # no
         app.config["agent"] = {**app.config["agent"], "max_level": "change"}
         reply = tab.post(f"grants/{gid}/level", {"level": "change", "page": tab.page, "version": tab.row(gid)["version"]})
         assert reply.status_code == 200, reply.get_data()
-    body = {"sha256": sha256, "page": tab.page, "auto": auto, **({"filters": {}} if auto else {})}
+    body = {"sha256": sha256, "page": tab.page, "auto": auto, **({"filters": {}, "names_compared": True} if auto else {})}
     for wrong in ({}, {"dataset": None}, {"dataset": given[1 - which]}, {"dataset": "x.zarr"}):
         reply = tab.post(f"proposals/{pid}/accept", {**body, **wrong})
         assert (reply.status_code, reply.get_json()["error"]) == (409, "other_dataset"), wrong

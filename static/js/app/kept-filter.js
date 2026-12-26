@@ -10,6 +10,9 @@ import { sameDatasetPath } from '../utils/deeplink.js';
 import { storableSessionStyles, isStyleOnly } from '../utils/session-style.js';
 import { builtinStyle } from '../panels/plot-utilities/plot-aesthetics-menu.js';
 import { fillFromDataset } from '../panels/plot-utilities/dataset-fill.js';
+import { givenByHand } from '../utils/view-diff.js';
+import { givenThing } from '../utils/names-given.js';
+import { groupSources } from '../utils/group-host.js';
 import { blockedAxisKeys } from '../panels/plot-utilities/large-plot-controls.js';
 
 /** The obs columns of the open dataset as the subset dialog lists them (`_index` is not a column of the filter). */
@@ -48,6 +51,32 @@ export function diffOnScreen(datasetPath, view, panels, keptWhere, sessionManage
     return settledDiff(...sides(datasetPath, view, panels, keptWhere, sessionManager, origin));
 }
 
+/** The colours the groups of a grouping (`{id, config}`) and the levels of its factors have on screen, by the thing they are of; null where they are not drawn. */
+function shownColours({ id, config }) {
+    const { sources } = groupSources();
+    const reply = sources.handlesOf(id).map((h) => h.read()).map((s) => s && s.values && s.values.reply).find(Boolean);
+    if (!reply || !Array.isArray(reply.groups) || !Array.isArray(config.partitionings)) return null;
+    const { groups, factors } = sources.coloursOf(id, reply), nth = new Map();
+    return new Map([...reply.groups.map((g, i) => [givenThing.group(g.key), groups[i]]),
+        ...config.partitionings.flatMap((factor, i) => {
+            const of = givenThing.source(factor), n = nth.get(of) || 0;
+            nth.set(of, n + 1);
+            return [...(factors[i] || [])].map(([level, colour]) => [givenThing.level(of, n, level), colour]);
+        })]);
+}
+
+/**
+ * Whether opening `view` (or, with `adds`, having its panels too) gives, changes or takes away a name given by hand, or gives a group a colour that another one of its
+ * grouping has or had: what an agent never does without a press.
+ */
+export function asksForNames(view, sessionManager, { adds = false } = {}) {
+    const before = adds ? null : { view: sessionManager.captureView(), shown: shownColours };
+    return [...givenByHand(before, { view }).values()].some((given) => given.asks);
+}
+
+/** The names and colours given by hand that a set of panels brings: `Map id -> {names, colours}`, in sentences. */
+export const namesInSet = (panels) => givenByHand(null, { panels });
+
 /** The two sides `changesFor` compares. */
 function sides(datasetPath, view, panels, keptWhere, sessionManager, origin) {
     const open = DataManager.getCurrentDataset();
@@ -57,6 +86,6 @@ function sides(datasetPath, view, panels, keptWhere, sessionManager, origin) {
     const fill = open && sameDatasetPath(open, datasetPath)
         ? async () => { const structure = await DataManager.getDatasetStructure(open); return (type, config) => { const plotType = type === 'gene-plot' ? 'genes' : 'cells'; return fillFromDataset(plotType, config, structure, blockedAxisKeys(plotType, structure, (DataManager.getCells() || []).length, Config.DEFAULTS)); }; }
         : undefined;
-    return [open ? { dataset: open, view: sessionManager.captureView(), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: _sourceOrder() } : null,
+    return [open ? { dataset: open, view: sessionManager.captureView(), shown: shownColours, dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: _sourceOrder() } : null,
         { dataset: datasetPath, view, origin, panels: view && view.layout ? undefined : panels, styleOnly: isStyleOnly({ view }) }];
 }

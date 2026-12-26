@@ -26,7 +26,8 @@
 import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
-import { withoutKeptNames } from './names-of-dataset.js';
+import { takeNames, withoutKeptNames } from './names-of-dataset.js';
+import { givenChanges } from './names-given.js';
 import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
@@ -178,13 +179,36 @@ function otherSettings(all, type) {
     return { label: `Other settings: ${named}`, old: null, new: null };
 }
 
+const rank = (row) => (row.key === 'name' ? 0 : row.hides ? 1 : 2);
+
+/** The rows of the names and colours given by hand that differ (names-given.js), each a sentence. */
+const givenRows = (given) => (given ? [...given.names.map((label) => ({ key: 'name', label, old: null, new: null })),
+    ...given.colours.map((label) => ({ key: given.asks ? 'name' : 'colour', label, old: null, new: null }))] : []);
+
+/** Settings without the names and colours given by hand, and with the order of the groups. */
+function namelessForm(form) {
+    const { rest } = takeNames(form);
+    const plain = Array.isArray(rest.sets) ? { ...rest, sets: rest.sets.map((set) => ({ ...set, color: undefined })) } : rest;
+    return { ...plain, order: form.order, ...(rest.groupOverrides ? {} : { groupOverrides: [] }) };      // none and no list are one
+}
+
+/**
+ * The names and colours given by hand that opening `after` in place of `before` would change (names-given.js `givenChanges`): `Map id -> {names, colours, asks}`.
+ * A panel the view does not name stays, closed: a name of it can come to stand on other cells. `before.shown(panel)`: the colours on screen of its groups.
+ */
+export function givenByHand(before, after) {
+    const [was, will] = [panelsOf(before || {}), panelsOf(after || {})];
+    const named = new Set(will.map(p => p.id));
+    return givenChanges(was, [...will, ...was.filter(p => !named.has(p.id))], { read: (p) => openedForm(p.type, p.config, {}) || p.config, shown: before && before.shown });
+}
+
 /**
  * What differs between an open panel and its incoming settings (design 0100-view-diff, sections 3 and 4): both are read through `openedForm`, the
  * settings the panel has once it is built, so what the card says is what opening does. Summary rows first, in the panel's own words; then the zoom;
  * then every differing key no differing summary row accounts for.
  */
 function changed(was, will, titles, env) {
-    const out = [];
+    const out = givenRows(env.given.get(will.id));
     const named = (p) => (p.config && typeof p.config.title === 'string' && p.config.title) || (p.title && p.title !== p.id ? p.title : '') || defaultTitle(p.type) || p.id;
     if (named(was) !== named(will)) out.push({ label: 'Title', old: named(was), new: named(will) });
     const a = openedForm(was.type, was.config, env.old);
@@ -194,20 +218,22 @@ function changed(was, will, titles, env) {
     // a key the page chooses when it opens is not a difference to show in numbers: the card says so in words (the summary rows of it go)
     const chosen = found.chosen;
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
-        .filter(r => !r.keys.some(k => chosen.includes(k)));
+        .filter(r => !r.keys.some(k => chosen.includes(k)) && !(r.label === 'Groups' && out.length));      // its rows say which group and what
+    const bareNames = [a, b].map(namelessForm);
+    const onlyNames = (k) => out.length > 0 && !same(a[k], b[k]) && same(bareNames[0][k], bareNames[1][k]);
     const hides = (k) => leavesOut(will.type, k, [a, b]);
     out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some(hides) ? { hides: true } : {}), ...rowsKey(keys) })));
     for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null });
     // every other differing key is named, unless a differing summary row says it (a row without `keys` accounts for nothing: it errs to naming twice)
     const said = new Set(rows.flatMap(r => r.keys));
-    const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9');
+    const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9' && !onlyNames(k));
     const onOff = (form, k) => (typeof (a[k] ?? b[k]) === 'boolean' ? (form[k] ? 'on' : 'off') : null);
     out.push(...others.filter(hides).map(k => ({ label: onOff(a, k) ? labelOf(will.type, k) : `${labelOf(will.type, k)}: changed`, old: onOff(a, k), new: onOff(b, k), hides: true, ...rowsKey([k]) })));
     const rest = others.filter(k => !hides(k));
     if (rest.length) out.push(otherSettings(rest, will.type));
     if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });
-    // what leaves cells, genes or groups out is said first: a plot with fewer points looks like another result
-    return out.sort((x, y) => !!y.hides - !!x.hides);
+    // a name that says something else comes first, then what leaves cells, genes or groups out: a plot with fewer points looks like another result
+    return out.sort((x, y) => rank(x) - rank(y));
 }
 
 /** The environment `openedForm` reads for one side: the built-in look, that side's default look table, and (when the page has the dataset) its own fill. */
@@ -271,6 +297,7 @@ export function diffViews(before, after) {
     env.new.survivorsUnordered = !Array.isArray(a.sourceOrder);
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
+    env.given = givenByHand(a, b);
     env.leaving = b.origin === 'proposal' ? a.siteStyle || {} : null;
     env.new.uses = referencesWithin([...new Map([...byId, ...incoming]).values()]).uses;
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
@@ -300,12 +327,14 @@ export function diffViews(before, after) {
             if (changes.length) differing.add(p.id);
             if (nowOpen) closing.set(p.id, changes);
             else if (changes.length) { add(p, 'changed', changes); panels[panels.length - 1].closed = true; }
+            else if (!now && b.origin === 'proposal' && env.given.has(p.id)) { add(p, 'new', givenRows(env.given.get(p.id))); panels[panels.length - 1].closed = true; }
             else counts.arrivesClosed += 1;
             continue;
         }
         if (!nowOpen) {
-            const changes = now ? changed(now, p, titles, env) : [];
-            if (changes.length) differing.add(p.id);
+            // a panel that was not there brings the names it holds: said of a view an agent wrote
+            const changes = now ? changed(now, p, titles, env) : b.origin === 'proposal' ? givenRows(env.given.get(p.id)) : [];
+            if (now && changes.length) differing.add(p.id);
             add(p, 'new', changes);
             continue;
         }
@@ -331,7 +360,8 @@ export function diffViews(before, after) {
     for (const p of was) {
         // open now, and not open in the incoming view (absent, or arriving closed): Load closes it
         const next = incoming.get(p.id);
-        if (isOpen(p) && !(next && isOpen(next))) add(p, 'closed', closing.get(p.id));
+        if (isOpen(p) && !(next && isOpen(next))) add(p, 'closed', closing.get(p.id) || (next ? [] : givenRows(env.given.get(p.id))));
+        else if (!next && env.given.has(p.id)) { add(p, 'changed', givenRows(env.given.get(p.id))); panels[panels.length - 1].closed = true; }
     }
     const view = viewRows;
     if (looks.differs) view.push({ key: 'look', label: 'Default plot look', old: null, new: null });

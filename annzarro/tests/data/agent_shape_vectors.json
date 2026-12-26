@@ -4490,6 +4490,78 @@
   },
   {
    "body": {
+    "names_compared": false,
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "names_compared": null,
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "names_compared"
+  },
+  {
+   "body": {
+    "names_compared": true,
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "names_compared": 0,
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "names_compared"
+  },
+  {
+   "body": {
+    "names_compared": 1.5,
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "names_compared"
+  },
+  {
+   "body": {
+    "names_compared": "",
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "names_compared"
+  },
+  {
+   "body": {
+    "names_compared": "x",
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "names_compared"
+  },
+  {
+   "body": {
+    "names_compared": [],
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "names_compared"
+  },
+  {
+   "body": {
+    "names_compared": {},
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "names_compared"
+  },
+  {
+   "body": {
     "dataset": "x",
     "page": "0123456789abcdef",
     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

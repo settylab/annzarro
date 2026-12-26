@@ -7,6 +7,7 @@
  */
 
 import { commands, limits } from './contract.js';
+import { oneLine } from '../utils/one-line.js';
 
 const CODE_SHAPE = /^[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}$/;
 const ADDRESS_SHAPE = /^https:\/\/[A-Za-z0-9.\-:[\]]+(?:\/[A-Za-z0-9._~-]+)*$/;
@@ -17,11 +18,7 @@ export const minutes = (seconds) => {
     return `${whole} minute${whole === 1 ? '' : 's'}`;
 };
 
-/** One short line of text that is not ours: control characters out, runs of space folded, cut to `max`. */
-export function oneLine(text, max = 100) {
-    const clean = String(text ?? '').replace(/[\p{C}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim();       // every control, format (bidi, zero-width, tag, soft hyphen) and unassigned character, as the server's label does
-    return clean.length > max ? `${clean.slice(0, max - 1)}\u2026` : clean;
-}
+export { oneLine };
 
 /** Text that is not ours, kept as lines (a reason, a description): control and direction characters out, at most `max` characters. */
 export function cleanBlock(text, max = 300) { // contract-value-ok: a character count for text the agent sends, not limits.unlockKeyS seconds

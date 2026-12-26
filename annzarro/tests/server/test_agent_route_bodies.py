@@ -500,9 +500,9 @@ def test_put_view_checks_the_body_before_the_grants(app_page):
 
 def test_accept_body_returns_its_six_keys_with_its_marks_defaulting_to_false():
     base = {"sha256": SHA, "page": PAGE}
-    assert form.accept_body(base) == {**base, "auto": False, "filters": None, "dataset": None, "here": False}
-    for given in ({"auto": True}, {"auto": False}, {"filters": {}}, {"auto": True, "filters": {"cell-table-t": {}}}, {"dataset": "a.zarr"}):
-        assert form.accept_body({**base, **given}) == {**base, "auto": False, "filters": None, "dataset": None, "here": False, **given}
+    assert form.accept_body(base) == {**base, "auto": False, "filters": None, "names_compared": False, "dataset": None, "here": False}
+    for given in ({"auto": True}, {"auto": True, "names_compared": True}, {"auto": False}, {"filters": {}}, {"auto": True, "filters": {"cell-table-t": {}}}, {"dataset": "a.zarr"}):
+        assert form.accept_body({**base, **given}) == {**base, "auto": False, "filters": None, "names_compared": False, "dataset": None, "here": False, **given}
 
 
 ACCEPT_REFUSED = [

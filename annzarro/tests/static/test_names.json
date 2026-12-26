@@ -2714,6 +2714,11 @@
   "test_undo_in_the_notice_works_after_a_step_away_and_back_with_every_panel_type",
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
  ],
+ "annzarro/tests/browser/test_agents_names.py": [
+  "test_a_set_to_add_that_brings_names_waits_and_says_them_and_one_without_arrives",
+  "test_names_that_come_back_as_they_were_and_a_color_nobody_has_go_through",
+  "test_what_says_something_else_of_a_group_waits_and_the_card_says_it_in_words"
+ ],
  "annzarro/tests/browser/test_agents_other_dataset.py": [
   "test_a_dataset_that_does_not_open_adds_nothing",
   "test_a_drawing_that_is_gone_after_the_switch_adds_nothing",
@@ -14980,6 +14985,19 @@
   "the merged list keeps the limit and says when it cut",
   "the regex flag is passed through and remembered"
  ],
+ "annzarro/tests/js/names-given.test.mjs": [
+  "a colour goes through where nobody else has or had it, and asks where two groups would share or swap theirs",
+  "a name given, changed, swapped or taken away is said in words, whatever holds it",
+  "a name is quoted, one line and cut: it cannot run on as words of the page",
+  "a name that stays while what it stands on becomes another is said, at first and second hand",
+  "a set or a column that goes takes its name with it: nothing is called otherwise",
+  "another palette, or the same from another color on, gives a group the color another one had: it asks and says which",
+  "no walk of three steps that nobody was asked about puts a name of the user on something else",
+  "the card and the lines name it first, and no sum stands for it",
+  "the first name of a grouping, and the last one gone, are told once: as the name",
+  "the genes of a list the user gave a title do not change without a press, whatever becomes of the title",
+  "the sections of a Cell-Gene Plot with a title of the user keep their genes and their titles"
+ ],
  "annzarro/tests/js/names-of-dataset.test.mjs": [
   "a dataset that moved keeps its names",
   "a plot that follows one group: laying the names aside does not make it \"changed\"",
@@ -18895,6 +18913,7 @@
   "test_a_flat_panel_list_is_cleaned_all_the_same",
   "test_a_full_list_refuses_the_next_and_names_what_waits",
   "test_a_new_proposal_leaves_the_one_the_user_looks_at_alone",
+  "test_a_page_that_does_not_say_it_looked_at_the_names_leaves_it_to_the_user",
   "test_a_page_that_does_not_say_what_its_tables_filter_leaves_it_to_the_user_and_the_agent_is_told",
   "test_a_panel_id_of_250_characters_is_a_check_error",
   "test_a_pause_leaves_the_card_the_user_can_still_decide",

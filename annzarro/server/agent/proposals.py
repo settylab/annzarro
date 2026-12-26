@@ -290,10 +290,11 @@ def _on_its_dataset(config, row, opened) -> bool:
     return datasets.is_open(config, _name(row["user"]), row["dataset"], opened)
 
 
-def accept(config, user, pid, sha256, page, auto=False, filters=None, opened=None, here=False) -> dict:
+def accept(config, user, pid, sha256, page, auto=False, filters=None, opened=None, here=False, names_compared=False) -> dict:
     """One locked step: pending and not being opened by a page, the same document, the grant and the dataset still the agent's, that dataset the one the page has open
     (``opened``), and, unasked, the level. ``here``: the user adds it to the open dataset, which is another one; the row is then ``closed``, as by a
-    Decline there (:func:`decline`). Unasked, the row stays pending until ``page`` says what became of it (:func:`opened`). Returns the row, with what it changes of the tables' ``filters`` the page has (:mod:`.table_filters`; none for a
+    Decline there (:func:`decline`). Unasked, the row stays pending until ``page`` says what became of it (:func:`opened`). ``names_compared``: the page looked whether it changes a name
+    given by hand; one that does not say so (an older page still open) gets a no. Returns the row, with what it changes of the tables' ``filters`` the page has (:mod:`.table_filters`; none for a
     press); ``ProposalError`` otherwise."""
     text = document_of(config, pid)[0]
     document = json.loads(text) if text else {}
@@ -328,6 +329,8 @@ def accept(config, user, pid, sha256, page, auto=False, filters=None, opened=Non
             may, why = levels.may_apply(config, grant, dict(row), page)
             if not may:
                 raise ProposalError("level", 403, why=why)
+            if not names_compared:
+                raise ProposalError("level", 403, why="names_not_compared")
             tables = unseen(row)
             if tables is not None:                        # only the user takes away a filter its agent does not know
                 row.update(why=form.WHY_FILTER_UNSEEN, unseen_filters=tables)

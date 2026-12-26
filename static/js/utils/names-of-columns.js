@@ -60,11 +60,17 @@ function readerOf(columns) {
         return fromSlots(formula, (ref) => plain(ref, names[formula.of.indexOf(ref)], depth));
     }
 
-    return { readsGroup, titleOf };
+    return { readsGroup, titleOf, plain };
 }
 
 /** Whether a table has a column whose name is of a group. */
 export const readsGroups = (columns) => { const { readsGroup } = readerOf(columns); return columns.some((c) => readsGroup(c)); };
+
+/** What each column of a group is called by itself: `Map column key -> text`. */
+export function generatedNames(columns) {
+    const { readsGroup, titleOf, plain } = readerOf(columns);
+    return new Map(columns.filter((c) => readsGroup(c)).map((c) => [getColumnKey(c), isStatistic(c) ? plain(c) : titleOf(c)]));
+}
 
 const reads = ({ formula }) => JSON.stringify([formula.f, formula.of]);
 /** What a line is titled by: a name of its own, else its key (written when it was drawn). */

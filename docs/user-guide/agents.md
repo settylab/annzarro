@@ -159,7 +159,9 @@ is one step of **Undo**. If you changed the view yourself after the proposal cam
 The notice of a change names the filters and searches of tables first, with what was there before and the panels they reach, then the first three other
 things AnnZarro found changed; **Review** lists them all. Each agent has one notice: its newest change, and below it what its earlier ones did to filters.
 **Undo** in the notice takes back that one change. Once the view was changed again, use **Undo** at the top, step by step. A change of the cells shown always asks, and so does a change of a filter or search that the
-agent has not seen as it is now.
+agent has not seen as it is now. A name always asks too: one given to a group, a set or a column by hand, changed, taken away, or left on other cells than before. The card says it first,
+for example “x” is called “z” here. A color of a group asks where another group of that grouping has it or had it, and so do
+another palette of groups and another title of a signature or a section, or other genes under it. What a name, a title or a color stands for never changes without a press.
 
 ## Plots it draws
 

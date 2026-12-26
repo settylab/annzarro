@@ -30,7 +30,7 @@ const isCount = (s) => isObject(s) && (INPUTS.some((k) => sourced(s[k])) || Arra
 const isTable = (s) => isObject(s) && Array.isArray(s.columns) && (isObject(s.namesOf) || readsGroups(s.columns));
 const holdsNames = (s) => isGrouping(s) || isCount(s) || isTable(s);
 const entryId = (o) => (Array.isArray(o.key) ? `k${JSON.stringify(o.key)}` : `n${o.name}`);
-const sourceId = (p) => JSON.stringify(['type', 'key', 'column', 'layer'].map((k) => (p && p.source && p.source[k]) || ''));
+export const sourceId = (p) => JSON.stringify(['type', 'key', 'column', 'layer'].map((k) => (p && p.source && p.source[k]) || ''));
 /** What a set is, whatever it is called; of one that follows the focus, not which gene that is now. */
 const setId = (set) => {
     const { levels, group, op, value } = set.member || {};
@@ -67,7 +67,7 @@ export function isStoreOf(store, path, relPath = null) {
 }
 
 /** The settings with `change` made to every factor: a grouping's partitionings, a Cell Count's inputs. */
-function eachFactor(settings, change) {
+export function eachFactor(settings, change) {
     const next = { ...settings };
     if (isGrouping(settings)) next.partitionings = settings.partitionings.map(change);
     for (const k of INPUTS) if (sourced(settings[k])) next[k] = change(settings[k]);
@@ -76,7 +76,7 @@ function eachFactor(settings, change) {
 }
 
 /** The settings without their names, and the names (null when there are none). */
-function takeNames(settings) {
+export function takeNames(settings) {
     if (isTable(settings)) {
         const { rest, columns } = takeColumnNames(settings);
         return { rest, names: columns.length ? { columns } : null };

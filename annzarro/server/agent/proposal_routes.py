@@ -95,7 +95,7 @@ def get_image(pid):
 def accept(pid):
     def run():
         upload = _body(form.accept_body, MAX_ACCEPT)
-        row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"], filters=upload["filters"],
+        row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"], filters=upload["filters"], names_compared=upload["names_compared"],
                                opened=upload["dataset"], here=upload["here"])
         if not upload["auto"]:              # recorded once it is on screen (``put_result``)
             _event(row, 'You added a proposal of "{agent}" for {dataset} to another dataset.' if upload["here"]

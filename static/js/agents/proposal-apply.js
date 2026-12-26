@@ -15,7 +15,7 @@ import { forAnother, anotherWords } from './other-dataset.js';
 import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
-import { diffOnScreen } from '../app/kept-filter.js';
+import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
 import { Config } from '../config.js';
 import { DatasetState } from '../utils/dataset-state.js';
@@ -439,13 +439,15 @@ export function createProposals(env) {
             const compare = async () => diffOnScreen(host().dataset(), plan.view, undefined, host().keptWhere(), SessionManager, 'proposal');
             const diff = plan ? await compare().catch((error) => { console.warn('What a proposal changes could not be listed:', error); return null; }) : null;
             if (!onItsDataset(proposal)) return { status: 'other_dataset' };
+            // a name says what a group is: none is given, changed or taken away without a press, nor a color another group has
+            if (auto && asksForNames(panelSetToView(got.document).view, SessionManager, { adds: proposal.mode === MODE.add })) return { status: 'names' };
             if (plan && !diff) return { status: 'not_compared' };      // nobody pressed, and nobody could be told what changes: the user decides
             // the server first: nothing on screen is touched until it has said yes
             const before = plan && SessionManager.captureView();
             const filters = plan && filtersOnScreen(before);
             let said = null;
             try {
-                said = await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: host().dataset(), ...(auto ? { auto: true } : {}), ...(plan ? { filters } : {}) });
+                said = await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: host().dataset(), ...(auto ? { auto: true, names_compared: true } : {}), ...(plan ? { filters } : {}) });
             } catch (error) {
                 if (!auto) say(refusedWords(error, 'Not accepted'), 'warning');
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };

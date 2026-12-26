@@ -74,7 +74,7 @@ class World:
         return payload
 
     def body(self, pid, **extra):
-        return {"sha256": self.page.get(f"proposals/{pid}").get_json()["sha256"], "page": PAGE, "dataset": "a.zarr", **extra}
+        return {"sha256": self.page.get(f"proposals/{pid}").get_json()["sha256"], "page": PAGE, "dataset": "a.zarr", **({"names_compared": True} if extra.get("auto") else {}), **extra}
 
     def accept(self, pid, **extra):
         return self.page.post(f"proposals/{pid}/accept", self.body(pid, **extra))
@@ -527,6 +527,17 @@ def test_an_agent_revoked_while_a_page_opens_its_proposal(opening, phase, status
     assert world.page.post(f"grants/{world.gid}/revoke", {}).status_code == 200
     world.page.post(f"proposals/{pid}/result", body)
     assert world.rows()[pid]["status"] == status and len(_lines(world)) == (phase == "accepted")
+
+
+def test_a_page_that_does_not_say_it_looked_at_the_names_leaves_it_to_the_user(world, monkeypatch):
+    from annzarro.server.agent import levels
+    monkeypatch.setattr(levels, "may_apply", lambda *given: (True, None))
+    for mode in ("replace", "add"):
+        pid = world.ok(mode=mode)["proposal"]
+        reply = world.accept(pid, auto=True, filters={}, names_compared=False)
+        assert (reply.status_code, reply.get_json()) == (403, {"error": "level", "why": "names_not_compared"})
+        assert world.get(pid)["status"] == "pending"
+        assert world.accept(pid, auto=True, filters={}).status_code == 200
 
 
 def test_a_page_that_does_not_say_what_its_tables_filter_leaves_it_to_the_user_and_the_agent_is_told(world, monkeypatch):

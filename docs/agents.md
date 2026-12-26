@@ -725,7 +725,8 @@ asking.
 Whatever the level, these always wait for the user: another dataset, a question of the page (such as "Load all?"), consent to an
 external service, saving, deleting or renaming, anything about agents or settings, a proposal of more than {limit}`levels.MAX_UNASKED_PANELS` panels, a
 `replace` proposal with a `subset` key, which changes the cells shown (so leave `subset` out), and one that changes or takes away a filter or search of a table, or what follows it, that
-you have not seen as it is now (`why` says so): call `get_view` first. A first filter on a table without one needs no look. The notice names each
+you have not seen as it is now (`why` says so): call `get_view` first. So does any proposal, of either mode, that gives, changes or takes away a name of a group, a level, a set or
+a column of one group, that leaves such a name on other cells, that gives a group a color another group of its grouping has or had, that gives groups another palette, or that changes the title of a signature or of a section, or the genes under a title that is not AnnZarro's own, whoever gave it: what a name, a title or a color stands for never changes without a press. Leave them as `get_view` gave them. A first filter on a table without one needs no look. The notice names each
 filter that changed, with the words of the one before, and the panels it reaches.
 
 **Another dataset.** An allowed agent works with the datasets the user gave it, at **Allow** or later in its row; you cannot add one yourself.

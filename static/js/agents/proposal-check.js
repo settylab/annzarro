@@ -39,7 +39,7 @@ export const inOrder = (value) => (Array.isArray(value) ? value.map(inOrder) : v
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, inOrder(value[key])])) : value);
 const isFiltered = ({ searchText, searchBuilderConfig: filter }) => !!searchText || !!(filter && filter.criteria && filter.criteria.length);
 const panelsOf = (plan) => new Map([...linkPanels(plan && plan.view), ...((plan && plan.closedPanels) || [])].map((p) => [p.id, p]));
-const titled = (panel) => panel && ((panel.config && panel.config.title) || panel.title || panel.id);
+export const titled = (panel) => panel && ((panel.config && panel.config.title) || panel.title || panel.id);
 
 /**
  * The filter and search of every table in `view`, closed ones too, as an accept without a press sends them: `{table id: {config, follows, closed}}`.
@@ -145,7 +145,7 @@ export function changeLines({ view, panels }, tables = new Set(), reach = new Se
     const told = (p, c) => (c.key === 'rows' && tables.has(p.id)) || (c.key === 'follows' && reach.has(p.id));
     const lines = panels.flatMap((p) => [
         ...(p.status === 'changed' || p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]]), // enum-scan-ok: a panel of the comparison that closes, no status of a proposal
-        ...p.changes.filter((c) => !told(p, c)).map((c) => [c.hides ? 0 : 2, `${quoted(p.title)}${p.closed ? ' (closed)' : ''} ${changeLine(c)}`])]);
+        ...p.changes.filter((c) => !told(p, c)).map((c) => [c.key === 'name' ? -1 : c.hides ? 0 : 2, `${quoted(p.title)}${p.closed ? ' (closed)' : ''}${['name', 'colour'].includes(c.key) ? ':' : ''} ${changeLine(c)}`])]);
     return [...lines, ...view.map((c) => [2, changeLine(c)])].sort(([a], [b]) => a - b).map(([, line]) => line);
 }
 

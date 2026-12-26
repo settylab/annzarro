@@ -3,7 +3,8 @@
  * so text an agent or a dataset chose can never become an element (the page's Agents code has no `innerHTML` at all).
  */
 
-import { oneLine, cleanBlock } from './connect-prompt.js';
+import { cleanBlock } from './connect-prompt.js';
+import { oneLine, quotedLine } from '../utils/one-line.js';
 import { limits } from './contract.js';
 
 /**
@@ -29,8 +30,7 @@ export function h(tag, props = {}, ...children) {
  */
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const AGENT_LINE_MAX = limits.nameChars;
-// a quotation mark inside would end the quotation, and what follows would read as AnnZarro's own words
-export const quoted = (text, max = AGENT_LINE_MAX) => `\u201c${oneLine(text, max).replace(/[\u201c-\u201f\u275d\u275e\u301d-\u301f\uff02]/g, '"')}\u201d`;
+export const quoted = (text, max = AGENT_LINE_MAX) => quotedLine(text, max);
 /** An agent, named in a sentence of AnnZarro's: the word agent stands before every name, which the agent chose itself. */
 export const theAgent = (name) => `the agent ${quoted(name || 'agent')}`;
 /** The one caption over words an agent wrote. */
