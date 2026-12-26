@@ -780,7 +780,7 @@ def test_a_page_that_judged_by_an_older_answer_is_told_by_the_server(server, bro
     card = _card(page, row)
     mock.other_files.add(a)
     page.click(f"{card} button:has-text('Accept')")
-    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('This proposal belongs to another dataset. Open that one, then accept it.')", timeout=15000)
+    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('The open dataset changed, so nothing was done. Choose again on the card.')", timeout=15000)
     assert row["status"] == "pending" and _tiles(page) == [P1] and not _results(mock)
     ctx.close()
 

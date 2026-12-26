@@ -386,7 +386,7 @@ def test_after_the_first_decision_every_later_one_is_told_it(world, at, first, s
     if first == "accept":
         assert world.page.post(f"proposals/{pid}/accept", body).get_json() == {"status": "accepted"}
     elif first == "decline":
-        assert world.page.post(f"proposals/{pid}/decline", {}).get_json() == {"status": "declined"}
+        assert world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"}).get_json() == {"status": "declined"}
     elif first == "withdraw":
         assert world.tool("withdraw_proposal", pid)[0] == {"proposal": pid, "status": "withdrawn"}
     elif first == "expire":
@@ -565,7 +565,7 @@ def test_a_result_holds_no_condition_the_proposal_did_not_name(world):
     subset = world.get(pid)["result"]["subset"]
     assert subset["n"] == 5 and subset["n_total"] == 9 and subset["applied"] == {"where": [{**mine, "values": ["x"]}]}
     assert "USERS" not in world.stored_text()
-    world.page.post(f"proposals/{pid}/decline", {})
+    world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"})
     plain = world.ok()["proposal"]
     world.result(plain, "preview", subset={"requested": None, "applied": applied, "n": 5, "n_total": 9})
     assert world.get(plain)["result"]["subset"] is None, "a proposal without a subset has none to report"
@@ -592,7 +592,7 @@ def test_which_result_a_state_takes(world, phase, state, kept):
     if state == "accepted":
         world.accept(pid)
     if state == "declined":
-        world.page.post(f"proposals/{pid}/decline", {})
+        world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"})
     reply = world.result(pid, phase)
     assert (reply.status_code, reply.get_json()) == (200, {"kept": kept})
 
@@ -634,7 +634,7 @@ def test_a_wait_on_an_ended_proposal_takes_no_mark_and_one_wait_at_a_time(world,
     assert limits.begin_wait(world.app.config, world.gid, world.user) == "given", "as a wait on a drawing would"
     refused = world.tool("wait_for_decision", first)
     assert refused.status_code == 429 and refused.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
-    world.page.post(f"proposals/{first}/decline", {})
+    world.page.post(f"proposals/{first}/decline", {"dataset": "a.zarr"})
     assert world.tool("wait_for_decision", first)[0]["status"] == "declined"
 
 
@@ -840,7 +840,7 @@ def test_a_result_holds_the_users_n_and_seed_no_more_than_their_filter(world):
         world.result(pid, "preview", subset={"requested": requested, "applied": applied, "n": 5, "n_total": 9})
         told = world.get(pid)["result"]["subset"]
         assert told["requested"] == {"where": [mine]} and told["applied"] == kept
-        world.page.post(f"proposals/{pid}/decline", {})
+        world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"})
 
 
 @pytest.mark.parametrize("auth", [True, False])
@@ -892,7 +892,7 @@ def test_a_result_that_does_not_fit_is_not_kept_and_the_review_still_stands(worl
 def test_an_ended_proposal_gives_up_its_document_and_result_for_a_newer_result(world, monkeypatch):
     old = world.ok()["proposal"]
     _result_row(world, old)
-    world.page.post(f"proposals/{old}/decline", {})
+    world.page.post(f"proposals/{old}/decline", {"dataset": "a.zarr"})
     pid = world.ok()["proposal"]
     monkeypatch.setattr(proposals, "USER_BYTES", sum(proposals._size(r) for r in world.rows().values()) + 200)
     assert world.result(pid, "preview", panels={TILE: RECORD}).get_json() == {"kept": True}

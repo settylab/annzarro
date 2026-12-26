@@ -502,7 +502,7 @@ def test_accept_body_returns_its_five_keys_with_the_two_marks_defaulting_to_fals
     base = {"sha256": SHA, "page": PAGE}
     assert form.accept_body(base) == {**base, "auto": False, "table_filter": False, "dataset": None}
     for given in ({"auto": True}, {"auto": False}, {"table_filter": True}, {"auto": True, "table_filter": True}, {"dataset": "a.zarr"}):
-        assert form.accept_body({**base, **given}) == {**base, "auto": False, "table_filter": False, "dataset": None, **given}
+        assert form.accept_body({**base, **given}) == {**base, "auto": False, "table_filter": False, "dataset": None, "here": False, **given}
 
 
 ACCEPT_REFUSED = [
@@ -513,7 +513,7 @@ ACCEPT_REFUSED = [
     {"sha256": SHA, "page": PAGE[:15]}, {"sha256": SHA, "page": PAGE + "0"}, {"sha256": SHA, "page": PAGE.upper()},
     {"sha256": SHA, "page": 1234567}, {"sha256": SHA, "page": None},
     {"sha256": SHA, "page": PAGE, "auto": "yes"}, {"sha256": SHA, "page": PAGE, "auto": 1}, {"sha256": SHA, "page": PAGE, "auto": 0},
-    {"sha256": SHA, "page": PAGE, "auto": None},
+    {"sha256": SHA, "page": PAGE, "auto": None}, {"sha256": SHA, "page": PAGE, "here": 1}, {"sha256": SHA, "page": PAGE, "here": True, "auto": True},
 ]
 
 
@@ -522,14 +522,15 @@ def test_accept_body_refuses_with_none(body):
     assert form.accept_body(body) is None
 
 
-def test_decline_body_is_the_empty_object_and_nothing_else():
-    assert form.decline_body({}) == {}
+def test_decline_body_is_the_open_dataset_and_nothing_else():
+    assert form.decline_body({}) == {"dataset": None} and form.decline_body({"dataset": "a.zarr"}) == {"dataset": "a.zarr"}
     for body in (None, [], "text", 5, False, {"x": 1}, {"sha256": SHA}, {"page": PAGE}, {"auto": True}):
         assert form.decline_body(body) is None
 
 
-def test_decline_body_equal_to_an_empty_dict_is_all_it_checks():
-    assert form.decline_body({}) == {} and form.decline_body({}) is not None
+def test_decline_body_takes_a_dataset_as_accept_does():
+    for wrong in (5, [], {}, True, "x" * 1001):
+        assert form.decline_body({"dataset": wrong}) is None and form.accept_body({"sha256": SHA, "page": PAGE, "dataset": wrong}) is None
 
 
 def test_result_body_normal_form_for_the_smallest_body():
@@ -640,7 +641,7 @@ def test_accept_a_well_formed_hash_that_is_not_the_proposals_is_hash_mismatch(pr
 
 def test_accept_checks_the_body_before_the_state_of_the_proposal(prop):
     world, page, pid = prop
-    assert page.post(f"proposals/{pid}/decline", {}).status_code == 200
+    assert page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"}).status_code == 200
     refused(page.post(f"proposals/{pid}/accept", {}), 400, "bad_body")
     refused(page.post(f"proposals/{pid}/accept", {"sha256": SHA, "page": PAGE}), 409, "not_pending", status="declined")
 
@@ -658,17 +659,17 @@ def test_accept_of_an_unknown_proposal_after_a_good_body_is_not_found(prop):
 
 def test_decline_valid_empty_body_answers_the_status(prop):
     _, page, pid = prop
-    reply = page.post(f"proposals/{pid}/decline", {})
+    reply = page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"})
     assert (reply.status_code, reply.get_json()) == (200, {"status": "declined"})
 
 
 @pytest.mark.parametrize("body", [[], "text", 5, None])
 def test_decline_reads_a_body_that_is_not_an_object_as_the_empty_object(prop, body):
-    """SURPRISE: ``guard.body`` makes these ``{}``, which ``decline_body`` accepts, so they decline."""
+    """SURPRISE: ``guard.body`` makes these ``{}``, which ``decline_body`` accepts, so they decline: no dataset is named."""
     _, page, pid = prop
     reply = page.client.post(f"/api/v1/agent/proposals/{pid}/decline", headers=page.headers, json=body) if body is not None else \
         page.client.post(f"/api/v1/agent/proposals/{pid}/decline", headers=page.headers)
-    assert (reply.status_code, reply.get_json()) == (200, {"status": "declined"})
+    assert (reply.status_code, reply.get_json()) == (200, {"status": "closed"})
 
 
 @pytest.mark.parametrize("body", [{"zzz": 1}, {"sha256": SHA}, {"page": PAGE}, {"auto": False}, {"sha256": SHA, "page": PAGE}])
@@ -679,8 +680,8 @@ def test_decline_refuses_any_key_as_bad_body(prop, body):
 
 def test_decline_twice_names_the_state_it_lost_to(prop):
     _, page, pid = prop
-    assert page.post(f"proposals/{pid}/decline", {}).status_code == 200
-    refused(page.post(f"proposals/{pid}/decline", {}), 409, "not_pending", status="declined")
+    assert page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"}).status_code == 200
+    refused(page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"}), 409, "not_pending", status="declined")
 
 
 def test_decline_body_over_4_kib_is_too_large(prop):
@@ -693,7 +694,7 @@ def test_result_valid_body_on_a_pending_proposal_is_kept_and_on_a_declined_one_i
     body = {"sha256": _sha(world, pid), "page": PAGE, "phase": "preview", "dataset": "a.zarr"}
     reply = page.post(f"proposals/{pid}/result", body)
     assert (reply.status_code, reply.get_json()) == (200, {"kept": True})
-    assert page.post(f"proposals/{pid}/decline", {}).status_code == 200
+    assert page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"}).status_code == 200
     reply = page.post(f"proposals/{pid}/result", body)
     assert (reply.status_code, reply.get_json()) == (200, {"kept": False})
 

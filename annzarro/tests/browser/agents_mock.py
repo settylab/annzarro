@@ -319,15 +319,15 @@ class AgentMock:
             return 409, {"error": "not_pending", "status": row["status"]}, {}
         if op != "decline" and upload["sha256"] != row["sha256"]:
             return 409, {"error": "hash_mismatch"}, {}
-        here = op != "decline" and self.is_open(row["dataset"], upload["dataset"])
+        here = self.is_open(row["dataset"], upload["dataset"])
         if op == "accept":
-            if not here:
-                return 409, {"error": "other_dataset", "next": proposals.NOT_OPEN}, {}
+            if not upload["dataset"] or here == upload["here"]:
+                return 409, {"error": "other_dataset", "next": proposals.OPEN_CHANGED}, {}
             if upload["auto"]:
                 return 403, {"error": "level", "why": "level_ask"}, {}
-            row.update(status="accepted", applied="by_user", decided_ts=now, reviewing_until=None)
+            row.update(status="closed" if upload["here"] else "accepted", applied=None if upload["here"] else "by_user", decided_ts=now, reviewing_until=None)
         elif op == "decline":
-            row.update(status="declined", decided_ts=now, reviewing_until=None)
+            row.update(status="declined" if here else "closed", decided_ts=now, reviewing_until=None)
         else:
             wanted = "accepted" if upload["phase"] == "accepted" else "pending"
             if not here:

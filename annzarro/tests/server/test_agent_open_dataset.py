@@ -55,7 +55,7 @@ def test_a_proposal_is_accepted_only_on_its_own_dataset(two, which, auto):  # no
     for wrong in ({}, {"dataset": None}, {"dataset": given[1 - which]}, {"dataset": "x.zarr"}):
         reply = tab.post(f"proposals/{pid}/accept", {**body, **wrong})
         assert (reply.status_code, reply.get_json()["error"]) == (409, "other_dataset"), wrong
-        assert "belongs to another dataset" in reply.get_json()["next"]
+        assert reply.get_json()["next"] == "The open dataset changed, so nothing was done. Choose again on the card."
     assert tab.get(f"proposals/{pid}").get_json()["status"] == "pending"
     assert tab.post(f"proposals/{pid}/accept", {**body, "dataset": given[which]}).get_json() == {"status": "accepted"}
 
@@ -172,3 +172,65 @@ def test_the_end_of_a_line_is_not_cut_off_by_long_names(tmp_path):
         for lost in (datasets.NOT_GIVEN, datasets.UNREADABLE, datasets.MOVED):
             text = activity.about(app.config, "owner", lost.record, "/" + "d" * 400, **longest)["text"]
             assert text.endswith(" ended.") and "a" * 40 in text, text
+
+
+# ---- a proposal while another dataset is open -----------------------------------------------------------------------------------------
+
+def _closed(app, tab, given, press):
+    """What the agent is told, whole but for ids and times, of a proposal ended by ``press(proposal id, sha256)`` after a preview on its own dataset."""
+    agent, _, pid, sha256 = proposal_of(app, tab, given, 0, see_view=True)
+    body = {"sha256": sha256, "page": tab.page, "panels": {TILE: RECORD}, "subset": SUBSET}
+    assert tab.post(f"proposals/{pid}/result", {**body, "phase": "preview", "dataset": given[0]}).get_json() == {"kept": True}
+    assert press(pid, sha256) == {"status": "closed"}
+    for phase in ("preview", "accepted", "discarded"):
+        for opened in given:
+            assert tab.post(f"proposals/{pid}/result", {**body, "phase": phase, "dataset": opened}).get_json() == {"kept": False}
+    told = [ask(agent, tool, **args) for tool, args in (("get_proposal", {"proposal": pid}), ("wait_for_decision", {"proposal": pid}), ("whoami", {}))]
+    ids = {pid: "<id>"}
+    for answer in told[:2]:
+        assert answer["status"] == "closed" and answer["applied"] is None and answer["why"] is None
+        assert answer["next"] == "The user closed this proposal while its dataset was not open. Do not propose the same again unless they ask."
+        for key in ("created", "expires", "decided"):
+            assert answer.pop(key)
+        answer["result"].pop("at")
+        answer["proposal"] = ids[answer["proposal"]]
+    return told[:2], sorted(told[2])
+
+
+def test_added_to_the_open_dataset_and_declined_there_are_one_answer_to_the_agent(two):  # noqa: F811
+    app, tab, given = two
+    here = {"page": tab.page, "dataset": given[1], "here": True}
+    added = _closed(app, tab, given, lambda pid, sha256: tab.post(f"proposals/{pid}/accept", {**here, "sha256": sha256}).get_json())
+    declined = _closed(app, tab, given, lambda pid, sha256: tab.post(f"proposals/{pid}/decline", {"dataset": given[1]}).get_json())
+    assert added == declined
+
+
+@pytest.mark.parametrize("opened,status", [({"dataset": 0}, "declined"), ({"dataset": 1}, "closed"), ({"dataset": None}, "closed"), ({}, "closed")],
+                         ids=["its own", "another", "none", "not said"])
+def test_a_plain_no_is_heard_where_the_proposals_dataset_is_open(two, opened, status):  # noqa: F811
+    app, tab, given = two
+    agent, _, pid, _ = proposal_of(app, tab, given, 0)
+    assert tab.post(f"proposals/{pid}/decline", {k: v if v is None else given[v] for k, v in opened.items()}).get_json() == {"status": status}
+    assert ask(agent, "get_proposal", proposal=pid)["status"] == status
+
+
+def test_only_the_users_press_adds_a_proposal_to_another_dataset(two):  # noqa: F811
+    app, tab, given = two
+    app.config["agent"] = {**app.config["agent"], "max_level": "change"}
+    _, gid, pid, sha256 = proposal_of(app, tab, given, 0)
+    assert tab.post(f"grants/{gid}/level", {"level": "change", "page": tab.page, "version": tab.row(gid)["version"]}).status_code == 200
+    body = {"sha256": sha256, "page": tab.page, "here": True}
+    unasked = tab.post(f"proposals/{pid}/accept", {**body, "dataset": given[1], "auto": True})
+    assert (unasked.status_code, unasked.get_json()) == (400, {"error": "bad_body"})
+    for opened in (given[0], None, ""):          # its own is open by now, or none
+        late = tab.post(f"proposals/{pid}/accept", {**body, "dataset": opened})
+        assert (late.status_code, late.get_json()) == (409, {"error": "other_dataset", "next": "The open dataset changed, so nothing was done. Choose again on the card."})
+    assert tab.get(f"proposals/{pid}").get_json()["status"] == "pending"
+
+
+def test_a_proposal_whose_agent_was_revoked_is_not_added_anywhere(two):  # noqa: F811
+    app, tab, given = two
+    _, gid, pid, sha256 = proposal_of(app, tab, given, 0)
+    assert tab.post(f"grants/{gid}/revoke", {}).status_code == 200
+    late = tab.post(f"proposals/{pid}/accept", {"sha256": sha256, "page": tab.page, "dataset": given[1], "here": True})
+    assert (late.status_code, late.get_json()) == (409, {"error": "not_pending", "status": "withdrawn"})
