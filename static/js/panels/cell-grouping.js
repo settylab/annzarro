@@ -28,7 +28,7 @@
 import { PanelManager } from '../panel-manager.js';
 import { createPopover } from '../ui/popover.js';
 import { inlineRename } from '../ui/inline-rename.js';
-import { createEntityCard } from '../ui/entity-card.js';
+import { createCardRedraw, createEntityCard } from '../ui/entity-card.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
@@ -382,7 +382,7 @@ function createFactors({ D, id, model, on }) {
         const out = [ul];
         if (cut) {
             out.push(el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-levels__more',
-                on: { click: () => { showAll.add(i); paint(); } } }, `… ${fmt(total - LONG)} more`));
+                on: { click: () => { showAll.add(i); redraw.paint(); } } }, `… ${fmt(total - LONG)} more`));
         }
         return out;
     }
@@ -413,7 +413,7 @@ function createFactors({ D, id, model, on }) {
             if (!move && started) focusRow = { index: i, id: r.id };
             const next = renameLevel(p, r.id, text, defaultsOf(i).get(r.id));
             if (keep && JSON.stringify(next) !== JSON.stringify(p)) commitFactor(i, next, `rename level ${r.was || r.label}`);
-            else paint();
+            else redraw.paint();
         };
         const neighbour = (by) => {
             const rows = levelRows(p, info, defaultsOf(i)).filter((x) => canRename(p, x));
@@ -459,7 +459,7 @@ function createFactors({ D, id, model, on }) {
         if (colour) li.append(levelSwatch({ D, id: r.id, label: r.label, colour, pick: (css) => commitFactor(i, withOverride(p, r.id, css), `color level ${r.label}`) }));
         if (canRename(p, r)) {
             li.append(el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-level__rename', title: `Rename ${r.label}`,
-                aria: { label: `Rename ${r.label}` }, on: { click: () => { renaming = { index: i, id: r.id }; paint(); } } }, '✎'));
+                aria: { label: `Rename ${r.label}` }, on: { click: () => { renaming = { index: i, id: r.id }; redraw.paint(); } } }, '✎'));
         }
         return li;
     }
@@ -632,6 +632,7 @@ function createFactors({ D, id, model, on }) {
     }
 
     const cards = [];       // the entity cards on the page now: their menus are destroyed when the list is drawn again
+    const redraw = createCardRedraw({ cards: () => cards, draw, menus: () => { const m = model(), ps = m.recipe.partitionings; return ps.map((p, i) => [p.source, cardMenuItems(i, ps.length, factorKind(p), m.missing.has(i))]); } });
 
     function card(i, p, n) {
         const m = model();
@@ -648,7 +649,7 @@ function createFactors({ D, id, model, on }) {
             title: factorTitle(p, m.titleOf, missing), summary: factorSummary(p, info), preview: levelPreview(info, mergedLabels(p, i)),
             controls: [open, overLink({ el, p, known: m.overKnown, open: () => edit.btn.click() }), edit.btn].filter(Boolean), onOpen: () => edit.btn.click(),
             onMove: (from, to) => moveTo(from, to, factorTitle(model().recipe.partitionings[from], model().titleOf)),
-            menu: { label: `More for ${name}`, items: cardMenuItems(i, n, kind, missing), onOp: (op) => runOp(op, i, name) } });
+            menu: { label: `More for ${name}`, items: cardMenuItems(i, n, kind, missing), onOp: (op) => runOp(op, i, name) }, onMenuClose: redraw.menuClosed });
         cards.push(made);
         return made.element;
     }
@@ -660,7 +661,7 @@ function createFactors({ D, id, model, on }) {
         return out;
     }
 
-    function paint() {
+    function draw() {
         const m = model();
         const n = m.recipe.partitionings.length;
         for (const k of [...editors.keys()]) {
@@ -710,19 +711,17 @@ function createFactors({ D, id, model, on }) {
         /** The cards: they stay, one line each, when the controls are hidden. */
         listElement: list,
         wanted,
-        paint,
+        paint: redraw.paint,
         /** Open a factor's editor (a status action: "Choose levels of sample"). */
         expand(i) {
             const entry = editors.get(i);
             // after the click on the status action has finished: that click is outside the pop-over, which would close it
             if (entry) setTimeout(() => { if (!entry.pop.isOpen()) entry.pop.open(); }, 0);
         },
-        closeMenus() {
-            closeMenu();
-        },
+        closeMenus: closeMenu,
         destroy() {
             addMenu.destroy();
-            for (const old of cards.splice(0)) old.destroy();
+            redraw.destroy();
             for (const entry of editors.values()) {
                 entry.pop.destroy();
                 for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();

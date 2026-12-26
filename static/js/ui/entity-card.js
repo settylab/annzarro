@@ -17,6 +17,28 @@ import { stepFromKey, attachDrag } from './row-moves.js';
 let descriptions = 0;     // ids of the hidden descriptions
 
 /**
+ * The redraw of a list of cards. A card drawn anew takes its open ⋯ menu from under the pointer, so while a menu is open the redraw waits
+ * until it closes. It does not wait where that menu would be wrong: a card came, went or moved, or the open card's menu offers something else.
+ * @param {{cards: () => Array<{menuOpen: () => boolean, destroy: () => void}>, menus: () => Array<[any, any]>, draw: () => void}} o - the cards on the page now; of
+ *   each card to be drawn, as plain data, what it stands for and what its menu offers; draws them
+ * @returns {{paint: () => boolean, menuClosed: () => void, destroy: () => void}} `paint` says whether it drew; `menuClosed` is each card's `onMenuClose`; `destroy` ends the cards with it
+ */
+export function createCardRedraw({ cards, menus, draw }) {
+    let drawn = [], waits = false;
+    function paint() {
+        const now = menus().map((pair) => pair.map((part) => JSON.stringify(part)));
+        const open = cards().findIndex((card) => card.menuOpen());
+        waits = open >= 0 && now.length === drawn.length && now.every(([what, offers], i) => what === drawn[i][0] && (i !== open || offers === drawn[i][1]));
+        if (waits) return false;
+        drawn = now;
+        draw();
+        return true;
+    }
+    // the click that closed the menu ends first: it may be on a card
+    return { paint, menuClosed: () => setTimeout(() => { if (waits) paint(); }, 0), destroy: () => { waits = false; for (const card of cards()) card.destroy(); } };
+}
+
+/**
  * @param {Object} o
  * @param {(tag: string, props?: Object, ...kids: any[]) => HTMLElement} o.el - the DOM helper (D.el)
  * @param {number} o.index - the position (shown as n + 1, and the target of a move)
@@ -36,14 +58,15 @@ let descriptions = 0;     // ids of the hidden descriptions
  *   in place: from the menu, or by a double click on the title. The list that redraws its cards owns the edit in progress:
  *   `onDraft(text)` hears the text as it is typed (null when the editor is left) and a card built with `active` (the text so
  *   far) opens the editor again, so a redraw never takes it away
+ * @param {() => void} [o.onMenuClose] - the ⋯ menu has closed (createCardRedraw)
  * @param {() => void} [o.onOpen]
  * @param {(from: number, to: number) => void} [o.onMove]
  * @param {string} [o.description] - read after the head's name by a screen reader (`aria-describedby` on a visually hidden span): its position, kind and keys
  * @param {boolean} [o.horizontalKeys] - Alt+Left and Alt+Right move it too (a chip in a wrapping row)
- * @returns {{element: HTMLLIElement, head: HTMLElement, more: HTMLButtonElement, destroy: () => void}}
+ * @returns {{element: HTMLLIElement, head: HTMLElement, more: HTMLButtonElement, menuOpen: () => boolean, destroy: () => void}}
  */
 export function createEntityCard({ el, index, title, summary = '', preview = '', note = '', quietNote = false, missing = false, kind, className = '', dragType,
-    headLabel, headTitle = '', controls = [], menu, rename = null, onOpen = null, onMove = null, horizontalKeys = false, description = '' }) {
+    headLabel, headTitle = '', controls = [], menu, rename = null, onMenuClose = null, onOpen = null, onMove = null, horizontalKeys = false, description = '' }) {
     const describedBy = description ? `az-card-description-${++descriptions}` : null;
     let destroyed = false;
     let openTimer = null;
@@ -106,9 +129,13 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
                     on: { click: () => { if (op === 'rename') renameWanted = true; else menu.onOp(op); } } }, label));
             }
         },
-        onClose: () => { if (renameWanted) { renameWanted = false; if (!destroyed) startRename(title, true); } } });
+        onClose: () => {
+            if (destroyed) return;
+            if (renameWanted) { renameWanted = false; startRename(title, true); }
+            if (onMenuClose) onMenuClose();
+        } });
 
     attachDrag({ row: li, handle: li, index, dragType, onMove });
     if (rename && rename.active !== undefined && rename.active !== null) startRename(rename.active, false);
-    return { element: li, head, more, destroy: () => { destroyed = true; clearTimeout(openTimer); pop.destroy(); } };
+    return { element: li, head, more, menuOpen: pop.isOpen, destroy: () => { destroyed = true; clearTimeout(openTimer); pop.destroy(); } };
 }

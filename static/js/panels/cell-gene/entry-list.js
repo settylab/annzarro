@@ -2,7 +2,7 @@
  * The entry list of a Cell-Gene Plot (UX 3.2), moved out of controls.js and cell-gene.js to make room: `createSectionList` draws the
  * entries as cards, `sectionsModelOf` is what it draws from, and `entryOps` the panel's edits behind its buttons.
  */
-import { createEntityCard } from '../../ui/entity-card.js';
+import { createCardRedraw, createEntityCard } from '../../ui/entity-card.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { planEntries, isGeneEntry, resolveGeneEntry, addGene, canAddGene, singleGenesOf, chipsToSection } from './entries.js';
 import { ENTRY_WORDS } from './entry-words.js';
@@ -42,6 +42,7 @@ export function createSectionList({ D, model, on }) {
     let drawnKey = null;
     let renaming = null;          // {index, draft}: the title being renamed, kept across the list's redraws
     const cards = [];             // the entity cards on the page now: their menus are destroyed when the list is drawn again
+    const redraw = createCardRedraw({ cards: () => cards, draw: repaint, menus: () => model().sections.map((s) => [s.gene ?? s.title, s.rows]) });
 
     /**
      * Genes / One row, a two-segment toggle (the radio pattern): one tab stop, the arrow keys move to the other segment and select it,
@@ -88,7 +89,7 @@ export function createSectionList({ D, model, on }) {
             description: ENTRY_WORDS.describe.chip(i, n), headLabel: C.focus(s.gene), headTitle: s.missing ? C.missing(s.gene) : C.tip(s.gene), controls: [remove], horizontalKeys: true,
             onOpen: () => on.op(i, 'open'), onMove: (from, to) => on.move(from, to),
             menu: { label: C.more(s.gene), onOp: (op) => on.op(i, op),
-                items: [{ op: 'up', label: 'Move up', disabled: i === 0 }, { op: 'down', label: 'Move down', disabled: i === n - 1 }, { op: 'remove', label: 'Remove' }] } });
+                items: [{ op: 'up', label: 'Move up', disabled: i === 0 }, { op: 'down', label: 'Move down', disabled: i === n - 1 }, { op: 'remove', label: 'Remove' }] }, onMenuClose: redraw.menuClosed });
         cards.push(made);
         return made.element;
     }
@@ -105,7 +106,7 @@ export function createSectionList({ D, model, on }) {
                 onDraft: (text) => { renaming = text === null ? null : { index: i, draft: text }; } },
             onOpen: () => on.op(i, 'open'), onMove: (from, to) => on.move(from, to),
             menu: { label: `More for ${s.title}`, onOp: (op) => on.op(i, op),
-                items: SECTION_OPS.map(({ op, label }) => ({ op, label, disabled: (op === 'up' && i === 0) || (op === 'down' && i === n - 1) })) } });
+                items: SECTION_OPS.map(({ op, label }) => ({ op, label, disabled: (op === 'up' && i === 0) || (op === 'down' && i === n - 1) })) }, onMenuClose: redraw.menuClosed });
         if (s.word) {
             const summary = made.element.querySelector('.az-card__summary');      // the kind's word is a part a narrow card drops
             summary.textContent = '';
@@ -171,9 +172,7 @@ export function createSectionList({ D, model, on }) {
     /** Paint when what the list shows changed (never per frame). */
     function paint() {
         const key = JSON.stringify(model(), (k, v) => (typeof v === 'function' ? undefined : v));
-        if (key === drawnKey) return;
-        repaint();
-        drawnKey = key;
+        if (key !== drawnKey && redraw.paint()) drawnKey = key;
     }
 
     /** The ⋯ menus are pop-overs: they close themselves on a click elsewhere and on Escape. */
@@ -191,7 +190,7 @@ export function createSectionList({ D, model, on }) {
         if (head) head.focus();
     }
 
-    return { element, paint, closeMenus, focus, focusToggle, destroy() { for (const old of cards.splice(0)) old.destroy(); } };
+    return { element, paint, closeMenus, focus, focusToggle, destroy: redraw.destroy };
 }
 
 const KIND_WORD = Object.freeze({ signature: 'signature', table: 'gene table' });

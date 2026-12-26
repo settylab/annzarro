@@ -27,6 +27,7 @@ else:
 
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
+from annzarro.tests.browser.table_columns import SURFACE, open_columns  # noqa: E402
 from annzarro.tests.browser.table_filter import open_filter  # noqa: E402
 
 N_CELLS = 200
@@ -308,3 +309,25 @@ def test_a_sorted_column_shows_its_arrow_and_the_table_stands_in_from_the_panels
     insets = app.eval("""(box) => { const c = document.querySelector(box).getBoundingClientRect();
         return [`${box} .dataTables_info`, `${box} .dataTables_scroll`, '.az-line-select-btn'].map((s) => document.querySelector(s).getBoundingClientRect().x - c.x); }""", BOX)
     assert all(x >= 8 for x in insets), insets
+
+
+def test_the_menu_of_a_column_that_is_read_stays_while_another_arrives_and_its_stop_can_be_pressed(app):
+    app.rules["total_counts"] = "hold"
+    app.rules["leiden"] = "hold"
+    app.open([KIND, COUNTS, LEIDEN])
+    app.wait_held("total_counts")
+    app.wait_held("leiden")
+    app.page.click(f".tile[data-tile-id='{TABLE}'] .tile-toggle-controls")
+    open_columns(app.page, TABLE)
+    card = f"{SURFACE} .az-card[data-index='1']"
+    app.page.click(f"{card} .az-card__more")
+    menu = "[data-popover='card-menu']"
+    app.page.wait_for_selector(f"{menu} [data-op='stop']")
+    app.page.evaluate("(s) => { document.querySelector(s).dataset.before = 'yes'; }", card)
+    app.release("leiden")
+    app.until("(id) => ![...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th`)].some(th => /^leiden/.test(th.textContent.trim()) && th.dataset.scoreState === 'reading')", TABLE)
+    app.eval("() => new Promise((resolve) => setTimeout(resolve, 100))")          # the list gathers what it hears for 30 ms
+    assert app.page.locator(menu).count() == 1, "another column closed the menu"
+    app.page.click(f"{menu} [data-op='stop']")
+    app.until("(s) => !document.querySelector(s).dataset.before && /stopped/.test(document.querySelector(s).textContent)", card)
+    app.release()
