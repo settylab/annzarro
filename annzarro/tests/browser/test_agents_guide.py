@@ -652,7 +652,7 @@ CARD = """async ([dataset, is_open, held_against]) => {
 }"""
 
 
-def test_the_card_says_what_is_pointed_at_and_starts_only_where_its_dataset_is_open(opened):
+def test_the_card_says_what_is_pointed_at_and_offers_both_ways_where_another_dataset_is_open(opened):
     page = opened()
     text, buttons, marked = page.evaluate(CARD, ["/data/a.zarr", True, "/data/a.zarr"])
     assert buttons == ["Start guide", "Decline"] and marked == 0
@@ -663,7 +663,7 @@ def test_the_card_says_what_is_pointed_at_and_starts_only_where_its_dataset_is_o
     page.evaluate("() => document.querySelector('.agents-guide-card').remove()")
     for row in (["/data/lab/b.zarr", False, "/data/a.zarr"], ["/data/lab/b.zarr", True, "/data/c.zarr"], ["/data/lab/b.zarr", None, None]):
         text, buttons, _ = page.evaluate(CARD, row)
-        assert buttons == ["Decline"] and "For lab/b.zarr, which is not open in this tab." in text, row
+        assert buttons == ["Open lab/b.zarr and start", *(["Start here"] if row[2] else []), "Decline"] and "For lab/b.zarr, which is not open in this tab." in text, row
         page.evaluate("() => document.querySelector('.agents-guide-card').remove()")
 
 
@@ -690,9 +690,9 @@ WATCH = """(sel) => { const out = window.__watch = { seen: 0, off: [] }, end = p
 def offered(browser, server):  # noqa: F811
     contexts = []
 
-    def run(*steps, width=1500):
+    def run(*steps, width=1500, dataset=None):
         mock = _mock(server[1])
-        mock.offer_guide(*steps, dataset=server[1])
+        mock.offer_guide(*steps, dataset=dataset or server[1])
         ctx, page = _open(browser, server, mock, panels={P1: plot(P1)})
         contexts.append(ctx)
         page.set_viewport_size({"width": width, "height": 1000})
@@ -719,7 +719,7 @@ def test_a_guide_waits_in_for_you_and_in_the_one_count(offered):
     expect(page.locator("#btn-agents")).to_have_attribute("title", "Agents: paused", timeout=30000)
 
 
-def test_a_guide_for_another_dataset_of_the_open_ones_name_has_no_start(offered):
+def test_a_guide_for_another_dataset_of_the_open_ones_name_does_not_start_as_if_it_were_the_open_one(offered):
     page, mock = offered(("plot.options", "Open it."))
     _panel(page)
     page.wait_for_selector(".agents-guide-card button:text-is('Start guide')")
@@ -730,6 +730,64 @@ def test_a_guide_for_another_dataset_of_the_open_ones_name_has_no_start(offered)
     mock.bump()
     expect(page.locator(".agents-guide-card button:text-is('Start guide')")).to_have_count(0, timeout=30000)
     assert "which is not open in this tab" in page.inner_text(".agents-guide-card")
+
+
+GUIDE_BUTTON = ".agents-guide-card button:text-is('{}')".format
+DATASET = "() => { const d = window.annzarro.getDataset(); return [d.status, d.path]; }"
+
+
+def test_open_its_dataset_and_start_switches_and_then_starts(offered, server):  # noqa: F811
+    _, a, b = server
+    page, mock = offered(("plot.options", "Open it."), dataset=b)
+    _panel(page)
+    with page.expect_request(lambda r: r.url.endswith("/start"), timeout=60000) as sent:
+        page.click(GUIDE_BUTTON("Open b.zarr and start"))
+    assert sent.value.post_data_json["dataset"] == b and "here" not in sent.value.post_data_json
+    ringed(page, f".tile[data-tile-id='{P1}'] [data-guide='plot.options']")
+    assert page.evaluate(DATASET) == ["open", b] and mock.guides[0]["status"] == "running"
+
+
+def test_start_here_keeps_the_open_dataset_and_says_so_to_the_server(offered, server):  # noqa: F811
+    _, a, b = server
+    page, mock = offered(("plot.options", "Open it."), dataset=b)
+    _panel(page)
+    with page.expect_request(lambda r: r.url.endswith("/start")) as sent:
+        page.click(GUIDE_BUTTON("Start here"))
+    assert {k: sent.value.post_data_json[k] for k in ("dataset", "here")} == {"dataset": a, "here": True}
+    ringed(page, f".tile[data-tile-id='{P1}'] [data-guide='plot.options']")
+    assert page.evaluate(DATASET) == ["open", a]
+
+
+def test_a_dataset_that_does_not_open_starts_nothing(offered, server):  # noqa: F811
+    page, mock = offered(("plot.options", "Open it."), dataset=server[2].replace("b.zarr", "gone.zarr"))
+    _panel(page)
+    page.click(GUIDE_BUTTON("Open gone.zarr and start"))
+    expect(page.locator(".notification", has_text="did not open, so the guide did not start")).to_be_visible(timeout=60000)
+    expect(page.locator(GUIDE_BUTTON("Open gone.zarr and start"))).to_be_enabled(timeout=30000)
+    assert page.locator("#agents-guide").count() == 0 and mock.guides[0]["status"] == "waiting"
+
+
+SWITCHING = """async ([meanwhile]) => {
+    const { createGuides } = await import('/static/js/agents/guide-run.js');
+    const calls = [], said = []; let open = '/a.zarr', let_go;
+    const guides = createGuides({ page: '0123456789abcdef', dataset: () => open, foldPanel: () => {}, declined: async () => {}, changed: () => {}, say: (t) => said.push(t),
+        switchTo: () => new Promise((done) => { let_go = done; }),
+        api: { startGuide: async (id, body) => { calls.push(body); throw Object.assign(new Error('no'), { data: { next: 'Refused.' } }); }, endGuide: async () => {}, declineGuide: async () => {} } });
+    const over = guides.openAndStart({ id: 'a1', agent: 'X', dataset: '/b.zarr', title: 'T', steps: [{ control: 'plot.options', panel: null, text: 'x' }] });
+    const busy = guides.running();
+    if (meanwhile === 'locked') guides.stop();
+    if (meanwhile !== 'cancelled') open = meanwhile === 'another' ? '/c.zarr' : '/b.zarr';
+    let_go(); await over;
+    return { calls: calls.map((c) => c.dataset), said, busy: !!busy, after: guides.running(), box: !!document.getElementById('agents-guide') };
+}"""
+
+
+@pytest.mark.parametrize("meanwhile, asked, told", [
+    ("locked", [], 0), ("cancelled", [], 1),
+    ("another", ["/c.zarr"], 1), ("revoked", ["/b.zarr"], 1)])          # the server is asked with what is open then, and says no
+def test_nothing_starts_when_something_came_between_the_press_and_the_dataset(opened, meanwhile, asked, told):
+    got = opened().evaluate(SWITCHING, [meanwhile])
+    assert got["calls"] == asked and len(got["said"]) == told and got["busy"] and got["after"] is None and not got["box"], got
 
 
 def test_declining_takes_the_card_away_and_keeps_the_focus_in_the_panel(offered):

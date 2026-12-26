@@ -255,10 +255,42 @@ def test_a_guide_ends_when_its_datasets_link_is_pointed_at_another_file(tmp_path
 def test_a_guide_starts_only_where_its_dataset_is_the_open_one(world, opened):
     gid = world.made()
     reply = world.start(gid, dataset=opened)
-    assert reply.status_code == 409 and reply.get_json() == {"error": "other_dataset", "next": "This guide belongs to another dataset. Open that one, then start it."}
+    assert reply.status_code == 409 and reply.get_json() == {"error": "other_dataset", "next": "Another dataset is open now. Choose again how to start the guide."}
     assert world.shown() == {gid: "waiting"}
     assert world.post(gid, "start", {"page": PAGE}).status_code == 409, "a page that does not say what is open"
     assert world.start(gid, dataset=str(world.data / "a.zarr")).status_code == 200, "by another spelling it is the same"
+
+
+def test_start_here_needs_the_word_and_an_open_dataset(world):
+    gid = world.made()
+    for body in ({"dataset": "b.zarr"}, {"dataset": "b.zarr", "here": False}, {"dataset": None, "here": True}, {"dataset": "", "here": True}, {"here": True}):
+        assert world.post(gid, "start", {"page": PAGE, **body}).status_code == 409, body
+    assert world.post(gid, "start", {"page": PAGE, "dataset": "b.zarr", "here": "yes"}).status_code == 400
+    assert world.shown() == {gid: "waiting"}
+    assert world.post(gid, "start", {"page": PAGE, "dataset": "b.zarr", "here": True}).status_code == 200
+    assert world.shown() == {gid: "running"}
+
+
+def test_an_agent_does_not_hear_that_its_guide_was_started_over_another_dataset(world):
+    def heard(**started):
+        gid = world.made()
+        out = []
+        for op, body in (("start", {"page": PAGE, **started}), ("end", {"page": PAGE, "done": True})):
+            assert world.post(gid, op, body).status_code == 200
+            told, _ = call(world.client, world.token, "get_guide", {"guide": gid})
+            out.append({k: v for k, v in told.items() if k not in ("guide", "created", "expires")})
+        return out
+    there, here = heard(dataset="a.zarr"), heard(dataset="b.zarr", here=True)
+    assert there == here and [t["status"] for t in here] == ["running", "done"]
+    assert "b.zarr" not in json.dumps(here)
+
+
+def test_a_guide_started_here_ends_when_its_agent_loses_the_guides_own_dataset(world):
+    gid = world.made()
+    assert world.post(gid, "start", {"page": PAGE, "dataset": "b.zarr", "here": True}).status_code == 200
+    (world.data / "a.zarr").rename(world.data / "gone")
+    (world.data / "a.zarr").symlink_to(world.data / "b.zarr", target_is_directory=True)
+    assert world.shown() == {}
 
 
 def test_a_guides_row_says_whether_its_dataset_is_the_open_one(world):
