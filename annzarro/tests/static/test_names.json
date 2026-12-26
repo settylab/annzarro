@@ -16613,12 +16613,14 @@
   "a column not in the dataset says so, one that failed says failed, and neither can be sorted",
   "a column says \"…\" while it is read, its state when it ended, and Stop and Retry act on one column",
   "a float64 value is kept to the last digit (a score is shown as float32, a column of the dataset is not)",
+  "a formula that failed says so again when its cells change, in the same words: the table does not wait for it for ever",
   "columnView: reading says \"…\" and nothing in the header; the dataset words are kept",
   "numbers are one Float64Array with NaN for no value; Yes/No are codes over No and Yes; text is codes over its distinct texts",
   "other cells: the old values stay until the new are there, then take their place at once",
   "rows made when a column the filter names had no values are held until the table is built again",
   "rowsKey: which columns the filter names have values, and with search text which shown columns do",
-  "the gate holds the rows while a column the filter names is being read, and only that one"
+  "the gate holds the rows while a column the filter names is being read, and only that one",
+  "two formulas that read each other fail once for each read and come to rest"
  ],
  "annzarro/tests/js/table-coverage.test.mjs": [
   "a dataset with no cell names does restrict, and says nothing is shown",
