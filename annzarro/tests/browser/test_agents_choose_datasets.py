@@ -419,6 +419,41 @@ def test_a_code_is_not_used_up_by_a_refused_try_and_an_agent_that_left_is_not_re
     assert agent.collect()["status"] == "allowed" and granted(world, agent.grant)["datasets"] == [world.a]
 
 
+def test_the_question_waits_for_a_look_that_is_already_out_when_the_browser_closes(world, tmp_path):
+    """The answer that is on its way then is older than what the user has to be told."""
+    page = world.page()
+    agents(page)
+    connect = world.user("POST", "/api/v1/agent/prompt", {})["connect"]
+    agent = StandIn(f"`annzarro agent connect {world.root} {connect} --name <a short name for yourself>`", tmp_path, "Pasted agent")
+    page.fill("#agents-paste", agent.printed())
+    page.click("#agents-panel button:has-text('Continue')")
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    page.select_option("#agents-paste-replaces", world.gid)
+    choosing(page, IN_DIALOG)
+    tick(page, world.b)
+    holding, held = [True], []
+
+    def state(route):
+        if holding:
+            holding.clear()
+            held.append((route, route.fetch()))       # answered now, and on its way until the test lets it go
+        else:
+            route.continue_()
+    page.route("**/api/v1/agent/state*", state)
+    with page.expect_request(lambda request: "/api/v1/agent/state" in request.url, timeout=30000):
+        pass
+    while not held:
+        page.evaluate("1")            # the handler runs while Playwright waits
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/revoke", {})
+    page.click(GIVE)
+    closed(page)
+    expect_stays(lambda: not page.query_selector(".agents-dialog"), "the question must not come back before the answer that is held here", page=page)
+    route, answer = held.pop()
+    route.fulfill(response=answer)
+    page.wait_for_selector(".agents-dialog.show:has-text('The agent this one was to replace is not connected any more.')")
+
+
 def test_a_pasted_code_takes_chosen_datasets_too(world, tmp_path):
     page = world.page()
     agents(page)
