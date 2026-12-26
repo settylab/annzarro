@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test, { beforeEach, afterEach } from 'node:test';
 import { install } from './agents-minidom.mjs';
 
-const { arrivalCards } = await import('../../../static/js/agents/panel-requests.js');
+const { arrivalCards, elsewhereLines } = await import('../../../static/js/agents/panel-requests.js');
 const { agentsSection } = await import('../../../static/js/agents/panel-agents.js');
 const { createGiveSection } = await import('../../../static/js/agents/panel-give.js');
 const { requestsSection } = await import('../../../static/js/agents/panel-requests.js');
@@ -140,4 +140,15 @@ test('a long name is cut only where no other dataset then reads the same', async
     assert.equal(datasetWords('/n', { '/n': north, '/y': 'y.zarr' }).length, 48);
     const both = { '/n': north, '/s': south };
     assert.deepEqual([datasetWords('/n', both), datasetWords('/s', both)], [north, south]);
+});
+
+test('"For you" says where an agent of another page belongs, with the button, and not that nothing waits', () => {
+    const cases = { here: null, undefined: null, open: ['another page of yours. What it proposes waits there.', 'Move here'], closed: ['a page that was closed. What it proposes waits there.', 'Use here'],
+        none: ['no page yet. What it proposes waits until it does.', 'Use here'] };
+    for (const [page, said] of Object.entries(cases)) {
+        const row = grant({ way: 'http', page: page === 'undefined' ? undefined : page });
+        const lines = elsewhereLines({ grants: [row, { ...row, id: 'c3', status: 'revoked' }] }, ctx);
+        assert.equal(lines.length, said ? 1 : 0, page);
+        if (said) assert.ok(lines[0].textContent.includes(` belongs to ${said[0]}`) && lines[0].querySelector('button').textContent === said[1], lines[0].textContent);
+    }
 });

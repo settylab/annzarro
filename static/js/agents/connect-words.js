@@ -56,7 +56,8 @@ export const changedWayWords = (name, way) => [agentName(name), ` now connects $
 export const closedPageWords = (name) => [agentName(name), ': its page is closed.'];
 export const otherPageWords = (name) => [agentName(name), ' is in another page of yours.'];
 /** Under "For you": what an agent asks shows in its own page alone. */
-export const waitsElsewhereWords = (name, open) => [agentName(name), ` belongs to ${open ? 'another page of yours' : 'a page that was closed'}. What it proposes waits there.`];
+const PLACE = { open: 'another page of yours. What it proposes waits there.', closed: 'a page that was closed. What it proposes waits there.', none: 'no page yet. What it proposes waits until it does.' };
+export const waitsElsewhereWords = (name, page) => [agentName(name), ` belongs to ${PLACE[page]}`];
 export const moveQuestion = (name) => ['Move ', agentName(name), ' to this page?'];
 export const THIS_PAGE = 'The agent will belong to this page.';
 

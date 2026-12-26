@@ -72,7 +72,7 @@ export const elsewhere = (state) => (state.grants || []).filter((g) => g.status 
 export function pageLine(grant, ctx, card, waits = false) {
     if (grant.page === undefined || grant.page === 'here') return null;
     const other = grant.page === 'open';
-    const words = waits ? waitsElsewhereWords(grant.name, other) : other ? otherPageWords(grant.name) : closedPageWords(grant.name);
+    const words = waits ? waitsElsewhereWords(grant.name, grant.page) : other ? otherPageWords(grant.name) : closedPageWords(grant.name);
     const press = button(other ? 'Move here' : 'Use here', async () => {
         if (other && !(await askInCard(card, moveQuestion(grant.name), 'Move'))) return;
         await ctx.usePage(grant);
