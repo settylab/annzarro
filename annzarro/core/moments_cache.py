@@ -475,7 +475,7 @@ def _node_dir(dataset_path: str, input_name: str) -> str:
     plain = os.path.join(dataset_path, "X")
     if input_name == "X" and os.path.isdir(plain) and not os.path.isdir(layer):
         return plain
-    if os.path.isdir(layer):
+    if store_confine.below(os.path.join(dataset_path, "layers"), layer) and os.path.isdir(layer):
         return layer
     what = "X matrix" if input_name == "X" else f"layer '{input_name}'"
     raise gs.ScoreError(404, "key_not_found", f"This dataset has no {what}.")

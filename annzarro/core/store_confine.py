@@ -158,6 +158,12 @@ class Confinement:
         self.check(rel.replace(os.sep, "/"))
 
 
+def below(root, path) -> bool:
+    """Whether ``path``, built from ``root`` and a name the dataset itself gives, is still a path below ``root`` (by its text: links are judged
+    where the file is opened)."""
+    return os.path.abspath(path).startswith(os.path.abspath(root).rstrip(os.sep) + os.sep)
+
+
 def open_checked(path, mode: str = "rb"):
     """``open(path, mode)`` for a file read or written with the confinement on: the path is resolved and judged, the resolved
     path is opened, and then it is resolved again and the descriptor must be the file that resolves now (device and inode), so

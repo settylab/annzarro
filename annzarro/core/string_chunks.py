@@ -143,7 +143,7 @@ class _LocalVlenArray:
 
     @classmethod
     def open(cls, directory: Optional[str], root: Optional[str] = None):
-        if not directory:
+        if not directory or (root and not store_confine.below(root, directory)):         # else zarr reads the member itself
             return None
         try:
             with store_confine.open_checked(os.path.join(directory, ".zarray"), "r") as fh:
