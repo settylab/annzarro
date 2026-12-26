@@ -125,11 +125,18 @@ def test_a_refused_request_changes_nothing(app):
     assert listing() == before
 
 
+#: Asked by people without an account: without a link's token it does nothing, and says so.
+OPENS_A_LINK = "/api/v1/share/open"
+
+
 def test_an_expired_login_still_hears_401_not_403(app):
     for method, path in unsafe_routes(app):
         if path == "/logout":
             continue
         response = send(plain(app), method, path, {csrf.CSRF_HEADER: "stale"})
+        if path == OPENS_A_LINK:
+            assert response.status_code == 404 and response.get_json()["reason"] == "not_open"
+            continue
         assert response.status_code == 401, (method, path)
         assert response.get_json()["reason"] == "login_required"
 
@@ -309,6 +316,8 @@ def test_an_anonymous_request_changes_nothing_on_any_unsafe_route(app):
         response = send(plain(app), method, path)
         if path == "/logout":
             assert response.status_code == 302 and response.headers["Location"].endswith("/login"), path
+        elif path == OPENS_A_LINK:
+            assert response.status_code == 404 and response.get_json()["reason"] == "not_open" and not response.headers.getlist("Set-Cookie")
         else:
             assert response.status_code == 401, (method, path)
 

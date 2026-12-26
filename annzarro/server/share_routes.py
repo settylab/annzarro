@@ -84,9 +84,11 @@ def _make():
     if set(body) - _FIELDS or not isinstance(body.get("for", ""), str) or len(body.get("for", "")) > MAX_FOR \
             or not isinstance(body.get("first_only", True), bool):
         return _error(400, "bad_request", "The request was not understood.")
+    if path and "://" not in path and not os.path.exists(path):
+        return access.not_found(path)           # before the account's right: a dataset that is not theirs reads the same
     if not share_links.may_share(config, user):
         return _error(*_named("may_not_share"))
-    if not path or not os.path.exists(path) or not confinement.is_inside(path, confinement.allowed_roots(config)):
+    if not path or not confinement.is_inside(path, confinement.allowed_roots(config)):
         return _error(400, "not_shareable", "Only a dataset in the data folders can be shared this way.")
     only_here = is_loopback(urlsplit("//" + request.host).hostname or "", names=True)
     if not (only_here or transport.site_https(request.environ, config) or share_policy.plain_http(config)):

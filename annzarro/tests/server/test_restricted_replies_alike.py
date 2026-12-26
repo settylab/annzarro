@@ -67,7 +67,7 @@ EXTRA = {
     "matrix_kind_route": {"input": "X", "path": ""}}
 SEGMENTS = {
     "dataset_path": "in.zarr", "kind": "imprint", "layer_name": "counts", "obsm_key": "X_umap", "obsp_key": "conn", "varp_key": "corr",
-    "uns_key": "title", "varm_key": "loadings", "filename": "js/panels/panel-types.json", "path": "nothing/here", "username": "bob"}
+    "uns_key": "title", "varm_key": "loadings", "filename": "js/panels/panel-types.json", "path": "nothing/here", "username": "bob", "lid": "0" * 16}
 
 CELL_TYPE = {"type": "obs", "key": "cell_type"}
 GENE = {"id": "g", "kind": "gene", "name": "GENE000"}

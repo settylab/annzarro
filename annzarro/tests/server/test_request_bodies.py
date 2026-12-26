@@ -30,7 +30,7 @@ READS_JSON = [("POST", f"sessions/{name}") for name in ("save", "rename", "dupli
     ("POST", "admin/users/bob/unlock"), ("DELETE", "admin/users/bob")]
 SETS = {"save": "POST", "rename": "POST", "duplicate": "POST", "import": "POST", "delete": "DELETE", "owner": "POST"}
 #: What fills a route's own arguments, so that the request gets as far as its body.
-FILL = {"username": "carol", "dataset_path": "in.zarr"}
+FILL = {"username": "carol", "dataset_path": "in.zarr", "lid": "0" * 16}
 
 one_folder = pytest.mark.parametrize("hosted", ["above"], indirect=True)
 

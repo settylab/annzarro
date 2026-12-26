@@ -19,7 +19,9 @@ LISTINGS = ("/api/v1/datasets", "/api/v1/datasets/folder", "/api/v1/core/dataset
 OPEN = {("GET", "/login"), ("POST", "/login"), ("GET", "/logout"), ("GET", "/api/v1/health"), ("GET", "/robots.txt"), ("GET", "/.well-known/security.txt"),
         # what these two say without an agent's key holds nothing of anybody's: the tools there are, or what is wrong with the request
         ("POST", "/api/v1/agent/pair"), ("POST", "/mcp"),
-        ("GET", "/site/<kind>"), ("GET", "/static/<path:filename>"), ("GET", "/agent"), ("GET", "/api/v1/agent/hello"), ("POST", "/api/v1/agent/collect")}
+        ("GET", "/site/<kind>"), ("GET", "/static/<path:filename>"), ("GET", "/agent"), ("GET", "/api/v1/agent/hello"), ("POST", "/api/v1/agent/collect"),
+        # share links: the page and the opening say nothing without a link's token, the view nothing without its cookie
+        ("GET", "/share"), ("POST", "/api/v1/share/open"), ("GET", "/api/v1/share/view")}
 
 
 class Leaves:
