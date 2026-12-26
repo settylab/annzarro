@@ -29,6 +29,7 @@ from annzarro.tests.browser.test_agent_stage import (  # noqa: E402,F401  (helpe
     test_the_frame_can_neither_swap_its_storage_back_nor_write_the_address,
     test_without_a_kept_filter_a_filtered_set_leaves_none_behind_and_the_frame_is_the_pages_own_origin,
 )
+from annzarro.tests.browser.test_agents_proposals import _wait  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _agent_with_the_view_tick, _http  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_headless_api import _doc  # noqa: E402
@@ -185,11 +186,8 @@ def test_an_agents_drawing_records_the_sample_that_was_drawn(browser, sampled_ag
         own = context.new_page()
         own.goto(f"{root}/?dataset_path={urllib.parse.quote(dataset, safe='/')}")
         read = "async () => (await import('/static/js/data-manager.js')).DataManager.getSubsetForView() ?? null"
-        for _ in range(300):
-            shown = own.evaluate(read)
-            if shown:
-                break
-            own.wait_for_timeout(200)
+        _wait(own, lambda: own.evaluate(read), "the page has its own sample")
+        shown = own.evaluate(read)
         assert view.get("subset") == shown and shown, (view.get("subset"), shown)
     finally:
         context.close()
