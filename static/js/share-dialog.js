@@ -58,6 +58,7 @@ export function openShareDialog({ dataset, mayShare, link, plain }) {
     const go = button('Copy link', 'btn-primary', () => { dialog.hide(); plain(); });
     const dialog = openDialog({ title: 'Share link', body: [choices, anyone, mine, others], footer: [button('Close', 'btn-outline-secondary', () => dialog.hide()), go] });
     dialog.el.classList.add('share-dialog');
+    dialog.el.querySelector('.modal-dialog').classList.add('modal-dialog-scrollable');        // many links scroll, the choices and the button stay in sight
     const chosen = () => dialog.el.querySelector('input[name="share-who"]:checked').value;
     const follow = () => {
         anyone.hidden = chosen() !== 'anyone';
