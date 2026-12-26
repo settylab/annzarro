@@ -84,15 +84,32 @@ def _factors(value) -> list:
 
 
 def _of_factor(factor) -> list:
-    """Its levels, by the ids a panel writes (``c:`` before a name of the data)."""
     kept, out = factor.get("ticked") if factor.get("fixed") is True else None if factor.get("ticked") else factor.get("levels"), factor.get("unticked")
     return _groups("Only", kept) + _groups("Without", out)
 
 
+def _plain(ids) -> list:
+    """The names behind level ids (``c:`` before a name of the data); a group of several factors has a list of them for its key."""
+    return [", ".join(js_string(v).removeprefix("c:") for v in (i if isinstance(i, list) else [i])) for i in ids]
+
+
 def _groups(said, ids) -> list:
-    """A group of several factors has a list of ids for its key."""
-    names = [", ".join(js_string(v).removeprefix("c:") for v in (i if isinstance(i, list) else [i])) for i in ids] if isinstance(ids, list) else []
+    names = _plain(ids) if isinstance(ids, list) else []
     return [f"{said} the groups {_listed(names)}"] if names else []
+
+
+def _members(config) -> list:
+    """The sets of a Venn or an UpSet plot: a comparison, or the levels or groups that are in."""
+    out = []
+    for one in config["sets"] if isinstance(config.get("sets"), list) else ():
+        source, member = (one.get(k) if isinstance(one.get(k), dict) else {} for k in ("source", "member")) if isinstance(one, dict) else ({}, {})
+        column, ids = source.get("column"), member.get("levels") or member.get("group")
+        name = _name(column if source.get("type") == "layer" and column else " ".join(js_string(v) for v in (source.get("key"), column) if v is not None))
+        said = (f"is {_listed(_plain(ids))}" if isinstance(ids, list) and ids
+                else f"{_WORDS.get(member['op'], js_string(member['op']))} {_value(member.get('value'))}" if member.get("op") in (">", ">=", "<", "<=") else "")
+        if said:
+            out.append(f"A set holds only cells where {name} {said}")
+    return out
 
 
 def _outside(config) -> str:
@@ -119,6 +136,7 @@ def words(document, drawn) -> list:
         if search and isinstance(search, str):
             out.append(f"A table keeps only rows with {_quoted(search)}")
         out += [s for factor in _factors(config) for s in _of_factor(factor)]
+        out += _members(config)
         if isinstance(visible := config.get("visible"), dict):
             out += _groups("Only" if visible.get("mode") == "only" else "Without", visible.get("keys"))
         if tile in drawn and config.get("hideOutliers") is True:

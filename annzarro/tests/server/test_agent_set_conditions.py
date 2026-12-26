@@ -70,6 +70,30 @@ def test_the_groups_a_grouping_shows_are_said():
         assert words(with_view(cell_grouping_g={"visible": {"mode": mode, "keys": [["c:d1", "@na"], ["c:d2"]]}})) == [said]
 
 
+FACTOR = {"source": {"type": "obs", "key": "donor"}}
+#: Each key by which a set chooses cells, in settings that use it
+SAID = {
+    "where": with_view([{"col": "age", "op": ">", "value": 1}]),
+    "criteria": with_view(cell_table_t={"searchBuilderConfig": {"criteria": [{"data": "age", "condition": ">", "value": ["1"]}]}}),
+    "searchText": with_view(cell_table_t={"searchText": "d1"}),
+    "levels": with_view(cell_count_c={"x": {**FACTOR, "levels": ["c:d1"]}}),
+    "ticked": with_view(cell_count_c={"x": {**FACTOR, "ticked": ["c:d1"], "fixed": True}}),
+    "unticked": with_view(cell_count_c={"x": {**FACTOR, "unticked": ["c:d1"]}}),
+    "member": with_view(cell_count_c={"sets": [{**FACTOR, "member": {"levels": ["c:d1"]}}]}),
+    "hideOutliers": with_view(cell_plot_a={"hideOutliers": True}),
+}
+#: and those that are not said, with the reason
+NOT_SAID = {
+    "filteredCells": "a note of the rows that passed, which no plot reads", "filteredGenes": "the same for genes", "subsettedGenes": "kept for old links; no plot reads it",
+    "binning": "it cuts every cell into bins and leaves none out", "small": "it joins or leaves out groups by their size alone", "minSize": "the same for an UpSet plot",
+}
+
+
+@pytest.mark.parametrize("key", SAID)
+def test_each_key_that_chooses_cells_is_said(key):
+    assert f"'{key}'" in str(SAID[key]) and len(words(SAID[key])) == 1
+
+
 def test_a_set_with_very_many_conditions_stays_short():
     said = words(with_view(**{f"cell_table_{i}": {"searchText": "x" * 5000} for i in range(50)}))
     assert len(said) == 7 and said[-1] == "And 44 more conditions." and len(" ".join(said)) < 2000
