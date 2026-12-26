@@ -67,7 +67,8 @@ def test_a_dataset_is_named_not_pathed(view):
     row = page.locator(".agents-row[data-grant=g1]")
     name = row.locator(".agents-dataset")
     assert name.inner_text() == "atlas/bm_aging_annzarro.zarr" and name.get_attribute("title") == LONG
-    assert "Can read: column, gene and group names, the cells of each group, and a column\u2019s lowest and highest value; not the values cell by cell" in row.inner_text()
+    assert "Can read: column, gene and group names, how many cells each group has, and a column\u2019s lowest and highest value; not the values cell by cell" in row.inner_text()
+    assert row.locator(".agents-images-note").inner_text() == "Images can show the values of single cells."
     for part in ("#agents-panel [data-drawn]", ".agents-activity-list"):
         text = page.locator(part).first.text_content()
         assert "atlas/bm_aging_annzarro.zarr" in text and "/fh/fast" not in text, (part, text)

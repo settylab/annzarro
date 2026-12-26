@@ -62,7 +62,7 @@ export function levelLines(grant, ctx, card) {
     if (open && !isOfOpen(grant, open)) {
         lines.push(h('div', {}, button('Add this dataset', async () => {
             const images = ctx.policy.images === 'off' ? '' : ' Images ask each time.';
-            const yes = await askInCard(card, ['Let ', framed(grant.name), ` work with ${oneLine(open, 80)} too? It will see the structure of this dataset.${images}`], 'Add it');
+            const yes = await askInCard(card, ['Let ', framed(grant.name), ` work with ${oneLine(open, 80)} too? It will see the structure of this dataset, with the names of its groups, which can be sample or patient ids.${images}`], 'Add it');
             if (yes) await ctx.addDataset(grant, open);
         }, { focusKey: `add-dataset-${grant.id}` })));
     }

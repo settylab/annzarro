@@ -130,6 +130,7 @@ It cannot change your view, accept a proposal for you or give itself more access
 box, AnnZarro never receives your view for it.
 
 The agent's row can give it more or less, dataset by dataset. **Images** decides whether it may have plots drawn.
+Images can show the values of single cells, also while **Values** is off.
 **Values (exact coordinates and the numbers of plots)** also gives it the numbers behind the plots, such as cell counts and
 colour ranges. It is off until you tick it. Where a site does not offer it, a line says so in its place.
 

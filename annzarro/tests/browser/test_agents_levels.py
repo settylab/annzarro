@@ -393,6 +393,7 @@ def test_add_this_dataset_asks_and_then_the_agent_may_work_with_it(world):
     _open_panel(page)
     page.click("button:has-text('Add this dataset')")
     assert "work with" in page.text_content(".session-card-ask") and world.grant()["datasets"] == [world.a]
+    assert "It will see the structure of this dataset, with the names of its groups, which can be sample or patient ids." in page.text_content(".session-card-ask")
     page.click(".session-card-ask button:has-text('Add it')")
     page.wait_for_selector("button:has-text('Add this dataset')", state="detached", timeout=15000)
     assert world.grant()["scopes"][world.b] == {"images": "ask", "values": False}
