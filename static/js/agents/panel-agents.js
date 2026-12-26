@@ -11,7 +11,7 @@ import { fromWords } from './allow-facts.js';
 import { WAY } from './connect-words.js';
 import { pageLine } from './panel-requests.js';
 import { everyLines, takeAway } from './every-dataset.js';
-import { imagesSelect } from './images-select.js';
+import { IMAGES_SHOW, imagesSelect } from './images-select.js';
 
 /** Where the tick would be, on an AnnZarro that offers Values to no agent. */
 const VALUES_NOT_OFFERED = 'Values (exact coordinates and the numbers of plots): not offered on this AnnZarro. Its administrator can allow them (agent.values).';
@@ -25,7 +25,7 @@ function scopeRow(grant, dataset, policy, act, names) {
     const called = agentCalls(grant, dataset);
     const cells = [h('div', { class: 'agents-scope-name' }, datasetElement(dataset, names), called ? h('div', { class: 'small text-muted agents-calls', text: `The agent calls it ${called}.` }) : null),
         h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column, gene and group names, and the values (exact coordinates, the numbers of plots included)' : 'Can read: column, gene and group names, how many cells each group has, and a column\u2019s lowest and highest value; not the values cell by cell' })];
-    if (policy.images !== 'off') cells.push(' ', h('label', { class: 'me-2', text: 'Images', attrs: { for: `${id}-images` } }), images, h('div', { class: 'small text-muted agents-images-note', text: 'Images can show the values of single cells.' }));
+    if (policy.images !== 'off') cells.push(' ', h('label', { class: 'me-2', text: 'Images', attrs: { for: `${id}-images` } }), images, h('div', { class: 'small text-muted agents-images-note', text: IMAGES_SHOW }));
     if (policy.values) {
         const values = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } });
         values.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, values: values.checked, version })));
