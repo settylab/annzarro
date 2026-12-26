@@ -71,9 +71,9 @@ PLAIN = _table(searchBuilderConfig={"logic": "AND", "criteria": []})
 FACTOR = {"source": {"type": "table", "key": T}}
 FOLLOWS = {"tableFilter": T, "removeNonTableEntries": True}
 OBS = {"type": "obs", "key": "score", "column": ""}
+MEAN = {"type": "var", "key": "mean", "column": ""}
 WAYS = {
     "filter": {T: _table(), X: plot(X, **FOLLOWS)},
-    "search": {T: _table(searchBuilderConfig={"logic": "AND", "criteria": []}, searchText=str(NUMBERS[1]), columns=[OBS]), X: plot(X, **FOLLOWS)},
     "color-limits": {X: plot(X, color=OBS, hideOutliers=True, colorMin=2, colorMax=LIMIT)},
     "grouping": {T: _table(), "cell-grouping-X": {"id": "cell-grouping-X", "title": "X", "partitionings": [FACTOR], "small": {"threshold": 1, "mode": "hide"}}},
     "over-a-limit": {T: _table(columns=[{**OBS, "key": "half"}], searchBuilderConfig={"logic": "AND", "criteria": [_is("obs", "half", ">", LIMIT)]}),
@@ -84,6 +84,9 @@ WAYS = {
                   "searchBuilderConfig": {"logic": "AND", "criteria": [_is("var", "mean", ">", LIMIT)]}},
               "gene-plot-X": {"id": "gene-plot-X", "title": "X", "x": {"type": "var", "key": "mean", "column": ""}, "y": {"type": "var", "key": "mean", "column": ""},
                               "tableFilter": G, "removeNonTableEntries": True}},
+    # of a gene table: a search of a cell table looks through the cells' names too, and is refused without Values
+    "search": {G: {"id": G, "title": "G", "columns": [MEAN], "searchText": str(NUMBERS[1])},
+               "gene-plot-X": {"id": "gene-plot-X", "title": "X", "x": MEAN, "y": MEAN, "tableFilter": G, "removeNonTableEntries": True}},
 }
 
 
