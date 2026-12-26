@@ -422,11 +422,11 @@ export function createController(env) {
     const ON_AGAIN = 'Agents are on again here.';
     const ON_AGAIN_PAUSED = `${ON_AGAIN} Yours are paused: open Agents and press Resume all agents to go on.`;
     let said = null;
-    /** Stays until the user closes it, who may be away now; the next one takes its place. */
+    /** That they are off stays until the user closes it, who may be away now. That they are on again goes by itself: it lies over the button it names. */
     const say = (text) => {
         const before = said && document.getElementById(said);
         if (before) before.remove();
-        said = env.notify ? env.notify('Agents', text, 'info', 0) : null;
+        said = env.notify ? env.notify('Agents', text, 'info', text === TURNED_OFF ? 0 : undefined) : null;
     };
     let tellOn = false;
 
