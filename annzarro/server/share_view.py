@@ -36,7 +36,7 @@ def _file(config, lid) -> str:
 
 #: A path from the root of a computer: two parts after a slash that begins a word (not the "/" of a unit, a gene or an address, nor a place in the
 #: dataset), a Windows drive or share, or a file address
-_PLACE = re.compile(r"""(?:^|[\s"'`(\[{<>=,;:|])/(?!(?:X|obs|var|obsm|varm|obsp|varp|layers|uns|raw)/)[^/\s]+/[^/\s]|(?<![A-Za-z])[A-Za-z]:(?:\\|/[^/\s]+/)
+_PLACE = re.compile(r"""(?:^|[\s"'`(\[{<>=,;:|])/(?!(?:X|obs|obsm|varm|obsp|varp|layers|uns)/|var/[^/\s]+(?!\S)|raw/(?:X|varm?)(?![^/\s]))[^/\s]+/[^/\s]|(?<![A-Za-z])[A-Za-z]:(?:\\|/[^/\s]+/)
                         |\\\\[^\\\s]+\\|\bfile:/""", re.IGNORECASE | re.VERBOSE)
 
 

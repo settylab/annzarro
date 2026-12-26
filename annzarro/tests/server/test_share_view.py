@@ -76,7 +76,7 @@ def _titled(own, text):
 
 WITH_A_FOLDER = [
     "from /srv/other/place", "/home/someone/data.zarr", "(/srv/other/place)", "%2Fsrv%2Fother%2Fplace", "see %252Fsrv%252Fother", "\\/srv\\/other\\/place",
-    "path=/srv/other", "file:///srv/x", "file%3A%2F%2F%2Fsrv", "C:\\data\\x", "from D:/data/x", "C%3A%5Cdata", "\\\\host\\share\\x"]
+    "/var/lib/lab/patients.zarr", "/var/folders/ab/x", "/raw/lab/study/x.zarr", "path=/srv/other", "file:///srv/x", "file%3A%2F%2F%2Fsrv", "C:\\data\\x", "from D:/data/x", "C%3A%5Cdata", "\\\\host\\share\\x"]
 
 
 def test_a_folder_of_the_computer_is_met_wherever_it_lies_and_however_it_is_written(world):     # noqa: F811
@@ -86,7 +86,7 @@ def test_a_folder_of_the_computer_is_met_wherever_it_lies_and_however_it_is_writ
 
 
 WITHOUT = [
-    "TNF/IL2", "HLA-A/B/C", "ng / ml", "cells/ml/h", "log1p(x)/n", "1/2/3", "50% / 50%", "https://example.org/a/b.html", "see http://example.org:80/a/b", "/obs/cell_type",
+    "TNF/IL2", "HLA-A/B/C", "ng / ml", "cells/ml/h", "log1p(x)/n", "1/2/3", "50% / 50%", "https://example.org/a/b.html", "see http://example.org:80/a/b", "/obs/cell_type", "/var/gene_name", "by /var/gene_name now", "/raw/X", "/raw/var/x",
     "layers/counts/x", "Ratio A:B", "T:/cell", "and/or", "a // b", "/ml", "100%", "%d/%m/%Y", "\\alpha\\beta"]
 
 
