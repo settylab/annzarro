@@ -108,3 +108,36 @@ def test_a_name_an_agent_was_told_never_passes_to_another_dataset_when_a_folder_
         assert access.remove_grant(app.config, "bob", str(one.parent))
         assert datasets.named_in_grant(app.config, "bob", grant, "lab/x.zarr") is None, "it was the first one's name"
         assert datasets.named_in_grant(app.config, "bob", grant, grant["called"][str(two)]) == str(two)
+
+
+@pytest.mark.parametrize("now", ["another file", "the same file, written anew"])
+def test_what_waits_ends_when_the_datasets_link_is_pointed_at_another_file(tmp_path, monkeypatch, now):
+    import shutil
+    from annzarro.server.agent import proposals, renders
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.rich_store import make_rich_store
+    from annzarro.tests.server.test_agent_proposals import doc
+    from annzarro.tests.server.test_agent_told_names import ask
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent={"connections": True})
+    data = tmp_path / "data"
+    old, new = (make_rich_store(data / f"{name}.zarr", zarr2=True) and data / f"{name}.zarr" for name in ("old", "new"))
+    link = data / "current.zarr"
+    link.symlink_to(old, target_is_directory=True)
+    tab = Tab(app, "a")
+    agent, _, _ = connected(app, tab, datasets=["current.zarr"])
+    propose = {"dataset": "current.zarr", "set": doc(), "mode": "replace", "description": "Two.", "reason": "To see."}
+    pid, rid = ask(agent, "propose_view", **propose)["proposal"], ask(agent, "render", dataset="current.zarr", set=doc(), reason="To see.")["id"]
+    ends = now == "another file"
+    if ends:
+        link.unlink()
+        link.symlink_to(new, target_is_directory=True)
+    else:
+        shutil.rmtree(old)
+        make_rich_store(old, zarr2=True)
+    assert tab.get("state").status_code == 200
+    rows = proposals.read(app.config)["proposals"][pid], renders.read(app.config)["requests"][rid]
+    why = "Another file lies at the dataset's place now."
+    assert [(r["status"], r["why"]) for r in rows] == ([("withdrawn", why), ("declined", why)] if ends else [("pending", None), ("queued", "")])
+    assert str(data) not in tab.get("state").get_data(as_text=True).replace(str(link), ""), "the page is not told where the file is"
+    ask(agent, "describe_dataset", dataset="current.zarr")
+    assert ask(agent, "propose_view", **propose)["status"] == "pending", "the agent goes on with what lies there now"

@@ -133,7 +133,9 @@ def may_draw(config, grant, dataset) -> Verdict:
 
 
 def _verdict(config, req) -> Verdict:
-    return may_draw(config, {"id": req["grant"], "user": req["user"]}, req["dataset"])
+    verdict = may_draw(config, {"id": req["grant"], "user": req["user"]}, req["dataset"])
+    other = None if verdict.answer == "no" else datasets.moved(config, _name(req["user"]), req)
+    return verdict if other is None else _refused("not_in_scope", other.ended, other)
 
 
 def _overtaken(req, verdict) -> bool:
@@ -417,6 +419,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         rows.append([now, len(chosen)])
         data["requests"][rid] = {
             "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
+            "real": datasets.resolve(config, _name(user), dataset),
             "purpose": purpose, "withheld": {"panels": as_told} if as_told is not None else None, "stored": bool(stored),
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": plain_label(reason or "", KEPT_CHARS), "sha256": document_hash(document),

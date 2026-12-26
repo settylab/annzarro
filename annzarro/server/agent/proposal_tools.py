@@ -125,7 +125,7 @@ def propose_view(ctx, args):
     row, text = form.row(pid=secrets.token_hex(16), user=ctx.user, grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=ctx.dataset,
                          mode=wanted["mode"], description=texts["description"], reason=texts["reason"], document=prepared,
                          findings=findings, now=proposals.clock(), render=wanted["render"], shown=told.redaction(result), stored=stored)
-    row["account"] = ctx.grant.get("account")
+    row["account"], row["real"] = ctx.grant.get("account"), real
     try:
         replaces = proposals.create(ctx.config, row, text, findings)
     except proposals.ProposalError as error:

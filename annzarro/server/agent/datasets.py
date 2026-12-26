@@ -50,6 +50,9 @@ UNREADABLE = Refused("AnnZarro cannot open that dataset for the user now, so thi
                      "AnnZarro cannot open the dataset for the user now.",
                      'AnnZarro cannot open a dataset for you now, so a proposal of "{agent}" for {dataset} ended.',
                      '"{agent}" asked for a dataset that AnnZarro cannot open for you now.')
+#: only of what waits (:func:`moved`): the agent may go on with the dataset, and ask again
+MOVED = Refused("Another file lies at that dataset's place now.", "Another file lies at the dataset's place now.",
+                'Another file lies at a dataset\'s place now, so a proposal of "{agent}" for {dataset} ended.', "")
 
 
 def written(user_name, text):
@@ -241,6 +244,12 @@ def refusal(config, user_name, grant, text, kept=False) -> Optional[Refused]:
     elif resolve(config, user_name, text) is not None:
         return None
     return UNREADABLE
+
+
+def moved(config, user_name, row) -> Optional[Refused]:
+    """:data:`MOVED` when the waiting proposal or drawing ``row`` was made for another file (``row["real"]``) than its dataset names now: a link
+    in the data directory was pointed elsewhere. A dataset written anew at its place is the same one."""
+    return MOVED if row.get("real") not in (None, resolve(config, user_name, row["dataset"])) else None
 
 
 def in_grant(config, user_name, grant, text, kept=False):

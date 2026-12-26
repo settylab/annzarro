@@ -224,7 +224,8 @@ def _lost(config, row):
     if (grant is None or grant["user"] != row["user"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock())
             or not tokens.account_current(config, row["user"], grant.get("account"))):
         return "grant"
-    return datasets.refusal(config, _name(row["user"]), grant, row["dataset"], kept=True)
+    name = _name(row["user"])
+    return datasets.refusal(config, name, grant, row["dataset"], kept=True) or datasets.moved(config, name, row)
 
 
 def _end_lost(row, lost) -> None:

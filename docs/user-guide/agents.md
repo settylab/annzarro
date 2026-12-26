@@ -120,6 +120,9 @@ colour ranges. It is off until you tick it. Where a site does not offer it, a li
 AnnZarro names it and clears its tick, and one more press adds the others. Each starts with **Images** at **Ask each time** and without
 **Values**. **Add this dataset** adds just the one you have open.
 
+The agent reads what lies at the dataset's place now. If a link in the data folder is pointed at another file, the agent reads that
+file from then on, as your own page does. A proposal or a drawing that was still waiting ends.
+
 **Your data leaves AnnZarro.** What an agent reads or receives goes wherever that agent runs. For a hosted model, that is the
 company that runs the model. Names, labels and pictures can identify a person, so ask yourself whether they may go there.
 
