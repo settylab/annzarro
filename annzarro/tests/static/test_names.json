@@ -10327,6 +10327,7 @@
   "the state is asked about the dataset that is open then, and its rows hold for that one"
  ],
  "annzarro/tests/js/agents-other-dataset.test.mjs": [
+  "a grouping of the user that it replaces keeps the names given on a third dataset, and those given on the one it was made for",
   "a zoom is given without its record of axes, so that the page resets one that would show nothing",
   "cells, bins and conditions stay as in a panel set of another dataset",
   "columns, genes, groups by name, zoom and ranges stay, and the document given is not changed",

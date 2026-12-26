@@ -9,7 +9,7 @@ import { forAnother as ofPaths, anotherWords } from '../../../static/js/agents/o
 import { datasetMark, keptNames, namesFor } from '../../../static/js/utils/names-of-dataset.js';
 
 const A = '/data/a.zarr', B = '/data/b.zarr';
-const forAnother = (document) => ofPaths(document, { made: A, open: B });
+const forAnother = (document, shown = null) => ofPaths(document, { made: A, open: B, shown });
 
 const set = (panelConfigs, view = {}) => ({ view: { v: 1, ...view, layout: { hierarchy: [], panelConfigs } } });
 const made = (config, id = 'cell-plot-A') => { const out = forAnother(set({ [id]: config })); return { ...out, config: out.document.view.layout.panelConfigs[id] }; };
@@ -65,6 +65,19 @@ test('names, colors and places given to groups are kept for the dataset it was m
     assert.deepEqual(keptNames(config).map((k) => k.from), [datasetMark(A)]);
     assert.equal(namesFor(config, B, B), config, 'the page finds nothing more to do when it opens it');
     assert.deepEqual(namesFor(config, B, A).partitionings, grouping.partitionings, 'on their own dataset they are in use again');
+});
+
+test('a grouping of the user that it replaces keeps the names given on a third dataset, and those given on the one it was made for', () => {
+    const C = '/data/c.zarr', id = 'cell-grouping-A';
+    const plain = { partitionings: [{ source: { type: 'obs', key: 'leiden' } }] };
+    const named = (label) => ({ ...plain, groupOverrides: [{ key: ['c:1'], label }] });
+    const users = namesFor(namesFor({ ...named('of c'), }, C, A), A, B);
+    const kept = (config) => Object.fromEntries(keptNames(config).map((k) => [k.from, k.names.groups[0].label]));
+    assert.deepEqual(kept(users), { [datasetMark(C)]: 'of c' });
+    const after = (sent, shown) => forAnother(set({ [id]: sent }), set({ [id]: shown }).view).document.view.layout.panelConfigs[id];
+    const got = after(named('of a'), users);
+    assert.deepEqual([kept(got), got.groupOverrides], [{ [datasetMark(C)]: 'of c', [datasetMark(A)]: 'of a' }, undefined]);
+    assert.deepEqual(kept(after(plain, namesFor(named('mine on a'), A, B))), { [datasetMark(A)]: 'mine on a' });
 });
 
 test('the dataset a document says it was saved on goes, so that the page does not take it for that one', () => {
