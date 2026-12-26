@@ -410,6 +410,18 @@ test('a press on Undo in the moment of another change takes nothing back and say
     assert.match(w.open()[0].options.detail.textContent, SINCE);
 });
 
+test('an edit that went into the entry of the agent’s change is not taken back with it', async () => {
+    const w = await world();
+    await w.propose();
+    await w.auto.settled();
+    w.view = 'the change of the agent and an edit';
+    w.open()[0].answer('undo');
+    await tick();
+    assert.equal(w.position, 4);
+    assert.deepEqual(w.open().map((n) => n.choices), [['review']]);
+    assert.match(w.open()[0].options.detail.textContent, SINCE);
+});
+
 test('a change undone at the top takes its notice with it; the one before it is told again, with its Undo', async () => {
     const w = await world();
     for (const id of ['p1', 'p2']) { await w.propose(id, 'replace', { description: id }); await w.auto.settled(); }

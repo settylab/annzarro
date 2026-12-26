@@ -581,6 +581,12 @@ export function createViewHistory(host) {
             _urlSyncTimer = null;
             return _syncUrlNow(force ? { force } : {});
         },
+        /** What changed since the last entry is written now, as an entry of its own whoever changed it (a key no other action has). */
+        writeStep() {
+            clearTimeout(_urlSyncTimer);
+            _urlSyncTimer = null;
+            return _syncUrlNow({ key: {} });
+        },
         putState: (state) => _replace(state, window.location.href),      // a state the browser lost (app/preview-entry.js)
         begin, join, takeBack, status, step,
         /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */

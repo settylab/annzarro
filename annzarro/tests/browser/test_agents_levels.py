@@ -398,6 +398,27 @@ def test_undo_in_the_notice_pressed_right_after_an_edit_leaves_the_edit(world):
     expect_stays(lambda: abs(_size(page) - 12) < 0.5, "the edit is no part of the agent's change", page=page, seconds=2.0)
 
 
+def test_undo_in_the_notice_leaves_an_edit_that_no_event_told_of(world):
+    """A field that acts late, a color that comes: the view changes as soon as the notice stands, with no press or key at that moment."""
+    page = world.page()
+    _set_level(world, page, "change")
+    page.evaluate("""([field, notice]) => {
+        const seen = new MutationObserver(() => {
+            const undo = [...document.querySelectorAll(notice)].find((n) => n.textContent.includes('changed this view'))?.querySelector('[data-action="undo"]');
+            if (!undo) return;
+            seen.disconnect();
+            const input = document.getElementById(field);
+            input.value = '12';
+            jQuery(input).triggerHandler('change');
+            undo.click();
+        });
+        seen.observe(document.body, { childList: true, subtree: true });
+    }""", [f"point-size-input-{P1}", NOTICE])
+    world.propose(9)
+    page.wait_for_selector(f"{CHANGED}:has-text('{SINCE}')", timeout=45000)
+    expect_stays(lambda: abs(_size(page) - 12) < 0.5, "the edit is no part of the agent's change", page=page, seconds=2.0)
+
+
 def test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes(world):
     page = world.page()
     page.set_viewport_size({"width": 1440, "height": 900})

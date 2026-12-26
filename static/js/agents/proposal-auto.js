@@ -54,7 +54,7 @@ export function createAutoApply(env) {
     const { api, page, holder, gate, watch: seen, state, host, accept } = env;
     const now = env.now || Date.now;
     const setTimer = env.setTimer || ((fn, ms) => globalThis.setTimeout(fn, ms));
-    const changes = [];             // {grant, name, proposal, told, position, stood, after, ids, undone}: what was applied unasked, and the view before and after it
+    const changes = [];             // {grant, name, proposal, told, position, stood, after, ids, undone, mixed}: what was applied unasked, and the view before and after it
     const notices = new Map();      // grant id -> {changes, handle, drawn}: the notice of an agent, the changes it tells of (the newest first), and what it shows
     const undos = new Map();        // grant id -> times of the user's Undos
     let chain = Promise.resolve();
@@ -95,7 +95,7 @@ export function createAutoApply(env) {
     const drawAll = () => { for (const notice of [...notices.values()]) draw(notice); };
 
     /** Whether Undo takes back `change` and nothing else: the panels it added, or the last step of the history. */
-    const isLast = (change) => !!change.ids || (!!change.position && host().position() === change.position);
+    const isLast = (change) => !!change.ids || (!!change.position && !change.mixed && host().position() === change.position);
 
     async function undo(change) {
         if (change.undone) return;
@@ -105,6 +105,7 @@ export function createAutoApply(env) {
             return;
         }
         await host().written();       // what the user changed a moment ago is a step too
+        if (isLast(change) && seen.differs(change.after)) change.mixed = true;      // the history put it into the agent's own step
         if (isLast(change)) await host().back(change.position, null);
     }
 
