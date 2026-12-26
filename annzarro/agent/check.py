@@ -1330,7 +1330,7 @@ def _subset_cells_named(subset: Dict[str, Any], add: Callable[[Dict[str, Any]], 
                 for i, member in enumerate(c[logic] if isinstance(c.get(logic), list) else ()):
                     read(member, path + (logic, i))
         elif isinstance(c, dict) and c.get("col") == filter_intent.CELL_NAMES:
-            kept = c.get("values") == [CELL_STANDIN]
+            kept = c.get("values") == [CELL_STANDIN] or c.get("value") == CELL_STANDIN
             add(finding(*(CELL_KEPT if kept else CELL_NAMED), path=pointer("view", "subset", *path), hint=CELL_KEPT_HINT if kept else CELL_NAMED_HINT))
     for i, condition in enumerate(subset.get("where") if isinstance(subset.get("where"), list) else ()):
         read(condition, ("where", i))

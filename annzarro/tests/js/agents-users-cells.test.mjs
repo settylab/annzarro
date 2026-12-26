@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withUsersCells } from '../../../static/js/agents/users-cells.js';
+import { cellsUnknown, withUsersCells } from '../../../static/js/agents/users-cells.js';
 
 const S = '<cell name>';
 
@@ -32,4 +32,23 @@ test('where the user locks no cell the plot follows the focus, and another plot\
 test('a condition the user does not have keeps the stand-in: it never shows more cells without a word', () => {
     const live = { ...LIVE, subset: { where: [{ col: 'grp', op: 'in', values: ['a'] }] } };
     assert.deepEqual(withUsersCells({ view: TOLD }, live).view.subset.where[0].values, [S]);
+});
+
+const names = (values, op = 'in') => ({ col: '_index', op, values });
+const AGE = { col: 'age', op: '>', value: 40 };
+const back = (where, mine) => withUsersCells({ view: { ...TOLD, subset: { where } } }, { ...LIVE, subset: { where: mine } }).view.subset.where;
+
+test('the user\'s condition is found wherever it stands, also in a group and as a part of a name', () => {
+    assert.deepEqual(back([names([S])], [AGE, names(['u1', 'u2'])]), [names(['u1', 'u2'])]);
+    assert.deepEqual(back([AGE, { any: [names([S]), AGE] }], [{ all: [names(['u1'])] }]), [AGE, { any: [names(['u1']), AGE] }]);
+    const part = (value) => ({ col: '_index', op: 'contains', value });
+    assert.deepEqual(back([part(S)], [names(['u1']), part('u')]), [part('u')]);
+});
+
+test('of two conditions of the user none is guessed, and the card says so', () => {
+    const where = back([names([S])], [names(['u1']), names(['u2'])]);
+    assert.deepEqual(where, [names([S])]);
+    assert.match(cellsUnknown({ view: { subset: { where } } }), /could not be matched to your view/);
+    assert.equal(cellsUnknown({ view: { subset: { where: back([names([S])], [names(['u1'])]) } } }), '');
+    assert.equal(cellsUnknown({ view: {} }), '');
 });

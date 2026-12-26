@@ -36,6 +36,15 @@ def test_the_view_it_tells_is_not_refused_when_it_comes_back():
     assert refusing(findings) == [], refusing(findings)
 
 
+@pytest.mark.parametrize("op", ["contains", "starts_with", "ends_with"])
+def test_a_part_of_a_name_is_not_told_and_comes_back(op):
+    from annzarro.tests.agent.test_check import _with_slots
+    view, _ = view_form.normal({**VIEW, "subset": {"where": [{"any": [{"col": "_index", "op": op, "value": CELL}, {"col": "grp", "op": op, "value": "a"}]}]}}, None)
+    out, _ = view_form.without_cells(view, None)
+    assert out["subset"]["where"] == [{"any": [{"col": "_index", "op": op, "value": CELL_STANDIN}, {"col": "grp", "op": op, "value": "a"}]}]
+    assert "cell_named" not in [f["code"] for f in check_document({"view": out}, _with_slots(layers="L"), values=False).as_dict()["findings"]]
+
+
 def test_the_page_knows_the_same_stand_in():
     from pathlib import Path
     import annzarro

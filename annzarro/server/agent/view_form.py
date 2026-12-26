@@ -375,10 +375,13 @@ def without_cells(view, panels):
         if not isinstance(c, dict):
             return c
         out = {k: [condition(x) for x in v] if k in ("any", "all") and isinstance(v, list) else v for k, v in c.items()}
-        if out.get("col") == CELL_NAMES and isinstance(out.get("values"), list):
-            names.update(v for v in out["values"] if isinstance(v, str))
-            out["values"] = [CELL_STANDIN]
-            out.pop("values_total", None)
+        if out.get("col") == CELL_NAMES:
+            if isinstance(out.get("values"), list):
+                names.update(v for v in out["values"] if isinstance(v, str))
+                out["values"] = [CELL_STANDIN]
+                out.pop("values_total", None)
+            if out.get("value") is not None:           # a part of a name: "contains"
+                out["value"] = CELL_STANDIN
         return out
 
     def said(value, key=""):

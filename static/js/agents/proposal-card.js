@@ -3,6 +3,7 @@
  * block; then, in AnnZarro's own style, what will change (the link card's own comparison, `changesOnScreen`), the panels with their marks,
  * the check's findings, the picture the agent drew first, and Preview, Accept, Decline. Nothing here compares two views a second time.
  */
+import { cellsUnknown } from './users-cells.js';
 import { h, button, clock, quoted, framed, framedBlock } from './dom.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { twoWays } from './two-ways.js';
@@ -70,6 +71,8 @@ function body(proposal, got, ctx) {
         diffOnScreen(dataset, plan.view, undefined, ctx.keptWhere(), SessionManager, 'proposal').then((diff) => { const s = diff && strip(diff); if (s) marks.append(s); })
             .catch((error) => console.warn('The panels of a proposal were not marked:', error));
     }
+    const unknown = proposal.mode === MODE.add ? '' : cellsUnknown(doc);
+    if (unknown) out.append(h('p', { class: 'small text-danger', text: unknown }));
     if (page.findings && page.findings.length) out.append(h('ul', { class: 'agents-proposal-findings small', attrs: { 'aria-label': 'Check notes' } }, ...page.findings.map(findingRow)));
     if (proposal.render) out.append(picture(ctx.api, proposal));
     if (proposal.mode !== MODE.add && proposal.panels.length > MANY) {

@@ -26,6 +26,7 @@ WAYS = {
     "a locked layer": lambda name: _panel("gene-plot", color={"type": "layer", "key": "L", "column": name, "locked": True}),
     "a condition": lambda name: _view(plot(), subset={"where": [{"col": "_index", "op": "in", "values": [name]}]}),
     "a condition in a group": lambda name: _view(plot(), subset={"where": [{"any": [{"col": "_index", "op": "in", "values": [name]}]}]}),
+    "a part of a name": lambda name: _view(plot(), subset={"where": [{"col": "_index", "op": "contains", "value": name}]}),
     "a table's filter": lambda name: _panel("cell-table", searchBuilderConfig=_filter(data="Cell ID", origData="_index", value=[name])),
     "a table's search": lambda name: _panel("cell-table", searchText=name),
     "a list of cells": lambda name: _panel("cell-table", filteredCells=[name]),
@@ -51,7 +52,7 @@ def test_with_values_and_in_a_set_the_dataset_stores_a_cell_may_be_named(way):
 
 
 def test_the_stand_in_of_get_view_names_no_cell():
-    for way in ("the focus", "a locked layer", "a condition"):
+    for way in ("the focus", "a locked layer", "a condition", "a part of a name"):
         assert refusing(_findings(WAYS[way](CELL_STANDIN))) == [], way
 
 
