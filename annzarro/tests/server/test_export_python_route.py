@@ -3,7 +3,10 @@ import os
 
 import pytest
 
+from annzarro.server import access
 from annzarro.tests.headless.test_python_script import a_view
+from annzarro.tests.server.admin_helpers import PASSWORD, USER
+from annzarro.tests.server.test_agent_values_one_person import PROXY, one_account
 from annzarro.tests.server.test_no_server_paths import hosted, login  # noqa: F401  (a fixture)
 from annzarro.tests.server.rich_store import make_rich_store
 
@@ -42,3 +45,48 @@ def test_a_server_with_sign_in_writes_no_path(hosted, user):  # noqa: F811
 def test_a_dataset_that_is_not_the_users_is_refused(hosted):  # noqa: F811
     reply = ask(login(hosted, "bob"), f"{hosted.data}/out.zarr")
     assert reply.status_code != 200
+
+
+def signed_in(app, **headers):
+    client = app.test_client()
+    assert client.post("/login", data={"username": USER, "password": PASSWORD}).status_code == 302
+    return client
+
+
+def path_in(client, tmp_path, **more):
+    """The DATASET line of the file, and the store's path."""
+    reply = ask(client, "a.zarr", **more)
+    assert reply.status_code == 200, reply.get_json()
+    line = next(x for x in reply.get_json()["script"].splitlines() if x.startswith("DATASET = "))
+    return line, str(tmp_path / "data" / "a.zarr")
+
+
+@pytest.mark.parametrize("connections", [True, False], ids=["agents-on", "agents-off"])
+def test_the_one_person_of_a_server_with_sign_in_gets_the_path(tmp_path, connections):
+    line, store = path_in(signed_in(one_account(tmp_path, agent={"connections": connections})), tmp_path)
+    assert line.startswith(f"DATASET = {ascii(store)}  #"), line
+
+
+@pytest.mark.parametrize("accounts,config", [(2, {}), (1, {"host": "0.0.0.0"}), (1, {"hosted": True}), (1, {"proxy_count": 1})], ids=str)
+def test_where_others_may_reach_it_there_is_no_path(tmp_path, accounts, config):
+    line, _ = path_in(signed_in(one_account(tmp_path, accounts, **config)), tmp_path)
+    assert line.startswith("DATASET = ''  #"), line
+
+
+#: with agent connections off, a request whose Origin alone shows the proxy is refused (CSRF) before any route sees it
+@pytest.mark.parametrize("connections,headers", [(True, PROXY), (False, PROXY), (True, {"Origin": "https://lab.example.org", "Sec-Fetch-Site": "same-origin"})],
+                         ids=["agents-on-forwarded", "agents-off-forwarded", "agents-on-origin"])
+def test_a_proxy_seen_once_keeps_the_path_out(tmp_path, connections, headers):
+    client = signed_in(one_account(tmp_path, agent={"connections": connections}))
+    body = {"view": a_view(), "panel": "cell-plot-1"}
+    through = client.post("/api/v1/export/python", query_string={"dataset_path": "a.zarr"}, json=body, headers=headers)
+    assert "DATASET = ''  #" in through.get_json().get("script", "DATASET = ''  #"), through.get_json()
+    line, _ = path_in(client, tmp_path)
+    assert line.startswith("DATASET = ''  #"), line
+
+
+def test_a_restricted_one_person_gets_no_path(tmp_path, monkeypatch):
+    client = signed_in(one_account(tmp_path))
+    monkeypatch.setattr(access, "is_restricted_requester", lambda: True)
+    line, _ = path_in(client, tmp_path)
+    assert line.startswith("DATASET = ''  #"), line

@@ -3,8 +3,9 @@
 The page sends the view of the plot, as its figures carry it; the server adds the version and, where the requester may
 be shown it, the path of the dataset. Nothing is stored and nothing is run.
 
-THE PATH is in the file only on a server that this user alone reaches (the desktop app, a server of one's own on this
-computer): not with sign-in, not on a shared server, not through a proxy, and never for a restricted user.
+THE PATH is in the file only on a server that this user alone reaches: the desktop app or a server of one's own on this
+computer, without sign-in, or with sign-in where :func:`annzarro.server.one_person.alone` can tell that it is one person.
+Not through a proxy, and never for a restricted user.
 """
 import os
 
@@ -14,7 +15,7 @@ from annzarro.core import get_reader
 from annzarro.core.remote import is_remote_path
 from annzarro.headless import script
 from annzarro.headless.errors import InputError
-from annzarro.server import access, forwarded, path_display, request_body, site
+from annzarro.server import access, forwarded, one_person, path_display, request_body, site
 from annzarro.server.routes import data_routes
 
 #: What a request may set of the export, beside the view and the plot.
@@ -27,8 +28,14 @@ def path_shown(dataset):
         return None, False
     if is_remote_path(dataset) or "://" in dataset:
         return None, True
-    if (not has_request_context() or site.is_hosted(current_app.config) or forwarded.came_through_proxy(request)
-            or access.is_restricted_requester()):
+    if not has_request_context():
+        return None, False
+    config = current_app.config
+    if config.get("auth_enabled"):
+        one_person.notice()         # its before_request runs only where agent connections are on: a proxy shows here too
+    if forwarded.came_through_proxy(request) or access.is_restricted_requester():
+        return None, False
+    if site.is_hosted(config) and not (config.get("auth_enabled") and one_person.alone(config)):
         return None, False
     return os.path.abspath(os.path.expanduser(dataset)), False
 

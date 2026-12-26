@@ -283,8 +283,8 @@ result = export_panels(DATASET, VIEW, panels=['cell-plot-1'], formats=('png',), 
 
 The file holds this plot's view and the panels it reads (a filtering table, a grouping, a gene signature), with the size set
 under Export, and the PNG it writes is the one the **PNG** button gives. The path of the dataset is written only where
-AnnZarro is yours alone (the desktop app, or a server you started for yourself on this computer). On a server with sign-in,
-a shared server or behind a proxy the file asks for it. A dataset at a web address cannot be read by the export yet; the file
+AnnZarro is yours alone: the desktop app, or a server you started for yourself on this computer, also with sign-in when it
+has one account and no proxy was ever seen. On a shared server, with more accounts or behind a proxy the file asks for it. A dataset at a web address cannot be read by the export yet; the file
 says so. The file holds the names your view holds (cells, genes, categories, titles), so share it as you would a share link.
 On a plain-http page (a server reached without https) a browser takes no copy once it had to wait for the file: **Copy
 Python** then says that the code is ready, and a second press copies it.
