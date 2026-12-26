@@ -766,6 +766,7 @@ def test_the_four_tools_hand_out_no_name_inside_a_sentence(world, monkeypatch):
     missing = take("propose_view", {**base, "set": "nothing-of-that-name"})
     assert missing["error"] == "set_not_found" and len(missing["sets"]) == 1
     take("propose_view", {**base, "set": doc(subset={"where": [{"col": HOSTILE, "op": "==", "value": HOSTILE}]})})
+    assert "proposal" in take("propose_view", {**base, "set": doc(subset={"where": [{"col": HOSTILE, "op": "contains", "value": HOSTILE}]})})
     take("propose_view", {**base, "set": "main"})
     take("propose_view", {**base, "dataset": HOSTILE, "set": doc()})
     take("propose_view", {**base, "set": doc(), HOSTILE: 1})
