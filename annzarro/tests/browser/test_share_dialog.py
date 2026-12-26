@@ -1,6 +1,7 @@
 """Share link in a real browser: the dialog of who may make links that need no account, and the page of the guest who opens one."""
 import json
 import pathlib
+import re
 import time
 
 import pytest
@@ -65,7 +66,7 @@ def test_who_may_not_share_without_an_account_has_todays_button(world):
     def less(page):
         def me(route):
             reply = route.fetch()
-            route.fulfill(response=reply, json={**reply.json(), "may_share": False})
+            route.fulfill(response=reply, json={**reply.json(), "may_share": False, "has_shared": False})
         page.route("**/api/v1/auth/me", me)
     page = _owner(world, prepare=less)
     page.click("#btn-share-link")
@@ -86,7 +87,7 @@ def test_one_press_makes_one_link_below_the_warning(world, size):
     again = page.locator("text=Make another link")
     expect(again).to_be_disabled()
     expect(page.locator(".share-link-row", has_text=who)).to_have_count(1)
-    assert top("text=Make another link") < top("section:has-text('Your links') .share-links")
+    assert top("text=Make another link") < top("section:has-text('Your links')")
     page.fill("#share-for", "Sam")
     expect(again).to_be_enabled()
     assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
@@ -111,23 +112,90 @@ def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
                        **{n: ["Resume", "End now"] for n in ("moved", "out", "off", "right")}}
 
 
-@pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
-def test_the_links_of_others_stand_apart_and_say_whose_they_are(world, size):
+def _row(name, owner="alice", mine=True, state="open", **more):
     now = time.time()
-    rows = [{"id": name, "owner": owner, "mine": mine, "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state, "why": why,
-             "first_only": True, "opened": 0, "last": None}
-            for name, owner, mine, state, why in (("one", "root", True, "open", None), ("two", "a-long-name-of-somebody-else", False, "open", None),
-                                                  ("three", "bob", False, "waits", "right_lost"))]
-    page = _owner(world, size, prepare=lambda p: p.route("**/api/v1/share/links", lambda route: route.fulfill(json={"may_share": True, "links": rows})))
-    _open(page)
-    mine, others = page.locator(f"{DIALOG} section", has_text="Your links"), page.locator(f"{DIALOG} section", has_text="Links of others")
-    expect(mine.locator("strong")).to_have_text(["one"])
-    expect(mine.locator("button")).to_have_text(["End now"])
-    expect(others.locator("strong")).to_have_text(["two", "three"])
-    expect(others.locator(".share-link-about").nth(1)).to_contain_text("Made by bob")
-    expect(others.locator("button")).to_have_text(["End link of a-long-name-of-somebody-else", "Resume", "End link of bob"])
+    return {"id": name, "owner": owner, "mine": mine, "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state, "why": None,
+            "first_only": True, "opened": 0, "last": None, "usage": {"pages": 0, "bytes": 0, "days": []}, **more}
+
+
+def _list(rows):
+    return lambda page: page.route("**/api/v1/share/links", lambda route: route.fulfill(json={"may_share": True, "links": rows}))
+
+
+def _fits(page, within):
     assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
-    assert page.evaluate("(at) => { const b = document.querySelector(at); return b.scrollWidth <= b.clientWidth; }", f"{DIALOG} .modal-body")
+    assert page.evaluate("(at) => { const b = document.querySelector(at); return b.scrollWidth <= b.clientWidth; }", within)
+
+
+USED = {"pages": 14, "bytes": 38 * 1024 * 1024, "days": [["2026-12-23", 13, 37 * 1024 * 1024], ["2026-12-24", 1, 1024 * 1024]]}
+ROWS = [_row("one", opened=1, last="2026-12-24", usage=USED), _row("two", "a-long-name-of-somebody-else", False),
+        _row("three", "bob", False, "waits", why="right_lost"), _row("four", "bob", False, "ended")]
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
+def test_the_dialog_has_the_users_own_links_with_their_use_and_leads_to_those_of_others(world, size):
+    page = _owner(world, size, prepare=_list(ROWS))
+    _open(page)
+    expect(page.locator(f"{DIALOG} .share-link-row strong")).to_have_text(["one"])
+    row = page.locator(f"{DIALOG} .share-link-row")
+    expect(row).to_contain_text("Last used 2026-12-24 in 1 browser \u00b7 Opened 14 times, 38 MB sent")
+    expect(row.locator("table")).to_be_hidden()
+    row.locator("summary").click()
+    expect(row.locator("tbody td")).to_have_text(["2026-12-23", "13", "37 MB", "2026-12-24", "1", "1 MB"])
+    _fits(page, f"{DIALOG} .modal-body")
+    away = page.get_by_role("link", name="Links of others")
+    expect(away).to_have_attribute("href", "/admin#share-links")
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
+def test_admin_has_everybodys_links_open_on_hold_and_ended_apart(world, size):
+    page = world._signed_in().new_page()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    _list(ROWS)(page)
+    page.goto(f"{world.root}/admin#share-links")
+    expect(page.locator(".share-part")).to_have_text(["Open (2)", "On hold (1)", "Ended (1)"])
+    expect(page.locator(".share-link-row strong")).to_have_text(["one", "two", "three", "four"])
+    expect(page.locator(".share-link-row", has_text="three")).to_contain_text("Made by bob")
+    expect(page.locator(".share-link-row button")).to_have_text(["End now", "End link of a-long-name-of-somebody-else", "Resume", "End link of bob"])
+    expect(page.locator(".share-link-row", has_text="four")).to_be_hidden()
+    page.click("summary:has-text('Ended (1)')")
+    expect(page.locator(".share-link-row", has_text="four")).to_be_visible()
+    _fits(page, "#admin-main")
+    page.click("text=End all links")
+    expect(page.locator(".share-end-all p")).to_contain_text("End all 3 links, of a-long-name-of-somebody-else (1), alice (1), bob (1)?")
+    expect(page.locator(".share-end-all >> text=Cancel")).to_be_focused()
+    _fits(page, "#admin-main")
+    page.keyboard.press("Enter")
+    expect(page.locator(".share-end-all button")).to_have_text(["End all links\u2026"])
+
+
+def test_end_all_links_ends_them_on_the_real_server(world):
+    owner = _owner(world)
+    _open(owner)
+    _make(owner, "Wanda")
+    page = world._signed_in().new_page()
+    page.goto(f"{world.root}/admin#share-links")
+    expect(page.locator(".share-link-row", has_text="Wanda")).to_contain_text("Until")
+    page.click("text=End all links")
+    with page.expect_response(lambda r: r.url.endswith("/share/end-all")) as ended:
+        page.click(".share-end-all .btn-danger")
+    assert ended.value.status == 200 and ended.value.json()["ended"] >= 1
+    expect(page.locator(".share-part:visible")).to_have_text([re.compile(r"^Ended \(\d+\)$")])
+    expect(page.locator(".share-end-all button")).to_have_count(0)
+
+
+def test_who_may_make_no_links_any_more_still_ends_their_own(world):
+    def less(page):
+        def me(route):
+            reply = route.fetch()
+            route.fulfill(response=reply, json={**reply.json(), "may_share": False, "has_shared": True})
+        page.route("**/api/v1/auth/me", me)
+        _list([_row("one")])(page)
+    page = _owner(world, prepare=less)
+    _open(page)
+    assert page.locator("input[value=anyone]").count() == 0
+    expect(page.locator(f"{DIALOG} >> text=Copy link")).to_be_visible()
+    expect(page.locator(".share-link-row button")).to_have_text(["End now"])
 
 
 def test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server(world):
