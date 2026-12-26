@@ -535,7 +535,7 @@ def test_the_users_page_can_read_its_drawing_and_nobody_else_can(world, monkeypa
         assert app.test_client().get(f"/api/v1/agent/renders/{rid}/panels/cell-plot-a/png").status_code in (401, 403)
         detail = page.get(f"renders/{rid}").get_json()["panels_detail"][0]
         assert detail["panel_set"]["sha256"] and detail["panel_set"]["document"]["name"] == "story" and detail["recipe"] == "embedded"
-        assert detail["python"].startswith("# AnnZarro ") and "from annzarro import export_panels" in detail["python"] and "cell-plot-a" in detail["python"] and detail["cli"].startswith("annzarro export a.zarr")
+        assert detail["python"].startswith("from annzarro import export_panels") and "cell-plot-a" in detail["python"] and detail["cli"].startswith("annzarro export a.zarr")
         assert detail["drawn_by"] == {"browser": "Chrome/1", "annzarro": "", "for": "Agent 1"}
 
 
@@ -549,6 +549,28 @@ def test_drawn_for_you_lists_the_results_with_urls_and_the_state_etag_follows(en
     assert [d["id"] for d in drawn] == [rid] and drawn[0]["agent"] == "Agent 1" and drawn[0]["description"] == "To check the composition view."
     assert drawn[0]["thumb_url"].endswith(f"/renders/{rid}/panels/cell-plot-a/png")
     assert {p["id"] for p in drawn[0]["panels"]} == {"cell-plot-a", "cell-plot-b"} and "document" not in drawn[0]["panels"][0]["panel_set"]
+
+
+def test_the_state_holds_no_python_file_and_reads_no_document(env, monkeypatch):
+    """The page asks for the state every few seconds: it carries no file and no view, and reads no drawing's document."""
+    rid, token = claimed(env)
+    finish(env, rid, token)
+    read = []
+    monkeypatch.setattr(renders, "document_of", lambda *a, **kw: read.append(a))
+    reply = env.page.get("state")
+    drawn = reply.get_json()["drawn"]
+    assert [d["id"] for d in drawn] == [rid] and all("python" not in p for p in drawn[0]["panels"])
+    assert not read and "export_panels(" not in json.dumps(drawn)
+
+
+def test_the_file_of_one_drawn_plot_is_asked_for_by_its_id(env):
+    rid, token = claimed(env)
+    finish(env, rid, token)
+    detail = env.page.get(f"renders/{rid}?panel=cell-plot-b").get_json()["panels_detail"]
+    assert [d["panel"] for d in detail] == ["cell-plot-b"]
+    assert detail[0]["python"].startswith("# AnnZarro ") and "from annzarro import export_panels" in detail[0]["python"] and "cell-plot-b" in detail[0]["python"]
+    assert "document" not in detail[0]["panel_set"], "the view is in the file"
+    assert env.page.get(f"renders/{rid}?panel=cell-plot-zzz").get_json()["panels_detail"] == []
 
 
 def test_results_are_kept_for_the_keep_time_and_then_deleted_with_their_files(env):
