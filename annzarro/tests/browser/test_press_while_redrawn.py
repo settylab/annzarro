@@ -187,6 +187,8 @@ def test_a_press_on_a_notices_button_holds_while_its_words_change(page, served, 
     gs._slow(page, "refused", 840, tried={"allowed": True, "max_s": 1800, "why": None})
     gs._open(page, served, wait=False)
     page.wait_for_selector(f"{C} .score-notice[data-state='refused']", timeout=30000)
+    # a refusal is drawn with the plot and painted once more by itself: that one ends first, or it takes the test's words away
+    until(page, "async () => (await window.annzarroHeadless.settled([], {timeoutMs: 30000})).ok")
     # the notice as it is with two digits changed over: the card keeps its size, so the button stays under the pointer
     new = page.evaluate("""(t) => { const n = document.querySelector(t + ' .score-notice');
         const other = (part) => n.querySelector(part).textContent.replace('14 minutes', '41 minutes');
