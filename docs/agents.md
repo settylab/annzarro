@@ -744,6 +744,7 @@ nor the agent presses, types or changes the view, and AnnZarro does not move the
 - For a new panel, AnnZarro rings the list in the empty place a split made, else the one at the bottom, and says which. With two such empty places it
   rings neither.
 - While a dialog, a question or the Agents panel is open, nothing of the guide is on the page. It comes back when the user has closed it.
+- When the user has added the panel, or made the empty place, that a step is about, the ring goes to it and the step says so. A new panel of another kind does not count.
 - One guide runs in a page at a time. It ends when its agent is paused, revoked or loses the dataset, when another dataset opens, and after
   {limit}`guides.EXPIRES_S|/60` minutes. While it runs, no proposal is applied without asking.
 
