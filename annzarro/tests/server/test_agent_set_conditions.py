@@ -81,6 +81,9 @@ SAID = {
     "unticked": with_view(cell_count_c={"x": {**FACTOR, "unticked": ["c:d1"]}}),
     "member": with_view(cell_count_c={"sets": [{**FACTOR, "member": {"levels": ["c:d1"]}}]}),
     "hideOutliers": with_view(cell_plot_a={"hideOutliers": True}),
+    "visible": with_view(cell_grouping_g={"visible": {"mode": "only", "keys": [["c:d1"]]}}),
+    "off": with_view(cell_grouping_g={"groupOverrides": [{"key": ["c:d1"], "name": "one", "off": True}, {"key": ["c:d2"], "name": "two"}]}),
+    "hiddenLevels": with_view(cell_plot_a={"color": {"type": "obs", "key": "donor", "hiddenLevels": ["c:d1"]}}),
 }
 #: and those that are not said, with the reason
 NOT_SAID = {
@@ -92,6 +95,10 @@ NOT_SAID = {
 @pytest.mark.parametrize("key", SAID)
 def test_each_key_that_chooses_cells_is_said(key):
     assert f"'{key}'" in str(SAID[key]) and len(words(SAID[key])) == 1
+
+
+def test_groups_turned_off_one_by_one_and_hidden_in_the_legend_are_said():
+    assert words(SAID["off"]) == ["Without the groups “d1”."] and words(SAID["hiddenLevels"]) == ["Without the groups “d1”."]
 
 
 def test_a_set_with_very_many_conditions_stays_short():
