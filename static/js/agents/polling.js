@@ -36,11 +36,11 @@ export function cadence(state, now, { panelOpen = false, previewing = false } = 
 
 /**
  * @param {object} env
- * @param {(etag: string|null) => Promise<{status: 'changed', state: object, etag: string|null} | {status: 'unchanged'} | {status: 'locked', sent?: object} | {status: 'off'} | {status: 'old'}>} env.read -
+ * @param {(etag: string|null) => Promise<{status: 'changed', state: object, etag: string|null} | {status: 'unchanged'} | {status: 'locked', sent?: object} | {status: 'off', unreadable?: object} | {status: 'old'}>} env.read -
  *   `old`: another answer was shown since this one was asked for, so it is dropped with its ETag and the state is asked again
  * @param {(state: object) => void} env.onState
  * @param {(sent?: object) => void} env.onLocked - told the proof that was refused; the questions end here unless it calls `kick`
- * @param {() => void} [env.onOff] - agents are off on the server; the page goes on asking, for they may be on again
+ * @param {(unreadable?: object) => void} [env.onOff] - agents are off on the server, or cannot work since a file (`unreadable`) cannot be read; the page goes on asking, for they may be on again
  * @param {() => {panelOpen?: boolean}} [env.context] - what the cadence also depends on
  * @param {() => number} [env.now]
  * @param {(fn: Function, ms: number) => any} [env.setTimer]
@@ -76,7 +76,7 @@ export function createPoller({ read, onState, onLocked, onOff = () => {}, contex
             if (r.status === 'locked') { stopped = true; onLocked(r.sent); }
             if (r.status === 'old') again = true;
             if (stopped) return;           // stopped while the request was out (Lock): its answer must not unlock the button again
-            if (r.status === 'off') { etag = null; last = null; onOff(); }
+            if (r.status === 'off') { etag = null; last = null; onOff(r.unreadable); }
             if (r.status === 'changed') { etag = r.etag; last = r.state; onState(r.state); }
         } catch {
             failures += 1;

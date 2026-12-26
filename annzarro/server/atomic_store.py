@@ -143,16 +143,26 @@ def _open(path):
     return handle
 
 
+class Unreadable(ValueError):
+    """The file at ``path`` is there and holds no JSON."""
+
+    def __init__(self, path, why):
+        super().__init__(f"{path} cannot be read: {why}")
+        self.path = str(path)
+
+
 def read_json(path, default=None):
     """The parsed file, or a copy of ``default`` when it does not exist.
 
-    Raises ValueError (json.JSONDecodeError) when the file exists and is not
+    Raises :class:`Unreadable` when the file exists and is not
     valid JSON, including when it is empty."""
     try:
         with _open(path) as f:
             return json.load(f)
     except FileNotFoundError:
         return copy.deepcopy(default)
+    except ValueError as error:
+        raise Unreadable(path, error) from error
 
 
 def _fsync_dir(directory):

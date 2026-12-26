@@ -92,13 +92,15 @@ export function mountAgentsButton(anchor) {
             el.setAttribute('aria-label', text);
         },
         /** Agents are switched on and the server could not start them: the button says so (blocked.js opens the reason). */
-        cannotStart() {
+        cannotStart(text = 'Agents: could not start') {
             if (el.hidden) { el.hidden = false; refitHeader(); }
             el.dataset.state = 'cannot-start';
+            el.removeAttribute('data-ring');
+            el.removeAttribute('data-dot');
             icon.className = 'fas fa-triangle-exclamation';
+            padlock.hidden = true;
             label.textContent = 'Agents';
             badge.hidden = true;
-            const text = 'Agents: could not start';
             el.title = text;
             el.setAttribute('aria-label', text);
         },

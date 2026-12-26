@@ -19,7 +19,8 @@ import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader, newPageId } from './view-upload.js';
 import { createDormantCounter } from './dormant.js';
 import { h } from './dom.js';
-import { closeQuestions } from './modal.js';
+import { closeQuestions, openDialog } from './modal.js';
+import { CANNOT_GO_ON, cannotStartParts } from './cannot-start.js';
 import { createPageLife } from './page-life.js';
 import { createPasting } from './pasting.js';
 import { createTold } from './told.js';
@@ -163,7 +164,7 @@ export function createController(env) {
         },
         onState: (s) => apply(s),
         onLocked: (sent) => refusedHere(sent),
-        onOff: () => gotOff(),
+        onOff: (unreadable) => gotOff(unreadable),
         now,
     });
 
@@ -429,20 +430,24 @@ export function createController(env) {
         said = env.notify ? env.notify('Agents', text, 'info', text === TURNED_OFF ? 0 : undefined) : null;
     };
     let tellOn = false;
+    let broken = null;                 // what the server said of a file of the agents that it cannot read
 
     /** Agents went off on the server while this page was open: nothing of them stays in it. Said once, and only to a user who had something of it. */
-    function gotOff() {
-        if (mode === 'off') return;
+    function gotOff(unreadable = null) {
+        broken = unreadable;
+        const to = unreadable ? 'unreadable' : 'off';
+        if (mode === to) return;
         const had = panelOpen || !!(latest && (latest.grants || []).length);
         forget();
-        mode = 'off';
+        mode = to;
         opening = false;
         latest = null;
         shown += 1;
         visit += 1;
         panel.close();
+        tellOn = had && !unreadable;
+        if (unreadable) { button.cannotStart('Agents: a file cannot be read'); return; }
         button.hide();
-        tellOn = had;
         if (had) say(TURNED_OFF);
     }
 
@@ -515,6 +520,7 @@ export function createController(env) {
     }
 
     button.onOpen(() => {
+        if (mode === 'unreadable') { openDialog({ title: CANNOT_GO_ON, body: cannotStartParts(broken, { running: true }), footer: [] }).show(); return; }
         if (mode === 'locked' || button.isLocked()) { openUnlock(); return; }
         if (mode === 'init') { opening = true; poller.kick(); return; }      // unlocked, and the first state is still on its way
         if (panel.isOpen()) panel.close(); else panel.open();

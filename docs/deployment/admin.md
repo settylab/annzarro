@@ -656,6 +656,14 @@ restore the newer folder or run `annzarro agent new-key --now`; a restart takes 
 back then. Where the folder is lost, AnnZarro makes no new key by itself while agents were allowed with the old one: restore the folder, or
 run `annzarro agent new-key --now`.
 
+**Putting a backup of the state directory back.** Stop AnnZarro first, put the files back, start it, then have every user press **Revoke all agents** (or
+run `annzarro agent new-key --now`, which ends all agents of everybody). The files say who was allowed when the copy was made: an agent that was revoked since would
+be allowed again, and on a running AnnZarro without sign-in a page that was locked since would be open again.
+
+**A file that cannot be read.** Where `agents.json` or another file of the agents in the state directory is damaged, for example by a full disk, AnnZarro runs and no agent works.
+The log and, for an administrator or on the computer where AnnZarro runs, the **Agents** button say which file it is. AnnZarro leaves it as it is. Put back a copy
+that is whole, or move it away; after a start with such a file, restart AnnZarro.
+
 #### Codes, shared machines and settings
 
 **One-time codes.** A program without the `annzarro` program connects with a one-time code and then has a session or a token

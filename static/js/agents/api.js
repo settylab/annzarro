@@ -107,6 +107,11 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             const response = await call('GET', asPage('state', { load: getPage() && load, open }), undefined, etag ? { 'If-None-Match': etag } : {});
             if (response.status === 304) return { status: 'unchanged' };
             if (response.status === 404 && await agentsOff()) return { status: 'off' };
+            if (response.status === 503) {
+                const data = await readJson(response);
+                if (data && data.error === 'state_unreadable') return { status: 'off', unreadable: data };
+                throw new AgentApiError(503, data && data.error);
+            }
             if (response.status === 403) {
                 const data = await readJson(response);
                 if (data && data.error === 'locked') return { status: 'locked', sent: sent.get(response) };

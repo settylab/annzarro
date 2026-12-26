@@ -23,6 +23,11 @@ def _this_machine() -> bool:
             and guard.is_loopback(request.remote_addr))
 
 
+def may_read_paths() -> bool:
+    """With sign-in an administrator, without it a request from this machine itself."""
+    return permissions.current_user()[1] if current_app.config.get("auth_enabled", False) else _this_machine()
+
+
 def _cannot_start():
     from . import PROBLEM
     if guard._bearer_sent():
@@ -31,11 +36,10 @@ def _cannot_start():
     if refused is not None:
         return refused
     login = current_app.config.get("auth_enabled", False)
-    user, is_admin = permissions.current_user() if login else (None, False)
-    if login and not user:
+    if login and not permissions.current_user()[0]:
         return guard.refuse("login_required", 401)
     answer = {"cannot_start": True}
-    if is_admin if login else _this_machine():
+    if may_read_paths():
         problem = current_app.extensions[PROBLEM]
         answer.update(reason=problem.reason, fix=problem.fix, advice=problem.advice)
     response = jsonify(answer)
