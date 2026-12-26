@@ -42,10 +42,12 @@ To come back later, the guest opens the share link again in the same browser, no
 Anybody who has the link can see and copy the **whole dataset**: all cells, all columns and everything stored with them, not only your
 view. They see your view first and may change it and save pictures; they get no list, no other dataset, no panel sets and no agents.
 
-**Your links**, in the same dialog, says for each until when it works, on which day it was last used and in how many browsers it was
-opened. AnnZarro does not know who that was, and keeps nothing about the guest's computer here.
+**Your links**, in the same dialog, has them in three parts: open, on hold, and ended, which opens at a press. Each says until when it works, on
+which day it was last used, in how many browsers, how often its page was opened and about how much was sent; **By day** has the last two for each day.
+AnnZarro does not know who that was, keeps nothing about the guest's computer here and does not count what they looked at. The page of
+the link tells the guest so. The numbers can be a minute late, and go when the link leaves the list.
 
-An administrator also sees **Links of others**, each with the name of who made it, and can end or resume them there.
+If you may no longer make such links, the dialog still has your own, to end them. An administrator finds everybody's in {ref}`Admin <admin-shared-links>`.
 
 - **End now** ends a link at once. What somebody saw or saved before stays with them.
 - A link is **on hold** when the cells, genes or columns of the dataset changed, when another dataset took its place, when something in

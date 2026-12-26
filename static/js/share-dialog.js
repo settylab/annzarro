@@ -4,6 +4,7 @@
  */
 import { h } from './agents/dom.js';
 import { openDialog } from './agents/modal.js';
+import { LINKS, button, linkList } from './share-list.js';
 import { appUrl } from './utils/app-url.js';
 import { copyText } from './utils/clipboard.js';
 import { sayCopied } from './utils/copied-mark.js';
@@ -12,7 +13,6 @@ import { decodeViewPayload, parseDeepLinkLocation } from './utils/deeplink.js';
 import { readJson } from './utils/load-scope.js';
 import { dateLabel as day } from './utils/dataset-browser-model.js';
 
-const LINKS = '/api/v1/share/links';
 const DAYS = 7;
 const MOST_DAYS = 30;
 /** Behind the token of a link that only the first browser opens: the page says so before the press, without asking the server. */
@@ -20,20 +20,6 @@ const ONE_BROWSER = '.1';
 export const WARNING = ['Anybody who gets this link can see and copy the whole dataset: all cells, all columns and everything stored with them, not only what you see now.',
     'If values in it are changed later, the guest sees the changed ones. If its cells, genes or columns change, or another dataset takes its place, the link waits for you.',
     'Do not send it for unpublished or patient data unless you may pass that data on.'];
-/** Why a link is on hold, and what to do before it goes on. */
-const HOLD = {
-    replaced: 'On hold: its cells, genes or columns changed, or another dataset is in its place. Open it and look before you resume.',
-    leads_out: 'On hold: something in the dataset is a link to a file outside of it. That has to go before you can resume.',
-    turned_off: 'On hold: links without an account were turned off. Resume it if it should go on.',
-    right_lost: 'On hold: its owner could not share it for a while. Resume it if it should go on.' };
-/** Why a link ended before its date, where that was nobody's press. */
-const ENDED = { new_password: 'Ended: its owner got a new password', account_gone: 'Ended: its owner\u2019s account was removed' };
-
-const button = (text, cls, onclick) => {
-    const el = h('button', { class: `btn btn-sm ${cls}`, text, attrs: { type: 'button' } });
-    el.addEventListener('click', () => onclick(el));
-    return el;
-};
 
 /** The server's answer; its own sentence is thrown where it refuses. */
 async function ask(path, body = null) {
@@ -43,25 +29,11 @@ async function ask(path, body = null) {
     throw new Error((await readJson(reply, { fallback: {} })).error || 'AnnZarro did not answer. Try again.');
 }
 
-/** One link in the list: for whom, the dataset, whose it is where that is somebody else, until when, the last use, and the button that ends it. */
-export function linkRow(link, act) {
-    const open = link.state === 'open';
-    const used = link.last ? `Last used ${link.last} in ${link.opened} ${link.opened === 1 ? 'browser' : 'browsers'}` : link.state === 'ended' ? 'Never opened' : 'Not opened yet';
-    const until = open ? `Until ${day(link.ends)}` : link.state === 'waits' ? HOLD[link.why] || HOLD.replaced : ENDED[link.why] || 'Ended';
-    return h('li', { class: 'share-link-row' },
-        h('div', { class: 'share-link-about' },
-            h('strong', { text: link.for || 'No name' }), h('span', { class: 'share-link-dataset', text: link.dataset }),
-            ...(link.mine ? [] : [h('span', { class: 'small', text: `Made by ${link.owner}` })]),
-            h('span', { class: 'small text-muted', text: `${until}${link.state === 'waits' ? '' : ' \u00b7'} ${used}` })),
-        h('div', { class: 'share-link-buttons' },
-            ...(link.state === 'waits' ? [button('Resume', 'btn-outline-secondary', () => act(link, 'go-on'))] : []),
-            ...(open || link.state === 'waits' ? [button(link.mine ? 'End now' : `End link of ${link.owner}`, 'btn-outline-danger', () => act(link, 'end'))] : [])));
-}
-
 /**
- * @param {{dataset: string, link: () => Promise<string>, plain: () => void}} env - the open dataset, today's link of the view, and what copies it
+ * @param {{dataset: string, mayShare: boolean, link: () => Promise<string>, plain: () => void}} env - the open dataset, whether this user may make links
+ *        (one who no longer may still sees and ends their own), today's link of the view, and what copies it
  */
-export function openShareDialog({ dataset, link, plain }) {
+export function openShareDialog({ dataset, mayShare, link, plain }) {
     const radio = (value, title, text, checked) => h('label', { class: 'share-choice' },
         h('input', { class: 'form-check-input', attrs: { type: 'radio', name: 'share-who', value, ...(checked ? { checked: '' } : {}) } }),
         h('span', {}, h('strong', { text: title }), h('span', { class: 'd-block small text-muted', text })));
@@ -77,17 +49,14 @@ export function openShareDialog({ dataset, link, plain }) {
             h('label', { class: 'small', text: 'Days', attrs: { for: 'share-days' } }), days),
         h('label', { class: 'form-check small' }, first, ' Only the first browser that opens it'),
         warning, make, made);
-    const part = (title) => {
-        const list = h('ul', { class: 'share-links' }), el = h('section', { attrs: { hidden: '' } }, h('h3', { class: 'fs-6', text: title }), list);
-        const show = (links) => { list.replaceChildren(...links.map((row) => linkRow(row, act))); el.hidden = !links.length; };
-        return { el, show };
-    };
-    const mine = part('Your links'), others = part('Links of others');          // an administrator's list has everybody's
+    const list = linkList((row, what) => act(row, what));
+    const mine = h('section', { attrs: { hidden: '' } }, h('h3', { class: 'fs-6', text: 'Your links' }), list.el);
+    const others = h('p', { class: 'small share-others', attrs: { hidden: '' } }, h('a', { text: 'Links of others', attrs: { href: appUrl('/admin#share-links') } }), ' are in Admin.');
     const choices = h('div', { class: 'share-choices' },
         radio('signed-in', 'Signed-in users only', 'Opens this view for people who have an account here and may open this dataset.', true),
-        radio('anyone', 'Anyone with this link', 'Opens this one dataset, without an account.', false));
+        mayShare ? radio('anyone', 'Anyone with this link', 'Opens this one dataset, without an account.', false) : null);
     const go = button('Copy link', 'btn-primary', () => { dialog.hide(); plain(); });
-    const dialog = openDialog({ title: 'Share link', body: [choices, anyone, mine.el, others.el], footer: [button('Close', 'btn-outline-secondary', () => dialog.hide()), go] });
+    const dialog = openDialog({ title: 'Share link', body: [choices, anyone, mine, others], footer: [button('Close', 'btn-outline-secondary', () => dialog.hide()), go] });
     dialog.el.classList.add('share-dialog');
     const chosen = () => dialog.el.querySelector('input[name="share-who"]:checked').value;
     const follow = () => {
@@ -107,8 +76,10 @@ export function openShareDialog({ dataset, link, plain }) {
     const act = (row, what) => attempt(async () => { await ask(`${LINKS}/${row.id}/${what}`, {}); await refresh(); });
     async function refresh() {
         const { links } = await ask(LINKS);
-        mine.show(links.filter((row) => row.mine));
-        others.show(links.filter((row) => !row.mine));
+        const own = links.filter((row) => row.mine);
+        list.show(own);
+        mine.hidden = !own.length;
+        others.hidden = own.length === links.length;                 // an administrator is told everybody's
     }
     const makeLink = () => attempt(async () => {
         make.disabled = true;

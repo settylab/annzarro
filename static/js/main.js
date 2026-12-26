@@ -2472,7 +2472,7 @@ const App = (function() {
 
         const shareLinkBtn = document.getElementById('btn-share-link');
         if (shareLinkBtn) {
-            shareLinkBtn.addEventListener('click', async () => (!_noDataView && ((await _authMe()) || {}).may_share ? (await import('./share-dialog.js')).openShareDialog({ dataset: _lastLoadedDatasetPath, link: _buildShareView, plain: _shareCurrentView }) : _shareCurrentView()));
+            shareLinkBtn.addEventListener('click', async () => { const me = (!_noDataView && await _authMe()) || {}; return me.may_share || me.has_shared ? (await import('./share-dialog.js')).openShareDialog({ dataset: _lastLoadedDatasetPath, mayShare: me.may_share, link: _buildShareView, plain: _shareCurrentView }) : _shareCurrentView(); });
         }
         const openLinkBtn = document.getElementById('btn-open-link');
         if (openLinkBtn) openLinkBtn.addEventListener('click', () => _showOpenLink());

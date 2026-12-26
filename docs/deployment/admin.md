@@ -52,7 +52,7 @@ stores goes into one small directory. Where the two disagree, the rule depends o
    in the log.
 4. **Open `/admin`** after signing in (`https://your-host/admin`, or under `server.url_prefix`).
 
-The page has seven sections: Users, Data sources, Server health, Panel sets, Settings, Public
+The page has eight sections: Users, Data sources, Server health, Panel sets, Shared links, Settings, Public
 site and Audit log.
 
 ### Where the state lives
@@ -811,6 +811,17 @@ past their quota; the page says so. Removing a user can hand their sets over in 
 ({ref}`admin-users`).
 
 (admin-health)=
+(admin-shared-links)=
+## Shared links
+
+Every link that opens a dataset without an account ({ref}`admin-share-links`), whoever made it: open, on hold and ended apart, each with its owner,
+its dataset, until when it works and how much it is used. You can end or resume each. **End all links** asks once and says how many links end
+and whose they are; the audit log has it.
+
+The use is what the links' owners see too: how often the page was opened and how much was sent, for each day. It stands in `share-usage.json`
+in the state directory, without a name of what was looked at and without an address. Each worker writes at most once a minute, so a worker that is
+killed loses at most its last minute. If the file cannot be read, the list says "Usage is not known", and the links work as before.
+
 ## Server health
 
 The Server health section merges what each worker reports: the read budget in use, the size of
