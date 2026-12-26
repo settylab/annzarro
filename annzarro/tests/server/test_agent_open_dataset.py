@@ -162,3 +162,13 @@ def test_the_line_of_an_added_dataset_says_which_it_is_so_that_the_page_can_name
     state = page.get("state").get_json()
     line = next(r for r in state["activity_tail"] if "work with" in r["text"])
     assert line["dataset_text"] in line["text"] and state["dataset_names"][line["dataset"]] == "b.zarr"
+
+
+def test_the_end_of_a_line_is_not_cut_off_by_long_names(tmp_path):
+    from annzarro.server.agent import activity
+    app = make_world(tmp_path, agent={"connections": True})
+    longest = {"agent": "a" * 40, "name": "a" * 40, "what": "w" * 40, "n": "20"}
+    with app.app_context():
+        for lost in (datasets.NOT_GIVEN, datasets.UNREADABLE, datasets.MOVED):
+            text = activity.about(app.config, "owner", lost.record, "/" + "d" * 400, **longest)["text"]
+            assert text.endswith(" ended.") and "a" * 40 in text, text

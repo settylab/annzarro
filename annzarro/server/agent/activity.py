@@ -26,7 +26,7 @@ FILE = "agent-activity.json"
 KEEP = 1000
 KEEP_VISITOR = 100       # chosen: there can be many visitors, and all records are one file
 PAGE = 50
-TEXT_CHARS = 200
+TEXT_CHARS = 300          # a sentence of AnnZarro's with an agent's name and a dataset at their longest: its end is never cut off
 
 
 def path(config) -> str:
