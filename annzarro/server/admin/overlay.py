@@ -24,7 +24,7 @@ A corrupt overlay fails closed: no overlay roots, an ERROR in the log, and
 
 import os
 
-from .. import atomic_store
+from .. import atomic_store, share_rights
 from . import OVERLAY_KEYS, state_dir
 
 FILE_NAME = "overlay.json"
@@ -143,7 +143,7 @@ def update(config, mutate):
         return result
 
     try:
-        return atomic_store.update_json(path(config), apply, _default())
+        return atomic_store.update_json(path(config), apply, _default(), around=lambda data: share_rights.guarded(config, path(config), data))
     finally:
         watcher.invalidate()
         try:

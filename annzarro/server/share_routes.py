@@ -11,7 +11,7 @@ from flask import current_app, has_request_context, jsonify, make_response, rend
 
 from annzarro.utils.loopback import is_loopback
 
-from . import access, confinement, csrf, permissions, request_body, share_links, share_policy, transport
+from . import access, confinement, csrf, permissions, request_body, share_links, share_policy, share_rights, transport
 from .admin import audit
 from .admin.guard import RateLimiter, _harden, with_csp
 
@@ -173,13 +173,11 @@ def _end_all():
 
 
 def at_start(app) -> None:
-    """With share links off, by the configuration file or a stored setting, those still open wait: on again, their owners decide."""
-    with app.app_context():
-        if app.config.get("auth_enabled", False) and share_links.mode(app.config) == "off":
-            try:
-                share_links.hold_all(app.config, "turned_off")
-            except (OSError, ValueError):
-                current_app.logger.exception("Share links are off, but the open ones could not be put on hold")
+    """The configuration may be another than at the last start: links whose owners may not have them now wait, also where sign-in is off."""
+    try:
+        share_rights.look(app.config, always=True)
+    except Exception:       # noqa: BLE001  (they open for nobody meanwhile, and the first request asks again)
+        app.logger.exception("Share links whose owners lost the right could not be put on hold")
 
 
 def _left(config, root) -> None:

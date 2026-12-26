@@ -712,6 +712,8 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
         return response
 
     app.register_error_handler(atomic_store.LockTimeout, _busy)
+    from annzarro.server.share_rights import HoldOwed
+    app.register_error_handler(HoldOwed, lambda exc: (jsonify({"error": str(exc), "reason": "hold_owed"}), 503))
 
     # Cross-origin API access only when configured. Never with credentials:
     # the login cookie must not authorize requests from other sites.
@@ -867,7 +869,8 @@ def register_routes(app: Flask) -> None:
         register_auth_routes(app, api_version)
         from annzarro.server import share_routes
         share_routes.add_to(app, api_version)
-        share_routes.at_start(app)
+    from annzarro.server.share_routes import at_start
+    at_start(app)
     
     # the agent interface, only when switched on (policy/agents.py); after the login wrapper above, which must not wrap it:
     # its routes authenticate themselves (agent/guard.py)

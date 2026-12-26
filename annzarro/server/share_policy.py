@@ -28,11 +28,25 @@ declare(Key(
                 "and see the data. Off by default: such a link works over HTTPS, or on this computer alone."))
 
 
-def _value(user, key, closed):
+def _now(user, key):
     from flask import current_app
     from annzarro.server.policy import engine
+    return engine(current_app._get_current_object()).resolve_all(user, [key])[key].value
+
+
+def mode_now() -> str:
+    """As :func:`mode`; raises where the setting cannot be read."""
+    return str(_now(None, LINKS))
+
+
+def ticked_now(user) -> bool:
+    """As :func:`ticked`; raises where the setting cannot be read."""
+    return _now(user, TICK) is True
+
+
+def _value(user, key, closed):
     try:
-        return engine(current_app._get_current_object()).resolve_all(user, [key])[key].value
+        return _now(user, key)
     except Exception as exc:        # a stored setting that cannot be read is the closed one
         logging.getLogger(__name__).warning("%s: the setting could not be read (%s); it counts as %s", key, exc, closed)
         return closed

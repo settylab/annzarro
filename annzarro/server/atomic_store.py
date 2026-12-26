@@ -30,6 +30,7 @@ A file that exists but does not parse is an error here, never an empty
 table: the next write would otherwise replace it with the empty one.
 """
 
+import contextlib
 import copy
 import json
 import logging
@@ -213,17 +214,19 @@ def write_bytes(path, data, mode=0o600, durable=True):
         _fsync_dir(directory)
 
 
-def update_json(path, mutate, default=None, form=None):
+def update_json(path, mutate, default=None, *, form=None, around=None):
     """Read ``path`` (``default`` when missing), call ``mutate(data)`` and
     write the result, all under :func:`locked`.
 
     ``mutate`` edits ``data`` in place and may return a value, which is
     returned here. If it raises, nothing is written and the exception
-    propagates. It must not call :func:`locked` on the same path."""
+    propagates. It must not call :func:`locked` on the same path.
+    ``around(data)`` is a context manager the write happens in."""
     with locked(path):
         data = read_json(path, default, form)
         result = mutate(data)
-        write_json(path, data)
+        with around(data) if around else contextlib.nullcontext():
+            write_json(path, data)
         return result
 
 

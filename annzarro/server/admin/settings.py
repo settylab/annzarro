@@ -21,7 +21,7 @@ from typing import Any, Dict, Mapping
 
 from flask import current_app, jsonify, request
 
-from .. import atomic_store, request_body
+from .. import atomic_store, request_body, share_rights
 from ..policy import OVERLAY, USER, PolicyValueError, agents, engine, status_for
 from ..policy.resolver import CONFIG_CEILING, CONFLICTS, UNKNOWN_KEY
 from .. import desktop_owner, desktop_policy
@@ -120,7 +120,7 @@ def update_user_policy(config, user, mutate):
         return result
 
     try:
-        return atomic_store.update_json(access_path(config), apply, _access_default())
+        return atomic_store.update_json(access_path(config), apply, _access_default(), around=lambda data: share_rights.guarded(config, access_path(config), data))
     finally:
         watcher.invalidate()
 
@@ -342,14 +342,6 @@ def _quiet_agents(config) -> None:
         switch.quiet(config)
 
 
-def _hold_share_links(eng, config, before, after) -> None:
-    """Where the change switches share links off or on again, the open ones wait for their owners."""
-    from .. import share_links, share_policy
-    was, now = (str(eng.values_with(OVERLAY, layer, [share_policy.LINKS]).get(share_policy.LINKS)) for layer in (before, after))
-    if was != now and "off" in (was, now):
-        share_links.hold_all(config, "turned_off")
-
-
 # -- views --------------------------------------------------------------------
 
 @require_admin(owner=True)
@@ -382,7 +374,6 @@ def policy():
             raise _Refused({name: "out_of_order" for name in out_of_order}, out_of_order)
         if _agents_go_on(before, update.stored):
             _quiet_agents(config)           # before they can go on; where it fails, nothing is written
-        _hold_share_links(eng, config, before, update.stored)
         if update.stored:
             data["policy"] = update.stored
         else:

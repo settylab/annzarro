@@ -24,7 +24,10 @@ export const WARNING = ['Anybody who gets this link can see and copy the whole d
 const HOLD = {
     replaced: 'On hold: its cells, genes or columns changed, or another dataset is in its place. Open it and look before you resume.',
     leads_out: 'On hold: something in the dataset is a link to a file outside of it. That has to go before you can resume.',
-    turned_off: 'On hold: links without an account were turned off. Resume it if it should go on.' };
+    turned_off: 'On hold: links without an account were turned off. Resume it if it should go on.',
+    right_lost: 'On hold: its owner could not share it for a while. Resume it if it should go on.' };
+/** Why a link ended before its date, where that was nobody's press. */
+const ENDED = { new_password: 'Ended: its owner got a new password', account_gone: 'Ended: its owner\u2019s account was removed' };
 
 const button = (text, cls, onclick) => {
     const el = h('button', { class: `btn btn-sm ${cls}`, text, attrs: { type: 'button' } });
@@ -44,14 +47,14 @@ async function ask(path, body = null) {
 export function linkRow(link, act) {
     const open = link.state === 'open';
     const used = link.last ? `Last used ${day(link.last)} from ${link.address || 'an unknown address'}` : link.state === 'ended' ? 'Never opened' : 'Not opened yet';
-    const until = open ? `Until ${day(link.ends)}` : link.state === 'waiting' ? HOLD[link.why] || HOLD.replaced : 'Ended';
+    const until = open ? `Until ${day(link.ends)}` : link.state === 'waits' ? HOLD[link.why] || HOLD.replaced : ENDED[link.why] || 'Ended';
     return h('li', { class: 'share-link-row' },
         h('div', { class: 'share-link-about' },
             h('strong', { text: link.for || 'No name' }), h('span', { class: 'share-link-dataset', text: link.dataset }),
-            h('span', { class: 'small text-muted', text: `${until}${link.state === 'waiting' ? '' : ' \u00b7'} ${used}` })),
+            h('span', { class: 'small text-muted', text: `${until}${link.state === 'waits' ? '' : ' \u00b7'} ${used}` })),
         h('div', { class: 'share-link-buttons' },
-            ...(link.state === 'waiting' ? [button('Resume', 'btn-outline-secondary', () => act(link, 'go-on'))] : []),
-            ...(open || link.state === 'waiting' ? [button('End now', 'btn-outline-danger', () => act(link, 'end'))] : [])));
+            ...(link.state === 'waits' ? [button('Resume', 'btn-outline-secondary', () => act(link, 'go-on'))] : []),
+            ...(open || link.state === 'waits' ? [button('End now', 'btn-outline-danger', () => act(link, 'end'))] : [])));
 }
 
 /**

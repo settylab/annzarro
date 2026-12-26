@@ -43,8 +43,8 @@ view. They see your view first and may change it and save pictures; they get no 
 know who that was.
 
 - **End now** ends a link at once. What somebody saw or saved before stays with them.
-- A link is **on hold** when the cells, genes or columns of the dataset changed, when another dataset took its place or when something in
-  it is a link to a file outside of it. Open the dataset and look; **Resume** lets the link go on to the dataset as it is now. Changed values
+- A link is **on hold** when the cells, genes or columns of the dataset changed, when another dataset took its place, when something in
+  it is a link to a file outside of it, or when you could not share for a while. Open the dataset and look; **Resume** lets the link go on to the dataset as it is now. Changed values
   alone do not hold it: the guest sees them.
 - Such a link opens in a browser where nobody is signed in: to try your own, take a private window. It stops working there once
   somebody signs in. Pasted into **Open link…**, it offers **Open in browser**.

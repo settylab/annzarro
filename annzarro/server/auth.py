@@ -196,7 +196,10 @@ class AuthManager:
                 yield
 
     def _write_users(self, table):
-        atomic_store.write_json(self.user_file, {u: user.to_dict() for u, user in table.items()})
+        from . import share_rights
+        data = {u: user.to_dict() for u, user in table.items()}
+        with share_rights.guarded({**self.agent_config, "user_file": self.user_file}, self.user_file, data):
+            atomic_store.write_json(self.user_file, data)
         self.users = table
         self._file_stamp = self._stamp()
 
@@ -594,7 +597,7 @@ class AuthManager:
         """
         try:
             from . import access
-            access.forget({"user_file": self.user_file}, username)
+            access.forget({**self.agent_config, "user_file": self.user_file}, username)
         except Exception as exc:
             logging.error(f"Could not drop the access entry of removed user {username!r}: {exc}")
     

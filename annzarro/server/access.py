@@ -100,7 +100,7 @@ import urllib.parse
 from flask import current_app, g, has_app_context, has_request_context, jsonify, request
 
 from ..core.remote import _Prefix, get_remote_policy, is_remote_path, validate_remote_url
-from . import atomic_store, confinement, permissions, share_links
+from . import atomic_store, confinement, permissions, share_links, share_rights
 from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
@@ -642,7 +642,8 @@ def update_entry(config, user, mutate):
         return result
 
     try:
-        return atomic_store.update_json(settings.access_path(config), apply, settings._access_default())
+        where = settings.access_path(config)
+        return atomic_store.update_json(where, apply, settings._access_default(), around=lambda data: share_rights.guarded(config, where, data))
     finally:
         watcher.invalidate()
 
@@ -978,6 +979,11 @@ def _named(endpoint):
 def close_to_guests():
     """``before_request`` hook, ahead of every other that looks at a path: for a guest an address without the mark is not there, and
     the browser whose link ended is told so."""
+    if request.endpoint not in (None, "static") and current_app.config.get("auth_enabled", False):
+        try:
+            share_rights.look(current_app.config)
+        except Exception:       # noqa: BLE001  (a link whose owner may not have it opens for nobody all the same)
+            current_app.logger.exception("Share links whose owners lost the right could not be put on hold; the next request tries again")
     if request.endpoint is None or not share_links.cookie_sent():
         return None
     is_open = open_to_guests(current_app, request.endpoint)
@@ -1004,7 +1010,7 @@ def close_to_guests():
 GUEST_OUT = {"too_many_requests": ("Too many requests with this link. Wait a moment.", 429),
               "busy_calculating": ("AnnZarro is still calculating for a shared link. Try again in a moment.", 503),
               "share_ended": ("This link has ended.", 401), "busy": ("The dataset is being read. Try again in a moment.", 503),
-              "share_waits": ("This link is on hold, because its dataset was changed. Ask the person who sent it.", 401)}
+              "share_waits": ("This link is on hold. Ask the person who sent it.", 401)}
 
 
 def _guest_out(why, wait=2):

@@ -728,8 +728,14 @@ on the server, no agents.
 - [`share.plain_http`]{#policy-share-plain-http} (`server.share_links_http`, `false` by default): such a link works over HTTPS, or on
   this computer alone. With `true` it also works over plain HTTP, and others on the network can then read it and see the data. Behind a
   reverse proxy set `server.proxy_count`; a proxy on the same machine that is not declared and sends no header looks like this computer.
-- A link ends by its date, when its owner or an administrator ends it, when the owner may no longer share or open the dataset, and when
-  the owner's password changes. What somebody saved before stays with them.
+- A link ends by its date, when its owner or an administrator ends it, and for good when the owner's password changes or the account is
+  removed. What somebody saved before stays with them.
+- A link waits when its owner may no longer share: another role, the setting of the account or the site, restricted, or a data folder that
+  AnnZarro no longer serves. When the right is back, the link still waits: its owner or an administrator presses **Resume**.
+- AnnZarro notices a right that was changed by hand in `users.json`, `access.json` or `overlay.json` at the next request. One that was taken
+  away and given back by hand with no request in between, or while AnnZarro was stopped, leaves the link open: to be sure, end it. The
+  command line reads the configuration file: a server that was started with other settings needs the same file there.
+- While the share links' file cannot be written, a right that would open such a link again is not given back, and the page says so.
 - A link waits for its owner when another dataset stands in the place of the shared one, when that cannot be told, and when a file link in
   the dataset leads out of it. A dataset with such a file link gets no share link. With **Resume** the owner lets it go on, to the dataset as it is then, or ends it.
 - A view shared with the link goes along without folders and without panels' own consents. One that holds a folder's path in a title, a

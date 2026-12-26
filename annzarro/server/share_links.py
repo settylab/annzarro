@@ -224,14 +224,25 @@ def hold(config, lid, why) -> bool:
     return _update(config, wait)
 
 
-def hold_all(config, why) -> None:
-    """Let every open link wait for its owner."""
-    def wait(links):
-        for link in links.values():
-            if link["state"] == "open":
-                link["state"], link["why"] = WAITS, why
-    if any(link["state"] == "open" for link in read(config).values()):
-        _update(config, wait)
+def put(config, said) -> None:
+    """Write down ``{id: (state, why)}``: an open link waits, one that is not ended yet ends."""
+    from . import share_view
+    if not said:
+        return
+
+    def write(links):
+        ended = []
+        for lid, (state, why) in said.items():
+            link = links.get(lid)
+            if link is None or link["state"] == ENDED or (state == WAITS and link["state"] != "open"):
+                continue
+            link["state"], link["why"] = state, why
+            if state == ENDED:
+                link["ended"] = clock()
+                ended.append(lid)
+        return ended
+    for lid in _update(config, write):
+        share_view.forget(config, lid)
 
 
 #: The datasets (by real path) a read led out of while their links could not be written, with the generation of what may be kept of them: no
@@ -262,6 +273,8 @@ def go_on(config, lid, owner=None) -> bool:
         link = links.get(lid)
         if link is None or link["state"] != WAITS:
             return False
+        if not may_share(config, link["owner"]):        # lost while the dataset was read
+            raise ShareError("may_not_share")
         link["state"], link["stamp"] = "open", stamp
         link.pop("why", None)
         return True
@@ -387,7 +400,7 @@ def _by_cookie(config):
 def had_one(config):
     """Why the link this browser once opened does not open now: ``share_waits`` or ``share_ended``; None: it never opened one."""
     found = _by_cookie(config)
-    return found and ("share_waits" if found[1]["state"] == WAITS and clock() < found[1]["ends"] else "share_ended")
+    return found and ("share_waits" if found[1]["state"] != ENDED and clock() < found[1]["ends"] else "share_ended")
 
 
 def requester(config):

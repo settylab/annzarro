@@ -1174,7 +1174,7 @@ A share link opens one dataset to a browser without an account ({ref}`admin-shar
 | `POST /api/v1/share/open` `{"token"}` | `{dataset, ends}` and the cookie of the link; `404 not_open` for a secret that is wrong, used or ended; `403 csrf_failed` from another origin or without an `Origin` (a browser sends it), no CSRF token is asked for; `403 unprotected` over plain HTTP; `409 signed_in`; `429 too_many_tries` |
 | `GET /api/v1/share/view` | `{view}` that came with the link, or `null`; `404` for everybody but the link's guest |
 | `POST /api/v1/share/links?dataset_path=` `{"for", "days", "first_only", "view"}`, all optional | `{id, token, ends, only_here}`. The secret is told here only. `403 may_not_share`, `403 unprotected`; `409 leads_out`, `too_large`, `unreadable`, `too_many_links`; `400 not_shareable`, `bad_days`, `bad_view`, `view_has_path`; `503 busy` |
-| `GET /api/v1/share/links` | `{may_share, links}`: the requester's links, for an administrator everybody's, each with `state` (`open`, `waits`, `ended`), `why` it waits (`replaced`, `leads_out`, `turned_off`), `opened`, `last` and `address` |
+| `GET /api/v1/share/links` | `{may_share, links}`: the requester's links, for an administrator everybody's, each with `state` (`open`, `waits`, `ended`), `why` it waits (`replaced`, `leads_out`, `turned_off`, `right_lost`) or ended (`new_password`, `account_gone`, else null), `opened`, `last` and `address` |
 | `POST /api/v1/share/links/<id>/end`, `/go-on` | ends a link; lets a waiting one go on. `404` for a link of somebody else |
 | `POST /api/v1/share/end-all` | administrators: `{ended}`, how many |
 
@@ -1432,6 +1432,7 @@ same; what differs for a restricted user:
 | 200 | `try_time_exceeded` | not a status: the error frame that ends the stream of a tried run at `limits.try_max_s` (the status was already `200`) |
 | 413 | `response_too_large` | the slice exceeds `max_response_elements` (below) |
 | 431 | (none) | `annzarro start` only: the request line and headers together are over 262,144 bytes (waitress answers, not the app; under gunicorn a header field over `server.limit_request_field_size` is a `400`) |
+| 503 | `hold_owed` | a change of rights that would open a share link again, while its hold cannot be written; nothing was changed |
 | 503 | `read_busy` | the `obsp`/`varp` reads in flight hold `server.read_budget_mb`, or this user already holds `server.read_user_share_percent` of it, or the cell subsets being computed hold `server.subset_budget_mb` for longer than `server.subset_wait_s`; `Retry-After` seconds and `retry_after_s` say when to ask again (the web client does once) |
 | 400 | `rows_required`, `too_many_rows` | an `obsp`/`varp` request (`/data/obsp/<key>`, `/data/varp/<key>`, and those paths in `/data/by_path`, `/data/paginated`, `/data/statistics`) that names no rows, or more than 1,000. Pairwise matrices are read by rows only: send `rows=` (or `dataset_rows=`); `cols=` only filters the rows asked for. Nothing is read |
 | 413 | `read_too_large` | an `obsp`/`varp` read, or a `uns` member read whole (`/data/uns/<key>`, about 100 bytes per value as a JSON reply), would hold more than `server.max_read_mb` in memory (estimated from metadata, before reading); the body has `limit_mb`, `requested_mb` and `elements` (the element, its stored shape, rows, columns and estimated MB) |
