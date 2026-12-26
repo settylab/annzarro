@@ -38,6 +38,14 @@ export function waitingCount(state, messages = 0) {
     return pending + consent + proposals + messages;
 }
 
+/** What waits for the user, in the words of the button, the panel's line and its strip: "1 proposal is waiting"; empty when nothing does. */
+export function waitingWords(state, messages = 0) {
+    const n = waitingCount(state, messages);
+    if (!n) return '';
+    const word = waits(state).proposals === n ? 'proposal' : messages === n ? 'message' : 'request';
+    return n === 1 ? `1 ${word} is waiting` : `${n} ${word}s are waiting`;
+}
+
 /**
  * @param {{grants?: object[], renders?: object[], proposals?: object[], paused?: boolean}} state - the server's state answer
  * @param {number} now - ms since the epoch
@@ -55,10 +63,7 @@ export function buttonState(state, now, acted = null, messages = 0) {
     if (acted) return result('acting', `${agentLabel(acted)} changed this view`, { dot: 'green' });
     // a pause keeps what waits (M3 contract 4.2), so it is counted before the pause is said
     const waiting = waitingCount(state, messages);
-    if (waiting) {
-        const word = waits(state).proposals === waiting ? 'proposal' : messages === waiting ? 'message' : 'request';
-        return result('waiting', waiting === 1 ? `1 ${word} is waiting` : `${waiting} ${word}s are waiting`, { badge: waiting });
-    }
+    if (waiting) return result('waiting', waitingWords(state, messages), { badge: waiting });
     if ((state && state.paused && grants.length) || (allowed.length && allowed.every((g) => g.paused))) return result('paused', 'paused', { dot: 'bar' });
     if (drawing.length) {
         const r = drawing[0];

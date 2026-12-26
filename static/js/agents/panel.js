@@ -16,7 +16,7 @@ import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js
 import { createConnectSection } from './panel-connect.js';
 import { createGiveSection } from './panel-give.js';
 import { requestsSection, messageCount } from './panel-requests.js';
-import { waitingCount } from './button-state.js';
+import { waitingCount, waitingWords } from './button-state.js';
 import { NEW_KEY, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
@@ -97,8 +97,9 @@ export function createPanel(ctx) {
 
     /** How much waits for the user, at the part, in the other two, and on the strip. */
     function paintCount() {
-        const n = state ? waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0) : 0;
-        const words = n === 1 ? '1 is waiting for you.' : `${n} are waiting for you.`;
+        const messages = state && ctx.told ? messageCount(state, ctx.told) : 0;
+        const n = state ? waitingCount(state, messages) : 0;
+        const words = n ? `${waitingWords(state, messages)} for you.` : '';
         const label = n ? `${PARTS.you} (${n})` : PARTS.you;
         if (tabs.you.textContent !== label) tabs.you.textContent = label;
         const held = waits.contains(document.activeElement);

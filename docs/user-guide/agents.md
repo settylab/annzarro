@@ -43,8 +43,8 @@ and paste the key it prints into the page. The page stays unlocked for {limit}`s
 - **Agents**: the connected agents and what each may do, then **Connect another agent**. Press that line to unfold it.
 - **Activity**: what you and your agents did.
 
-The number at **For you** says how much waits for you. In the other two parts a line says it too, and **Show** takes you
-there. The panel never changes the part by itself. Above the parts, whichever you are in, stand a drawing at work with
+The number at **For you** says how much waits for you. In the other two parts a line says what waits, for example
+"1 proposal is waiting for you.", and **Show** takes you there. The panel never changes the part by itself. Above the parts, whichever you are in, stand a drawing at work with
 **Cancel**, **Pause all agents** and **Revoke all**.
 
 In a wide window your plots make room for the panel. In a narrow one it covers them. **Fold** turns it
