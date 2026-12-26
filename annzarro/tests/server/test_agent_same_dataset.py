@@ -40,9 +40,9 @@ def test_a_text_gives_an_agent_what_the_page_opens(linked, text):
     with app.test_request_context("/api/v1/data/fingerprint", query_string={"dataset_path": text}):
         page = page_opens(app, text)
         assert os.path.exists(page) and datasets.resolve(app.config, None, text) == page
-        grant = {"datasets": [text]}
-        assert datasets.names(app.config, None, grant) == {text: os.path.relpath(page, data)}, "and it is told by that one's name"
-        assert datasets.in_grant(app.config, None, grant, os.path.relpath(page, data)) == page
+        grant, name = {"datasets": [text]}, os.path.relpath(page, data).replace(os.sep, "/")
+        assert datasets.names(app.config, None, grant) == {text: name}, "and it is told by that one's name"
+        assert datasets.in_grant(app.config, None, grant, name) == page
 
 
 def test_a_name_a_restricted_user_was_shown_for_another_dataset_means_none(tmp_path, monkeypatch):
@@ -63,12 +63,13 @@ def test_a_name_a_restricted_user_was_shown_for_another_dataset_means_none(tmp_p
 def test_a_data_folder_written_with_a_way_back_behind_a_link_is_the_one_the_page_reads(tmp_path):
     from annzarro.tests.server.agent_helpers import make_world
     app = make_world(tmp_path, agent={"connections": True})
-    far = make(tmp_path / "far" / "data" / "x.zarr")
+    near, far = (make(folder / "data" / "x.zarr") for folder in (tmp_path, tmp_path / "far"))
     (tmp_path / "far" / "deep").mkdir()
     (tmp_path / "way").symlink_to(tmp_path / "far" / "deep", target_is_directory=True)
     app.config["data_dir"] = f"{tmp_path}/way/../data"
     with app.test_request_context("/api/v1/data/fingerprint", query_string={"dataset_path": "x.zarr"}):
-        assert page_opens(app, "x.zarr") == str(far) == datasets.resolve(app.config, None, "x.zarr")
+        there = far if os.sep == "/" else near          # Windows takes a ".." back in the text, before it looks at a link
+        assert page_opens(app, "x.zarr") == str(there) == datasets.resolve(app.config, None, "x.zarr")
 
 
 def told(app, user, grant):

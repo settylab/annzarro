@@ -22,6 +22,7 @@ class Far:
         (folder / "far.pem").write_bytes(keys.to_pem(key) + certificate)
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         version1.restrict(self.context)
+        self.context.num_tickets = 0            # as AnnZarro's own: one sent to a client that has left can end the handshake as failed on Windows
         self.context.load_cert_chain(folder / "far.pem")
         self.context.verify_mode = ssl.CERT_OPTIONAL
         self.context.load_verify_locations(authority)

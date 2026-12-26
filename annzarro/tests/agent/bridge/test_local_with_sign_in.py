@@ -7,6 +7,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
+import psutil
 import pytest
 
 from annzarro.cli import main
@@ -99,6 +100,8 @@ def test_a_running_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys
                     pass
         else:
             pytest.fail("server did not start")
+        record = server_record.read(home, server_record.SERVE_FILE if how == "serve" else server_record.FILE)
+        server = psutil.Process(record["pid"])         # in a virtual environment on Windows ``proc`` only starts it, and ends first
         rc, err = _run(capsys, home, "connect", "--local")
         assert rc == 1 and "has sign-in, so `--local` does not apply" in err, err + log.read_text()[-2000:]
         rc, err = _run(capsys, home, "unlock")
@@ -106,5 +109,6 @@ def test_a_running_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys
     finally:
         proc.terminate()
         proc.wait(30)
+    assert not psutil.wait_procs([server], timeout=30)[1], "the server goes on"
     rc, err = _run(capsys, home, "connect", "--local")
     assert rc == 1 and "sign-in" not in err, "a stopped server's record is gone or is not believed: " + err
