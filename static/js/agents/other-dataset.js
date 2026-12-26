@@ -1,10 +1,14 @@
 /**
  * What an agent drew or proposed for one dataset, opened over the other one the user has open ("Add to this dataset"). It behaves as a panel
  * set of another dataset does: columns, genes, cells and groups go by name, bins are cut anew. Left out are the species of the other dataset
- * and the rows a table noted for itself, which it works out again. Zoom and fixed ranges stay, and are said; a zoom is given without its record
- * of the axes it was made on, so that the page resets one that would show nothing (plot-make-helper.js `adoptUnrecordedViewport`).
+ * and the rows a table noted for itself, which it works out again. Names, colors and places given to groups are kept and not used, as after a
+ * switch (utils/names-of-dataset.js): the page says so, and one press uses them here too. Zoom and fixed ranges stay, and are said; a zoom is
+ * given without its record of the axes it was made on, so that the page resets one that would show nothing (plot-make-helper.js
+ * `adoptUnrecordedViewport`).
  * Pure: no DOM.
  */
+import { namesFor } from '../utils/names-of-dataset.js';
+
 const NOTED = ['filteredCells', 'filteredGenes', 'currentEntries', 'closedSelection', 'subsettedCells', 'subsettedGenes'];
 const ZOOM = ['viewport2D', 'viewport3D', 'camera'];
 const LEVELS = ['ticked', 'unticked', 'levels'];
@@ -34,16 +38,20 @@ function keptOf(configs) {
 
 /**
  * @param {object} document - a panel set's document
+ * @param {{made: string, open: string}} paths - the dataset it was made for and the one on screen
  * @returns {{document: object, kept: object, byName: boolean}} a copy to open over another dataset; `kept`: see `keptOf`; `byName`: groups are
  *   chosen in it, and matched by their names
  */
-export function forAnother(document) {
+export function forAnother(document, { made, open }) {
     const copy = structuredClone(document);
     const view = copy.view || {};
     if (view.constants) for (const key of ['taxonomyId', 'taxonomySource']) delete view.constants[key];
-    const configs = Object.values((view.layout && view.layout.panelConfigs) || {});
+    delete view.store;      // the page would take what it opens for that dataset's
+    const panels = (view.layout && view.layout.panelConfigs) || {};
+    for (const id of Object.keys(panels)) panels[id] = namesFor(panels[id], made, open);
+    const configs = Object.values(panels);
     for (const config of configs) for (const key of NOTED) delete config[key];
-    for (const [id, config] of Object.entries((view.layout && view.layout.panelConfigs) || {})) {
+    for (const [id, config] of Object.entries(panels)) {
         if (/^(cell|gene)-plot-/.test(id) && isObject(config.viewport2D)) delete config.viewport2D.axes;
     }
     const byName = [...objectsIn(view)].some((o) => LEVELS.some((key) => Array.isArray(o[key]) && o[key].length) || (isObject(o.visible) && !!o.visible.keys)

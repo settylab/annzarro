@@ -67,7 +67,7 @@ function plotRow(api, drawn, panel, note, { names, fresh, openName }) {
     }, say);
     const here = once(async (tell) => {
         const on = proposalHost().dataset();
-        const another = forAnother(await documentOf());
+        const another = forAnother(await documentOf(), { made: drawn.dataset, open: on });
         if (notNow() || proposalHost().dataset() !== on) { tell(notNow() || OTHER); return; }
         addPlot(another.document, panel, drawn.id);
         tell(['Added to your view.', ...anotherWords(another, { made: name, open: openName() })].join(' '));
