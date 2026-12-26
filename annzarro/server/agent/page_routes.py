@@ -43,6 +43,8 @@ SCOPE_KEEP_OUT_BODY = Shape({"datasets": SCOPE_ADD_SEVERAL_BODY.properties["data
                             about="keep datasets out of every dataset the user can open: all of these or none")
 SCOPE_LET_BACK_BODY = Shape({"let_back": {"type": "array", "items": MARK, "minItems": 1, "maxItems": ALLOW_BODY.properties["datasets"]["maxItems"]}, **SEEN}, required=("let_back",),
                             about="datasets kept out, by their marks, are no longer: all of these or none")
+SCOPE_EVERY_IMAGES_BODY = Shape({"every_images": {"type": "string", "enum": list(grants.IMAGE_SCOPES)}, **SEEN}, required=("every_images",),
+                                about="Images of all that the agent has under every dataset the user can open")
 EVERY_BODY = Shape({"every": {"type": "boolean"}, **SEEN}, required=("every",),
                    about="let the agent read every dataset the user can open, for 7 days from now, or no longer")
 SCOPE_VIEW_BODY = Shape({"see_view": {}, **SEEN}, required=("see_view",), about="the row's tick after Allow")
@@ -482,6 +484,16 @@ def _let_back(gid, body):
                    'You no longer keep some datasets out of what "{name}" may read.', {"datasets": len(set(body["let_back"]))})
 
 
+def _every_images(gid, body):
+    if SCOPE_EVERY_IMAGES_BODY.refusal(body) is not None:
+        return guard.refuse("bad_scope", 400)
+    images, cap = body["every_images"], settings.setting(_config(), "agent.images")
+    reply = _decide(gid, "scope", lambda data: grants.set_every_images(data, _user(), gid, images, images_cap=cap, seen=body.get("version")),
+                    'You changed what "{name}" may receive.', {"every_images": images})
+    _stop_drawings()
+    return reply
+
+
 def get_lists(gid):
     """The datasets of one agent that the state only counts: those it used under the rule and those the user keeps out."""
     try:
@@ -534,6 +546,8 @@ def scope(gid):
         return _let_back(gid, body)
     if "add" in body:
         return _add_datasets(gid, body)
+    if "every_images" in body:
+        return _every_images(gid, body)
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
         if SCOPE_VIEW_BODY.refusal(body) is not None:
             return guard.refuse("bad_scope", 400)
@@ -664,7 +678,7 @@ ROUTES = (
     Route("grant_revoke", "POST", "grants/<gid>/revoke", revoke),
     Route("grant_pause", "POST", "grants/<gid>/pause", pause),
     Route("grant_resume", "POST", "grants/<gid>/resume", resume, RESUME_BODY),
-    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "add_several": SCOPE_ADD_SEVERAL_BODY, "remove": SCOPE_REMOVE_BODY, "keep_out": SCOPE_KEEP_OUT_BODY, "let_back": SCOPE_LET_BACK_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
+    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "add_several": SCOPE_ADD_SEVERAL_BODY, "remove": SCOPE_REMOVE_BODY, "keep_out": SCOPE_KEEP_OUT_BODY, "let_back": SCOPE_LET_BACK_BODY, "every_images": SCOPE_EVERY_IMAGES_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
     Route("grant_every", "POST", "grants/<gid>/every", set_every, EVERY_BODY),
     Route("every", "GET", "every", get_every),
     Route("grant_lists", "GET", "grants/<gid>/every", get_lists),

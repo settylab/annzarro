@@ -52,6 +52,24 @@ test('the row says until when, what stays out and what was used, and offers it t
     assert.doesNotMatch(before, /No longer reads|Can read/);
 });
 
+test('while the rule holds, one choice of Images is there for all of them, within what the administrator allows', () => {
+    const sent = [];
+    const select = (images, policy, until = '2026-12-31T10:00:00Z') => {
+        const ctx = { policy: { every_dataset: true, ...policy }, names: {}, act: (id, call) => call({ everyImages: (...a) => sent.push(a) }) };
+        const nodes = everyLines(grant({ every: { until, begun: true, out: 0, used: 0, read: [], images } }), ctx, null);
+        return [nodes[0].querySelector('select'), text(nodes)];
+    };
+    const options = (node) => [...node.querySelectorAll('option')].map((o) => [o.attrs.value, o.attrs.selected !== undefined]);
+    const [all, words] = select('ask', { images: 'on' });
+    assert.deepEqual(options(all), [['off', false], ['ask', true], ['on', false]]);
+    assert.match(words, /Images of all of them.*Off.*Ask each time.*Always.*Also datasets that are added later/);
+    all.value = 'on';
+    all.listeners.change[0]();
+    assert.deepEqual(sent, [['a1', 'on', '1']]);
+    assert.deepEqual(options(select('on', { images: 'ask' })[0]), [['off', false], ['ask', true]]);
+    assert.ok(!select('on', { images: 'off' })[0] && !select('on', { images: 'on' }, null)[0]);
+});
+
 test('the way back says what it does while the rule holds', async () => {
     for (const [until, words] of [['2026-12-31T10:00:00Z', 'Let the agent read it'], [null, 'No longer keep out']]) {
         const sent = [];

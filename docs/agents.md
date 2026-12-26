@@ -731,8 +731,8 @@ there or declined it. `closed` is no judgement of the proposal.
 
 **Many datasets.** The user can also let an agent read every dataset they can open, for {limit}`every.DAYS` days at a time. `whoami` then lists the names, up to
 {limit}`every.PAGE` in one answer. Where there are more, it says so: call it again with `after` set to the last name. `complete: false`
-means that AnnZarro did not find them all; the user can give one by name. Use the names exactly as listed. Every drawing of these datasets asks
-the user, and Values need the dataset to be given by name.
+means that AnnZarro did not find them all; the user can give one by name. Use the names exactly as listed. A drawing of these datasets asks
+the user each time unless they chose otherwise, and Values need the dataset to be given by name.
 
 (agents-guides)=
 ## Show the user where to press

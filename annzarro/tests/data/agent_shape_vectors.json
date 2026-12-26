@@ -1851,6 +1851,157 @@
    "refusal": null
   }
  ],
+ "grant_scope/every_images": [
+  {
+   "body": {
+    "every_images": "off"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "every_images"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "every_images": null
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": true
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": 0
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": 1.5
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": ""
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": "x"
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": []
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": {}
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": 1
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": "nope"
+   },
+   "refusal": "every_images"
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every_images": "off",
+    "version": {}
+   },
+   "refusal": null
+  }
+ ],
  "grant_scope/images": [
   {
    "body": {

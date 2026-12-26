@@ -1,16 +1,18 @@
 /**
  * "Every dataset I can open here, now and later": the tick where an agent is allowed, and its lines in the agent's row. It is a rule with an
- * end, not a list: the server asks at each call whether the user may open the dataset. Under it every drawing asks, and Values are never given.
+ * end, not a list: the server asks at each call whether the user may open the dataset. Images have one choice for all of them, which begins at
+ * asking each time; Values are never given.
  */
 import { h, button, clock, framed, quoted } from './dom.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { limits } from './contract.js';
 import { agentCalls, datasetElement, datasetWords } from './dataset-name.js';
+import { imagesSelect } from './images-select.js';
 
 const DAYS = limits.everyDatasetS / 86400;
 const LABEL = 'Every dataset I can open here, now and later';
 const READS = 'The agent can read the names of all of them. What it reads leaves this AnnZarro for wherever the agent runs and for the service behind it.';
-const ENDS = `It ends by itself after ${DAYS} days. Images ask each time, and Values are not included.`;
+const ENDS = `It ends by itself after ${DAYS} days. Images ask each time until you choose otherwise in its row, and Values are not included.`;
 const KEEP_ONE = 'To keep a dataset out, allow the agent first without this, then choose in its row.';
 const ALL_USERS = 'You are an administrator: these are the datasets of all users.';
 
@@ -86,6 +88,16 @@ function keptOut(grant, ctx, live) {
         })] : [])];
 }
 
+/** Images of all that the agent has under the rule. */
+function imagesOfAll(grant, { act, policy }) {
+    if (policy.images === 'off') return [];
+    const id = `agents-every-${grant.id}-images`;
+    return [h('div', { class: 'agents-scope' }, h('label', { class: 'me-2', text: 'Images of all of them', attrs: { for: id } }), ' ',
+        imagesSelect({ id, label: `Images of every dataset ${quoted(grant.name)} can read this way`, chosen: grant.every.images, policy,
+            set: (images) => act(grant.id, (api) => api.everyImages(grant.id, images, grant.version)) }),
+        h('div', { class: 'form-text', text: 'Also datasets that are added later. One you gave by name keeps its own choice.' }))];
+}
+
 /** @returns {HTMLElement[]} what the row of an allowed agent says of the rule */
 export function everyLines(grant, ctx, card) {
     const { act, policy, names } = ctx;
@@ -108,6 +120,7 @@ export function everyLines(grant, ctx, card) {
         h('div', { class: 'd-flex flex-wrap gap-2' },
             ...(live ? [press(`Renew for ${DAYS} days`, () => set(true), 'renew')] : offered ? [press('Every dataset I can open\u2026', ask, 'on')] : []),
             ...(live ? [press('Only the ones I name', () => set(false), 'off')] : [])),
+        ...(live ? imagesOfAll(grant, ctx) : []),
         ...(offered || (rule && rule.out) ? keptOut(grant, ctx, live) : []),
         ...(live ? rule.read.map((d) => used(d, names)) : []),
         ...(live && rule.used > rule.read.length ? [fold(`every-used-${grant.id}`, `Show all ${rule.used} it used`, async () => {

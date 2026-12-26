@@ -67,8 +67,8 @@ _declare("agent.values", Bool(), _values_by_default, "Values for agents",
          "signed-in request ever came through a proxy. In doubt it is off, and the tick is not offered to users. A value set here wins over all of that. "
          "Each grant's tick per dataset starts off either way.")
 _declare("agent.every_dataset", Bool(), _values_by_default, "Every dataset for agents",
-         "Whether a user may let an agent read every dataset the user can open, new ones included, in place of naming them. It ends after 7 days, every "
-         "drawing asks and Values are never part of it. Not set, it follows the same rule as agent.values: on without sign-in, and with sign-in only where "
+         "Whether a user may let an agent read every dataset the user can open, new ones included, in place of naming them. It ends after 7 days; "
+         "drawings begin at asking each time, and Values are never part of it. Not set, it follows the same rule as agent.values: on without sign-in, and with sign-in only where "
          "AnnZarro can tell that one person alone reaches it. A value set here wins. Turned off, it ends at the next call of an agent.")
 _declare("agent.max_level", Enum(list(LEVELS)), lambda config: "ask" if config.get("auth_enabled", False) else "change",
          "Highest level for agents",

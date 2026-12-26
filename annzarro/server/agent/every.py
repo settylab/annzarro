@@ -25,6 +25,7 @@ READ_SHOWN = 5          # chosen: those the agent's row names; the others are as
 READ_AGAIN_S = 60       # chosen: how often the last use of one dataset is written down
 PAGE = 100              # chosen: names in one answer to an agent
 MAX_OUT = 500           # chosen: datasets taken away; one more ends the rule
+IMAGES = "ask"          # what the one choice of Images begins at
 
 clock = time.monotonic
 
@@ -58,8 +59,16 @@ def offered(config, user) -> bool:
 
 
 def new(now, before=None) -> dict:
-    """The rule as it is set or renewed at ``now``. What the user took away before stays out."""
-    return {**(before or none()), "from": now, "until": now + DAYS * 86400}
+    """The rule as it is set or renewed at ``now``. What the user took away before stays out; their choice of Images stays only where the rule still holds."""
+    holds = bool(before and before.get("until") and before["from"] <= now < before["until"])
+    return {**(before or none()), "from": now, "until": now + DAYS * 86400, "images": images({"every": before}) if holds else IMAGES}
+
+
+def images(grant) -> str:
+    """The one choice of Images for all datasets under the rule; what is no known word asks."""
+    from . import grants
+    chosen = (grant.get("every") or {}).get("images")
+    return chosen if chosen in grants.IMAGE_SCOPES else IMAGES
 
 
 def none(before=None) -> dict:
@@ -86,14 +95,14 @@ def let_in(rule, known) -> None:
 
 def shown(config, grant, now) -> Optional[dict]:
     """The mark as the page has it, or None: ``until`` (None: the rule does not hold), ``begun`` (it was set and not switched off), how many datasets the
-    user keeps out, how many the agent has used under it, and the last of them, the last used first."""
+    user keeps out, how many the agent has used under it, and the last of them, the last used first; ``images``: the one choice for all of them."""
     from . import grants
     rule = grant.get("every")
     if not rule:
         return None
     used = _used(grant)
     return {"until": grants.iso(min(rule["until"], grant["expires_ts"])) if config is not None and in_force(config, grant, now) else None, "begun": rule["from"] is not None,
-            "out": len(rule["out"]), "used": len(used), "read": used[:READ_SHOWN]}
+            "out": len(rule["out"]), "used": len(used), "read": used[:READ_SHOWN], "images": images(grant)}
 
 
 def _used(grant) -> list:

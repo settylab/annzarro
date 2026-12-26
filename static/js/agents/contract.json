@@ -568,6 +568,25 @@
           "additionalProperties": false,
           "about": "datasets kept out, by their marks, are no longer: all of these or none"
         },
+        "every_images": {
+          "type": "object",
+          "properties": {
+            "every_images": {
+              "type": "string",
+              "enum": [
+                "off",
+                "ask",
+                "on"
+              ]
+            },
+            "version": {}
+          },
+          "required": [
+            "every_images"
+          ],
+          "additionalProperties": false,
+          "about": "Images of all that the agent has under every dataset the user can open"
+        },
         "see_view": {
           "type": "object",
           "properties": {

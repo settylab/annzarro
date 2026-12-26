@@ -217,8 +217,11 @@ def _renders_for(config, user):
     data = renders.read(config)
     mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
     # the "always" tick is offered only where the site lets a user choose "on" (agent.images "on"; under "ask" every drawing asks)
-    always = settings.setting(config, "agent.images") == "on"
-    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"], "always_offered": always,
+    always, held = settings.setting(config, "agent.images") == "on", store.read(config)["grants"]
+
+    def offered(row):       # one the agent has under the rule alone has no choice of its own
+        return always and row["dataset"] in (held.get(row["grant"]) or {}).get("datasets", ())
+    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"], "always_offered": offered(r),
              "conditions": r.get("conditions", [])} for r in mine]
 
 

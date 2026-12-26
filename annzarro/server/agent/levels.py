@@ -95,8 +95,6 @@ def may_apply(config, grant, proposal, page):
         return False, why
     if row["page"] != page:
         return False, "other_page"
-    if proposal["dataset"] not in current["datasets"]:
-        return False, "by_rule"               # a dataset under "every dataset I can open" always asks
     replace = proposal["mode"] != "add"
     if replace and row["level"] != "change":
         return False, "mode"

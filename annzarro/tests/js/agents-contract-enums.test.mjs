@@ -66,7 +66,7 @@ const ALLOWED_LINES = [
     { file: 'panel.js', text: "section('drawing'", reason: 'the name of a section of the panel, not a render status' },
     { file: '*', text: "document.visibilityState === 'visible'", reason: 'the DOM visibility state, not a claim kind' },
     { file: 'panel-agents.js', text: "images: 'ask'", reason: 'the default of the image policy of a dataset scope, not a level' },
-    { file: 'panel-agents.js', text: "policy.images === 'ask'", reason: 'the image policy of a dataset scope (ask, on, off), not a level' },
+    { file: 'images-select.js', text: "policy.images === 'ask'", reason: 'the image policy of a dataset scope (ask, on, off), not a level' },
     { file: '../app/open-view.js', text: "status: 'cancelled'", reason: 'an outcome of the page (the open was cancelled), not a render status' },
     { file: '../app/open-view.js', text: "status === 'cancelled'", reason: 'an outcome of the page (the open was cancelled), not a render status' },
 ];

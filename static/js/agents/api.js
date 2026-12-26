@@ -152,6 +152,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         keepOut: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, keep_out: true, version }),
         /** Datasets kept out, by the marks of their rows, are no longer. */
         letBack: (grant, marks, version) => decide(`grants/${id(grant)}/scope`, { let_back: marks, version }),
+        /** The one choice of Images for all that the agent has under every dataset. */
+        everyImages: (grant, images, version) => decide(`grants/${id(grant)}/scope`, { every_images: images, version }),
         /** The datasets the agent used under the rule, the last one first, and those kept out: the state only counts them. */
         everyLists: (grant) => call('GET', `grants/${id(grant)}/every`).then(json),
         /** Every dataset the user can open, for 7 days from now, or only the ones they name. */

@@ -11,20 +11,17 @@ import { fromWords } from './allow-facts.js';
 import { WAY } from './connect-words.js';
 import { pageLine } from './panel-requests.js';
 import { everyLines, takeAway } from './every-dataset.js';
+import { imagesSelect } from './images-select.js';
 
 /** Where the tick would be, on an AnnZarro that offers Values to no agent. */
 const VALUES_NOT_OFFERED = 'Values (exact coordinates and the numbers of plots): not offered on this AnnZarro. Its administrator can allow them (agent.values).';
-const IMAGE_CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 
 function scopeRow(grant, dataset, policy, act, names) {
     const { version } = grant;
     const scope = (grant.scopes && grant.scopes[dataset]) || { images: 'ask', values: false };
-    // a grant at `on` under the administrator's cap `ask` works as `ask`: show what applies
-    const choices = policy.images === 'ask' ? ['off', 'ask'] : ['off', 'ask', 'on'];
     const id = `agents-scope-${grant.id}-${dataset}`.replace(/[^A-Za-z0-9_-]/g, '_');
-    const images = h('select', { class: 'form-select form-select-sm agents-scope-select', attrs: { id: `${id}-images`, 'aria-label': `Images of ${datasetWords(dataset, names)} for ${quoted(grant.name)}` }, data: { focusKey: `${id}-images` } },
-        ...choices.map((c) => h('option', { text: IMAGE_CHOICES[c], attrs: { value: c, selected: (policy.images === 'ask' && scope.images === 'on' ? 'ask' : scope.images) === c } })));
-    images.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, images: images.value, version })));
+    const images = imagesSelect({ id: `${id}-images`, label: `Images of ${datasetWords(dataset, names)} for ${quoted(grant.name)}`, chosen: scope.images, policy,
+        set: (chosen) => act(grant.id, (api) => api.scope(grant.id, { dataset, images: chosen, version })) });
     const called = agentCalls(grant, dataset);
     const cells = [h('div', { class: 'agents-scope-name' }, datasetElement(dataset, names), called ? h('div', { class: 'small text-muted agents-calls', text: `The agent calls it ${called}.` }) : null),
         h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column, gene and group names, and the values (exact coordinates, the numbers of plots included)' : 'Can read: column, gene and group names, how many cells each group has, and a column\u2019s lowest and highest value; not the values cell by cell' })];

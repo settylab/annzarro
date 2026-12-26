@@ -100,6 +100,27 @@ def test_the_row_sets_it_shows_what_was_used_takes_away_and_ends_it(world):  # n
     assert (grant["until"], grant["out"]) == (None, 2) and not reads(world.agent, "b.zarr"), "what is kept out stays on the list"
 
 
+def test_one_choice_for_images_counts_for_a_dataset_that_was_never_named(world):  # noqa: F811
+    page = world.page()
+    agents(page)
+    press(page, RULE, "Every dataset I can open")
+    confirm(page, "Let it")
+    images = page.locator(f"{RULE} select")
+    images.wait_for()
+    assert images.input_value() == "ask" and "Also datasets that are added later" in page.inner_text(RULE)
+    with page.expect_response(lambda r: "/scope" in r.url and r.request.method == "POST") as answered:
+        images.select_option("on")
+    assert answered.value.status == 200 and world.grant()["every"]["images"] == "on"
+    press(page, RULE, "Renew for 7 days")
+    page.wait_for_function("() => document.querySelector('.agents-every select')?.value === 'on'")
+    press(page, RULE, "Only the ones I name")
+    images.wait_for(state="detached")
+    press(page, RULE, "Every dataset I can open")
+    confirm(page, "Let it")
+    images.wait_for()
+    assert images.input_value() == "ask", "it ended with the rule"
+
+
 def test_a_dataset_is_kept_out_before_the_rule_begins_and_let_back_in(world):  # noqa: F811
     page = world.page()
     agents(page)

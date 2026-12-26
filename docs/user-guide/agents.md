@@ -103,8 +103,10 @@ It is off unless you tick it, here or in the agent's row.
 - AnnZarro asks at each call whether you may open the dataset. What you can no longer open, the agent cannot read either.
 - It reaches the datasets that **Search** in the dataset browser can find. AnnZarro says how many there are, and whether its search stopped at a
   limit. Datasets at web addresses are not included. You can choose any dataset by name as well.
-- Every drawing asks you first, every proposal waits for you, and Values are not included. To give more, choose the dataset by name.
-  A dataset you gave by name stays after the {limit}`every.DAYS` days, until you take it away.
+- **Images of all of them** in the agent's row is one choice for all these datasets, also those that are added later: **Off**, **Ask each time** or
+  **Always**. It starts at **Ask each time** and ends with the {limit}`every.DAYS` days, unless you renew before. A dataset you gave by name keeps its own choice.
+- What you let the agent do without asking counts for the open dataset, whether you gave it by name or not.
+- Values are not included. To give them, choose the dataset by name. A dataset you gave by name stays after the {limit}`every.DAYS` days, until you take it away.
 - To keep datasets out, allow the agent without this, press **Keep datasets out…** in its row and tick them, then press **Every dataset I can
   open…**. The agent never reads them. The row lists the ones kept out, with a way back for each. They stay kept out when the time runs out, and
   when you end or renew it.
@@ -167,7 +169,7 @@ The notice of a change names the first three things AnnZarro found changed, with
 
 ## Plots it draws
 
-Each drawing asks you first, unless you chose Always for that dataset, because the picture leaves AnnZarro for the agent. Your browser tab
+Each drawing asks you first, unless you chose Always for that dataset or for all of them, because the picture leaves AnnZarro for the agent. Your browser tab
 draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. The results are in the part
 **For you**, under **Drawn for you**, with **Add to view** and **Download**. **Add to view** opens the plot in your view, beside what is
 there, with the panels it reads; **Undo** takes it back. It shows the cells you have in view.

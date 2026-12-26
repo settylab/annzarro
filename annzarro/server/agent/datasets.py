@@ -305,7 +305,8 @@ def named_in_grant(config, user_name, grant, text, kept=False):
         told = _told_name(config, user_name, grant, text)
         named = None if told is None else _given(config, user_name, grant, told)
         if named is None and ruled:
-            named = every.called(config, user_name, grant, text, now)
+            path = every.called(config, user_name, grant, text, now)
+            named = path and (_given(config, user_name, grant, path) or path)          # one given by name too is that entry
         if named is not None or told is not None:
             return named
     entry = _entry(config, user_name, grant, text, kept)
@@ -515,6 +516,12 @@ def for_agent(config, user_name, grant, payload):
     return walk(payload)
 
 
+def _user_name(grant) -> Optional[str]:
+    """The signed-in name of the grant's user, or None."""
+    user = str(grant.get("user") or "")
+    return user[5:] if user.startswith("user:") else None
+
+
 def values_allowed(config, grant, name) -> bool:
     """Whether this agent may learn data values of the dataset its grant calls ``name``: ``agent.values`` and the grant's scope. Without it
     a panel set is checked without looking a focused cell up, which would answer "is there a cell of this name" (L24)."""
@@ -524,9 +531,10 @@ def values_allowed(config, grant, name) -> bool:
 def values_refused(config, grant, name, told=None):
     """Why this agent may not learn data values of ``name``, as ``(code, sentence)``, or None where it may: a user is not sent to a tick that is
     not offered here. ``told``: what the agent calls that dataset (:func:`told_as`)."""
+    from . import grants
     if not settings.setting(config, "agent.values"):
         return "values_not_offered", errors.sentence("values_not_offered")
-    if not (grant.get("scopes") or {}).get(name, {}).get("values"):
+    if not grants.scope_of(config, _user_name(grant), grant, name)["values"]:
         return "values_scope_needed", errors.sentence("values_scope_needed", dataset=label(told or name), agent=label(grant.get("name")))
     return None
 

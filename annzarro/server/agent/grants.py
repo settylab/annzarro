@@ -193,12 +193,18 @@ def same_name_as(data, grant, now):
     return older[0]["id"] if older else None
 
 
-def scope_of(grant, dataset) -> dict:
-    """What the user chose for ``dataset``. One the agent has under the rule (:mod:`.every`) asks for each drawing and never has Values.
-    That the agent may read it at all is asked elsewhere (``datasets.refusal``)."""
-    if dataset in grant["scopes"] or not (grant.get("every") or {}).get("until"):
-        return grant["scopes"].get(dataset) or {}
-    return {"images": "ask", "values": False}
+def scope_of(config, user_name, grant, dataset) -> dict:
+    """What the agent may receive of ``dataset``. What the user chose for that file by name counts, whatever path leads to it, and of several entries
+    of one file the stricter; else, under the rule (:mod:`.every`), its one choice for Images, and never Values. That the agent may read the dataset
+    at all is asked elsewhere (``datasets.refusal``)."""
+    from . import datasets
+    real = datasets.file_of(config, user_name, dataset)
+    chosen = [grant["scopes"].get(entry) or {} for entry in grant["datasets"]
+              if entry == dataset or (real is not None and datasets.file_of(config, user_name, entry) == real)]
+    if chosen:
+        return {"images": min((scope.get("images", "off") for scope in chosen), key=lambda images: CAP_RANK.get(images, 0)),
+                "values": all(scope.get("values") for scope in chosen)}
+    return {"images": every.images(grant) if (grant.get("every") or {}).get("until") else "off", "values": False}
 
 
 def scopes_now(config, grant) -> dict:
@@ -449,16 +455,30 @@ def end_requests(data, user, event, now):
             move(data, grant, event, now)
 
 
+def set_every_images(data, user, gid, images, *, images_cap, seen=None):
+    """The one choice of Images for all that the agent has under the rule, while it has it."""
+    grant = owned(data, user, gid)
+    rule = grant.get("every") or {}
+    return _set_scope(data, grant, {**rule, "images": every.images(grant), "values": False} if rule.get("until") else None, images, None, images_cap, False, seen,
+                      put=lambda scope: rule.update(images=scope["images"]))
+
+
 def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False, seen=None):
     """The user's choice for one dataset of an allowed grant. ``images_cap`` is ``agent.images`` (``on`` lets the user choose any,
     ``ask`` refuses ``on``, ``off`` refuses all but ``off``, save a choice below the stored one); ``values`` can be turned on only where
     ``agent.values`` is on. Where one of the two lowers and the other is refused, the first applies and the refusal is for the second."""
     grant = owned(data, user, gid)
+    return _set_scope(data, grant, grant["scopes"].get(dataset), images, values, images_cap, values_on, seen)
+
+
+def _set_scope(data, grant, scope, images, values, images_cap, values_on, seen, put=lambda scope: None):
+    """:func:`set_scope` for ``scope``, what the grant holds now (None: nothing to choose for); ``put`` is given it as it was changed."""
     if images is not None and images not in IMAGE_SCOPES:
         raise GrantError("bad_images", 400)
     if values is not None and not isinstance(values, bool):
         raise GrantError("bad_values", 400)
-    scope = grant["scopes"].get(dataset) if grant["status"] == "allowed" else {"images": "off", "values": False}
+    if grant["status"] != "allowed":
+        scope = {"images": "off", "values": False}
     if scope is None:
         raise GrantError("dataset_not_in_grant", 404)
     in_force = min(CAP_RANK[scope["images"]], CAP_RANK[images_cap])
@@ -477,10 +497,12 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
     if barred:
         kept = {key: value for key, value in asked.items() if not raises[key]}
         scope.update(kept)
+        put(scope)
         if kept:
             decided(grant)
         raise GrantError(barred, 403, keeps=bool(kept), lowered=grant if kept else None)
     scope.update({key: value for key, value in asked.items() if key not in moved})
+    put(scope)
     if moved:
         refused(grant, lowered=True)
     decided(grant)

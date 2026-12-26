@@ -2572,6 +2572,7 @@
   "test_a_dataset_is_kept_out_before_the_rule_begins_and_let_back_in",
   "test_a_pasted_code_takes_the_tick_too",
   "test_its_rows_have_their_names_while_the_next_state_is_on_its_way",
+  "test_one_choice_for_images_counts_for_a_dataset_that_was_never_named",
   "test_the_row_sets_it_shows_what_was_used_takes_away_and_ends_it",
   "test_the_tick_at_allow_reaches_a_dataset_that_comes_later",
   "test_the_tick_is_kept_while_the_user_chooses_and_is_off_at_the_next_agent"
@@ -10274,6 +10275,7 @@
   "the row says until when, what stays out and what was used, and offers it to no agent that came by a one-time code",
   "the tick is there only where it is offered, never set beforehand, and says what it reaches once it is set",
   "the way back says what it does while the rule holds",
+  "while the rule holds, one choice of Images is there for all of them, within what the administrator allows",
   "with no dataset open, Allow works only once the tick is set"
  ],
  "annzarro/tests/js/agents-evux-page.test.mjs": [
@@ -17844,6 +17846,22 @@
   "test_what_is_no_name_of_the_list_leads_nowhere_and_touches_no_file",
   "test_what_waits_for_a_dataset_ends_with_it_and_passes_to_no_other",
   "test_what_was_taken_away_stays_out_under_every_path_and_with_all_below_it"
+ ],
+ "annzarro/tests/server/test_agent_every_level.py": [
+  "test_a_grant_that_says_nothing_or_no_known_word_asks",
+  "test_a_level_ends_when_the_cap_falls_before_the_next_accept",
+  "test_a_waiting_drawing_follows_the_choice_and_ends_with_the_dataset",
+  "test_always_ends_with_the_rule_and_a_renewal_keeps_it",
+  "test_each_datasets_drawing_is_named_beyond_those_whose_first_use_is",
+  "test_of_two_entries_of_one_file_the_stricter_counts",
+  "test_one_choice_for_the_drawings_of_all_begins_at_ask",
+  "test_only_the_three_words_are_taken",
+  "test_the_administrators_cap_holds_for_all_of_them",
+  "test_the_card_offers_always_only_where_the_press_has_a_dataset_to_hold_for",
+  "test_the_level_applies_nothing_once_the_dataset_is_out",
+  "test_the_level_counts_under_the_rule_as_for_a_dataset_given_by_name",
+  "test_values_are_no_part_of_it_however_the_dataset_is_named",
+  "test_what_the_user_chose_for_a_file_wins_over_the_rule_by_whatever_path"
  ],
  "annzarro/tests/server/test_agent_exposed.py": [
   "test_a_body_too_deep_or_with_a_lone_surrogate_is_a_bad_request_everywhere",
