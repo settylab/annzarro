@@ -22,15 +22,26 @@ from annzarro.tests.integration.test_export_reproducible import FIXTURE, UMAP, _
 MARKS = [b"MARK_folder", b"MARK_listed", b"MARK_search", b"MARK_title", b"MARK_closed"]
 
 
-def _set(filtered):
+#: the plot filtered by a table's search or by a condition of it, or colored by a signature's score
+CASES = ["plain", "search", "condition", "score"]
+CONDITION = {"logic": "AND", "criteria": [{"condition": "=", "data": "cell_type", "origData": "obs_cell_type_main",
+                                          "type": "string", "value": ["T"]}]}
+
+
+def _set(case):
     plot = {"id": "cell-plot-1", **UMAP, "color": {"type": "obs", "key": "cell_type", "column": ""},
             "exportWidth": 600, "exportHeight": 400, "scaleExport": False}
+    filtered = case in ("search", "condition")
     if filtered:
         plot["tableFilter"] = "cell-table-1"
+    if case == "score":
+        plot["color"] = {"type": "gene-score", "key": "gene-signature-2", "column": "mean", "layer": "X"}
     table = {"id": "cell-table-1", "title": "MARK_title table", "searchText": "" if filtered else "MARK_search",
              "columns": [{"type": "obs", "key": "cell_type", "column": ""}]}
-    if filtered:
+    if case == "search":
         table["searchText"] = "T"
+    if case == "condition":
+        table["searchBuilderConfig"] = CONDITION
     return {"name": "s", "view": {"v": 1, "constants": {"focusedGene": "GENE004", "focusedCell": "cell_0011"},
                                   "layout": {"v": 1, "controlState": {},
                                              "hierarchy": [{"type": "split", "direction": "horizontal",
@@ -40,10 +51,11 @@ def _set(filtered):
                                              "panelConfigs": {
                                                  "cell-plot-1": plot, "cell-table-1": table,
                                                  "gene-signature-1": {"id": "gene-signature-1", "genes": ["MARK_listed"], "version": 1},
+                                                 "gene-signature-2": {"id": "gene-signature-2", "genes": ["GENE001", "GENE004"], "version": 1},
                                                  "cell-plot-9": {"id": "cell-plot-9", "title": "MARK_closed"}}}}}
 
 
-@pytest.fixture(scope="module", params=[False, True], ids=["plain", "filtered"])
+@pytest.fixture(scope="module", params=CASES)
 def made(request, tmp_path_factory):
     base = tmp_path_factory.mktemp("contents")
     store = base / "MARK_folder" / "fixture_small.zarr"
@@ -59,16 +71,19 @@ def made(request, tmp_path_factory):
 
 
 def test_the_bytes_hold_no_word_the_plot_does_not_need(made):
-    _, _, files, filtered = made
+    _, _, files, case = made
     for path in files.values():
         data = path.read_bytes()
         assert not [m for m in MARKS if m in data], path.name
         recipe = read_recipe(str(path))
         view = recipe["panel_set"]["view"]
-        assert set(view["layout"]["panelConfigs"]) == ({"cell-plot-1", "cell-table-1"} if filtered else {"cell-plot-1"})
+        read = {"search": {"cell-table-1"}, "condition": {"cell-table-1"}, "score": {"gene-signature-2"}}.get(case, set())
+        assert set(view["layout"]["panelConfigs"]) == {"cell-plot-1"} | read
+        if case == "score":
+            assert view["layout"]["panelConfigs"]["cell-plot-1"]["color"]["layer"] == "X"
         assert recipe["panel_set"]["dataset"] == view["store"]["path"] == "fixture_small.zarr"
         assert "fields" not in view["store"]["fp"] and view["store"]["fp"]["data"]
-        assert b"cell_type" in data          # the control: what draws the plot is found where the words are looked for
+        assert (b"gene-score" if case == "score" else b"cell_type") in data          # the control: what draws the plot is found where the words are looked for
 
 
 def test_from_the_figure_makes_the_same_figure(made, tmp_path):

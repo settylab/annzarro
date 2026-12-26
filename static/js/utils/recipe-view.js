@@ -83,7 +83,6 @@ function focus(panels, mine) {
             if (node.type === 'varp') need.gene = true;
             if (node.type === 'X' || node.type === 'layer') need[genes ? 'cell' : 'gene'] = true;
         }
-        if (node.follow) need.gene = need.cell = true;
         Object.values(node).forEach((v) => walk(v, genes));
     };
     for (const [id, panel] of panels) walk(panel, panelTypeFromTileId(id) === 'gene-plot');
@@ -149,6 +148,7 @@ export function figureCarries(view) {
     }
     const c = (view && view.constants) || {};
     if (c.focusedCell) parts.push('the focused cell');
+    if (Object.keys(c.cellRows || {}).some((cell) => cell !== c.focusedCell)) parts.push('a cell a column is locked to');
     return parts.length ? [...new Set(parts)].join(', ') : null;
 }
 
