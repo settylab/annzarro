@@ -155,6 +155,7 @@ test('every setting the panel schema keeps is let into a figure or named as left
 /** Each kind of data a plot's axis or colour can take, with every key its setting holds. */
 const SOURCES = {
     'obs column': { type: 'obs', key: 'leiden', column: '' },
+    'obs column with legend entries hidden': { type: 'obs', key: 'leiden', column: '', hiddenLevels: ['2'] },
     'gene in a layer': { type: 'layer', key: 'counts', column: 'G1', locked: true, label: 'G1' },
     'obsp row on a log scale': { type: 'obsp', key: 'conn', column: 'c1', locked: true, log: true, logFloor: 0.001 },
     'signature score': { type: 'gene-score', key: 'gene-signature-s', column: 'mean', layer: 'counts', label: 'S' },
