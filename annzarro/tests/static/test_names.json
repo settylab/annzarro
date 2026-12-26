@@ -22384,6 +22384,10 @@
  "annzarro/tests/static/test_no_async_wait_for_function.py": [
   "test_no_async_predicates"
  ],
+ "annzarro/tests/static/test_no_borrowed_skip.py": [
+  "test_no_test_file_is_skipped_for_another_ones_module",
+  "test_the_rule_sees_what_it_is_about"
+ ],
  "annzarro/tests/static/test_no_fixed_waits.py": [
   "test_every_legacy_file_still_exists",
   "test_no_new_fixed_waits",

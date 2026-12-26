@@ -3,10 +3,9 @@ keys down. No key of before is served again, in no process."""
 import pytest
 
 from annzarro.server.agent import entrance_key, identity, instance, key_change
-from annzarro.tests.server.test_agent_entrance_workers import _replace_all, site      # noqa: F401  (a fixture)
+from annzarro.tests.server.agent_workers import _alone, _beside, _come, _each, _key_shown, _replace_all, _run_file, site      # noqa: F401  (a fixture)
 from annzarro.tests.server.test_agent_key_change import DAY, _announce, _name, _now, _run, here      # noqa: F401  (a fixture)
 from annzarro.tests.server.test_agent_key_change_again import _copy, _put_back, _settle
-from annzarro.tests.server.test_agent_key_change_workers import _alone, _beside, _come, _each, _key_shown, _run_file
 
 
 def _served(app):

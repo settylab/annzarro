@@ -1,5 +1,4 @@
 """AnnZarro's key changes under ``annzarro serve`` (contract 0.10.0: 5.4, 5.5, T8): real gunicorn, three workers, no restart."""
-import json
 import os
 import random
 import shutil
@@ -7,63 +6,15 @@ import signal
 import ssl
 import threading
 import time
-import types
-from contextlib import contextmanager
 
 import pytest
 
 pytest.importorskip("gunicorn")
 
-from annzarro.agent import fingerprint, keys
 from annzarro.agent.bridge import local
-from annzarro.server import atomic_store
 from annzarro.server.agent import identity, instance, key_change
+from annzarro.tests.server.agent_workers import _alone, _beside, _come, _each, _key_shown, _replace_all, _run_file, _stop, site      # noqa: F401  (a fixture)
 from annzarro.tests.server.test_agent_entrance import allowed_agent
-from annzarro.tests.server.test_agent_entrance_workers import _replace_all, _stop, site      # noqa: F401  (a fixture)
-
-
-def _beside(served):
-    """The state directory as another process of the user's sees it: the command, or another worker."""
-    return types.SimpleNamespace(app=types.SimpleNamespace(config={"state_dir": str(served.state), "auth_enabled": False,
-                                                                   "user_file": str(served.state.parent / "users.json")}))
-
-
-@contextmanager
-def _alone(pid, pids):
-    others = [p for p in pids if p != pid]
-    try:
-        _stop(others)
-        yield
-    finally:
-        for other in others:
-            os.kill(other, signal.SIGCONT)
-
-
-def _key_shown(served):
-    with served.connect() as sock:
-        return fingerprint.of(keys.spki_of(sock.getpeercert(binary_form=True)), "AZS1")
-
-
-def _come(config):
-    """The day of the announced key has come."""
-    path = identity.directory(config) / "identity.json"
-    with atomic_store.locked(str(path)):
-        record = json.loads(path.read_text())
-        record["next"]["from"] = identity._iso(identity.clock() - 1)
-        atomic_store.write_json(str(path), record)
-
-
-def _each(served, pids, what):
-    """``what()`` of every worker, asked while the others stand still."""
-    out = []
-    for pid in pids:
-        with _alone(pid, pids):
-            out.append(what())
-    return out
-
-
-def _run_file(served):
-    return json.loads(next((served.state / "run").glob("agent-*.json")).read_text())
 
 
 def test_every_worker_shows_the_next_key_from_its_day_and_takes_the_agents_of_before(site, tmp_path):      # noqa: F811
