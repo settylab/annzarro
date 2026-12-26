@@ -18655,9 +18655,11 @@
  "annzarro/tests/server/test_agent_own_name.py": [
   "test_a_code_is_not_spent_on_such_a_name",
   "test_a_name_that_reads_as_annzarros_is_not_an_agents_own",
+  "test_a_name_that_was_not_pasted_ends_nobodys_request",
   "test_an_agent_with_a_key_is_refused_by_a_pasted_code_and_on_this_computer",
   "test_any_other_name_is",
-  "test_one_that_has_the_name_goes_on_and_is_shown_as_agent"
+  "test_one_that_has_the_name_goes_on_and_is_shown_as_agent",
+  "test_refused_names_take_no_place_from_the_agents_that_wait"
  ],
  "annzarro/tests/server/test_agent_owner.py": [
   "test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_carried",
