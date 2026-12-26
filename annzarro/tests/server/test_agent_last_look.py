@@ -186,17 +186,21 @@ def test_a_refusal_is_kept_back_as_an_answer_is(site, meanwhile):
     assert reply["error"] == "paused" and "sets" not in reply
 
 
-@pytest.mark.parametrize("press, code", [("revoke", None), ("pause", "paused")])
-def test_a_figure_is_kept_back_too(site, monkeypatch, press, code):
-    app, _, tab = site
+@pytest.mark.parametrize("press, fmt, code", [("revoke", "png", None), ("pause", "png", "paused"), ("Images off", "png", "rights_changed"), ("Values off", "png", "rights_changed"),
+                                              ("Values off", "svg", "rights_changed"), ("taken away", "svg", "not_in_scope")])
+def test_a_figure_is_kept_back_too(site, monkeypatch, press, fmt, code):
+    app, clock, tab = site
     agent, gid, _ = connected(app, tab)
     from annzarro.server.agent import render_tools
+    values(tab, gid, "a.zarr", True)
+    rid = ask(agent, "render", dataset="a.zarr", set=doc(), formats=[fmt])["id"]
 
     def read(*args):
-        assert decide(tab, gid, press).status_code == 200
+        reply = LESS[press][0](tab, gid, clock) if press in LESS else decide(tab, gid, press)
+        assert reply.status_code == 200
         return "image/png", b"FIGURE"
     monkeypatch.setattr(render_tools, "read_resource", read)
-    reply = agent.ask("POST", wire.MCP_PATH, json={"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": "annzarro-render://x/p0.png"}})
+    reply = agent.ask("POST", wire.MCP_PATH, json={"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": f"annzarro-render://{rid}/p0.{fmt}"}})
     assert "contents" not in reply.get_data(as_text=True)
     assert reply.status_code == 401 if code is None else reply.get_json()["error"]["message"] == code
 
