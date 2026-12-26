@@ -136,6 +136,40 @@ def _starts(config, user_name) -> list:
     return out
 
 
+def told_from(config, user_name, grant) -> None:
+    """Keep the folders whose datasets the agent is about to be told of under the rule (``grant["every_from"]``), for :func:`another`. They stay
+    with the grant when the rule ends or a folder is taken back."""
+    from . import store
+    kept = grant.get("every_from") or []
+    new = [[start.prefix, start.path] for start in _starts(config, user_name) if [start.prefix, start.path] not in kept]
+    if new:
+        def add(data):
+            if grant["id"] in data["grants"]:
+                row = data["grants"][grant["id"]].setdefault("every_from", [])
+                row += [one for one in new if one not in row]
+        store.update(config, add)
+        grant["every_from"] = [*kept, *new]
+
+
+def another(grant, name, real) -> bool:
+    """Whether ``name`` is what the rule's list calls, or called, a dataset other than the one at ``real``. Looked up where the name leads from each folder
+    the agent was told of, so no list of names is kept; a dataset that is not there any more is not known."""
+    for prefix, folder in grant.get("every_from") or ():
+        if prefix and name != prefix and not name.startswith(prefix + "/"):
+            continue
+        below = name[len(prefix):].strip("/") if prefix else name
+        path = os.path.join(folder, *below.split("/")) if below else folder
+        if os.path.lexists(path) and os.path.realpath(path) != real:
+            return True
+    return False
+
+
+def _free(config, grant, held, name, dataset) -> bool:
+    """Whether the rule may give ``dataset`` by ``name``: the agent was not told that name of another one."""
+    from . import datasets
+    return datasets.free(config, held, name, dataset.path) and not another(grant, name, dataset.real)
+
+
 def _heads(start) -> set:
     """The first parts of the names of what lies below ``start``. Case is set aside."""
     if start.prefix:
@@ -311,7 +345,7 @@ def called(config, user_name, grant, text, now) -> Optional[str]:
         return None
     from . import datasets
     dataset = found(config, user_name).datasets.get(text)
-    return dataset.path if dataset is not None and datasets.free(config, datasets.holders(config, user_name, grant), text, dataset.path) and _open_now(config, user_name, grant, dataset) else None
+    return dataset.path if dataset is not None and _free(config, grant, datasets.holders(config, user_name, grant), text, dataset) and _open_now(config, user_name, grant, dataset) else None
 
 
 def holds(config, user_name, grant, path, now) -> bool:
@@ -329,7 +363,7 @@ def page_of(config, user_name, grant, after, most, without=()) -> dict:
     from . import datasets
     seen, held, names, more = found(config, user_name), datasets.holders(config, user_name, grant), [], False
     for name, dataset in seen.datasets.items():
-        if name <= (after or "") or dataset.real in without or not datasets.free(config, held, name, dataset.path) or not _open_now(config, user_name, grant, dataset):
+        if name <= (after or "") or dataset.real in without or not _free(config, grant, held, name, dataset) or not _open_now(config, user_name, grant, dataset):
             continue
         if len(names) == most:
             more = True

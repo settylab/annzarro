@@ -184,6 +184,7 @@ def names(config, user_name, grant) -> dict:
 
     The name told when the user gave the dataset (``grant["called"]``) stays, whatever folders are added or taken back since, unless it holds a
     folder above what a restricted user is shown now. No name an agent was ever told of one dataset is told of another."""
+    from . import every
     entries, called, before = grant["datasets"], grant.get("called") or {}, _told_before(grant)
     hidden, of_page = restricted(user_name), shown(config, user_name, entries)
     out, taken = {}, set()
@@ -193,7 +194,7 @@ def names(config, user_name, grant) -> dict:
             others = taken | {name for name, holder in before if holder != stored and (holder in entries or real_of(config, holder) != real_of(config, stored))} | {name for holder, name in of_page.items() if holder != stored}
             name = first = of_page[stored] if hidden else _name(config, user_name, stored)
             n = 1
-            while name in others:
+            while name in others or grant.get("every_from") and every.another(grant, name, real_of(config, stored)):
                 n += 1
                 name = f"{first} ({n})"
         taken.add(name)
@@ -307,6 +308,8 @@ def named_in_grant(config, user_name, grant, text, kept=False):
             return named
     entry = _entry(config, user_name, grant, text, kept)
     named = _given(config, user_name, grant, text if entry is None else entry, entry is None)
+    if not kept and named is not None and every.another(grant, text, real_of(config, named)):
+        return None                 # the page's name of it, which the rule's list called another one by
     if named is None and kept and ruled:
         path = _flat(config, user_name, text)
         named = path if path is not None and every.holds(config, user_name, grant, path, now) else None
@@ -361,12 +364,13 @@ def _entry(config, user_name, grant, text, kept):
     """The dataset of the grant that ``text`` means (``kept``: see :func:`named_in_grant`), whether or not it can be used now, or None: the one the
     agent calls so or was told so before, though that one is not in the grant any more; else the one the user's page calls so now; else the entry
     itself. A dataset that is not in the grant is never looked for."""
+    from . import every
     if not kept:
         told = _told_name(config, user_name, grant, text)
         if told is not None:
             return told
         found = next((stored for stored, name in shown(config, user_name, grant["datasets"]).items() if name == text), None)
-        if found is not None:
+        if found is not None and not every.another(grant, text, real_of(config, found)):
             return found
     return text if text in grant["datasets"] else None
 

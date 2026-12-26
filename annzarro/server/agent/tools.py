@@ -270,6 +270,7 @@ def _names_after(ctx, after) -> tuple:
     if not every.in_force(config, grant, grants.clock()):
         return names, {}
     mine = {datasets.real_of(config, stored) for stored in grant["datasets"]}
+    every.told_from(config, user_name, grant)
     found = every.page_of(config, user_name, grant, after, every.PAGE, without=mine)
     names = sorted({*names, *found["names"]})           # none of the rule's is one that the agent was told of another dataset
     if found["more"]:             # what comes after the last one found is for the next page
