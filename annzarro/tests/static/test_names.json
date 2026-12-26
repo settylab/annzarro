@@ -6394,6 +6394,13 @@
   "test_a_slow_score_shows_a_determinate_bar_beside_its_sentence",
   "test_one_painter_per_host_two_providers_on_one_plot_and_a_shared_score"
  ],
+ "annzarro/tests/browser/test_python_copy.py": [
+  "test_drawn_for_you_fetches_the_file_and_copies_it_at_one_press",
+  "test_drawn_for_you_on_plain_http_copies_at_the_second_press",
+  "test_drawn_for_you_says_so_where_no_file_can_be_made",
+  "test_export_copies_at_one_press_where_the_page_has_a_clipboard",
+  "test_export_on_plain_http_copies_at_the_second_press_and_never_an_older_plot"
+ ],
  "annzarro/tests/browser/test_python_file.py": [
   "test_copy_and_save_give_one_file_with_the_path_of_this_computers_dataset",
   "test_the_comparison_sees_a_filter_that_is_lost",
@@ -11355,13 +11362,18 @@
   "traces whose x and y are typed arrays (a table-filtered plot) are searched like plain ones"
  ],
  "annzarro/tests/js/clipboard.test.mjs": [
+  "a made text is written at once, with the text still to come (Safari)",
+  "a refused write keeps the text for the next press",
+  "a text that cannot be made is the reason, and nothing is copied or kept",
   "both ways fail: false, and it never rejects",
   "clipboard API present but the page is insecure: the fallback is used",
   "focus and selection are restored afterwards, also when copying fails",
   "no clipboard API (plain http): execCommand runs synchronously, in the gesture",
+  "no navigator.clipboard (plain http): the text is kept, and the next press copies it with nothing awaited",
   "secure page: the clipboard API is used and nothing else",
   "the API rejects: the fallback copies",
-  "the API throws synchronously: the fallback copies"
+  "the API throws synchronously: the fallback copies",
+  "the kept text is dropped when what it was made from changed"
  ],
  "annzarro/tests/js/closed-restore.test.mjs": [
   "Back and Forward: a missing closed panel is added, a changed closed one replaced, the rest left",
@@ -18388,12 +18400,14 @@
   "test_the_agents_own_cancel_does_not_count_and_a_cancel_after_the_end_changes_nothing",
   "test_the_audit_log_and_activity_say_what_was_drawn_and_never_hold_an_image",
   "test_the_cli_snippet_quotes_a_name_for_a_shell",
+  "test_the_file_of_one_drawn_plot_is_asked_for_by_its_id",
   "test_the_keys_of_a_fact_the_page_reports_are_cleaned_too",
   "test_the_limits_follow_the_settings",
   "test_the_oldest_results_go_first_when_a_user_holds_more_than_the_limit",
   "test_the_site_can_refuse_drawings_and_can_refuse_always",
   "test_the_size_comes_from_the_header_and_has_a_side_limit",
   "test_the_state_a_page_polls_shows_a_paused_drawing_as_ended",
+  "test_the_state_holds_no_python_file_and_reads_no_document",
   "test_the_type_is_the_bytes_not_the_name",
   "test_the_users_page_can_read_its_drawing_and_nobody_else_can",
   "test_three_cancels_in_a_row_pause_the_agent_and_a_finished_drawing_resets_the_count",
