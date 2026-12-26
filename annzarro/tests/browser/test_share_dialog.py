@@ -114,7 +114,7 @@ def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
 def test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server(world):
     page = _owner(world)
     _open(page)
-    lid, _ = _make(page, "Rosa")
+    lid, _ = _make(page, "Vera")
     kept = pathlib.Path(world.state_dir) / "share-links.json"
     data = json.loads(kept.read_text())
     data["links"][lid].update(state="waits", why="right_lost")
@@ -122,9 +122,9 @@ def test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server(world):
     page.reload()
     page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
     _open(page)
-    row = page.locator(".share-link-row", has_text="Rosa")
+    row = page.locator(".share-link-row", has_text="Vera")
     expect(row).to_contain_text("could not share it for a while")
-    row.get_by_text("Resume").click()
+    row.get_by_role("button", name="Resume", exact=True).click()
     expect(row).to_contain_text("Until")
     expect(row.locator("button")).to_have_text(["End now"])
 

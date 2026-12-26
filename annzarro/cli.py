@@ -457,8 +457,9 @@ def _user_access(args, auth_manager, config, user_file) -> int:
     if record is None:
         logger.error(f"User '{username}' does not exist")
         return 1
-    flat = {**auth_manager.agent_config, **(config.get("server") or {})}
+    flat = dict(config.get("server") or {})
     flat["user_file"] = user_file
+    flat["AUTH_MANAGER"] = auth_manager          # it has the whole configuration (server/share_rights.py)
     flat.setdefault("auth_enabled", True)        # restricting users only means something where people log in
     # remote grants are checked against the same allowlist the server applies
     from .core.remote import configure_remote_policy

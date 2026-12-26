@@ -165,6 +165,9 @@ def _would_have(config, path, data, owed) -> bool:
 def guarded(config, path, data):
     """Around the write of ``data`` to ``path``, one of the three files, under its lock. A hold that is still owed is written before it; where that
     cannot be, a change that gives the right back is refused, and no other. What the change takes is held after it, or by the next look."""
+    manager = config.get("AUTH_MANAGER")
+    if manager is not None and manager.agent_config:
+        config = {**manager.agent_config, "user_file": config.get("user_file")}         # the command line hands on a part of it
     if not config.get("auth_enabled", False) or not _not_ended(config):
         yield
         return
