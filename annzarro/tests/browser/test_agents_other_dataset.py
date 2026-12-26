@@ -1,0 +1,237 @@
+"""What an agent proposed or drew for one dataset while another one is open: "Open X and accept" and "Accept on this dataset", for a drawn plot
+"... and add" and "Add to this dataset". Both are the user's press, each is one step of the history, and of the second the agent hears nothing.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+from annzarro.tests.browser.agents_mock import grant
+from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401 (server and browser are fixtures)
+    CHANGED, ONE, P1, P3, _card, _doc, _mock, _open, _tiles, browser, server)
+from annzarro.tests.browser.test_what_will_change import plot
+
+IDX = "() => (history.state || {}).azIdx || 0"
+OPEN = "() => document.getElementById('notification-container').textContent"
+PANELS = "() => window.PanelManager.getAllPanels().length"
+SIZE = f"() => window.PanelManager.getPanel('{P1}').getConfig().pointSize"
+
+
+def _dataset(page, path):
+    page.wait_for_function("(name) => window.DataManager.getCurrentDataset().endsWith(name) && !document.querySelector('.tile[aria-busy=true]')", arg=os.path.basename(path), timeout=60000)
+
+
+def _says(page, text):
+    page.wait_for_function("(t) => document.getElementById('notification-container').textContent.includes(t)", arg=text, timeout=60000)
+
+
+def _settled(page):
+    """The address holds the view on screen."""
+    page.wait_for_function("() => window.annzarroHeadless !== undefined")
+    page.evaluate("async () => { await window.annzarroHeadless.settled(null, { timeoutMs: 30000 }); await new Promise((r) => setTimeout(r, 1500)); }")
+
+
+def _elsewhere(browser, server, doc=None, mode="replace", **more):  # noqa: F811
+    """A page with dataset a open, and a proposal for b."""
+    _, a, b = server
+    mock = _mock(a)
+    mock.grants = [grant(datasets=[a, b])]
+    ctx, page = _open(browser, server, mock)
+    _settled(page)
+    row = mock.propose(doc or _doc(CHANGED), dataset=b, mode=mode, **more)
+    return ctx, page, mock, row, _card(page, row, ready=False)
+
+
+def _undo(page):
+    page.wait_for_function("() => document.getElementById('view-undo').getAttribute('aria-disabled') !== 'true'", timeout=15000)
+    page.keyboard.press("Escape")
+    page.evaluate("() => document.getElementById('view-undo').click()")
+
+
+def test_open_and_accept_is_one_step_there_and_back(server, browser):  # noqa: F811
+    _, a, b = server
+    ctx, page, mock, row, card = _elsewhere(browser, server)
+    assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") == ["Open b.zarr and accept", "Accept on this dataset", "Decline"]
+    at = page.evaluate(IDX)
+    page.click(f"{card} button:has-text('Open b.zarr and accept')")
+    _says(page, "accepted. Undo returns to the view you had.")
+    _dataset(page, b)
+    [sent] = mock.count("POST", "accept")
+    assert (row["status"], sent["body"]["dataset"], sent["body"].get("here", False)) == ("accepted", b, False)
+    _settled(page)
+    assert sorted(_tiles(page)) == [P1, P3] and page.evaluate(SIZE) == 9
+    assert page.evaluate(IDX) == at + 1, "the switch and the proposal are one step"
+    _undo(page)
+    _dataset(page, a)
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached", timeout=30000)
+    assert _tiles(page) == [P1] and page.evaluate(SIZE) == 3 and page.evaluate(IDX) == at
+    page.wait_for_function("() => document.getElementById('view-redo').getAttribute('aria-disabled') !== 'true'", timeout=15000)
+    page.evaluate("() => document.getElementById('view-redo').click()")
+    _dataset(page, b)
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", timeout=30000)
+    ctx.close()
+
+
+def test_accept_on_this_dataset_says_which_one_it_shows_and_sends_no_result(server, browser):  # noqa: F811
+    _, a, _ = server
+    ctx, page, mock, row, card = _elsewhere(browser, server)
+    at = page.evaluate(IDX)
+    page.click(f"{card} button:has-text('Accept on this dataset')")
+    _says(page, "It shows a.zarr now, not b.zarr.")
+    assert "Undo returns to the view you had." in page.evaluate(OPEN)
+    _settled(page)
+    [sent] = mock.count("POST", "accept")
+    assert (sent["body"]["dataset"], sent["body"]["here"], row["status"], row["applied"]) == (a, True, "closed", None)
+    assert not mock.count("POST", "result") and page.evaluate("() => window.DataManager.getCurrentDataset()").endswith("a.zarr")
+    assert sorted(_tiles(page)) == [P1, P3] and page.evaluate(IDX) == at + 1
+    _undo(page)
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached", timeout=30000)
+    assert page.evaluate(SIZE) == 3
+    ctx.close()
+
+
+def test_a_no_after_the_switch_leaves_the_dataset_with_the_users_own_panels(server, browser):  # noqa: F811
+    _, a, b = server
+    ctx, page, mock, row, card = _elsewhere(browser, server)
+    at = page.evaluate(IDX)
+    mock.hold = True
+    page.click(f"{card} button:has-text('Open b.zarr and accept')")
+    for _ in range(600):
+        if mock.held:
+            break
+        page.wait_for_timeout(50)
+    mock.end(row["id"], "withdrawn")
+    mock.release()
+    _says(page, "Not accepted: the proposal was withdrawn.")
+    _dataset(page, b)
+    _settled(page)
+    assert _tiles(page) == [P1] and page.evaluate(SIZE) == 3 and page.evaluate(PANELS) == 1, "nothing of the proposal"
+    assert page.evaluate(IDX) == at + 1
+    _undo(page)
+    _dataset(page, a)
+    ctx.close()
+
+
+@pytest.mark.parametrize("ends", ["it ended", "the agent was paused or lost it"])
+def test_what_ended_during_the_switch_is_not_accepted(server, browser, ends):  # noqa: F811
+    _, _, b = server
+    ctx, page, mock, row, card = _elsewhere(browser, server)
+    page.evaluate("() => { document.addEventListener('datasetChanged', () => { window.__switched = true; }); }")
+    real = mock.state
+
+    def state(token=None, opened=None):
+        if opened and opened.endswith("b.zarr"):
+            if ends == "it ended":
+                row["status"] = "withdrawn"
+            else:
+                mock.proposals[:] = []
+        return real(token, opened)
+
+    mock.state = state
+    page.click(f"{card} button:has-text('Open b.zarr and accept')")
+    _says(page, "This proposal has ended, so only the dataset was opened.")
+    _dataset(page, b)
+    assert _tiles(page) == [P1] and not mock.count("POST", "accept")
+    ctx.close()
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+def test_a_dataset_that_does_not_open_adds_nothing(server, browser, mode):  # noqa: F811
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    _settled(page)
+    row = mock.propose(_doc(CHANGED), dataset=os.path.join(os.path.dirname(a), "gone.zarr"), mode=mode)
+    at = page.evaluate(IDX)
+    page.click(f"{_card(page, row, ready=False)} button:has-text('Open gone.zarr and')")
+    _says(page, "gone.zarr was not opened, so nothing was added.")
+    assert _tiles(page) == [P1] and page.evaluate(PANELS) == 1 and row["status"] == "pending" and not mock.count("POST", "accept")
+    assert page.evaluate("() => window.DataManager.getCurrentDataset()").endswith("a.zarr") and page.evaluate(IDX) == at
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["open", "here"])
+def test_a_proposal_that_adds_panels_has_both_ways_too(server, browser, way):  # noqa: F811
+    _, a, b = server
+    ctx, page, mock, row, card = _elsewhere(browser, server, mode="add")
+    label = {"open": "Open b.zarr and add", "here": "Add to this dataset"}[way]
+    page.click(f"{card} button:has-text('{label}')")
+    page.wait_for_function("() => window.PanelManager.getAllPanels().length === 3", timeout=60000)
+    if way == "here":
+        _says(page, "It shows a.zarr now, not b.zarr.")
+    _dataset(page, b if way == "open" else a)
+    assert _tiles(page) == [P1] and row["status"] == ("accepted" if way == "open" else "closed")
+    assert len(mock.count("POST", "result")) == (1 if way == "open" else 0)
+    ctx.close()
+
+
+def test_neither_way_is_taken_without_the_users_press(server, browser):  # noqa: F811
+    ctx, page, mock, row, card = _elsewhere(browser, server)
+    for way in ("open", "here"):
+        out = page.evaluate("async ([row, way]) => (await import('/static/js/agents/proposal-apply.js')).acceptProposal(row, { auto: true, way })",
+                            [{k: row[k] for k in ("id", "sha256", "mode", "agent", "dataset", "panels")}, way])
+        assert out == {"status": "other_dataset"}
+    assert row["status"] == "pending" and not mock.count("POST", "accept") and _tiles(page) == [P1]
+    ctx.close()
+
+
+def test_what_means_something_else_here_is_left_out_and_said(server, browser):  # noqa: F811
+    far = {"xrange": [90, 91], "yrange": [90, 91]}
+    umap = {axis: {"type": "obsm", "key": "X_umap", "column": n} for axis, n in (("x", "0"), ("y", "1"))}
+    doc = _doc({P1: ONE[P1], P3: {**plot(P3), **umap, "z": None, "title": "Far", "viewport2D": far}}, constants={"focusedCell": "c3"})
+    ctx, page, _, _, card = _elsewhere(browser, server, doc)
+    page.evaluate("() => window.DataManager.setFocusedCell('c7')")
+    page.click(f"{card} button:has-text('Accept on this dataset')")
+    _says(page, "It shows a.zarr now, not b.zarr. Left out, because they mean something else here: the focused cell. Zoom is as set for b.zarr. "
+                "Nothing is in sight at that zoom in \u201cFar\u201d. Zoom out to see it.")
+    assert page.evaluate("() => window.DataManager.getFocusedCell()") != "c3"
+    ctx.close()
+
+
+def _with_drawing(browser, server, dataset):  # noqa: F811
+    _, a, _ = server
+    mock = _mock(a)
+    config = {**plot("cell-plot-D"), "title": "Drawn"}
+    mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": dataset, "thumb_url": "/x.png", "status": "done",
+                   "panels": [{"id": "cell-plot-D", "type": "cell-plot", "title": "Drawn", "urls": {"png": "/x.png"}, "python": "pass"}]}]
+    mock.details["d1"] = [{"panel": "cell-plot-D", "panel_set": {"document": {"view": {"layout": {"panelConfigs": {"cell-plot-D": config}}}}}}]
+    ctx, page = _open(browser, server, mock)
+    _settled(page)
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-drawn-plot")
+    return ctx, page, mock
+
+
+@pytest.mark.parametrize("way", ["open", "here"])
+def test_a_drawn_plot_of_another_dataset_is_added_in_one_step(server, browser, way):  # noqa: F811
+    _, a, b = server
+    ctx, page, _ = _with_drawing(browser, server, b)
+    at = page.evaluate(IDX)
+    page.click(f".agents-drawn-plot button:has-text('{'Open b.zarr and add' if way == 'open' else 'Add to this dataset'}')")
+    _says(page, "Added to b.zarr. Undo returns to the view you had." if way == "open" else "Added to your view. It shows a.zarr now, not b.zarr.")
+    _dataset(page, b if way == "open" else a)
+    _settled(page)
+    assert len(_tiles(page)) == 2 and page.evaluate(IDX) == at + 1
+    _undo(page)
+    _dataset(page, a)
+    page.wait_for_function("() => window.PanelManager.getAllPanels().length === 1", timeout=30000)
+    assert _tiles(page) == [P1] and page.evaluate(IDX) == at
+    ctx.close()
+
+
+def test_a_drawing_that_is_gone_after_the_switch_adds_nothing(server, browser):  # noqa: F811
+    _, _, b = server
+    ctx, page, mock = _with_drawing(browser, server, b)
+    real = mock.state
+
+    def state(token=None, opened=None):
+        if opened and opened.endswith("b.zarr"):
+            mock.drawn = []
+        return real(token, opened)
+
+    mock.state = state
+    page.click(".agents-drawn-plot button:has-text('Open b.zarr and add')")
+    _says(page, "This drawing is no longer kept, so only the dataset was opened.")
+    assert _tiles(page) == [P1] and page.evaluate(PANELS) == 1
+    ctx.close()

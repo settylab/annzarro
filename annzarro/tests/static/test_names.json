@@ -2645,6 +2645,18 @@
   "test_three_undos_set_the_agent_to_ask",
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
  ],
+ "annzarro/tests/browser/test_agents_other_dataset.py": [
+  "test_a_dataset_that_does_not_open_adds_nothing",
+  "test_a_drawing_that_is_gone_after_the_switch_adds_nothing",
+  "test_a_drawn_plot_of_another_dataset_is_added_in_one_step",
+  "test_a_no_after_the_switch_leaves_the_dataset_with_the_users_own_panels",
+  "test_a_proposal_that_adds_panels_has_both_ways_too",
+  "test_accept_on_this_dataset_says_which_one_it_shows_and_sends_no_result",
+  "test_neither_way_is_taken_without_the_users_press",
+  "test_open_and_accept_is_one_step_there_and_back",
+  "test_what_ended_during_the_switch_is_not_accepted",
+  "test_what_means_something_else_here_is_left_out_and_said"
+ ],
  "annzarro/tests/browser/test_agents_owner_lifetime.py": [
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so"
  ],
@@ -2664,7 +2676,7 @@
   "test_a_lock_far_from_the_unlocks_end_does_not_say_that_it_ran_out",
   "test_a_network_name_agents_cannot_use_makes_no_code_and_says_so",
   "test_a_pairing_agent_appears_without_the_user_doing_anything",
-  "test_a_plot_drawn_from_another_dataset_is_not_opened_over_this_one",
+  "test_a_plot_drawn_from_another_dataset_has_two_ways_and_says_which_dataset_it_shows",
   "test_a_plot_is_not_added_while_a_proposal_is_previewed",
   "test_a_second_tab_locks_when_the_first_locks",
   "test_a_server_value_of_the_wrong_form_gives_no_connect_text_and_does_not_break_the_panel",
@@ -10144,7 +10156,7 @@
  ],
  "annzarro/tests/js/agents-contract-levels.test.mjs": [
   "${file} reads the contract",
-  "J15: ENDED_WORDS names the five endings of the server, the words as before",
+  "J15: ENDED_WORDS names every ending of the server, the words as before",
   "S13: RANK is the order of the server levels, CHOICES names each, ELSEWHERE and QUESTION name each level above ask",
   "S14/J17: the unasked panels, the modes, the undo window and count, and the name cut are the contract\\'s",
   "S19: the lease renewal of the page is levelRenewS of the server"
@@ -10291,6 +10303,19 @@
   "no agents module compares datasets by itself",
   "the answer to a decision keeps what the state said of the open dataset",
   "the state is asked about the dataset that is open then, and its rows hold for that one"
+ ],
+ "annzarro/tests/js/agents-other-dataset.test.mjs": [
+  "a bin turned off is turned on again where the edges come from the data: ${name}",
+  "a category that is called \"bin:1\" is a name, not a bin",
+  "a layer reads a cell in a panel of genes, and a gene in a panel of cells",
+  "a plot fixed to one cell follows the focus, and one that followed it says nothing",
+  "a plot of the values of one bin does not read another bin of the same number",
+  "bins with edges written by hand mean the same in any dataset and stay",
+  "columns, genes, groups by name, zoom and ranges stay, and the document given is not changed",
+  "the column of one cell leaves a table, and the lock of an input is said",
+  "the focused cell, its row and the species are left out, the focused gene stays",
+  "the rows a table noted for itself go without a word",
+  "the words: which dataset, what was left out, what is kept, and groups by name"
  ],
  "annzarro/tests/js/agents-page-identity.test.mjs": [
   "a copy of a tab that does not answer is a new page at once; so is a tab after a crash",
@@ -18313,7 +18338,8 @@
   "test_one_dataset_has_many_spellings_and_a_link_is_what_it_leads_to",
   "test_only_the_users_press_adds_a_proposal_to_another_dataset",
   "test_the_end_of_a_line_is_not_cut_off_by_long_names",
-  "test_the_line_of_an_added_dataset_says_which_it_is_so_that_the_page_can_name_it"
+  "test_the_line_of_an_added_dataset_says_which_it_is_so_that_the_page_can_name_it",
+  "test_the_open_dataset_and_a_row_of_another_one_never_bear_one_name"
  ],
  "annzarro/tests/server/test_agent_owner.py": [
   "test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_carried",
@@ -18726,7 +18752,7 @@
   "test_accept_auto_true_at_level_ask_is_refused_by_the_level",
   "test_accept_body_over_4_kib_is_too_large",
   "test_accept_body_refuses_with_none",
-  "test_accept_body_returns_its_five_keys_with_the_two_marks_defaulting_to_false",
+  "test_accept_body_returns_its_six_keys_with_the_three_marks_defaulting_to_false",
   "test_accept_checks_the_body_before_the_state_of_the_proposal",
   "test_accept_of_an_unknown_proposal_after_a_good_body_is_not_found",
   "test_accept_refuses_a_malformed_body_as_bad_body",
@@ -18755,8 +18781,6 @@
   "test_consent_body_over_64_kib_is_body_too_large",
   "test_consent_reads_an_absent_unknown_or_non_object_body_as_always_false",
   "test_consent_valid_bodies_answer_the_request_and_the_applied_always",
-  "test_decline_body_equal_to_an_empty_dict_is_all_it_checks",
-  "test_decline_body_is_the_empty_object_and_nothing_else",
   "test_decline_body_is_the_open_dataset_and_nothing_else",
   "test_decline_body_over_4_kib_is_too_large",
   "test_decline_body_takes_a_dataset_as_accept_does",

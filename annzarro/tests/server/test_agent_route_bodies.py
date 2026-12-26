@@ -498,9 +498,9 @@ def test_put_view_checks_the_body_before_the_grants(app_page):
 
 # ---- proposals: the validators ------------------------------------------------------------------------------------------------------
 
-def test_accept_body_returns_its_five_keys_with_the_two_marks_defaulting_to_false():
+def test_accept_body_returns_its_six_keys_with_the_three_marks_defaulting_to_false():
     base = {"sha256": SHA, "page": PAGE}
-    assert form.accept_body(base) == {**base, "auto": False, "table_filter": False, "dataset": None}
+    assert form.accept_body(base) == {**base, "auto": False, "table_filter": False, "dataset": None, "here": False}
     for given in ({"auto": True}, {"auto": False}, {"table_filter": True}, {"auto": True, "table_filter": True}, {"dataset": "a.zarr"}):
         assert form.accept_body({**base, **given}) == {**base, "auto": False, "table_filter": False, "dataset": None, "here": False, **given}
 

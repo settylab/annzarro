@@ -48,13 +48,14 @@ test('S14/J17: the unasked panels, the modes, the undo window and count, and the
     assert.equal(dom.AGENT_LINE_MAX, limits.nameChars, 'AGENT_LINE_MAX (dom.js) must be limits.nameChars');
 });
 
-test('J15: ENDED_WORDS names the five endings of the server, the words as before', async () => {
+test('J15: ENDED_WORDS names every ending of the server, the words as before', async () => {
     const { ENDED_WORDS } = await load('agents/proposal-apply.js');
     assert.deepEqual(sorted(Object.keys(ENDED_WORDS)), sorted(enums.proposalEnded), 'ENDED_WORDS (proposal-apply.js) must name enums.proposalEnded');
     assert.deepEqual({ ...ENDED_WORDS }, {
         withdrawn: 'The agent withdrew this proposal, so the preview was closed.',
         expired: 'This proposal expired, so the preview was closed.',
         declined: 'This proposal was declined in another tab, so the preview was closed.',
+        closed: 'This proposal was closed in another tab, so the preview was closed.',
         superseded: 'The agent replaced this proposal with a newer one, so the preview was closed.',
         accepted: 'This proposal was accepted in another tab, so the preview was closed.',
     });

@@ -187,7 +187,7 @@ def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_ta
     assert page.evaluate("() => window.__pwned") is None
     elsewhere = _card(other, mock.proposals[0], ready=False)
     assert "which is not open in this tab." in other.inner_text(elsewhere)
-    assert other.eval_on_selector_all(f"{elsewhere} button", "(e) => e.map((b) => b.textContent)") == ["Decline"]
+    assert other.eval_on_selector_all(f"{elsewhere} button", "(e) => e.map((b) => b.textContent)") == ["Open one/a.zarr and accept", "Accept on this dataset", "Decline"]
     expect_stays(lambda: other.query_selector(".notification-ask") is None, "a tab on another dataset is never told", page=other, seconds=3.0)
     ctx.close()
     other_ctx.close()
@@ -765,7 +765,7 @@ def test_a_proposal_for_a_dataset_of_the_same_name_is_for_another_dataset(server
     row = mock.propose(_doc(CHANGED), dataset="a.zarr")
     card = _card(page, row, ready=False)
     assert "For one/a.zarr, which is not open in this tab." in page.inner_text(card), "named as the rest of the panel names it"
-    assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") == ["Decline"]
+    assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") == ["Open one/a.zarr and accept", "Accept on this dataset", "Decline"]
     expect_stays(lambda: page.query_selector(".notification-ask") is None, "no notice offers it", page=page, seconds=3.0)
     assert not mock.count("POST", "accept") and not _results(mock) and _tiles(page) == [P1]
     ctx.close()

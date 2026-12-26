@@ -1151,12 +1151,15 @@ def test_a_drawn_plot_that_does_not_open_says_so_and_leaves_nothing_behind(on_se
 
 
 @pytest.mark.parametrize("dataset,elsewhere", [("other.zarr", ()), ("fixture_small.zarr", ["fixture_small.zarr"])], ids=["another name", "the same name"])
-def test_a_plot_drawn_from_another_dataset_is_not_opened_over_this_one(on_server, browser, dataset, elsewhere):
+def test_a_plot_drawn_from_another_dataset_has_two_ways_and_says_which_dataset_it_shows(on_server, browser, dataset, elsewhere):
     root, _ = on_server
     ctx, page = _drawn_plot(browser, root, dataset=dataset, elsewhere=elsewhere)
     before = page.evaluate(ALL_PANELS)
-    _add_to_view(page, "This plot belongs to another dataset. Open that one, then add it.")
-    assert page.evaluate(ALL_PANELS) == before
+    assert page.eval_on_selector_all(".agents-drawn-plot button", "(e) => e.map((b) => b.textContent)") == [f"Open {dataset} and add", "Add to this dataset", "Download"]
+    page.click(".agents-drawn-plot button:has-text('Add to this dataset')")
+    page.wait_for_function("(name) => document.getElementById('notification-container').textContent.includes(`Added to your view. It shows fixture_small.zarr now, not ${name}.`)",
+                           arg=dataset, timeout=30000)
+    assert len(page.evaluate(ALL_PANELS)) == len(before) + 1
     ctx.close()
 
 

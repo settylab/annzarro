@@ -234,3 +234,12 @@ def test_a_proposal_whose_agent_was_revoked_is_not_added_anywhere(two):  # noqa:
     assert tab.post(f"grants/{gid}/revoke", {}).status_code == 200
     late = tab.post(f"proposals/{pid}/accept", {"sha256": sha256, "page": tab.page, "dataset": given[1], "here": True})
     assert (late.status_code, late.get_json()) == (409, {"error": "not_pending", "status": "withdrawn"})
+
+
+def test_the_open_dataset_and_a_row_of_another_one_never_bear_one_name(two):  # noqa: F811
+    """The page writes both in one sentence ("Open X and add", "It shows Y now")."""
+    app, tab, given = two
+    proposal_of(app, tab, given, 1)
+    state = tab.client.get("/api/v1/agent/state", query_string={"page": tab.page, "load": tab.load, "open": given[0]}, headers=tab.headers).get_json()
+    [row] = state["proposals"]
+    assert not row["is_open"] and state["open_name"] and state["open_name"] != state["dataset_names"][row["dataset"]], state["dataset_names"]
