@@ -3303,7 +3303,7 @@ class ZarrReader(CacheSettings):
             return None
         local_dir = None
         if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
-            local_dir = os.path.join(dataset_path, obj, index_column)
+            local_dir = os.path.join(dataset_path, member.path)          # the array that was found
         return string_chunks.iter_chunks(member, local_dir, dataset_path)
 
     def name_stream(self, dataset_path: str, entity: Literal["cells", "genes"]) -> names_gateway.Stream:
@@ -3389,7 +3389,7 @@ class ZarrReader(CacheSettings):
                 return names.tolist() if hasattr(names, 'tolist') else list(names)
             local_dir = None
             if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
-                local_dir = os.path.join(dataset_path, obj, index_column)
+                local_dir = os.path.join(dataset_path, member.path)          # the array that was found
             return string_chunks.take(member, rows, local_dir, dataset_path)
         except Exception as e:
             raise_if_timeout(e)

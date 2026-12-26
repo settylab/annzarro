@@ -8778,6 +8778,11 @@
   "test_undo_without_a_record_or_for_a_mark_that_was_never_cleared",
   "test_where_locking_cannot_be_detected_it_refuses_unless_told_not_to_check"
  ],
+ "annzarro/tests/core/test_index_and_layer_names.py": [
+  "test_a_layer_whose_name_looks_like_a_path",
+  "test_an_index_whose_name_looks_like_a_path",
+  "test_the_chunk_reader_takes_the_root_it_is_given"
+ ],
  "annzarro/tests/core/test_index_column_subsetting.py": [
   "test_full_read_is_unchanged",
   "test_subset_index_matches_subset_columns"
@@ -17094,6 +17099,7 @@
   "a layout step that is one close, one open or a moved split is named",
   "a point size that follows the plot area is not a difference",
   "a row height that was dragged is an unrecorded change",
+  "a size without a switch is the user\\'s: Cell Count keeps its points\\' size and opacity so",
   "a sync forced by the maximum wait continues the gesture: the next replaces",
   "a user action right after Back starts an entry; panels settling there do not",
   "a view moved and not yet recorded is an unrecorded change",
@@ -22675,6 +22681,9 @@
   "test_no_listed_test_is_gone",
   "test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file",
   "test_write_only_adds_and_lower_takes_out_the_named_file_alone"
+ ],
+ "annzarro/tests/static/test_text_files_name_utf8.py": [
+  "test_every_text_file_names_its_encoding"
  ],
  "annzarro/tests/static/test_tool_declared.py": [
   "test_control_a_bound_of_a_typo_is_found",

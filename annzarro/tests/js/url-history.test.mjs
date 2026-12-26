@@ -3,7 +3,7 @@
 import "../../../static/js/panels/registrations.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, MERGE_MS } from '../../../static/js/utils/url-history.js';
+import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, comparable, MERGE_MS } from '../../../static/js/utils/url-history.js';
 
 const run = (policy, steps) => steps.map(([now, path, capped]) => {
     const how = policy.decide({ now, path });
@@ -301,4 +301,12 @@ test('viewJson: an empty zoom or camera is no key, so the draw that sets it by i
     const zoomed = { layout: { panelConfigs: { a: { x: 1, z: null, viewport2D: { xrange: [0, 1] } } } } };
     assert.notEqual(viewJson(zoomed), viewJson(bare), 'a real zoom is still a difference');
     assert.deepEqual(JSON.parse(viewJson(zoomed)).layout.panelConfigs.a.viewport2D, { xrange: [0, 1] });
+});
+
+test('a size without a switch is the user\'s: Cell Count keeps its points\' size and opacity so', () => {
+    for (const [was, now] of [[{}, { pointSize: 6 }], [{ pointSize: 6 }, { pointSize: 9 }], [{ pointOpacity: 1 }, { pointOpacity: 0.4 }]]) {
+        assert.notDeepEqual(comparable(was), comparable(now), 'a step back redraws the plot');
+    }
+    assert.equal(comparable({ pointSize: 9, autoPointSize: true }).pointSize, undefined, "the switch is on: the size is the page's own");
+    assert.equal(comparable({ pointSize: 9, autoPointSize: false }).pointSize, 9);
 });
