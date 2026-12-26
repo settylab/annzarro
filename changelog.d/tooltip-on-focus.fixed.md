@@ -1,0 +1,1 @@
+**A tooltip no longer stays away from a button that has the keyboard focus.** When the pointer left a button while its tooltip was still appearing, and the keyboard reached the button at that moment, no tooltip was shown until the focus came again.

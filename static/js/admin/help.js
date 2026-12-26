@@ -13,6 +13,7 @@
  */
 
 import { h } from './dom.js';
+import '../utils/tooltip-return.js';
 
 /** The marks that have a Bootstrap tooltip, to close the tips of marks the page has since replaced. */
 const live = new Set();
