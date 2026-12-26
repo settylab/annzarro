@@ -36,7 +36,7 @@ NOTICE = ".notification-ask"
 USER, PASSWORD = "alice", "alice-password-1"
 
 
-def _serve(tmp_path_factory, login):
+def _serve(tmp_path_factory, login, more=""):
     data = tmp_path_factory.mktemp("levels-data")
     _store(data / "a.zarr")
     _store(data / "b.zarr")
@@ -44,7 +44,7 @@ def _serve(tmp_path_factory, login):
     os.chmod(home, 0o700)
     site = tmp_path_factory.mktemp("levels-site") / "site.yaml"
     # with sign-in the default cap offers nothing above asking
-    site.write_text("agent:\n  connections: true\n" + ("  max_level: change\nauth:\n  enabled: true\n" if login else ""))
+    site.write_text("agent:\n  connections: true\n" + ("  max_level: change\nauth:\n  enabled: true\n" if login else "") + more)
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_CONFIG=str(site), ANNZARRO_HEADLESS="1",
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     if login:

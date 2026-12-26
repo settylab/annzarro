@@ -2878,6 +2878,8 @@
   "test_what_reads_or_holds_the_filter_is_not_changed_without_the_user"
  ],
  "annzarro/tests/browser/test_agents_unasked_answers.py": [
+  "test_the_agent_hears_the_same_of_a_condition_it_puts_on_a_table_that_is_there",
+  "test_the_agent_hears_the_same_of_its_panel_that_the_user_opened",
   "test_the_agent_hears_the_same_whatever_the_number_is",
   "test_with_values_the_two_differ"
  ],

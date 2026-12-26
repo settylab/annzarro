@@ -33,9 +33,10 @@ def _dataset(number):
         _array(root.create_group("obsm"), "X_umap", (rng.random((N, 2)) * 2 - 1).astype(np.float32))
         score, mean = np.full(N, 1.0), np.zeros(3)
         score[CELL] = mean[0] = number
-        _dataframe(root, "obs", [f"c{i}" for i in range(N)], {"grp": np.arange(N).astype(np.float64), "score": score})
+        half = np.where(np.arange(N) % 4 < 2, number, 1.0)           # the same question over a limit: the table keeps none, or 100 cells
+        _dataframe(root, "obs", [f"c{i}" for i in range(N)], {"grp": np.arange(N).astype(np.float64), "score": score, "half": half})
         _categorical(root["obs"], "A", np.arange(N) % 2, ["x", "z"])
-        root["obs"].attrs["column-order"] = ["grp", "score", "A"]
+        root["obs"].attrs["column-order"] = ["grp", "score", "half", "A"]
         _dataframe(root, "var", [f"g{i}" for i in range(3)], {"mean": mean})
     return write
 
@@ -46,7 +47,7 @@ def servers(tmp_path_factory):
     try:
         for number in NUMBERS:
             levels._store = _dataset(number)
-            serving = levels._serve(tmp_path_factory, False)
+            serving = levels._serve(tmp_path_factory, False, "limits:\n  groups: 3\n")
             made.append((serving, next(serving)))
         levels._store = real
         yield [server for _, server in made]
@@ -66,6 +67,7 @@ def _table(limit=LIMIT, **extra):
             "searchBuilderConfig": {"logic": "AND", "criteria": [_is("obs", "grp", "=", CELL), _is("obs", "score", ">", limit)]}, **extra}
 
 
+PLAIN = _table(searchBuilderConfig={"logic": "AND", "criteria": []})
 FACTOR = {"source": {"type": "table", "key": T}}
 FOLLOWS = {"tableFilter": T, "removeNonTableEntries": True}
 OBS = {"type": "obs", "key": "score", "column": ""}
@@ -74,6 +76,9 @@ WAYS = {
     "search": {T: _table(searchBuilderConfig={"logic": "AND", "criteria": []}, searchText=str(NUMBERS[1]), columns=[OBS]), X: plot(X, **FOLLOWS)},
     "color-limits": {X: plot(X, color=OBS, hideOutliers=True, colorMin=2, colorMax=LIMIT)},
     "grouping": {T: _table(), "cell-grouping-X": {"id": "cell-grouping-X", "title": "X", "partitionings": [FACTOR], "small": {"threshold": 1, "mode": "hide"}}},
+    "over-a-limit": {T: _table(columns=[{**OBS, "key": "half"}], searchBuilderConfig={"logic": "AND", "criteria": [_is("obs", "half", ">", LIMIT)]}),
+                     "cell-grouping-X": {"id": "cell-grouping-X", "title": "X", "partitionings": [FACTOR, {"source": {"type": "obs", "key": "A"}}]},
+                     X: plot(X, color={"type": "cell-group", "key": "cell-grouping-X", "column": ""})},
     "count": {T: _table(), "cell-count-X": {"id": "cell-count-X", "title": "X", "mode": "bar", "x": FACTOR}},
     "genes": {G: {"id": G, "title": "G", "columns": [{"type": "var", "key": "mean", "column": ""}],
                   "searchBuilderConfig": {"logic": "AND", "criteria": [_is("var", "mean", ">", LIMIT)]}},
@@ -98,8 +103,9 @@ def _differences(one, other, where=""):
     return [] if one == other else [f"{where}: {one!r} and {other!r}"]
 
 
-def _told(server, browser, folder, way, values):  # noqa: F811
-    """Everything the agent hears, in order."""
+def _told(server, browser, folder, way, values, opened=False, there=False):  # noqa: F811
+    """Everything the agent hears, in order. ``opened``: its panels were added closed, and the user opens them.
+    ``there``: the table and the plot are in the user's view already, without the condition."""
     folder.mkdir()
     world, told = levels.World(server, browser, "Reader", folder), []
 
@@ -113,7 +119,7 @@ def _told(server, browser, folder, way, values):  # noqa: F811
         before = None
         for _ in range(12):
             got = world.tool("get_view")
-            if got["view"] and where(set(got["panels"] or {})) and _heard(got) == before:          # twice the same: the page has come to rest
+            if got["view"] and where(set(got["panels"] or {})) and (not there or unfiltered(got["view"]) is before_it) and _heard(got) == before:          # twice the same: the page has come to rest
                 break
             before = _heard(got)
             expect_stays(lambda: True, "the page sends its view at its own time and the tool has a call limit", page=page, seconds=5.0)
@@ -121,27 +127,40 @@ def _told(server, browser, folder, way, values):  # noqa: F811
             raise AssertionError(f"the page did not send the view: {sorted(got['panels'] or {})}")
         told.append(("get_view", _heard(got)))
 
+    def unfiltered(shown):
+        """Whether the table is still without its condition in this view."""
+        return not shown["layout"]["panelConfigs"][T].get("searchBuilderConfig", {}).get("criteria_total")
+
     def propose(panels):
-        return hear("propose_view", dataset=world.a, set={"view": view_of({P1: plot(P1, pointSize=3, autoPointSize=False), **panels})}, mode="replace",
+        if not opened:
+            panels = {P1: plot(P1, pointSize=3, autoPointSize=False), **panels}
+        return hear("propose_view", dataset=world.a, set={"view": view_of(panels)}, mode="add" if opened else "replace",
                     description="look", reason="to look")
 
     try:
         if values:
             world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "values": True, "version": world.grant()["version"]})
         page = world.page()
+        page.set_viewport_size({"width": 1500, "height": 4000})       # a plot below the window is not computed, and would tell nothing
+        before_it = True
         view(lambda shown: P1 in shown)
-        _set_level(world, page, "change")
+        _set_level(world, page, "add" if opened else "change")
         made = propose(WAYS[way])
         assert "proposal" in made, made
         for _ in range(20):
             got = world.status(made)
-            if (got.get("result") or {}).get("panels"):
+            if got["result"] if opened else (got.get("result") or {}).get("panels"):
                 break
             expect_stays(lambda: True, "the page opens the set, draws it and reports", page=page, seconds=3.0)
-        assert got["applied"] == "unasked" and got["result"]["panels"], got
+        assert got["applied"] == "unasked" and (opened or got["result"]["panels"]), got
         hear("get_proposal", proposal=made["proposal"])
         hear("wait_for_decision", proposal=made["proposal"])
+        if opened:
+            page.evaluate("(ids) => ids.forEach((id) => window.PanelManager.reopenClosedPanel(id))", list(WAYS[way]))
+        before_it = False
         view(lambda shown: set(WAYS[way]) <= shown)
+        if opened or there:
+            return told
         second = propose({})           # the panels go again
         expect_stays(lambda: True, "the page looks at the second proposal", page=page, seconds=5.0)
         again = hear("get_proposal", proposal=second["proposal"])
@@ -155,15 +174,27 @@ def _told(server, browser, folder, way, values):  # noqa: F811
         world.close()
 
 
-def _both(servers, browser, tmp_path, monkeypatch, way, values):  # noqa: F811
+def _both(servers, browser, tmp_path, monkeypatch, way, **how):  # noqa: F811
     real = levels.connected
     monkeypatch.setattr(levels, "connected", lambda *given: real(*given, see_view=True))
-    return [_told(server, browser, tmp_path / str(number), way, values) for number, server in zip(NUMBERS, servers)]
+    return [_told(server, browser, tmp_path / str(number), way, **how) for number, server in zip(NUMBERS, servers)]
 
 
 @pytest.mark.parametrize("way", WAYS)
 def test_the_agent_hears_the_same_whatever_the_number_is(servers, browser, tmp_path, monkeypatch, way):  # noqa: F811
     one, other = _both(servers, browser, tmp_path, monkeypatch, way, values=False)
+    assert not _differences(one, other), "\n".join(_differences(one, other))
+
+
+def test_the_agent_hears_the_same_of_its_panel_that_the_user_opened(servers, browser, tmp_path, monkeypatch):  # noqa: F811
+    one, other = _both(servers, browser, tmp_path, monkeypatch, "filter", values=False, opened=True)
+    assert not _differences(one, other), "\n".join(_differences(one, other))
+
+
+def test_the_agent_hears_the_same_of_a_condition_it_puts_on_a_table_that_is_there(servers, browser, tmp_path, monkeypatch):  # noqa: F811
+    link = levels.link
+    monkeypatch.setattr(levels, "link", lambda root, store, panels, **more: link(root, store, {**panels, **WAYS["filter"], T: PLAIN}, **more))
+    one, other = _both(servers, browser, tmp_path, monkeypatch, "filter", values=False, there=True)
     assert not _differences(one, other), "\n".join(_differences(one, other))
 
 
