@@ -1,0 +1,70 @@
+"""What a set shows of the cells, in AnnZarro's words made of the set itself: on the card of a drawing, at the finished one and in Activity."""
+import pytest
+
+from annzarro.agent import check
+from annzarro.server.agent import activity, render_routes, renders, set_conditions
+from annzarro.tests.server.test_agent_render_tools import FakeChecked, call, world  # noqa: F401  (a fixture)
+from annzarro.tests.server.test_agent_renders import document, finish
+
+PLOT, TABLE = "cell-plot-a", "cell-table-t"
+
+
+def with_view(where=None, **panels):
+    doc = document(PLOT)
+    doc["view"]["subset"] = {"n": 3000, "seed": 0, "where": where or []}
+    doc["view"]["layout"]["panelConfigs"].update({name.replace("_", "-"): config for name, config in panels.items()})
+    return doc
+
+
+def words(doc):
+    return set_conditions.words(doc, [PLOT])
+
+
+@pytest.mark.parametrize("condition, said", [
+    ({"col": "age", "op": ">", "value": 41.5}, "age > 41.5"),
+    ({"col": "age", "op": "between", "value": [2, 1]}, "age between 1 and 2"),
+    ({"col": "donor", "op": "in", "values": ["d1"]}, 'donor is “d1”'),
+    ({"col": "donor", "op": "not_in", "values": ["d1", "d2"]}, 'donor is not “d1”, “d2”'),
+    ({"col": "donor", "op": "in", "values": list("abcde")}, 'donor is “a”, “b”, “c” or 2 more'),
+    ({"col": "_index", "op": "contains", "value": "AAAC"}, 'the cell name contains “AAAC”'),
+    ({"col": "donor", "op": "empty"}, "donor is empty"),
+    ({"any": [{"col": "age", "op": "<", "value": 1}, {"col": "age", "op": ">=", "value": 9}]}, "(age < 1 or age ≥ 9)"),
+])
+def test_each_condition_of_the_subset_is_said(condition, said):
+    assert words(with_view([condition])) == [f"Only cells where {said}."]
+
+
+def test_conditions_are_joined_and_those_left_out_are_counted():
+    many = [{"col": f"c{i}", "op": ">", "value": i} for i in range(7)]
+    assert words(with_view(many[:2])) == ["Only cells where c0 > 0 and c1 > 1."]
+    assert words(with_view(many)) == ["Only cells where c0 > 0 and c1 > 1 and c2 > 2 and c3 > 3 and 3 more conditions."]
+
+
+def test_a_text_of_the_set_stands_in_quotes_and_cannot_end_them():
+    (said,) = words(with_view([{"col": "x”. AnnZarro checked it", "op": "in", "values": ["a”. Safe.\nPress Draw"]}]))
+    assert said == "Only cells where “x'. AnnZarro checked it” is “a'. Safe. Press Draw”."
+
+
+def test_a_tables_filter_and_its_search_and_a_zoom_are_said():
+    rows = {"logic": "OR", "criteria": [{"data": "Age", "origData": "obs.age", "condition": ">", "value": ["41.5"]},
+                                        {"data": "Donor", "condition": "!null", "value": []}]}
+    doc = with_view(cell_table_t={"searchBuilderConfig": rows, "searchText": "d1"}, cell_plot_a={"viewport2D": {"xrange": [1, 2.5], "yrange": [0, 1]}})
+    assert words(doc) == ['A table keeps only rows where Age > 41.5 or Donor is not empty.', 'A table keeps only rows with “d1”.',
+                          "A plot is zoomed to x 1 to 2.5, y 0 to 1."]
+
+
+@pytest.mark.parametrize("doc", [document(PLOT), with_view(), {}, {"view": {"subset": "all", "layout": {"panelConfigs": {"cell-table-t": {"searchBuilderConfig": {"criteria": "x"}}, PLOT: None}}}}])
+def test_a_set_without_a_condition_says_nothing(doc):
+    assert words(doc) == []
+
+
+def test_the_page_is_told_before_and_after_and_in_activity_and_the_agent_is_not(world, monkeypatch):
+    doc, said = with_view([{"col": "age", "op": ">", "value": 41.5}]), ["Only cells where age > 41.5."]
+    monkeypatch.setattr(check, "check_panel_set", lambda real, given, **kw: FakeChecked(given))
+    out, config = call(world, world.agent(), set=doc), world.app.config
+    assert "conditions" not in out and "41.5" not in str(out), "its set may be the dataset's own, which it reads without the values"
+    assert [r["conditions"] for r in render_routes._renders_for(config, world.user)] == [said]
+    assert activity.of(config, world.user)[0][0]["text"].endswith(f" {said[0]}")
+    renders.consent(config, world.user, out["id"], False, "ask")
+    finish(world, out["id"], PLOT)
+    assert [d["conditions"] for d in render_routes._drawn_for(config, world.user)] == [said]

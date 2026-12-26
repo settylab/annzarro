@@ -57,7 +57,7 @@ def test_a_dataset_is_named_not_pathed(view):
     mock = AgentMock()
     mock.grants = [grant("g1", datasets=[LONG], scopes={LONG: {"images": "ask", "values": False}})]
     mock.dataset_names = {LONG: "atlas/bm_aging_annzarro.zarr"}
-    mock.drawn = [{"id": "r1", "agent": "Claude Code", "dataset": LONG, "at": "2026-12-12T14:00:00Z", "panels": []}]
+    mock.drawn = [{"id": "r1", "agent": "Claude Code", "dataset": LONG, "at": "2026-12-12T14:00:00Z", "panels": [], "conditions": ["Only cells where age > 41.5."]}]
     written = f"{LONG[:99]}…"
     mock.activity = [{"id": "1", "at": "2026-12-12T14:00:00Z", "agent": "Claude Code", "grant": "g1", "dataset": LONG, "dataset_text": written,
                       "text": f'"Claude Code" looked at the structure of {written}.'}]
@@ -69,6 +69,7 @@ def test_a_dataset_is_named_not_pathed(view):
     assert name.inner_text() == "atlas/bm_aging_annzarro.zarr" and name.get_attribute("title") == LONG
     assert "Can read: column, gene and group names, how many cells each group has, and a column\u2019s lowest and highest value; not the values cell by cell" in row.inner_text()
     assert row.locator(".agents-images-note").inner_text() == "Images can show the values of single cells."
+    assert page.locator("#agents-panel [data-drawn=r1] .agents-condition").all_inner_texts() == ["Only cells where age > 41.5."]
     for part in ("#agents-panel [data-drawn]", ".agents-activity-list"):
         text = page.locator(part).first.text_content()
         assert "atlas/bm_aging_annzarro.zarr" in text and "/fh/fast" not in text, (part, text)

@@ -188,3 +188,12 @@ test("a frame's caption quotes the name behind the word agent (F3)", async () =>
     assert.equal(text(caption), "The agent “Claude Code” wrote");
     assert.match(el.attrs?.["aria-label"] ?? el.getAttribute?.("aria-label") ?? "", /“Claude Code”/);
 });
+
+test("a drawing says before the press which cells its set chooses, and that images show single cells", async () => {
+    const { waitingSection } = await import("../../../static/js/agents/panel-waiting.js");
+    const conditions = ["Only cells where donor is “d1”.", "A plot is zoomed to x 1 to 2, y 0 to 1."];
+    const card = (more) => waitingSection({ grants: [], renders: [{ id: "r1", grant: "g1", agent: "Claude", dataset: "a.zarr", status: "waiting_for_user", panels: [], ...more }] }, { names: {} })[1];
+    const lines = (more) => findAll(card(more), (n) => /agents-condition\b/.test(n.className || "")).map(text);
+    assert.deepEqual([lines({ conditions }), lines({ conditions: [] }), lines({})], [conditions, [], []]);
+    assert.match(text(card({})), /Images can show the values of single cells\./);
+});

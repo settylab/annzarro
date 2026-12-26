@@ -10068,6 +10068,7 @@
  ],
  "annzarro/tests/js/agents-3h-page.test.mjs": [
   "a --local grant says it came from AnnZarro's own computer without a code; that is what a loopback address reads",
+  "a drawing says before the press which cells its set chooses, and that images show single cells",
   "a frame's caption quotes the name behind the word agent (F3)",
   "a refused unlock never says wrong keys are counted, whatever status it carries",
   "an agent that bears the name of another is said to be another one (M13)",
@@ -18968,6 +18969,14 @@
   "test_the_limit_counts_what_the_agent_has_and_two_pages_cannot_pass_it_together",
   "test_two_spellings_of_one_dataset_and_one_it_has_count_once",
   "test_without_add_an_unknown_dataset_is_still_refused"
+ ],
+ "annzarro/tests/server/test_agent_set_conditions.py": [
+  "test_a_set_without_a_condition_says_nothing",
+  "test_a_tables_filter_and_its_search_and_a_zoom_are_said",
+  "test_a_text_of_the_set_stands_in_quotes_and_cannot_end_them",
+  "test_conditions_are_joined_and_those_left_out_are_counted",
+  "test_each_condition_of_the_subset_is_said",
+  "test_the_page_is_told_before_and_after_and_in_activity_and_the_agent_is_not"
  ],
  "annzarro/tests/server/test_agent_signed_fields.py": [
   "test_a_collect_changed_on_the_way_waits_and_is_not_signed",
