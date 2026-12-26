@@ -70,16 +70,19 @@ export function createPoller({ read, onState, onLocked, onOff = () => {}, contex
     async function question() {
         if (stopped) return;
         running = true;
+        let answered = false;
         try {
             const r = await read(etag);
+            answered = true;
             failures = 0;
             if (r.status === 'locked') { stopped = true; onLocked(r.sent); }
             if (r.status === 'old') again = true;
             if (stopped) return;           // stopped while the request was out (Lock): its answer must not unlock the button again
             if (r.status === 'off') { etag = null; last = null; onOff(r.unreadable); }
             if (r.status === 'changed') { etag = r.etag; last = r.state; onState(r.state); }
-        } catch {
+        } catch (error) {
             failures += 1;
+            if (answered) console.error('The page failed on the state of the agents:', error);      // a fault of the page, not of the connection
         } finally {
             running = false;
         }

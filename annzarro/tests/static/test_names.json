@@ -10167,6 +10167,7 @@
   "poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state",
   "poller: with no grants it asks every 30 s, so that the server knows the page is open",
   "removing the key from the address keeps everything else",
+  "the poller: a page that fails on an answer says so on the console; a server that does not answer says nothing",
   "waiting beats connected and drawing",
   "waiting: an agent to allow, or a drawing to consent to, with a count badge",
   "what an agent may do without asking stands behind every state, and is not announced anew with each"

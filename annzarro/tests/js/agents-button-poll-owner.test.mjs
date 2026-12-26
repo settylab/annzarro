@@ -297,3 +297,15 @@ test("poller: agents off on the server is told, and the page goes on asking with
     assert.deepEqual([tags, seen], [[null, '"a"', null], [1, "off", 0]]);
     assert.equal(timers[1], OPEN_MS);
 });
+
+test("the poller: a page that fails on an answer says so on the console; a server that does not answer says nothing", async (t) => {
+    const said = t.mock.method(console, "error", () => {});
+    const failing = createPoller({ read: async () => ({ status: "changed", state: {}, etag: "e" }), onState: () => { throw new Error("a fault of the page"); }, onLocked() {}, setTimer: () => 1, clearTimer() {} });
+    await failing.kick();
+    assert.equal(said.mock.callCount(), 1);
+    assert.match(String(said.mock.calls[0].arguments[1]), /a fault of the page/);
+    assert.ok(failing.armed(), "and it asks again");
+    const lost = createPoller({ read: async () => { throw new TypeError("Failed to fetch"); }, onState() {}, onLocked() {}, setTimer: () => 1, clearTimer() {} });
+    await lost.kick();
+    assert.equal(said.mock.callCount(), 1);
+});
