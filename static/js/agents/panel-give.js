@@ -80,8 +80,12 @@ export function createGiveSection(env) {
     }
     /** The server's prompt, asked once at a time. */
     function fetchGiven() {
-        asking ||= env.api.makePrompt().then((got) => { given = { connect: got.connect, at: now() }; failed = false; renewLater(); }, () => { failed = true; })
-            .then(() => { asking = null; });
+        asking ||= env.api.makePrompt().then((got) => {
+            if (!got.connect) throw new Error('no connect string');
+            given = { connect: got.connect, at: now() };
+            failed = false;
+            renewLater();
+        }).catch(() => { failed = true; }).then(() => { asking = null; });
         return asking;
     }
     const live = () => !!given && now() - given.at < FRESH_MS;

@@ -20,7 +20,7 @@ const ownAddress = (facts, host) => `http${facts.https ? 's' : ''}://${host}:${f
  * `{all, wide, note}`: the addresses in the order they are tried; `wide`: the one that leads here from another computer too, or null; `note`: what
  * the user does for an agent on another computer where there is none.
  */
-export function addresses(facts) {
+function addresses(facts) {
     if (!facts.loopbackBrowser) return { all: [...new Set([facts.browserAddress, facts.publicUrl].filter(Boolean))], wide: facts.browserAddress, note: null };
     const own = facts.serverPort ? ownAddress(facts, '127.0.0.1') : null;
     // the page's address is another one where a tunnel leads here; `localhost` at the same port is the same

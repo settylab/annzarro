@@ -36,7 +36,7 @@ async function page(first = grant()) {
     const w = { now: { login: true, version: 'u1', paused: false, grants: [first], renders: [], drawn: [], proposals: [], activity_tail: [], policy: { images: 'on', reach: {} } }, out: [], slow: false, states: 0, locks: 0 };
     const call = (name) => (...args) => new Promise((resolve, reject) => { w.out.push({ name, args, resolve, reject }); });
     const state = () => { w.states += 1; const reply = { status: 'changed', etag: `"${w.states}"`, state: structuredClone(w.now) }; return w.slow ? new Promise((resolve) => { w.out.push({ name: 'state', resolve: () => resolve(reply) }); }) : Promise.resolve(reply); };
-    const api = { state, me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) };
+    const api = { state, me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('no prompt here'); }, activity: async () => ({ records: [] }) };
     for (const name of ['level', 'scope', 'seeView', 'pause', 'resume', 'deny', 'revoke', 'pauseAll', 'allow', 'lockOwner']) api[name] = call(name);
     const button = { lock() { w.locks += 1; }, hide() {}, show() {}, isLocked: () => false, onOpen() {}, setExpanded() {} };
     const real = console.error;
@@ -173,7 +173,7 @@ test('the button stops saying that an agent is connected once it has been quiet 
     let at = Date.parse('2026-12-11T14:00:00Z');
     let label = null;
     const state = { login: true, version: 'u1', grants: [grant({ last_used: '2026-12-11T14:00:00Z' })], renders: [], drawn: [], proposals: [], activity_tail: [], policy: { reach: {} } };
-    const api = { state: async (etag) => (etag ? { status: 'unchanged' } : { status: 'changed', etag: '"1"', state }), me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) };
+    const api = { state: async (etag) => (etag ? { status: 'unchanged' } : { status: 'changed', etag: '"1"', state }), me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('no prompt here'); }, activity: async () => ({ records: [] }) };
     const button = { lock() {}, hide() {}, show(s) { label = s.label; }, isLocked: () => false, onOpen() {}, setExpanded() {} };
     open = createController({ api, button, now: () => at, ownerStore: { get: () => null, clear() {}, watch() {} }, instance: '3f9c21ab6d0e4c57a1b2c3d4e5f60718', location: HERE, openDatasets: () => [], later: () => {} });
     await open.start();

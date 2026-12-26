@@ -1,7 +1,7 @@
 // The first prompt (contract 0.10.0, 6.5): one command with every address the page may tell, and for whom the program's path stands in it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addresses, firstPrompt } from '../../../static/js/agents/connect-line.js';
+import { firstPrompt } from '../../../static/js/agents/connect-line.js';
 
 const CONNECT = 'AZC1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-4Z6Q-Q4KH-L6CY-WH27-D73S-DF';
 const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
@@ -18,7 +18,7 @@ test('the whole prompt, on a page that others reach too', () => {
 });
 
 test('every address the page may tell, once, the computer\'s own first', () => {
-    const all = (over) => addresses(facts(over)).all;
+    const all = (over) => [...text(over).matchAll(/ --at (\S+)/g)].map((m) => m[1]);
     assert.deepEqual(all(), ['http://127.0.0.1:8050']);
     assert.deepEqual(all({ browserAddress: 'http://localhost:8050' }), ['http://127.0.0.1:8050'], 'one computer, one port');
     assert.deepEqual(all({ browserAddress: 'http://localhost:9000' }), ['http://127.0.0.1:8050', 'http://127.0.0.1:9000'], 'a tunnel: here, and where the browser is');
@@ -37,7 +37,7 @@ test('without the command an agent reads at the address for other computers, whe
 });
 
 test('what the user does for an agent on another computer is said where the prompt has no address for it', () => {
-    const note = (over) => addresses(facts(over)).note;
+    const note = (over) => firstPrompt({ facts: facts(over) }).note;
     assert.match(note({ listensBeyond: true }), /open AnnZarro at the address other computers use for it, and copy the prompt there/);
     assert.match(note({ machine: 'node01' }), /^AnnZarro answers only on its own computer \(node01\)\. An agent on another one tells you how to make a tunnel\.$/);
     assert.match(note({ machine: 'node01; rm' }), /own computer\. An agent/, 'a name of another form is not shown');

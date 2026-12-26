@@ -17,7 +17,7 @@ async function controllerFor(proposals, env = {}) {
     const state = { login: false, grants: [], renders: [], drawn: [], proposals, activity_tail: [], policy: { reach: { desktop: true } } };
     const button = { lock() {}, hide() {}, show() {}, isLocked: () => false, onOpen: (fn) => { button.open = fn; }, setExpanded() {} };
     const controller = createController({
-        api: { state: async () => ({ status: 'changed', etag: null, state }), me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) },
+        api: { state: async () => ({ status: 'changed', etag: null, state }), me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('no prompt here'); }, activity: async () => ({ records: [] }) },
         button, ownerStore: { get: () => null, clear() {}, watch() {} }, instance: INSTANCE, location: globalThis.location, openDatasets: () => [],
         desktop: true, later: () => {}, ...env,
     });

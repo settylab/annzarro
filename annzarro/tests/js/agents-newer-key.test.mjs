@@ -60,7 +60,7 @@ async function tab(browser, known, { visitors = false, datasets = [] } = {}) {
         if (t.hold) await new Promise((resolve) => { t.out.push(resolve); });
         return answer(url, init);
     };
-    const api = Object.assign(createAgentApi({ fetchImpl, getOwner: () => owner.get(), getVisitor: () => (visitor ? visitor.get() : null), url: (path) => path }), { me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) });
+    const api = Object.assign(createAgentApi({ fetchImpl, getOwner: () => owner.get(), getVisitor: () => (visitor ? visitor.get() : null), url: (path) => path }), { me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('no prompt here'); }, activity: async () => ({ records: [] }) });
     const button = { lock() { t.shown.push('lock'); }, hide() { t.shown.push('hidden'); }, show() {}, isLocked: () => false, onOpen() {}, setExpanded() {} };
     const real = console.error;
     console.error = () => {};

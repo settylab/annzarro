@@ -87,7 +87,7 @@ async function desktopController({ answers, desktop = true }) {
     const state = async () => { asked.push(1); return answers.length > 1 ? answers.shift() : answers[0]; };
     const told = [];
     const controller = createController({
-        api: { state, me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) }, button, ownerStore: { get: () => null, clear() {}, watch() {} },
+        api: { state, me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('no prompt here'); }, activity: async () => ({ records: [] }) }, button, ownerStore: { get: () => null, clear() {}, watch() {} },
         instance: INSTANCE, location: { hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1:39487', port: '39487' }, openDatasets: () => [],
         desktop, reportLane: (s) => told.push(s.grants.length), later: (fn) => timers.push(fn),
     });

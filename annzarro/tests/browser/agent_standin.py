@@ -21,6 +21,8 @@ COMMAND = re.compile(r"`(annzarro agent connect [^`]+)`")
 class StandIn:
     def __init__(self, prompt, folder, name="Claude Code", key=None):
         words = shlex.split(COMMAND.search(prompt).group(1).replace("<a short name for yourself>", shlex.quote(name)))
+        if words[3].startswith("http"):             # the form with one address before the string, which the helper takes too
+            words[3:5] = [words[4], "--instance", "", "--at", words[3]]
         assert words[:3] == ["annzarro", "agent", "connect"] and words[4::2] == ["--instance", *["--at"] * (len(words[4::2]) - 2), "--name"] and words[-1] == name, words
         self.addresses, self.name = words[7:-1:2], name
         self.address = self.addresses[0]

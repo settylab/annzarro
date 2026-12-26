@@ -104,6 +104,13 @@ test('nobody is asked where the agent runs, and the field for the code always st
     assert.doesNotMatch((await give([CONNECT])).text(), /needs no code/, 'not where such an agent needs one');
 });
 
+test('an answer without a prompt is said, and is not asked for again by itself', async () => {
+    let asked = 0;
+    const w = await give([CONNECT], null, { api: { makePrompt: async () => { asked += 1; if (asked > 20) throw new Error('over and over'); return {}; } } });
+    assert.equal(asked, 1);
+    assert.match(w.text(), /AnnZarro did not give a prompt/);
+});
+
 test('a server that does not answer is said, and Retry asks', async () => {
     const w = await give([new Error('x'), CONNECT]);
     assert.match(w.text(), /AnnZarro did not give a prompt/);
