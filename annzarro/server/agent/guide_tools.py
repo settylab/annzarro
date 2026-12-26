@@ -37,6 +37,11 @@ def steps_of(args) -> list:
     return steps
 
 
+def _told(ctx, row) -> dict:
+    """A guide as its agent is told it: its dataset by the name the agent knows."""
+    return {**guides.told(row), "dataset": tools._told(ctx, row["dataset"])}
+
+
 def propose_guide(ctx, args):
     tools.need_page(ctx)
     _need_offered(ctx)
@@ -53,7 +58,7 @@ def propose_guide(ctx, args):
     activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, '"{agent}" made a guide for {dataset}.', ctx.dataset, agent=ctx.grant["name"]),
                     action="agent.guide", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
                     detail={"dataset": ctx.dataset[:100], "guide": row["id"], "controls": args["controls"]})
-    return {**guides.told(row), "replaces": replaces}
+    return {**_told(ctx, row), "replaces": replaces}
 
 
 def get_guide(ctx, args):
@@ -63,7 +68,7 @@ def get_guide(ctx, args):
     except guides.GuideError as error:
         raise tools.ToolError(error.code, "No such guide.") from None
     proposal_tools._need_dataset(ctx, row)
-    return guides.told(row)
+    return _told(ctx, row)
 
 
 _TOLD = {"guide": "The guide's id: pass it to `get_guide`.", "dataset": "The dataset it is for.",
