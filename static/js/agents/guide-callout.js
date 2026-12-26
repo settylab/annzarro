@@ -9,6 +9,7 @@ const TITLE_MAX = 40;          // contract-value-ok: a cut of its own, chosen: o
 const GAP = 12;
 const PAD = 5;          // between the control and the ring
 const EDGE = 8;
+const AFTER_MS = 400;          // chosen: longer than the pause within a double press
 
 const PLACE = { header: 'At the top of the page. ', chooser: 'In the list of new panels. ', split: 'In the empty place among your panels. ', bottom: 'At the bottom of your panels. ' };
 const PRESS = 'You press it. AnnZarro and the agent never do.';
@@ -44,6 +45,23 @@ export function placeBox(target, size, view, keep = []) {
     const spots = [...beside, at(EDGE, maxTop), at(maxLeft, maxTop), at(EDGE, EDGE), at(maxLeft, EDGE)];
     const free = spots.find((s) => keep.every((k) => apart(s, k)));
     return free || spots.find((s) => !target || apart(s, target)) || spots[0];
+}
+
+/**
+ * For a moment no press counts where the box just stood (`old`): the second one of a double press on it would fall on what lies beneath, and add
+ * a panel or change a choice. The page is watched and nothing is laid over it, so what is ringed there stays in reach of the look (guide-find.js).
+ */
+function ignorePresses(old, doc) {
+    if (!old.width) return;
+    const ignore = (e) => {
+        if (e.type === 'click' && !e.detail) return;           // the keyboard's
+        if (e.clientX < old.left || e.clientX > old.right || e.clientY < old.top || e.clientY > old.bottom || (e.target.closest && e.target.closest('#agents-guide'))) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    };
+    const types = ['pointerdown', 'mousedown', 'click'], win = doc.defaultView;
+    for (const type of types) win.addEventListener(type, ignore, true);
+    win.setTimeout(() => { for (const type of types) win.removeEventListener(type, ignore, true); }, AFTER_MS);
 }
 
 /** @param {{agent: string, on: {back: () => void, next: () => void, end: () => void}, doc?: Document}} opts */
@@ -92,6 +110,7 @@ export function createCallout({ agent, on, doc = document }) {
             const view = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
             const key = JSON.stringify([at, size, view, keep.map((k) => [k.left, k.top, k.right, k.bottom].map(Math.round))]);
             if (key === placed || (r && !still)) return;
+            if (placed) ignorePresses(box.getBoundingClientRect(), doc);
             placed = key;
             const spot = placeBox(r, size, view, keep);
             Object.assign(box.style, { left: `${spot.left}px`, top: `${spot.top}px` });
@@ -100,6 +119,6 @@ export function createCallout({ agent, on, doc = document }) {
         hide() { ring.hidden = true; box.hidden = true; at0 = ''; },
         focus: () => box.focus({ preventScroll: true }),
         hasFocus: () => box.contains(doc.activeElement),
-        remove() { ring.remove(); box.remove(); },
+        remove() { ignorePresses(box.getBoundingClientRect(), doc); ring.remove(); box.remove(); },
     };
 }

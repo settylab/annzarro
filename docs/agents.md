@@ -744,7 +744,8 @@ nor the agent presses, types or changes the view, and AnnZarro does not move the
 
 **What stays possible.** Plot options is on the list and holds an Export section and "Apply to other panels". A guide cannot ring those, but the
 agent's words can name them. The same holds for the dialog behind `header.cells-shown`. An agent's text can also ask for a step that is allowed and
-that you do not want, or pretend to be AnnZarro's: only what stands above the frame is AnnZarro's.
+that you do not want, or pretend to be AnnZarro's: only what stands above the frame is AnnZarro's. If the browser breaks off during a guide, the guide
+counts as running until its time is over, and its agent can offer no other before that.
 
 The controls a guide can point at, and no others:
 

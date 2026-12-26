@@ -77,7 +77,8 @@ def _load(config) -> dict:
 
 
 def _finish(row, status, now) -> None:
-    row.update(status=status, why=WHY.get(status), decided_ts=now)
+    """A guide is over: what the agent wrote goes with it, for nothing reads it any more."""
+    row.update(status=status, why=WHY.get(status), decided_ts=now, title="", steps=[])
 
 
 def _may(config, row) -> bool:

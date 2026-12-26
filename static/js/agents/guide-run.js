@@ -29,6 +29,7 @@ export function createGuides(env) {
     const frame = env.frame || ((fn) => globalThis.requestAnimationFrame(fn));
     let run = null;             // {id, steps, at, sought, callout}
     let starting = false;
+    let stops = 0;              // how often the page was locked
 
     /** Take the guide off the page. `why`: words for the user, where they did not end it themselves. */
     function close(why) {
@@ -79,7 +80,9 @@ export function createGuides(env) {
         async start(guide) {
             if (run || starting) return;
             starting = true;
+            const at = stops;
             try { await env.api.startGuide(guide.id, { page: env.page }); } finally { starting = false; }
+            if (at !== stops) return;            // locked meanwhile: onState ends it at the server once the page is unlocked
             env.foldPanel();
             run = { id: guide.id, dataset: guide.dataset, steps: guide.steps, at: 0, sought: null };
             const mine = run;
@@ -99,7 +102,7 @@ export function createGuides(env) {
             if (run && !held.some((g) => g.id === run.id)) { close(GONE); env.changed(); }
         },
         /** The page is locked, or shows another user's agents. */
-        stop() { if (run) close(); },
+        stop() { stops += 1; if (run) close(); },
         /** The page closes. */
         leave() { if (run) env.api.endGuide(run.id, { page: env.page, done: false }, true).catch(() => {}); },
     };
