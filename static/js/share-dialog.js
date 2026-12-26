@@ -41,8 +41,9 @@ export function linkRow(link, act) {
         h('div', { class: 'share-link-about' },
             h('strong', { text: link.for || 'No name' }), h('span', { class: 'share-link-dataset', text: link.dataset }),
             h('span', { class: 'small text-muted', text: `${until} \u00b7 ${used}` })),
-        ...(link.state === 'waiting' ? [button('Let it go on', 'btn-outline-secondary', () => act(link, 'go-on'))] : []),
-        ...(open || link.state === 'waiting' ? [button('End now', 'btn-outline-danger', () => act(link, 'end'))] : []));
+        h('div', { class: 'share-link-buttons' },
+            ...(link.state === 'waiting' ? [button('Let it go on', 'btn-outline-secondary', () => act(link, 'go-on'))] : []),
+            ...(open || link.state === 'waiting' ? [button('End now', 'btn-outline-danger', () => act(link, 'end'))] : [])));
 }
 
 /**
