@@ -1195,7 +1195,7 @@ def own_and_data(tmp_path):
     data, users, state = tmp_path / "data", tmp_path / "users" / "users.json", tmp_path / "state"
     for folder in (data, users.parent, state):
         folder.mkdir()
-    users.write_text("{}")
+    users.write_text("{}", encoding="utf-8")
     store_confine.configure(True, lambda: [str(data)], own_fn=lambda: ([str(state)], [str(users)]), follow_h5ad_external_files=True)
     assert store_confine.is_own(str(users)) and store_confine.is_own(str(state)) and not store_confine.is_own(str(data))
     return data, users, state
@@ -1205,7 +1205,7 @@ def test_a_new_dataset_with_the_number_a_rewritten_own_file_had_is_no_own_file(o
     """A file that is written anew has another number, and the file system may give the old one to the next file made."""
     data, users, _ = own_and_data
     os.rename(users, data / "x.h5ad")                 # a data file with the number the own file had a moment ago
-    users.write_text("{}")
+    users.write_text("{}", encoding="utf-8")
     assert os.stat(users).st_ino != os.stat(data / "x.h5ad").st_ino, "precondition"
     assert not store_confine.is_own(str(data / "x.h5ad")) and store_confine.is_own(str(users))
     assert store_confine.check_real(str(data / "x.h5ad"))
