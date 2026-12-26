@@ -5,6 +5,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -223,3 +224,35 @@ def test_the_same_proposal_opens_on_its_own_dataset(world):
     told = _told(world, proposed)["proposal"]
     assert told["status"] == "accepted"
     counted_with_values_only(world, world.a, proposed, GIVEN)
+
+
+def _everything_told(world, proposed):
+    """All the agent can read after the user's answer, but for ids, hashes and the digits of times."""
+    told = {"proposal": world.status(proposed), "wait": world.tool("wait_for_decision", proposal=proposed["proposal"]),
+            "view": world.agent.tool("get_view"), "whoami": world.tool("whoami")}
+    text = json.dumps(told, sort_keys=True).replace(proposed["proposal"], "ID").replace(proposed["sha256"], "HASH")
+    return re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+", "TIME", text)
+
+
+def test_an_agent_cannot_tell_a_proposal_added_to_the_other_dataset_from_one_declined_there(world):
+    """The user's press opens it on the dataset of the same name; the agent hears what it hears after Decline, also after a late report and Undo."""
+    page = _page(world, SHORT)
+    told = {}
+    for button in ("Decline", "Accept on this dataset"):
+        proposed = world.propose(9, subset=SUBSET)
+        page.click(f"{_card(page, proposed)} button:text-is('{button}')", timeout=30000)
+        if button != "Decline":
+            page.wait_for_function(f"() => {{ const p = window.PanelManager.getPanel('{P1}'); return p && p.getConfig().pointSize === 9; }}", timeout=45000)
+        deadline = time.monotonic() + 20
+        while world.status(proposed)["status"] == "pending" and time.monotonic() < deadline:
+            page.wait_for_timeout(200)
+        told[button] = _everything_told(world, proposed)
+        print("TOLD", button, told[button])
+    assert json.loads(told["Decline"])["proposal"]["status"] == "closed"
+    assert told["Accept on this dataset"] == told["Decline"] and str(OPEN) not in told["Decline"] and not page.reports
+
+    late = {"sha256": proposed["sha256"], "page": "0" * 16, "phase": "accepted", "subset": {"n": 167, "n_total": OPEN}, "dataset": SHORT}
+    assert world.user("POST", f"/api/v1/agent/proposals/{proposed['proposal']}/result", late) == {"kept": False}
+    page.click("#view-undo")
+    page.wait_for_function(f"() => {{ const p = window.PanelManager.getPanel('{P1}'); return p && p.getConfig().pointSize === 3; }}", timeout=45000)
+    assert _everything_told(world, proposed) == told["Decline"]

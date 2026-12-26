@@ -2847,6 +2847,7 @@
   "test_a_change_without_asking_leaves_the_dataset_of_the_same_name_alone",
   "test_a_grant_with_the_short_name_does_not_mean_the_dataset_of_the_same_name",
   "test_a_proposal_is_not_opened_on_the_dataset_of_the_same_name",
+  "test_an_agent_cannot_tell_a_proposal_added_to_the_other_dataset_from_one_declined_there",
   "test_the_same_proposal_opens_on_its_own_dataset"
  ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
