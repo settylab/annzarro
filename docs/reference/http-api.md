@@ -1109,7 +1109,10 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
 | `POST /api/v1/agent/grants/{gid}/pause` | **Pause** |
 | `POST /api/v1/agent/grants/{gid}/resume` | **Resume** |
-| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive; with `{"dataset", "add": true}`, **Add this dataset** |
+| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive; with `{"dataset", "add": true}`, **Add this dataset**; with `{"mark", "remove": true}`, **Take away**, `mark` being the one the agent's row has for the dataset under `marks`; with `{"datasets", "keep_out": true}`, **Keep datasets out**; with `{"let_back": [marks]}`, the way back for datasets kept out |
+| `POST /api/v1/agent/grants/{gid}/every` | `{"every": true}`: the agent may read every dataset the user can open, for 7 days from now; `false` ends it. `403` `every_not_offered` where it is not offered |
+| `GET /api/v1/agent/grants/{gid}/every` | the datasets the agent used under it and those the user keeps out: `{used, out, dataset_names, marks}` |
+| `GET /api/v1/agent/every` | what it would reach now: `{count, complete, left_out}`; `complete` is false where the search stopped at its limit |
 | `POST /api/v1/agent/grants/{gid}/level` | the level the user gives an agent in this page (`ask`, `add`, `change`), and the page keeping it |
 | `POST /api/v1/agent/pause-all` | pauses every agent of this user |
 | `POST /api/v1/agent/revoke-all` | revokes every agent of this user |

@@ -368,6 +368,7 @@ NOT_A_COUNT.update({
     "shape._TYPES": "the types of a declared shape, a table",
     "tools._SENTENCES": "what a refused bound says, a table made at import",
     "page_routes.SEEN": "a property every shape of a raising route has, a table",
+    "page_routes.MARK": "the shape of the mark of a dataset, a constant",
     "contract.COMMANDS": "the words the page prints, a table",
     "contract.RELPATH": "where the contract file is, made once",
     "identity.BEGIN": "the date from which the certificate holds, a constant",
