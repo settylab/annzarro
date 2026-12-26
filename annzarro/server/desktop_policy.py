@@ -30,8 +30,8 @@ HIDDEN_NAMES = (
     "limits.limit_request_field_size", "limits.limit_request_fields", "limits.limit_request_line",
     "limits.max_requests", "limits.max_requests_jitter", "limits.read_user_share_percent",
 )
-#: Hidden by prefix: the settings of agent connections (``policy/agents.py``)
-HIDDEN_PREFIX = "agent."
+#: Hidden by prefix: the settings of agent connections (``policy/agents.py``) and of share links, which need sign-in (``share_policy.py``)
+HIDDEN_PREFIX = ("agent.", "share.")
 REFUSED = "not_on_desktop"
 SENTENCE = "is not available in the desktop app"
 

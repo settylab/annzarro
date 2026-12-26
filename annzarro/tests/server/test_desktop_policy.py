@@ -72,7 +72,7 @@ def test_the_shown_keys_are_exactly_the_decided_ones():
     assert Counter(k.area for k in REGISTRY if k.name in limits) == {"limits": 56}
     assert not limits & HIDDEN_LIMITS and MEMORY_BUDGETS <= limits
     assert {k.name for k in REGISTRY if k.area == "limits"} - limits == HIDDEN_LIMITS
-    assert len(shown) == 71 and len(list(REGISTRY)) == 121
+    assert len(shown) == 71 and len(list(REGISTRY)) == 124
     assert set(desktop_policy.HIDDEN_NAMES) == HIDDEN_LIMITS | {"feature.remote_stores"}
 
 
@@ -99,7 +99,7 @@ def test_the_login_server_view_is_the_whole_registry(tmp_path):
     assert not desktop_owner.is_owner_mode(app)
     client = login(app, ADMIN)
     body = client.get("/api/v1/admin/policy").get_json()
-    assert len(body["keys"]) == len(list(REGISTRY)) == 121
+    assert len(body["keys"]) == len(list(REGISTRY)) == 124
     refresh = next(k for k in body["keys"] if k["name"] == "dataset.refresh")
     assert refresh["type"]["choices"] == ["all", "admins", "off"]
 
