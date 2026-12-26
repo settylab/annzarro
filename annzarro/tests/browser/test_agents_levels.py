@@ -112,7 +112,7 @@ class World:
             if grant["status"] == "allowed":
                 self.user("POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {})
         self.page_id = secrets.token_hex(8)          # of the first tab ``page`` opens: the agent belongs to it
-        self.agent = connected(self.root, self.user, folder, name, self.page_id, [self.a], see_view=see_view)
+        self.agent = connected(self.root, self.user, folder, name, self.page_id, [self.a], **({"see_view": True} if see_view else {}))
         self.gid = self.agent.grant
         with open(os.path.join(self.state_dir, "instance-id")) as handle:
             self.instance = handle.read().strip()
