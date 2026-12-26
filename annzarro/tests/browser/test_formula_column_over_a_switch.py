@@ -3,6 +3,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.table_columns import remove_column  # noqa: E402
 from annzarro.tests.browser.test_names_of_another_dataset import _open, page, served  # noqa: E402,F401
 from annzarro.tests.browser.test_set_and_column_names_of_another_dataset import TABLE, _table  # noqa: E402
 from annzarro.tests.ui_helpers import open_dataset  # noqa: E402
@@ -30,3 +31,14 @@ def test_a_switch_ends_with_a_failed_formula_in_a_table(page, served, columns):
     for path in (b, a):
         open_dataset(page, path, timeout=20_000)
         page.wait_for_function(HEADS, arg=[TABLE, heads], timeout=30000)
+
+
+def test_a_switch_ends_after_the_column_a_formula_reads_was_removed(page, served):
+    base, a, b = served
+    _, view = _table([{"type": "var", "key": "mean", "column": ""}, _formula("one", "var_mean_main")])
+    _open(page, base, a, view)
+    page.wait_for_function(HEADS, arg=[TABLE, ["mean", "one text"]], timeout=30000)
+    remove_column(page, TABLE, "mean")
+    page.wait_for_function(HEADS, arg=[TABLE, ["one text"]], timeout=30000)
+    open_dataset(page, b, timeout=20_000)
+    page.wait_for_function(HEADS, arg=[TABLE, ["one text"]], timeout=30000)
