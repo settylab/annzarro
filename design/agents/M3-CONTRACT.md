@@ -108,7 +108,7 @@ grant's `level` (`levels.of`) and `max_level`.
 | `GET state` | gains `"proposals": [<card form>, ...]` (pending ones of this user, oldest first) and, in each grant, `level`, `level_page`, `max_level`, `version`, and the user's own `version` at the top (8.6); with login off also `"owner": {"expires", "idle_s"}` (section 11). The proposal store's stamp joins the `ETag` |
 | `GET proposals/<id>` | the page form: the card form plus `"document": <text>`, `"findings"`. `Cache-Control: no-store` |
 | `GET proposals/<id>/image` | the `layout.png` of the attached drawing, `404` when there is none or it is gone |
-| `POST proposals/<id>/accept` | in `{"sha256", "page", "auto"?: bool}`; out `{"status": "accepted"}`; `409 {"error": "not_pending", "status"}`, `409 {"error": "hash_mismatch"}`, `409 {"error": "not_in_scope"}`, `403 {"error": "level", "why"}` for a refused `auto` |
+| `POST proposals/<id>/accept` | in `{"sha256", "page", "auto"?: bool, "filters"?: {...}}` (at most 256 KiB); out `{"status": "accepted"}`, with `auto` `{"status": "pending", "filters": [...]}` (17.5); `409 {"error": "not_pending", "status"}`, `409 {"error": "hash_mismatch"}`, `409 {"error": "not_in_scope"}`, `403 {"error": "level", "why"}` for a refused `auto` |
 | `POST proposals/<id>/decline` | in `{}`; out `{"status": "declined"}`; `409 not_pending` |
 | `POST proposals/<id>/result` | in `{"sha256", "page", "phase": "preview"\|"accepted"\|"discarded", "panels": {...}\|null, "subset": {...}\|null}`; out `{"kept": bool}` |
 | `allow`, `resume`, `scope`, `level`, `pause-all`, `renders/<id>/consent` | gain `"version"` in the body; `409 {"error": "state_moved", ...}` with the state as it is now (`consent`: the error alone; 8.6). `pause-all` answers `{"paused", "version", "grants"}` |
@@ -615,7 +615,7 @@ Amendment 1's list, and how each line is held:
 | saving, deleting, renaming | no tool; the page calls none of these from the agent modules (a Node test reads their imports) |
 | allowing, widening, revoking an agent; Settings and admin | page routes with a user's press; no agent module calls them unprompted |
 | more than 24 panels | `may_apply` refuses a `replace` whose layout names more than 24 tiles, and an `add` that brings more than 24 panels (`why: "too_many_panels"`) |
-| changing or taking away the filter or search of a table that stands in the view | the page compares and says so in `accept` (`table_filter`); the server refuses (`why: "table_filter"`) |
+| changing or taking away a filter or search of a table, or what follows it, that this agent was not handed as it is now | the page sends the filters it has in `accept` (`filters`); the server compares (17.5) and refuses (`why: "filter_unseen"`) |
 | **changing the cells shown** (filter-intent section 3) | `may_apply` refuses a `replace` whose view has a `subset` key, whatever its value (`why: "subset"`) |
 
 One line more, behind the table (decided, eleventh pass; to build: levels lane): `may_apply` refuses, with `why: "not_counted"`, any
@@ -1180,6 +1180,14 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
   `applied: "unasked"`, also after a Decline: it says what is on the screen. Phase `discarded`, or no report in that time, and it waits for the user.
 - The page applies a `replace` unasked only onto the view the proposal came to, apart from what the same agent changed unasked since. A change by the user (an Undo too)
   or by another agent in between, and it waits as a card. Proposals go in one after the other, in the order they came; each is one step of Undo.
+- **A table's filter and search are part of a `replace` that goes in unasked.** With `auto: true` the page sends `filters`: for each table with a filter or a
+  search, closed ones too, its settings and which panels follow it. The server compares them with the set. What the set changes or takes away (the filter, the
+  search, a panel that no longer follows) must be as this agent last had it from `get_view` for this page, or as a set of its own that the page opened
+  made it. Else, and where `filters` is missing: `403 level`, `why: "filter_unseen"`, and the proposal waits as a card that names the tables
+  (`unseen_filters`). A first filter on a table without one needs no look. Two forms that may differ count as different.
+- The server keeps digests of the filters with the user's views, never the conditions. The answer to an unasked `accept` lists what changes (`filters`, in the words
+  of the conditions, before and after) for the page's notice; the agent is told none of it. The notice names the filters first, then the panels they reach.
+- A page that cannot compare the set with its view does not ask: the proposal waits as a card.
 - `accept` and `result` name the dataset open in the page. If it is not the proposal's by the real file, the answer to `accept` is `409 other_dataset` (for
   **Accept on this dataset** the other way round: if it is the proposal's), and nothing the
   page shows of another dataset is kept or told.
@@ -1195,6 +1203,7 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
 | `state_unreadable` | page and tools, 503 | a file of the agents' state cannot be read or does not hold what it should: AnnZarro runs, no agent works, the file stays as it is. Its name is told only in the page's state, to whoever may read paths of the computer |
 | `closed` | status of a proposal | ended by the user while another dataset was open, by **Accept on this dataset** or by **Decline**; the agent is not told which |
 | `other_dataset` | `accept`, 409 | 17.5 |
+| `filter_unseen` | `why` of `accept`, 403 `level` | 17.5; the agent reads in the proposal's `why` that a filter could be one it has not seen, and to call `get_view` |
 | `every_not_offered` | page routes, 403 | 17.1 |
 
 ### 17.7 What stays
@@ -1203,4 +1212,5 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
 - The picture of a drawing shows numbers and can show the values of single cells, with Values off as well: that is what Images gives.
 - A group without a cell is still named, with 0 cells.
 - A dataset given by name that is a link: `Take away` keeps out the file it leads to at that moment.
+- A proposal that waits for a filter its agent has not seen can tell it that a table has one, not which condition it holds.
 - A name in an old line of Activity and a new row can read alike until the next state; two rows never do.
