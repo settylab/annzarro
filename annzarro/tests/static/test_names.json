@@ -6993,6 +6993,13 @@
   "test_not_final_before_a_delayed_draw_has_ended",
   "test_not_final_while_a_reply_is_held_back_and_final_in_fact_afterwards"
  ],
+ "annzarro/tests/browser/test_share_dialog.py": [
+  "test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it_ends",
+  "test_a_row_says_how_the_link_stands_and_what_can_be_done",
+  "test_enter_copies_todays_link_and_escape_closes",
+  "test_one_press_makes_one_link_below_the_warning",
+  "test_who_may_not_share_without_an_account_has_todays_button"
+ ],
  "annzarro/tests/browser/test_share_open.py": [
   "test_a_server_that_does_not_answer_is_said",
   "test_a_used_link_says_so_and_the_button_can_be_pressed_again",
@@ -21913,13 +21920,15 @@
   "test_a_dataset_whose_names_take_long_is_asked_again_and_read_anew_once",
   "test_a_dataset_with_a_link_out_of_it_is_not_shared",
   "test_a_link_out_that_came_later_makes_the_share_link_wait_whoever_reads",
+  "test_a_link_out_where_the_share_links_cannot_be_written_stops_the_guest_and_nobody_else",
   "test_a_link_that_stays_inside_the_dataset_does_no_harm",
   "test_a_panel_set_saved_into_the_dataset_is_no_other_dataset",
   "test_an_end_while_the_answer_is_made_takes_the_answer_back",
   "test_an_h5ad_file_that_names_another_file_leads_out",
   "test_another_dataset_in_its_place_waits_until_the_owner_says_go_on",
   "test_the_last_use_is_noted_once_a_minute",
-  "test_the_same_dataset_goes_on_and_so_does_a_copy_of_it_in_its_place"
+  "test_the_same_dataset_goes_on_and_so_does_a_copy_of_it_in_its_place",
+  "test_what_the_owner_read_from_outside_is_not_kept_for_the_guest_while_the_hold_cannot_be_written"
  ],
  "annzarro/tests/server/test_share_stream.py": [
   "test_an_answer_nobody_began_to_take_frees_its_place",

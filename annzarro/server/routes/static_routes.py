@@ -82,6 +82,11 @@ def register_static_routes(app, api_version):
             # Import functions rather than decorating to avoid circular import
             from annzarro.server.core import is_logged_in, login_required_response
             if not is_logged_in() and access.guest() is None:
+                if path in ("", "index.html"):
+                    from ..share_routes import over
+                    page = over()
+                    if page:
+                        return page
                 logger.warning(f"Unauthenticated access attempt to /{path}")
                 return login_required_response()
         

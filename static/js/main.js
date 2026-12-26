@@ -33,7 +33,7 @@ import { planView, viewMessage, describeTarget, applyPlan } from './utils/view-d
 import { installPanelTarget } from './utils/panel-target.js';
 import { noticeDuration, planReplacement, joinNotices, focusOutsideSubsetNotice, fingerprintPendingNotice, errorWords } from './utils/notice-rules.js';
 import { viewRequest, stepAgain } from './utils/subset-ask.js';
-import { installPageGuards } from './utils/page-guards.js';
+import { installPageGuards } from './utils/page-guards.js'; import { isGuest } from './utils/guest.js';
 import { appRoot } from './utils/app-url.js';
 import { clearSiteStorage, clearSiteStorageNow, bareUrl } from './utils/site-storage.js';
 import { shouldAutoRestore, navigationType, cameFromOwnPage } from './utils/last-sessions.js';
@@ -320,7 +320,7 @@ const App = (function() {
             await _loadSessions();
 
             // Set default dataset if available.
-            const datasets = await DataManager.loadDatasets();
+            const datasets = isGuest() ? [] : await DataManager.loadDatasets();
             // the kept subset size is the user's: know who that is before a dataset opens on it
             await _recentsUser().catch(() => {});
             if (deepLink) {
@@ -434,7 +434,7 @@ const App = (function() {
     let _bootDone = () => {}, _starting = true;       // _starting: until the start-up has ended, well or not
     const _booted = new Promise(resolve => { _bootDone = resolve; });
     // a click on the dataset button, Ctrl/Cmd+O or the desktop menu before the app started opens the browser, once, now
-    const _opener = createReadyOpener((options) => _showChangeDataset({ browse: true, ...options }));
+    const _opener = createReadyOpener((options) => isGuest() || _showChangeDataset({ browse: true, ...options }));
     _booted.then(() => {
         if (window.annzarroEarlyOpen) {
             window.annzarroEarlyOpen.flush((asked) => {
@@ -2472,8 +2472,7 @@ const App = (function() {
 
         const shareLinkBtn = document.getElementById('btn-share-link');
         if (shareLinkBtn) {
-            shareLinkBtn.addEventListener('click', async () => (((await _authMe()) || {}).may_share      // who may share without an account chooses first
-                ? (await import('./share-dialog.js')).openShareDialog({ dataset: _lastLoadedDatasetPath, link: () => _buildShareView(), plain: _shareCurrentView }) : _shareCurrentView()));
+            shareLinkBtn.addEventListener('click', async () => (!_noDataView && ((await _authMe()) || {}).may_share ? (await import('./share-dialog.js')).openShareDialog({ dataset: _lastLoadedDatasetPath, link: _buildShareView, plain: _shareCurrentView }) : _shareCurrentView()));
         }
         const openLinkBtn = document.getElementById('btn-open-link');
         if (openLinkBtn) openLinkBtn.addEventListener('click', () => _showOpenLink());
@@ -3063,7 +3062,7 @@ const App = (function() {
     /** Read the dataset listing the labels derive from (one read at a time: a second call joins it). */
     async function _fillDatasetListing() {
         try {
-            _listedDatasets = (await DataManager.loadDatasets()) || [];
+            _listedDatasets = (!isGuest() && await DataManager.loadDatasets()) || [];
         } catch (err) {
             console.error('Error loading datasets:', err);
         }
@@ -4616,7 +4615,7 @@ const App = (function() {
      */
     async function _loadSessions() {
         try {
-            return await SessionManager.listSessions();
+            return isGuest() ? [] : await SessionManager.listSessions();
         } catch (error) {
             console.error('Error loading panel sets:', error);
             return [];
@@ -4799,8 +4798,8 @@ const App = (function() {
 
         // Helper function to check if a keyboard event matches a shortcut configuration
         function matchesShortcut(event, shortcutConfig) {
-            // Check key match first (case-insensitive)
-            if (event.key.toLowerCase() !== shortcutConfig.key.toLowerCase()) {
+            // Check key match first (case-insensitive); a key this page has not is none
+            if (!shortcutConfig || event.key.toLowerCase() !== shortcutConfig.key.toLowerCase()) {
                 return false;
             }
             

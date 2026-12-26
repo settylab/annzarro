@@ -41,11 +41,18 @@ def _limiter() -> RateLimiter:
     return current_app.extensions.setdefault("annzarro_share_limiter", RateLimiter())
 
 
-def _page():
+def _page(instead=None):
     config = current_app.config
-    ready = share_links.protected(config)
-    page = render_template("share.html", app_name=config.get("app_name", "AnnZarro"), ready=ready, unprotected=UNPROTECTED)
+    if instead is None and not share_links.protected(config):
+        instead = UNPROTECTED
+    page = render_template("share.html", app_name=config.get("app_name", "AnnZarro"), instead=instead)
     return _harden(with_csp(make_response(page)))
+
+
+def over():
+    """The page in place of the sign-in for a browser whose link does not open now; None: it never had one."""
+    why = share_links.had_one(current_app.config)
+    return why and _page(access.GUEST_OUT[why][0])
 
 
 def _open():

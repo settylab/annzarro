@@ -13,7 +13,7 @@ READS = {
     "get_obsm_dataframe_columns", "get_obsp", "get_paginated_data", "get_statistics", "get_subset_info", "locate_subset_rows", "get_uns", "get_var",
     "get_varm", "get_varm_dataframe_columns", "get_varp", "get_dataset_info", "get_dataset_metadata", "get_uns_data_alt", "get_uns_structure",
     "dataset_details", "dataset_info", "get_uns_data", "export_python_file", "get_anndata_structure"}
-PAGE = {"static", "login_page", "login", "logout", "site_security_txt", "site_robots", "site_page", "share_page", "share_open", "share_view"}
+PAGE = {"get_config", "get_current_user", "policy_effective", "serve_static", "static", "login_page", "login", "logout", "site_security_txt", "site_robots", "site_page", "share_page", "share_open", "share_view"}
 
 
 @pytest.fixture

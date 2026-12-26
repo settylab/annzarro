@@ -12,3 +12,5 @@
 .share-dialog h3 { margin: 1rem 0 0.5rem; }
 @media (max-width: 480px) { .share-fields { grid-template-columns: auto 1fr; } }
 .az-guest #btn-save-session, .az-guest #btn-load-session, .az-guest #btn-share-link, .az-guest #btn-open-link { display: none; }
+.az-guest .dataset-button-caret, .az-guest .dataset-button-hint { display: none; }
+.az-guest .dataset-button:disabled { opacity: 1; border-color: transparent; background: none; color: inherit; }

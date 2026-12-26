@@ -7,7 +7,8 @@ import { buildDeepLinkUrl, encodeViewPayload } from './utils/deeplink.js';
 const button = document.getElementById('share-open');
 const said = document.getElementById('share-said');
 const root = button.dataset.root;
-const token = location.hash.slice(1);
+const [token, mark] = location.hash.slice(1).split('.');
+document.getElementById('share-once').hidden = mark !== '1';
 location.replace('#');          // in place of the entry that has the token, without loading the page again
 button.addEventListener('click', async () => {
     button.disabled = true;

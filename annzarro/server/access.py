@@ -1001,14 +1001,14 @@ def close_to_guests():
     return None
 
 
-_GUEST_OUT = {"too_many_requests": ("Too many requests with this link. Wait a moment.", 429),
+GUEST_OUT = {"too_many_requests": ("Too many requests with this link. Wait a moment.", 429),
               "busy_calculating": ("AnnZarro is still calculating for a shared link. Try again in a moment.", 503),
               "share_ended": ("This link has ended.", 401), "busy": ("The dataset is being read. Try again in a moment.", 503),
               "share_waits": ("This link is on hold, because its dataset was changed. Ask the person who sent it.", 401)}
 
 
 def _guest_out(why, wait=2):
-    text, status = _GUEST_OUT[why]
+    text, status = GUEST_OUT[why]
     return jsonify({"error": text, "reason": "busy" if why == "busy_calculating" else why}), status, \
         {"Retry-After": str(wait)} if status in (429, 503) else {}
 

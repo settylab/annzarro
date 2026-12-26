@@ -39,6 +39,7 @@ ASKS = {
     "utils/python-script.js": 2,                            # Copy Python and Save Python of a plot
 }
 OTHER = {
+    "share-dialog.js": (2, "the address of a share link"),
     "admin/users.js": (3, "a password"),
     "agents/drawn-section.js": (2, "an image that was drawn for an agent and is kept on the server"),
     "agents/panel-connect.js": (2, "the text that connects an agent"),

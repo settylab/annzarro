@@ -1,0 +1,140 @@
+"""Share link in a real browser: the dialog of who may make links that need no account, and the page of the guest who opens one."""
+import time
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.test_agents_levels import P1, World, _agent_name, browser, login_server  # noqa: E402,F401
+from annzarro.tests.browser.test_what_will_change import link, plot  # noqa: E402
+
+DIALOG = ".share-dialog.show"
+DRAWN = "() => /\\d/.test(document.getElementById('cell-count').textContent)"
+expect = playwright.expect
+
+
+@pytest.fixture
+def world(login_server, browser, request, tmp_path):  # noqa: F811
+    w = World(login_server, browser, _agent_name(request), tmp_path)
+    yield w
+    w.close()
+
+
+def _owner(world, size=(1440, 900), prepare=lambda page: None):
+    page = world._signed_in().new_page()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    prepare(page)
+    page.goto(link(world.root, "a.zarr", {P1: plot(P1)}))
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    page.wait_for_function(DRAWN, timeout=60000)
+    page.evaluate("() => { window.copied = []; navigator.clipboard.writeText = async (t) => { window.copied.push(t); }; }")
+    return page
+
+
+def _open(page):
+    page.click("#btn-share-link")
+    page.wait_for_selector(DIALOG)
+
+
+def _make(page, name="Jane"):
+    page.check("input[value=anyone]")
+    page.fill("#share-for", name)
+    with page.expect_response(lambda r: "/share/links" in r.url and r.request.method == "POST") as made:
+        page.click("text=Make link")
+    assert made.value.status == 200
+    return made.value.json()["id"], page.input_value(".share-made input")
+
+
+def test_enter_copies_todays_link_and_escape_closes(world):
+    page = _owner(world)
+    _open(page)
+    expect(page.locator(f"{DIALOG} >> text=Copy link")).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => window.copied.length === 1")
+    assert page.evaluate("() => window.copied[0]").startswith(f"{world.root}/?dataset_path=a.zarr#view=")
+    expect(page.locator(".share-dialog")).to_have_count(0)
+    _open(page)
+    expect(page.locator(f"{DIALOG} >> text=Copy link")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator(".share-dialog")).to_have_count(0)
+
+
+def test_who_may_not_share_without_an_account_has_todays_button(world):
+    def less(page):
+        def me(route):
+            reply = route.fetch()
+            route.fulfill(response=reply, json={**reply.json(), "may_share": False})
+        page.route("**/api/v1/auth/me", me)
+    page = _owner(world, prepare=less)
+    page.click("#btn-share-link")
+    page.wait_for_function("() => window.copied.length === 1")
+    assert page.locator(".share-dialog").count() == 0
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
+def test_one_press_makes_one_link_below_the_warning(world, size):
+    page = _owner(world, size)
+    _open(page)
+    page.check("input[value=anyone]")
+    top = lambda at: page.locator(at).bounding_box()["y"]     # noqa: E731
+    assert top(".share-warning") < top("text=Make link") and page.locator(f"{DIALOG} >> text=Copy link").is_hidden()
+    assert page.locator(".share-warning").inner_text().startswith("Anybody who gets this link can see and copy the whole dataset")
+    _make(page)
+    again = page.locator("text=Make another link")
+    expect(again).to_be_disabled()
+    expect(page.locator(".share-link-row >> text=Jane")).to_have_count(1)
+    assert top("text=Make another link") < top(".share-links")
+    page.fill("#share-for", "Sam")
+    expect(again).to_be_enabled()
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
+    now = time.time()
+    row = lambda name, state, **more: {"id": name, "owner": "alice", "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state,    # noqa: E731
+                                       "why": None, "first_only": True, "opened": 0, "last": None, "address": None, **more}
+    rows = [row("new", "open"), row("used", "open", last=now, address="192.0.2.1"), row("over", "ended"), row("moved", "waiting", why="replaced"),
+            row("out", "waiting", why="leads_out"), row("off", "waiting", why="turned_off")]
+    page = _owner(world, prepare=lambda p: p.route("**/api/v1/share/links", lambda route: route.fulfill(json={"may_share": True, "links": rows})))
+    _open(page)
+    said = {name: page.locator(".share-link-row", has=page.locator(f"strong:text-is('{name}')")) for name in ("new", "used", "over", "moved", "out", "off")}
+    for name, words in (("new", "Not opened yet"), ("used", "from 192.0.2.1"), ("over", "Ended \u00b7 Never opened"), ("moved", "look before you resume"),
+                        ("out", "a link to a file outside of it"), ("off", "were turned off")):
+        expect(said[name]).to_contain_text(words)
+    buttons = {name: at.locator("button").all_inner_texts() for name, at in said.items()}
+    assert buttons == {"new": ["End now"], "used": ["End now"], "over": [], **{n: ["Resume", "End now"] for n in ("moved", "out", "off")}}
+
+
+def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it_ends(world):
+    owner = _owner(world)
+    _open(owner)
+    lid, address = _make(owner)
+    context = world.browser.new_context(viewport={"width": 1440, "height": 900})
+    world.contexts.append(context)
+    page, refused, errors = context.new_page(), [], []
+    page.on("response", lambda r: refused.append((r.status, r.url)) if r.status >= 400 else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(address)
+    page.get_by_text("It then opens only in this browser.").wait_for()
+    page.click("#share-open")
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    page.wait_for_function(DRAWN, timeout=60000)
+    assert errors == [] and refused == []                                          # nothing is asked that a guest is not given
+    name = page.locator("#dataset-button")
+    expect(name).to_be_disabled()
+    expect(name).to_have_text("a.zarr")
+    for away in ("#btn-save-session", "#btn-load-session", "#btn-share-link", "#btn-open-link", "#btn-agents", "#refresh-dataset"):
+        assert page.locator(f"{away}:visible").count() == 0, away
+    for key in ("Control+s", "Control+o", "l"):
+        page.keyboard.press(key)
+    assert page.locator(".modal.show").count() == 0
+    kept = page.evaluate("() => Object.keys(localStorage)")
+    assert not [key for key in kept if "a.zarr" in (page.evaluate("(k) => localStorage.getItem(k)", key) or "")], kept
+
+    owner.locator(".share-link-row", has_text="Jane").locator("text=End now").click()
+    expect(owner.locator(".share-link-row", has_text="Jane")).to_contain_text("Ended")
+    page.evaluate("() => fetch('/api/v1/data/obs?dataset_path=a.zarr')")         # as any panel asks
+    expect(page.locator("#share-over")).to_have_text("This link has ended. What is on this page stays until you close it.")
+    page.reload()
+    page.get_by_text("This link has ended.").wait_for()
+    assert page.locator("#share-open, input[type=password]").count() == 0

@@ -18,11 +18,12 @@
 <body>
     <main>
         <h1>{{ app_name }}</h1>
-        {% if ready %}<p>Somebody shared a dataset with you.</p>
+        {% if not instead %}<p>Somebody shared a dataset with you.</p>
         <button type="button" id="share-open" data-root="{{ request.script_root }}">Open the dataset</button>
+        <p id="share-once" hidden>It then opens only in this browser.</p>
         <p id="share-said" role="status"></p>
         <script type="module" src="{{ static_url('js/share-open.js', module=True) }}"></script>
-        {% else %}<p>{{ unprotected }}</p>{% endif %}
+        {% else %}<p>{{ instead }}</p>{% endif %}
     </main>
 </body>
 </html>
