@@ -851,6 +851,52 @@ def test_a_name_used_under_the_rule_does_not_pass_to_a_dataset_given_later(tmp_p
     assert row["agent_calls"] == {str(mine): "lab/x.zarr", str(later): "lab/x.zarr (2)"}, "and what the agent calls each"
 
 
+@pytest.mark.parametrize("off", [False, True], ids=["the rule on", "switched off since"])
+@pytest.mark.parametrize("listed", [True, False], ids=["listed", "never listed"])
+def test_a_name_the_agent_was_only_shown_under_the_rule_does_not_pass_to_a_dataset_given_later(tmp_path, monkeypatch, listed, off):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent=EVERYTHING, admin_data_roots=[str(tmp_path / "more")])
+    mine, later = make(tmp_path / "data" / "lab" / "x.zarr"), make(tmp_path / "more" / "lab" / "x.zarr")
+    tab = Tab(app, "a")
+    agent, gid, _ = connected(app, tab, datasets=[], every=True)
+    if listed:
+        assert "lab/x.zarr" in ask(agent, "whoami")["datasets"]
+    if off:
+        assert decide(tab, gid, "every", every=False).status_code == 200
+    overlay.update(app.config, lambda o: o.setdefault("data_roots", []).append(
+        {"path": str(later.parent), "added_by": "root", "added_at": "2026-10-11T00:00:00+00:00"}))
+    assert decide(tab, gid, "scope", dataset=str(later), add=True).status_code == 200
+    name = "lab/x.zarr (2)" if listed else "lab/x.zarr"
+    assert name in ask(agent, "whoami")["datasets"] and meaning(app, tab, gid)(name) == str(later)
+    if listed:
+        assert meaning(app, tab, gid)("lab/x.zarr") in (None, str(mine)), "never the other one"
+
+
+def test_a_dataset_of_the_rules_own_list_keeps_its_name_when_it_is_given(tmp_path, monkeypatch):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent=EVERYTHING)
+    mine, tab = make(tmp_path / "data" / "lab" / "x.zarr"), Tab(app, "a")
+    agent, gid, _ = connected(app, tab, datasets=[], every=True)
+    assert "lab/x.zarr" in ask(agent, "whoami")["datasets"]
+    assert decide(tab, gid, "scope", dataset=str(mine), add=True).status_code == 200
+    assert meaning(app, tab, gid)("lab/x.zarr") == str(mine)
+
+
+def test_the_rule_does_not_list_a_folder_granted_later_by_the_names_of_one_taken_back(tmp_path, monkeypatch):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent=EVERYTHING)
+    access.set_restricted(app.config, "bob", True)
+    first, second = (make(tmp_path / "data" / side / "lab" / "x.zarr") for side in ("one", "two"))
+    access.add_grant(app.config, "bob", "dir", str(first.parent), actor="root")
+    tab = Tab(app, "a", "bob")
+    agent, gid, _ = connected(app, tab, datasets=[], every=True)
+    assert ask(agent, "whoami")["datasets"] == ["lab/x.zarr"]
+    assert access.remove_grant(app.config, "bob", str(first.parent))
+    look_again()
+    access.add_grant(app.config, "bob", "dir", str(second.parent), actor="root")
+    assert ask(agent, "whoami")["datasets"] == [] and reads(agent, "lab/x.zarr") == "not_in_scope"
+    assert decide(tab, gid, "scope", dataset="lab/x.zarr", add=True).status_code == 200, "the page's own name"
+    assert ask(agent, "whoami")["datasets"] == ["lab/x.zarr (2)"]
+    assert meaning(app, tab, gid)("lab/x.zarr (2)") == str(second) and meaning(app, tab, gid)("lab/x.zarr") is None
+
+
 @pytest.mark.parametrize("given", ["data", "./data", "../HERE/data"])
 def test_the_rule_reaches_the_datasets_of_a_relative_data_folder(tmp_path, monkeypatch, given):
     monkeypatch.chdir(tmp_path)
