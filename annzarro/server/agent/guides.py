@@ -35,7 +35,7 @@ KEEP_PER_USER = 50          # chosen
 WHY = {"expired": "Its time ran out.", "superseded": "The agent made a newer guide.", "withdrawn": "The agent's access ended or was paused."}
 NEXT = {
     WAITING: "The user has been asked. Call get_guide in 10 seconds. AnnZarro points at nothing until they start it.",
-    RUNNING: "The user is following it. Call get_guide in 10 seconds.",
+    RUNNING: "The user started it and has not ended it. It is hidden while AnnZarro asks them something else. Call get_guide in 10 seconds.",
     "done": "The user went through every step. That does not say that they pressed anything.",
     "ended": "The user ended it before the last step.",
     "declined": "The user declined. Do not make the same guide again unless they ask.",

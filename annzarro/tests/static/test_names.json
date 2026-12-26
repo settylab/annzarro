@@ -2647,6 +2647,11 @@
   "test_with_two_choosers_open_none_is_ringed",
   "test_without_a_split_the_chooser_at_the_bottom_is_meant"
  ],
+ "annzarro/tests/browser/test_agents_guide_and_notices.py": [
+  "test_a_control_under_a_notice_is_not_ringed",
+  "test_a_guide_is_seen_beside_the_notice_of_a_proposal_and_never_over_it",
+  "test_the_ring_is_never_beside_its_control_and_back_in_the_second_frame_after_a_move"
+ ],
  "annzarro/tests/browser/test_agents_keep_the_users_cells.py": [
   "test_a_preview_shows_the_users_cells_and_discard_and_keep_leave_them",
   "test_a_view_sent_back_names_no_cell_and_leaves_the_users_cells"

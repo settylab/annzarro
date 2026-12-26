@@ -3,7 +3,7 @@
  * at; the agent's stand below them, in the frame of agent text, as text. The ring takes no press. Both lie below pop-overs and dialogs.
  */
 import { h, button, framedBlock, quoted } from './dom.js';
-import { CONTROLS } from './guide-find.js';
+import { CONTROLS, NOTICES } from './guide-find.js';
 
 const TITLE_MAX = 40;          // contract-value-ok: a cut of its own, chosen: of a panel's title, which a dataset's maker or an agent may have written
 const GAP = 12;
@@ -48,7 +48,8 @@ export function placeBox(target, size, view, keep = [], button = null) {
     const x = (v) => Math.min(Math.max(v, EDGE), maxLeft), y = (v) => Math.min(Math.max(v, EDGE), maxTop);
     const beside = target ? [at(x(target.left), y(target.bottom + GAP)), at(x(target.left), y(target.top - GAP - size.height)),
         at(x(target.left - GAP - size.width), y(target.top)), at(x(target.right + GAP), y(target.top))] : [];
-    const spots = [...beside, at(EDGE, maxTop), at(maxLeft, maxTop), at(EDGE, EDGE), at(maxLeft, EDGE)];
+    const above = keep.map((k) => at(x(k.left), y(k.top - GAP - size.height)));          // on a phone a notice takes the whole width
+    const spots = [...beside, at(EDGE, maxTop), at(maxLeft, maxTop), at(EDGE, EDGE), at(maxLeft, EDGE), ...above];
     const free = spots.find((s) => keep.every((k) => apart(s, k)));
     const clear = (s) => !button || apart(s, button);
     const covered = (s) => (apart(s, target) ? 0 : (Math.min(s.right, target.right) - Math.max(s.left, target.left)) * (Math.min(s.bottom, target.bottom) - Math.max(s.top, target.top)));
@@ -144,7 +145,7 @@ export function createCallout({ agent, on, presses, doc = document }) {
             ring.hidden = !r || !still;
             if (r) Object.assign(ring.style, { left: `${r.left - PAD}px`, top: `${r.top - PAD}px`, width: `${r.width + 2 * PAD}px`, height: `${r.height + 2 * PAD}px` });
             const agents = doc.getElementById('btn-agents'), button = agents && agents.getClientRects().length ? agents.getBoundingClientRect() : null;
-            const keep = [...(r ? [r] : []), ...(button ? [button] : []), ...[...doc.querySelectorAll('#az-popover-layer > *')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
+            const keep = [...(r ? [r] : []), ...(button ? [button] : []), ...[...doc.querySelectorAll(`#az-popover-layer > *, ${NOTICES} .notification`)].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
             const size = { width: box.offsetWidth, height: box.offsetHeight };
             const view = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
             const key = JSON.stringify([at, size, view, keep.map((k) => [k.left, k.top, k.right, k.bottom].map(Math.round))]);

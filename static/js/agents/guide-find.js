@@ -18,14 +18,18 @@ const PLACES = { header: '#app-header, #dataset-stats', chooser: '.tile-selector
 /**
  * What asks the user for a decision, or holds cards that do: a dialog (`modal-open` stands on the body before the dialog is drawn), a notice
  * with buttons, a question in a card, the bar of a preview, the Agents panel, the consent of the Gene Set Analysis, the menu that deletes.
+ * Not the notices about agents (NOTICES): they stand in a place of their own, and none of their buttons gives an agent anything.
  */
 const ASKS = '.modal.show, dialog[open], [role="alertdialog"], .session-card-ask, .delete-panel-question, #agents-preview-bar, .agents-dialog, '
     + '#agents-panel:not([hidden]), .gs-consent:not([hidden]), [data-popover*="close"]';
 
+/** The notices about agents, which the box of a guide leaves free. */
+export const NOTICES = '#agents-notices';
+
 const drawn = (el) => el.getClientRects().length > 0;
 
 /** Whether the page asks the user something now: a guide shows nothing then. */
-export const asking = (doc = document) => doc.body.classList.contains('modal-open') || [...doc.querySelectorAll(ASKS)].some(drawn);
+export const asking = (doc = document) => doc.body.classList.contains('modal-open') || [...doc.querySelectorAll(ASKS)].some((el) => drawn(el) && !el.closest(NOTICES));
 
 const answer = (why, more = {}) => ({ el: null, way: false, off: false, panel: null, chooser: null, ...more, why });
 
