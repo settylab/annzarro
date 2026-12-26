@@ -23,7 +23,7 @@ import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL } from './facts.js';
 import { dialogNote, askInCard } from '../ui/card-dialog.js';
 import { UNLOCK_WORDS } from './unlock-dialog.js';
-import { stableStringify } from '../utils/url-history.js';
+import { inOrder } from './proposal-check.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
@@ -113,7 +113,7 @@ export function createPanel(ctx) {
         if (sigs[name] === sig) return;
         // an agent at work changes its own row all the time: a question the user is reading in it stays until something else changes
         // (nor does the order of its fields count: the answer to a press builds the row in another order than the state)
-        const still = stableStringify(JSON.parse(JSON.stringify(slice, (key, value) => (key === 'last_used' || key === 'last_address' ? undefined : value))));
+        const still = JSON.stringify(inOrder(slice), (key, value) => (key === 'last_used' || key === 'last_address' ? undefined : value));
         if (host.querySelector('.session-card-ask') && stills[name] === still) return;
         stills[name] = still;
         sigs[name] = sig;

@@ -38,8 +38,8 @@ function readBy(id, { panels, uses }, found = new Map()) {
     for (const source of uses.get(id)) readBy(source, { panels, uses }, found);
     return found;
 }
-// the server stores a proposal with its keys sorted, at every depth
-const inOrder = (value) => (Array.isArray(value) ? value.map(inOrder) : value && typeof value === 'object'
+/** `value` with its keys sorted at every depth, as the server stores a proposal. */
+export const inOrder = (value) => (Array.isArray(value) ? value.map(inOrder) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, inOrder(value[key])])) : value);
 const asText = (rows) => JSON.stringify([...rows].map(([id, config]) => [id, ROW_SETTINGS.map((key) => inOrder(config[key]))]));
 const isFiltered = ({ searchText, searchBuilderConfig: filter }) => !!searchText || !!(filter && filter.criteria && filter.criteria.length);
