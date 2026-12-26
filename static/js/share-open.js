@@ -21,7 +21,7 @@ button.addEventListener('click', async () => {
             location.replace(view ? buildDeepLinkUrl(`${location.origin}${root}/`, answer.dataset, await encodeViewPayload(view))
                 : `${root}/?dataset_path=${encodeURIComponent(answer.dataset)}`);
         } else said.textContent = answer.error;
-    } catch (_) {
+    } catch {
         said.textContent = 'AnnZarro did not answer. Try again.';
     }
     button.disabled = false;
