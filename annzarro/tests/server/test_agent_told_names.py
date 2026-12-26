@@ -76,13 +76,32 @@ def test_every_tool_reads_the_dataset_of_the_name_it_was_told(two, at_once, whic
     drawing, proposal = said["render"]["id"], said["propose_view"]["proposal"]
     said["get_proposal"], said["get_render"] = ask(agent, "get_proposal", proposal=proposal), ask(agent, "get_render", id=drawing)
     said["cancel_render"] = ask(agent, "cancel_render", id=drawing)
+    said["get_guide"] = ask(agent, "get_guide", guide=said["propose_guide"]["guide"])
     told = {tool: answer["dataset"].get("name", name) if isinstance(answer["dataset"], dict) else answer["dataset"] for tool, answer in said.items() if "dataset" in answer}
-    assert {"describe_dataset", "render", "get_render", "cancel_render", "plot_spec", "get_proposal"} <= set(told)
+    assert {"describe_dataset", "render", "get_render", "cancel_render", "plot_spec", "get_proposal", "propose_guide", "get_guide"} <= set(told)
     assert set(told.values()) == {name}, "every answer calls it what the agent does"
     state = tab.poll()          # the page is told how the grant keeps it
     with app.app_context():
-        assert {datasets.resolve(app.config, tab.user, row["dataset"]) for row in [*state["renders"], *state["proposals"]]} == {path}
-    assert state["renders"] and state["proposals"]
+        assert {datasets.resolve(app.config, tab.user, row["dataset"]) for row in [*state["renders"], *state["proposals"], *state["guides"]]} == {path}
+    assert state["renders"] and state["proposals"] and state["guides"]
+
+
+def test_a_guide_ends_with_its_dataset_and_does_not_pass_to_the_other_of_its_name(two):
+    app, tab, given = two
+    agent, gid, names, real = given_both(app, tab, given, True)
+    made = ask(agent, "propose_guide", dataset=names[0], title="Colors", controls=["plot.options"], texts=["Open it."])["guide"]
+    with app.app_context():
+        entry = next(d for d in store.read(app.config)["grants"][gid]["datasets"] if datasets.resolve(app.config, tab.user, d) == real[0])
+        def take_away(data):
+            grant = data["grants"][gid]
+            grant["datasets"].remove(entry)
+            for kept in ("scopes", "called"):
+                (grant.get(kept) or {}).pop(entry, None)
+        store.update(app.config, take_away)
+    assert tab.poll()["guides"] == []
+    reply = agent.ask("POST", wire.MCP_PATH, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_guide", "arguments": {"guide": made}}})
+    result = reply.get_json()["result"]
+    assert result["isError"] and result["structuredContent"]["error"] == "not_in_scope"
 
 
 def test_a_kept_view_is_told_by_the_name_of_its_dataset(two):

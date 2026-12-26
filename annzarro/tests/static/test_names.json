@@ -18871,6 +18871,7 @@
   "test_where_agents_could_not_start_it_says_that_they_are_off_and_not_why"
  ],
  "annzarro/tests/server/test_agent_told_names.py": [
+  "test_a_guide_ends_with_its_dataset_and_does_not_pass_to_the_other_of_its_name",
   "test_a_kept_view_is_told_by_the_name_of_its_dataset",
   "test_every_tool_reads_the_dataset_of_the_name_it_was_told",
   "test_the_sentence_that_asks_for_values_names_the_dataset_as_the_agent_does",
