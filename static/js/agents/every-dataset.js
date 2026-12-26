@@ -120,7 +120,7 @@ export function everyLines(grant, ctx, card) {
     };
     return [h('div', { class: 'agents-every small mt-1' },
         ...(live ? [h('div', { text: `Can read every dataset you can open, until ${clock(rule.until)}.` })] : over ? [h('div', { text: 'No longer reads every dataset you can open.' })] : []),
-        h('div', { class: 'd-flex flex-wrap gap-2' },
+        h('div', { class: 'd-flex flex-wrap gap-2 mb-1' },
             ...(live ? [press(`Renew for ${DAYS} days`, () => set(true), 'renew')] : offered ? [press('Every dataset I can open\u2026', ask, 'on')] : []),
             ...(live ? [press('Only the ones I name', () => set(false), 'off')] : [])),
         ...(live ? imagesOfAll(grant, ctx) : []),

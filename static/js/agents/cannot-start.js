@@ -9,7 +9,7 @@ export const CANNOT_GO_ON = 'Agents cannot work now.';
 /** The dialog's body. An answer without a reason is for someone who is not told paths of this computer. `running`: AnnZarro goes on by itself. */
 export function cannotStartParts({ reason, fix, advice } = {}, { running = false } = {}) {
     if (!reason) return [h('p', { text: 'Ask whoever runs this AnnZarro. The reason is in its log.' })];
-    const parts = [h('p', { text: `${reason}.` })];
+    const parts = [h('p', { class: 'text-break', text: `${reason}.` })];      // a path may have no place to break
     if (advice) parts.push(h('p', { text: `${advice}.` }));
     if (fix) {
         parts.push(h('p', { text: 'Run this on the computer where AnnZarro runs, then restart AnnZarro:' }),
