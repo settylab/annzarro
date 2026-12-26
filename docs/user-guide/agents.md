@@ -35,7 +35,8 @@ annzarro agent unlock
 ```
 
 and paste the key it prints into the page. The page stays unlocked for {limit}`setting:agent.owner_max_age_h|/24` days at most, and
-{limit}`setting:agent.owner_idle_h` hours unused. **Lock** in the panel ends that at once, for every page.
+{limit}`setting:agent.owner_idle_h` hours unused. **Lock** in the panel ends that at once, for every page. When AnnZarro was stopped and started again,
+unlock the page anew; your agents stay connected.
 
 The panel has three parts:
 
@@ -80,6 +81,9 @@ You can have {limit}`grants.MAX_AGENTS|words` agents at a time.
 An agent belongs to the browser tab you connected it in: that tab's view is the one it may see, and its
 proposals and drawings show there. Reloading the tab keeps it; a duplicated tab is a new page.
 To take the agent to another tab, press **Move here** in its row there, or **Use here** if its tab was closed.
+
+When you closed the browser and come back, do the same: what the agent proposed or asked to draw meanwhile is not under **For you** until
+the agent belongs to the page you are in.
 
 ## Allow
 
