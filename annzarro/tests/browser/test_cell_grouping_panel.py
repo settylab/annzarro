@@ -623,12 +623,17 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
 
 
 def _replay_recomputes(page):
-    """Ask the server each groups request once, then answer the same request from that reply, at once however busy the server is."""
+    """
+    Ask the server each groups request once, then answer the same request from that reply, at once however busy the server is.
+    Returned: for each request of the picked method, whether its reply was at hand. Opening the editor asks for the method before, and
+    the pick ends that request; how far it has come by then is not the same twice.
+    """
     replies, asked = {}, []
 
     def handler(route):
         body = route.request.post_data
-        asked.append(body in replies)
+        if '"equal_width"' in body:
+            asked.append(body in replies)
         if body not in replies:
             reply = route.fetch()
             headers = {k: v for k, v in reply.headers.items() if k not in ("content-encoding", "content-length")}
