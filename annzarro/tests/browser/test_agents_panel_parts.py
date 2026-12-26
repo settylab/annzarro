@@ -1,5 +1,5 @@
 """The three parts of the Agents panel: what waits is counted wherever the user is, the part changes only by a press, the view makes room for
-the panel in a wide window, and Fold leaves a strip with the count."""
+the panel in a wide window, and the button in the header opens and closes the panel and keeps the count."""
 import pytest
 
 from annzarro.tests.browser.agents_mock import AgentMock, grant
@@ -11,7 +11,7 @@ from annzarro.tests.browser.waits import expect_stays
 
 expect = pytest.importorskip("playwright.sync_api").expect
 
-FOR_YOU, LINE, STRIP = "#agents-tab-you", ".agents-waits", "#agents-strip"
+FOR_YOU, LINE = "#agents-tab-you", ".agents-waits"
 
 
 def _pending(gid):
@@ -28,7 +28,7 @@ def _focus_key(page):
 
 def _edges(page):
     """Right end of the view and of its tiles, left end of what stands beside it."""
-    return page.evaluate("""() => { const side = document.querySelector('#agents-panel:not([hidden])') || document.querySelector('#agents-strip:not([hidden])');
+    return page.evaluate("""() => { const side = document.querySelector('#agents-panel:not([hidden])');
         const view = document.getElementById('tile-container'), tiles = [...view.children].filter((el) => el.offsetParent).map((el) => el.getBoundingClientRect().right);
         return { view: view.getBoundingClientRect().right, tiles: Math.max(...tiles), side: side ? side.getBoundingClientRect().left : innerWidth, over: document.documentElement.scrollWidth - innerWidth }; }""")
 
@@ -149,7 +149,7 @@ def test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_th
 
 @pytest.mark.parametrize("waits, words", [(("render",), "1 request is waiting"), (("proposal",), "1 proposal is waiting"), (("proposal", "proposal"), "2 proposals are waiting"),
                                           (("proposal", "render"), "2 requests are waiting")], ids=lambda v: v if isinstance(v, str) else "")
-def test_the_button_the_line_and_the_strip_say_what_waits_in_the_same_words(view, waits, words):  # noqa: F811
+def test_the_button_and_the_line_say_what_waits_in_the_same_words(view, waits, words):  # noqa: F811
     mock = AgentMock()
     mock.grants, mock.renders = [grant("g1")], [_render(f"r{n}") for n, what in enumerate(waits) if what == "render"]
     for what in waits:
@@ -160,8 +160,6 @@ def test_the_button_the_line_and_the_strip_say_what_waits_in_the_same_words(view
     show_part(page, "Activity")
     expect(page.locator(".agents-waits span")).to_have_text(f"{words} for you.", timeout=30000)
     assert page.get_attribute("#btn-agents", "aria-label") == f"Agents: {words}"
-    page.click("button:text-is('Fold')")
-    assert page.get_attribute(STRIP, "aria-label") == page.get_attribute(STRIP, "title") == f"Agents: unfold the panel. {words} for you."
 
 
 def test_a_drawing_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it(view):  # noqa: F811
@@ -192,7 +190,7 @@ def test_a_running_drawing_and_the_stops_for_all_stand_above_every_part(view):  
     _panel(page)
     for part in ("For you", "Agents", "Activity"):
         show_part(page, part)
-        for control in (".agents-drawing button:text-is('Cancel')", "button:text-is('Pause all agents')", "button:text-is('Revoke all')", "button:text-is('Fold')"):
+        for control in (".agents-drawing button:text-is('Cancel')", "button:text-is('Pause all agents')", "button:text-is('Revoke all')"):
             assert page.is_visible(f"#agents-panel {control}"), (part, control)
 
 
@@ -235,7 +233,7 @@ def test_the_room_for_the_panel_is_no_step_of_the_view(server, browser):  # noqa
     page.wait_for_function(width, timeout=60000)
     steps = "() => [history.length, history.state && history.state.azIdx, document.getElementById('view-undo').getAttribute('aria-disabled')]"
     wide, was = page.evaluate(width), page.evaluate(steps)
-    for press, narrower in (("#btn-agents", True), ("#agents-panel button:text-is('Fold')", True), ("#agents-strip", True), ("#agents-panel .btn-close", False)):
+    for press, narrower in (("#btn-agents", True), ("#btn-agents", False), ("#btn-agents", True), ("#agents-panel .btn-close", False)):
         page.click(press)
         page.wait_for_function(f"([wide, narrower]) => (({width})() < wide) === narrower", arg=[wide, narrower], timeout=20000)
         expect_stays(lambda: page.evaluate(steps) == was, "the plot has its new size and no step was added", page=page, seconds=2.0)
@@ -243,27 +241,24 @@ def test_the_room_for_the_panel_is_no_step_of_the_view(server, browser):  # noqa
 
 
 @pytest.mark.parametrize("width", [1440, 390])
-def test_fold_leaves_a_strip_with_the_count_and_no_plot_under_it(view, width):  # noqa: F811
+def test_the_button_in_the_header_closes_and_opens_the_panel_and_keeps_the_count(view, width):  # noqa: F811
     mock = AgentMock()
     mock.grants = [grant("g1")]
     page = view(mock, width=width, dataset=True)
     _panel(page)
     show_part(page, "Activity")
-    page.click("button:text-is('Fold')")
-    assert page.is_hidden("#agents-panel") and page.is_visible(STRIP) and _focus_key(page) == "agents-strip"
+    assert page.locator("#agents-panel button:text-is('Fold')").count() == 0
+    page.click("#btn-agents")
+    assert page.is_hidden("#agents-panel") and _focus_key(page) == "btn-agents"
     assert page.get_attribute("#btn-agents", "aria-expanded") == "false"
     now = _edges(page)
-    assert now["tiles"] <= now["side"] and width - now["side"] < 50, now
+    assert now["view"] == width and now["tiles"] <= width, "the view has all its room again"
     mock.grants = [grant("g1"), _pending("g2")]
     mock.bump()
-    expect(page.locator(".agents-strip-count")).to_have_text("1", timeout=30000)
-    assert page.get_attribute(STRIP, "aria-label") == "Agents: unfold the panel. 1 request is waiting for you."
-    page.keyboard.press("Escape")
-    assert page.is_visible(STRIP), "Escape closes a panel, not the strip"
-    page.click(STRIP)
-    assert page.is_hidden(STRIP) and shown_part(page) == "For you" and page.is_visible(".agents-card[data-grant=g2]")
-    page.keyboard.press("Escape")
-    assert _edges(page)["view"] == width and _focus_key(page) == "btn-agents"
+    expect(page.locator(".agents-badge")).to_have_text("1", timeout=30000)
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 request is waiting"
+    page.click("#btn-agents")
+    assert shown_part(page) == "For you" and page.is_visible(".agents-card[data-grant=g2]") and page.is_visible("button:text-is('Pause all agents')")
 
 
 def test_a_decision_that_fails_is_said_also_after_the_user_went_to_another_part(view):  # noqa: F811

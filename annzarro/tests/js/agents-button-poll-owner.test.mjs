@@ -54,6 +54,15 @@ test("drawing: a ring with progress and the words of amendment 3", () => {
     assert.equal(buttonState({ renders: [{ status: "queued" }, { status: "done" }] }, NOW).state, "idle", "only drawing draws the ring");
 });
 
+test("that an agent may change this view stands behind every state, and is not announced anew with each", () => {
+    const more = "An agent may change this view without asking.";
+    for (const state of [{ grants: [grant()] }, { grants: [grant(), grant({ id: "g2", status: "pending" })] }, { grants: [grant()], renders: [{ status: "drawing", agent: "A", total: 1, done: 0 }] }]) {
+        const plain = buttonState(state, NOW), said = buttonState(state, NOW, null, 0, true);
+        assert.deepEqual([said.label, said.acts, plain.acts], [`${plain.label}. ${more}`, true, false]);
+        assert.deepEqual([said.state, said.badge, said.announce], [plain.state, plain.badge, plain.announce]);
+    }
+});
+
 test("paused: what waits for the user is counted all the same", () => {
     const pending = grant({ id: "g2", status: "pending" });
     for (const state of [{ paused: true, grants: [grant(), pending] }, { grants: [grant({ paused: true })], renders: [{ status: "waiting_for_user" }] }]) {

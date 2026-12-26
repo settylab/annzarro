@@ -33,7 +33,7 @@ START = """async ([steps, agent, dataset]) => {
         kept.guides = createGuides({
             api: { startGuide: keep('start'), declineGuide: keep('decline'), endGuide: keep('end') }, page: '0123456789abcdef',
             dataset: () => { const d = window.annzarro.getDataset(); return d && d.path; },
-            foldPanel: () => {}, declined: async () => {}, changed: () => {}, say: (text) => kept.said.push(text) });
+            closePanel: () => {}, declined: async () => {}, changed: () => {}, say: (text) => kept.said.push(text) });
     }
     await kept.guides.start({ id: 'a1', agent, dataset: dataset || window.annzarro.getDataset().path, title: 'T', steps });
 }"""
@@ -479,7 +479,7 @@ LOCKED_MEANWHILE = """async () => {
     let answer;
     const seen = { folded: 0 };
     const guides = createGuides({ api: { startGuide: () => new Promise((done) => { answer = done; }), declineGuide: async () => ({}), endGuide: async () => ({}) },
-        page: '0123456789abcdef', dataset: () => path, foldPanel: () => { seen.folded += 1; }, declined: async () => {}, changed: () => {}, say: () => {} });
+        page: '0123456789abcdef', dataset: () => path, closePanel: () => { seen.folded += 1; }, declined: async () => {}, changed: () => {}, say: () => {} });
     const guide = { id: 'a1', agent: 'Claude Code', dataset: path, title: 'T', steps: [{ control: 'plot.options', panel: null, text: 'Words.' }] };
     const pressed = guides.start(guide);
     guides.stop();
@@ -674,7 +674,7 @@ def test_the_page_took_its_list_from_the_server(opened):
     assert json.loads((Path(__file__).resolve().parents[3] / "static" / "js" / "agents" / "contract.json").read_text())["guideControls"].keys() == CONTROLS.keys()
 
 
-# ---- the card in "For you", and the panel that folds -------------------------------------------------------------------------------------
+# ---- the card in "For you", and the panel that closes ------------------------------------------------------------------------------------
 
 RING = ".agents-guide-ring:not([hidden])"
 #: Every picture of two seconds: whether the ring was shown and lay round the control then (and whether it was seen at all)
@@ -710,12 +710,11 @@ def test_a_guide_waits_in_for_you_and_in_the_one_count(offered):
     assert page.inner_text("#agents-tab-you") == "For you (1)" and page.is_visible("#agents-pane-you .agents-guide-card")
     page.click("#agents-tab-activity")
     assert "1 guide is waiting for you." in page.inner_text(".agents-waits")
-    page.locator("#agents-panel button:text-is('Fold')").click()
-    assert page.inner_text(".agents-strip-count") == "1"
-    assert page.get_attribute("#agents-strip", "aria-label") == "Agents: unfold the panel. 1 guide is waiting for you."
+    page.click("#btn-agents")
+    assert page.is_hidden("#agents-panel") and page.inner_text(".agents-badge") == "1"
     mock.paused, mock.guides = True, []          # as the server answers it: a paused agent's guide is withdrawn
     mock.bump()
-    expect(page.locator(".agents-strip-count")).to_have_text("", timeout=30000)
+    expect(page.locator(".agents-badge")).to_be_hidden(timeout=30000)
     expect(page.locator("#btn-agents")).to_have_attribute("title", "Agents: paused", timeout=30000)
 
 
@@ -770,7 +769,7 @@ def test_a_dataset_that_does_not_open_starts_nothing(offered, server):  # noqa: 
 SWITCHING = """async ([meanwhile]) => {
     const { createGuides } = await import('/static/js/agents/guide-run.js');
     const calls = [], said = []; let open = '/a.zarr', let_go;
-    const guides = createGuides({ page: '0123456789abcdef', dataset: () => open, foldPanel: () => {}, declined: async () => {}, changed: () => {}, say: (t) => said.push(t),
+    const guides = createGuides({ page: '0123456789abcdef', dataset: () => open, closePanel: () => {}, declined: async () => {}, changed: () => {}, say: (t) => said.push(t),
         switchTo: () => new Promise((done) => { let_go = done; }),
         api: { startGuide: async (id, body) => { calls.push(body); throw Object.assign(new Error('no'), { data: { next: 'Refused.' } }); }, endGuide: async () => {}, declineGuide: async () => {} } });
     const over = guides.openAndStart({ id: 'a1', agent: 'X', dataset: '/b.zarr', title: 'T', steps: [{ control: 'plot.options', panel: null, text: 'x' }] });
@@ -801,20 +800,19 @@ def test_declining_takes_the_card_away_and_keeps_the_focus_in_the_panel(offered)
 
 
 @pytest.mark.parametrize("width", [1500, 900], ids=["wide", "narrow"])
-def test_starting_folds_the_panel_and_the_ring_waits_until_the_plots_stand_still(offered, width):
+def test_starting_closes_the_panel_and_the_ring_waits_until_the_plots_stand_still(offered, width):
     page, mock = offered(("plot.options", "Open it."), width=width)
     _panel(page)
     control = f".tile[data-tile-id='{P1}'] [data-guide='plot.options']"
     page.evaluate(WATCH, control)
     page.click(".agents-guide-card button:text-is('Start guide')")
     page.wait_for_selector(RING)
-    assert page.is_hidden("#agents-panel") and page.is_visible("#agents-strip")
+    assert page.is_hidden("#agents-panel") and "agentsRoom" not in page.evaluate("() => ({ ...document.body.dataset })")
     assert page.evaluate("() => document.activeElement.id") == "agents-guide"
     page.wait_for_function("() => window.__watch.over")
     watched = page.evaluate("() => window.__watch")
     assert watched["seen"] and watched["off"] == [], "the ring was shown beside its control"
-    expect(page.locator(".agents-strip-count")).to_have_text("", timeout=30000)          # one that runs waits for nobody
-    assert apart(rect(page.locator("#agents-guide")), rect(page.locator("#agents-strip")))
+    expect(page.locator(".agents-badge")).to_be_hidden(timeout=30000)          # one that runs waits for nobody
     with page.expect_response("**/guides/*/end"):
         page.locator("#agents-guide button", has_text="Done").click()
     assert page.locator("#agents-guide").count() == 0
@@ -865,23 +863,18 @@ def test_after_start_guide_by_the_keyboard_every_press_counts(offered):
     assert page.evaluate("() => window.__fold.heard")[:2] == ["pointerdown", "mousedown"]
 
 
-def test_the_ring_goes_while_the_panel_is_unfolded(offered):
+def test_during_a_guide_pause_is_one_press_on_the_button_away_and_the_guide_steps_aside(offered):
     page, _ = offered(("plot.options", "Open it."))
     _panel(page)
     page.click(".agents-guide-card button:text-is('Start guide')")
     page.wait_for_selector(RING)
-    for leave in ("button:text-is('Fold')", ".btn-close"):
-        if page.is_visible("#agents-strip"):
-            takes_presses(page, *middle(page.locator("#agents-strip")))          # it lies where the panel stood when Start guide was pressed
-            page.click("#agents-strip")
-        else:
-            page.click("#btn-agents")
-        page.wait_for_selector("#agents-panel:not([hidden])")
+    for leave in ("#btn-agents", "#agents-panel .btn-close"):
+        page.click("#btn-agents")
+        page.wait_for_selector("#agents-panel:not([hidden]) button:text-is('Pause all agents')")
         shown = look(page)
         assert shown["ring"] is None and shown["box"] is None, leave
-        page.click(f"#agents-panel {leave}")
+        page.click(leave)
         page.wait_for_selector(RING)
-    assert page.is_hidden("#agents-strip")
 
 
 def test_a_waiting_guide_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it(offered):

@@ -291,6 +291,9 @@ test('the row offers the levels under the cap, the other tab its Stop, and Add t
     assert.deepEqual(values(draw(grant)), ['ask', 'add']);
     assert.deepEqual(values(draw({ ...grant, max_level: 'change' })), ['ask', 'add', 'change']);
     assert.deepEqual(values(draw({ ...grant, max_level: 'ask' })), []);
+    const off = (max_level) => /[A-Z][^.]*: not offered on this AnnZarro\. Its administrator can allow it \(agent\.max_level\)\./.exec(draw({ ...grant, max_level }).textContent);
+    assert.deepEqual(['ask', 'add', 'change'].map((level) => off(level) && off(level)[0].split(':')[0]),
+        ['Adding panels or changing this view without asking', 'Changing this view without asking', null]);
     const elsewhere = draw({ ...grant, level: 'change', level_page: OTHER, max_level: 'change' });
     assert.match(elsewhere.textContent, /changes the view without asking, in another tab/);
     assert.ok(elsewhere.all().some((n) => n.tagName === 'BUTTON' && n.textContent === 'Stop'));

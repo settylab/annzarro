@@ -228,6 +228,19 @@ def _set_level(world, page, level):
     page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
 
 
+def test_the_button_says_that_an_agent_may_change_this_view_and_no_more_after_a_pause(world):
+    page = world.page()
+    said, sign = "An agent may change this view without asking.", page.locator("#btn-agents .agents-acts")
+    assert said not in page.get_attribute("#btn-agents", "aria-label") and sign.is_hidden()
+    _set_level(world, page, "change")
+    assert page.is_hidden("#agents-panel") and sign.is_visible(), "a sign of its own, not a color"
+    assert page.get_attribute("#btn-agents", "aria-label").endswith(said) and page.get_attribute("#btn-agents", "title").endswith(said)
+    page.click("#btn-agents")
+    page.click("button:text-is('Pause all agents')")
+    page.wait_for_function("(t) => !document.getElementById('btn-agents').title.includes(t)", arg=said, timeout=20000)
+    assert sign.is_hidden()
+
+
 def test_the_menu_asks_first_and_a_cancel_leaves_ask(world):
     page = world.page()
     _open_panel(page)
