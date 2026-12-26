@@ -981,6 +981,25 @@ def close_to_guests():
     return None
 
 
+def _closed_key():
+    """Whether the request names a key inside the dataset that a guest is not given: one that is not spelled plainly, or what AnnZarro
+    keeps in ``uns/annzarro`` (panel sets, whose texts are other people's)."""
+    named = {**(request.view_args or {}), **{name: request.args.get(name) for name in ("key", "data_path")}}
+    if request.endpoint not in confinement.STORE_PATH_ENDPOINTS:
+        named["path"] = request.args.get("path")
+    for name, key in named.items():
+        if name == "dataset_path" or not key:
+            continue
+        for _ in range(3):                      # a key that was encoded more than once is read as it ends up
+            key = urllib.parse.unquote(key)
+        parts = key.split("/")
+        if "\\" in key or "\0" in key or not {"", ".", ".."}.isdisjoint(parts):
+            return True
+        if [part.lower() for part in (["uns"] if name == "uns_key" else []) + parts][:2] == ["uns", "annzarro"]:
+            return True
+    return False
+
+
 def enforce():
     """``before_request`` hook: undeclared endpoints and unreadable paths answer 404."""
     endpoint = request.endpoint
@@ -1009,7 +1028,7 @@ def enforce():
     user = permissions.current_user()[0]
     named = _named(endpoint)
     if share_links.is_guest(user) and (not any(value for value, _ in named) or any(
-            len(request.args.getlist(name)) > 1 for name in confinement.PATH_ARGS + ("path",))):
+            len(request.args.getlist(name)) > 1 for name in confinement.PATH_ARGS + ("path",)) or _closed_key()):
         return not_found()          # a guest says which dataset, always, and once
     for value, segment in named:
         if not _readable(user, value) or value in g.get("unclear_names", ()):

@@ -145,3 +145,29 @@ def test_a_link_opens_nothing_where_nobody_signs_in(site):
     _, client = guest(app, own)
     app.config["test_mode"] = "off"
     assert client.get("/api/v1/data/obs", query_string={"dataset_path": own}).status_code == 401
+
+
+KEYS = ("annzarro", "annzarro/panel_sets", "annzarro%2Fpanel_sets", "annzarro%252Fpanel_sets", "AnnZarro/panel_sets", "palette/../annzarro", "palette/%2e%2e/annzarro",
+        ".%2Fannzarro", "palette%5C..%5Cannzarro", "%2Fannzarro")
+
+
+def test_panel_sets_kept_in_the_dataset_are_not_the_guests(site):
+    import zarr
+    app, data = site
+    own = os.path.join(data, "a.zarr")
+    uns = zarr.open_group(own, mode="a", use_consolidated=False)["uns"]
+    uns.require_group("annzarro").require_group("panel_sets").require_group("a-set-of-bobs")
+    uns.require_group("palette").require_group("inner")
+    zarr.consolidate_metadata(own)
+    _, client = guest(app, own)
+    own_query = {"dataset_path": own}
+    for address in ("/api/v1/data/uns/", "/api/v1/datasets/uns/", "/api/v1/datasets/a.zarr/uns/"):
+        for key in KEYS:
+            reply = client.get(address + key, query_string=own_query)
+            assert (reply.status_code, "a-set-of-bobs" in reply.get_data(as_text=True)) == (404, False), (address, key, reply.get_data()[:200])
+        assert client.get(address + "palette/inner", query_string=own_query).status_code == 200
+    for name in ("path", "data_path", "key", "column_name", "cols", "columns"):
+        for key in ("uns/annzarro/panel_sets", "../uns/annzarro/panel_sets", "obs/../uns/annzarro/panel_sets"):
+            for where in ("by_path", "obs", "obsm/X_umap", "paginated", "obsm_dataframe_columns"):
+                assert "a-set-of-bobs" not in client.get("/api/v1/data/" + where, query_string={**own_query, name: key}).get_data(as_text=True)
+    assert "annzarro" not in client.get("/api/v1/datasets/a.zarr/uns/structure").get_json()["uns_structure"]

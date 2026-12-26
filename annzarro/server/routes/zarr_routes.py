@@ -466,6 +466,8 @@ def register_zarr_routes(app, api_version):
                 
             # Get uns structure with encoding types
             uns_structure = zarr_reader.get_uns_structure(dataset_path=dataset_path)
+            if access.guest() is not None:      # what they cannot read is not offered (access._closed_key)
+                uns_structure = {key: value for key, value in uns_structure.items() if key != "annzarro"}
             
             return jsonify({
                 "dataset_path": dataset_path,
