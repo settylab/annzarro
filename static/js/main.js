@@ -2145,8 +2145,13 @@ const App = (function() {
         const tile = gd && gd.closest ? gd.closest('.tile') : null;
         // A figure is published: it carries what draws its plot and no more (utils/recipe-view.js)
         const here = SessionManager.captureView(), sent = sentView();      // an agent's drawing: what it sent, on this dataset
-        const view = recipeView(sent ? { v: here.v, annzarro: here.annzarro, ...sent, store: here.store } : here,
-            tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
+        let whole = here;
+        if (sent) {
+            // the store and the cells are what was drawn, not what was sent; a `subset` that is not there is not the same as null
+            const { subset: _, ...asSent } = sent;
+            whole = { v: here.v, annzarro: here.annzarro, ...asSent, store: here.store, ...('subset' in here ? { subset: here.subset } : {}) };
+        }
+        const view = recipeView(whole, tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
         const panelSet = { name: 'figure', dataset: view.store ? view.store.path : storeName(DataManager.getCurrentDataset()), view };
         const carries = figureBrowser() ? null : figureCarries(view);       // a headless run has nobody to tell
         if (carries) _showNotification('The figure file holds more than the picture', `So that it can be made again, it holds ${carries}.`, 'info');

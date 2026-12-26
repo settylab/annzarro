@@ -2535,6 +2535,7 @@
   "test_a_set_whose_filter_this_dataset_cannot_apply_is_drawn_on_the_default_and_says_so",
   "test_a_tab_that_runs_no_animation_frames_still_draws",
   "test_an_agents_drawing_carries_the_set_as_the_agent_sent_it",
+  "test_an_agents_drawing_records_the_sample_that_was_drawn",
   "test_drawing_a_set_with_a_filter_leaves_the_kept_filter_byte_identical",
   "test_the_apps_page_keeps_no_owner_token_and_sends_no_header_of_its_own",
   "test_the_frame_can_neither_swap_its_storage_back_nor_write_the_address",
