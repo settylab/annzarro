@@ -215,7 +215,7 @@ export function createPanel(ctx) {
     /** Show the panel or not, and with it the room the view leaves for it. */
     function place(open) {
         root.hidden = !open;
-        document.body.toggleAttribute('data-agents-room', open);
+        if (open) document.body.dataset.agentsRoom = ''; else delete document.body.dataset.agentsRoom;
         const view = document.getElementById('tile-container');
         if (sized && view) { if (open) sized.observe(view); else sized.disconnect(); }
         if (open) setTop();
