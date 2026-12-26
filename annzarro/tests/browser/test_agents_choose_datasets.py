@@ -253,20 +253,31 @@ def test_rows_have_their_names_while_the_next_state_is_on_its_way(world, made, t
     page.wait_for_selector(".agents-dialog.show")
     dialog_open(page)
     held = []
+    holding = []            # not empty: the state is held back
+
+    def state(route):
+        if holding:
+            held.append(route)
+        else:
+            route.continue_()
 
     def late(count):
         """The rows' names while the state is held back, once there are `count` of them."""
         page.wait_for_function("([sel, n]) => document.querySelectorAll(sel).length === n", arg=[row, count], timeout=30000)
         names = page.locator(row).all_text_contents()
-        page.wait_for_timeout(300)
+        for _ in range(300):            # until the page has asked for the state: after a dialog that has closed first
+            if held:
+                break
+            page.wait_for_timeout(100)
         assert held and page.locator(row).all_text_contents() == names, "the state had not come"
-        page.unroute("**/api/v1/agent/state*")
+        holding.clear()
         while held:
             held.pop().continue_()
         return names
 
     row = f".agents-row[data-grant='{agent.grant}'] .agents-scope-name"
-    page.route("**/api/v1/agent/state*", lambda route: held.append(route))
+    page.route("**/api/v1/agent/state*", state)
+    holding.append(True)
     page.click(ALLOW)
     names = late(2)
     assert "north" in names[0] and "south" in names[1], names
@@ -274,7 +285,7 @@ def test_rows_have_their_names_while_the_next_state_is_on_its_way(world, made, t
     choosing(page, f".agents-row[data-grant='{agent.grant}'] button:has-text('Choose datasets')")
     page.fill("#dsb-search", "x.zarr")
     browser_row(page, east).locator(".dsb-name").click()
-    page.route("**/api/v1/agent/state*", lambda route: held.append(route))
+    holding.append(True)
     page.click(GIVE)
     names = late(3)
     assert [side for side, name in zip(("north", "south", "east"), names) if side in name] == ["north", "south", "east"], names
