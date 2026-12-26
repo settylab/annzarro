@@ -201,3 +201,40 @@ test('columnView: reading says "…" and nothing in the header; the dataset word
     assert.equal(gone.suffix, '(not in this dataset)');
     assert.equal(gone.cell, 'no value');
 });
+
+const formula = (key, f, of) => ({ type: 'derived', key, column: '', formula: { f, of, text: key } });
+const inTime = (work, what) => { let timer; return Promise.race([work, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`never came to an end: ${what}`)), 1000); })]).finally(() => clearTimeout(timer)); };
+
+test('a formula that failed says so again when its cells change, in the same words: the table does not wait for it for ever', async () => {
+    const restore = serve(cells(3), () => [1, 2, 3]);
+    const lost = formula('lost', '$0 * 2', [{ col: 'obs_gone' }]);
+    try {
+        await inTime(TableColumns.settle('T-lost', [AGE, lost], 'cells'), 'the first read');
+        const entry = TableColumns.entry('T-lost', lost);
+        assert.equal(entry.snap.state, 'failed');
+        const { message } = entry.snap;
+        for (const n of [4, 5]) {
+            DataManager.getCells = DataManager.getCellsForPanel = () => cells(n);
+            DataManager.loadObs = async () => ({ data: { age: Array.from({ length: n }, (_, i) => i) } });
+            await inTime(TableColumns.swap('T-lost', [AGE, lost], 'cells'), `the change to ${n} cells`);
+            assert.deepEqual([entry.snap.state, entry.snap.message], ['failed', message]);
+            assert.equal(TableColumns.entry('T-lost', AGE).snap.values.length, n, 'the other column has the new values');
+        }
+    } finally { TableColumns.release('T-lost'); restore(); }
+});
+
+test('two formulas that read each other fail once for each read and come to rest', async () => {
+    const restore = serve(cells(3), () => [1, 2, 3]);
+    const keyOf = (key) => getColumnKey(formula(key, '$0', []));
+    const a = formula('a', '$0 + 1', [{ col: keyOf('b') }]), b = formula('b', '$0 + 1', [{ col: keyOf('a') }]);
+    let said = 0;
+    const off = TableColumns.on((table) => { if (table === 'T-round') said += 1; });
+    try {
+        await inTime(TableColumns.settle('T-round', [a, b], 'cells'), 'the first read');
+        said = 0;
+        await inTime(TableColumns.swap('T-round', [a, b], 'cells'), 'the change of cells');
+        await new Promise((r) => setTimeout(r, 30));
+        assert.equal(said, 2, 'each says once that it failed');
+        for (const c of [a, b]) assert.match(TableColumns.entry('T-round', c).snap.message, /reads itself/);
+    } finally { off(); TableColumns.release('T-round'); restore(); }
+});
