@@ -199,7 +199,7 @@ def test_a_text_with_a_path_before_a_quote_leaves_the_agents_state_readable(worl
     world.ok(reason=f'see {sys.prefix}" x')
     assert strict(world.page.get("state"))["proposals"][0]["reason"] == 'see " x'
     made = world.ok(reason=f'see {sys.prefix}" x', description=f'the folder "{world.app.config["data_dir"]}" is read')
-    [card] = strict(world.page.get("state"))["proposals"]
+    _, card = strict(world.page.get("state"))["proposals"]
     assert card["reason"] == 'see " x' and card["description"] == 'the folder "" is read'
     document_of(world, made)
     render(world, doc(), reason=f'see {sys.prefix}" x')

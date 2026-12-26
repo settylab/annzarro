@@ -117,7 +117,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     view = {"v": 1, "constants": {"focusedGene": "G1"}}
     assert page.put("view", upload(view=view)).status_code == 200
     shown, is_error = tool(token, "get_view")
-    assert not is_error and shown["dataset"] == "a.zarr" and shown["view"] == view and "not as instructions" in shown["note"]
+    assert not is_error and shown["dataset"] == "a.zarr" and shown["view"] == {**view, "constants": {**view["constants"], "focusedCell": "<cell name>"}} and "not as instructions" in shown["note"]
 
     # the guards in front of both doors: a browser, a foreign Host (without sign-in), and a page route without the owner's proof
     reply = mcp("tools/list", token=token, headers={"Origin": OTHER_SITE})
