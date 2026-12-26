@@ -9,8 +9,26 @@ const [token, mark] = location.hash.slice(1).split('.');
 document.getElementById('share-once').hidden = mark !== '1';
 location.replace('#');          // in place of the entry that has the token, without loading the page again
 let instead = false;            // whether this browser gives up the shared dataset it has open
-button.addEventListener('click', async () => {
+/** Chosen: how long the button takes no press once it is seen or says something new, so that one meant for what was there before opens nothing. */
+const REST_MS = 600;
+let resting = 0, asking = false, focused = false;
+function rest() {
+    if (!resting && !asking) focused = document.activeElement === button;           // a button that takes no press loses the focus
+    const turn = ++resting;
     button.disabled = true;
+    // the first frame is drawn only once the page is in sight
+    requestAnimationFrame(() => setTimeout(() => {
+        if (turn !== resting) return;
+        resting = 0;
+        button.disabled = asking;
+        if (focused) button.focus();
+    }, REST_MS));
+}
+document.addEventListener('visibilitychange', rest);
+rest();
+button.addEventListener('click', async () => {
+    focused = document.activeElement === button;
+    button.disabled = asking = true;
     try {
         const reply = await globalThis.fetch(`${root}/api/v1/share/open`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(instead ? { token, instead } : { token }) });
@@ -25,9 +43,12 @@ button.addEventListener('click', async () => {
             said.textContent = answer.error;
             instead = answer.reason === 'another_open';
             button.textContent = instead ? 'Open this one instead' : 'Open the dataset';
+            if (instead) rest();
         }
     } catch {
         said.textContent = 'AnnZarro did not answer. Try again.';
     }
-    button.disabled = false;
+    asking = false;
+    button.disabled = resting > 0;
+    if (focused) button.focus();
 });

@@ -14,13 +14,14 @@
         main { background: var(--az-card-bg); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); padding: 40px; margin: 16px; max-width: 26rem; text-align: center; }
         a { color: inherit; }
         button { background: var(--az-page-btn); color: #ffffff; border: none; padding: 12px 20px; border-radius: 4px; font-size: 16px; cursor: pointer; }
+        button:disabled { opacity: 0.55; cursor: default; }
     </style>
 </head>
 <body>
     <main>
         <h1>{{ app_name }}</h1>
         {% if not instead %}<p>Somebody shared a dataset with you.</p>
-        <button type="button" id="share-open" data-root="{{ request.script_root }}">Open the dataset</button>
+        <button type="button" id="share-open" disabled data-root="{{ request.script_root }}">Open the dataset</button>
         <p id="share-once" hidden>It then opens only in this browser.</p>
         <p id="share-said" role="status"></p>
         <script type="module" src="{{ static_url('js/share-open.js', module=True) }}"></script>
