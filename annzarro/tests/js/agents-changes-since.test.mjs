@@ -229,7 +229,7 @@ test('a list as long as a set can hold is compared in one pass, in the card, the
 });
 
 test('what the user had is never read from a line of another panel, whatever its id', () => {
-    const line = (panel, label, old, of) => ({ panel, head: '“M” ', row: { label, old, new: '9' }, old, new: '9', of });
+    const line = (panel, label, old, of) => ({ panel, head: '“M” ', row: { label, old, new: '9', ours: [true, true] }, old, new: '9', of });
     const none = { filters: [], reach: [], losses: [] }, told = { ...none, others: [line('p', 'Size', '8', ['pointSize'])] };
     // the ids and settings below, joined with a sign between them, read like the panel, the title and the label of the line above
     for (const other of [line('p|“M”', 'Size', '7', ['|Size']), line('p|“M” ', '', '7', ['Size']), { ...line('p|“M” |Size', '', '7', ['x']), head: '' }]) {

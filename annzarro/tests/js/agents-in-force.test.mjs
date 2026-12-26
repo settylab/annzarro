@@ -11,6 +11,7 @@ const { DESCRIPTORS, switchedBy } = await load('panels/schema/index.js');
 const { TOLD_TOGETHER } = await load('utils/panel-summary.js');
 await load('panels/registrations.js');
 const { diffViews } = await load('utils/view-diff.js');
+const { changeLines } = await load('agents/proposal-check.js');
 
 /** The first value, far from every default; the second and the third are what is set. */
 const VALUES = { pointSize: [1.37, 8, 7], pointOpacity: [0.13, 0.4, 0.6], valueRef: [1.37, 8, 7] };
@@ -73,4 +74,28 @@ test('a kept value that changes while it is off is told as off', () => {
     const at = (valueRef) => ({ 'cell-gene-1': { title: 'Mine', valueRef, valueRefOff: true } });
     const { changes } = diffViews({ view: view(at(1)) }, { view: view(at(2)), origin: 'proposal' }).panels[0];
     assert.deepEqual(changes.filter((c) => c.of?.includes('valueRef')).map((c) => [c.label, c.old, c.new]), [['Reference value', 'off (1)', 'off (2)']]);
+});
+
+test('a word stands without quotes only where it is ours, whatever a title, a column, a level or a palette is called', () => {
+    const lines = (type, from, to, more = {}) => {
+        const at = ({ constants, ...config }) => ({ view: { ...view({ [`${type}-1`]: { title: 'Mine', ...config } }), constants } });
+        return changeLines(diffViews(at(from), { ...at(to), origin: 'proposal', ...more }));
+    };
+    const column = (key) => ({ type: 'obs', key, column: '' }), plot = { x: column('A'), y: column('B'), color: column('A') };
+    for (const word of ['off', 'on', 'none', 'default', 'automatic', 'automatic (3.5)', 'off (1)', '5', '-3.5']) {
+        const quoted = `“${word}”`;
+        assert.deepEqual(lines('cell-plot', plot, { ...plot, title: word }), [`${quoted} Title: “Mine” → ${quoted}`]);
+        assert.deepEqual(lines('cell-plot', { ...plot, title: word }, plot), [`“Mine” Title: ${quoted} → “Mine”`]);
+        assert.deepEqual(lines('cell-plot', plot, { ...plot, color: column(word) }), [`“Mine” Color by: “A” → ${quoted}`]);
+        assert.deepEqual(lines('cell-plot', plot, { ...plot, color: { ...plot.color, hiddenLevels: [`c:${word}`] } }), [`“Mine” Color by, now hidden: ${quoted}`]);
+        assert.deepEqual(lines('cell-plot', plot, { ...plot, xaxisTitle: word }).map((line) => ([quoted, `“"${word}"”`].some((text) => line.endsWith(`: ${text}`)) ? quoted : line)), [quoted]);
+        assert.deepEqual(lines('cell-grouping', { partitionings: [{ source: column('A') }], separator: '|' }, { partitionings: [{ source: column('A') }], separator: word }).map((line) => (line.endsWith(quoted) ? quoted : line)), [quoted]);
+        assert.deepEqual(lines('cell-plot', plot, { ...plot, constants: { focusedGene: word } }).map((line) => (line.endsWith(`none → ${quoted}`) ? quoted : line)), [quoted], 'the focused gene');
+    }
+    // and what is ours has none
+    for (const [type, from, to, line] of [
+        ['cell-plot', plot, { ...plot, hideOutliers: true }, 'Hide outliers: off → on'], ['cell-plot', plot, { ...plot, color: { type: 'none', key: '', column: '' } }, 'Color by: “A” → none'],
+        ['cell-plot', { ...plot, pointSize: 3, autoPointSize: false }, { ...plot, pointSize: 9, autoPointSize: false }, 'Point size: 3 → 9'], ['cell-plot', plot, { ...plot, colorScale: 'Viridis' }, 'Color map: default → “Viridis”'],
+        ['cell-gene', { valueRef: 1 }, { valueRef: 1, valueRefOff: true }, 'Reference value: 1 → off'],
+    ]) assert.deepEqual(lines(type, from, to), [`“Mine” ${line}`]);
 });

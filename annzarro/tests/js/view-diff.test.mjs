@@ -41,7 +41,7 @@ test("New, Changed, Unchanged and Closed by this, with old and new values", () =
   assert.equal(status(d, "gene-plot-3"), "closed");
   assert.equal(d.same, false);
   const change = d.panels.find(p => p.id === "cell-plot-2").changes;
-  assert.deepEqual(change, [{ label: "Color map", old: "default", new: "Viridis", of: ["colorScale"] }]);
+  assert.deepEqual(change, [{ label: "Color map", old: "default", new: "Viridis", ours: [true, false], of: ["colorScale"] }]);
   assert.equal(changeText(change[0]), "Color map: default → Viridis");
   assert.deepEqual(d.counts, { new: 1, changed: 1, unchanged: 1, closed: 1, arrivesClosed: 0 });
 });
@@ -50,7 +50,7 @@ test("a changed input shows both values; a title change is a change", () => {
   const before = view({ open: { "cell-plot-1": plot({ title: "A" }) } });
   const after = view({ open: { "cell-plot-1": plot({ title: "B", color: { type: "obs", key: "age", column: "" } }) } });
   const c = diffViews(side(before), side(after)).panels[0].changes;
-  assert.deepEqual(c.find(x => x.label === "Color by"), { label: "Color by", old: "cell_type", new: "age", of: ["color"] });
+  assert.deepEqual(c.find(x => x.label === "Color by"), { label: "Color by", old: "cell_type", new: "age", ours: [false, false], of: ["color"] });
   assert.deepEqual(c.find(x => x.label === "Title"), { label: "Title", old: "A", new: "B", of: ["title"] });
 });
 
@@ -163,7 +163,7 @@ test("focus and subset changes come first, in their own list, as old and new", (
   const after = view({ constants: { focusedGene: "MPO", focusedCell: { name: "AAAC" }, taxonomyId: 9606 }, subset: null });
   const d = diffViews(side(before), side(after));
   assert.deepEqual(d.view.map(c => c.key), ["focusedGene", "focusedCell", "taxonomyId", "subset"]);
-  assert.deepEqual(d.view[0], { key: "focusedGene", label: "Focused gene", old: "CD3E", new: "MPO" });
+  assert.deepEqual(d.view[0], { key: "focusedGene", label: "Focused gene", old: "CD3E", new: "MPO", ours: [false, false] });
   assert.equal(d.view[1].new, "AAAC");
   assert.equal(d.view[1].old, "none");
   assert.deepEqual(d.view[3], { key: "subset", label: "Cells shown", old: "1,000 cells", new: "every cell" });

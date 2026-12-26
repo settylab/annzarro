@@ -148,17 +148,17 @@ const VALUES = 100;
 /** The length of a value in the notice (chosen). */
 const VALUE = 30;      // contract-value-ok: a character count, not limits.levelRenewS seconds
 
-/** Every word of a line is AnnZarro's own or stands in quotes, as a title or a value can be an agent's: bare are numbers and the words a switch or an absent value has. */
-const valueText = (label, value, most = VALUE) => (/^-?\d+(\.\d+)?$|^(automatic|off)( \(-?\d+(\.\d+)?\))?$/.test(value) || (!/title/i.test(label) && ['on', 'off', 'default', 'none'].includes(value)) ? value : quoted(value, most));
+/** Every word of a line is AnnZarro's own or stands in quotes, as a title or a value can be an agent's: bare is what the comparison says is `ours`, never what looks like it. */
+const valueText = (ours, value, most = VALUE) => (ours ? value : quoted(value, most));
 
-/** A change in a line, its values cut unless `whole`. `other`: who set the value before, where that was not the user, and what the user had (undefined: what it is now). */
-function changeLine({ key, label, old, new: now, holds }, whole = false, other = null) {
+/** A change in a line, its values cut unless `whole`. `other`: who set the value before, where that was not the user, and what the user had (undefined: what it is now), `ours`: in AnnZarro's words. */
+function changeLine({ key, label, old, new: now, holds, ours: [wasOurs, isOurs] = [] }, whole = false, other = null) {
     if (key === 'follows') return 'follows a panel that changes, so it may show other cells or genes';       // its label holds that panel's title
     const [long, short] = whole ? [Infinity, Infinity] : [VALUES, VALUE], more = holds ? ` (${whole ? holds : oneLine(holds, VALUES)})` : '';
-    if (old === null) return now === null ? label : `${label}: ${valueText(label, now, long)}${more}`;
+    if (old === null) return now === null ? label : `${label}: ${valueText(isOurs, now, long)}${more}`;
     const [was, will] = cutApart(old, now, short);
-    const theirs = other ? ` (${other.by})` : '', yours = !other ? '' : other.yours === undefined ? ', as you had it' : `, yours was ${valueText(label, other.yours ?? 'none', short)}`;
-    return `${label}: ${valueText(label, was, short)}${theirs} → ${valueText(label, will, short)}${more}${yours}`;
+    const theirs = other ? ` (${other.by})` : '', yours = !other ? '' : other.yours === undefined ? ', as you had it' : `, yours was ${valueText(other.ours || other.yours === null, other.yours ?? 'none', short)}`;
+    return `${label}: ${valueText(wasOurs, was, short)}${theirs} → ${valueText(isOurs, will, short)}${more}${yours}`;
 }
 
 /** The lines `told` where the value before may be another agent's: `had`, the same against what the user had. `by`: whose it is. */
@@ -170,7 +170,7 @@ export function withOther(told, had, by) {
         const mine = theirs.byPlace.get(at(line));
         if (line.old === undefined || (!line.row ? false : line.old === null) || (mine && mine.old === line.old)) return line;
         const known = mine || !settings(line).some((s) => theirs.told.has(s));
-        return known ? { ...line, ...write(line, { by, yours: mine ? mine.old : undefined }) } : line;
+        return known ? { ...line, ...write(line, { by, yours: mine ? mine.old : undefined, ours: mine?.row?.ours?.[0] }) } : line;
     });
     return { ...told, filters: mark(told.filters, places(had.filters), (l, other) => { const text = filterText(l.head, l.old, l.new, other); return { text, whole: text + l.whole.slice(l.text.length) }; }),
         others: mark(told.others, places(had.others), (l, other) => ({ text: l.head + changeLine(l.row, false, other), whole: l.head + changeLine(l.row, true, other) })) };

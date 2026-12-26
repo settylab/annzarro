@@ -74,6 +74,9 @@ export function valueText(value, titleOf, depth = 0) {
 
 const some = (items, titleOf) => items.map((v) => valueText(v, titleOf)).join(', ');
 
+/** Whether the text of a value is AnnZarro's own word or a number: nothing there, a switch, a number, no source. Any other text can be anybody's. */
+export const isOurs = (v) => absent(v) || ['boolean', 'number'].includes(typeof v) || (isObject(v) && v.type === 'none' && isSource(v));
+
 /** The items of `list` that `other` has not, each as often as it is there more. One pass, by the text of each: a list can hold a hundred thousand. */
 function beyond(list, other) {
     const left = new Map();
@@ -153,7 +156,7 @@ function namesOf(list, titleOf, named) {
  * @param {{titleOf?: (id: string) => ?string, unset?: string, known?: (key: string) => boolean, named?: *}} [ctx] - `named`: `a` with the names given by hand; `unset`: the word for a setting that is not given; `known`: whether
  *   AnnZarro has a setting of that name: any other can be anybody's text, and stands in quotes
  * @param {string[]} [path] - the keys that led here
- * @returns {Array<{path: string[], label: string, old: ?string, new: ?string}>} none when the two mean the same
+ * @returns {Array<{path: string[], label: string, old: ?string, new: ?string, ours: ?boolean[]}>} `ours`: of the old and the new value, that its words are AnnZarro's; none when the two mean the same
  */
 export function valueDiff(a, b, label, ctx = {}, path = []) {
     if (equal(a, b) || path.length > DEEP) return [];
@@ -162,7 +165,9 @@ export function valueDiff(a, b, label, ctx = {}, path = []) {
     const given = path.length ? undefined : [a, b].find((v) => typeof v === 'boolean');
     const list = Array.isArray(a) || Array.isArray(b);
     const say = (v) => (!absent(v) ? valueText(v, titleOf) : unset ? unset : list ? 'none' : given === undefined ? 'default' : given ? 'off' : 'on');
-    const row = (was, will, more = '') => [{ path, label: label + more, old: was, new: will }];
+    // `ours`: of each of the two, that its words are AnnZarro's: whoever writes for an agent puts everything else in quotes
+    const row = (was, will, more = '', ours = [false, false]) => [{ path, label: label + more, old: was, new: will, ours }];
+    const said = (was, will) => row(say(was), say(will), '', [was, will].map((v) => isOurs(v) && !(absent(v) && unset)));
     const inSight = (hidden, shown) => [...(hidden.length ? [{ path, label: `${label}, now hidden`, old: null, new: some(hidden, titleOf) }] : []),
         ...(shown.length ? [{ path, label: `${label}, now shown`, old: null, new: some(shown, titleOf) }] : [])];
     const words = (key) => (label === 'Margins' && SIDES[key] ? SIDES[key] : known(key) ? keyWords(key) : quotedLine(wordOf(key), SHORT));
@@ -170,9 +175,9 @@ export function valueDiff(a, b, label, ctx = {}, path = []) {
     if (isSource(a) || isSource(b)) {
         const [was, will] = [a, b].map((v) => (isSource(v) || isObject(v) ? v : {}));
         const moved = !['type', 'key', 'column'].every((k) => equal(was[k], will[k]));
-        const [old, now] = [say(isSource(a) ? a : null), say(isSource(b) ? b : null)];
+        const sides = [a, b].map((v) => (isSource(v) ? v : null)), [old, now] = sides.map(say);
         const kind = (v, text) => (isSource(v) ? `${text} (${v.type})` : text);
-        const rows = moved ? row(old === now ? kind(a, old) : old, old === now ? kind(b, now) : now) : [];
+        const rows = !moved ? [] : old === now ? row(kind(a, old), kind(b, now)) : said(...sides);
         const rest = Object.keys({ ...was, ...will }).filter((k) => !['type', 'key', 'column', ...NOT_THE_SOURCE].includes(k));
         return [...rows, ...rest.flatMap((k) => into(was[k], will[k], k))];
     }
@@ -200,7 +205,7 @@ export function valueDiff(a, b, label, ctx = {}, path = []) {
             const at = new Map(was.map((v, i) => [v, i]));
             return gone.flatMap((v, i) => valueDiff(isSource(v) ? v : { ...v }, come[i], gone.length + was.length > 2 ? `${label} ${at.get(v) + 1}` : label, ctx, [...path, String(at.get(v))]));
         }
-        if (was.length <= WHOLE && will.length <= WHOLE && isLeaf(was) && isLeaf(will)) return row(say(was.length ? was : null), say(will.length ? will : null));
+        if (was.length <= WHOLE && will.length <= WHOLE && isLeaf(was) && isLeaf(will)) return said(was.length ? was : null, will.length ? will : null);
         return [...(gone.length ? [{ path, label: `${label}, taken out`, old: null, new: some(gone, titleOf) }] : []),
             ...(come.length ? [{ path, label: `${label}, added`, old: null, new: some(come, titleOf) }] : [])];
     }
@@ -217,10 +222,8 @@ export function valueDiff(a, b, label, ctx = {}, path = []) {
         const [was, will] = [a, b].map((v) => (isObject(v) ? v : {}));
         const parts = Object.keys({ ...was, ...will }).filter((k) => !NOT_THE_SOURCE.includes(k)).flatMap((k) => into(was[k], will[k], k));
         if (parts.length && isObject(a) === isObject(b)) return parts;
-        return parts.length && (absent(a) || absent(b)) ? parts : row(say(a), say(b));
+        return parts.length && (absent(a) || absent(b)) ? parts : said(a, b);
     }
-    const [old, now] = [say(a), say(b)];
     // two values of one text are told as they are written
-    if (old === now) return row(JSON.stringify(a ?? null), JSON.stringify(b ?? null));
-    return row(old, now);
+    return say(a) === say(b) ? row(JSON.stringify(a ?? null), JSON.stringify(b ?? null)) : said(a, b);
 }

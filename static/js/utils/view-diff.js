@@ -32,7 +32,7 @@ import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
 import { isLookKey, viewStyleChange } from './session-style.js';
-import { valueDiff, valueText, keyWords } from './value-diff.js';
+import { valueDiff, valueText, keyWords, isOurs } from './value-diff.js';
 import { cutApart } from './one-line.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
@@ -138,7 +138,7 @@ function viewChanges(before, after) {
         // a row only for a value that is there and differs: null, an empty text or an absent key says nothing (opening does not clear a focus)
         const v = will[key];
         if (v === undefined || v === null || v === '') continue;
-        if (!same(was[key] ?? null, v)) out.push({ key, label, old: focusText(was[key]), new: focusText(v) });
+        if (!same(was[key] ?? null, v)) out.push({ key, label, old: focusText(was[key]), new: focusText(v), ours: [isOurs(was[key]) && typeof was[key] !== 'number', false] });
     }
     // the row is the page's own comparison (main.js applyView: utils/subset.js sameSubset), so the card says "changes" exactly when opening applies a subset
     if (after.view && after.view.subset !== undefined && !sameSubset(before.view ? before.view.subset : undefined, after.view.subset)) {
@@ -178,7 +178,7 @@ function switchedRows(type, keys, was, a, b) {
         const kept = a[by] === true && b[by] === true, shown = word === 'automatic' && !was._closed ? was[key] : undefined;
         const [old, now] = [[a, kept ? a[key] : shown], [b, kept ? b[key] : undefined]]
             .map(([form, beside]) => (form[by] !== true ? valueText(form[key]) : Number.isFinite(beside) ? `${word} (${valueText(beside)})` : word));
-        out.push({ label: wordsOf(type, key), old, new: now, ...rowsKey([by, key]) });
+        out.push({ label: wordsOf(type, key), old, new: now, ours: [a, b].map((form) => form[by] === true || isOurs(form[key])), ...rowsKey([by, key]) });
     }
     return out;
 }
@@ -192,7 +192,8 @@ function summaryChanges(was, will) {
         for (const label of [...now.keys(), ...[...old.keys()].filter(k => !now.has(k))]) {
             const a = old.has(label) ? String(old.get(label).value) : absent;
             const b = now.has(label) ? String(now.get(label).value) : absent;
-            if (a !== b) out.push({ label, old: a, new: b, keys: (now.get(label) || old.get(label)).keys || [] });
+            // a row that is not there is told by our word
+            if (a !== b) out.push({ label, old: a, new: b, ours: [!old.has(label), !now.has(label)], keys: (now.get(label) || old.get(label)).keys || [] });
         }
     }
     return out;
@@ -204,7 +205,7 @@ const LEAVES_OUT = ['unticked', 'ticked', 'levels', 'rest', 'binning', 'hiddenLe
 /** The two values of a setting nobody declared, each as one text. */
 const unknownValues = (key, a, b) => {
     const [old, now] = cutApart(...[a, b].map((v) => (v === undefined ? 'none' : `${key}: ${valueText(v)}`)), Infinity);
-    return { old, new: now };
+    return { old, new: now, ours: [a, b].map((v) => v === undefined) };
 };
 /** A list of the names given by hand in the order of what they are of: another order of it is no change. */
 const inOrder = (v) => (Array.isArray(v) && v.every((o) => o && o.name !== undefined) ? [...v].sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1)) : v);
@@ -281,7 +282,7 @@ function changed(was, will, titles, env) {
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
         .filter(r => r.keys.length && !r.keys.some(isSaid) && !r.keys.some(k => chosen.includes(k)) && r.keys.every(k => plain(a[k]) && plain(b[k])));
     const hides = (k, path = []) => leavesOut(will.type, k, [a, b]) || path.some(part => LEAVES_OUT.includes(part));
-    out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some((k) => hides(k)) ? { hides: true } : {}), ...rowsKey(keys) })));
+    out.push(...rows.map(({ label, old, new: now, ours, keys }) => ({ label, old, new: now, ours: [a, b].map((form, i) => ours[i] || (keys.length === 1 && typeof form[keys[0]] === 'number')), ...(keys.some((k) => hides(k)) ? { hides: true } : {}), ...rowsKey(keys) })));
     for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null, of: [k] });
     const switched = switchedRows(will.type, differing, was.config || {}, a, b);
     out.push(...switched);
