@@ -246,7 +246,7 @@ const followsOf = (panel, env) => {
     return [...(typeof id === 'string' && id && id !== 'none' ? [id] : []), ...(env.uses.get(panel.id) || [])];
 };
 
-/** A side without the names the page keeps for other datasets: it looks after them itself. Those in a view an agent wrote are the agent's, and count. */
+/** A side without the names the page keeps for other datasets: it looks after them itself. The server takes them out of a view an agent wrote, so there none are left out here: one that came would count. */
 const bare = (side) => ({ ...side, view: withoutKeptNames(side.view), ...(side.panels ? { panels: withoutKeptNames({ panels: side.panels }).panels } : {}) });
 
 /**
