@@ -342,6 +342,26 @@ def test_cleaning_takes_the_user_s_keys_from_every_panel_and_nothing_from_inside
     assert listed == {"panelConfigs": [kept], "view": {"layout": {"panelConfigs": [kept]}}}
 
 
+def test_a_set_of_an_agent_does_not_say_what_a_data_source_is_called():
+    """The page writes ``label`` and ``labelFull`` of a source; from a set they would stand in its lines, axes and legends for another column."""
+    says = {"label": "CD4", "labelFull": "CD4\nlog"}
+    obs, group = {"type": "obs", "key": "batch", "column": ""}, {"type": "cell-group", "key": "cell-grouping-1"}
+    panels = {"cell-plot-1": {"color": {**obs, **says}, "colorMap": {"type": "#f00", "label": "#0f0"}},
+              "cell-grouping-1": {"partitionings": [{"source": {**obs, **says}, "labels": {"label": "Mine"}}], "groupOverrides": [{"name": "0", "label": "B cells"}]},
+              "cell-table-1": {"columns": [{**obs, **says, "name": "My column"}]},
+              "cell-gene-1": {"cellAxis": {**group, **says}, "sections": [{"source": "gene-signature-1", "color": {**obs, **says}}]},
+              "cell-count-1": {"sets": [{"name": "T", "source": {**group, **says}, "member": {"group": ["1"]}}], "value": {"factor": {"source": {**obs, **says}}}}}
+    wanted = {"cell-plot-1": {"color": obs, "colorMap": {"type": "#f00", "label": "#0f0"}},
+              "cell-grouping-1": {"partitionings": [{"source": obs, "labels": {"label": "Mine"}}], "groupOverrides": [{"name": "0", "label": "B cells"}]},
+              "cell-table-1": {"columns": [{**obs, "name": "My column"}]},
+              "cell-gene-1": {"cellAxis": group, "sections": [{"source": "gene-signature-1", "color": obs}]},
+              "cell-count-1": {"sets": [{"name": "T", "source": group, "member": {"group": ["1"]}}], "value": {"factor": {"source": obs}}}}
+    assert schema.drop_user_keys({"view": {"layout": {"panelConfigs": panels}}}) == {"view": {"layout": {"panelConfigs": wanted}}}
+    from annzarro.server.agent import proposal_form
+    made = proposal_form.prepare({"view": {"v": 1, "layout": {"v": 1, "hierarchy": [], "panelConfigs": panels}}}, "d")
+    assert "CD4" not in str(made) and "B cells" in str(made), made
+
+
 def test_an_agents_set_cannot_bring_names_the_page_keeps_of_another_dataset(w):
     """The page would say them in a notice of its own: "Names and colors of groups came along from ..."."""
     token, _ = w.agent()

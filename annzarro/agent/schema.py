@@ -105,8 +105,18 @@ def drop_user_keys(document: Any) -> Any:
     """A copy of ``document`` without the user's own keys and the page's (``PAGE_KEYS``) in any panel's settings, whatever the panel's type: every place the page
     reads settings from, which are ``view.layout.panelConfigs``, the flat ``view.panels`` list and the pre-0.4 ``panelConfigs``
     (each an entry and its ``config``). A map inside a setting (colours by category, say) keeps a key that happens to have such a
-    name."""
+    name. A data source at any depth loses ``label`` and ``labelFull``: the page writes there what the source is called, and would show what a set says."""
     owned = user_owned_keys() | PAGE_KEYS
+    types = {*slots(), *sources()}
+
+    def named_by_the_page(value):
+        if isinstance(value, list):
+            return [named_by_the_page(v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        kind = value.get("type")
+        source = isinstance(kind, str) and (kind in types or "key" in value)
+        return {k: named_by_the_page(v) for k, v in value.items() if not (source and k in ("label", "labelFull"))}
 
     def settings(config):
         if not isinstance(config, dict):
@@ -114,7 +124,7 @@ def drop_user_keys(document: Any) -> Any:
         cleaned = {k: v for k, v in config.items() if k not in owned}
         if isinstance(cleaned.get("config"), dict):
             cleaned["config"] = {k: v for k, v in cleaned["config"].items() if k not in owned}
-        return cleaned
+        return {k: named_by_the_page(v) for k, v in cleaned.items()}
 
     def panels(configs):
         if isinstance(configs, dict):
