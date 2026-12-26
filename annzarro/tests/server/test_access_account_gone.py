@@ -1,6 +1,7 @@
 """Who asks is settled once for a request: an account that is removed while its own request runs is told of nothing it was not granted.
 
 And which addresses answer somebody who is not signed in: all others ask for the sign-in, whether or not a path is named."""
+import itertools
 import os
 import re
 import time
@@ -114,12 +115,13 @@ def test_only_these_addresses_answer_without_a_sign_in(tmp_path, monkeypatch):
         for rule in app.url_map.iter_rules():
             for method in sorted(rule.methods - {"HEAD", "OPTIONS"}):
                 url = re.sub(r"<(?:[a-z]+:)?([a-z_]+)>", "a.zarr", rule.rule)
-                for named in ({}, {"dataset_path": "a.zarr", "dir": data, "path": data}):
+                # as a program asks, and as a browser on the page does: some addresses take only the one, some only the other
+                for named, sent in itertools.product(({}, {"dataset_path": "a.zarr", "dir": data, "path": data}), ({}, {"Origin": "http://localhost"})):
                     client = app.test_client()
                     if who != "nobody":
                         with client.session_transaction() as session:
                             session.update(user_id="ghost", is_admin=True, login_at=time.time(), last_activity=time.time())
-                    reply = client.open(url, method=method, query_string=named, json={} if method != "GET" else None)
+                    reply = client.open(url, method=method, query_string=named, json={} if method != "GET" else None, headers=sent)
                     if "/login" in reply.headers.get("Location", ""):
                         continue            # it holds the address that was asked for
                     assert data not in reply.get_data(as_text=True), (who, method, rule.rule)
