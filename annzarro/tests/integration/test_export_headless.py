@@ -155,8 +155,8 @@ def test_each_file_is_exactly_what_the_pages_own_export_hook_returns(work, first
         for fmt in ("png", "svg"):
             hook = hook_images[(pid, fmt)]
             made = (out / f"{stem}.{fmt}").read_bytes()
-            # the figure is the same bytes, the recipe apart. In a staged run one plot is on the page, so the recipe records the
-            # exported panel as the page resolved it (as the hook records it) and every other panel as the set saved it
+            # the figure is the same bytes, the recipe apart. In a staged run one plot is on the page, and the recipe records it as
+            # the page resolved it, as the hook does
             body_made, recipe_made = split_recipe(made, fmt)
             body_hook, recipe_hook = split_recipe(image_bytes(hook, fmt), fmt)
             assert body_made == body_hook, f"{pid} {fmt} differs from the hook"

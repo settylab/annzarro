@@ -92,7 +92,8 @@ that has it and the panel shows it again, as saved.
 ## Figures that carry their own recipe
 
 Every PNG and SVG exported from a plot ({doc}`export`) carries what draws it: that plot's settings and those of the
-panels it reads (a table that filters it, a grouping that colors it), the cells shown, the focused cell or gene where the
+panels it reads (a table that filters it, a grouping that colors it), each as a whole, also a setting that the picture
+does not show; the cells shown, the focused cell or gene where the
 picture draws or follows it, the dataset's **file name** and digests that recognize it, the export size and the AnnZarro
 version. So a filter the picture hangs on, a list of genes or cells it is drawn from and names given to groups are in the
 file; a notice says so at the export. It holds no folder or path, no names of the dataset's other fields and no other

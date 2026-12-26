@@ -1,9 +1,9 @@
 /**
  * The saved view a figure's recipe carries (main.js _figureRecipe): the exported plot and the panels it is drawn from,
- * made the same from every window. A figure is handed on, so this is a list of what goes into it
- * (utils/figure-fields.js, utils/shared-store.js), never of what is taken out:
- *   - the plot, and every panel it reads, directly or through another one (utils/panel-references.js); a table that
- *     only filters comes without its title, and without the columns its filter does not use;
+ * made the same from every window. A figure is handed on:
+ *   - the plot, and every panel it reads, directly or through another one (utils/panel-references.js), each WHOLE but
+ *     for what LEFT_OUT names: a setting nobody thought of is carried, so it never draws another picture. No other panel
+ *     goes in. A table that only filters comes without its title, and without the columns its filter does not use;
  *   - the focused cell and gene only where the picture draws them or follows them;
  *   - the store by its file name and digests: no folder, no field names;
  *   - the automatic point size and opacity are what a figure is DRAWN with, not what a tile resolved for its window: the
@@ -13,17 +13,24 @@
 import { referencesOf } from './panel-references.js';
 import { panelTypeFromTileId } from './deeplink.js';
 import { sharedStore } from './shared-store.js';
-import { PANEL_KEYS, SOURCE_KEYS } from './figure-fields.js';
 import { getColumnKey } from './column-key.js';
 
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const only = (object, keys) => Object.fromEntries(keys.filter((key) => object[key] !== undefined).map((key) => [key, object[key]]));
 
-/** `value` without any `history` (the choices a panel remembers), copied. */
+/**
+ * What a panel's settings hold and a figure never does, at any depth: the choices remembered for other data (`history`),
+ * the fields shown on hovering (`hoverInfo`), an answer given to a question (`consent`) and the names kept for other
+ * datasets (`namesOf`). A panel's own bookkeeping (a key starting `_`) is no setting.
+ */
+// export-unused-ok: the Node test holds a panel against it
+export const LEFT_OUT = Object.freeze(['history', 'hoverInfo', 'consent', 'namesOf']);
+
+/** `value` without what LEFT_OUT names, copied. */
 function forgetful(value) {
     if (Array.isArray(value)) return value.map(forgetful);
     if (!isObject(value)) return value;
-    return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'history' && !k.startsWith('_')).map(([k, v]) => [k, forgetful(v)]));
+    return Object.fromEntries(Object.entries(value).filter(([k]) => !LEFT_OUT.includes(k) && !k.startsWith('_')).map(([k, v]) => [k, forgetful(v)]));
 }
 
 /** The column keys the conditions of a table's filter name. */
@@ -34,38 +41,33 @@ function filtered(node, out = []) {
     return out;
 }
 
-/** One panel's configuration, cut to its list. */
-function cutPanel(id, cfg) {
-    const type = panelTypeFromTileId(id);
-    const out = forgetful(only(cfg, PANEL_KEYS[type] || ['id']));
-    if (type === 'cell-plot' || type === 'gene-plot') {
-        for (const axis of ['x', 'y', 'z', 'color']) if (isObject(out[axis])) out[axis] = only(out[axis], SOURCE_KEYS);
-    }
+/** A table that only filters: without its title and, having no search, without the columns its filter does not use. */
+function onlyFilters(table) {
+    delete table.title;
     // a search reads every column; without one only the columns the filter names change what passes
-    if ((type === 'cell-table' || type === 'gene-table') && Array.isArray(out.columns) && !out.searchText) {
-        const named = filtered(out.searchBuilderConfig);
-        out.columns = out.columns.filter((column) => named.includes(getColumnKey(column)));
+    if (Array.isArray(table.columns) && !table.searchText) {
+        const named = filtered(table.searchBuilderConfig);
+        table.columns = table.columns.filter((column) => named.includes(getColumnKey(column)));
     }
-    return out;
 }
 
-/** The exported panel and those it reads, each cut; and which of them are only filters. */
+/** The exported panel and those it reads. */
 function wanted(configs, mine) {
     const out = new Map();
-    const shown = new Set([mine]);
+    const read = new Set([mine]);                  // read for more than a filter
     const queue = configs[mine] ? [mine] : [];
     while (queue.length) {
         const id = queue.shift();
         if (out.has(id)) continue;
-        const cfg = cutPanel(id, configs[id]);
+        const cfg = forgetful(configs[id]);
         out.set(id, cfg);
         for (const ref of referencesOf(cfg, panelTypeFromTileId(id))) {
             if (ref.remembered || !configs[ref.id]) continue;
-            if (ref.via !== 'filter') shown.add(ref.id);
+            if (ref.via !== 'filter') read.add(ref.id);
             queue.push(ref.id);
         }
     }
-    for (const [id, cfg] of out) if (!shown.has(id) && /-table-/.test(id)) delete cfg.title;
+    for (const [id, cfg] of out) if (!read.has(id) && /-table-/.test(id)) onlyFilters(cfg);
     return out;
 }
 
@@ -125,9 +127,6 @@ function cutTiles(nodes, panels) {
     return out;
 }
 
-const condition = (c) => (isObject(c) ? { ...only(c, ['col', 'op', 'value', 'values']),
-    ...(c.any ? { any: c.any.map(condition) } : {}), ...(c.all ? { all: c.all.map(condition) } : {}) } : c);
-
 /**
  * What of the data itself a figure's recipe still holds, because the picture hangs on it: a phrase for the notice at
  * the export, or null.
@@ -170,12 +169,10 @@ export function recipeView(view, mine, shown) {
     const out = only(view, ['v', 'annzarro']);
     const constants = cutConstants(view.constants, panels, mine);
     if (constants) out.constants = constants;
-    if (isObject(view.subset)) {
-        out.subset = { ...only(view.subset, ['n', 'seed', 'balance', 'part']), ...(view.subset.where ? { where: view.subset.where.map(condition) } : {}) };
-    } else if (view.subset === null) out.subset = null;
+    if (view.subset !== undefined) out.subset = forgetful(view.subset);
     const type = mine ? panelTypeFromTileId(mine) : '';
     const style = view.sessionStyles && view.sessionStyles[type];
-    if (isObject(style)) out.sessionStyles = { [type]: only(style, PANEL_KEYS[type] || []) };
+    if (isObject(style)) out.sessionStyles = { [type]: forgetful(style) };
     if (view.store) out.store = sharedStore(view.store, { folder: false });
     out.layout = { ...only(layout, ['v']), hierarchy: cutTiles(layout.hierarchy, panels),
         ...(layout.controlState ? { controlState: only(layout.controlState, [mine]) } : {}),
