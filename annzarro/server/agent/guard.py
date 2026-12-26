@@ -15,17 +15,16 @@ loopback, and what a token could open is a hosted https site's alone.
 """
 from __future__ import annotations
 
-import ipaddress
 import json
 import logging
 import re
-import ssl
 from functools import wraps
 
 from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf, listeners, permissions
 from annzarro.server.policy import agents as settings
+from annzarro.server.transport import exposed, from_loopback, site_https
 from annzarro.utils import host_words
 from annzarro.utils.loopback import is_loopback
 from . import datasets, owner
@@ -134,41 +133,11 @@ def _refused_host():
     return refusal and refuse(refusal.pop("error"), 403, **refusal)
 
 
-def _proxy_headers() -> bool:
-    return any(h in ("forwarded", "x-real-ip", "via") or h.startswith("x-forwarded-")
-               for h in (k.lower() for k in request.headers.keys()))
-
-
-def _from_loopback() -> bool:
-    """Whether a request that is not TLS comes from this machine. A proxy nobody declared (``server.proxy_count`` 0) makes every remote client look like
-    loopback, so a request that carries proxy headers then is not loopback; and behind a declared proxy a request without
-    ``X-Forwarded-For`` does not say who its client is, so it is not loopback either (M2-CONTRACT 3h, L1)."""
-    if current_app.config.get("proxy_count", 0):
-        if "X-Forwarded-For" not in request.headers:
-            return False
-    elif _proxy_headers():
-        return False
-    return is_loopback(request.remote_addr)
-
-
-#: the headers from which gunicorn, by default, believes a loopback peer that the request came over HTTPS
-_SCHEME_HEADERS = ("X-Forwarded-Proto", "X-Forwarded-Protocol", "X-Forwarded-Ssl")
-
-
 def _https() -> bool:
     """Whether an agent's request counts as HTTPS: the server terminates TLS itself, or ``server.proxy_count`` declares the proxy
     that says so. Stricter than the session cookie's ``Secure`` flag, which follows ``request.is_secure`` alone: gunicorn also
     believes a scheme header from a forwarder on this machine that nobody declared."""
-    return listeners.on_entrance(request.environ) or _site_https(request.environ, current_app.config)
-
-
-def _site_https(environ, config) -> bool:
-    if environ.get("wsgi.url_scheme") != "https":
-        return False
-    if config.get("proxy_count", 0):
-        return True
-    sock = environ.get("gunicorn.socket") or environ.get("werkzeug.socket")
-    return isinstance(sock, ssl.SSLSocket) or not any(f"HTTP_{h.upper().replace('-', '_')}" in environ for h in _SCHEME_HEADERS)
+    return listeners.on_entrance(request.environ) or site_https(request.environ, current_app.config)
 
 
 def transport() -> str:
@@ -176,14 +145,14 @@ def transport() -> str:
     anywhere else)."""
     if _https():
         return "https"
-    return "loopback" if _from_loopback() else "http"
+    return "loopback" if from_loopback() else "http"
 
 
 def hosted_site() -> bool:
     """Whether this request came to a hosted site over the site's own https: the only place where a one-time code, its token and its session
     are given or taken, for a program without the helper. Not the entrance and not a signed request, not the desktop app, and nobody on this
     computer or at the end of a tunnel to it."""
-    return (_site_https(request.environ, current_app.config) and not listeners.by_key(request.environ) and not host_words.is_desktop()
+    return (site_https(request.environ, current_app.config) and not listeners.by_key(request.environ) and not host_words.is_desktop()
             and not is_loopback(request.remote_addr))
 
 
@@ -203,37 +172,6 @@ def undeclared_proxy() -> bool:
 def _transport_ok() -> bool:
     """Whether this request's transport may carry a secret of the page's side (the owner's token and key)."""
     return transport() != "http"
-
-
-_FORWARDED_FOR = re.compile(r'for\s*=\s*"?(\[[0-9A-Fa-f:.%]+\]|[0-9A-Fa-f:.]+)', re.I)
-
-
-def _shown_addresses():
-    """Every address this request names as its client: the peer (behind a declared proxy, what the proxy forwarded) and the proxy
-    headers' own."""
-    yield request.remote_addr
-    yield from request.headers.get("X-Forwarded-For", "").split(",")
-    yield request.headers.get("X-Real-IP", "")
-    yield from _FORWARDED_FOR.findall(request.headers.get("Forwarded", ""))
-
-
-def _beyond_this_machine(text) -> bool:
-    text = str(text or "").strip().strip("[]")
-    if text.count(":") == 1:             # IPv4 with a port
-        text = text.split(":")[0]
-    try:
-        ipaddress.ip_address(text.split("%")[0])
-    except ValueError:
-        return False                     # not an address: it names nobody
-    return not is_loopback(text)
-
-
-def exposed() -> bool:
-    """Whether this request crossed a network unprotected: not TLS, and it names a client beyond this machine. Behind a declared proxy a
-    request without ``X-Forwarded-For`` never came through the proxy and is refused only (M2-CONTRACT 3h, L2)."""
-    if request.is_secure or (current_app.config.get("proxy_count", 0) and "X-Forwarded-For" not in request.headers):
-        return False
-    return any(_beyond_this_machine(a) for a in _shown_addresses())
 
 
 def _sent_secrets():
@@ -329,7 +267,7 @@ def way_of(environ, config) -> str:
         return environ[listeners.SIGNED].way        # said before its headers were left out
     if listeners.on_entrance(environ):
         return key_check.ENCRYPTED
-    return key_check.SITE_HTTPS if _site_https(environ, config) else key_check.HTTP
+    return key_check.SITE_HTTPS if site_https(environ, config) else key_check.HTTP
 
 
 def way_in_use() -> str:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from flask import Blueprint, current_app, jsonify, request
 
-from annzarro.server import permissions
+from annzarro.server import permissions, transport
 
 from . import guard
 
@@ -19,7 +19,7 @@ NAME = "agents_blocked"
 
 def _this_machine() -> bool:
     """A request from a loopback address that no proxy carried (behind a proxy the peer is the proxy)."""
-    return (not current_app.config.get("proxy_count", 0) and not guard._proxy_headers()
+    return (not current_app.config.get("proxy_count", 0) and not transport.proxy_headers()
             and guard.is_loopback(request.remote_addr))
 
 

@@ -51,9 +51,9 @@ def _through_a_proxy() -> bool:
     else), or, where the proxy rewrites that, by the page's own address in ``Origin`` or ``Referer``. A link on another site sends a
     foreign ``Referer`` too, so these two count only from AnnZarro's own page."""
     from . import csrf
-    from .agent import guard
+    from . import transport
     from .host_rule import host_name
-    if guard._proxy_headers() or not is_loopback(host_name(request.headers.get("Host")), names=True):
+    if transport.proxy_headers() or not is_loopback(host_name(request.headers.get("Host")), names=True):
         return True
     named = [host_name(urlsplit(request.headers.get(name) or "").netloc) for name in ("Origin", "Referer")]
     return any(name and not is_loopback(name, names=True) for name in named) \
