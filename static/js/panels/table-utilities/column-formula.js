@@ -84,11 +84,12 @@ export const FORMULA_HALF = {
         let read = null;              // the dataset's operands as numbers, by slot
         let seen = '';                // what the last values were computed from
         let stopped = false;
-        const say = (next) => { snap = next; onChange(next); };
-        // said once: formulas that read each other hear of one another's failure, and saying it again would go round for ever
+        let asked = true;             // a read began and nothing was said since: the table waits for a word
+        const say = (next) => { snap = next; asked = false; onChange(next); };
+        // said once in a read: formulas that read each other hear of one another's failure, and saying it again would go round for ever
         // `retry`: it was a read of the dataset that failed, so reading again can help; a fault of the formula itself stays
         const fail = (message, retry = false) => {
-            if (snap.state !== 'failed' || snap.message !== message || snap.retry !== retry) {
+            if (asked || snap.state !== 'failed' || snap.message !== message || snap.retry !== retry) {
                 say({ state: 'failed', words: { ...WORDS, none: 'failed' }, message, retry });
             }
         };
@@ -131,6 +132,7 @@ export const FORMULA_HALF = {
             const own = controller = newController();
             read = null;
             stopped = false;
+            asked = true;
             try {
                 const out = [];
                 for (const ref of column.formula.of) {
