@@ -121,7 +121,7 @@ An allowed agent can:
   column of numbers. Group names can be sample or patient ids;
 - read the panel sets you can see, and check them;
 - read how the plots of a set are made: what each plot shows and by which rules;
-- see your current view, only if you selected that;
+- see your current view, only if you selected that; the names of groups you chose or hid there are part of it;
 - ask to draw plots, and propose a view.
 
 It cannot accept a proposal for you or give itself more access, and it changes your view only if you let it

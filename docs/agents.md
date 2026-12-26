@@ -686,7 +686,8 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 - `get_view` does not tell the conditions of a table's filter: `criteria_total` says how many there are. A set that sends such a table back without
   them is refused (`filter_left_out`), because it would delete the user's filter. Write the whole filter, propose new panels with `add`, or ask the user.
 - Without the Values tick, `describe_dataset` counts the groups of one cell (`single_cell_levels`) and does not name them, and tells no lowest and highest
-  value where only one cell has a value. The names of the other groups are in `stats`.
+  value where only one cell has a value. The names of the other groups are in `stats`. A group the user picked or hid in a view you may see is told by its
+  name, also where it holds one cell.
 - Without the Values tick, a set you write names no single cell. A focused or locked cell, a condition on the cell names and a search in a Cell Table (it reads
   them) are refused with `cell_named`, the same whether the cell exists or not. `get_view` writes `<cell name>` in their place. Send it back as it is:
   the page keeps the user's own cells there. `render` leaves out such a focus and refuses the rest (`cell_withheld`).

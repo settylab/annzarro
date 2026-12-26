@@ -1163,7 +1163,8 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
 ### 17.4 Without Values
 
 - **No single cell is named.** `describe_dataset` counts the groups of one cell (`single_cell_levels`) without their names, and tells no lowest and highest value where
-  only one cell has a value. `get_view` writes `<cell name>` for a focused or locked cell. A document sent back with it keeps the user's own cells
+  only one cell has a value. A group the user picked or hid in a view the agent may see is told by its name, also where it holds one cell.
+  `get_view` writes `<cell name>` for a focused or locked cell. A document sent back with it keeps the user's own cells
   there. An agent's own document that names a cell, has a condition on the cell names or searches in a Cell Table is refused: `cell_named`, the same
   whether the cell exists or not. `render` refuses `<cell name>` (`cell_withheld`), but for the focus, which it leaves out.
 - **No number of a set with a condition.** A condition is anything that chooses cells or genes: the cells shown, the filter or search of a table, chosen levels, bins, a set
