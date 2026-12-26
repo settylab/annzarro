@@ -108,6 +108,37 @@ def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents
     assert page.evaluate("() => document.body.innerText.trim()") == "", "a window nobody sees has no interface"
 
 
+def test_an_agents_drawing_carries_the_set_as_the_agent_sent_it(page, agents, tmp_path):
+    """Nothing the page looked up or holds goes into the recipe of an agent's drawing: no focus of its own, no row of a
+    cell, so a name that exists and one that does not give the same recipe."""
+    root, state = agents
+    agent, owner, _ = _agent_with_the_view_tick(root, state, tmp_path)
+    now = _http(root, "GET", "/api/v1/agent/state", headers=owner)
+    dataset = next(g for g in now["grants"] if g["status"] == "allowed")["datasets"][0]
+    dataset = dataset if isinstance(dataset, str) else dataset["path"]
+    seen = []
+    for sent in ({}, {"focusedCell": "cell_0011"}, {"focusedCell": "no_such_cell"}):
+        doc = _doc()
+        doc["view"]["constants"] = dict(sent)
+        made = agent.tool("render", dataset=dataset, set=doc)["structuredContent"]
+        assert made.get("id"), made
+        _http(root, "POST", f"/api/v1/agent/renders/{made['id']}/consent", {}, owner)
+        with page.expect_response(lambda r: r.url.endswith(f"/renders/{made['id']}/done"), timeout=150000):
+            page.goto(root + "/agent/lane")
+        got = agent.tool("get_render", id=made["id"])["structuredContent"]
+        assert got["ok"] == got["total"], got
+        first = got["results"][0]["panel"]
+        url = f"{root}/api/v1/agent/renders/{made['id']}/panels/{first}/png"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=owner), timeout=20) as reply:
+            figure = tmp_path / "drawn.png"
+            figure.write_bytes(reply.read())
+        constants = read_recipe(str(figure))["panel_set"]["view"].get("constants") or {}
+        assert "cellRows" not in constants and "focusedGene" not in constants, (sent, constants)
+        assert set(constants.items()) <= set(sent.items()), (sent, constants)
+        seen.append(set(constants))
+    assert seen[1] == seen[2], "a cell that exists and one that does not give the same recipe"
+
+
 #: what the app's preload does to the page (desktop/electron/preload.js markRoot)
 AS_THE_APP = """
 (() => {
