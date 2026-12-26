@@ -76,6 +76,13 @@ def test_a_plot_that_stops_following_a_filtered_table_is_a_change_of_what_follow
     assert (one["filter"], one["search"], one["takes"]) == (None, None, ["follows"])
 
 
+def test_a_plot_that_stops_following_a_closed_table_the_set_does_not_name():
+    [row] = changes(SEEN, {P: {}}, closed=(T,))
+    assert row == {"panel": T, "filter": None, "search": None, "takes": ["follows"]}
+    assert changes(SEEN, {P: SEEN[P]}, closed=(T,)) == [], "the table stays closed as it is, and what follows it follows on"
+    assert changes(SEEN, {"cell-plot-other": {}}, closed=(T,)) == [], "a plot that closes shows nothing it did not show"
+
+
 @pytest.mark.parametrize("more, will", [
     ({"methods": {"detect_above": 1}}, {}), ({}, {"methods": {"clip": None}}),
     ({"columns": [{"type": "derived", "key": "d", "formula": {"f": "$0"}}]}, {"columns": [{"type": "derived", "key": "d", "formula": {"f": "$0 * 2"}}]}),
@@ -172,6 +179,12 @@ def test_a_filter_the_user_set_after_the_agent_looked_is_a_card(world, will):
     look(world)
     upload(world, SEEN)                       # sent by the page, and not handed out
     waits(world, *unasked(world, SEEN, will))
+
+
+def test_a_plot_that_followed_a_closed_table_is_let_go_only_by_an_agent_that_saw_it(world):
+    let_see(world)
+    pid = world.ok(set=a_set({P: {}}))["proposal"]
+    waits(world, pid, world.accept(pid, auto=True, filters=on_screen(SEEN, closed=(T,))))
 
 
 def test_an_agent_that_may_not_see_the_view_has_seen_no_filter_but_may_set_a_first_one(world):

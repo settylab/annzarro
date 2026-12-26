@@ -103,12 +103,11 @@ def changes(on_screen, document) -> list:
     was = {i: _on_screen(one) for i, one in on_screen.items()}
     for panel in [*was, *(i for i in will if i not in was)]:
         old = was.get(panel, _on_screen(None))
-        if panel not in will and old["closed"]:
-            continue
+        stays = panel not in will and old["closed"]          # a closed table the set does not name stays as it is; a panel that followed it may not
         now = will.get(panel) if isinstance(will.get(panel), dict) else {}
         before, after = _parts(old["config"]), _parts(now)
         lost, columns = _columns(old["config"]) - _columns(now), _columns(old["config"]) != _columns(now)
-        moved = [part for part, other in (("filter", bool(lost)), ("search", columns)) if before.get(part) != after.get(part) or part in before and other]
+        moved = [] if stays else [part for part, other in (("filter", bool(lost)), ("search", columns)) if before.get(part) != after.get(part) or part in before and other]
         # a panel the set does not hold closes, or stays closed: it is named as closed, and shows nothing else
         kept = _follows(panel, will)
         let_go = before and [f for f in old["follows"] if isinstance(f, list) and f and f[0] in will and f not in kept]
