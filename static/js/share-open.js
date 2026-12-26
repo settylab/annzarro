@@ -25,6 +25,7 @@ function rest() {
     }, REST_MS));
 }
 document.addEventListener('visibilitychange', rest);
+window.addEventListener('focus', rest);         // a window that lay over a part of the page has closed
 rest();
 button.addEventListener('click', async () => {
     focused = document.activeElement === button;
