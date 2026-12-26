@@ -2,6 +2,8 @@
  * Main Application Module for AnnZarro
  */
 import { fontsReady } from './utils/fonts.js';
+import { namesFor, namesMoved, withoutKeptNames, isStoreOf } from './utils/names-of-dataset.js';
+import { namesArrival, namesReady } from './utils/names-notice.js';
 import { notifySettle, beginWork } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser } from './app/headless.js';
 import { recipeView } from './utils/recipe-view.js';
@@ -975,6 +977,33 @@ const App = (function() {
     const _superseded = { status: 'cancelled', message: 'Another dataset or view was opened first.' };
     const _arrival = createArrival({ currentDataset: () => DataManager.getCurrentDataset(), loading: (path) => (_isLoadingDataset && _lastLoadedDatasetPath === path ? _datasetLoadDone : null) });
 
+    /** The dataset whose names the panels on the page use now (names-of-dataset.js). */
+    let _namesDataset = null;
+
+    /** The settings of a view and of closed panels, saved on dataset `from`, for dataset `to`. */
+    function _withNamesFor({ view, closedPanels = [] }, from, to) {
+        const one = (config) => namesFor(namesMoved(config, from), from, to);
+        const all = (configs) => Object.fromEntries(Object.entries(configs).map(([id, c]) => [id, one(c)]));
+        const next = { ...view };
+        if (view.layout && view.layout.panelConfigs) next.layout = { ...view.layout, panelConfigs: all(view.layout.panelConfigs) };
+        if (Array.isArray(view.panels)) next.panels = view.panels.map(p => (p && p.config ? { ...p, config: one(p.config) } : p));
+        namesArrival();
+        return { view: next, closedPanels: closedPanels.map(p => (p && p.config ? { ...p, config: one(p.config) } : p)) };
+    }
+
+    /** The panels on the page, open and closed, for the dataset that opened. */
+    function _namesForSwitch(to) {
+        const from = _namesDataset;
+        _namesDataset = to;
+        if (!from || from === to) return;
+        namesArrival();
+        for (const panel of PanelManager.getAllPanels()) {
+            const config = panel.getConfig ? panel.getConfig() : null;
+            const next = namesFor(config, from, to);
+            if (next !== config) panel.setConfig(next);
+        }
+    }
+
     async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], onArrive = null, what = 'view', retry = null } = {}) {
         const gone = () => epoch !== _viewEpoch;
         const enter = once(() => { _arrival.release(); if (onArrive) onArrive(); _adoptViewStyle(view); });     // what replaces the screen: when the dataset is in, at once for a view shown without it
@@ -1042,8 +1071,11 @@ const App = (function() {
 
         if (view) {
             // 2. Restore the focused gene (drives highlighting + the gene selector), the cell, the species.
+            const of = located.saved ? located.saved.abs || located.saved.path : datasetPath;
+            const own = !located.saved || isStoreOf(located.saved, datasetPath, located.probe && located.probe.relPath);
             await _applyConstants(view.constants || {}, datasetPath);
             if (gone()) return _superseded;
+            ({ view, closedPanels } = _withNamesFor({ view, closedPanels }, own ? datasetPath : of, datasetPath));
 
             // 3. Materialize the panels. Two shapes, one preferred:
             //
@@ -1082,6 +1114,7 @@ const App = (function() {
         }
         if (gone()) return _superseded;     // overtaken while the panels were built (a history step, another dataset): nothing to say about itself
         _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said);
+        namesReady();
         return { status: 'success' };
     }
 
@@ -1655,9 +1688,12 @@ const App = (function() {
     async function _addPanelSet(plan, name) {
         const current = DataManager.getCurrentDataset();
         let other = null;
+        let namesOther = null;
         if (plan.datasetPath) {
             const listing = await DataManager.loadDatasets().catch(() => []);
             if (!current || !sameDatasetPath(plan.datasetPath, current, listing)) other = plan.datasetPath;
+            const known = listing.find(d => d && d.path === current);
+            if (current && !isStoreOf(savedStoreOf(plan.view, plan.datasetPath), current, known && known.rel_path)) namesOther = plan.datasetPath;
         }
         const added = panelsToAdd(plan, id => !!PanelManager.getPanel(id) || carried.has(id),
             type => `${type}-${++_addedIdCounter}`);
@@ -1670,6 +1706,7 @@ const App = (function() {
         });
         let n = 0;
         added.forEach(p => {
+            if (current) p.config = namesFor(namesMoved(p.config, namesOther || current), namesOther || current, current);
             const panel = PanelManager.registerClosedPanel(p.type, p.config, { keepTitle: true });
             if (!panel) return carried.keep([{ id: p.config.id, config: p.config }]);
             panel._addedFrom = { set: name, otherDataset: other };
@@ -2109,7 +2146,7 @@ const App = (function() {
      */
     function _figureRecipe(gd, info) {
         const tile = gd && gd.closest ? gd.closest('.tile') : null;
-        const view = SessionManager.captureView();
+        const view = withoutKeptNames(SessionManager.captureView());
         // A figure is published: it names its store by name in the data
         // directory and by fingerprint, never by this server's absolute path
         // (unless the store is outside the data directory, where that path
@@ -3150,11 +3187,13 @@ const App = (function() {
                 // A Refresh re-reads the disk: the groups and the statistics of a group held for the page (a z-score mean of a
                 // group above all) are of the old files, and are asked for again by the panels notified below
                 if (refresh) forgetGroupResults();
+                _namesForSwitch(datasetPath);
                 await PanelManager.notifyPanels('datasetChanged', { dataset: datasetPath, refresh });
             }
             if (!signal.aborted) _panelLoadsEnded = false;      // kept over a load that was ended: the panels still wait for the dataset that stays
             
             DatasetState.set({ path: datasetPath, label: _labelOf(datasetPath), status: 'open' });
+            namesReady();
 
             // Update last loaded dataset path and reset loading flag
             release();

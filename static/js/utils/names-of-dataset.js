@@ -1,0 +1,174 @@
+/**
+ * Names, colours and places given to groups by hand belong to the dataset they were given on: cluster "1" of another dataset is
+ * another cluster. The ones in use (`groupOverrides`, a factor's `labels` and `colors.overrides`, the anchors of the order) are always
+ * the open dataset's; those of other datasets are kept beside them, in the same settings, under the dataset's mark (`datasetMark`: its
+ * file name and a digest of its path, so that a saved set names no folder):
+ *
+ *     namesOf: { here: '<mark>', kept: { '<other mark>': { groups?, factors?, anchors?, mode? } } }
+ *
+ * They are MOVED, so no reader of a grouping needs to know of this. A grouping with nothing kept has no such field, and its names
+ * belong to the dataset the panel set or link names. Which groups are off and which levels are ticked are no names: they stay.
+ *
+ * Pure, so Node tests cover it.
+ */
+
+import { hashString } from './last-sessions.js';
+
+/** What happens to names given on another dataset: 'aside' (kept, not used, offered) or 'use'. The one place that decides it. */
+const OTHER_DATASET_NAMES = 'aside';
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const filled = (v) => (isObject(v) ? Object.keys(v).length > 0 : Array.isArray(v) && v.length > 0);
+const isGrouping = (s) => isObject(s) && Array.isArray(s.partitionings);
+const entryId = (o) => (Array.isArray(o.key) ? `k${JSON.stringify(o.key)}` : `n${o.name}`);
+const sourceId = (p) => JSON.stringify(['type', 'key', 'column', 'layer'].map((k) => (p && p.source && p.source[k]) || ''));
+const named = (o) => isObject(o) && (o.label !== undefined || o.color !== undefined);
+
+/** The file name of a dataset's path or address. */
+const fileName = (path) => String(path).replace(/[?#].*$/, '').replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+
+/** One spelling of a path: no `./` before it, no doubled or closing `/`, no `\\`. */
+const oneSpelling = (path) => String(path).replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/([^:/])\/{2,}/g, '$1/').replace(/\/+$/, '');
+
+/** What a dataset is known by in saved settings: its file name and a digest of its path (one for all its spellings). Only ever compared; no folder can be read from it. */
+// export-unused-ok: the Node tests write settings with it
+export const datasetMark = (path) => `${fileName(path)}#${hashString(oneSpelling(path))}`;
+
+/** The file name in a mark. */
+export const nameInMark = (mark) => String(mark).replace(/#[0-9a-f]+$/, '');
+
+/**
+ * Whether the dataset open at `path` (`relPath`: the same within the data folder, null outside it) is the one a view was saved on. Strict:
+ * a file that only has the same name is another dataset, so a link that names one outside the data folder by its file name is not enough.
+ * @param {{path?: string, abs?: string, outside?: boolean}} store - what the view says of its dataset
+ */
+export function isStoreOf(store, path, relPath = null) {
+    if (!store || !path) return false;
+    if ([store.abs, store.path].some((p) => p && oneSpelling(p) === oneSpelling(path))) return true;
+    return !!store.path && !!relPath && !store.outside && oneSpelling(store.path) === oneSpelling(relPath);
+}
+
+/** The settings without their names, and the names (null when there are none). */
+function takeNames(settings) {
+    const rest = { ...settings };
+    const names = {};
+    if (Array.isArray(settings.groupOverrides)) {
+        const groups = settings.groupOverrides.filter(named);
+        const others = settings.groupOverrides.filter((o) => !named(o));      // a group added and not named stays
+        if (groups.length) names.groups = groups;
+        if (others.length) rest.groupOverrides = others; else delete rest.groupOverrides;
+    }
+    const factors = [];
+    rest.partitionings = settings.partitionings.map((p) => {
+        const overrides = isObject(p.colors) ? p.colors.overrides : undefined;
+        if (!filled(p.labels) && !filled(overrides)) return p;
+        factors.push({ of: sourceId(p), ...(filled(p.labels) ? { labels: p.labels } : {}), ...(filled(overrides) ? { overrides } : {}) });
+        const { labels, colors, ...bare } = p;
+        const { overrides: _, ...look } = colors || {};
+        return filled(look) ? { ...bare, colors: look } : bare;
+    });
+    if (factors.length) names.factors = factors;
+    if (isObject(settings.order) && filled(settings.order.anchors)) {
+        const { anchors, mode, ...rule } = settings.order;
+        names.anchors = anchors;
+        if (mode !== undefined) names.mode = mode;
+        if (filled(rule)) rest.order = rule; else delete rest.order;
+    }
+    return { rest, names: filled(names) ? names : null };
+}
+
+/** The settings with these names in use; what the settings name themselves wins. */
+export function putNames(settings, names) {
+    if (!names) return settings;
+    const next = { ...settings };
+    if (filled(names.groups)) {
+        const mine = settings.groupOverrides || [];
+        const has = new Set(mine.filter(named).map(entryId));
+        const coming = names.groups.filter((o) => !has.has(entryId(o)));
+        const replaced = new Set(coming.map(entryId));
+        next.groupOverrides = [...mine.filter((o) => !replaced.has(entryId(o))), ...coming];
+    }
+    if (filled(names.factors)) {
+        const left = [...names.factors];
+        next.partitionings = settings.partitionings.map((p) => {
+            const i = left.findIndex((f) => f.of === sourceId(p));
+            if (i < 0) return p;
+            const [f] = left.splice(i, 1);
+            const out = { ...p };
+            if (f.labels) out.labels = { ...f.labels, ...p.labels };
+            if (f.overrides) out.colors = { ...p.colors, overrides: { ...f.overrides, ...(p.colors && p.colors.overrides) } };
+            return out;
+        });
+    }
+    if (filled(names.anchors) && !(settings.order && filled(settings.order.anchors))) {
+        next.order = { ...settings.order, anchors: names.anchors, ...(names.mode !== undefined ? { mode: names.mode } : {}) };
+    }
+    return next;
+}
+
+/**
+ * The settings of a panel for the dataset that opens: the names of the dataset they come from are kept aside, the ones kept for
+ * this dataset are in use again. The same object when there is nothing to do.
+ * @param {Object} settings - a panel's configuration
+ * @param {?string} from - the path of the dataset the settings belong to, when they do not say it themselves
+ * @param {?string} to - the path of the dataset that opens
+ */
+export function namesFor(settings, from, to) {
+    if (!isGrouping(settings) || !to) return settings;
+    const mark = isObject(settings.namesOf) ? settings.namesOf : null;
+    const here = (mark && mark.here) || (from ? datasetMark(from) : null);
+    const there = datasetMark(to);
+    if (!here || here === there) return settings;
+    const { rest, names } = takeNames(settings);
+    const kept = { ...(mark && mark.kept) };
+    if (names) kept[here] = names; else delete kept[here];
+    const mine = kept[there] || null;
+    delete kept[there];
+    if (!names && !mine && !mark) return settings;
+    let next = putNames(rest, mine);
+    delete next.namesOf;
+    if (Object.keys(kept).length) next.namesOf = { here: there, kept };
+    if (OTHER_DATASET_NAMES === 'use' && names && !mine) next = putNames(next, names);
+    return next;
+}
+
+/** The settings of a dataset that is now at `path` (a server moved, another spelling): the names in use are that dataset's. */
+export function namesMoved(settings, path) {
+    const mark = isGrouping(settings) && isObject(settings.namesOf) ? settings.namesOf : null;
+    if (!mark || !path || mark.here === datasetMark(path)) return settings;
+    return { ...settings, namesOf: { ...mark, here: datasetMark(path) } };
+}
+
+/** The names kept of other datasets: `[{from, names}]` (`from`: a mark), the last one kept first. */
+export function keptNames(settings) {
+    const kept = isGrouping(settings) && isObject(settings.namesOf) ? settings.namesOf.kept : null;
+    return isObject(kept) ? Object.entries(kept).map(([from, names]) => ({ from, names })).reverse() : [];
+}
+
+/** The settings with the names kept under the mark `from` in use here too (they stay kept for their own). */
+export function useNames(settings, from) {
+    const found = keptNames(settings).find((k) => k.from === from);
+    return found ? putNames(settings, found.names) : settings;
+}
+
+/**
+ * A view without the names kept of other datasets, for what leaves the page (a copied link, a figure): they are not of the dataset it
+ * shows, and their datasets are named. The names in use stay. The input is not changed; the same object when nothing is kept.
+ */
+export function withoutKeptNames(view) {
+    const bare = (config) => {
+        if (!isObject(config) || !('namesOf' in config)) return config;
+        const { namesOf: _, ...rest } = config;
+        return rest;
+    };
+    if (!isObject(view)) return view;
+    const has = (config) => isObject(config) && 'namesOf' in config;
+    const laid = isObject(view.layout) && isObject(view.layout.panelConfigs) ? Object.values(view.layout.panelConfigs) : [];
+    if (!laid.some(has) && !(Array.isArray(view.panels) && view.panels.some((p) => isObject(p) && has(p.config)))) return view;
+    const next = { ...view };
+    if (isObject(view.layout) && isObject(view.layout.panelConfigs)) {
+        next.layout = { ...view.layout, panelConfigs: Object.fromEntries(Object.entries(view.layout.panelConfigs).map(([id, c]) => [id, bare(c)])) };
+    }
+    if (Array.isArray(view.panels)) next.panels = view.panels.map((p) => (isObject(p) && p.config ? { ...p, config: bare(p.config) } : p));
+    return next;
+}

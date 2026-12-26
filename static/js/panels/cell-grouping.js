@@ -35,6 +35,7 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, sourceName } from '../utils/cell-grouping.js';
+import { namesFor, useNames } from '../utils/names-of-dataset.js';
 import { createOverKnowledge, needsLevels, factorLimit } from '../utils/factor-limit.js';
 import { storedOrder, orderFromPlot, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
 import { visibleWithoutFactors } from '../utils/group-visible.js';
@@ -1093,6 +1094,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const before = _recipe;
             const looped = !!cycleIds(_id);
             _undo.push(label, [JSON.stringify(before)]);
+            _undo.peek().on = DataManager.getCurrentDataset();
             // a change of the factors clears a "show only" selection (no key of it matches the new groups), said, and undone with the step
             const factors = visibleWithoutFactors(before, withoutInert(next));
             if (factors.cleared) said = `${said ? `${said} ` : ''}${VOCABULARY.order.off.said.factorsCleared}`;
@@ -1156,7 +1158,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function undo() {
             const step = _undo.pop();
             if (!step) return false;
-            _recipe = normalizeGrouping(JSON.parse(step.before[0])).recipe;
+            // a step made on another dataset: the names it holds are that dataset's
+            _recipe = normalizeGrouping(namesFor(JSON.parse(step.before[0]), step.on, DataManager.getCurrentDataset())).recipe;
             _message = { text: `Undone: ${step.label}.`, undo: false };
             changed();
             return true;
@@ -1525,6 +1528,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             chooseLevels() { const n = getNeedsLevels(); if (n) _factors.expand(n.index); },
             addFactor,
             undo,
+            /** Use the names, colours and places kept of dataset `from` here too, as one step. */
+            useNamesOf(from) { commit(useNames(_recipe, from), VOCABULARY.keptNames.undo); },
             /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */
             focusAddFactor() {
                 // "New grouping…" from a plot: an empty grouping groups nothing, and the next step is to add a factor

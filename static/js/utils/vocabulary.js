@@ -1580,4 +1580,14 @@ const order = Object.freeze({ ...orderInList, ...orderInPlots });
 const legendHide = Object.freeze({
     notDrawn: (title) => `cells of hidden legend entries of Color${title ? ` ('${title}')` : ''} are not drawn`
 });
-export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, palette, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });
+/** Names, colours and places given to groups on another dataset (utils/names-notice.js). */
+const keptNames = Object.freeze({
+    title: (dataset) => `Names and colors of groups came along from ${dataset}`,
+    line: (title, names, more) => (names.length
+        ? `${title}: ${names.map((n) => `${n.is} was called ${n.was}`).join(', ')}${more > 0 ? `, and ${more} more` : ''}.`
+        : `${title}: colors or places of groups.`),
+    where: 'They are not used here, where a group of the same name can hold other cells. They are kept for the dataset they were given on.',
+    use: 'Use them here too',
+    undo: 'use names of another dataset'
+});
+export const VOCABULARY = Object.freeze({ keptNames, legendHide, plotOptionsWhy, values, rangeSlider, palette, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });

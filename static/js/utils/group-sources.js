@@ -441,6 +441,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         if (live.order === undefined) delete out.order; else out.order = live.order;
         // and so is which groups are shown (0.8.3)
         if (live.visible === undefined) delete out.visible; else out.visible = live.visible;
+        // and the names kept of other datasets, which change with the ones in use
+        if (live.namesOf === undefined) delete out.namesOf; else out.namesOf = live.namesOf;
         return out;
     }
 
@@ -486,7 +488,10 @@ export function createGroupSources({ store, host, context, genesStore = null, li
 
     function namesOf(id, reply) {
         const r = readingOf(id, reply);
-        if (!r.names) r.names = groupNames(r.recipe, r.reading, host.sourceTitle);
+        if (!r.names) {
+            r.names = groupNames(r.recipe, r.reading, host.sourceTitle);
+            if (host.keptNames) host.keptNames(id, r.recipe, reply, r.reading);
+        }
         return r.names;
     }
 
