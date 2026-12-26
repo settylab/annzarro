@@ -19,7 +19,7 @@ SIZE = f"() => window.PanelManager.getPanel('{P1}').getConfig().pointSize"
 
 
 def _dataset(page, path):
-    page.wait_for_function("(name) => window.DataManager.getCurrentDataset().endsWith(name) && !document.querySelector('.tile[aria-busy=true]')", arg=os.path.basename(path), timeout=60000)
+    page.wait_for_function("(name) => window.annzarro.getDataset().path.endsWith(name) && !document.querySelector('.tile[aria-busy=true]')", arg=os.path.basename(path), timeout=60000)
 
 
 def _says(page, text):
@@ -83,7 +83,7 @@ def test_accept_on_this_dataset_says_which_one_it_shows_and_sends_no_result(serv
     _settled(page)
     [sent] = mock.count("POST", "accept")
     assert (sent["body"]["dataset"], sent["body"]["here"], row["status"], row["applied"]) == (a, True, "closed", None)
-    assert not mock.count("POST", "result") and page.evaluate("() => window.DataManager.getCurrentDataset()").endswith("a.zarr")
+    assert not mock.count("POST", "result") and page.evaluate("() => window.annzarro.getDataset().path").endswith("a.zarr")
     assert sorted(_tiles(page)) == [P1, P3] and page.evaluate(IDX) == at + 1
     _undo(page)
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached", timeout=30000)
@@ -96,11 +96,10 @@ def test_a_no_after_the_switch_leaves_the_dataset_with_the_users_own_panels(serv
     ctx, page, mock, row, card = _elsewhere(browser, server)
     at = page.evaluate(IDX)
     mock.hold = True
-    page.click(f"{card} button:has-text('Open b.zarr and accept')")
-    for _ in range(600):
-        if mock.held:
-            break
-        page.wait_for_timeout(50)
+    with page.expect_request(lambda request: request.url.endswith("/accept"), timeout=45000):
+        page.click(f"{card} button:has-text('Open b.zarr and accept')")
+    page.wait_for_function("() => window.annzarro.getDataset().status === 'open'")          # and the route has been handled: the mock holds it
+    assert mock.held
     mock.end(row["id"], "withdrawn")
     mock.release()
     _says(page, "Not accepted: the proposal was withdrawn.")
@@ -147,7 +146,7 @@ def test_a_dataset_that_does_not_open_adds_nothing(server, browser, mode):  # no
     page.click(f"{_card(page, row, ready=False)} button:has-text('Open gone.zarr and')")
     _says(page, "gone.zarr was not opened, so nothing was added.")
     assert _tiles(page) == [P1] and page.evaluate(PANELS) == 1 and row["status"] == "pending" and not mock.count("POST", "accept")
-    assert page.evaluate("() => window.DataManager.getCurrentDataset()").endswith("a.zarr") and page.evaluate(IDX) == at
+    assert page.evaluate("() => window.annzarro.getDataset().path").endswith("a.zarr") and page.evaluate(IDX) == at
     ctx.close()
 
 
