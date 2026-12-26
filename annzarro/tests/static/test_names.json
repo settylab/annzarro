@@ -2748,6 +2748,12 @@
   "test_remove_ends_an_agent_that_is_not_the_users",
   "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],
+ "annzarro/tests/browser/test_agents_same_name.py": [
+  "test_a_change_without_asking_leaves_the_dataset_of_the_same_name_alone",
+  "test_a_grant_with_the_short_name_does_not_mean_the_dataset_of_the_same_name",
+  "test_a_proposal_is_not_opened_on_the_dataset_of_the_same_name",
+  "test_the_same_proposal_opens_on_its_own_dataset"
+ ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
   "test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access",
