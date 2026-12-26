@@ -275,7 +275,7 @@ def _proposed(world, doc, values=True):
 
 def _report(world, pid, sha, phase, text):
     from annzarro.server.agent import proposal_form as form, proposals
-    body = form.result_body({"sha256": sha, "page": "a" * 16, "phase": phase, "subset": None, "panels": {PLOT: {"state": "ready", "message": text}}})
+    body = form.result_body({"sha256": sha, "page": "a" * 16, "dataset": "a.zarr", "phase": phase, "subset": None, "panels": {PLOT: {"state": "ready", "message": text}}})
     assert proposals.result(world.app.config, world.user, pid, body)
 
 
@@ -285,7 +285,7 @@ def test_a_proposal_whose_result_arrives_in_two_steps_is_told_by_the_grant_of_ea
     _report(world, pid, sha, "preview", FOCUS)
     first = proposal_tools.get_proposal(_ctx(world, gid), {"proposal": pid})["result"]
     assert first["phase"] == "preview" and first["panels"][PLOT]["message"] == FOCUS, "control: raw with Values"
-    proposals.accept(world.app.config, world.user, pid, sha, "a" * 16)
+    proposals.accept(world.app.config, world.user, pid, sha, "a" * 16, opened="a.zarr")
     _values(world, gid, False)
     world.now += 1
     _report(world, pid, sha, "accepted", f"Now {FOCUS}")
