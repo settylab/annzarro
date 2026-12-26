@@ -371,9 +371,9 @@ def test_scope_values_not_a_bool_is_bad_values_even_while_the_switch_is_off(app_
 # ---- pause-all --------------------------------------------------------------------------------------------------------------------
 
 def all_agents(page, paused):
-    """The whole answer of ``pause-all``: what ``GET state`` says of all agents, and ``paused`` as asked."""
+    """The whole answer of ``pause-all``: what ``GET state`` says of all agents and calls their datasets, and ``paused`` as asked."""
     state = page.get("state").get_json()
-    return {"paused": paused, "version": state["version"], "grants": state["grants"]}
+    return {"paused": paused, "version": state["version"], "grants": state["grants"], "dataset_names": state["dataset_names"]}
 
 
 def test_pause_all_default_is_paused_true_and_false_resumes(app_page):
