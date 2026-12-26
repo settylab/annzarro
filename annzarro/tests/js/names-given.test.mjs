@@ -173,6 +173,17 @@ test('no walk of three steps that nobody was asked about puts a name of the user
     }
 });
 
+test('what a line of a name or a palette says is not said again as a setting', () => {
+    const lines = (id, was, will) => diffViews(view({ [id]: was }), { ...view({ [id]: will }), origin: 'proposal' }).panels[0].changes.map((c) => c.label);
+    const palette = (start) => ({ partitionings: [{ source: LEIDEN, ...(start ? { colors: { start } } : {}) }] });
+    assert.deepEqual(lines(G, palette(0), palette(1)), ['Palette of “leiden”: its own → its own from color 2']);
+    const plot = (more) => ({ x: LEIDEN, y: LEIDEN, color: LEIDEN, ...more });
+    assert.deepEqual(lines('cell-plot-1', plot(), plot({ categoryPalette: 'tab20' })).length, 1);
+    const list = (title, genes) => ({ title, genes });
+    assert.deepEqual(lines('gene-signature-1', list('My markers', ['A']), list('NK', ['B'])), ['“My markers” is called “NK” here, and has other genes: + “B”, - “A”']);
+    assert.deepEqual(lines('gene-signature-1', list('Gene Signature 1', ['A']), list('Gene Signature 1', ['B'])), ['Up genes'], 'and its genes are told where no name is');
+});
+
 test('the first name of a grouping, and the last one gone, are told once: as the name', () => {
     const none = grouping([]), one = grouping([group('x', { label: 'z' })]);
     delete none.groupOverrides;

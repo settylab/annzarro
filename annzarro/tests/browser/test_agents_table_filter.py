@@ -154,6 +154,23 @@ def test_a_small_change_after_it_does_not_hide_a_filter_taken_away(seen):
     assert page.locator(".notification-ask:has-text('changed this view')").count() == 1
 
 
+def test_an_earlier_filter_is_named_while_it_stands_and_no_longer_once_the_user_took_it_away(seen):
+    world, page = seen
+    view = _view(world, page)
+    _set_level(world, page, "change")
+    _send(world, view, LOW)
+    _rows(page, "of 7 entries")
+    page.wait_for_selector(f"{FOUND} li:has-text('grp < 7')", timeout=15000)
+    view["layout"]["panelConfigs"][P1]["hideOutliers"] = True
+    _send(world, view, LOW, "a small change")
+    earlier = ".notification-ask:has-text('a small change') .agents-found-earlier"
+    page.wait_for_selector(f"{earlier} li:has-text('Filter of “Cells”: grp < 7')", timeout=45000)
+    page.click(f"{open_filter(page, T)} .dtsb-clearAll")
+    _rows(page, ALL)
+    page.wait_for_selector(f"{earlier}:not(:has-text('grp < 7'))", timeout=30000)
+    assert "more change" in page.inner_text(earlier), "the larger points still stand"
+
+
 def test_a_filter_the_user_set_since_waits_with_the_reason_on_the_card(seen):
     world, page = seen
     view = _view(world, page)

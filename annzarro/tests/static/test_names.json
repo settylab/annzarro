@@ -2984,6 +2984,7 @@
   "test_a_filter_the_user_set_since_waits_with_the_reason_on_the_card",
   "test_a_small_change_after_it_does_not_hide_a_filter_taken_away",
   "test_a_view_that_writes_the_same_filter_as_on_screen_is_still_applied_without_asking",
+  "test_an_earlier_filter_is_named_while_it_stands_and_no_longer_once_the_user_took_it_away",
   "test_nothing_changes_while_the_user_has_a_tables_filter_open",
   "test_the_agent_is_told_of_the_filter_and_cannot_send_the_view_back_without_it",
   "test_the_first_filter_of_a_table_is_named_with_its_words",
@@ -10427,7 +10428,7 @@
   "a change undone at the top takes its notice with it; the one before it is told again, with its Undo",
   "a dialog that opens answers nothing: once it is gone the notice is back, with the filters",
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
-  "a later change does not hide what an earlier one did to a filter; what is left out is counted",
+  "a later change does not hide what an earlier one did to a filter; what is left out is counted, with the way to it",
   "a page that goes gives its levels back with keepalive; a level set to ask stops the renewals",
   "a page with input waits until idle, and applies nothing if the tab was hidden or the proposal ended while it waited",
   "a press on Undo in the moment of another change takes nothing back and says so",
@@ -10568,10 +10569,13 @@
  ],
  "annzarro/tests/js/agents-table-filters.test.mjs": [
   "a filter and a search are told first, each with what was there before",
+  "a panel a set brings closed is told, a list that was not there was none, and an axis title is the agent\\'s words",
   "a table whose filter reads a panel that is computed differently is named with what follows it; a new title or look reaches nothing",
   "a title of the agent\\'s cannot end its quotation in the sentence of a filter",
+  "added panels are told by their titles",
   "every setting of a table is said to choose its rows or not: a new one that does cannot slip through",
   "named in the notice: ${name}",
+  "of an earlier change only what still stands is named, and what leaves something out before the rest",
   "the notice names three filters and counts the rest as filters, and no title or size takes their place",
   "the page sends what the server digests of an uploaded view, closed tables too",
   "what a filter reaches is named at second hand too, and closed panels with the word"
@@ -14996,7 +15000,8 @@
   "the card and the lines name it first, and no sum stands for it",
   "the first name of a grouping, and the last one gone, are told once: as the name",
   "the genes of a list the user gave a title do not change without a press, whatever becomes of the title",
-  "the sections of a Cell-Gene Plot with a title of the user keep their genes and their titles"
+  "the sections of a Cell-Gene Plot with a title of the user keep their genes and their titles",
+  "what a line of a name or a palette says is not said again as a setting"
  ],
  "annzarro/tests/js/names-of-dataset.test.mjs": [
   "a dataset that moved keeps its names",
@@ -17104,13 +17109,17 @@
   "L2: view-diff without its registration fails loudly instead of reading everything as Unchanged",
   "M1: the follow rule reads the settled table id, not the written one"
  ],
+ "annzarro/tests/js/view-diff-values.test.mjs": [
+  "every setting, at any depth, is told with a value of one side at least",
+  "the two values of every setting open differently, or the setting is listed with its reason"
+ ],
  "annzarro/tests/js/view-diff.test.mjs": [
   "Layout: arrangement changed names only the same panels arranged otherwise, not panels that come or go",
   "New, Changed, Unchanged and Closed by this, with old and new values",
   "a changed input shows both values; a title change is a change",
   "a closed panel that is replaced by other settings is listed with them, wherever it stands before and after",
   "a dataset change is stated on its own, by name, and is not same",
-  "a declared setting the summaries reduce to a count is Changed, named and without its value",
+  "a declared setting the summaries reduce to a count is Changed, and its line says the values",
   "a different arrangement of the same panels is a layout row",
   "a key the incoming panel does not write is not claimed: a live panel carries state a saved one lacks (K12 is read from the incoming side only)",
   "a look setting an agent's view leaves out goes back to the built-in look: a change where the user had another one, and only there",
@@ -17124,7 +17133,7 @@
   "a table's filter that keeps its number of conditions is still a change (review M1-fim1-3 H1)",
   "a view silent about focus or subset claims nothing",
   "an empty table filter is the default in every spelling",
-  "an omitted setting the open panel has changed reads Other settings: <key>, or its own name where it leaves points out, for every kind of setting",
+  "an omitted setting the open panel has changed reads by its own name, with both values, for every kind of setting",
   "an unrelated view: every panel New, every open one Closed by this",
   "every setting a data reference declares is compared, less its labels and memory (K5)",
   "focus and subset changes come first, in their own list, as old and new",
@@ -17147,7 +17156,7 @@
   "the view on screen against the link to itself is unchanged: computed sizes, the history inside a source, the page's own tile selector",
   "transient state and values at their default are not a change",
   "two filters with the same words and the same count say so on the new side",
-  "what leaves points out comes first by its name; more than five other settings are named five, then 'and n more'"
+  "what leaves points out comes first by its name; every other setting has a line of its own with both values"
  ],
  "annzarro/tests/js/view-motion.test.mjs": [
   "auto uses view transitions where the browser has them and basic where it does not",
@@ -19447,6 +19456,7 @@
   "test_an_agent_knows_the_filter_it_set",
   "test_an_agent_that_may_not_see_the_view_has_seen_no_filter_but_may_set_a_first_one",
   "test_nothing_of_a_filter_is_kept_or_told_to_the_agent",
+  "test_the_condition_that_changed_is_among_those_named",
   "test_the_first_filter_and_the_first_search_are_told_too",
   "test_the_title_of_a_column_is_not",
   "test_what_a_filtered_column_is_computed_by_is_part_of_the_filter",

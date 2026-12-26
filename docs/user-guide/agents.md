@@ -157,7 +157,8 @@ Up to {limit}`proposals.MAX_WAITING|words` proposals of one agent can wait, each
 **Add panels without asking** or **Change this view without asking**. That holds only in this tab, while you see it and are not at work in it, and it counts for every dataset the agent may read. Each change
 is one step of **Undo**. If you changed the view yourself after the proposal came, or another view is still opening, it waits as a card. The choice ends when you close the tab, pause the agent or undo {limit}`levels.UNDOS_MAX|words` of its changes within an hour.
 The notice of a change names the filters and searches of tables first, with what was there before and the panels they reach, then the first three other
-things AnnZarro found changed; **Review** lists them all. Each agent has one notice: its newest change, and below it what its earlier ones did to filters.
+things AnnZarro found changed, each with its old and its new value. An axis title the agent wrote is marked as its own words. Each agent has one notice: its newest
+change, and below it up to three things its earlier ones did that leave cells or groups out, with the number of the others. **Review** lists all that still stands, the newest first.
 **Undo** in the notice takes back that one change. Once the view was changed again, use **Undo** at the top, step by step. A change of the cells shown always asks, and so does a change of a filter or search that the
 agent has not seen as it is now. A name always asks too: one given to a group, a set or a column by hand, changed, taken away, or left on other cells than before. The card says it first,
 for example “x” is called “z” here. A color of a group asks where another group of that grouping has it or had it, and so do
@@ -193,7 +194,7 @@ other; you press everything yourself, and **End guide** stops it. AnnZarro says 
 
 ## Pause and Revoke
 
-**Pause** in the agent's row holds it until you press **Resume**, and sets it back to asking each time. **Revoke** asks once and then
+**Pause** in the agent's row holds it until you press **Resume**, and sets **Changes to your view** back to asking each time; what you chose for its images stays. **Revoke** asks once and then
 disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent.
 
 Both also end a drawing or a guide that waits for your answer, and **Revoke** ends the agent's waiting proposals. **For you** then says what ended and why, until you

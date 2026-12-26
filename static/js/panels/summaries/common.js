@@ -47,7 +47,7 @@ export function changed(rows, label, value, fallback, text = String) {
 
 /**
  * The rows of a summary, each told which top-level keys of the panel's configuration it shows (design 0100-view-diff 4, 11.3): `table` maps a row's
- * label (a trailing number reads as "#": "Gene 2" is "Gene #") to its keys. The card names a differing key under "Other settings" unless a differing
+ * label (a trailing number reads as "#": "Gene 2" is "Gene #") to its keys. The card names a differing key by itself unless a differing
  * row accounts for it; the panel's own lists ignore `keys`. Returns the same list.
  */
 export function keyed(rows, table) {

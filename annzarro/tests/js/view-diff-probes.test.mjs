@@ -89,7 +89,7 @@ test("probe 7: a focus the incoming view writes as null, empty or not at all say
 test("probe 8: a zoomed live plot against an incoming one with no viewport: reset", () => {
   const d = one({ ...chooser, viewport2D: { xrange: [0, 1], yrange: [0, 1] } }, { ...chooser });
   assert.deepEqual(labels(d), ["Zoom: reset"]);
-  assert.deepEqual(labels(one({ ...chooser }, { ...chooser, viewport2D: { xrange: [0, 1], yrange: [0, 1] } })), ["Zoom: changed"]);
+  assert.deepEqual(labels(one({ ...chooser }, { ...chooser, viewport2D: { xrange: [0, 1], yrange: [0, 1] } })), ["Zoom · xrange", "Zoom · yrange"]);
 });
 
 test("probe 9: both on the Default look, the incoming one carries an old look key: it is not read", () => {

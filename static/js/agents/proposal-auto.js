@@ -10,7 +10,7 @@ import { openDialog } from './modal.js';
 import { isOfOpen } from './open-dataset.js';
 import { enums, limits, ms } from './contract.js';
 import { named } from './enum-names.js';
-import { toldLines } from './proposal-check.js';
+import { toldLines, standingLines } from './proposal-check.js';
 import { changesPlace } from './proposal-notice.js';
 
 const LEVEL = named(enums.levels);
@@ -21,7 +21,7 @@ const PHASE = named(enums.proposalPhases);
 const ACTING_MS = 3000;
 /** How often the page looks whether a view on its way has come (chosen). */
 const WAIT_MS = 250;
-/** How many filters, and how many other changes, the notice names before "and N more" (chosen); Review has them all. */
+/** How many filters, how many other changes and how many lines of earlier changes the notice names (chosen); Review has them all. */
 const NAMED = 3;      // contract-value-ok: a length of the notice, not the number of Undos
 
 /** What the page itself found changed (proposal-check.js `changeTold`), in an element of its own: never a sentence beside the agent's words. */
@@ -32,14 +32,20 @@ function foundBlock(told, most = Infinity) {
         h('ul', { class: 'mb-1 ps-3' }, ...lines.map((text) => h('li', { text }))));
 }
 
-/** What the changes before the newest did to filters and searches: a later change must not hide it. A change that touched none is counted, and so is what is cut. */
-function earlierBlock(changes, most = Infinity) {
-    const lines = changes.flatMap((c) => (c.told ? c.told.filters : []));
-    const others = changes.filter((c) => !c.told || !c.told.filters.length).length;
-    const left = lines.length - most;
-    const counted = [left > 0 && `${left} more filter${left === 1 ? '' : 's'}`, others && `${others} more change${others === 1 ? '' : 's'}`].filter(Boolean);
+/** The view of a look (view-watch.js), or null where it is not known. */
+function viewOf(look) {
+    try { return JSON.parse(look.view.slice(look.view.indexOf('\n') + 1)); } catch { return null; }
+}
+
+/**
+ * What of the changes before the newest still stands, the newest first: `lines` of all of them, or with `most` that many of those that leave something out or
+ * change what a panel follows, and the number of the others with the way to them.
+ */
+function earlierBlock(lines, most = Infinity) {
+    const named = most === Infinity ? lines : lines.filter((line) => line.first).slice(0, most);
+    const left = lines.length - named.length;
     return h('div', { class: 'agents-found-earlier small' }, h('strong', { text: 'Earlier changes by this agent' }),
-        h('ul', { class: 'mb-1 ps-3' }, ...[...lines.slice(0, most), ...counted].map((text) => h('li', { text }))));
+        h('ul', { class: 'mb-1 ps-3' }, ...[...named.map((line) => line.text), ...(left ? [`${left} more change${left === 1 ? '' : 's'}: Review`] : [])].map((text) => h('li', { text }))));
 }
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const UNDO_WINDOW_MS = ms('undoWindowS');
@@ -109,13 +115,21 @@ export function createAutoApply(env) {
         if (isLast(change)) await host().back(change.position, null);
     }
 
+    /** The lines of `earlier` changes that still stand: another agent or the user may have taken a filter away since. */
+    function standing(earlier) {
+        const on = viewOf(seen.look());
+        const added = (ids) => { const there = host().panelIds(); return ids.some((id) => there.includes(id)); };
+        return earlier.flatMap((c) => (c.ids ? (added(c.ids) ? toldLines(c.told).map((text) => ({ text, first: false })) : []) : c.told ? standingLines(c.told, viewOf(c.after), on) : []));
+    }
+
     /** Resolves to whether the dialog stands. */
     async function review([{ proposal, told }, ...earlier]) {
+        const lines = standing(earlier);
         let got;
         try { got = await api.proposal(proposal.id); } catch { host().notify('Agents', 'This proposal is no longer kept.', 'info'); return false; }
         const dialog = openDialog({
             title: `Proposal from ${theAgent(got.agent)}`,
-            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, got.agent), ...(told ? [foundBlock(told)] : []), ...(earlier.length ? [earlierBlock(earlier)] : [])],
+            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, got.agent), ...(told ? [foundBlock(told)] : []), ...(lines.length ? [earlierBlock(lines)] : [])],
             footer: [],
         });
         dialog.el.querySelector('.modal-footer').append(button('Close', () => dialog.hide()));
@@ -138,7 +152,8 @@ export function createAutoApply(env) {
         notice.changes = notice.changes.filter((c) => !c.undone);
         const [change, ...earlier] = notice.changes;
         const last = !!change && isLast(change);
-        const drawn = `${notice.changes.length} ${last}`;
+        const before = standing(earlier);
+        const drawn = `${notice.changes.length} ${last} ${JSON.stringify(before)}`;
         if (notice.drawn === drawn) return;
         notice.drawn = drawn;
         const old = notice.handle;
@@ -150,7 +165,7 @@ export function createAutoApply(env) {
             ? `The agent ${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
             : `The agent ${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
         const choices = [...(last ? [{ key: 'undo', label: 'Undo', primary: true }] : []), { key: 'review', label: 'Review' }];
-        const detail = h('div', {}, ...(told ? [foundBlock(told, NAMED)] : []), ...(earlier.length ? [earlierBlock(earlier, NAMED)] : []),
+        const detail = h('div', {}, ...(told ? [foundBlock(told, NAMED)] : []), ...(before.length ? [earlierBlock(before, NAMED)] : []),
             ...(change.position && !last ? [h('p', { class: 'small mb-1', text: 'The view was changed since. Undo at the top goes back step by step.' })] : []));
         // no focus: a change nobody pressed for must not put the next Enter on its Undo
         host().ask('Agents', message, choices, { type: 'info', focus: '', handle, into: changesPlace(), detail })

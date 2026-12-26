@@ -41,7 +41,7 @@ test("New, Changed, Unchanged and Closed by this, with old and new values", () =
   assert.equal(status(d, "gene-plot-3"), "closed");
   assert.equal(d.same, false);
   const change = d.panels.find(p => p.id === "cell-plot-2").changes;
-  assert.deepEqual(change, [{ label: "Color map", old: "default", new: "Viridis" }]);
+  assert.deepEqual(change, [{ label: "Color map", old: "default", new: "Viridis", of: ["colorScale"] }]);
   assert.equal(changeText(change[0]), "Color map: default → Viridis");
   assert.deepEqual(d.counts, { new: 1, changed: 1, unchanged: 1, closed: 1, arrivesClosed: 0 });
 });
@@ -50,8 +50,8 @@ test("a changed input shows both values; a title change is a change", () => {
   const before = view({ open: { "cell-plot-1": plot({ title: "A" }) } });
   const after = view({ open: { "cell-plot-1": plot({ title: "B", color: { type: "obs", key: "age", column: "" } }) } });
   const c = diffViews(side(before), side(after)).panels[0].changes;
-  assert.deepEqual(c.find(x => x.label === "Color by"), { label: "Color by", old: "cell_type", new: "age" });
-  assert.deepEqual(c.find(x => x.label === "Title"), { label: "Title", old: "A", new: "B" });
+  assert.deepEqual(c.find(x => x.label === "Color by"), { label: "Color by", old: "cell_type", new: "age", of: ["color"] });
+  assert.deepEqual(c.find(x => x.label === "Title"), { label: "Title", old: "A", new: "B", of: ["title"] });
 });
 
 test("a key the incoming panel does not write is not claimed: a live panel carries state a saved one lacks (K12 is read from the incoming side only)", () => {
@@ -62,7 +62,7 @@ test("a key the incoming panel does not write is not claimed: a live panel carri
   assert.equal(d.same, true);
   // an undeclared key the incoming panel writes and the open one holds otherwise is named (design 0100-view-diff, K12)
   const named = diffViews(side(view({ open: { "cell-plot-1": plot({ runtimeState: 1 }) } })), side(view({ open: { "cell-plot-1": plot({ runtimeState: 2 }) } })));
-  assert.deepEqual(named.panels[0].changes.map(c => c.label), ["Other settings: 1 unknown setting"]);
+  assert.deepEqual(named.panels[0].changes.map(changeText), ["A setting AnnZarro does not know: runtimeState: 1 → runtimeState: 2"]);
 });
 
 test("a margin without the padding no control shows opens with it, and a look that does change is told by its name", () => {
@@ -71,9 +71,9 @@ test("a margin without the padding no control shows opens with it, and a look th
   assert.equal(of({ margins: all }, { margins: sides }).same, true, "opening fills the padding, so nothing changes");
   assert.equal(of({ margins: { ...all, t: 80 } }, { margins: { ...sides, t: 80 } }).same, true, "a top of 80 without a padding opens at 80");
   const labels = (was, will) => of(was, will).panels[0].changes.map(c => c.label);
-  assert.deepEqual(labels({ margins: all }, { margins: { ...sides, l: 100 } }), ["Other settings: margins"]);
-  assert.deepEqual(labels({ margins: { ...all, pad: 0 } }, { margins: sides }), ["Other settings: margins"], "a padding of its own is lost, and that is a change");
-  assert.deepEqual(labels({ showBackdrop: false }, { showBackdrop: true, runtimeState: 2 }), ["Other settings: showBackdrop; 1 unknown setting"]);
+  assert.deepEqual(labels({ margins: all }, { margins: { ...sides, l: 100 } }), ["Margins · left"]);
+  assert.deepEqual(labels({ margins: { ...all, pad: 0 } }, { margins: sides }), ["Margins · padding"], "a padding of its own is lost, and that is a change");
+  assert.deepEqual(labels({ showBackdrop: false }, { showBackdrop: true, runtimeState: 2 }), ["A setting AnnZarro does not know", "Show backdrop"]);
   assert.equal(of({ showBackdrop: null }, {}).same, true, "null and absent are one");
 });
 
@@ -119,7 +119,7 @@ test("a closed panel that is replaced by other settings is listed with them, whe
 test("a setting this version does not know, which an agent's view leaves out, counts as a change; a view of the user's own says nothing of it", () => {
   const [was, will] = [view({ open: { "cell-plot-1": sized(3, { "a later setting": 7 }) } }), view({ open: { "cell-plot-1": sized(3) } })];
   const d = diffViews(side(was), { ...side(will), origin: "proposal" });
-  assert.deepEqual(changesOf(d, "cell-plot-1"), ["Other settings: 1 unknown setting: null → null"]);
+  assert.deepEqual(changesOf(d, "cell-plot-1"), ["A setting AnnZarro does not know: a later setting: 7 → none"]);
   assert.equal(diffViews(side(was), side(will)).same, true);
   const marks = view({ open: { "cell-plot-1": sized(3, { _mark: 7 }) } });
   assert.equal(diffViews(side(marks), { ...side(will), origin: "proposal" }).same, true, "a mark of the page's own");
@@ -129,7 +129,7 @@ test("a look setting an agent's view leaves out goes back to the built-in look: 
   const siteStyle = { fontSize: 12, axisLineWidth: 1, legendTitleGap: null, margins: { t: 30, r: 80, b: 60, l: 80 } };
   const changes = (own, more = {}, of = "proposal") => changesOf(diffViews({ ...side(view({ open: { "cell-plot-1": sized(3, own) } })), ...more }, { ...side(view({ open: { "cell-plot-1": sized(3) } })), origin: of }), "cell-plot-1");
   assert.deepEqual(changes(siteStyle, { siteStyle }), [], "an open plot holds the whole look; a set an agent wrote by itself names none of it");
-  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle }), ["Other settings: fontSize: null → null"]);
+  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle }), ["Font size: 20 → 12"]);
   assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }), [], "the built-in look is not known: nothing is claimed");
   assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle }, "view"), [], "a link or a set of the user's own, as before");
   // a session with a look of its own: a plot of a set is on it only where the set says so, and brings it
@@ -137,8 +137,8 @@ test("a look setting an agent's view leaves out goes back to the built-in look: 
   const onDefault = side(view({ open: { "cell-plot-1": sized(3, { ...builtin, fontSize: 20, styleDefault: true }) } }));
   const brings = side(view({ open: { "cell-plot-1": sized(3, { styleDefault: true }) }, extra: { sessionStyles } }));
   assert.equal(diffViews({ ...onDefault, siteStyle: builtin, sessionStyles }, { ...brings, origin: "proposal" }).same, true);
-  assert.match(changesOf(diffViews({ ...onDefault, siteStyle: builtin, sessionStyles }, { ...side(view({ open: { "cell-plot-1": sized(3) } })), origin: "proposal" }), "cell-plot-1")[0], /styleDefault/);
-  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle, sessionStyles }), ["Other settings: fontSize: null → null"], "a look of its own, though it is the session's too");
+  assert.match(changesOf(diffViews({ ...onDefault, siteStyle: builtin, sessionStyles }, { ...side(view({ open: { "cell-plot-1": sized(3) } })), origin: "proposal" }), "cell-plot-1")[0], /^Default look: on → off$/);
+  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle, sessionStyles }), ["Font size: 20 → 12"], "a look of its own, though it is the session's too");
   assert.deepEqual(changes(siteStyle, { siteStyle, sessionStyles }), []);
 });
 
@@ -149,7 +149,7 @@ test("the names the page keeps for other datasets are no difference of the user'
   const alone = (config) => ({ dataset: "a.zarr", panels: [{ id: "cell-plot-1", type: "cell-plot", title: "cell-plot-1", config }] });
   for (const [a, b] of [[bare, held], [held, bare], [held, held]]) for (const of of [open, alone]) assert.equal(diffViews(open(a), of(b)).same, true);
   assert.equal(diffViews(open(held), { ...open(bare), origin: "proposal" }).same, true, "the page puts them back itself");
-  assert.deepEqual(changesOf(diffViews(open(bare), { ...open(held), origin: "proposal" }), "cell-plot-1"), ["Other settings: 1 unknown setting: null → null"]);
+  assert.deepEqual(changesOf(diffViews(open(bare), { ...open(held), origin: "proposal" }), "cell-plot-1"), ["A setting AnnZarro does not know: none → namesOf: here a.zarr#1, kept b.zarr#2 groups none"]);
 });
 
 test("an unrelated view: every panel New, every open one Closed by this", () => {
@@ -235,6 +235,14 @@ test("the Cells shown row names the conditions: the first three, then 'and n mor
   assert.equal(row.new, '100,000 cells, filtered by cluster in {3, 5}');
   const many = subsetRow(side(view({ subset: null })), side(view({ subset: { n: 10, where: where(5) } })));
   assert.equal(many.new, "10 cells, filtered by c0 > 0; c1 > 1; c2 > 2 and 2 more");
+  // the condition and the value that changed are among those named
+  const of = (...conditions) => side(view({ subset: { n: 10, seed: 0, where: conditions } })), list = (last) => ({ col: "a", op: "in", values: ["1", "2", "3", "4", "5", last] });
+  const fourth = subsetRow(of(...where(3), { col: "d", op: ">", value: 1 }), of(...where(3), { col: "d", op: ">", value: 9 }));
+  assert.ok(fourth.old.includes("d > 1") && fourth.new.includes("d > 9"), JSON.stringify(fourth));
+  const values = subsetRow(of(list("x")), of(list("y")));
+  assert.ok(values.old.includes("{x, ") && values.new.includes("{y, "), JSON.stringify(values));
+  const seeds = subsetRow(side(view({ subset: { n: 10, seed: 1 } })), side(view({ subset: { n: 10, seed: 2 } })));
+  assert.deepEqual([seeds.old, seeds.new], ["10 cells, seed 1", "10 cells, seed 2"]);
   assert.equal(subsetRow(side(view({ subset: null })), side(view({ subset: { n: 10, where: where(3) } }))).new, "10 cells, filtered by c0 > 0; c1 > 1; c2 > 2");
 });
 
@@ -262,15 +270,15 @@ test("no kept row without dormant parts, or when the incoming view is silent, nu
 const only = (config, extra = {}) => side(view({ open: { "cell-plot-1": plot(config) }, ...extra }));
 const rowsOf = (before, after) => diffViews(before, after).panels.find(p => p.id === "cell-plot-1");
 
-test("a declared setting the summaries reduce to a count is Changed, named and without its value", () => {
+test("a declared setting the summaries reduce to a count is Changed, and its line says the values", () => {
   const a = only({ subsettedCells: [1, 2, 3] });
   const b = only({ subsettedCells: [7, 8, 9] });
   const d = diffViews(a, b);
   assert.equal(d.same, false);
   assert.equal(rowsOf(a, b).status, "changed");
-  assert.deepEqual(rowsOf(a, b).changes.map(c => c.label), ["Other settings: subsettedCells"]);
-  assert.equal(changeText(rowsOf(a, b).changes[0]), "Other settings: subsettedCells");
-  assert.ok(!JSON.stringify(rowsOf(a, b)).includes("7"), "no values");
+  assert.deepEqual(rowsOf(a, b).changes.map(c => c.label), ["Cell subset"]);
+  assert.equal(changeText(rowsOf(a, b).changes[0]), "Cell subset: 1, 2, 3 → 7, 8, 9");
+  assert.equal(rowsOf(a, b).changes[0].hides, true);
 });
 
 test("hidden levels, which the summary shows as a count, are Changed when the levels differ", () => {
@@ -285,7 +293,7 @@ test("levels hidden in a legend leave points out, so the row that says them come
   const rows = (a, b) => diffViews(cells(a), cells(b)).panels[0].changes;
   const [first] = rows({ scale: "Portland", more: {} }, { scale: "Viridis", more: { hiddenLevels: ["c:B"] } });
   assert.equal(first.hides, true);
-  assert.match(changeText(first), /^Color by: .*1 hidden/);
+  assert.match(changeText(first), /^Color by · hidden levels: none → B$/);
   assert.ok(rows({ scale: "Portland", more: {} }, { scale: "Viridis", more: {} }).every((row) => !row.hides), "none hidden: no such row");
 });
 
@@ -301,19 +309,20 @@ test("how a section shown as one row is scored is said by its name, set, changed
 test("transient state and values at their default are not a change", () => {
   const a = only({ viewport2D: { xrange: [0, 1], yrange: [0, 1] }, pointOpacity: undefined });
   const b = only({ viewport2D: { xrange: [5, 6], yrange: [5, 6] } });
-  // the zoom is part of what the panel shows (design 0100-view-diff section 2, K9): one row, not the ranges
+  // the zoom is part of what the panel shows (design 0100-view-diff section 2, K9)
   assert.equal(rowsOf(a, b).status, "changed");
-  assert.deepEqual(diffViews(a, b).panels[0].changes.map(c => c.label), ["Zoom: changed"]);
+  assert.deepEqual(diffViews(a, b).panels[0].changes.map(c => c.label), ["Zoom · xrange", "Zoom · yrange"]);
   assert.equal(diffViews(a, a).same, true);
   assert.equal(diffViews(only({ lockColorRange: false }), only({})).same, true, "false is the default and is not saved");
 });
 
-test("what leaves points out comes first by its name; more than five other settings are named five, then 'and n more'", () => {
+test("what leaves points out comes first by its name; every other setting has a line of its own with both values", () => {
   const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo", "showLegend", "styleDefault", "highlightFocusedCell"];
   const at = (value) => side(view({ open: { "cell-plot-1": plot(Object.fromEntries(keys.map(k => [k, value]))) } }));
   const change = diffViews(at(true), at(false)).panels[0].changes;
   assert.deepEqual(change.slice(0, 3).map(c => c.label), ["Hide NaN", "Hide outliers", "Remove filtered cells"]);
-  assert.deepEqual(change.map(c => c.label).filter(l => l.startsWith("Other settings")), ["Other settings: enablePan, enableZoom, fontFamily, highlightFocusedCell, showHoverInfo and 3 more"]);
+  assert.ok(change.length >= keys.length, "none is counted away");
+  for (const words of ["Enable zoom", "Enable pan", "Show legend", "Highlight focused cell"]) assert.equal(changeText(change.find(c => c.label === words)), `${words}: on → off`);
 });
 
 test("a different arrangement of the same panels is a layout row", () => {
@@ -332,7 +341,8 @@ test("two filters with the same words and the same count say so on the new side"
   assert.match(subsetRow(a, b).new, /batch/);
   const c = side(view({ subset: { n: 1000, balance: "x", seed: 1 } }));
   const d = side(view({ subset: { n: 1000, balance: "y", seed: 2 } }));
-  assert.equal(subsetRow(c, d).new, "1,000 cells, balanced (different cells)");
+  assert.equal(subsetRow(c, d).new, "1,000 cells, balanced by y, seed 2");
+  assert.equal(subsetRow(side(view({ subset: { n: 1000, balance: "x" } })), c).new, "1,000 cells, balanced by x (different cells)");
 });
 
 // ---- a live view against the link to itself (review M1-fim1 H1): what the page fills in or computes is not a difference
@@ -367,13 +377,13 @@ test("Layout: arrangement changed names only the same panels arranged otherwise,
 const sparse = () => ({ x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } });
 const rowsFor = (livePlot, incoming) => diffViews(side(view({ open: { "cell-plot-1": livePlot } })), side(view({ open: { "cell-plot-1": incoming } })));
 
-test("an omitted setting the open panel has changed reads Other settings: <key>, or its own name where it leaves points out, for every kind of setting", () => {
+test("an omitted setting the open panel has changed reads by its own name, with both values, for every kind of setting", () => {
   for (const key of ["hideNaN", "hideOutliers", "enableZoom", "showHoverInfo", "sortByColor", "centeringActive", "removeNonTableEntries"]) {
     const away = { hideNaN: true, hideOutliers: true, enableZoom: false, showHoverInfo: false, sortByColor: false, centeringActive: true, removeNonTableEntries: true }[key];
     const d = rowsFor(plot({ [key]: away }), sparse());
     assert.equal(d.same, false, key);
-    const labels = d.panels[0].changes.map(c => c.label);
-    assert.deepEqual(labels, [{ hideNaN: "Hide NaN", hideOutliers: "Hide outliers", removeNonTableEntries: "Remove filtered cells" }[key] || `Other settings: ${key}`]);
+    const label = { hideNaN: "Hide NaN", hideOutliers: "Hide outliers", removeNonTableEntries: "Remove filtered cells", enableZoom: "Enable zoom", showHoverInfo: "Show hover", sortByColor: "Sort by color", centeringActive: "Center on zero" }[key];
+    assert.deepEqual(d.panels[0].changes.map(changeText), [`${label}: ${away ? "on → off" : "off → on"}`]);
   }
   const hide = rowsFor(plot({ hideNaN: true }), sparse());
   assert.deepEqual(hide.panels[0].changes.map(c => c.label), ["Hide NaN"]);
@@ -397,10 +407,10 @@ const tableDiff = (live, incoming) => diffViews(side(view({ open: { "cell-table-
 const crit = (value, logic = "AND") => ({ logic, criteria: [{ condition: "=", data: "leiden", origData: "leiden", type: "string", value: [value] }] });
 
 test("a table's filter that keeps its number of conditions is still a change (review M1-fim1-3 H1)", () => {
-  for (const [live, incoming] of [[crit("3"), crit("5")], [crit("3", "OR"), crit("3", "AND")]]) {
+  for (const [live, incoming, says] of [[crit("3"), crit("5"), "Filter · criteria · value: 3 → 5"], [crit("3", "OR"), crit("3", "AND"), "Filter · logic: OR → AND"]]) {
     const d = tableDiff({ searchBuilderConfig: live }, { searchBuilderConfig: incoming });
     assert.equal(d.same, false);
-    assert.deepEqual(d.panels[0].changes.map(c => c.label), ["Filter: changed"]);
+    assert.deepEqual(d.panels[0].changes.map(changeText), [says]);
   }
   assert.equal(tableDiff({ searchBuilderConfig: crit("3") }, { searchBuilderConfig: crit("3") }).same, true);
 });

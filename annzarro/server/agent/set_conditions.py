@@ -3,6 +3,7 @@ Activity. An agent's reason may leave it out, and a picture of few cells tells t
 names values, so an agent's answer does not carry them. Not said: bins that leave no cell out, colour limits that leave every point in, the smallest group kept, a 3D camera."""
 from __future__ import annotations
 
+import json
 import re
 
 from annzarro.agent.describe import label
@@ -55,23 +56,37 @@ def _of_subset(c) -> str:
     return f"{column} {_WORDS.get(op, op)}{said}"
 
 
-def _of_table(c) -> str:
+def _form(c) -> str:
+    return json.dumps(c, sort_keys=True, default=str)
+
+
+def _forms(rows) -> set:
+    """Every condition of a table's filter, at any depth, as one text each."""
+    inside = [c for c in rows.get("criteria") or [] if isinstance(c, dict)] if isinstance(rows, dict) and isinstance(rows.get("criteria"), list) else []
+    return {_form(c) for c in inside}.union(*map(_forms, inside))
+
+
+def _of_table(c, beside=frozenset()) -> str:
     if isinstance(c.get("criteria"), list):
-        return f"({_rows(c)})"
+        return f"({_rows(c, beside)})"
     values = c["value"] if isinstance(c.get("value"), list) else [c[k] for k in ("value", "value1", "value2") if c.get(k) is not None]
     op = js_string(c.get("condition", ""))
     return " ".join(filter(None, [_name(c.get("data")), _WORDS.get(op) or (op if op in ("=", ">", "<", "between") else _quoted(op)),
                                   " and ".join(map(_value, values[:VALUES]))]))
 
 
-def _rows(rows) -> str:
-    return _joined([c for c in rows["criteria"] if isinstance(c, dict)], _of_table, "or" if rows.get("logic") == "OR" else "and")
+def _rows(rows, beside=frozenset()) -> str:
+    conditions = [c for c in rows["criteria"] if isinstance(c, dict)]
+    if beside:         # the ones the other side has too come last: the count of the rest never hides what changed
+        conditions.sort(key=lambda c: _form(c) in beside)
+    return _joined(conditions, lambda c: _of_table(c, beside), "or" if rows.get("logic") == "OR" else "and")
 
 
-def of_table(config) -> dict:
-    """``{"filter", "search"}`` of a table in words, None for what it has not."""
+def of_table(config, beside=None) -> dict:
+    """``{"filter", "search"}`` of a table in words, None for what it has not. ``beside``: the settings it is told against."""
     rows, search = config.get("searchBuilderConfig"), config.get("searchText")
-    filtered = _rows(rows) if isinstance(rows, dict) and isinstance(rows.get("criteria"), list) else ""
+    beside = _forms(beside.get("searchBuilderConfig")) if beside else frozenset()
+    filtered = _rows(rows, beside) if isinstance(rows, dict) and isinstance(rows.get("criteria"), list) else ""
     return {"filter": label(filtered, LONGEST) if filtered else None, "search": _quoted(search) if search and isinstance(search, str) else None}
 
 

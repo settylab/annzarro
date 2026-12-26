@@ -283,3 +283,12 @@ def test_a_filter_that_leaves_no_row_sounds_to_the_agent_like_one_that_leaves_so
         got = world.get(pid)
         told.append({k: got[k] for k in ("status", "applied", "why")} | {"panels": got["result"]["panels"]})
     assert told[0] == told[1], told
+
+
+def test_the_condition_that_changed_is_among_those_named():
+    many = [is_(v) for v in "abcdef"]
+    [row] = changes({T: {**TABLE, "searchBuilderConfig": rows(*many)}}, {T: {**TABLE, "searchBuilderConfig": rows(*many[:5], is_("z"))}})
+    assert [words.split(" and ")[0] for words in row["filter"]] == ["leiden = “f”", "leiden = “z”"]
+    inner = [{T: {**TABLE, "searchBuilderConfig": rows(*many[:4], rows(*many[:5], is_(v), logic="OR"))}} for v in "fz"]
+    [row] = changes(*inner)
+    assert row["filter"][0].startswith("(leiden = “f” or ") and row["filter"][1].startswith("(leiden = “z” or ")

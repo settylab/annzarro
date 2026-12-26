@@ -297,7 +297,7 @@ function valueFor(type, key, cls, form, spec) {
  */
 export function compareOpened(type, live, incoming, leaving = null) {
     const descriptor = descriptorOf(type);
-    const keys = [], chosen = [];
+    const keys = [], chosen = [], values = new Map();
     let zoom = null;
     const names = new Set([...Object.keys(incoming), ...Object.keys(live)]);
     for (const key of [...names].sort()) {
@@ -318,7 +318,7 @@ export function compareOpened(type, live, incoming, leaving = null) {
             if (a !== b) { keys.push(key); chosen.push(key); }
             continue;
         }
-        if (!same(a, b)) keys.push(key);
+        if (!same(a, b)) { keys.push(key); values.set(key, [a, b]); }
     }
-    return { keys, chosen, zoom };
+    return { keys, chosen, zoom, values };
 }

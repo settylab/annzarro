@@ -63,13 +63,16 @@ export const keySpec = (type, key) => {
 /** The words of a key as a card or a table names it: its `label`, else the key. */
 export const labelOf = (type, key) => (keySpec(type, key) || {}).label || key;
 
+const OWN_SUBSET = ['subsettedCells', 'subsettedGenes', 'hideNonSubset'];
+
 /**
  * Whether a setting leaves cells, genes or groups out of what is drawn: Hide NaN and Hide outliers, a table's filter and search and which table a panel
- * follows, the groups a grouping shows, its small groups while a side hides them, the colour range while a side hides outliers, and a colour with levels hidden in the legend (`forms`: both sides).
+ * follows, a plot's own subset, the least and the most of the intersections, the groups a grouping shows, its small groups while a side hides them, the colour range while a side hides outliers, and a colour with levels hidden in the legend (`forms`: both sides).
  */
 export function leavesOut(type, key, forms = []) {
     const { rule, via, param } = keySpec(type, key) || {};
     const rules = [].concat(rule || []);
+    if (OWN_SUBSET.includes(key) || rules.includes('sets.regions')) return true;
     return rule === 'points.drop' || rules.includes('table.filter') || via === 'filter' || (type === 'cell-grouping' && param === 'visible')
         || (type === 'cell-grouping' && param === 'small' && forms.some((form) => form.small && form.small.mode === 'hide'))
         || (rules.includes('points.drop') && forms.some((form) => form.hideOutliers))
@@ -110,6 +113,22 @@ export function typesNamedVia(via) {
     };
     for (const t of TYPES) Object.values(DESCRIPTORS[t].keys).forEach(walk);
     return [...out];
+}
+
+let _keyNames = null;
+/** Whether some setting of AnnZarro, at any depth, has this name. */
+export function isKeyName(name) {
+    if (!_keyNames) {
+        _keyNames = new Set();
+        const walk = (s) => {
+            if (!s || typeof s !== 'object') return;
+            (s.extraFields || []).forEach((k) => _keyNames.add(k));
+            for (const [k, v] of Object.entries(s.keys || {})) { _keyNames.add(k); walk(v); }
+            if (s.items) walk(s.items);
+        };
+        TYPES.forEach((t) => walk(DESCRIPTORS[t]));
+    }
+    return _keyNames.has(name);
 }
 
 /** The words of a key of the view or of its focus (`subset`, `focusedGene`, ...): its `label`. */

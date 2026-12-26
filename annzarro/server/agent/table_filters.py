@@ -113,7 +113,7 @@ def changes(on_screen, document) -> list:
         let_go = before and [f for f in old["follows"] if isinstance(f, list) and f and f[0] in will and f not in kept]
         takes = [part for part in moved if part in before] + (["follows"] if let_go else [])
         if moved or takes:
-            words = [set_conditions.of_table(c) for c in (old["config"], now)]
+            words = [set_conditions.of_table(old["config"], now), set_conditions.of_table(now, old["config"])]
             out.append({"panel": panel, **{part: [w[part] for w in words] if part in moved else None for part in ("filter", "search")}, "takes": takes})
     return out
 

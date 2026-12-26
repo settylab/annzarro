@@ -85,9 +85,8 @@ for (const type of OPENED_TYPES) {
         // a row of its own (design section 4): named by the card, and not a key of the compare
         const at = (title) => ({ dataset: "a.zarr", panels: [{ id: `${type}-1`, type, title, config: { title } }] });
         const labels = diffViews(at("One"), at("Two")).panels[0].changes.map((c) => c.label);
-        // a signature's title is a name of what it holds, and is said as one before it
-        if (type === "gene-signature") assert.equal(labels.shift(), "“One” is called “Two” here");
-        assert.equal(labels[0], "Title");
+        // a signature's title is a name of what it holds, and is said as one
+        assert.equal(labels[0], type === "gene-signature" ? "“One” is called “Two” here" : "Title");
         return;
       }
       const v = WITH[`${type}.${key}`] ?? otherThanDefault(type, key, spec);

@@ -147,7 +147,7 @@ test("a Gene Plot that omits Equal aspect and one that writes false are the same
 test("a Cell Plot's Equal aspect keeps its class: omitted against false is still a difference the card names", () => {
   const axes = { x: { type: "obs", key: "a" }, y: { type: "obs", key: "b" }, z: null, color: { type: "obs", key: "c" } };
   assert.equal(classOf("cell-plot", "equalAspect"), "K4");
-  assert.deepEqual(rowsOf("cell-plot", axes, { ...axes, equalAspect: false }), ["Other settings: equalAspect"]);
+  assert.deepEqual(rowsOf("cell-plot", axes, { ...axes, equalAspect: false }), ["Equal aspect"]);
 });
 
 // ---- the gates that read an attribute: reverting one to a type name fails here

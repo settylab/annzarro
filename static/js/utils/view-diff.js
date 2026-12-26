@@ -32,20 +32,22 @@ import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
 import { isLookKey, viewStyleChange } from './session-style.js';
+import { valueDiff, valueText, keyWords } from './value-diff.js';
+import { cutApart } from './one-line.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
 // utils/ may not import panels/ (panels/schema/opened-form.js).
 const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
 let openedForm = unregistered, compareOpened = unregistered, classOf = unregistered, defaultTitle = unregistered;
-let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, leavesOut = unregistered;
+let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, leavesOut = unregistered, isKeyName = unregistered;
 
 /**
  * @param {{openedForm: Function, compareOpened: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
- *   fillKindOf: Function, tableSourceTypes: Function, leavesOut: Function, focusKeys: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
+ *   fillKindOf: Function, tableSourceTypes: Function, leavesOut: Function, focusKeys: Function, isKeyName: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
  *   fill a type has (`entity` of a type that has `filledAtOpen` keys), and the types a table filter may name (`via: 'filter'`)
  */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, leavesOut } = api);
+    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, leavesOut, isKeyName } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -83,24 +85,31 @@ function focusText(value) {
     return named !== undefined && named !== null ? String(named) : 'a cell';
 }
 
-/** The conditions of a filter as words: the first three, then "and n more". */
-function conditionsText(where) {
-    const list = (Array.isArray(where) ? where : []).filter(c => c && typeof c === 'object');
+/** The conditions of a filter as words: three, then "and n more"; the ones `beside` (the other side's) lacks come first, and so do their values. */
+function conditionsText(where, beside) {
+    const listOf = (given) => (Array.isArray(given) ? given : []).filter(c => c && typeof c === 'object');
+    const others = listOf(beside), first = (items, isThere) => [...items.filter((v) => !isThere(v)), ...items.filter(isThere)];
+    const list = first(listOf(where), (c) => others.some((o) => same(o, c))).map((c) => {
+        const twin = Array.isArray(c.values) && others.find((o) => o.col === c.col && o.op === c.op && Array.isArray(o.values));
+        return twin ? { ...c, values: first(c.values, (v) => twin.values.includes(v)) } : c;
+    });
     if (!list.length) return '';
     const shown = list.slice(0, 3).map(describeCondition).join('; ');
     return list.length > 3 ? `${shown} and ${list.length - 3} more` : shown;
 }
 
-/** A short text for a subset: null shows every cell. */
-function subsetText(subset) {
+/** A short text for a subset: null shows every cell. `beside`: the other side's, so that what differs is said. */
+function subsetText(subset, beside) {
+    const other = beside && typeof beside === 'object' ? beside : {};
     if (subset === null) return 'every cell';
     if (subset === undefined) return 'the default';
     if (typeof subset !== 'object') return String(subset);
     const parts = [Number.isFinite(subset.n) ? `${Number(subset.n).toLocaleString('en-US')} cells` : 'a subset of cells'];
-    const where = conditionsText(subset.where);
+    const where = conditionsText(subset.where, other.where);
     if (where) parts.push(`filtered by ${where}`);
     else if (subset.where) parts.push('filtered');
-    if (subset.balance) parts.push('balanced');
+    if (subset.balance) parts.push(`balanced by ${subset.balance}`);
+    if (subset.seed !== undefined && other.seed !== undefined && !same(subset.seed, other.seed)) parts.push(`seed ${subset.seed}`);
     return parts.join(', ');
 }
 
@@ -133,8 +142,8 @@ function viewChanges(before, after) {
     }
     // the row is the page's own comparison (main.js applyView: utils/subset.js sameSubset), so the card says "changes" exactly when opening applies a subset
     if (after.view && after.view.subset !== undefined && !sameSubset(before.view ? before.view.subset : undefined, after.view.subset)) {
-        const old = subsetText(before.view ? before.view.subset : undefined);
-        const now = subsetText(after.view.subset);
+        const was = before.view ? before.view.subset : undefined, will = after.view.subset;
+        const [old, now] = [subsetText(was, will), subsetText(will, was)];
         // the same words for two different filters (the same count of cells): say so on the new side (review r2 L7)
         out.push({ key: 'subset', label: viewKeyLabel('subset'), old, new: old === now ? `${now} (different cells)` : now });
     }
@@ -153,7 +162,9 @@ function viewChanges(before, after) {
 
 /** What chooses the rows of a table: a change of one carries the key `rows`. */
 const CHOOSES_ROWS = ['searchBuilderConfig', 'searchText', 'searchRegex', 'searchSmart', 'searchCaseInsensitive'];
-const rowsKey = (keys) => (keys.some((k) => CHOOSES_ROWS.includes(k)) ? { key: 'rows' } : {});
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** Which settings a row tells (`of`), and whether they choose a table's rows. */
+const rowsKey = (keys) => ({ of: keys, ...(keys.some((k) => CHOOSES_ROWS.includes(k)) ? { key: 'rows' } : {}) });
 
 /** The differences between two summaries, row by row: inputs, then settings. Each carries the `keys` of the row that says it. */
 function summaryChanges(was, will) {
@@ -170,13 +181,22 @@ function summaryChanges(was, will) {
     return out;
 }
 
-/** The words of the keys that no summary row accounts for, as "Other settings: a, b and n more". A key that is neither the type's nor the look's is counted: its name can be any text. */
-function otherSettings(all, type) {
-    const keys = all.filter(k => classOf(type, k) !== 'K12' || isLookKey(type, k));
-    const unknown = all.length - keys.length;
-    const named = [keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : ''), unknown ? `${unknown} unknown setting${unknown === 1 ? '' : 's'}` : '']
-        .filter(Boolean).join('; ');
-    return { label: `Other settings: ${named}`, old: null, new: null };
+/** The parts of a setting that decide which cells or groups there are, wherever they stand. */
+const LEAVES_OUT = ['unticked', 'ticked', 'levels', 'rest', 'binning', 'hiddenLevels', 'member'];
+
+/** Whether AnnZarro knows a setting: the name of any other can be any text, and is not repeated. */
+const isKnown = (type, key) => classOf(type, key) !== 'K12' || isLookKey(type, key);
+/** The two values of a setting nobody declared, each as one text. */
+const unknownValues = (key, a, b) => {
+    const [old, now] = cutApart(...[a, b].map((v) => (v === undefined ? 'none' : `${key}: ${valueText(v)}`)), 120);
+    return { old, new: now };
+};
+/** A list of the names given by hand in the order of what they are of: another order of it is no change. */
+const inOrder = (v) => (Array.isArray(v) && v.every((o) => o && o.name !== undefined) ? [...v].sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1)) : v);
+/** What a setting is called: its label in the panel, else its key in words. */
+function wordsOf(type, key) {
+    const label = labelOf(type, key), words = keyWords(label);
+    return label === key ? words[0].toUpperCase() + words.slice(1) : label;
 }
 
 const rank = (row) => (row.key === 'name' ? 0 : row.hides ? 1 : 2);
@@ -185,9 +205,16 @@ const rank = (row) => (row.key === 'name' ? 0 : row.hides ? 1 : 2);
 const givenRows = (given) => (given ? [...given.names.map((label) => ({ key: 'name', label, old: null, new: null })),
     ...given.colours.map((label) => ({ key: given.asks ? 'name' : 'colour', label, old: null, new: null }))] : []);
 
-/** Settings without the names and colours given by hand, and with the order of the groups. */
-function namelessForm(form) {
+/** Settings without the names and colours given by hand (and, with `palettes`, without the palettes of groups), and with the order of the groups. */
+function namelessForm(form, palettes = false) {
     const { rest } = takeNames(form);
+    if (palettes) {
+        const bare = (colors) => { if (!isObject(colors)) return colors; const more = Object.entries(colors).filter(([k]) => !['palette', 'start', 'by'].includes(k)); return more.length ? Object.fromEntries(more) : undefined; };
+        const factor = (f) => (isObject(f) && f.colors ? { ...f, colors: bare(f.colors) } : f);
+        for (const k of ['x', 'y', 'split']) if (isObject(rest[k])) rest[k] = factor(rest[k]);
+        if (Array.isArray(rest.partitionings)) Object.assign(rest, { partitionings: rest.partitionings.map(factor), colors: bare(rest.colors) });
+        else if (isObject(rest.x)) rest.color = bare(rest.color);
+    }
     const plain = Array.isArray(rest.sets) ? { ...rest, sets: rest.sets.map((set) => ({ ...set, color: undefined })) } : rest;
     return { ...plain, order: form.order, ...(rest.groupOverrides ? {} : { groupOverrides: [] }) };      // none and no list are one
 }
@@ -210,28 +237,48 @@ export function givenByHand(before, after) {
 function changed(was, will, titles, env) {
     const out = givenRows(env.given.get(will.id));
     const named = (p) => (p.config && typeof p.config.title === 'string' && p.config.title) || (p.title && p.title !== p.id ? p.title : '') || defaultTitle(p.type) || p.id;
-    if (named(was) !== named(will)) out.push({ label: 'Title', old: named(was), new: named(will) });
+    // what a name's or a palette's line says is not said again as a setting
+    const { names: givenNames = [], colours: givenColours = [] } = env.given.get(will.id) || {};
+    const isList = will.type === 'gene-signature' && givenNames.length > 0, palettes = givenColours.some((line) => /^Palette of |^Groups colored by/.test(line));
+    const isSaid = (k) => (isList && ['genes', 'down'].includes(k) && givenNames[0].includes('other genes')) || (palettes && k === 'categoryPalette');
+    if (named(was) !== named(will) && !isList) out.push({ label: 'Title', old: named(was), new: named(will), of: ['title'] });
     const a = openedForm(was.type, was.config, env.old);
     const b = openedForm(will.type, will.config, env.new);
     if (!a || !b) return out;
     const found = compareOpened(will.type, a, b, env.leaving);
     // a key the page chooses when it opens is not a difference to show in numbers: the card says so in words (the summary rows of it go)
     const chosen = found.chosen;
-    const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
-        .filter(r => !r.keys.some(k => chosen.includes(k)) && !(r.label === 'Groups' && out.length));      // its rows say which group and what
-    const bareNames = [a, b].map(namelessForm);
+    const bareNames = [a, b].map((form) => namelessForm(form, palettes));
     const onlyNames = (k) => out.length > 0 && !same(a[k], b[k]) && same(bareNames[0][k], bareNames[1][k]);
-    const hides = (k) => leavesOut(will.type, k, [a, b]);
-    out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some(hides) ? { hides: true } : {}), ...rowsKey(keys) })));
-    for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null });
-    // every other differing key is named, unless a differing summary row says it (a row without `keys` accounts for nothing: it errs to naming twice)
+    const zooms = found.zoom ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => classOf(will.type, k) === 'K9') : [];
+    const differing = found.keys.filter(k => !chosen.includes(k) && classOf(will.type, k) !== 'K9' && !onlyNames(k) && !isSaid(k));
+    // a plain value is said as the panel's own summary says it; whatever has parts, by the part that differs (value-diff.js), never by how many there are
+    const plain = (v) => v === null || !['object', 'boolean'].includes(typeof v);
+    const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
+        .filter(r => r.keys.length && !r.keys.some(isSaid) && !r.keys.some(k => chosen.includes(k)) && r.keys.every(k => plain(a[k]) && plain(b[k])));
+    const hides = (k, path = []) => leavesOut(will.type, k, [a, b]) || path.some(part => LEAVES_OUT.includes(part));
+    out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some((k) => hides(k)) ? { hides: true } : {}), ...rowsKey(keys) })));
+    for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null, of: [k] });
     const said = new Set(rows.flatMap(r => r.keys));
-    const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9' && !onlyNames(k));
-    const onOff = (form, k) => (typeof (a[k] ?? b[k]) === 'boolean' ? (form[k] ? 'on' : 'off') : null);
-    out.push(...others.filter(hides).map(k => ({ label: onOff(a, k) ? labelOf(will.type, k) : `${labelOf(will.type, k)}: changed`, old: onOff(a, k), new: onOff(b, k), hides: true, ...rowsKey([k]) })));
-    const rest = others.filter(k => !hides(k));
-    if (rest.length) out.push(otherSettings(rest, will.type));
-    if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });
+    // two panels of one title are not one source: its id says which
+    const twice = (id) => { const title = titles.new(id) || titles.old(id); return title && env.titled(title) > 1 ? `${title} (${id})` : title; };
+    const ctx = { titleOf: twice, known: isKeyName };
+    for (const k of differing.filter(key => !said.has(key))) {
+        // a look is compared as it opens: with what the page fills in
+        const [x, y] = classOf(will.type, k) === 'K7' || !isKnown(will.type, k) || isLookKey(will.type, k) ? found.values.get(k) : [a[k], b[k]];
+        const rowsOf = (label, one, two) => valueDiff(one, two, label, ctx).map(({ path, ...row }) => ({ ...row, ...(hides(k, path) ? { hides: true } : {}), ...rowsKey([k]) }));
+        // what nobody declared is one value, and its name is not repeated: it can be any text
+        if (!isKnown(will.type, k)) { out.push({ label: 'A setting AnnZarro does not know', ...unknownValues(k, x, y), of: [k] }); continue; }
+        // an agent's own words stand in the user's figure: the line says whose they are
+        const label = wordsOf(will.type, k) + (env.leaving && /axisTitle$/.test(k) && y ? ', written by the agent' : '');
+        const bareRows = rowsOf(label, x === a[k] ? bareNames[0][k] : x, y === b[k] ? bareNames[1][k] : y);
+        const told = bareRows.length ? bareRows : rowsOf(label, inOrder(x), inOrder(y));
+        // a title that was not there: no word stands for it, as any word could be one
+        out.push(...(/axisTitle$/.test(k) && !x ? told.map((row) => ({ ...row, old: null })) : told));
+    }
+    if (found.zoom === 'reset') out.push({ label: 'Zoom: reset', old: null, new: null, of: zooms });
+    // points can go out of sight with a zoom
+    else for (const k of zooms) out.push(...valueDiff(a[k], b[k], 'Zoom', { unset: 'the whole plot' }).map((row) => ({ label: row.label, old: row.old, new: row.new, hides: true, of: [k] })));
     // a name that says something else comes first, then what leaves cells, genes or groups out: a plot with fewer points looks like another result
     return out.sort((x, y) => rank(x) - rank(y));
 }
@@ -298,6 +345,7 @@ export function diffViews(before, after) {
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
     env.given = givenByHand(a, b);
+    env.titled = (title) => new Set([...was, ...will].filter(p => titles.new(p.id) === title || titles.old(p.id) === title).map(p => p.id)).size;
     env.leaving = b.origin === 'proposal' ? a.siteStyle || {} : null;
     env.new.uses = referencesWithin([...new Map([...byId, ...incoming]).values()]).uses;
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
@@ -327,7 +375,7 @@ export function diffViews(before, after) {
             if (changes.length) differing.add(p.id);
             if (nowOpen) closing.set(p.id, changes);
             else if (changes.length) { add(p, 'changed', changes); panels[panels.length - 1].closed = true; }
-            else if (!now && b.origin === 'proposal' && env.given.has(p.id)) { add(p, 'new', givenRows(env.given.get(p.id))); panels[panels.length - 1].closed = true; }
+            else if (!now && b.origin === 'proposal') { add(p, 'new', givenRows(env.given.get(p.id))); panels[panels.length - 1].closed = true; }
             else counts.arrivesClosed += 1;
             continue;
         }
@@ -370,5 +418,6 @@ export function diffViews(before, after) {
 
 /** One change as a line: `Point size: 6 → 9`. */
 export function changeText(change) {
+    if (change.old === null && change.new !== null) return `${change.label}: ${change.new}`;
     return change.old === null && change.new === null ? change.label : `${change.label}: ${change.old} → ${change.new}`;
 }

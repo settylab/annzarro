@@ -446,24 +446,24 @@ test('a change undone at the top takes its notice with it; the one before it is 
     assert.equal(w.open().length, 0);
 });
 
-test('a later change does not hide what an earlier one did to a filter; what is left out is counted', async () => {
+test('a later change does not hide what an earlier one did to a filter; what is left out is counted, with the way to it', async () => {
     const w = await world({ lines: ['a size'], filters: ['Filter of “Cells” taken away: grp < 7.'] });
     await w.propose('p1');
     await w.auto.settled();
     w.filters = [];
     await w.propose('p2');
     await w.auto.settled();
-    assert.deepEqual(lines(w.open()[0]), ['a size', 'Filter of “Cells” taken away: grp < 7.']);
+    assert.deepEqual(lines(w.open()[0]), ['a size', 'Filter of “Cells” taken away: grp < 7.', '1 more change: Review']);
     await w.propose('p3');
     await w.auto.settled();
-    assert.deepEqual(lines(w.open()[0]), ['a size', 'Filter of “Cells” taken away: grp < 7.', '1 more change']);
+    assert.deepEqual(lines(w.open()[0]), ['a size', 'Filter of “Cells” taken away: grp < 7.', '2 more changes: Review']);
     w.filters = ['b', 'c', 'd', 'e'];
     await w.propose('p4');
     await w.auto.settled();
     w.filters = [];
     await w.propose('p5');
     await w.auto.settled();
-    assert.deepEqual(lines(w.open()[0]), ['a size', 'b', 'c', 'd', '2 more filters', '2 more changes']);
+    assert.deepEqual(lines(w.open()[0]), ['a size', 'b', 'c', 'd', '6 more changes: Review']);
     w.open()[0].answer(null);                       // the cross
     await tick();
     await w.propose('p6');

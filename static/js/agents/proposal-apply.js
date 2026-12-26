@@ -8,7 +8,7 @@ import { withUsersCells } from './users-cells.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
-import { checkedDocument, outlineIds, filtersOnScreen, changeTold } from './proposal-check.js';
+import { checkedDocument, outlineIds, filtersOnScreen, changeTold, addedTold } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
@@ -472,7 +472,7 @@ export function createProposals(env) {
             }
             if (adds) {
                 await send(proposal, PHASE.accepted, null, null, on);
-                return { status: PHASE.accepted, position: null };
+                return { status: PHASE.accepted, position: null, told: addedTold(panelSetToView(got.document).view) };
             }
             if (done.status !== 'ok') {
                 await failed(got.document, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);

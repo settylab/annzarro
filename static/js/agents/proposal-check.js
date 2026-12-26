@@ -5,7 +5,9 @@
 import { referencesWithin } from '../utils/panel-references.js';
 import { linkPanels } from '../utils/portable-link.js';
 import { quoted } from './dom.js';
+import { cutApart } from '../utils/one-line.js';
 import { descriptorOf } from '../panels/schema/index.js';
+import { openedForm, compareOpened } from '../panels/schema/opened-form.js';
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -95,14 +97,13 @@ function filterLines(changed, titleOf) {
     return changed.flatMap((one) => Object.entries(PART).filter(([part]) => one[part]).map(([part, word]) => {
         const [old, now] = one[part];
         const of = `${word} of ${quoted(titleOf(one.panel))}`;
-        if (now === null) return `${of} taken away: ${old}.`;
-        if (old === now) return `${of} changed: ${now}.`;
-        return `${of}: ${now}.${old === null ? '' : ` Before: ${old}.`}`;
+        const text = now === null ? `${of} taken away: ${old}.` : old === now ? `${of} changed: ${now}.` : `${of}: ${now}.${old === null ? '' : ` Before: ${old}.`}`;
+        return { text, panel: one.panel, of: FILTER_SETTINGS, hides: true };
     }));
 }
 
 /**
- * What a change without a press did, as its notice tells it: `{filters, reach, losses, others}`, each a list of sentences.
+ * What a change without a press did, as its notice tells it: `{filters, reach, losses, others}`, each a list of sentences; `filters` and `others` as `{text, panel, of, hides}`: whose settings they tell, and whether they leave something out.
  * @param {object} diff - utils/view-diff.js
  * @param {Array} changed - `filters` of the accept's answer
  */
@@ -113,27 +114,72 @@ export function changeTold(diff, changed, before, after, losses = []) {
     const reach = [...others.map((id) => ({ id, title: titled(will.get(id)), closed: !!will.get(id).config._closed })),
         ...(tables.size || others.length ? reachOf(new Set([...tables, ...others]), before, after) : [])];
     return { filters: filterLines(changed, (id) => [will, was].map((all) => titled(all.get(id))).find((title) => title && title !== id) || id), losses,
-        reach: reach.map((p) => `${quoted(p.title)}${p.closed ? ' (closed)' : ''}`), others: changeLines(diff, tables, new Set(reach.map((p) => p.id))) };
+        reach: reach.map((p) => `${quoted(p.title)}${p.closed ? ' (closed)' : ''}`), others: changeList(diff, tables, new Set(reach.map((p) => p.id))) };
+}
+
+/** What a set of added panels did: each by its title. */
+export const addedTold = (view) => ({ filters: [], reach: [], losses: [], others: [...panelsOf({ view }).values()].map((p) => ({ text: `${quoted(titled(p))} is new, closed`, panel: p.id, of: [] })) });
+
+/** Whether two filters of a table leave the same rows, by what they say: a table writes one back in a form of its own, with more beside each condition. */
+function sameFilter(a, b) {
+    const rows = (f) => (f && Array.isArray(f.criteria) ? f.criteria.filter(Boolean) : []);
+    const [was, is] = [rows(a), rows(b)], values = (c) => JSON.stringify([c.value ?? [c.value1, c.value2]].flat().filter((v) => v !== undefined && v !== '').map(String));
+    if (was.length !== is.length || (was.length > 1 && (a.logic || 'AND') !== (b.logic || 'AND'))) return false;
+    return was.every((c, i) => (c.criteria || is[i].criteria ? sameFilter(c, is[i])
+        : c.condition === is[i].condition && values(c) === values(is[i]) && (c.data === is[i].data || (!!c.origData && c.origData === is[i].origData))));
+}
+
+const textOf = (line) => line.text ?? line;
+const reachLine = (reach, most, left) => (reach.length ? [`Also changes: ${[reach.slice(0, most).join(', '), ...left(reach, most)].join(' ')}`] : []);
+const morePanels = (list, most) => (list.length > most ? [`and ${list.length - most} more panel${list.length - most === 1 ? '' : 's'}`] : []);
+
+/**
+ * The lines of an earlier change that still stand: the settings one tells have the values that change gave them (`after`, `now`: views; null, not known: it stands).
+ * `[{text, first}]`, `first`: it leaves something out or changes what follows a panel.
+ */
+export function standingLines({ filters, reach, losses, others }, after, now) {
+    const [then, on] = [after, now].map((view) => view && panelsOf({ view }));
+    const rest = (view) => JSON.stringify(inOrder({ ...view, layout: null }));
+    const stands = ({ panel, of, open }) => {
+        if (!then || !on || !of) return true;
+        if (!panel) return rest(after) === rest(now);
+        const [was, is] = [then, on].map((panels) => panels.get(panel) || { config: { _closed: true } });
+        if (open) return !!was.config._closed === !!is.config._closed;
+        const [a, b] = [was, is].map((p) => p.type && openedForm(p.type, p.config, {}));
+        if (!a || !b) return false;
+        // as they open: a panel holds more than was written
+        const { keys, zoom } = compareOpened(was.type, a, b, {});
+        if (of.includes('searchBuilderConfig')) return sameFilter(a.searchBuilderConfig, b.searchBuilderConfig) && (a.searchText || '') === (b.searchText || '');
+        return !of.some((key) => (key === 'title' ? (was.config.title || '') !== (is.config.title || '') : keys.includes(key) || (zoom && /^viewport/.test(key))));
+    };
+    const kept = [...filters.map((one) => [one, true]), ...others.map((one) => [one, !!one.hides])].filter(([one]) => stands(one)).map(([one, first]) => ({ text: textOf(one), first }));
+    // what a filter reaches goes with it
+    const reaches = filters.length ? filters.some(stands) : kept.length > 0;
+    return [...kept, ...(reaches ? reachLine(reach, Infinity, morePanels).map((text) => ({ text, first: true })) : []), ...(kept.length ? losses.map((text) => ({ text, first: false })) : [])];
 }
 
 /** The sentences of {@link changeTold}: the filters first, then what they reach, then what could not be kept, then the rest. At most `most` of the filters, of what they reach and of the rest, with the count of what is left. */
 export function toldLines({ filters, reach, losses, others }, most = Infinity) {
     const left = (list, words) => (list.length > most ? [words(list.length - most)] : []);
     const plural = (n, word) => `and ${n} more ${word}${n === 1 ? '' : 's'}`;
-    return [...filters.slice(0, most), ...left(filters, (n) => plural(n, 'filter')),
-        ...(reach.length ? [`Also changes: ${[reach.slice(0, most).join(', '), ...left(reach, (n) => plural(n, 'panel'))].join(' ')}`] : []),
-        ...losses, ...others.slice(0, most), ...left(others, (n) => `and ${n} more`)];
+    return [...filters.slice(0, most).map(textOf), ...left(filters, (n) => plural(n, 'filter')),
+        ...reachLine(reach, most, morePanels),
+        ...losses, ...others.slice(0, most).map(textOf), ...left(others, (n) => `and ${n} more`)];
 }
 
+/** The length of a list of values in the notice (chosen). */
+const VALUES = 100;
 /** The length of a value in the notice (chosen). */
 const VALUE = 30;      // contract-value-ok: a character count, not limits.levelRenewS seconds
 
 /** Every word of a line is AnnZarro's own or stands in quotes, as a title or a value can be an agent's: bare are numbers and the words a switch or an absent value has. */
-const valueText = (label, value) => (/^-?\d+(\.\d+)?$/.test(value) || (label !== 'Title' && ['on', 'off', 'default', 'none'].includes(value)) ? value : quoted(value, VALUE));
+const valueText = (label, value, most = VALUE) => (/^-?\d+(\.\d+)?$/.test(value) || (!/title/i.test(label) && ['on', 'off', 'default', 'none'].includes(value)) ? value : quoted(value, most));
 
 function changeLine({ key, label, old, new: now }) {
     if (key === 'follows') return 'follows a panel that changes, so it may show other cells or genes';       // its label holds that panel's title
-    return old === null && now === null ? label : `${label}: ${valueText(label, old)} → ${valueText(label, now)}`;
+    if (old === null) return now === null ? label : `${label}: ${valueText(label, now, VALUES)}`;
+    const [was, will] = cutApart(old, now, VALUE);
+    return `${label}: ${valueText(label, was)} → ${valueText(label, will)}`;
 }
 
 /**
@@ -141,12 +187,15 @@ function changeLine({ key, label, old, new: now }) {
  * rest. A title and a value can be an agent's: quoted, one line, cut.
  */
 // export-unused-ok: its lines are unit-tested on their own
-export function changeLines({ view, panels }, tables = new Set(), reach = new Set()) {
+export const changeLines = (diff, tables, reach) => changeList(diff, tables, reach).map(textOf);
+
+function changeList({ view, panels }, tables = new Set(), reach = new Set()) {
     const told = (p, c) => (c.key === 'rows' && tables.has(p.id)) || (c.key === 'follows' && reach.has(p.id));
     const lines = panels.flatMap((p) => [
-        ...(p.status === 'changed' || p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]]), // enum-scan-ok: a panel of the comparison that closes, no status of a proposal
-        ...p.changes.filter((c) => !told(p, c)).map((c) => [c.key === 'name' ? -1 : c.hides ? 0 : 2, `${quoted(p.title)}${p.closed ? ' (closed)' : ''}${['name', 'colour'].includes(c.key) ? ':' : ''} ${changeLine(c)}`])]);
-    return [...lines, ...view.map((c) => [2, changeLine(c)])].sort(([a], [b]) => a - b).map(([, line]) => line);
+        ...(p.status === 'changed' || p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, { text: `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : p.closed ? 'is new, closed' : 'is new'}`, panel: p.id, of: [], open: true, hides: p.status === 'closed' }]]), // enum-scan-ok: a panel of the comparison that closes, no status of a proposal
+        ...p.changes.filter((c) => !told(p, c)).map((c) => [c.key === 'name' ? -1 : c.hides ? 0 : 2,
+            { text: `${quoted(p.title)}${p.closed ? ' (closed)' : ''}${['name', 'colour'].includes(c.key) ? ':' : ''} ${changeLine(c)}`, panel: p.id, of: c.of, hides: !!c.hides }])]);
+    return [...lines, ...view.map((c) => [2, { text: changeLine(c), panel: null, of: [], hides: c.key === 'subset' }])].sort(([a], [b]) => a - b).map(([, line]) => line);
 }
 
 /** The tiles a preview outlines: those the comparison calls New or Changed. */

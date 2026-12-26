@@ -190,9 +190,9 @@ test('the lines of a change: what leaves points out first, then what closes, eac
     const from = view({ [P]: { ...own, hideOutliers: true }, [T]: { title: 'T' }, [G]: { title: 'G', partitionings: [] } });
     const to = (more) => changeLines(diffViews(from, view({ [P]: { ...own, hideOutliers: true, pointSize: 9, ...more[P] }, [T]: { title: 'T', ...more[T] }, [G]: { title: 'G', partitionings: [], ...more[G] } })));
     // each of these takes cells or groups out: it comes before the larger points
-    assert.match(to({ [T]: { searchBuilderConfig: { criteria: [{ origData: 'obs_a_main', condition: '=', value: ['x'] }] } } })[0], /^“T” Filters: default → “1 condition”$/);
+    assert.match(to({ [T]: { searchBuilderConfig: { criteria: [{ origData: 'obs_a_main', condition: '=', value: ['x'] }] } } })[0], /^“T” Filter · criteria, added: “obs_a_main = x”$/);
     assert.match(to({ [T]: { searchText: 'x' } })[0], /^“T” Search: default → /);
-    assert.match(to({ [G]: { visible: { mode: 'except', keys: [['x']] } } })[0], /^“G” Shown: default → “all but 1”$/);
+    assert.match(to({ [G]: { visible: { mode: 'except', keys: [['x']] } } })[0], /^“G” Visible groups, now hidden: “x”$/);
     assert.match(to({ [P]: { colorMax: 1 } })[0], /^“One” Color range/, 'while outliers are hidden');
     assert.match(to({ [P]: { tableFilter: T } })[0], /^“One” .*(table|Table|Filter)/);
     // a grouping that is closed, or closes with the change, and the plot coloured by it
@@ -204,13 +204,13 @@ test('the lines of a change: what leaves points out first, then what closes, eac
     }
     // the grouping opens with the change: new on screen, and compared with what it was
     const opened = (config) => changeLines(diffViews(closed(false, { title: 'G' }), closed(true, config)));
-    assert.deepEqual(opened(off), ['“One” follows a panel that changes, so it may show other cells or genes', '“G” Shown: default → “all but 1”', '“G” is new']);
+    assert.deepEqual(opened(off), ['“One” follows a panel that changes, so it may show other cells or genes', '“G” Visible groups, now hidden: “x”', '“G” is new']);
     // a closed panel of the user's own is not written over without a word
     const kept = (config) => ({ view: { layout: { hierarchy: [{ type: 'tile', id: P }], panelConfigs: { [P]: own, [Q]: config } } } });
     assert.deepEqual(changeLines(diffViews(kept({ ...own, title: 'Two' }), kept({ ...own, title: 'Two', pointSize: 9, hideOutliers: true }))), ['“Two” (closed) Hide outliers: off → on', '“Two” (closed) Point size: 3 → 9']);
     assert.deepEqual(opened({ title: 'G' }), ['“G” is new']);
-    // a setting nobody knows is counted: its name can be a sentence
-    assert.deepEqual(to({ [P]: { pointSize: 3, 'none. No points are hidden': 1, enableZoom: false } }), ['“One” Other settings: enableZoom; 1 unknown setting']);
+    // a setting nobody knows is told in quotes: its name can be a sentence
+    assert.deepEqual(to({ [P]: { pointSize: 3, 'none. No points are hidden': 1, enableZoom: false } }), ['“One” Enable zoom: on → off', '“One” A setting AnnZarro does not know: none → “none. No points are hidden: 1”']);
     assert.deepEqual(to({ [P]: { pointSize: 3, title: 'none' } }), ['“none” Title: “One” → “none”']);
     const [renamed] = changeLines(diffViews(from, view({ [P]: { ...own, hideOutliers: true, title: `One” closed; “<b>x</b>\n\u202e${'y'.repeat(900)}` }, [T]: { title: 'T' }, [G]: { title: 'G', partitionings: [] } })));
     assert.match(renamed, /^“One" closed; "<b>x<\/b> y+…” Title: “One” → “One" closed; "<b>x<\/b> y+…”$/);
