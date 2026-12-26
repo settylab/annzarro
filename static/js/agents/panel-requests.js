@@ -6,6 +6,7 @@ import { h, button, clock } from './dom.js';
 import { agentName } from './frame.js';
 import { fromWords, sameNameAs, otherWords } from './allow-facts.js';
 import { askInCard } from '../ui/card-dialog.js';
+import { agentCalls, datasetElement } from './dataset-name.js';
 import { WAITING, CAME_ALREADY, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, moveQuestion } from './connect-words.js';
 
 const endedLine = (request) => `${request.id} ended`;
@@ -54,9 +55,11 @@ export function arrivalCards(state, ctx) {
         const other = sameNameAs(grant, state.grants);
         const dismiss = () => { ctx.told.agent.add(cameLine(grant)); ctx.repaint(grant.id); };
         const came = what === 'connected';
+        const calls = (grant.datasets || []).filter((d) => agentCalls(grant, d));
         return h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { grant: grant.id } },
             h('div', { class: 'small', attrs: { role: 'status' } }, ...(came ? connectedWords(grant.name, from, grant.way) : changedWayWords(grant.name, grant.way))),
             other ? h('div', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other)}. This is another one.`) : null,
+            ...calls.map((d) => h('div', { class: 'small agents-calls' }, 'The agent calls ', datasetElement(d, ctx.names), ` ${agentCalls(grant, d)}.`)),
             h('div', { class: 'd-flex gap-2 mt-1' }, button(came ? 'Yes' : 'OK', dismiss, { kind: 'primary', focusKey: `came-${grant.id}` }),
                 button('Remove', () => ctx.act(grant.id, (api) => api.revoke(grant.id)), { kind: 'danger', focusKey: `remove-${grant.id}` })));
     });

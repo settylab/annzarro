@@ -2528,6 +2528,7 @@
   "test_cancel_gives_nothing",
   "test_leaving_the_browser_comes_back_to_the_question_unchanged",
   "test_the_panel_says_why_there_is_a_lock_and_offers_values_here",
+  "test_two_datasets_of_one_name_are_told_apart_on_a_narrow_screen",
   "test_what_changed_meanwhile_is_said_and_the_next_press_counts",
   "test_while_the_user_chooses_the_request_still_counts_and_no_second_question_opens"
  ],
@@ -10262,11 +10263,13 @@
  ],
  "annzarro/tests/js/agents-page-review.test.mjs": [
   "a lock closes the open question, also one that is still fading in, and leaves the unlock dialog",
+  "a long name is cut only where no other dataset then reads the same",
   "a page that came over plain http from another computer says so above the prompt, and no other does",
   "a text with two different codes is not read as either of them; the same code twice is one",
   "a waiting code says to tell the agent; a code whose agent came already does not wait",
   "an agent named like another one is said to be another one",
   "the tick for the view stands only in the agent\\'s own page",
+  "where the agent calls a dataset otherwise than the page, its row and the card that it connected say so",
   "who came, and the agent\\'s row, name the way of its last request",
   "without an open dataset step 1 says so, and no longer once one is open; a refused paste marks the field"
  ],
@@ -18163,6 +18166,7 @@
   "test_another_open_dataset_is_another_answer",
   "test_each_row_says_whether_its_dataset_is_the_open_one",
   "test_one_dataset_has_many_spellings_and_a_link_is_what_it_leads_to",
+  "test_the_end_of_a_line_is_not_cut_off_by_long_names",
   "test_the_line_of_an_added_dataset_says_which_it_is_so_that_the_page_can_name_it"
  ],
  "annzarro/tests/server/test_agent_owner.py": [

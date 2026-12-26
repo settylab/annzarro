@@ -1,9 +1,9 @@
 /**
  * How the Agents interface names a dataset: the name the dataset button shows, which the server says for every path its answers carry
  * (`dataset_names`, from `datasets.names`), the same name an agent is told. A long one is cut in the middle, never at its end, where the
- * file's own name is. The full path is the element's `title`.
+ * file's own name is, and not at all where another dataset's would then read the same. The full path is the element's `title`.
  */
-import { h } from './dom.js';
+import { h, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 
 const MAX = 48;      // chosen: one line of the 26 rem panel
@@ -22,10 +22,21 @@ function middleCut(text) {
  */
 export function datasetWords(path, names) {
     const name = (names && names[path]) || String(path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(path || '');
-    return middleCut(oneLine(name, 400));
+    const said = oneLine(name, 400), cut = middleCut(said);
+    const alike = cut !== said && Object.values(names || {}).some((other) => other !== name && middleCut(oneLine(other, 400)) === cut);
+    return alike ? said : cut;
 }
 
 /** The name as an element, the full path in `title`. */
 export function datasetElement(path, names) {
     return h('span', { class: 'agents-dataset', text: datasetWords(path, names), attrs: { title: oneLine(path, 400) } });
+}
+
+/**
+ * What the agent of `grant` calls `dataset` where that is not the name the page shows (`agent_calls`: the server compares), as the text
+ * after "calls it"; null where it is the same. The user reads one name here and the other in the agent's chat.
+ */
+export function agentCalls(grant, dataset) {
+    const name = (grant.agent_calls || {})[dataset];
+    return name ? quoted(datasetWords(name, { [name]: name })) : null;
 }

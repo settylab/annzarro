@@ -100,3 +100,29 @@ test('a lock closes the open question, also one that is still fading in, and lea
         assert.deepEqual(gone, ['shown', 'fading']);
     } finally { delete globalThis.bootstrap; }
 });
+
+test('where the agent calls a dataset otherwise than the page, its row and the card that it connected say so', () => {
+    const one = '/data/lab/x.zarr', two = '/more/lab/x.zarr', third = '/data/y.zarr';
+    const names = { [one]: 'lab/x.zarr', [two]: 'more/lab/x.zarr', [third]: 'y.zarr' };
+    const held = grant({ way: 'http', datasets: [one, two, third], agent_calls: { [one]: 'lab/x.zarr (2)', [two]: 'lab/x.zarr' } });
+    const state = { grants: [held], policy: {} };
+    const rows = agentsSection(state, { ...ctx, names })[1].querySelectorAll('.agents-scope-name').map((n) => n.textContent);
+    // the names may be crossed: the agent says for the second what the page says for the first
+    assert.deepEqual(rows, ['lab/x.zarrThe agent calls it \u201clab/x.zarr (2)\u201d.', 'more/lab/x.zarrThe agent calls it \u201clab/x.zarr\u201d.', 'y.zarr']);
+    const card = text(arrivalCards(state, { ...ctx, names }));
+    assert.ok(card.includes('The agent calls lab/x.zarr \u201clab/x.zarr (2)\u201d.') && card.includes('The agent calls more/lab/x.zarr \u201clab/x.zarr\u201d.'), card);
+    for (const calls of [{}, undefined]) {
+        const same = { grants: [{ ...held, agent_calls: calls }], policy: {} };
+        assert.ok(!/agent calls/.test(text(agentsSection(same, { ...ctx, names })) + text(arrivalCards(same, { ...ctx, names }))));
+    }
+    const odd = text(agentsSection({ grants: [grant({ way: 'http', datasets: [one], agent_calls: { [one]: `a\n\u202e${'b'.repeat(500)}\u201d` } })], policy: {} }, { ...ctx, names }));
+    assert.ok(!/[\n\u202e]/.test(odd) && !odd.includes('b'.repeat(60)), 'on one line, and cut');
+});
+
+test('a long name is cut only where no other dataset then reads the same', async () => {
+    const { datasetWords } = await import('../../../static/js/agents/dataset-name.js');
+    const long = 'a_folder_with_a_name_that_fills_the_line', [north, south] = ['north', 'south'].map((side) => `${long}/${side}/${long}/x.zarr`);
+    assert.equal(datasetWords('/n', { '/n': north, '/y': 'y.zarr' }).length, 48);
+    const both = { '/n': north, '/s': south };
+    assert.deepEqual([datasetWords('/n', both), datasetWords('/s', both)], [north, south]);
+});

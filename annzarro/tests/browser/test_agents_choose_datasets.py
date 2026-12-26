@@ -195,6 +195,49 @@ def test_allow_comes_back_with_the_chosen_ones_and_what_was_set_before(world, ma
     assert grant["scopes"] == {path: {"images": "ask", "values": False} for path in (world.b, same)}
 
 
+#: whether `word` in the text of each element is seen: on the screen, not cut off and under nothing
+SEEN = """([selector, words]) => [...document.querySelectorAll(selector)].map((el) => words.filter((word) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const at = node.data.indexOf(word);
+        if (at < 0) continue;
+        const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + word.length);
+        el.scrollIntoView({ block: 'center' });
+        return [...range.getClientRects()].every((r) => { const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+            return r.left >= 0 && r.right <= innerWidth && !!hit && (el.contains(hit) || hit.contains(el)); });
+    }
+    return false; }))"""
+
+
+def test_two_datasets_of_one_name_are_told_apart_on_a_narrow_screen(world, made, tmp_path):
+    """What differs in their paths is read in the browser of datasets, in the question at Allow and in the agent's row, however long the rest is."""
+    long = "a_folder_with_a_name_that_fills_the_line"
+    north, south = (made(os.path.join(long, side, long, "x.zarr")) for side in ("north", "south"))
+    page = world.page()
+    page.set_viewport_size({"width": 390, "height": 844})
+    agent = waiting(world, page, tmp_path)
+    page.uncheck("#agents-allow-ds-0")
+    page.click(IN_DIALOG)
+    page.wait_for_selector(f"{BROWSER}.show #dsb-table tbody tr")          # at the top folder; a narrow window hides the list of places
+    page.fill("#dsb-search", "x.zarr")
+    for path in (north, south):
+        browser_row(page, path).wait_for()
+    assert page.evaluate(SEEN, [f"{BROWSER} tr[data-path$='/x.zarr']", ["north", "south"]]) == [["north"], ["south"]]
+    for path in (north, south):
+        browser_row(page, path).locator(".dsb-name").click()
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert page.evaluate(SEEN, [".agents-dialog label[for^=agents-allow-ds-]", ["north", "south"]])[1:] == [["north"], ["south"]]
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    show_part(page, "Agents")
+    row = f".agents-row[data-grant='{agent.grant}'] .agents-scope-name"
+    page.wait_for_function("(sel) => document.querySelectorAll(sel).length === 2", arg=row)
+    assert page.evaluate(SEEN, [row, ["north", "south"]]) == [["north"], ["south"]]
+
+
 @pytest.mark.parametrize("way", ["Cancel", "Escape", "the close button"])
 def test_leaving_the_browser_comes_back_to_the_question_unchanged(world, tmp_path, way):
     page = world.page()

@@ -6,7 +6,7 @@ import { h, button, clock, framed, quoted } from './dom.js';
 import { agentName } from './frame.js';
 import { levelLines } from './panel-levels.js';
 import { askInCard } from '../ui/card-dialog.js';
-import { datasetElement, datasetWords } from './dataset-name.js';
+import { agentCalls, datasetElement, datasetWords } from './dataset-name.js';
 import { fromWords } from './allow-facts.js';
 import { WAY } from './connect-words.js';
 import { pageLine } from './panel-requests.js';
@@ -24,7 +24,8 @@ function scopeRow(grant, dataset, policy, act, names) {
     const images = h('select', { class: 'form-select form-select-sm agents-scope-select', attrs: { id: `${id}-images`, 'aria-label': `Images of ${datasetWords(dataset, names)} for ${quoted(grant.name)}` }, data: { focusKey: `${id}-images` } },
         ...choices.map((c) => h('option', { text: IMAGE_CHOICES[c], attrs: { value: c, selected: (policy.images === 'ask' && scope.images === 'on' ? 'ask' : scope.images) === c } })));
     images.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, images: images.value, version })));
-    const cells = [h('div', { class: 'agents-scope-name' }, datasetElement(dataset, names)),
+    const called = agentCalls(grant, dataset);
+    const cells = [h('div', { class: 'agents-scope-name' }, datasetElement(dataset, names), called ? h('div', { class: 'small text-muted agents-calls', text: `The agent calls it ${called}.` }) : null),
         h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column and gene names, and the values (exact coordinates, the numbers of plots included)' : 'Can read: column and gene names, not the values' })];
     if (policy.images !== 'off') cells.push(' ', h('label', { class: 'me-2', text: 'Images', attrs: { for: `${id}-images` } }), images);
     if (policy.values) {
