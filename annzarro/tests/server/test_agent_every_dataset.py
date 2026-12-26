@@ -476,7 +476,7 @@ def test_the_501st_taken_away_ends_the_rule(site, monkeypatch):
     take_away(tab, gid, "b.zarr")
     assert tab.row(gid)["every"]["until"]
     take_away(tab, gid, "a.zarr")
-    assert tab.row(gid)["every"] == {"until": None, "begun": True, "out": 1, "read": [], "used": 0} and ask(agent, "whoami")["datasets"] == []
+    assert tab.row(gid)["every"] == {"until": None, "begun": True, "out": 1, "read": [], "used": 0, "images": "ask"} and ask(agent, "whoami")["datasets"] == []
 
 
 def test_the_view_follows_the_rule_and_not_a_dataset_taken_away(site):
