@@ -426,8 +426,8 @@ def test_a_page_locked_while_a_guide_starts_shows_no_guide(opened):
 
 
 #: Every press that something outside the guide's box hears of.
-HEARD = """() => { window.__heard = []; for (const type of ['pointerdown', 'mousedown', 'click']) {
-    document.addEventListener(type, (e) => { if (!e.target.closest('#agents-guide')) window.__heard.push(type); }); } }"""
+HEARD = """() => { window.__heard = []; for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick']) {
+    document.addEventListener(type, (e) => { if (!e.target.closest('#agents-guide')) window.__heard.push(type); }, true); } }"""
 
 
 @pytest.mark.parametrize("steps, name", [((step("plot.options"),), "Done"), ((step("plot.options"), step("header.focused-gene")), "End guide")])
@@ -484,7 +484,7 @@ def test_a_real_double_click_on_end_guide_over_the_list_of_new_panels_adds_none(
 MOVED = """async () => {
     const box = document.getElementById('agents-guide'), next = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Next');
     const old = box.getBoundingClientRect(), at = next.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2;
-    next.click();
+    next.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     const inside = () => { const r = box.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
     for (let n = 0; n < 60 && inside(); n += 1) await new Promise(requestAnimationFrame);
     const press = (cx, cy, detail) => document.elementFromPoint(cx, cy).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: cx, clientY: cy, detail }));
@@ -501,6 +501,54 @@ def test_a_press_where_the_box_stood_before_the_next_step_reaches_nothing(opened
     start(page, step("header.focused-gene"), step("add.gene-plot"))
     page.evaluate(HEARD)
     assert page.evaluate(MOVED) == {"moved": True, "beneath": 0, "keyboard": 1}, "a press of the keyboard is no double press"
+
+
+def test_a_second_press_that_is_held_reaches_nothing_when_it_is_let_go(opened):
+    page = opened()
+    start(page, step("plot.options"))
+    page.evaluate(HEARD)
+    x, y = middle(page.locator("#agents-guide button", has_text="Done"))
+    page.mouse.click(x, y)
+    page.mouse.down(click_count=2)
+    assert page.locator("#agents-guide").count() == 0 and page.evaluate("() => window.__heard") == []
+    takes_presses(page, x, y)
+    page.mouse.up(click_count=2)
+    assert page.evaluate("() => window.__heard") == [], "a press whose beginning did not count ends without effect"
+    page.mouse.click(x, y)
+    assert page.evaluate("() => window.__heard") == ["pointerdown", "mousedown", "click"], "the next one counts"
+
+
+#: As soon as the box has left its place (it moved, or it is gone), a press there. {left, heard}
+PRESS_WHEN_LEFT = """() => {
+    const box = document.getElementById('agents-guide'), old = box.getBoundingClientRect();
+    const spots = [0.1, 0.5, 0.9].flatMap((a) => [0.1, 0.5, 0.9].map((b) => [old.left + a * old.width, old.top + b * old.height]));
+    const free = () => { const r = box.getBoundingClientRect(); return spots.find(([x, y]) => !r.width || x < r.left || x > r.right || y < r.top || y > r.bottom); };
+    window.__left = null;
+    const look = () => {
+        const spot = free();
+        if (!spot) { requestAnimationFrame(look); return; }
+        const before = window.__heard.length, [clientX, clientY] = spot;
+        document.elementFromPoint(clientX, clientY).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY, detail: 1 }));
+        window.__left = window.__heard.length - before;
+    };
+    requestAnimationFrame(look);
+}"""
+
+
+@pytest.mark.parametrize("how", ["makes way for a menu", "ends by itself"])
+def test_where_the_box_left_without_a_press_on_it_every_press_counts(opened, how):
+    page = opened()
+    start(page, step("plot.options"))
+    control = f".tile[data-tile-id='{P1}'] [data-guide='plot.options']"
+    ringed(page, control)
+    page.evaluate(HEARD)
+    page.evaluate(PRESS_WHEN_LEFT)
+    if how == "ends by itself":
+        page.evaluate("() => window.__guide.guides.onState({ guides: [] })")
+    else:
+        page.mouse.click(*middle(page.locator(control)))
+    page.wait_for_function("() => window.__left !== null", timeout=10000)
+    assert page.evaluate("() => window.__left") == 1
 
 
 def test_a_control_no_press_reaches_yet_is_not_ringed(opened):
@@ -625,13 +673,61 @@ def test_starting_folds_the_panel_and_the_ring_waits_until_the_plots_stand_still
     assert mock.guides == [] and [r["body"]["done"] for r in mock.count("POST", "/end")] == [True]
 
 
+#: When the user's presses came and when the panel folded, and which presses something in the page heard of after that.
+AROUND_THE_FOLD = """() => {
+    const panel = document.getElementById('agents-panel'), seen = window.__fold = { presses: [], folded: null, heard: [] };
+    window.addEventListener('pointerdown', () => seen.presses.push(performance.now()), true);
+    new MutationObserver(() => { if (panel.hidden && seen.folded === null) seen.folded = performance.now(); }).observe(panel, { attributes: true });
+    for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick']) document.addEventListener(type, () => { if (seen.folded !== null) seen.heard.push(type); }, true);
+}"""
+
+
+def test_the_second_press_of_a_double_press_on_start_guide_reaches_nothing_beneath_the_panel(offered):
+    """Real presses. Whether they came as fast as a double press is measured in the page; a machine too slow for that tries again."""
+    tried = []
+    for _ in range(5):
+        page, _mock_of_it = offered(("plot.options", "Open it."))
+        _panel(page)
+        page.evaluate(AROUND_THE_FOLD)
+        x, y = middle(page.locator(".agents-guide-card button:text-is('Start guide')"))
+        page.mouse.click(x, y)
+        page.wait_for_selector("#agents-panel", state="hidden")
+        page.mouse.down(click_count=2)
+        page.mouse.up(click_count=2)
+        fold = page.evaluate("() => window.__fold")
+        first, second = fold["presses"]
+        tried.append((fold["folded"] - first, second - fold["folded"]))
+        if max(tried[-1]) < 300:
+            break
+    else:
+        pytest.fail(f"never as fast as a double press, so nothing is shown: {tried}")
+    assert fold["heard"] == [] and page.is_hidden("#agents-panel") and page.locator("#agents-guide").count() == 1
+
+
+def test_after_start_guide_by_the_keyboard_every_press_counts(offered):
+    page, _ = offered(("plot.options", "Open it."))
+    _panel(page)
+    page.evaluate(AROUND_THE_FOLD)
+    button = page.locator(".agents-guide-card button:text-is('Start guide')")
+    x, y = middle(button)
+    button.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#agents-panel", state="hidden")
+    page.mouse.click(x, y)
+    assert page.evaluate("() => window.__fold.heard")[:2] == ["pointerdown", "mousedown"]
+
+
 def test_the_ring_goes_while_the_panel_is_unfolded(offered):
     page, _ = offered(("plot.options", "Open it."))
     _panel(page)
     page.click(".agents-guide-card button:text-is('Start guide')")
     page.wait_for_selector(RING)
     for leave in ("button:text-is('Fold')", ".btn-close"):
-        page.click("#agents-strip") if page.is_visible("#agents-strip") else page.click("#btn-agents")
+        if page.is_visible("#agents-strip"):
+            takes_presses(page, *middle(page.locator("#agents-strip")))          # it lies where the panel stood when Start guide was pressed
+            page.click("#agents-strip")
+        else:
+            page.click("#btn-agents")
         page.wait_for_selector("#agents-panel:not([hidden])")
         shown = look(page)
         assert shown["ring"] is None and shown["box"] is None, leave
