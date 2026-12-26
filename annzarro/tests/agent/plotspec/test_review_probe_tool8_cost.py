@@ -82,6 +82,8 @@ def _child(arg):
     from annzarro.agent import names_cache as NC
     from annzarro.agent.plotspec import redact as R
     from annzarro.agent.plotspec.answer import plot_spec
+    from annzarro.core import names_gateway
+    names_gateway.clock = time.process_time          # memory and the redaction are measured here: a busy machine must not end the read (test_names_read_ends.py has its limit)
     t = {"names_of": 0.0, "signature": 0.0, "read": 0.0, "stored_table": 0.0, "redactor": 0.0, "index": 0.0}
 
     def timed(key, f):
