@@ -72,11 +72,12 @@ test('a table that filters the plot comes along with its filter, without its tit
     const table = v.layout.panelConfigs['cell-table-t'];
     table.searchText = '';
     table.columns.push({ type: 'obs', key: 'donor', column: '' });
-    table.searchBuilderConfig = { criteria: [{ origData: 'obs:donor:', condition: '=', value: ['KEEP_value'] }], logic: 'AND' };
+    table.searchBuilderConfig = { criteria: [{ origData: 'obs_donor_main', condition: '=', value: ['KEEP_value'] }], logic: 'AND' };
     const out = recipeView(v, 'cell-plot-a', null).layout;
     assert.deepEqual(Object.keys(out.panelConfigs).sort(), ['cell-plot-a', 'cell-table-t']);
     const text = JSON.stringify(out.panelConfigs['cell-table-t']);
     assert.ok(text.includes('KEEP_value') && text.includes('donor') && !text.includes('MARK'), text);
+    assert.deepEqual(out.panelConfigs['cell-table-t'].columns, [{ type: 'obs', key: 'donor', column: '' }], 'the column of the condition');
     assert.equal(out.hierarchy[0].children.length, 2, 'it stays on screen, as it was');
     const searched = view();
     searched.layout.panelConfigs['cell-plot-a'].tableFilter = 'cell-table-t';
@@ -132,4 +133,31 @@ test('the names a grouping keeps of other datasets are in no figure', () => {
         groupOverrides: [{ name: '0', label: 'KEEP_name' }], namesOf: { here: 'x.zarr#1', kept: { 'MARK_other.zarr#2': { groups: [{ name: '0', label: 'MARK_kept' }] } } } };
     const out = JSON.stringify(recipeView(v, 'cell-plot-a', null));
     assert.ok(!out.includes('namesOf') && !out.includes('MARK'), out);
+});
+
+/** Each kind of data a plot's axis or colour can take, with every key its setting holds. */
+const SOURCES = {
+    'obs column': { type: 'obs', key: 'leiden', column: '' },
+    'gene in a layer': { type: 'layer', key: 'counts', column: 'G1', locked: true, label: 'G1' },
+    'obsp row on a log scale': { type: 'obsp', key: 'conn', column: 'c1', locked: true, log: true, logFloor: 0.001 },
+    'signature score': { type: 'gene-score', key: 'gene-signature-s', column: 'mean', layer: 'counts', label: 'S' },
+    'group statistic': { type: 'group-stat', key: 'cell-grouping-g', column: '["a"]', stat: 'fraction', layer: 'counts', groupWas: ['a'], follow: true, label: 'a', labelFull: ['a', 'fraction'] },
+    'table statistic': { type: 'table-stat', key: 'cell-table-t', column: 'cells', stat: 'mean', layer: 'counts', label: 'T', labelFull: ['T'] },
+    'grouping': { type: 'cell-group', key: 'cell-grouping-g', column: '', label: 'Grouping 1' }
+};
+
+test('a plot keeps which layer and statistic it shows: every key of every kind of source', () => {
+    for (const [kind, source] of Object.entries(SOURCES)) {
+        const v = view();
+        v.layout.panelConfigs['cell-plot-a'].color = { ...source, history: { obs: { key: 'MARK_history' } } };
+        assert.deepEqual(recipeView(v, 'cell-plot-a', null).layout.panelConfigs['cell-plot-a'].color, source, kind);
+    }
+});
+
+test('a column locked to a cell is named at the export', () => {
+    const v = view();
+    delete v.subset;
+    v.constants.cellRows = { c1: 3 };
+    v.layout.panelConfigs['cell-plot-a'].color = SOURCES['obsp row on a log scale'];
+    assert.equal(figureCarries(recipeView(v, 'cell-plot-a', null)), 'a cell a column is locked to');
 });
