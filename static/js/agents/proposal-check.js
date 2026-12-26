@@ -5,6 +5,7 @@
 import { referencesWithin } from '../utils/panel-references.js';
 import { linkPanels } from '../utils/portable-link.js';
 import { quoted } from './dom.js';
+import { descriptorOf } from '../panels/schema/index.js';
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -68,6 +69,23 @@ function reachOf(tables, before, after) {
         .map((id) => ({ id, title: titled(will.get(id)), closed: !!will.get(id).config._closed }));
 }
 
+/** The panels of `before` that `after` computes differently: a setting other than a title or a look is another one. */
+function recomputed(before, after) {
+    const [was, will] = [panelsOf(before), panelsOf(after)];
+    const said = (value) => (value === undefined || value === '' ? 'null' : JSON.stringify(value));
+    return new Set([...will].filter(([id, now]) => {
+        const old = was.get(id), { keys = {} } = descriptorOf(now.type) || {};
+        const counts = (key) => keys[key] && !keys[key].transient && !['look', 'none'].includes(keys[key].plots) && key !== 'title';
+        return old && Object.keys({ ...old.config, ...now.config }).some((key) => counts(key) && said(old.config[key]) !== said(now.config[key]));
+    }).map(([id]) => id));
+}
+
+/** The tables of `after` whose filter or search stays and reads a panel that is computed differently: other rows pass it. */
+function stirred(tables, before, after) {
+    const will = panelsOf(after), other = recomputed(before, after), { uses } = referencesWithin([...will.values()]);
+    return [...will].filter(([id, p]) => !tables.has(id) && isFiltered(p.config) && [...readBy(id, uses)].some((source) => source !== id && other.has(source))).map(([id]) => id);
+}
+
 const PART = { filter: 'Filter', search: 'Search' };
 /** One sentence for each filter and search that changes. `changed` is the server's answer: its words are AnnZarro's, with every value in quotes. */
 function filterLines(changed, titleOf) {
@@ -88,7 +106,9 @@ function filterLines(changed, titleOf) {
 export function changeTold(diff, changed, before, after, losses = []) {
     const [was, will] = [panelsOf(before), panelsOf(after)];
     const tables = new Set(changed.filter((one) => Object.keys(PART).some((part) => one[part])).map((one) => one.panel));
-    const reach = tables.size ? reachOf(tables, before, after) : [];
+    const others = stirred(tables, before, after);
+    const reach = [...others.map((id) => ({ id, title: titled(will.get(id)), closed: !!will.get(id).config._closed })),
+        ...(tables.size || others.length ? reachOf(new Set([...tables, ...others]), before, after) : [])];
     return { filters: filterLines(changed, (id) => [will, was].map((all) => titled(all.get(id))).find((title) => title && title !== id) || id), losses,
         reach: reach.map((p) => `${quoted(p.title)}${p.closed ? ' (closed)' : ''}`), others: changeLines(diff, tables, new Set(reach.map((p) => p.id))) };
 }

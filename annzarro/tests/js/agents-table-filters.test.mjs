@@ -1,9 +1,10 @@
 /**
  * What a change without a press tells of the tables' filters: what the page sends of them, the sentence of each, and every panel they reach.
  */
-import { test } from 'node:test';
+import { after as atTheEnd, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -26,23 +27,28 @@ const table = { title: 'Cells', columns: [A, B], searchBuilderConfig: filter }, 
 const view = (open, closed = {}) => ({ layout: { hierarchy: Object.keys(open).map((id) => ({ type: 'tile', id })), panelConfigs: { ...open, ...closed } } });
 
 /** The server's comparison of the same two views (annzarro/server/agent/table_filters.py). */
-function server(before, after) {
-    const code = `import json, sys
+const python = spawn(process.env.ANNZARRO_PYTHON || 'python3', ['-u', '-c', `import json, sys
 from annzarro.server.agent import table_filters as t
-g = json.load(sys.stdin)
-print(json.dumps({"changes": t.changes(g["screen"], {"view": g["after"]}), "settings": t.SETTINGS,
-    "same": t.of_document({"view": g["before"]}) == {i: {k: t._digest(v) for k, v in t._parts(o["config"], o["follows"]).items()} for i, o in g["screen"].items()}}))`;
-    return JSON.parse(execFileSync(process.env.ANNZARRO_PYTHON || 'python3', ['-c', code], { cwd: ROOT, encoding: 'utf8',
-        input: JSON.stringify({ screen: filtersOnScreen(before), before, after }) }));
+for line in sys.stdin:
+    g = json.loads(line)
+    print(json.dumps({"changes": t.changes(g["screen"], {"view": g["after"]}), "settings": t.SETTINGS,
+        "same": t.of_document({"view": g["before"]}) == {i: {k: t._digest(v) for k, v in t._parts(o["config"], o["follows"]).items()} for i, o in g["screen"].items()}}))`],
+{ cwd: ROOT, stdio: ['pipe', 'pipe', 'inherit'] });
+const answers = createInterface({ input: python.stdout })[Symbol.asyncIterator]();
+atTheEnd(() => python.stdin.end());
+async function server(before, after) {
+    python.stdin.write(`${JSON.stringify({ screen: filtersOnScreen(before), before, after })}\n`);
+    const { value } = await answers.next();
+    return JSON.parse(value);
 }
-const told = (before, after, losses) => changeTold(diffViews({ view: before }, { view: after }), server(before, after).changes, { view: before }, { view: after }, losses);
+const told = async (before, after, losses) => changeTold(diffViews({ view: before }, { view: after }), (await server(before, after)).changes, { view: before }, { view: after }, losses);
 
-test('the page sends what the server digests of an uploaded view, closed tables too', () => {
+test('the page sends what the server digests of an uploaded view, closed tables too', async () => {
     const before = view({ [P]: plot, [P2]: { tableFilter: T2 } }, { [T]: { ...table, searchText: 'b', searchRegex: true }, [T2]: { title: 'No filter' } });
     const sent = filtersOnScreen(before);
     assert.deepEqual(Object.keys(sent), [T]);
     assert.deepEqual([sent[T].closed, sent[T].follows], [true, [[P, true]]]);
-    const there = server(before, before);
+    const there = await server(before, before);
     assert.equal(there.same, true);
     assert.deepEqual([...there.settings].sort(), [...FILTER_SETTINGS].sort());
     assert.equal(titleIn(before, T), 'Cells');
@@ -56,19 +62,19 @@ test('every setting of a table is said to choose its rows or not: a new one that
     assert.deepEqual([...all].sort(), [...FILTER_SETTINGS, ...others].sort(), 'does it choose the rows that pass? Then FILTER_SETTINGS of agents/proposal-check.js, else here');
 });
 
-test('a filter and a search are told first, each with what was there before', () => {
+test('a filter and a search are told first, each with what was there before', async () => {
     const other = { ...filter, criteria: [{ ...filter.criteria[0], value: ['y'] }] };
-    const lines = (from, to) => toldLines(told(view({ [T]: { ...table, ...from }, [P]: plot }), view({ [T]: { ...table, ...to }, [P]: { ...plot, title: 'New' } })), 3);
-    assert.deepEqual(lines({}, { searchBuilderConfig: other }).slice(0, 2), ['Filter of “Cells”: A = “y”. Before: A = “x”.', 'Also changes: “New”']);
-    assert.deepEqual(lines({ searchBuilderConfig: {} }, {})[0], 'Filter of “Cells”: A = “x”.');
-    assert.deepEqual(lines({}, { searchBuilderConfig: { criteria: [] } })[0], 'Filter of “Cells” taken away: A = “x”.');
-    assert.deepEqual(lines({ searchText: 'b' }, {})[0], 'Search of “Cells” taken away: “b”.');
-    assert.deepEqual(lines({ searchText: 'b' }, { searchText: 'b', searchRegex: true })[0], 'Search of “Cells” changed: “b”.');
-    assert.ok(!lines({}, { searchBuilderConfig: other }).some((line) => /Filters:|follows a panel/.test(line)), 'and not a second time in other words');
+    const lines = async (from, to) => toldLines(await told(view({ [T]: { ...table, ...from }, [P]: plot }), view({ [T]: { ...table, ...to }, [P]: { ...plot, title: 'New' } })), 3);
+    assert.deepEqual((await lines({}, { searchBuilderConfig: other })).slice(0, 2), ['Filter of “Cells”: A = “y”. Before: A = “x”.', 'Also changes: “New”']);
+    assert.deepEqual((await lines({ searchBuilderConfig: {} }, {}))[0], 'Filter of “Cells”: A = “x”.');
+    assert.deepEqual((await lines({}, { searchBuilderConfig: { criteria: [] } }))[0], 'Filter of “Cells” taken away: A = “x”.');
+    assert.deepEqual((await lines({ searchText: 'b' }, {}))[0], 'Search of “Cells” taken away: “b”.');
+    assert.deepEqual((await lines({ searchText: 'b' }, { searchText: 'b', searchRegex: true }))[0], 'Search of “Cells” changed: “b”.');
+    assert.ok(!(await lines({}, { searchBuilderConfig: other })).some((line) => /Filters:|follows a panel/.test(line)), 'and not a second time in other words');
 });
 
-test('a title of the agent\'s cannot end its quotation in the sentence of a filter', () => {
-    const [line] = toldLines(told(view({ [T]: { ...table, searchBuilderConfig: {} } }), view({ [T]: { ...table, title: 'x” taken away. “' } })));
+test('a title of the agent\'s cannot end its quotation in the sentence of a filter', async () => {
+    const [line] = toldLines(await told(view({ [T]: { ...table, searchBuilderConfig: {} } }), view({ [T]: { ...table, title: 'x” taken away. “' } })));
     assert.equal((line.match(/”/g) || []).length, 2, line);
 });
 
@@ -88,25 +94,38 @@ for (const [name, before, after, words] of [
     ['the plot followed a closed table', view({ [P]: plot }, { [T]: table }), view({ [P]: { title: 'One' } }), /“One” /],
     ['a search that read a column taken out', view({ [T]: { ...emptied, searchText: 'x' } }), view({ [T]: { ...emptied, columns: [A], searchText: 'x' } }), /^Search of “Cells” changed/],
 ]) {
-    test(`named in the notice: ${name}`, () => {
-        const lines = toldLines(told(before, after), 3);
+    test(`named in the notice: ${name}`, async () => {
+        const lines = toldLines(await told(before, after), 3);
         assert.ok(lines.some((line) => words.test(line)), JSON.stringify(lines));
     });
 }
 
-test('what a filter reaches is named at second hand too, and closed panels with the word', () => {
+test('what a filter reaches is named at second hand too, and closed panels with the word', async () => {
     for (const [id, reads] of [['cell-count-c', { x: { source: group } }], ['cell-gene-g', { cellAxis: group }], ['cell-plot-c', { color: { type: 'table', key: T } }]]) {
         const to = { ...fixed, [T]: emptied };
-        const { reach } = told(view({ ...fixed, [id]: { title: 'Far', ...reads } }), view({ ...to, [id]: { title: 'Far', ...reads } }));
+        const { reach } = await told(view({ ...fixed, [id]: { title: 'Far', ...reads } }), view({ ...to, [id]: { title: 'Far', ...reads } }));
         assert.deepEqual(reach, ['“Groups”', '“Far”'], id);
-        const shut = told(view({ [T]: table, [id]: { title: 'Far', ...reads } }, { [G]: fixed[G] }), view({ [T]: emptied, [id]: { title: 'Far', ...reads } }));
+        const shut = await told(view({ [T]: table, [id]: { title: 'Far', ...reads } }, { [G]: fixed[G] }), view({ [T]: emptied, [id]: { title: 'Far', ...reads } }));
         assert.ok(shut.reach.includes('“Groups” (closed)') && shut.reach.includes('“Far”'), JSON.stringify(shut.reach));
     }
-    const let_go = told(was, view({ [T]: emptied, [P]: { title: 'One' } }));
+    const let_go = await told(was, view({ [T]: emptied, [P]: { title: 'One' } }));
     assert.deepEqual(let_go.reach, ['“One”'], 'also what followed it before and does not any more');
 });
 
-test('the notice names three filters and counts the rest as filters, and no title or size takes their place', () => {
+test('a table whose filter reads a panel that is computed differently is named with what follows it; a new title or look reaches nothing', async () => {
+    const S = 'gene-signature-s', L = 'cell-table-l';
+    const score = { type: 'gene-score', key: S, column: '' };
+    const high = { logic: 'AND', criteria: [{ condition: '>', data: 'S', origData: `gene-score_${S}_main`, type: 'num', value: ['1'] }] };
+    const own = { [L]: { title: 'High', columns: [score], searchBuilderConfig: high }, [P]: { title: 'One', tableFilter: L }, [T]: table };
+    const signature = { title: 'S', genes: ['g1', 'g2'] };
+    const of = async (from, to, more = {}) => told(view({ ...own, ...more, [S]: from }), view({ ...own, ...more, [S]: to }));
+    assert.deepEqual((await of(signature, { ...signature, genes: ['g1'] })).reach, ['“High”', '“One”']);
+    assert.deepEqual((await of(signature, { ...signature, genes: ['g1'] })).filters, [], 'the filter itself is as it was');
+    assert.deepEqual((await of(signature, { ...signature, title: 'Renamed' })).reach, []);
+    assert.deepEqual((await of(signature, { ...signature, genes: ['g1'] }, { [L]: { ...own[L], searchBuilderConfig: { criteria: [] } } })).reach, [], 'without a filter every row stays');
+});
+
+test('the notice names three filters and counts the rest as filters, and no title or size takes their place', async () => {
     const filters = ['F1.', 'F2.', 'F3.', 'F4.', 'F5.'], reach = ['“a”', '“b”', '“c”', '“d”'], others = ['o1', 'o2', 'o3', 'o4', 'o5'];
     assert.deepEqual(toldLines({ filters, reach, losses: ['One condition was not used.'], others }, 3), ['F1.', 'F2.', 'F3.', 'and 2 more filters',
         'Also changes: “a”, “b”, “c” and 1 more panel', 'One condition was not used.', 'o1', 'o2', 'o3', 'and 2 more']);
