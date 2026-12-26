@@ -125,6 +125,15 @@ test("a setting this version does not know, which an agent's view leaves out, co
   assert.equal(diffViews(side(marks), { ...side(will), origin: "proposal" }).same, true, "a mark of the page's own");
 });
 
+test("a look setting an agent's view leaves out goes back to the built-in look: a change where the user had another one, and only there", () => {
+  const siteStyle = { fontSize: 12, axisLineWidth: 1, legendTitleGap: null, margins: { t: 30, r: 80, b: 60, l: 80 } };
+  const changes = (own, more = {}, of = "proposal") => changesOf(diffViews({ ...side(view({ open: { "cell-plot-1": sized(3, own) } })), ...more }, { ...side(view({ open: { "cell-plot-1": sized(3) } })), origin: of }), "cell-plot-1");
+  assert.deepEqual(changes(siteStyle, { siteStyle }), [], "an open plot holds the whole look; a set an agent wrote by itself names none of it");
+  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle }), ["Other settings: fontSize: null → null"]);
+  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }), [], "the built-in look is not known: nothing is claimed");
+  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle }, "view"), [], "a link or a set of the user's own, as before");
+});
+
 test("the names the page keeps for other datasets are no difference of the user's own views; ones an agent sends are", () => {
   const kept = { namesOf: { here: "a.zarr#1", kept: { "b.zarr#2": { groups: [] } } } };
   const [bare, held] = [sized(3), sized(3, kept)];

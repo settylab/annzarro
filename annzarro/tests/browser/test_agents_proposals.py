@@ -633,7 +633,10 @@ def test_a_locked_page_shows_nothing_of_a_proposal_and_asks_for_none(server, bro
 
 # ---------------------------------------------------------------------------- the card's prediction, on the proposal path (6.4)
 
-@pytest.mark.parametrize("name,live,incoming,says", PAIRS, ids=[p[0].split(":")[0] for p in PAIRS])
+OF_AN_AGENT = [*PAIRS, ("own look: a font size of the user's, incoming names no look", {P1: plot(P1, fontSize=18)}, ([P1], {P1: plot(P1)}), "changed")]
+
+
+@pytest.mark.parametrize("name,live,incoming,says", OF_AN_AGENT, ids=[p[0].split(":")[0] for p in OF_AN_AGENT])
 def test_the_card_predicts_what_accepting_the_proposal_does(server, browser, name, live, incoming, says):
     root = server[0]
     store = os.path.join(os.path.dirname(server[1]), "m.zarr")

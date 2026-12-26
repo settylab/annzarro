@@ -17076,6 +17076,7 @@
   "a declared setting the summaries reduce to a count is Changed, named and without its value",
   "a different arrangement of the same panels is a layout row",
   "a key the incoming panel does not write is not claimed: a live panel carries state a saved one lacks (K12 is read from the incoming side only)",
+  "a look setting an agent's view leaves out goes back to the built-in look: a change where the user had another one, and only there",
   "a margin without the padding no control shows opens with it, and a look that does change is told by its name",
   "a panel closed now and open in the incoming view is New",
   "a panel that arrives closed and is not open now changes nothing; one that is open now is Closed by this",

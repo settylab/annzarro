@@ -29,7 +29,7 @@ import { normalizeGrouping } from '../../utils/cell-grouping.js';
 import { normalizeCountPlot } from '../../utils/count-plot-model.js';
 import { shownHoverInfo } from '../plot-utilities/hover-columns.js';
 import { STYLE_KEYS, DEFAULT_MARGINS, adoptStyle } from '../plot-utilities/plot-options.js';
-import { effectiveStyleOf, followLookOf, LOOK_TYPES } from '../../utils/session-style.js';
+import { effectiveStyleOf, followLookOf, isLookKey, LOOK_TYPES } from '../../utils/session-style.js';
 import { normalizeConfig, settleSource } from '../gene-set-utilities/state.js';
 import { settlePlotSource } from '../plot-utilities/dataset-fill.js';
 import { enabledAdapters } from '../gene-set-utilities/registry.js';
@@ -291,10 +291,11 @@ function valueFor(type, key, cls, form, spec) {
  * @param {string} type
  * @param {Object} live - `openedForm` of the open panel's captured configuration
  * @param {Object} incoming - `openedForm` of the incoming configuration
- * @param {boolean} [leaving] - whether a K12 key that only the open panel has counts: a view of an agent's loses it, an older one of the user's never had it
+ * @param {?Object} [leaving] - given where a K12 key that only the open panel has counts (a view of an agent's loses it, an older one of the user's never had it):
+ *   the built-in look, which a look key that goes is compared with; one it does not hold says nothing
  * @returns {{keys: string[], chosen: string[], zoom: ?string}} `chosen`: keys whose new side is decided when the page opens
  */
-export function compareOpened(type, live, incoming, leaving = false) {
+export function compareOpened(type, live, incoming, leaving = null) {
     const descriptor = descriptorOf(type);
     const keys = [], chosen = [];
     let zoom = null;
@@ -308,10 +309,11 @@ export function compareOpened(type, live, incoming, leaving = false) {
             else if (zoom === null && !same(live[key], incoming[key])) zoom = 'changed';
             continue;
         }
-        if (cls === 'K12' && !(key in incoming) && !(leaving && !key.startsWith('_'))) continue;
+        const goes = cls === 'K12' && !(key in incoming), look = goes && isLookKey(type, key);
+        if (goes && (!leaving || key.startsWith('_') || (look && (live.styleDefault === true || !(key in leaving))))) continue;
         const spec = descriptor && descriptor.keys[key];
         const a = valueFor(type, key, cls, live, spec);
-        const b = valueFor(type, key, cls, incoming, spec);
+        const b = valueFor(type, key, cls, look ? leaving : incoming, spec);
         if (a === CHOSEN || b === CHOSEN) {
             if (a !== b) { keys.push(key); chosen.push(key); }
             continue;

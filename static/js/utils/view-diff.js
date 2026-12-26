@@ -271,7 +271,7 @@ export function diffViews(before, after) {
     env.new.survivorsUnordered = !Array.isArray(a.sourceOrder);
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
-    env.leaving = b.origin === 'proposal';
+    env.leaving = b.origin === 'proposal' ? a.siteStyle || {} : null;
     env.new.uses = referencesWithin([...new Map([...byId, ...incoming]).values()]).uses;
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
     const panels = [];
