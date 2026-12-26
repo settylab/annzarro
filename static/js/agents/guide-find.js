@@ -38,11 +38,11 @@ export const standing = (doc = document) => [...panels(doc), ...places(doc)].map
 
 /**
  * What a press on `name` makes, once it is there: a panel of the kind that control adds, or the empty place of a split. `stood`: the ids at
- * the start of the guide; `others`: what other steps found; `had`: what this step found before. Told by what is on the page, whoever made it. An
- * empty place that was found and has a panel now is `filled`. Below the last panel the list at the bottom is the empty place already: a split goes
+ * the start of the guide; `others`: what other steps found; `had`: what this step found before; `since`: the ids that stood when it did. Told by what is on the page, whoever made it. An
+ * empty place that was found is `filled` once it is gone and a panel is there that did not stand beside it. Below the last panel the list at the bottom is the empty place already: a split goes
  * there with the focus (panel-manager.js), and that is what tells it. Null where nothing of the kind is there.
  */
-export function madeBy(name, { stood, others, had }, doc = document) {
+export function madeBy(name, { stood, others, had, since }, doc = document) {
     const splits = SPLITS.includes(name);
     if (!splits && CONTROLS[name]?.place !== 'chooser') return null;
     const id = (el) => el.dataset.tileId;
@@ -51,7 +51,7 @@ export function madeBy(name, { stood, others, had }, doc = document) {
     const el = all.find((e) => id(e) === had) || all.find((e) => ![...stood, ...others].includes(id(e)));
     if (el) return { el, id: id(el), made: splits ? 'place' : 'panel' };
     if (!splits) return null;
-    if (had && panels(doc).some((tile) => !stood.includes(id(tile)))) return { el: null, id: had, made: 'filled' };
+    if (had && panels(doc).some((tile) => !since.includes(id(tile)))) return { el: null, id: had, made: 'filled' };
     const below = name === SPLITS[1] && doc.querySelector(`${PLACES.chooser}[data-is-bottom-selector="true"]`);
     return below && (id(below) === had || below.contains(doc.activeElement)) ? { el: below, id: id(below), made: 'place' } : null;
 }

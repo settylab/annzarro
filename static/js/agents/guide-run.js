@@ -32,7 +32,7 @@ const NOT_STARTED = 'The guide did not start. It may have ended.';
 export function createGuides(env) {
     const doc = env.doc || globalThis.document;
     const frame = env.frame || ((fn) => globalThis.requestAnimationFrame(fn));
-    let run = null;             // {id, openThen, steps, at, sought, stood, made, callout}; openThen: what the page had open at the start; stood, made: `find`
+    let run = null;             // {id, openThen, steps, at, sought, stood, made, since, callout}; openThen: what the page had open at the start; stood, made, since: `find`
     const presses = createPresses(doc);
     let starting = false;
     let stops = 0;              // how often the page was locked
@@ -56,9 +56,9 @@ export function createGuides(env) {
 
     /** What step `at` points at now. What it made is its own: a later step of the same control makes another one. */
     function find() {
-        const { steps, at, stood, made } = run;
-        const now = madeBy(steps[at].control, { stood, others: made.filter((id, i) => id && i !== at), had: made[at] }, doc);
-        if (now) made[at] = now.id;
+        const { steps, at, stood, made, since } = run;
+        const now = madeBy(steps[at].control, { stood, others: made.filter((id, i) => id && i !== at), had: made[at], since: since[at] }, doc);
+        if (now && now.id !== made[at]) { made[at] = now.id; since[at] = standing(doc); }
         return now ? locateMade(now, doc) : locate(steps[at], doc);
     }
 
@@ -115,7 +115,7 @@ export function createGuides(env) {
             const panel = doc.getElementById('agents-panel'), stood = panel && panel.getBoundingClientRect();
             env.closePanel();
             if (stood) presses.left(stood);
-            run = { id: guide.id, openThen: on, steps: guide.steps, at: 0, sought: null, stood: standing(doc), made: [] };
+            run = { id: guide.id, openThen: on, steps: guide.steps, at: 0, sought: null, stood: standing(doc), made: [], since: [] };
             const mine = run;
             run.callout = createCallout({ agent: guide.agent, doc, presses, on: {
                 back: () => step(-1), next: () => { if (run.at + 1 < run.steps.length) step(1); else finish(true); }, end: () => finish(false) } });
