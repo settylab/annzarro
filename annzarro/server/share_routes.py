@@ -147,15 +147,17 @@ def _named(code):
 
 
 def _links():
-    """The requester's own links; an administrator's list has everybody's, with whose each is."""
+    """The requester's own links (``mine``: of this account, not of a removed one of the same name); an administrator's list has everybody's."""
+    from .agent.tokens import same_account
     config, (user, is_admin) = current_app.config, permissions.current_user()
     now, rows = share_links.clock(), []
     for lid, link in share_links.read(config).items():
-        if link["owner"] != user and not is_admin:
+        mine = link["owner"] == user and same_account(config, "user:" + user, link["account"])
+        if not mine and not is_admin:
             continue
         browsers = sorted(link["browsers"].values(), key=lambda b: b["last"])
         state = link["state"] if link["state"] != "open" or now < link["ends"] else share_links.ENDED
-        rows.append({"id": lid, "owner": link["owner"], "for": link["for"], "dataset": access.shown_name(link["path"]), "made": link["made"],
+        rows.append({"id": lid, "owner": link["owner"], "mine": mine, "for": link["for"], "dataset": access.shown_name(link["path"]), "made": link["made"],
                      "ends": link["ends"], "state": state, "why": link.get("why"), "first_only": link["first_only"], "opened": len(browsers),
                      "last": browsers[-1]["last"] if browsers else None, "address": browsers[-1]["address"] if browsers else None})
     return _harden(jsonify({"may_share": share_links.may_share(config, user), "links": sorted(rows, key=lambda r: -r["made"])}))

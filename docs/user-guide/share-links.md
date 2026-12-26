@@ -43,6 +43,8 @@ view. They see your view first and may change it and save pictures; they get no 
 **Your links**, in the same dialog, says for each until when it works and when and from which address it was last used. AnnZarro does not
 know who that was.
 
+An administrator also sees **Links of others**, each with the name of who made it, and can end or resume them there.
+
 - **End now** ends a link at once. What somebody saw or saved before stays with them.
 - A link is **on hold** when the cells, genes or columns of the dataset changed, when another dataset took its place, when something in
   it is a link to a file outside of it, or when you could not share for a while. Open the dataset and look; **Resume** lets the link go on to the dataset as it is now. Changed values

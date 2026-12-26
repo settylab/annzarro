@@ -43,7 +43,7 @@ async function ask(path, body = null) {
     throw new Error((await readJson(reply, { fallback: {} })).error || 'AnnZarro did not answer. Try again.');
 }
 
-/** One link in the list: for whom, the dataset, until when, the last use, and the button that ends it. */
+/** One link in the list: for whom, the dataset, whose it is where that is somebody else, until when, the last use, and the button that ends it. */
 export function linkRow(link, act) {
     const open = link.state === 'open';
     const used = link.last ? `Last used ${day(link.last)} from ${link.address || 'an unknown address'}` : link.state === 'ended' ? 'Never opened' : 'Not opened yet';
@@ -51,10 +51,11 @@ export function linkRow(link, act) {
     return h('li', { class: 'share-link-row' },
         h('div', { class: 'share-link-about' },
             h('strong', { text: link.for || 'No name' }), h('span', { class: 'share-link-dataset', text: link.dataset }),
+            ...(link.mine ? [] : [h('span', { class: 'small', text: `Made by ${link.owner}` })]),
             h('span', { class: 'small text-muted', text: `${until}${link.state === 'waits' ? '' : ' \u00b7'} ${used}` })),
         h('div', { class: 'share-link-buttons' },
             ...(link.state === 'waits' ? [button('Resume', 'btn-outline-secondary', () => act(link, 'go-on'))] : []),
-            ...(open || link.state === 'waits' ? [button('End now', 'btn-outline-danger', () => act(link, 'end'))] : [])));
+            ...(open || link.state === 'waits' ? [button(link.mine ? 'End now' : `End link of ${link.owner}`, 'btn-outline-danger', () => act(link, 'end'))] : [])));
 }
 
 /**
@@ -76,13 +77,17 @@ export function openShareDialog({ dataset, link, plain }) {
             h('label', { class: 'small', text: 'Days', attrs: { for: 'share-days' } }), days),
         h('label', { class: 'form-check small' }, first, ' Only the first browser that opens it'),
         warning, make, made);
-    const list = h('ul', { class: 'share-links' });
-    const mine = h('section', {}, h('h3', { class: 'fs-6', text: 'Your links' }), list);
+    const part = (title) => {
+        const list = h('ul', { class: 'share-links' }), el = h('section', { attrs: { hidden: '' } }, h('h3', { class: 'fs-6', text: title }), list);
+        const show = (links) => { list.replaceChildren(...links.map((row) => linkRow(row, act))); el.hidden = !links.length; };
+        return { el, show };
+    };
+    const mine = part('Your links'), others = part('Links of others');          // an administrator's list has everybody's
     const choices = h('div', { class: 'share-choices' },
         radio('signed-in', 'Signed-in users only', 'Opens this view for people who have an account here and may open this dataset.', true),
         radio('anyone', 'Anyone with this link', 'Opens this one dataset, without an account.', false));
     const go = button('Copy link', 'btn-primary', () => { dialog.hide(); plain(); });
-    const dialog = openDialog({ title: 'Share link', body: [choices, anyone, mine], footer: [button('Close', 'btn-outline-secondary', () => dialog.hide()), go] });
+    const dialog = openDialog({ title: 'Share link', body: [choices, anyone, mine.el, others.el], footer: [button('Close', 'btn-outline-secondary', () => dialog.hide()), go] });
     dialog.el.classList.add('share-dialog');
     const chosen = () => dialog.el.querySelector('input[name="share-who"]:checked').value;
     const follow = () => {
@@ -102,8 +107,8 @@ export function openShareDialog({ dataset, link, plain }) {
     const act = (row, what) => attempt(async () => { await ask(`${LINKS}/${row.id}/${what}`, {}); await refresh(); });
     async function refresh() {
         const { links } = await ask(LINKS);
-        list.replaceChildren(...links.map((row) => linkRow(row, act)));
-        mine.hidden = !links.length;
+        mine.show(links.filter((row) => row.mine));
+        others.show(links.filter((row) => !row.mine));
     }
     const makeLink = () => attempt(async () => {
         make.disabled = true;
@@ -124,7 +129,6 @@ export function openShareDialog({ dataset, link, plain }) {
         }
         await refresh();
     });
-    mine.hidden = true;
     refresh().catch((error) => dialog.setError(error.message));
     dialog.show();
     return dialog;
