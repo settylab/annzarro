@@ -14415,6 +14415,11 @@
   "the thresholds are named constants, as the design writes them",
   "the words of the question: switch buttons, dialog buttons, the tick box"
  ],
+ "annzarro/tests/js/guest-page.test.mjs": [
+  "a dataset that is being read again is asked for until it is there, and the page says so from the second time on",
+  "another 503 is not waited for, and a load nobody wants any more is not asked again",
+  "it is given up after more than a minute, and the answer is the server's"
+ ],
  "annzarro/tests/js/hand-given-names.test.mjs": [
   "${field}: not in use over another dataset, offered there, and back on its own",
   "every free text of the panels\\' settings is sorted, once",
