@@ -26,6 +26,7 @@ leiden | a column of the stand-in store's examples (annzarro/tests/data/fixture_
 cmd | the Windows shell (page text on how to run a quoted path)
 budget | a field of the rate_limited refusal (annzarro/server/agent/tools.py, _rate_limited)
 integer | a kind of an obs or var column (annzarro/core/store_details.py, _kind_of and _kind_of_dtype)
+failed | a word for a panel in get_proposal and get_view (annzarro/server/agent/told.py, shown_or_failed)
 float | a kind of an obs or var column (annzarro/core/store_details.py, _kind_of and _kind_of_dtype)
 bool | a kind of an obs or var column (annzarro/core/store_details.py, _kind_of and _kind_of_dtype)
 datetime | a kind of an obs or var column (annzarro/core/store_details.py, _kind_of and _kind_of_dtype)

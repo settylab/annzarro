@@ -212,6 +212,19 @@ def test_a_view_with_a_condition_says_shown_or_failed_whoever_put_the_condition_
     assert seen["error"] == {TILE: {"state": "failed"}}
 
 
+@pytest.mark.parametrize("condition", [None, "table filter"])
+def test_a_view_with_a_condition_leaves_out_the_size_the_page_worked_out_and_keeps_one_the_user_set(tmp_path, condition):
+    """An automatic size and opacity follow the number of points."""
+    world = World(tmp_path)
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    made = with_condition(doc(), condition) if condition else doc()
+    config = made["view"]["layout"]["panelConfigs"][TILE]
+    config.update(pointSize=7.5, autoPointSize=True, pointOpacity=0.4, autoPointOpacity=False)
+    world.page.put("view", upload(view=made["view"]))
+    got = call(world.client, world.token, "get_view")[0]["view"]["layout"]["panelConfigs"][TILE]
+    assert (got.get("pointSize"), got["autoPointSize"], got["pointOpacity"]) == (None if condition else 7.5, True, 0.4)
+
+
 def test_what_is_a_condition():
     assert not told.has_condition({"view": {"subset": {"n": 5, "where": []}, "layout": {"panelConfigs": {"a": {"searchText": "", "hideOutliers": False}}}}})
     assert told.has_condition({"view": {"panels": [{"type": "cell-count", "config": {"y": {"binning": {"bins": 5}}}}]}})

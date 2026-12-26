@@ -16,7 +16,7 @@ from annzarro.agent.describe import label, plain_label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
-from . import activity, datasets, every, grants, levels, limits, pages, pair as pairing_tool, told, views
+from . import activity, datasets, every, grants, levels, limits, pages, pair as pairing_tool, told, view_form, views
 from . import errors as codes
 from .shape import violation
 from .errors import CANNOT_CHECK, CANNOT_READ, NO_SUCH_SET
@@ -391,6 +391,7 @@ def get_view(ctx, args):
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."}
     if found.pop("filtered") and not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
         found["panels"] = told.shown_or_failed(found["panels"])      # the condition may be one an agent set without a press
+        found["view"] = view_form.without_automatic(found["view"])
     return {**found, "dataset": _told(ctx, found["dataset"]), "note": VIEW_DATA_NOTE}
 
 

@@ -326,6 +326,22 @@ def normal(view, panels):
     return _Form().view(view if isinstance(view, dict) else {}), panel_records(panels)
 
 
+def without_automatic(view):
+    """A view in its normal form without the values the page works out itself (``followsSwitch`` in the schema: a size, an opacity). They follow the
+    number of points drawn; the switch stays, so the view opens the same when it is sent back."""
+    types = panel_schema()["panelTypes"]
+
+    def kept(ptype, config):
+        specs = types.get(ptype, {}).get("keys", {})
+        return {k: v for k, v in config.items() if not (specs.get(k, {}).get("followsSwitch") and config.get(specs[k]["followsSwitch"]) is not False)}
+    view = dict(view)
+    if isinstance((view.get("layout") or {}).get("panelConfigs"), dict):
+        view["layout"] = {**view["layout"], "panelConfigs": {i: kept(panel_type(i), c) for i, c in view["layout"]["panelConfigs"].items()}}
+    if isinstance(view.get("panels"), list):
+        view["panels"] = [{**p, "config": kept(p.get("type"), p["config"])} if isinstance(p.get("config"), dict) else p for p in view["panels"]]
+    return view
+
+
 def known_panels(panels):
     """The entries of ``panels`` whose id names a panel type (None for no object)."""
     return {k: v for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)} if isinstance(panels, dict) else None
