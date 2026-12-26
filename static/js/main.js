@@ -320,7 +320,7 @@ const App = (function() {
             await _loadSessions();
 
             // Set default dataset if available.
-            const datasets = isGuest() ? [] : await DataManager.loadDatasets();
+            const datasets = await DataManager.loadDatasets();
             // the kept subset size is the user's: know who that is before a dataset opens on it
             await _recentsUser().catch(() => {});
             if (deepLink) {
@@ -3062,7 +3062,7 @@ const App = (function() {
     /** Read the dataset listing the labels derive from (one read at a time: a second call joins it). */
     async function _fillDatasetListing() {
         try {
-            _listedDatasets = (!isGuest() && await DataManager.loadDatasets()) || [];
+            _listedDatasets = await DataManager.loadDatasets() || [];
         } catch (err) {
             console.error('Error loading datasets:', err);
         }

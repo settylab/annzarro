@@ -16,6 +16,7 @@ import { sleep, abortError, asCancelled } from './utils/load-scope.js';
 import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
+import { isGuest } from './utils/guest.js';
 import { RemoteNames } from './utils/remote-names.js';
 import { prewarmWhenCurrent } from './utils/prewarm-delay.js';
 // A /cells body above this size is read as a stream into PackedNames
@@ -446,6 +447,7 @@ const DataManager = (function() {
      * @returns {Promise<Array>} - List of datasets
      */
     async function loadDatasets(signal = null) {
+        if (isGuest()) return [];           // there is one, and it is open
         try {
             const data = await _fetchWithCache(Config.API.DATASETS, {}, signal);
             return data;
