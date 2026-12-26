@@ -69,3 +69,42 @@ def test_a_data_folder_written_with_a_way_back_behind_a_link_is_the_one_the_page
     app.config["data_dir"] = f"{tmp_path}/way/../data"
     with app.test_request_context("/api/v1/data/fingerprint", query_string={"dataset_path": "x.zarr"}):
         assert page_opens(app, "x.zarr") == str(far) == datasets.resolve(app.config, None, "x.zarr")
+
+
+def told(app, user, grant):
+    return {name: datasets.named_in_grant(app.config, user, grant, name) for name in datasets.names(app.config, user, grant).values()}
+
+
+def test_a_name_an_agent_was_told_never_passes_to_another_dataset_when_a_folder_is_added(tmp_path, monkeypatch):
+    from annzarro.tests.server.agent_helpers import make_world
+    app = make_world(tmp_path, agent={"connections": True})
+    one, two = (make(tmp_path / side / "lab" / "x.zarr") for side in ("one", "two"))
+    roots = [str(tmp_path / "data"), str(tmp_path / "two" / "lab"), str(tmp_path / "one")]
+    monkeypatch.setattr(confinement, "allowed_roots", lambda config: list(roots))
+    with app.app_context():
+        grant = {"datasets": [str(one), str(two)]}
+        grant["called"] = datasets.names(app.config, None, grant)
+        before = told(app, None, grant)
+        assert before == {"one/lab/x.zarr": str(one), "lab/x.zarr": str(two)}
+        roots.insert(0, str(tmp_path / "one" / "lab"))
+        assert told(app, None, grant) == before
+        three = make(tmp_path / "one" / "lab" / "more" / "x.zarr")
+        added = {**grant, "datasets": [*grant["datasets"], str(three)]}
+        assert told(app, None, added) == {**before, "lab/more/x.zarr": str(three)}
+
+
+def test_a_name_an_agent_was_told_never_passes_to_another_dataset_when_a_folder_is_taken_back(tmp_path, monkeypatch):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    one, two = (make(tmp_path / "data" / side / "lab" / "x.zarr") for side in ("one", "two"))
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "dir", str(one.parent), actor="root")
+    with app.app_context():
+        grant = {"datasets": [str(one)]}
+        grant["called"] = datasets.names(app.config, "bob", grant)
+        assert told(app, "bob", grant) == {"lab/x.zarr": str(one)}
+        access.add_grant(app.config, "bob", "dir", str(two.parent), actor="root")
+        grant["datasets"].append(str(two))
+        grant["called"] = {**grant["called"], str(two): datasets.names(app.config, "bob", grant)[str(two)]}
+        assert access.remove_grant(app.config, "bob", str(one.parent))
+        assert datasets.named_in_grant(app.config, "bob", grant, "lab/x.zarr") is None, "it was the first one's name"
+        assert datasets.named_in_grant(app.config, "bob", grant, grant["called"][str(two)]) == str(two)

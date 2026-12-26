@@ -124,20 +124,22 @@ def _name(config, user_name, stored) -> str:
 
 
 def names(config, user_name, grant) -> dict:
-    """``{the grant's own entry: the agent's name of it}``, each name once (two roots may hold the same relative path). A restricted
-    user's agent is told the names their page shows (:func:`shown`)."""
-    if restricted(user_name):
-        return shown(config, user_name, grant["datasets"])
-    out, taken = {}, set()
-    for stored in grant["datasets"]:
-        name = first = _name(config, user_name, stored)
+    """``{the grant's own entry: the agent's name of it}``, each name once (two roots may hold the same relative path). The name an agent was told
+    when the user gave the dataset (``grant["called"]``) stays that dataset's as long as the grant lasts, whatever folders are added or taken
+    back since: a name never comes to mean another dataset. A restricted user's agent is told the names their page shows (:func:`shown`)."""
+    entries, called = grant["datasets"], grant.get("called") or {}
+    out = {stored: called[stored] for stored in entries if stored in called}
+    taken, new = set(out.values()), [stored for stored in entries if stored not in called]
+    of_page = shown(config, user_name, entries) if new and restricted(user_name) else {}
+    for stored in new:
+        name = first = of_page.get(stored) or _name(config, user_name, stored)
         n = 1
         while name in taken:
             n += 1
             name = f"{first} ({n})"
         taken.add(name)
         out[stored] = name
-    return out
+    return {stored: out[stored] for stored in entries}
 
 
 def shown(config, user_name, paths) -> dict:
@@ -210,15 +212,12 @@ def named_in_grant(config, user_name, grant, text, kept=False):
 
 
 def _entry(config, user_name, grant, text, kept):
-    """The grant's own entry that ``text`` means (``kept``: see :func:`named_in_grant`), whether or not it can be used now, or None. An agent is
-    told a name, or was told it when the user gave the dataset (a folder granted since can have given it a longer one). A dataset that is not in
-    the grant is never looked for."""
+    """The grant's own entry that ``text`` means (``kept``: see :func:`named_in_grant`), whether or not it can be used now, or None. A dataset that
+    is not in the grant is never looked for."""
     if not kept:
-        told_now, before = names(config, user_name, grant), grant.get("called") or {}
-        for means in (lambda stored: told_now[stored] == text, lambda stored: before.get(stored) == text):
-            found = next(filter(means, grant["datasets"]), None)
-            if found is not None:
-                return found
+        found = next((stored for stored, name in names(config, user_name, grant).items() if name == text), None)
+        if found is not None:
+            return found
     return text if text in grant["datasets"] else None
 
 
