@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import urllib.parse
 
 from annzarro.agent.schema import drop_user_keys
 from annzarro.core.dataset_panel_sets import _view_of
@@ -30,6 +32,20 @@ def folder(config) -> str:
 
 def _file(config, lid) -> str:
     return os.path.join(folder(config), f"{lid}.json")
+
+
+#: A path from the root of a computer: two parts after a slash that begins a word (not the "/" of a unit, a gene or an address, nor a place in the
+#: dataset), a Windows drive or share, or a file address
+_PLACE = re.compile(r"""(?:^|[\s"'`(\[{<>=,;:|])/(?!(?:X|obs|var|obsm|varm|obsp|varp|layers|uns|raw)/)[^/\s]+/[^/\s]|(?<![A-Za-z])[A-Za-z]:(?:\\|/[^/\s]+/)
+                        |\\\\[^\\\s]+\\|\bfile:/""", re.IGNORECASE | re.VERBOSE)
+
+
+def _spellings(text):
+    """``text`` as it stands and as it reads once the escapes of an address and of JSON are undone."""
+    for _ in range(3):
+        yield text
+        text = urllib.parse.unquote(text).replace("\\/", "/")
+    yield text
 
 
 def _texts(value):
@@ -57,7 +73,7 @@ def cleaned(config, view, path) -> dict:
             kept["subset"] = {k: v for k, v in kept["subset"].items() if k != "intent"}
         roots = {str(r).rstrip(os.sep) for root in confinement.allowed_roots(config) for r in (root, os.path.realpath(root))}
         roots = {r for r in roots | {os.path.dirname(path)} if r}
-        if any(root in text for text in _texts(kept) for root in roots):
+        if any(root in said or _PLACE.search(said) for text in _texts(kept) for said in _spellings(text) for root in roots):
             raise ViewError("view_has_path")
     except (AttributeError, TypeError, RecursionError):
         raise ViewError("bad_view") from None

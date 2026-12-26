@@ -68,6 +68,36 @@ def test_a_view_that_tells_a_folder_is_refused_and_no_link_is_made(world, place)
     assert alice.get(f"{API}/links").get_json()["links"] == [] and files(app) == []
 
 
+def _titled(own, text):
+    view = view_of(own)
+    view["layout"]["panelConfigs"]["cell-plot-1"]["title"] = text
+    return view
+
+
+WITH_A_FOLDER = [
+    "from /srv/other/place", "/home/someone/data.zarr", "(/srv/other/place)", "%2Fsrv%2Fother%2Fplace", "see %252Fsrv%252Fother", "\\/srv\\/other\\/place",
+    "path=/srv/other", "file:///srv/x", "file%3A%2F%2F%2Fsrv", "C:\\data\\x", "from D:/data/x", "C%3A%5Cdata", "\\\\host\\share\\x"]
+
+
+def test_a_folder_of_the_computer_is_met_wherever_it_lies_and_however_it_is_written(world):     # noqa: F811
+    app, own, alice, _ = world
+    ask = lambda text: alice.post(f"{API}/links", {"view": _titled(own, text)}, query_string={"dataset_path": own}).get_json().get("reason")     # noqa: E731
+    assert {text: ask(text) for text in WITH_A_FOLDER} == dict.fromkeys(WITH_A_FOLDER, "view_has_path") and files(app) == []
+
+
+WITHOUT = [
+    "TNF/IL2", "HLA-A/B/C", "ng / ml", "cells/ml/h", "log1p(x)/n", "1/2/3", "50% / 50%", "https://example.org/a/b.html", "see http://example.org:80/a/b", "/obs/cell_type",
+    "layers/counts/x", "Ratio A:B", "T:/cell", "and/or", "a // b", "/ml", "100%", "%d/%m/%Y", "\\alpha\\beta"]
+
+
+def test_a_slash_in_a_gene_a_unit_or_an_address_goes_along(world):     # noqa: F811
+    app, own, alice, _ = world
+    view = _titled(own, "")
+    view["layout"]["panelConfigs"]["cell-plot-1"]["colors"] = dict.fromkeys(WITHOUT, "#ffffff")
+    _, jane = opened(alice, own, app, view=view)
+    assert set(jane.get(VIEW).get_json()["view"]["layout"]["panelConfigs"]["cell-plot-1"]["colors"]) == set(WITHOUT)
+
+
 @pytest.mark.parametrize("view", ["text", [1], {"v": 1, "description": "x" * share_view.MAX_BYTES}])
 def test_no_view_and_one_that_is_too_large_are_refused(world, view):     # noqa: F811
     app, own, alice, _ = world
