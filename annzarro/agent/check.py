@@ -1050,6 +1050,9 @@ def config_ref_entity(schema: Dict[str, Any], entry: Dict[str, Any], slot: Any) 
     return "genes" if entry.get("entity") == "cells" else "cells"
 
 
+CELL_KEPT_HINT = "For a drawing, leave this locked cell, condition or search out of the set."
+
+
 def _reads_cell_names(node: Any) -> bool:
     """Whether a table's saved filter has a condition on the column of the cell names (its key, or its title where no key is written)."""
     stack = [node]
@@ -1067,7 +1070,7 @@ def _check_cells_named(walker: _Walker, cfg: Dict[str, Any]) -> None:
     if walker.entry.get("entity") != "cells" or "searchBuilderConfig" not in walker.entry["keys"]:
         return
     if cfg.get("searchText") == CELL_STANDIN:
-        walker.say(*CELL_KEPT, "searchText")
+        walker.say(*CELL_KEPT, "searchText", hint=CELL_KEPT_HINT)
     lists = [k for k, spec in walker.entry["keys"].items() if spec.get("holds") == "names" and cfg.get(k)]
     for key in lists + ["searchText"] * (cfg.get("searchText") not in (None, "", CELL_STANDIN)) + ["searchBuilderConfig"] * _reads_cell_names(cfg.get("searchBuilderConfig")):
         walker.say(*CELL_NAMED, key, hint=CELL_NAMED_HINT)
@@ -1131,7 +1134,7 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                     if stored:
                         say("note", "focus_not_checked", "A locked reference names a cell; it was not looked up: this connection does not read data values.", "column")
                     elif ref["column"] == CELL_STANDIN:
-                        say(*CELL_KEPT, "column")
+                        say(*CELL_KEPT, "column", hint=CELL_KEPT_HINT)
                     else:
                         say(*CELL_NAMED, "column", hint=CELL_NAMED_HINT)
                     continue
@@ -1328,7 +1331,7 @@ def _subset_cells_named(subset: Dict[str, Any], add: Callable[[Dict[str, Any]], 
                     read(member, path + (logic, i))
         elif isinstance(c, dict) and c.get("col") == filter_intent.CELL_NAMES:
             kept = c.get("values") == [CELL_STANDIN]
-            add(finding(*(CELL_KEPT if kept else CELL_NAMED), path=pointer("view", "subset", *path), hint="" if kept else CELL_NAMED_HINT))
+            add(finding(*(CELL_KEPT if kept else CELL_NAMED), path=pointer("view", "subset", *path), hint=CELL_KEPT_HINT if kept else CELL_NAMED_HINT))
     for i, condition in enumerate(subset.get("where") if isinstance(subset.get("where"), list) else ()):
         read(condition, ("where", i))
     if filter_intent.stored_subset(subset)["balance"] == filter_intent.CELL_NAMES:

@@ -2128,6 +2128,12 @@
   "test_the_document_covers_the_structure",
   "test_the_spy_does_see_a_matrix_read"
  ],
+ "annzarro/tests/agent/test_describe_single_cells.py": [
+  "test_a_group_of_one_cell_is_counted_and_not_named",
+  "test_a_value_of_one_cell_is_not_told_and_a_range_of_many_is",
+  "test_names_nobody_counted_are_left_out_and_said_to_be_in_stats",
+  "test_the_columns_of_the_genes_and_an_agent_with_values_get_every_name"
+ ],
  "annzarro/tests/agent/test_docs_3h.py": [
   "test_no_page_or_changelog_names_the_removed_code_option_as_a_way_in",
   "test_one_docs_address_in_the_command_line_and_the_page",
@@ -2638,6 +2644,7 @@
   "test_without_a_split_the_chooser_at_the_bottom_is_meant"
  ],
  "annzarro/tests/browser/test_agents_keep_the_users_cells.py": [
+  "test_a_preview_shows_the_users_cells_and_discard_and_keep_leave_them",
   "test_a_view_sent_back_names_no_cell_and_leaves_the_users_cells"
  ],
  "annzarro/tests/browser/test_agents_late_answers.py": [

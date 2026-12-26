@@ -320,7 +320,7 @@ def _numeric(reader, path: str, entity: str, name: str, n: int) -> Optional[np.n
     return np.array([np.nan if v is None else float(v) for v in column], dtype="float64")
 
 
-def _column_stats(reader, path: str, entity: str, column: Dict[str, Any], n: int) -> Dict[str, Any]:
+def _column_stats(reader, path: str, entity: str, column: Dict[str, Any], n: int, name_single: bool = True) -> Dict[str, Any]:
     out: Dict[str, Any] = {"name": label(column["name"]), "kind": column["kind"]}
     if n > STATS_MAX_ROWS:
         return {**out, "not_read": "too_many_rows"}
@@ -337,6 +337,9 @@ def _column_stats(reader, path: str, entity: str, column: Dict[str, Any], n: int
         counts = np.bincount(codes[valid], minlength=len(categories))
         order = np.argsort(-counts, kind="stable")
         order = order[counts[order] > 0] if len(order) > STATS_LEVELS else order
+        if not name_single:
+            out["single_cell_levels"] = int((counts == 1).sum())
+            order = order[counts[order] != 1]
         shown = order[:STATS_LEVELS]
         out.update(cells=int(codes.size), missing=int((~valid).sum()), levels_total=len(categories),
                    levels=[{"level": label(categories[i]), "cells": int(counts[i])} for i in shown],
@@ -349,11 +352,13 @@ def _column_stats(reader, path: str, entity: str, column: Dict[str, Any], n: int
         finite = values[~np.isnan(values)] if values.dtype.kind == "f" else values
         out.update(cells=int(values.size), missing=int(values.size - finite.size),
                    min=float(finite.min()) if finite.size else None, max=float(finite.max()) if finite.size else None)
+        if not name_single and finite.size == 1:
+            out.update(min=None, max=None)                 # the value of one cell
         return out
     return {**out, "not_read": "not_numeric_or_categorical"}
 
 
-def _stats(path: str, structure: Dict[str, Any], raw_names: Dict[str, List[str]], budget_s: float) -> Dict[str, Any]:
+def _stats(path: str, structure: Dict[str, Any], raw_names: Dict[str, List[str]], budget_s: float, name_single: bool = True) -> Dict[str, Any]:
     from annzarro.core import get_reader
     reader = get_reader(path)
     start = time.monotonic()
@@ -366,7 +371,7 @@ def _stats(path: str, structure: Dict[str, Any], raw_names: Dict[str, List[str]]
                 out["columns_not_started"] += 1
                 continue
             try:
-                columns.append(_column_stats(reader, path, entity, {**column, "_raw_name": raw}, rows or 0))
+                columns.append(_column_stats(reader, path, entity, {**column, "_raw_name": raw}, rows or 0, name_single or axis == "var"))
             except Exception as exc:
                 columns.append({"name": label(column["name"]), "kind": column["kind"], "not_read": "read_failed",
                                 "error": type(exc).__name__})
@@ -425,7 +430,7 @@ def _raw_column_names(path: str, is_remote: bool) -> Dict[str, List[str]]:
 
 def describe_dataset(dataset, *, stats: bool = False, gene: Optional[str] = None, layer: Optional[str] = None,
                      about: bool = False, config_path: Optional[str] = None,
-                     stats_budget_s: float = STATS_BUDGET_S) -> Dict[str, Any]:
+                     stats_budget_s: float = STATS_BUDGET_S, name_single: bool = True) -> Dict[str, Any]:
     """What an author needs to know about ``dataset`` (a zarr store, an .h5ad file or a remote zarr URL), as plain dicts.
 
     Args:
@@ -437,6 +442,8 @@ def describe_dataset(dataset, *, stats: bool = False, gene: Optional[str] = None
         about: Add the dataset's own free text (attribution fields and README); otherwise none is returned.
         config_path: A configuration file, whose limits are reported (default: the built-in defaults).
         stats_budget_s: Seconds ``stats`` may spend before it stops starting columns.
+        name_single: False for an agent without Values: a group of one cell is counted (``single_cell_levels``) and not named, the value of a column
+            that only one cell has is not told, and ``first_labels`` of the cells' columns, which nobody counted, are left out.
 
     Raises:
         DescribeError: The dataset cannot be read as AnnData.
@@ -477,13 +484,17 @@ def describe_dataset(dataset, *, stats: bool = False, gene: Optional[str] = None
                  "category_labels": structure["caps"]["category_labels"]},
         "free_text": "included" if about else "left out; pass about to include the attribution and README",
     }
+    if not name_single:
+        for column in out["obs"]["columns"]:
+            column.pop("first_labels", None)
+        out["group_names"] = "in stats, for groups of two or more cells; pass stats"
     if about:
         out["about"] = _about(path, is_remote)
     else:
         probe = dataset_info.read_info(path, parts=("about",), remote=is_remote)["about"]
         out["about_present"] = bool(probe.get("present")) or bool(probe.get("has_readme"))
     if stats:
-        out["stats"] = _stats(path, structure, _raw_column_names(path, is_remote), float(stats_budget_s))
+        out["stats"] = _stats(path, structure, _raw_column_names(path, is_remote), float(stats_budget_s), name_single)
     if gene:
         try:
             out["gene"] = _gene(path, gene, layer, out)

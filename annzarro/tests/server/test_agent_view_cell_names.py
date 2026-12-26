@@ -73,7 +73,8 @@ def test_each_tool_refuses_a_cells_name_alike(tmp_path, tool, name):
 
 def test_a_drawing_is_not_made_of_a_withheld_search_and_the_withheld_focus_is_left_out(tmp_path):
     from annzarro.server.agent import tools
-    assert "cell_withheld" in _asked(tmp_path / "a", "render", SEARCH)
+    said = _asked(tmp_path / "a", "render", SEARCH)
+    assert "cell_withheld" in said and "leave this locked cell, condition or search out" in said
     assert "cell_" not in _asked(tmp_path / "b", "render", FOCUS).replace("cell_plot", "")
     assert tools.resolve_set(None, None, None, {"view": FOCUS})["view"]["constants"] == {}
 
