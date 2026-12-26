@@ -34,6 +34,10 @@ PLAIN_HTTP = """() => {
     document.execCommand = (name, ...rest) => { if (name === 'copy') window.__copies.push(document.activeElement.value); return exec(name, ...rest); };
 }"""
 COPIES = "() => window.__copies"
+#: the file comes late, after the press is over: a copy made only then is refused by a browser that wants it in the press
+SLOW = """() => { const real = window.fetch.bind(window); window.fetch = async (url, options) => {
+    if (String(url).includes('/export/python')) await new Promise((done) => setTimeout(done, 6000));
+    return real(url, options); }; }"""
 SAYS = "([s, t]) => [...document.querySelectorAll(s)].some((n) => n.textContent === t)"
 
 
@@ -86,6 +90,7 @@ def says(page, where, text):
 
 def test_export_copies_at_one_press_where_the_page_has_a_clipboard(engine, served):
     context, page = plot_page(engine, served)
+    page.evaluate(SLOW)
     press(page)
     says(page, NOTE, "Python copied.")
     assert pasted(page).startswith("# AnnZarro ")
