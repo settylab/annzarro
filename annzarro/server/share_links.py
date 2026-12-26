@@ -195,7 +195,7 @@ def pressed(config, token):
     return "another_open" if waits else None, links[lid]
 
 
-def open_with(config, token, address="", agent="", https=False):
+def open_with(config, token, https=False):
     """``(id, cookie)`` for the browser that presses the button. Compared and used up in one step: of two at once one gets a link for the
     first browser. Every other token is ``not_open``, whatever it once was."""
     now, cookie = clock(), secrets.token_urlsafe(32)
@@ -204,7 +204,7 @@ def open_with(config, token, address="", agent="", https=False):
         lid = _by_token(links, token)
         if lid is None or not _opens(config, links[lid], now):
             raise ShareError("not_open")
-        links[lid]["browsers"][_digest(cookie)] = {"opened": now, "last": now, "address": address, "agent": agent[:200], "https": bool(https)}
+        links[lid]["browsers"][_digest(cookie)] = {"opened": now, "last": now, "https": bool(https)}          # nothing of the machine
         return lid
     return _update(config, take), cookie
 
@@ -350,7 +350,7 @@ def touch(config) -> None:
 
     def note(links):
         if digest in links.get(lid, {}).get("browsers", {}):
-            links[lid]["browsers"][digest].update(last=now, address=request.remote_addr or "")
+            links[lid]["browsers"][digest].update(last=now)
     _update(config, note)
 
 

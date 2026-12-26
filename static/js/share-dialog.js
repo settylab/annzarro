@@ -46,7 +46,7 @@ async function ask(path, body = null) {
 /** One link in the list: for whom, the dataset, whose it is where that is somebody else, until when, the last use, and the button that ends it. */
 export function linkRow(link, act) {
     const open = link.state === 'open';
-    const used = link.last ? `Last used ${day(link.last)} from ${link.address || 'an unknown address'}` : link.state === 'ended' ? 'Never opened' : 'Not opened yet';
+    const used = link.last ? `Last used ${link.last} in ${link.opened} ${link.opened === 1 ? 'browser' : 'browsers'}` : link.state === 'ended' ? 'Never opened' : 'Not opened yet';
     const until = open ? `Until ${day(link.ends)}` : link.state === 'waits' ? HOLD[link.why] || HOLD.replaced : ENDED[link.why] || 'Ended';
     return h('li', { class: 'share-link-row' },
         h('div', { class: 'share-link-about' },

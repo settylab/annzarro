@@ -742,7 +742,8 @@ on the server, no agents.
 - A view shared with the link goes along without folders and without panels' own consents. One that holds a folder's path in a title, a
   text or a condition is refused.
 - Each worker answers at most 600 requests a minute of one link, and runs one calculation of a link and two of all links at a time.
-- The audit log has who made and ended which link, and each opening, never the link itself.
+- The audit log has who made and ended which link, and each opening with the network address it came from, never the link itself.
+  The links' own file and the owner's list hold nothing of a guest's computer.
 - After a restore of the state directory from a backup, a link that was ended after the backup is open again until its date: end all
   links then.
 

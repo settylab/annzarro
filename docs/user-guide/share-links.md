@@ -42,8 +42,8 @@ To come back later, the guest opens the share link again in the same browser, no
 Anybody who has the link can see and copy the **whole dataset**: all cells, all columns and everything stored with them, not only your
 view. They see your view first and may change it and save pictures; they get no list, no other dataset, no panel sets and no agents.
 
-**Your links**, in the same dialog, says for each until when it works and when and from which address it was last used. AnnZarro does not
-know who that was.
+**Your links**, in the same dialog, says for each until when it works, on which day it was last used and in how many browsers it was
+opened. AnnZarro does not know who that was, and keeps nothing about the guest's computer here.
 
 An administrator also sees **Links of others**, each with the name of who made it, and can end or resume them there.
 

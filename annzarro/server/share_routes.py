@@ -5,6 +5,7 @@ sends; where that would cross a network unprotected, the page has no button."""
 from __future__ import annotations
 
 import os
+import time
 from urllib.parse import urlsplit
 
 from flask import current_app, has_request_context, jsonify, make_response, render_template, request
@@ -91,7 +92,7 @@ def _open():
         return _error(409, "another_open", "This browser has another shared dataset open. Opening this one closes it; you may need a new link for it.")
     https = transport.site_https(request.environ, config)
     try:
-        lid, cookie = share_links.open_with(config, token, request.remote_addr or "", request.headers.get("User-Agent", ""), https=https)
+        lid, cookie = share_links.open_with(config, token, https=https)
     except share_links.ShareError:
         return _error(404, "not_open", NOT_OPEN)
     audit.record("share.opened", target=lid)
@@ -159,7 +160,7 @@ def _links():
         state = link["state"] if link["state"] != "open" or now < link["ends"] else share_links.ENDED
         rows.append({"id": lid, "owner": link["owner"], "mine": mine, "for": link["for"], "dataset": access.shown_name(link["path"]), "made": link["made"],
                      "ends": link["ends"], "state": state, "why": link.get("why"), "first_only": link["first_only"], "opened": len(browsers),
-                     "last": browsers[-1]["last"] if browsers else None, "address": browsers[-1]["address"] if browsers else None})
+                     "last": time.strftime("%Y-%m-%d", time.localtime(browsers[-1]["last"])) if browsers else None})         # the day and no more
     return _harden(jsonify({"may_share": share_links.may_share(config, user), "links": sorted(rows, key=lambda r: -r["made"])}))
 
 
