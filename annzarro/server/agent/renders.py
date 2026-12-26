@@ -14,6 +14,7 @@ without it (tests/server/test_agent_renders*.py).
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -165,6 +166,8 @@ def _forget_results(config, req):
     for result in req["results"].values():
         for image in (result.get("images") or {}).values():
             (directory / image["file"]).unlink(missing_ok=True)
+    for kept in directory.glob("*.alone*"):        # the pictures alone (alone_path)
+        kept.unlink(missing_ok=True)
     req.update(results={}, bytes=0)
 
 
@@ -447,6 +450,21 @@ def _write(path: Path, content: bytes):
     fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(content)
+
+
+def alone_path(stored: Path) -> Path:
+    """Where the picture alone of a stored image is kept (render_tools): beside it. The name holds the image's time, so one drawn anew has its own."""
+    return stored.with_name(f"{stored.name}.{stored.stat().st_mtime_ns}.alone")
+
+
+def keep_alone(path: Path, content: bytes):
+    """Written whole or not at all, for another worker may read it now; without room it is made again at the next reading."""
+    made = path.with_name(f"{path.name}.{secrets.token_hex(4)}")
+    with contextlib.suppress(OSError):
+        _write(made, content)
+        os.replace(made, path)
+    with contextlib.suppress(OSError):
+        made.unlink(missing_ok=True)
 
 
 def document_of(config, rid):

@@ -169,21 +169,31 @@ def _handed(choice, fmt) -> bool:
     return choice == told.RAW or (fmt != "svg" if choice == told.WITHHELD else fmt == "png")
 
 
-def _image(config, req, panel, fmt, choice) -> tuple:
+def _alone(config, req, panel, fmt, size=False) -> tuple:
+    """``(mime, bytes)`` of the picture alone, or its size. Made at the first reading and kept beside the stored image, for a large SVG takes seconds."""
+    stored, mime = renders.image_path(config, req, panel, fmt)
+    kept = renders.alone_path(stored)
+    try:
+        return mime, kept.stat().st_size if size else kept.read_bytes()
+    except FileNotFoundError:
+        data = render_images.without_recipe(fmt, stored.read_bytes())
+    if data is None:
+        raise renders.RenderError("not_found", 404)
+    renders.keep_alone(kept, data)
+    return mime, len(data) if size else data
+
+
+def _image(config, req, panel, fmt, choice, size=False) -> tuple:
     """``(mime, bytes)`` of a stored image as an agent gets it: the picture alone, whatever it may read. The recipe the page put in it tells of the page."""
     if not _handed(choice, fmt):
         raise renders.RenderError("not_found", 404)
-    path, mime = renders.image_path(config, req, panel, fmt)
-    data = render_images.without_recipe(fmt, path.read_bytes())
-    if data is None:
-        raise renders.RenderError("not_found", 404)
-    return mime, data
+    return _alone(config, req, panel, fmt, size)
 
 
 def _read_size(config, req, panel, fmt, choice) -> int:
-    """The size of the image an agent reads, measured now: the stored file is longer by what the page wrote beside the picture."""
+    """The size of the image an agent reads: the stored file is longer by what the page wrote beside the picture."""
     try:
-        return len(_image(config, req, panel, fmt, choice)[1])
+        return _image(config, req, panel, fmt, choice, size=True)[1]
     except (renders.RenderError, OSError):
         return 0
 

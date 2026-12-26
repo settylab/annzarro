@@ -152,3 +152,36 @@ def test_an_svg_is_what_a_browser_draws_and_nothing_beside_it():
 @pytest.mark.parametrize("data", [b"", b"GIF89a" + NOTE, b"\xff\xd8" + NOTE, b"RIFF\x20\0\0\0WEBPEXIF\x10\0\0\0" + NOTE, b"<svg>" + NOTE], ids=["empty", "gif", "jpeg", "webp", "svg"])
 def test_what_is_no_image_is_not_handed_on(fmt, data):
     assert render_images.without_recipe(fmt, data) is None
+
+
+def test_the_picture_alone_is_made_once_and_goes_with_the_drawing(world, monkeypatch):
+    made = []
+    cut = render_images.without_recipe
+    monkeypatch.setattr(render_images, "without_recipe", lambda fmt, data: made.append(fmt) or cut(fmt, data))
+    gid, rid, answer = drawn(world, {"png": with_text(png())}, values=True)
+    config, grant = world.app.config, world.grant(gid)
+    image = answer["results"][0]["images"][0]
+    for _ in range(3):
+        again = render_tools.get_render(config, world.user, grant, rid)["results"][0]["images"][0]
+        _, data = render_tools.read_resource(config, world.user, grant, image["uri"])
+        assert again["bytes"] == image["bytes"] == len(data) and data == cut("png", with_text(png()))
+    assert made == ["png"]
+    folder = renders.root_dir(config) / rid
+    assert len(list(folder.glob("*.alone"))) == 1 and not [p for p in folder.iterdir() if ".alone." in p.name]
+    renders._forget_results(config, renders.find(renders.read(config), world.user, rid))
+    assert not list(folder.glob("*.alone*")), "gone with the image it was made of"
+
+
+def test_a_picture_that_cannot_be_kept_is_still_handed_out(world, monkeypatch):
+    write = renders._write
+
+    def full(path, content):
+        if ".alone" in path.name:
+            raise OSError("no room")
+        write(path, content)
+    monkeypatch.setattr(renders, "_write", full)
+    gid, rid, answer = drawn(world, {"png": with_text(png())}, values=True)
+    image = answer["results"][0]["images"][0]
+    _, data = render_tools.read_resource(world.app.config, world.user, world.grant(gid), image["uri"])
+    assert len(data) == image["bytes"] > 0 and png_text(data) is None
+    assert not list((renders.root_dir(world.app.config) / rid).glob("*.alone*"))
