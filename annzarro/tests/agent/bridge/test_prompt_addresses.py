@@ -186,6 +186,15 @@ def test_a_name_that_never_resolves_ends_with_the_search(site, monkeypatch):    
     assert took < 5.5
 
 
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")       # the thread ends by it as well
+@pytest.mark.parametrize("kind", [ValueError, SystemExit])
+def test_what_a_try_raises_reaches_its_caller(kind):
+    def step():
+        raise kind("x")
+    with pytest.raises(kind):
+        ways._in_time(1, step)
+
+
 def test_a_door_that_showed_annzarros_key_and_is_slow_is_not_left_for_the_open_way(site, monkeypatch):      # noqa: F811
     real = transport.Connection.request
     monkeypatch.setattr(transport.Connection, "request", lambda *a, **k: time.sleep(3) or real(*a, **k))

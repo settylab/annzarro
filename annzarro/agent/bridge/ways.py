@@ -181,8 +181,11 @@ def _in_time(places: int, step, *args):
     def run():
         try:
             ended.append((step(*args), None))
-        except BaseException as error:      # it belongs to the caller
+        except Exception as error:          # it belongs to the caller
             ended.append((None, error))
+        except BaseException as error:      # it too, and it ends this thread
+            ended.append((None, error))
+            raise
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     thread.join(SEARCH_S / (2 * places))
