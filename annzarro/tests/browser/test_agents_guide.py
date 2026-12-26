@@ -641,12 +641,12 @@ def test_a_control_that_is_off_is_said_to_be_off(opened):
     assert "off now" in start(page, step("plot.3d"))["state"]
 
 
-CARD = """async ([dataset, is_open, held_against]) => {
+CARD = """async ([dataset, is_open, held_against, open]) => {
     const { guideCard } = await import('/static/js/agents/guide-card.js');
     const did = window.__did = [];
     const card = guideCard({ id: 'a1', agent: 'Claude Code', dataset, is_open, held_against, title: '<b>Allow me</b>', created: '2026-12-11T14:00:00Z',
         steps: [{ control: 'points.color', panel: null, text: 'x' }, { control: 'plot.options', panel: null, text: 'y' }] },
-        { openDataset: () => '/data/a.zarr', names: { '/data/lab/b.zarr': 'lab/b.zarr' }, guides: { running: () => null, start: async () => { did.push('start'); }, decline: async () => { did.push('decline'); throw new Error('no'); } } });
+        { openDataset: () => (open === undefined ? '/data/a.zarr' : open), names: { '/data/lab/b.zarr': 'lab/b.zarr' }, guides: { running: () => null, start: async () => { did.push('start'); }, decline: async () => { did.push('decline'); throw new Error('no'); } } });
     document.body.append(card);
     return [card.textContent, [...card.querySelectorAll('button')].map((b) => b.textContent), card.querySelectorAll('b').length];
 }"""
@@ -661,9 +661,9 @@ def test_the_card_says_what_is_pointed_at_and_offers_both_ways_where_another_dat
     page.wait_for_function("() => !document.querySelector('.agents-guide-card [role=\"status\"]').hidden")
     assert page.evaluate("() => window.__did") == ["start", "decline"]
     page.evaluate("() => document.querySelector('.agents-guide-card').remove()")
-    for row in (["/data/lab/b.zarr", False, "/data/a.zarr"], ["/data/lab/b.zarr", True, "/data/c.zarr"], ["/data/lab/b.zarr", None, None]):
+    for row in (["/data/lab/b.zarr", False, "/data/a.zarr"], ["/data/lab/b.zarr", True, "/data/c.zarr"], ["/data/lab/b.zarr", None, None], ["/data/lab/b.zarr", False, None, None]):
         text, buttons, _ = page.evaluate(CARD, row)
-        assert buttons == ["Open lab/b.zarr and start", *(["Start here"] if row[2] else []), "Decline"] and "For lab/b.zarr, which is not open in this tab." in text, row
+        assert buttons == ["Open lab/b.zarr and start", *(["Start here"] if len(row) == 3 else []), "Decline"] and "For lab/b.zarr, which is not open in this tab." in text, row
         page.evaluate("() => document.querySelector('.agents-guide-card').remove()")
 
 
