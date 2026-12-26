@@ -45,7 +45,8 @@ view. They see your view first and may change it and save pictures; they get no 
 **Your links**, in the same dialog, has them in three parts: on hold, open, and ended, which opens at a press. Each says until when it works, on
 which day it was last used, in how many browsers, how often its page was opened and about how much was sent; **By day** has the last two for each day.
 AnnZarro does not know who that was, keeps nothing about the guest's computer here and does not count what they looked at. The page of
-the link tells the guest so. The numbers can be a minute late, and go when the link leaves the list.
+the link tells the guest so. From the amount sent, somebody who knows the dataset may in rare cases guess at what was loaded.
+The numbers can be a minute late, and go when the link leaves the list.
 
 If you may no longer make such links, the dialog still has your own, to end them. An administrator finds everybody's in {ref}`Admin <admin-shared-links>`.
 
