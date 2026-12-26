@@ -14,7 +14,7 @@
  */
 
 import { hashString } from './last-sessions.js';
-import { putColumnNames, readsGroups, takeColumnNames } from './names-of-columns.js';
+import { putColumnNames, readsGroups, takeColumnNames, without } from './names-of-columns.js';
 
 /** What happens to names given on another dataset: 'aside' (kept, not used, offered) or 'use'. The one place that decides it. */
 const OTHER_DATASET_NAMES = 'aside';
@@ -89,8 +89,7 @@ function takeNames(settings) {
         const which = nth(sourceId(p));
         if (!filled(p.labels) && !filled(overrides)) return p;
         factors.push({ of: sourceId(p), ...which, ...(filled(p.labels) ? { labels: p.labels } : {}), ...(filled(overrides) ? { overrides } : {}) });
-        const { labels, colors, ...bare } = p;
-        const { overrides: _, ...look } = colors || {};
+        const bare = without(p, 'labels', 'colors'), look = without(p.colors, 'overrides');
         return filled(look) ? { ...bare, colors: look } : bare;
     });
     if (Array.isArray(settings.groupOverrides)) {
@@ -103,7 +102,7 @@ function takeNames(settings) {
     if (Array.isArray(settings.sets) && settings.sets.some((set) => isObject(set) && set.name)) {
         const which = counter();
         names.sets = settings.sets.filter(isObject).map((set) => ({ of: setId(set), ...which(setId(set)), name: set.name })).filter((n) => n.name);
-        rest.sets = settings.sets.map((set) => { if (!isObject(set)) return set; const { name: _, ...bare } = set; return bare; });
+        rest.sets = settings.sets.map((set) => (isObject(set) ? without(set, 'name') : set));
     }
     if (isObject(settings.order) && filled(settings.order.anchors)) {
         const { anchors, mode, ...rule } = settings.order;
@@ -202,8 +201,7 @@ export function useNames(settings, from) {
 export function withoutKeptNames(view) {
     const bare = (config) => {
         if (!isObject(config) || !('namesOf' in config)) return config;
-        const { namesOf: _, ...rest } = config;
-        return rest;
+        return without(config, 'namesOf');
     };
     if (!isObject(view)) return view;
     const has = (config) => isObject(config) && 'namesOf' in config;

@@ -88,7 +88,8 @@ for (const [field, given] of Object.entries(CASES)) {
         const { namesOf, ...used } = there;
         assert.ok(!JSON.stringify(used).includes(GIVEN), JSON.stringify(used));
         assert.ok(JSON.stringify(namesOf.kept[datasetMark(A)]).includes(GIVEN));
-        const { namesOf: _, ...taken } = useNames(there, datasetMark(A));
+        const taken = { ...useNames(there, datasetMark(A)) };
+        delete taken.namesOf;
         assert.ok(JSON.stringify(taken).includes(GIVEN));
         assert.deepEqual(namesFor(there, B, A), given);
     });

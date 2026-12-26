@@ -21,7 +21,6 @@ const G = await import('../../../static/js/utils/cell-grouping.js');
 const B = await import('../../../static/js/utils/bars-3d.js');
 const CP = await import('../../../static/js/utils/count-plot-model.js');
 const SP = await import('../../../static/js/utils/set-plot-model.js');
-const SN = await import('../../../static/js/utils/source-notices.js');
 const X = await import('../../../static/js/panels/cell-grouping/cell-export.js');
 const O = await import('../../../static/js/utils/cell-gene-order.js');
 

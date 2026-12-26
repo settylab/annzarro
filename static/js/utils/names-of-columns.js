@@ -12,6 +12,9 @@ import { derivedName, isDerived, isFormula } from './line-select.js';
 import { STATISTIC_INFO } from './group-statistics.js';
 import { groupKeyOf, layerOf, statOf } from './group-stat-model.js';
 
+/** A copy of `object` without `keys`. */
+export const without = (object, ...keys) => { const copy = { ...object }; for (const key of keys) delete copy[key]; return copy; };
+
 /** One group's numbers: the column names the group by its key, beside a statistic or the group's name as it was chosen. */
 const isStatistic = (column) => !!column && ('stat' in column || 'groupWas' in column) && !!groupKeyOf(column);
 /** The columns a formula or a line reads. */
@@ -121,7 +124,7 @@ export function putColumnNames(columns, names) {
         if (!found || !readsGroup(column)) return column;
         if (found.line && isDerived(column)) {
             if (column.name && column.name !== titleOf(column)) return column;
-            const { name: _, ...bare } = column;
+            const bare = without(column, 'name');
             return found.line === column.key ? bare : { ...bare, name: found.line };
         }
         const next = found.name && !column.name ? { ...column, name: found.name } : column;

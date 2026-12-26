@@ -11,7 +11,6 @@ import { onUndecidedPreview, stepUnderWay, viewSettled } from '../app/preview-en
 import { PanelManager } from '../panel-manager.js';
 import { decodeViewPayload, parseDeepLinkLocation } from '../utils/deeplink.js';
 import { usersOf } from '../utils/panel-references.js';
-import { quoted } from './dom.js';
 
 const added = new Set();      // the ids of the panels added on this page, a plot before what it reads
 const drawnFrom = new Map();  // the id of an added plot -> the drawing it came from

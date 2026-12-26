@@ -116,7 +116,7 @@ const WALKS = 200, STEPS = 12;       // chosen: enough for every order of the fo
 for (const kind of Object.keys(given())) {
     test(`${kind}: walks over four datasets, a name given, changed or taken off now and then: each dataset shows its own, and what is given is never written into`, () => {
         const datasets = [A, B, C, '/data/d.zarr'], pick = drawn(20261226);
-        const shown = ({ namesOf: _, ...rest }) => rest;
+        const shown = (config) => { const rest = { ...config }; delete rest.namesOf; return rest; };
         for (let walk = 0; walk < WALKS; walk += 1) {
             const own = new Map(), path = [];
             let at = datasets[pick(4)], settings = given()[kind];

@@ -125,7 +125,8 @@ test('a view an agent sends back without the kept names does not lose them', () 
     const id = 'cell-grouping-1';
     const here = namesFor(make(), A, B);
     const shown = { layout: { panelConfigs: { [id]: here } } };
-    const { namesOf: _, ...sent } = here;
+    const sent = { ...here };
+    delete sent.namesOf;
     const back = withKeptNamesOf({ layout: { panelConfigs: { [id]: sent, 'cell-grouping-2': sent } } }, shown).layout.panelConfigs;
     assert.deepEqual(back[id].namesOf, here.namesOf);
     assert.equal('namesOf' in back['cell-grouping-2'], false);
@@ -136,7 +137,8 @@ test('a view an agent sends back without the kept names does not lose them', () 
 test('a view an agent made for another dataset, without names, leaves the ones kept for that dataset', () => {
     const id = 'cell-grouping-1';
     const shown = { layout: { panelConfigs: { [id]: namesFor(make(), B, A) } } };       // A is open, the names of B are kept
-    const { namesOf: _, ...sent } = shown.layout.panelConfigs[id];
+    const sent = { ...shown.layout.panelConfigs[id] };
+    delete sent.namesOf;
     const got = withKeptNamesOf({ layout: { panelConfigs: { [id]: sent } } }, shown).layout.panelConfigs[id];
     const opened = namesFor(namesMoved(got, B), B, A);
     assert.deepEqual(keptNames(opened), keptNames(shown.layout.panelConfigs[id]));
