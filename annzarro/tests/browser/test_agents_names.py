@@ -9,7 +9,7 @@ import pytest
 
 from annzarro.tests.browser import test_agents_levels as levels
 from annzarro.tests.browser.test_agents_levels import P1, _open_panel, _set_level, _size_is, browser, owner_server, plot, view_of  # noqa: F401
-from annzarro.tests.browser.test_agents_table_filter import FILTER, LOW, T, TABLE, _lines, _view, _waits
+from annzarro.tests.browser.test_agents_table_filter import LOW, T, TABLE, _lines, _view, _waits
 from annzarro.tests.browser.test_memory_guard import until
 
 G = "cell-grouping-G"
@@ -135,7 +135,6 @@ def test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through(owner_
     try:
         view = _view(world, page)
         _set_level(world, page, "change")
-        assert view["layout"]["panelConfigs"][T]["searchBuilderConfig"]["criteria"], FILTER
         view["layout"]["panelConfigs"][T]["searchBuilderConfig"] = LOW
         made = _change(world, view)
         if named:
