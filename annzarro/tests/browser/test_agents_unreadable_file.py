@@ -8,7 +8,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 from annzarro.tests.browser.test_agents_levels import World, _agent_name, _open_panel, _serve, browser  # noqa: E402,F401
 
 
-@pytest.fixture(scope="module", params=[False, True], ids=["the owner", "a signed-in user"])
+@pytest.fixture(scope="module", params=[False, True], ids=["the owner", "an administrator"])
 def server(request, tmp_path_factory):
     yield from _serve(tmp_path_factory, request.param)
 
@@ -39,8 +39,7 @@ def test_the_page_says_why_no_agent_works_and_goes_on_by_itself(world, size):
         dialog.wait_for()
         said = dialog.inner_text()
         assert "Agents cannot work now." in said and "restart AnnZarro" not in said
-        assert (path in said) is not world.login, "only who may read paths of this computer is told one"
-        assert ("Ask whoever runs this AnnZarro" in said) is world.login
+        assert path in said, "both may read paths of this computer; whoever may not is told none (test_agent_unreadable_file.py)"
         assert dialog.evaluate("(d) => { const c = d.querySelector('.modal-content'); return c.scrollWidth <= c.clientWidth + 1; }")
     finally:
         with open(path, "w", encoding="utf-8") as f:
