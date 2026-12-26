@@ -72,13 +72,13 @@ def read_row(gid, decided=None):
 
 
 def _now(gid, decided=None, page=None):
-    """The grant as the page shows it (its datasets by the names of :func:`_named`), or None where :func:`read_row` has none. Its version is
+    """The grant as the page shows it, with ``dataset_names`` (:func:`_with_names`), or None where :func:`read_row` has none. Its version is
     never newer than what is said of it."""
     data, grant = read_row(gid, decided)
     if grant is None:
         return None
-    [row], _ = _named(_agents([grants.public(grant, data["paused"].get(_user(), False), data, _config(), page or _asked())], {grant["id"]: grant}))
-    return row
+    [row], names = _with_names(_agents([grants.public(grant, data["paused"].get(_user(), False), data, _config(), page or _asked())], {grant["id"]: grant}))
+    return {**row, "dataset_names": names}
 
 
 def _error(error: grants.GrantError, gid=None):
@@ -86,7 +86,7 @@ def _error(error: grants.GrantError, gid=None):
     reply = guard.refuse(error.code, error.status)
     row = _now(gid, error.lowered) if error.code == grants.MOVED else None
     if row is not None:
-        reply.set_data(json.dumps({"error": error.code, "grant": row}))
+        reply.set_data(json.dumps({"error": error.code, "dataset_names": row.pop("dataset_names"), "grant": row}))
     return reply
 
 
@@ -117,6 +117,14 @@ def _names(rows) -> dict:
 def _named(rows, names_of=None):
     """``(rows, {what a row calls a dataset: the name the dataset button shows})`` (``datasets.for_page``)."""
     return datasets.for_page(g.agent_user, rows, _names(rows) if names_of is None else names_of)
+
+
+def _with_names(rows) -> tuple:
+    """``(rows, names)`` for an answer that brings agents' rows: :func:`_named`, with the names of the datasets of all the user's agents, as
+    ``GET state`` gives them. The page shows both at once, and a dataset given now can lengthen the name of one in another row."""
+    names_of = _names(rows)
+    agents = grants.user_grants(store.read(_config()), _user())
+    return _named(rows, names_of)[0], datasets.for_page(g.agent_user, [{"datasets": datasets.of_rows([*agents, *rows])}], names_of)[1]
 
 
 def _agents(rows, grant_of) -> list:
@@ -405,8 +413,8 @@ def pause_all():
 
 def _all_now():
     data = store.read(_config())
-    return {"paused": bool(data["paused"].get(_user(), False)), "version": grants.user_version(data, _user()),
-            "grants": _named(_agents(grants.listed(_config(), data, _user(), page=_asked()), data["grants"]))[0]}
+    rows, names = _with_names(_agents(grants.listed(_config(), data, _user(), page=_asked()), data["grants"]))
+    return {"paused": bool(data["paused"].get(_user(), False)), "version": grants.user_version(data, _user()), "grants": rows, "dataset_names": names}
 
 
 def revoke_all():

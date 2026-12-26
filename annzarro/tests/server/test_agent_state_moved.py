@@ -68,6 +68,12 @@ LOWERS = {"deny": ([], ("deny", {})), "deny after allow": ([ALLOW], ("deny", {})
           "dataset it has": ([ALLOW], ("scope", {"dataset": "a.zarr", "add": True}))}
 
 
+def names(page):
+    """What the state calls the datasets of the user's agents."""
+    state = page.get("state").get_json()
+    return {dataset: state["dataset_names"][dataset] for row in state["grants"] for dataset in row["datasets"]}
+
+
 @pytest.mark.parametrize("name", RAISES)
 @pytest.mark.parametrize("old", [OLD + ".0", None, 7], ids=["old", "null", "number"])
 def test_a_raise_on_an_older_state_is_refused_gives_nothing_and_moves_the_version(world, name, old):
@@ -79,7 +85,7 @@ def test_a_raise_on_an_older_state_is_refused_gives_nothing_and_moves_the_versio
     held = shown(page, gid)
     reply = send(page, gid, raising, version=old)
     now = shown(page, gid)
-    assert (reply.status_code, reply.get_json()) == (409, {"error": "state_moved", "grant": now}), "the state as it is now"
+    assert (reply.status_code, reply.get_json()) == (409, {"error": "state_moved", "grant": now, "dataset_names": names(page)}), "the state as it is now"
     assert without_version(now) == without_version(held) and now["version"] != held["version"]
     assert send(page, gid, raising, version=held["version"]).status_code == 409, "what was on its way before the refused choice"
     now = shown(page, gid)
@@ -118,11 +124,11 @@ def test_resume_all_needs_the_users_version_and_answers_with_every_grant(world):
     send(page, gid, ALLOW)
     reply = page.post("pause-all").get_json()
     state = as_answered(page.get("state").get_json())
-    assert reply == {"paused": True, "version": state["version"], "grants": state["grants"]}
+    assert reply == {"paused": True, "version": state["version"], "grants": state["grants"], "dataset_names": names(page)}
     assert page.post("pause-all", {"paused": True}).status_code == 200          # pressed in another tab as well
     refused = page.post("pause-all", {"paused": False, "version": reply["version"]})
     state = as_answered(page.get("state").get_json())
-    assert (refused.status_code, refused.get_json()) == (409, {"error": "state_moved", "paused": True, "version": state["version"], "grants": state["grants"]})
+    assert (refused.status_code, refused.get_json()) == (409, {"error": "state_moved", "paused": True, "version": state["version"], "grants": state["grants"], "dataset_names": names(page)})
     assert page.post("pause-all", {"paused": False, "version": state["version"]}).get_json()["paused"] is False
 
 

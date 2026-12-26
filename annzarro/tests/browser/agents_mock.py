@@ -183,10 +183,10 @@ class AgentMock:
         self._from_store()
         rows = {row["id"]: self._shown(row) for row in self.grants}
         if "grants" in told:
-            told["grants"] = list(rows.values())
+            told.update(grants=list(rows.values()), dataset_names=self.dataset_names)
         if "grant" in told:
-            told["grant"] = rows[told["grant"]["id"]]
-        return status, rows.get(told.get("id"), told), {}
+            told.update(grant=rows[told["grant"]["id"]], dataset_names=self.dataset_names)
+        return status, {**rows[told["id"]], "dataset_names": self.dataset_names} if told.get("id") in rows else told, {}
 
     def elsewhere(self, path, body=None):
         """A decision on another page of the user, made on the state as it is now."""

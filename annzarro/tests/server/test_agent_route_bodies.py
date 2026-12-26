@@ -62,7 +62,7 @@ def test_allow_valid_body_answers_the_public_grant(app_page):
     gid = pending(page)
     reply = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr"], "see_view": True})
     body = reply.get_json()
-    assert reply.status_code == 200 and set(body) == GRANT_KEYS
+    assert reply.status_code == 200 and set(body) == GRANT_KEYS | {"dataset_names"}
     assert (body["id"], body["status"], body["datasets"], body["see_view"]) == (gid, "allowed", [kept(page, "a.zarr"), kept(page, "b.zarr")], True)
 
 
@@ -76,7 +76,7 @@ def test_allow_takes_unknown_keys_silently(app_page):
     """SURPRISE: no unknown-key check on allow; the extra key is dropped and the grant is allowed."""
     _, page = app_page
     reply = page.post(f"grants/{pending(page)}/allow", {"datasets": ["a.zarr"], "zzz": 1})
-    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS
+    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS | {"dataset_names"}
 
 
 def test_allow_dedupes_the_datasets_it_is_given(app_page):
@@ -167,7 +167,7 @@ def test_level_valid_body_answers_the_public_grant(app_page):
     gid = allowed(page)
     reply = _level(page, gid, {"level": "add", "page": PAGE})
     body = reply.get_json()
-    assert reply.status_code == 200 and set(body) == GRANT_KEYS and body["level"] == "add" and body["level_page"] == PAGE
+    assert reply.status_code == 200 and set(body) == GRANT_KEYS | {"dataset_names"} and body["level"] == "add" and body["level_page"] == PAGE
 
 
 @pytest.mark.parametrize("level", ["ask", "add", "change"])
@@ -231,7 +231,7 @@ def test_scope_add_valid_body_gives_the_dataset(app_page):
     _, page = app_page
     gid = allowed(page)
     reply = _scope(page, gid, {"dataset": "b.zarr", "add": True})
-    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS and reply.get_json()["datasets"] == [kept(page, "a.zarr"), kept(page, "b.zarr")]
+    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS | {"dataset_names"} and reply.get_json()["datasets"] == [kept(page, "a.zarr"), kept(page, "b.zarr")]
 
 
 def test_scope_add_of_a_dataset_it_has_is_a_200_no_op(app_page):
@@ -275,7 +275,7 @@ def test_scope_see_view_alone_sets_and_clears_the_tick(app_page):
     _, page = app_page
     gid = allowed(page)
     on = _scope(page, gid, {"see_view": True})
-    assert on.status_code == 200 and set(on.get_json()) == GRANT_KEYS and on.get_json()["see_view"] is True
+    assert on.status_code == 200 and set(on.get_json()) == GRANT_KEYS | {"dataset_names"} and on.get_json()["see_view"] is True
     off = _scope(page, gid, {"see_view": False})
     assert off.status_code == 200 and off.get_json()["see_view"] is False
 
@@ -309,7 +309,7 @@ def test_scope_images_valid_body_answers_the_public_grant(app_page):
     _, page = app_page
     gid = allowed(page)
     reply = _scope(page, gid, {"dataset": "a.zarr", "images": "on"})
-    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS and reply.get_json()["scopes"][kept(page, "a.zarr")]["images"] == "on"
+    assert reply.status_code == 200 and set(reply.get_json()) == GRANT_KEYS | {"dataset_names"} and reply.get_json()["scopes"][kept(page, "a.zarr")]["images"] == "on"
     assert _scope(page, gid, {"dataset": "a.zarr", "images": "off"}).get_json()["scopes"][kept(page, "a.zarr")]["images"] == "off"
     assert _scope(page, gid, {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"][kept(page, "a.zarr")]["images"] == "ask"
 

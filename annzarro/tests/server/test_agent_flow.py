@@ -96,7 +96,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     # the user's Allow
     allow = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr", "a.zarr"], "see_view": True})
     allowed = allow.get_json()
-    assert allow.status_code == 200 and set(allowed) == GRANT_KEYS
+    assert allow.status_code == 200 and set(allowed) == GRANT_KEYS | {"dataset_names"}
     assert (allowed["status"], allowed["datasets"], allowed["see_view"]) == ("allowed", [kept(page, "a.zarr"), kept(page, "b.zarr")], True)
     assert allowed["scopes"] == {d: {"images": "ask", "values": False} for d in allowed["datasets"]}
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).get_json() == {"error": "not_pending"}

@@ -163,10 +163,11 @@ export function createController(env) {
         const at = shown;
         const show = (told) => {
             if (at !== shown || !latest || !told) return;
-            const rows = told.grants || [told.grant || told];
+            const { dataset_names: said, ...answer } = told;         // the rows and the names of their datasets are shown at once
+            const rows = answer.grants || [answer.grant || answer];
             const now = (g) => { const row = rows.find((r) => r.id === g.id); return row ? stillHeld(row, g) : g; };
             const grants = latest.grants.map(now);
-            if (told.grants || grants.some((g, i) => g !== latest.grants[i])) apply({ ...latest, grants, ...(told.grants ? { paused: told.paused, version: told.version } : {}) });
+            if (told.grants || grants.some((g, i) => g !== latest.grants[i])) apply({ ...latest, grants, dataset_names: { ...latest.dataset_names, ...said }, ...(told.grants ? { paused: told.paused, version: told.version } : {}) });
         };
         try {
             const answer = await call(api);

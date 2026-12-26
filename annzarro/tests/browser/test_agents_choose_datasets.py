@@ -238,6 +238,48 @@ def test_two_datasets_of_one_name_are_told_apart_on_a_narrow_screen(world, made,
     assert page.evaluate(SEEN, [row, ["north", "south"]]) == [["north"], ["south"]]
 
 
+def test_rows_have_their_names_while_the_next_state_is_on_its_way(world, made, tmp_path):
+    """Two datasets of one name, given by Allow and one after the other: no row reads as the other one, however late the next state comes."""
+    north, south, east = (made(os.path.join(side, "lab", "x.zarr")) for side in ("north", "south", "east"))
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    page.uncheck("#agents-allow-ds-0")
+    choosing(page, IN_DIALOG)
+    page.fill("#dsb-search", "x.zarr")
+    for path in (north, south):
+        browser_row(page, path).locator(".dsb-name").click()
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    held = []
+
+    def late(count):
+        """The rows' names while the state is held back, once there are `count` of them."""
+        page.wait_for_function("([sel, n]) => document.querySelectorAll(sel).length === n", arg=[row, count], timeout=30000)
+        names = page.locator(row).all_text_contents()
+        page.wait_for_timeout(300)
+        assert held and page.locator(row).all_text_contents() == names, "the state had not come"
+        page.unroute("**/api/v1/agent/state*")
+        while held:
+            held.pop().continue_()
+        return names
+
+    row = f".agents-row[data-grant='{agent.grant}'] .agents-scope-name"
+    page.route("**/api/v1/agent/state*", lambda route: held.append(route))
+    page.click(ALLOW)
+    names = late(2)
+    assert "north" in names[0] and "south" in names[1], names
+    agents(page)
+    choosing(page, f".agents-row[data-grant='{agent.grant}'] button:has-text('Choose datasets')")
+    page.fill("#dsb-search", "x.zarr")
+    browser_row(page, east).locator(".dsb-name").click()
+    page.route("**/api/v1/agent/state*", lambda route: held.append(route))
+    page.click(GIVE)
+    names = late(3)
+    assert [side for side, name in zip(("north", "south", "east"), names) if side in name] == ["north", "south", "east"], names
+
+
 @pytest.mark.parametrize("way", ["Cancel", "Escape", "the close button"])
 def test_leaving_the_browser_comes_back_to_the_question_unchanged(world, tmp_path, way):
     page = world.page()

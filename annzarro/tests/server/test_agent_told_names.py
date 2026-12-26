@@ -193,3 +193,12 @@ def test_an_answer_to_a_decision_says_the_names_of_the_state(two):
     for gid in gids:
         answer = tab.post(f"grants/{gid}/pause").get_json()
         assert (answer["datasets"], answer["agent_calls"]) == (rows[gid]["datasets"], rows[gid]["agent_calls"])
+        # and brings the names of all of them: a dataset given now can lengthen the name of one in another agent's row
+        assert answer["dataset_names"] == {path: state["dataset_names"][path] for row in state["grants"] for path in row["datasets"]}
+    names = answer["dataset_names"]
+    refused = tab.post(f"grants/{gids[0]}/scope", {"dataset": rows[gids[0]]["datasets"][0], "images": "on", "version": rows[gids[0]]["version"]})
+    assert refused.status_code == 409 and refused.get_json()["grant"]["id"] == gids[0] and refused.get_json()["dataset_names"] == names
+    assert "dataset_names" not in refused.get_json()["grant"]
+    for paused in (True, False):
+        everyone = tab.post("pause-all", {"paused": paused, "version": tab.get("state").get_json()["version"]}).get_json()
+        assert everyone["dataset_names"] == names and len(everyone["grants"]) == 2

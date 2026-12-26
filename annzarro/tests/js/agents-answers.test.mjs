@@ -182,3 +182,27 @@ test('the button stops saying that an agent is connected once it has been quiet 
     await open.poller.kick();
     assert.match(label, /1 allowed, none active/);
 });
+
+test('a row that an answer brings has its name at once, and so has every older row, before the state is asked again', async () => {
+    const one = '/d/north/x.zarr', two = '/d/south/x.zarr';
+    const said = { [one]: 'north/x.zarr', [two]: 'south/x.zarr' };
+    const added = grant({ datasets: [one, two], scopes: {}, version: 'v2' });
+    const ways = {
+        'an answer with one agent': ['Pause', 'pause', true, { ...added, dataset_names: said }],
+        'an answer with all': ['Pause all agents', 'pauseAll', true, { paused: true, version: 'u2', grants: [added], dataset_names: said }],
+        'a refusal with the agent': ['Pause', 'pause', false, refusal(409, 'state_moved', { error: 'state_moved', grant: added, dataset_names: said })],
+    };
+    for (const [way, [label, name, ok, value]] of Object.entries(ways)) {
+        const w = await page(grant({ datasets: [one], scopes: {} }));
+        w.now.dataset_names = { [one]: 'x.zarr', '/d/old.zarr': 'old.zarr' };
+        await w.c.poller.kick();
+        const names = () => w.c.panel.el.all().filter((n) => n.className === 'agents-scope-name').map((n) => n.textContent);
+        assert.deepEqual(names(), ['x.zarr']);
+        w.slow = true;
+        w.press(label);
+        await settle();
+        await w.answer(name, ok, value);
+        assert.deepEqual(names(), ['north/x.zarr', 'south/x.zarr'], way);
+        w.c.poller.stop();
+    }
+});

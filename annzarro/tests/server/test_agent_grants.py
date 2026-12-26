@@ -510,7 +510,7 @@ def test_allow_makes_a_pending_grant_allowed_with_the_ticked_datasets(world):
     token, gid = page.pair()
     reply = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr", "a.zarr"], "see_view": True})
     grant = reply.get_json()
-    assert reply.status_code == 200 and set(grant) == GRANT_KEYS
+    assert reply.status_code == 200 and set(grant) == GRANT_KEYS | {"dataset_names"}
     assert (grant["status"], grant["datasets"], grant["see_view"]) == ("allowed", [kept(app, "a.zarr"), kept(app, "b.zarr")], True)
     assert grant["scopes"] == {kept(app, name): {"images": "ask", "values": False} for name in ("a.zarr", "b.zarr")}, "C6: ask is the default"
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).get_json() == {"error": "not_pending"}
