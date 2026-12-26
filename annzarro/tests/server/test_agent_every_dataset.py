@@ -286,16 +286,19 @@ def test_a_search_that_could_not_start_is_begun_anew_by_the_next_call(world, mon
 def test_two_calls_at_once_share_one_walk_and_a_slow_one_is_not_waited_for_without_end(world, monkeypatch):
     walks, go, real = [], threading.Event(), store_walk.iter_stores
 
-    def slow(*a, **k):
+    def slow(config, *a, **k):
+        if config is not world.config:          # a TESTING app starts no text index of its own (text_index.start_keeper), so a crawl counted
+            return real(config, *a, **k)          # here is another server's, left running in this worker by an earlier test: not this test's walk
         walks.append(1)
         go.wait(10)
-        return real(*a, **k)
+        return real(config, *a, **k)
     monkeypatch.setattr(store_walk, "iter_stores", slow)
     monkeypatch.setattr(every, "WAIT_S", 0.2)
     for _ in range(2):
         with pytest.raises(every.Busy):
             world.names()
     go.set()
+    list(store_walk.iter_stores({**world.config, "data_dir": "/nowhere"}))   # a crawl of another server left in this worker (text_index): not this walk
     monkeypatch.setattr(every, "WAIT_S", 10)
     assert world.names() and len(walks) == 1
 
