@@ -3,20 +3,19 @@
  * AnnZarro's words, then Start guide and Decline. The agent's title is framed text.
  */
 import { h, button, clock, framed, framedBlock, quoted } from './dom.js';
-import { oneLine } from './connect-prompt.js';
-import { sameDatasetPath } from '../utils/deeplink.js';
+import { datasetElement } from './dataset-name.js';
+import { isOfOpen } from './open-dataset.js';
 import { CONTROLS } from './guide-find.js';
 
 const REFUSED = 'That did not work. The guide may have ended.';
 
-/** @param {object} ctx - {guides (guide-run.js), openDataset(): path|null} */
+/** @param {object} ctx - {guides (guide-run.js), openDataset(): path|null, names: the state's `dataset_names`} */
 export function guideCard(guide, ctx) {
-    const open = ctx.openDataset();
-    const here = !!open && sameDatasetPath(open, guide.dataset);
+    const here = isOfOpen(guide, ctx.openDataset());
     const problem = h('p', { class: 'small text-danger', attrs: { role: 'status', hidden: true } });
     const act = (call) => (press) => call(guide, press).catch((error) => {
         console.warn('A guide was not decided:', error);
-        problem.textContent = REFUSED;
+        problem.textContent = (error.data && error.data.next) || REFUSED;
         problem.hidden = false;
     });
     const start = here && button('Start guide', act(ctx.guides.start), { kind: 'primary', focusKey: `start-g-${guide.id}` });
@@ -27,7 +26,7 @@ export function guideCard(guide, ctx) {
         h('div', { class: 'small text-muted', text: clock(guide.created) }),
         framedBlock(guide.title, `${quoted(guide.agent)} wrote`),
         h('p', { class: 'small mb-1', text: `It points at: ${guide.steps.map((s) => CONTROLS[s.control]?.words || 'an unknown control').join(', ')}. You press everything yourself.` }),
-        here ? null : h('p', { class: 'small', text: `For ${oneLine(guide.dataset, 80)}, which is not open in this tab.` }),
+        here ? null : h('p', { class: 'small', }, 'For ', datasetElement(guide.dataset, ctx.names), ', which is not open in this tab.'),
         problem,
         h('div', { class: 'd-flex gap-2 mt-1' }, start, button('Decline', act(ctx.guides.decline), { focusKey: `decline-g-${guide.id}` })));
 }

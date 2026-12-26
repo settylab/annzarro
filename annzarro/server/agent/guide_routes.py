@@ -5,7 +5,7 @@ from __future__ import annotations
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, guard, guides, state as state_module
+from . import activity, datasets, guard, guides, state as state_module
 from .shape import Route
 
 BASE = wire.API + "/guides"
@@ -16,7 +16,7 @@ def _decided(row, text, action):
     config = current_app.config
     activity.record(config, user=g.agent_key, **activity.about(config, g.agent_key, text, row["dataset"], agent=row["agent"]), action=action,
                     grant=row["grant"], agent=row["agent"], via="web", address=request.remote_addr,
-                    detail={"guide": row["id"], "dataset": row["dataset"][:100]})
+                    detail={"guide": row["id"], "dataset": datasets.audited(row["dataset"])})
 
 
 def _answer(shape, call):
@@ -34,7 +34,7 @@ def _answer(shape, call):
 
 def start(gid):
     def run(body):
-        row = guides.start(current_app.config, g.agent_key, gid, body["page"])
+        row = guides.start(current_app.config, g.agent_key, gid, body["page"], body["dataset"])
         _decided(row, 'You started a guide of "{agent}" for {dataset}.', "agent.guide_start")
         return row
     return _answer(guides.START_BODY, run)

@@ -844,13 +844,21 @@
           "page": {
             "type": "string",
             "pattern": "^[0-9a-f]{16}$"
+          },
+          "dataset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000,
+            "default": null
           }
         },
         "required": [
           "page"
         ],
         "additionalProperties": false,
-        "about": "the page that shows the guide"
+        "about": "the page that shows the guide, and the dataset it has open: without it no guide starts"
       }
     },
     "guide_decline": {

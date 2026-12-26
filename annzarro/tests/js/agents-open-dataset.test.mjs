@@ -39,7 +39,7 @@ test('the answer to a decision keeps what the state said of the open dataset', (
 test('the state is asked about the dataset that is open then, and its rows hold for that one', async () => {
     const asked = [];
     let open = ADDED;
-    const answer = { grants: [{ is_open: true }], renders: [{ is_open: false }], drawn: [{ is_open: true }], proposals: [{ is_open: true }] };
+    const answer = { grants: [{ is_open: true }], renders: [{ is_open: false }], drawn: [{ is_open: true }], proposals: [{ is_open: true }], guides: [{ is_open: true }] };
     const api = createAgentApi({ url: (path) => path, getPage: () => 'p', getOpen: () => open, fetchImpl: async (path) => {
         asked.push(new URL(path, 'http://h').searchParams);
         open = SHORT;               // the user opens another one while the answer is on its way
@@ -47,7 +47,7 @@ test('the state is asked about the dataset that is open then, and its rows hold 
     } });
     const { state } = await api.state(null, 'load');
     assert.deepEqual([asked[0].get('open'), asked[0].get('page'), asked[0].get('load')], [ADDED, 'p', 'load']);
-    assert.deepEqual(['grants', 'renders', 'drawn', 'proposals'].map((key) => isOfOpen(state[key][0], ADDED)), [true, false, true, true]);
+    assert.deepEqual(['grants', 'renders', 'drawn', 'proposals', 'guides'].map((key) => isOfOpen(state[key][0], ADDED)), [true, false, true, true, true]);
     assert.ok(!isOfOpen(state.proposals[0], SHORT));
 });
 

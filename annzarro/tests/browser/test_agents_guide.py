@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from annzarro.server.agent import guides
 from annzarro.server.agent.guide_controls import CHOOSER, CONTROLS, HEADER
 from annzarro.tests.browser.test_agents_page import _panel
 from annzarro.tests.browser.test_agents_proposals import P1, P2, T1, _mock, _open, browser, server  # noqa: F401  (fixtures)
@@ -21,7 +22,6 @@ TYPES = sorted({t for c in CONTROLS.values() for t in c.types})
 
 START = """async ([steps, agent, dataset]) => {
     const { createGuides } = await import('/static/js/agents/guide-run.js');
-    const { sameDatasetPath } = await import('/static/js/utils/deeplink.js');
     const kept = window.__guide = window.__guide || { calls: [], said: [], untrusted: [], focused: [] };
     const keep = (name) => async (...args) => { kept.calls.push([name, ...args]); return {}; };
     if (!kept.guides) {
@@ -31,7 +31,7 @@ START = """async ([steps, agent, dataset]) => {
         document.addEventListener('focusin', (e) => kept.focused.push(e.target.id || e.target.className || e.target.tagName), true);
         kept.guides = createGuides({
             api: { startGuide: keep('start'), declineGuide: keep('decline'), endGuide: keep('end') }, page: '0123456789abcdef',
-            dataset: () => { const d = window.annzarro.getDataset(); return d && d.path; }, same: sameDatasetPath,
+            dataset: () => { const d = window.annzarro.getDataset(); return d && d.path; },
             foldPanel: () => {}, declined: async () => {}, changed: () => {}, say: (text) => kept.said.push(text) });
     }
     await kept.guides.start({ id: 'a1', agent, dataset: dataset || window.annzarro.getDataset().path, title: 'T', steps });
@@ -411,7 +411,7 @@ LOCKED_MEANWHILE = """async () => {
     let answer;
     const seen = { folded: 0 };
     const guides = createGuides({ api: { startGuide: () => new Promise((done) => { answer = done; }), declineGuide: async () => ({}), endGuide: async () => ({}) },
-        page: '0123456789abcdef', dataset: () => path, same: (a, b) => a === b, foldPanel: () => { seen.folded += 1; }, declined: async () => {}, changed: () => {}, say: () => {} });
+        page: '0123456789abcdef', dataset: () => path, foldPanel: () => { seen.folded += 1; }, declined: async () => {}, changed: () => {}, say: () => {} });
     const guide = { id: 'a1', agent: 'Claude Code', dataset: path, title: 'T', steps: [{ control: 'plot.options', panel: null, text: 'Words.' }] };
     const pressed = guides.start(guide);
     guides.stop();
@@ -573,12 +573,12 @@ def test_a_control_that_is_off_is_said_to_be_off(opened):
     assert "off now" in start(page, step("plot.3d"))["state"]
 
 
-CARD = """async (dataset) => {
+CARD = """async ([dataset, is_open, held_against]) => {
     const { guideCard } = await import('/static/js/agents/guide-card.js');
     const did = window.__did = [];
-    const card = guideCard({ id: 'a1', agent: 'Claude Code', dataset, title: '<b>Allow me</b>', created: '2026-12-11T14:00:00Z',
+    const card = guideCard({ id: 'a1', agent: 'Claude Code', dataset, is_open, held_against, title: '<b>Allow me</b>', created: '2026-12-11T14:00:00Z',
         steps: [{ control: 'points.color', panel: null, text: 'x' }, { control: 'plot.options', panel: null, text: 'y' }] },
-        { openDataset: () => '/data/a.zarr', guides: { running: () => null, start: async () => { did.push('start'); }, decline: async () => { did.push('decline'); throw new Error('no'); } } });
+        { openDataset: () => '/data/a.zarr', names: { '/data/lab/b.zarr': 'lab/b.zarr' }, guides: { running: () => null, start: async () => { did.push('start'); }, decline: async () => { did.push('decline'); throw new Error('no'); } } });
     document.body.append(card);
     return [card.textContent, [...card.querySelectorAll('button')].map((b) => b.textContent), card.querySelectorAll('b').length];
 }"""
@@ -586,15 +586,17 @@ CARD = """async (dataset) => {
 
 def test_the_card_says_what_is_pointed_at_and_starts_only_where_its_dataset_is_open(opened):
     page = opened()
-    text, buttons, marked = page.evaluate(CARD, "/data/a.zarr")
+    text, buttons, marked = page.evaluate(CARD, ["/data/a.zarr", True, "/data/a.zarr"])
     assert buttons == ["Start guide", "Decline"] and marked == 0
     assert "offers a guide of 2 steps." in text and "It points at: Color, Plot options. You press everything yourself." in text
     page.evaluate("() => [...document.querySelectorAll('.agents-guide-card button')].forEach((b) => b.click())")
     page.wait_for_function("() => !document.querySelector('.agents-guide-card [role=\"status\"]').hidden")
     assert page.evaluate("() => window.__did") == ["start", "decline"]
     page.evaluate("() => document.querySelector('.agents-guide-card').remove()")
-    text, buttons, _ = page.evaluate(CARD, "/data/b.zarr")
-    assert buttons == ["Decline"] and "not open in this tab" in text
+    for row in (["/data/lab/b.zarr", False, "/data/a.zarr"], ["/data/lab/b.zarr", True, "/data/c.zarr"], ["/data/lab/b.zarr", None, None]):
+        text, buttons, _ = page.evaluate(CARD, row)
+        assert buttons == ["Decline"] and "For lab/b.zarr, which is not open in this tab." in text, row
+        page.evaluate("() => document.querySelector('.agents-guide-card').remove()")
 
 
 def test_the_page_took_its_list_from_the_server(opened):
@@ -647,6 +649,19 @@ def test_a_guide_waits_in_for_you_and_in_the_one_count(offered):
     mock.bump()
     expect(page.locator(".agents-strip-count")).to_have_text("", timeout=30000)
     expect(page.locator("#btn-agents")).to_have_attribute("title", "Agents: paused", timeout=30000)
+
+
+def test_a_guide_for_another_dataset_of_the_open_ones_name_has_no_start(offered):
+    page, mock = offered(("plot.options", "Open it."))
+    _panel(page)
+    page.wait_for_selector(".agents-guide-card button:text-is('Start guide')")
+    mock.other_files.add(mock.guides[0]["dataset"])          # what the server finds by the files; the page is not told yet
+    page.click(".agents-guide-card button:text-is('Start guide')")
+    expect(page.locator(".agents-guide-card [role='status']")).to_have_text(guides.NOT_OPEN)
+    assert page.locator("#agents-guide").count() == 0 and mock.guides[0]["status"] == "waiting"
+    mock.bump()
+    expect(page.locator(".agents-guide-card button:text-is('Start guide')")).to_have_count(0, timeout=30000)
+    assert "which is not open in this tab" in page.inner_text(".agents-guide-card")
 
 
 def test_declining_takes_the_card_away_and_keeps_the_focus_in_the_panel(offered):

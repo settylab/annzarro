@@ -30,7 +30,6 @@ import { endChoosing } from '../utils/dataset-choosing.js';
 import { stillHeld } from './open-dataset.js';
 import { createGuides } from './guide-run.js';
 import { guideCard } from './guide-card.js';
-import { sameDatasetPath } from '../utils/deeplink.js';
 
 /**
  * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
@@ -112,7 +111,7 @@ export function createController(env) {
     });
     const win = globalThis.window || new EventTarget();      // Node tests have no window
     const guides = createGuides({
-        api, page: pageId, dataset: openDataset, same: sameDatasetPath, foldPanel: () => panel.fold(),
+        api, page: pageId, dataset: openDataset, foldPanel: () => panel.fold(),
         declined: async () => { await poller.kick(); panel.focusAfter({ name: 'waiting', at: 0, id: null }); },
         changed: () => { if (latest) panel.refresh(latest); poller.kick(); },
         say: (text) => { const host = proposalHost(); if (host) host.notify('Guide', text, 'info'); },
@@ -267,7 +266,7 @@ export function createController(env) {
         cancel: (render) => act(render.id, (a) => a.cancelRender(render.id)),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),
         proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
-        guideCard: (guide) => guideCard(guide, { guides, openDataset }),
+        guideCard: (guide) => guideCard(guide, { guides, openDataset, names: latest && latest.dataset_names }),
         guidesKey: () => `${openDataset()}|${guides.running()}`,
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');

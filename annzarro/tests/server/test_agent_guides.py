@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from annzarro.server import access
 from annzarro.server.agent import grants, guides, limits
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.test_agent_mcp import allowed, call, on_disk
@@ -21,7 +22,7 @@ def _unmetered(monkeypatch):
 
 class World:
     def __init__(self, tmp_path, auth=False, agent=ON, datasets=("a.zarr",)):
-        self.app = make_world(tmp_path, auth=auth, agent=agent)
+        self.app, self.data = make_world(tmp_path, auth=auth, agent=agent), tmp_path / "data"
         self.page, self.client = Page(self.app, "alice"), self.app.test_client()
         self.token, self.gid = allowed(self.page, datasets=datasets)
 
@@ -49,8 +50,8 @@ class World:
     def post(self, gid, op, body=None, page=None):
         return (page or self.page).post(f"guides/{gid}/{op}", body)
 
-    def start(self, gid, page=PAGE):
-        return self.post(gid, "start", {"page": page})
+    def start(self, gid, page=PAGE, dataset="a.zarr"):
+        return self.post(gid, "start", {"page": page, "dataset": dataset})
 
 
 @pytest.fixture
@@ -248,3 +249,32 @@ def test_a_guide_ends_when_its_datasets_link_is_pointed_at_another_file(tmp_path
     told, _ = call(world.client, world.token, "get_guide", {"guide": gid})
     assert (told["status"], told["why"]) == ("withdrawn", "Another file lies at the dataset's place now.")
     assert world.status(world.made()) == "waiting", "the agent goes on with what lies there now"
+
+
+@pytest.mark.parametrize("opened", ["b.zarr", None, "", "gone.zarr", "x" * 900])
+def test_a_guide_starts_only_where_its_dataset_is_the_open_one(world, opened):
+    gid = world.made()
+    reply = world.start(gid, dataset=opened)
+    assert reply.status_code == 409 and reply.get_json() == {"error": "other_dataset", "next": "This guide belongs to another dataset. Open that one, then start it."}
+    assert world.shown() == {gid: "waiting"}
+    assert world.post(gid, "start", {"page": PAGE}).status_code == 409, "a page that does not say what is open"
+    assert world.start(gid, dataset=str(world.data / "a.zarr")).status_code == 200, "by another spelling it is the same"
+
+
+def test_a_guides_row_says_whether_its_dataset_is_the_open_one(world):
+    gid = world.made()
+    said = {opened: world.page.get("state" + opened).get_json()["guides"][0]["is_open"] for opened in ("", "?open=a.zarr", "?open=b.zarr", f"?open={world.data / 'a.zarr'}")}
+    assert said == {"": False, "?open=a.zarr": True, "?open=b.zarr": False, f"?open={world.data / 'a.zarr'}": True}
+    assert world.shown() == {gid: "waiting"}
+
+
+def test_the_state_names_a_guides_dataset_as_the_page_does_and_tells_a_restricted_user_no_whole_path(tmp_path):
+    world = World(tmp_path, auth=True)
+    world.made()
+    state = world.page.get("state").get_json()
+    assert state["dataset_names"][state["guides"][0]["dataset"]] == "a.zarr"
+    access.set_restricted(world.app.config, "alice", True)
+    access.add_grant(world.app.config, "alice", "dir", str(world.data), actor="root")
+    reply = world.page.get("state")
+    [card] = reply.get_json()["guides"]
+    assert str(tmp_path) not in reply.get_data(as_text=True) and card["dataset"] == "data/a.zarr"

@@ -11,7 +11,7 @@ import re
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, levels, owner, pages, pairing, proposals, renders, state as state_module, store, tokens, views
+from . import activity, datasets, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, tokens, views
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server.policy import agents as settings
 
@@ -114,10 +114,10 @@ def _records(rows):
 
 
 def _open_ones(opened) -> list:
-    """Which datasets of the user's agents, proposals and drawings, as their rows keep them, are the one the asking page has open."""
+    """Which datasets of the user's agents, proposals, drawings and guides, as their rows keep them, are the one the asking page has open."""
     if not opened:
         return []
-    asked = [*proposals.stamp(_config(), _user()), *(r for r in renders.read(_config())["requests"].values() if r["user"] == _user())]
+    asked = [*proposals.stamp(_config(), _user()), *guides.cards(_config(), _user()), *(r for r in renders.read(_config())["requests"].values() if r["user"] == _user())]
     kept = {d for grant in store.read(_config())["grants"].values() if grant["user"] == _user() for d in grant["datasets"]}
     return sorted(d for d in kept | {row["dataset"] for row in asked} if datasets.is_open(_config(), g.agent_user, d, opened))
 
@@ -140,9 +140,9 @@ def get_state():
     else:
         body = state_module.build(_config(), _user(), token, page)
         body["dataset_names"] = {}
-        for key in ("grants", "renders", "drawn", "proposals"):
+        for key in ("grants", "renders", "drawn", "proposals", "guides"):
             body[key] = _against_open(body[key], ones)
-        for key in ("grants", "requests", "renders", "drawn", "proposals", "activity_tail"):
+        for key in ("grants", "requests", "renders", "drawn", "proposals", "guides", "activity_tail"):
             body[key], names = (_records if key == "activity_tail" else _named)(body[key])
             body["dataset_names"].update(names)
         reply = jsonify(body)

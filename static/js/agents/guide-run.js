@@ -3,13 +3,14 @@
  * presses, types, chooses or changes the view: the page is read, scrolled to the ringed control once a step, and drawn over.
  *
  * What is on the page is looked at before every frame, so a dialog that opens finds no ring beside it, and a control that went or came twice
- * is not ringed. The guide ends when the server's state no longer holds it (its agent was paused or revoked, or lost the dataset; its time ran
- * out), when another dataset opens, and when the page is locked.
+ * is not ringed. The guide ends when the server's state no longer holds it (its agent was paused or revoked, or lost the dataset; another file lies
+ * at the dataset's place; its time ran out), when another dataset opens, and when the page is locked. Whether the open dataset is the guide's
+ * the server judges at the start; after that, it is the one that was open then.
  */
 import { asking, locate } from './guide-find.js';
 import { createCallout, createPresses } from './guide-callout.js';
 
-const GONE = 'The guide ended: its agent was paused, its access ended, or its time ran out.';
+const GONE = 'The guide ended: its agent was paused, its access ended, its dataset was replaced, or its time ran out.';
 const OTHER = 'The guide ended: it was for another dataset.';
 
 /**
@@ -17,7 +18,6 @@ const OTHER = 'The guide ended: it was for another dataset.';
  * @param {object} env.api - startGuide, declineGuide, endGuide
  * @param {string} env.page - this load of the page
  * @param {() => string|null} env.dataset - the dataset on screen
- * @param {(a: string, b: string) => boolean} env.same - whether two paths are one dataset
  * @param {() => void} env.foldPanel - fold the Agents panel to its strip, so that nothing lies over the view
  * @param {() => Promise<void>} env.declined - the card goes, and the focus to the next one
  * @param {() => void} env.changed - ask the server for the state, and draw the cards again
@@ -27,7 +27,7 @@ const OTHER = 'The guide ended: it was for another dataset.';
 export function createGuides(env) {
     const doc = env.doc || globalThis.document;
     const frame = env.frame || ((fn) => globalThis.requestAnimationFrame(fn));
-    let run = null;             // {id, steps, at, sought, callout}
+    let run = null;             // {id, openThen, steps, at, sought, callout}; openThen: what the page had open at the start
     const presses = createPresses(doc);
     let starting = false;
     let stops = 0;              // how often the page was locked
@@ -50,8 +50,7 @@ export function createGuides(env) {
     }
 
     function look() {
-        const now = env.dataset();
-        if (!now || !env.same(now, run.dataset)) { const { id } = run; close(OTHER); env.api.endGuide(id, { page: env.page, done: false }).catch(() => {}).then(env.changed); return; }
+        if (env.dataset() !== run.openThen) { const { id } = run; close(OTHER); env.api.endGuide(id, { page: env.page, done: false }).catch(() => {}).then(env.changed); return; }
         if (asking(doc)) { run.callout.hide(); return; }
         const found = locate(run.steps[run.at], doc);
         const key = `${run.at}|${found.way}`;
@@ -82,13 +81,13 @@ export function createGuides(env) {
             presses.note(press);
             if (run || starting) return;
             starting = true;
-            const at = stops;
-            try { await env.api.startGuide(guide.id, { page: env.page }); } finally { starting = false; }
+            const at = stops, on = env.dataset();
+            try { await env.api.startGuide(guide.id, { page: env.page, dataset: on }); } finally { starting = false; }
             if (at !== stops) return;            // locked meanwhile: onState ends it at the server once the page is unlocked
             const panel = doc.getElementById('agents-panel'), stood = panel && panel.getBoundingClientRect();
             env.foldPanel();
             if (stood) presses.left(stood);
-            run = { id: guide.id, dataset: guide.dataset, steps: guide.steps, at: 0, sought: null };
+            run = { id: guide.id, openThen: on, steps: guide.steps, at: 0, sought: null };
             const mine = run;
             run.callout = createCallout({ agent: guide.agent, doc, presses, on: {
                 back: () => step(-1), next: () => { if (run.at + 1 < run.steps.length) step(1); else finish(true); }, end: () => finish(false) } });

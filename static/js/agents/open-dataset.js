@@ -3,7 +3,7 @@
  * files), for every row of a state answer, about the dataset the page named when it asked. The page compares no names and no paths: two
  * datasets may bear one name, and one dataset may have several. An answer about a dataset that is no longer open says nothing.
  */
-const ROWS = ['grants', 'renders', 'drawn', 'proposals'];
+const ROWS = ['grants', 'renders', 'drawn', 'proposals', 'guides'];
 
 /** `state` with each row marked by the dataset it was held against, the one named in the question. */
 export function heldAgainst(state, asked) {

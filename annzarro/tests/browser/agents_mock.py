@@ -228,6 +228,8 @@ class AgentMock:
         shape = {"start": guides_module.START_BODY, "decline": guides_module.DECLINE_BODY, "end": guides_module.END_BODY}[op]
         if shape.refusal(body) is not None:
             return 400, {"error": "bad_body"}, {}
+        if op == "start" and not self.is_open(row["dataset"], body.get("dataset")):
+            return 409, {"error": "other_dataset", "next": guides_module.NOT_OPEN}, {}
         if op == "start":
             row.update(status="running", page=body["page"])
         else:
@@ -251,7 +253,7 @@ class AgentMock:
     def state(self, token=None, opened=None):
         self._to_store()
         state = self._state(token)
-        return {**state, **{key: self._against(state[key], opened) for key in ("grants", "renders", "drawn", "proposals")}}
+        return {**state, **{key: self._against(state[key], opened) for key in ("grants", "renders", "drawn", "proposals", "guides")}}
 
     def _state(self, token):
         unlock = state_module._unlock(self.app.config, token)      # when the asking page's unlock ends, as the server says it
