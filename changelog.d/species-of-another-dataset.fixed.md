@@ -1,1 +1,0 @@
-**The species of the Gene Set Analysis panel is the open dataset's.** A species chosen by hand and saved in a panel set or a link was kept over another dataset, whose genes were then looked up for the wrong species. It is now used only on the dataset it was chosen for; elsewhere the panel reads it from the dataset, or says that it is not checked.

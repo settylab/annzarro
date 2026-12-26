@@ -8,6 +8,51 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.10 (2026-12-26)
+
+### Changed
+- **Data requests that name a web address are answered for AnnZarro's own page and for programs.** Other sites need `server.cors_enabled`.
+  Links to AnnZarro open as before.
+- **An exported figure holds its own plot and what that reads.** Its PNG or SVG carries the settings of that panel and of
+  the panels it reads, the dataset's file name and digests; a notice says when a filter or a list of the data is part of it. Before, it held the
+  whole view: every panel, also closed ones, with its gene lists and search texts, the names of all fields, the focused
+  cell, the folder of the dataset, and its full path if it lay outside the data folder. JPEG and WebP files and copied
+  images carry nothing. A figure made before keeps what it holds: clean it before you place it in another document. A
+  downloaded panel set and a copied link now hold no absolute path and no list of field names; a panel set downloaded
+  before holds the full path, so download it again.
+
+### Fixed
+- **Cancel in the "Updating…" badge no longer stops a table that other panels may wait for.** A cell or gene table that is being built
+  goes on while the panel has work of its own to stop, and stays in the badge with its own Cancel. The buttons of a notice over a plot
+  now also take a press while the words around them change, and those of a panel's status line take one by key; the keyboard focus stays
+  on the button. So do the buttons of **Gene Set** and of the status row of **Cell Grouping**.
+- **The link copied for a dataset outside the data folder asks before it opens one of that name.** Such a link holds the file name alone, never the
+  folder, so a dataset of the same name in the data folder opened in its place without a word. New links say whether their dataset lay in the
+  data folder or outside, where it is known. For one from outside, the page names the dataset it found, with its whole path and whether its cells and
+  genes are the same; it opens on one press, and where its cells or genes differ, AnnZarro asks once more. Links copied before this version cannot
+  say so: check the dataset's path, or copy the link again. The card of a link no longer says **available here** of a dataset with other cells or
+  genes than the link was made for.
+- **A damaged text column is refused at once.** The dataset is reported as one that cannot be read, as before.
+- **A dataset opened by its address (http, s3, gs) opens on every server.** With `server.follow_symlinks_outside: false`, and on every
+  server with zarr 3.0 to 3.3, the page's first question about the dataset, its fingerprint, was answered with "Dataset not found".
+- **Another dataset opens again when a table holds a formula that failed.** The table waited without end for the column, and the page stayed at "opening". The same happened when the cells shown changed: the table kept its old rows.
+- **Several large plots opened together all take a click.** With two or more plots of over a million cells in one view, some never took a click or showed a
+  label, and with a focused cell marked, saving a plot or a table was refused until the page was loaded again.
+- **Names, colors and places given to groups stay with the dataset they were given on.** After a switch of the dataset, or with a panel set or a link opened over another one, a group of the same name was still called what the user had called it on the first dataset, though it held other cells. They are now kept for their dataset and not used on another; a notice says so and offers **Use them here too**. This holds as well for the sets of a Venn or UpSet plot, and for a table column of one group's numbers with the formulas that read it.
+- **A dataset that is not where a link says is never replaced by another one.** A link, a panel set or a step back to a dataset that had gone, was
+  mistyped or whose address answered that it is not there or not allowed opened another dataset of the server with the same name, or with the same names of cells and genes, with
+  a notice that went away: its numbers then stood under a link to a different dataset. Now nothing else is opened by itself. The page and the
+  **Open this link?** card say which dataset could not be opened and why, and name the ones that may be meant with their whole paths. One opens when
+  you press **Open that dataset**; an address has **Retry**; the link in the address bar stays as it was until then. This also asks once for a
+  dataset that was only moved. Two rare cases remain, both with a dataset in the folder AnnZarro was started in, outside its data folders: a link
+  copied for it carries no mark, and a link that holds only a name is still looked for there when the data folder has none of that name.
+- **A click right after a resize no longer takes another cell or gene.** While a Cell Plot or a Gene Plot was fitted to a new size (the window, a
+  divider), a click took, and the label under the pointer named, a point up to about 120 pixels away. Until the plot is fitted it now takes nothing from
+  the pointer, which shows that it waits.
+- **A line drawn on a plot right after a resize no longer filters a table by another line.** Until the plot was fitted to its new size, the table's line
+  filter read the line at the old size and kept other rows than the line showed. It now takes a line only once the plot is fitted.
+- **The species of the Gene Set Analysis panel is the open dataset's.** A species chosen by hand and saved in a panel set or a link was kept over another dataset, whose genes were then looked up for the wrong species. It is now used only on the dataset it was chosen for; elsewhere the panel reads it from the dataset, or says that it is not checked.
+
 ## 0.9.9 (2026-12-23)
 
 ### Added
