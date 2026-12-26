@@ -1176,6 +1176,26 @@ def _link():
     return f"/?dataset_path={os.path.join(DATA_DIR, 'fixture_small.zarr')}#view={payload}"
 
 
+def test_a_question_in_a_row_stays_when_the_same_row_comes_with_its_fields_in_another_order(on_server, browser):
+    """The answer to a press and the state build a row in their own order."""
+    root, _ = on_server
+    mock = AgentMock()
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mock.grants = [grant("g1", last_used=now)]       # used just now: the page asks every 2 s
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.click(".agents-row button:has-text('Revoke')")
+    question = page.wait_for_selector(".agents-row .session-card-ask")
+    mock.grants = [dict(reversed(mock.grants[0].items()))]
+    mock.bump()
+    _until_count(page, mock, "GET", "state", len(mock.count("GET", "state")) + 2)
+    assert question.is_visible(), "nothing changed but the order"
+    mock.grants[0]["paused"] = True
+    mock.bump()
+    question.wait_for_element_state("hidden")
+    ctx.close()
+
+
 def test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick(on_server, browser):
     root, _ = on_server
     mock = AgentMock()
