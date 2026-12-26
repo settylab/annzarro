@@ -57,7 +57,7 @@ def test_the_agent_set_is_empty_when_agents_are_off(tmp_path):
 #: The documented agent set of the steps built so far (M2-CONTRACT section 3); each step extends it and nothing else may appear.
 DOCUMENTED = {"/api/v1/agent/" + leaf for leaf in (
     "hello", "pair", "state", "pairing", "grants/<gid>/allow", "grants/<gid>/deny", "grants/<gid>/revoke", "grants/<gid>/pause",
-    "grants/<gid>/resume", "grants/<gid>/scope", "grants/<gid>/level", "pause-all", "revoke-all", "view", "activity",
+    "grants/<gid>/resume", "grants/<gid>/scope", "grants/<gid>/level", "grants/<gid>/every", "every", "pause-all", "revoke-all", "view", "activity",
     "renders/<rid>", "renders/<rid>/consent", "renders/<rid>/decline", "renders/<rid>/claim", "renders/<rid>/heartbeat", "renders/<rid>/done",
     "renders/<rid>/cancel", "renders/<rid>/panels/<panel>", "renders/<rid>/panels/<panel>/<fmt>",
     "proposals/<pid>", "proposals/<pid>/image", "proposals/<pid>/accept", "proposals/<pid>/decline", "proposals/<pid>/result",

@@ -659,6 +659,7 @@ The settings below are read at start, like the switch.
 |---|---|
 | [`agent.images`]{#policy-agent-images} | `on`, `ask` or `off` (default `on`): the most a user may give an agent in the way of drawings of a dataset; every dataset starts at `ask` (each drawing shows a card). `ask` removes "always"; `off` sends none. |
 | [`agent.values`]{#policy-agent-values} | `true` or `false`: whether a user may let an agent receive Values (exact coordinates and the numbers of plots): SVG drawings and the numbers of the plot specification. Not set, it is on without sign-in; with sign-in it is on only where AnnZarro can tell that one person alone reaches it ({ref}`the signs <agent-values-default>`). Every grant's tick for a dataset starts off, so nothing is given until the user ticks it. It holds for drawings and proposals already made: each answer follows the tick as it is then, and without Values an agent is told a stored panel set's cell names and texts only as placeholders. |
+| [`agent.every_dataset`]{#policy-agent-every-dataset} | `true` or `false`: whether a user may let an agent read every dataset the user can open, for 7 days at a time, in place of naming them. Not set, it is on and off as `agent.values` is. AnnZarro asks at each call whether the user may open the dataset, and Values are never part of it. For an administrator it reaches the datasets of all users. `false` ends it at the next call for agents that have it. Visitors never have it. |
 | [`agent.max_level`]{#policy-agent-max-level} | `ask`, `add` or `change`: the most a user may let an agent do without asking ({ref}`agents-levels`). Default `ask` with sign-in, `change` without. A change of the setting needs a restart, which also ends every level. |
 | [`agent.guides`]{#policy-agent-guides} | `true` or `false` (default `false`): whether an agent may offer to show a user where to press ({ref}`agents-guides`). The user starts or declines each guide and presses everything. |
 | [`agent.owner_max_age_h`]{#policy-agent-owner-max-age-h} | Without sign-in: hours after an unlock at which a page is locked again, used or not. A whole number from 1 to 2160; default 168 (7 days). A value outside stops the start. |
@@ -677,7 +678,7 @@ The settings below are read at start, like the switch.
 | [`agent.max_visitors`]{#policy-agent-max-visitors} | With `agent.visitors`: how many visitors are kept at one time, from 1 to 1000 (default 32), each with up to five agents. A visitor without an agent makes room for a new one; where all have agents, a new one is refused until a place is free. One person can take all the places, by keeping that many pages with agents open; other visitors then cannot connect theirs. **New key** on your own page ends every agent and frees the places. Each visitor can fill up to 144 MB of the state directory with drawings and proposals. |
 
 (agent-values-default)=
-**When `agent.values` is not set and sign-in is on**, users are offered Values only if all of this holds. In doubt it is off.
+**When `agent.values` or `agent.every_dataset` is not set and sign-in is on**, users are offered what it allows only if all of this holds. In doubt it is off.
 
 - AnnZarro listens on this computer only (`server.host`), or `server.hosted` is `false`.
 - `server.proxy_count` is 0 and `agent.public_url` is not set.
@@ -686,7 +687,7 @@ The settings below are read at start, like the switch.
   this computer's own. An SSH tunnel to `localhost` is not a proxy. AnnZarro remembers a proxy it saw by an empty file, `came-through-a-proxy`, in the
   state directory, also after a restart.
 
-When it goes off, agents lose at once what a tick had given them: numbers and SVG drawings, those already made too. Set `agent.values: true` to offer
+When it goes off, agents lose at once what a tick had given them: numbers and SVG drawings, those already made too, and the access to every dataset. Set `agent.values: true` to offer
 Values whatever AnnZarro sees, and `false` to offer them never.
 
 A proxy in front that asks for its own sign-in must let `<prefix>/mcp`, `<prefix>/agent` and `<prefix>/api/v1/agent/` through: these authenticate

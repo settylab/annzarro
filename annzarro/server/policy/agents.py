@@ -60,6 +60,10 @@ _declare("agent.values", Bool(), _values_by_default, "Values for agents",
          "computer only (server.hosted: false says the same), server.proxy_count is 0, agent.public_url is not set, there is exactly one account, and no "
          "signed-in request ever came through a proxy. In doubt it is off, and the tick is not offered to users. A value set here wins over all of that. "
          "Each grant's tick per dataset starts off either way.")
+_declare("agent.every_dataset", Bool(), _values_by_default, "Every dataset for agents",
+         "Whether a user may let an agent read every dataset the user can open, new ones included, in place of naming them. It ends after 7 days, every "
+         "drawing asks and Values are never part of it. Not set, it follows the same rule as agent.values: on without sign-in, and with sign-in only where "
+         "AnnZarro can tell that one person alone reaches it. A value set here wins. Turned off, it ends at the next call of an agent.")
 _declare("agent.max_level", Enum(list(LEVELS)), lambda config: "ask" if config.get("auth_enabled", False) else "change",
          "Highest level for agents",
          "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "
@@ -110,7 +114,7 @@ _declare("agent.max_visitors", Int(min=1, max=1000, restrictive="low"), 32, "Mos
          "With agent.visitors: how many visitors are kept at one time, each with up to five agents. A visitor without an agent makes room for "
          "a new one; where all have agents, a new one is refused. A visitor and their agents end 12 hours after their last page was closed. Default 32.")
 
-SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.guides", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+SETTINGS = ("agent.images", "agent.values", "agent.every_dataset", "agent.max_level", "agent.guides", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note", "agent.entrance", "agent.plain_http", "agent.port",
             "agent.min_version", "agent.visitors", "agent.max_visitors")
 

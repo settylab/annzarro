@@ -84,7 +84,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
     wherever the agent runs. Each user's tick for Values starts off, per agent and dataset. Users see that tick where `agent.values` is on. Not set, it is
     on without sign-in; with sign-in it is on only where AnnZarro can tell that one person alone reaches it, and off in doubt
     ({ref}`the signs <agent-values-default>`). Once a signed-in request came through a proxy it stays off, until you set `agent.values: true`. People who
-    share one account look like one person to AnnZarro. On a server for others, write `agent.values: false` or `true` yourself.
+    share one account look like one person to AnnZarro. On a server for others, write `agent.values: false` or `true` yourself, and the same for
+    `agent.every_dataset`, which lets a user give an agent every dataset they can open.
   - **Decide what agents may do without asking.** `agent.max_level`: with sign-in nothing above asking is offered until you raise it.
   - **Check the size of drawings.** The user's own browser makes them, one at a time, and the server keeps the images for
     `agent.render_keep_min` minutes. Check `agent.renders_per_hour`, `agent.render_plot_s` and `agent.render_max_mb` against the data and the

@@ -117,11 +117,11 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         async voidPairing() { await json(await call('DELETE', 'pairing')); },
         // `version`, where a call takes it: the state the user saw when they chose. The server refuses to widen anything from an older one.
         // `page`: the page an agent with a key belongs to from then on
-        allow: (grant, { datasets, seeView, version, page }) => decide(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView, version, ...(page ? { page } : {}) }),
+        allow: (grant, { datasets, every, seeView, version, page }) => decide(`grants/${id(grant)}/allow`, { datasets, ...(every ? { every: true } : {}), see_view: !!seeView, version, ...(page ? { page } : {}) }),
         /** The connect string of a prompt, with an invitation that lives long enough: asked anew at every Copy. */
         makePrompt: () => post('prompt'),
         /** The request code the user pasted: that is the Allow for the agent that comes with it. */
-        paste: ({ request, page, datasets, seeView, replaces, version }) => post('requests', { request, page, datasets, see_view: !!seeView, replaces: replaces || null, version }),
+        paste: ({ request, page, datasets, every, seeView, replaces, version }) => post('requests', { request, page, datasets, ...(every ? { every: true } : {}), see_view: !!seeView, replaces: replaces || null, version }),
         /** Use here and Move here. */
         usePage: (grant, page, version) => decide(`grants/${id(grant)}/page`, { page, version }),
         /** This load of the page closes, for the `count`-th time. The request outlives the page. */
@@ -139,6 +139,16 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         addDataset: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
         /** "Choose datasets…" of an allowed agent: all of them in one change, or none (`refused` names those that cannot be opened). */
         addDatasets: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, add: true, version }),
+        /** "Take away": the agent loses this dataset, given by name or not; it always applies. */
+        takeAway: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, remove: true, version }),
+        /** Datasets kept out of that rule, also before it is set, or let back in: all of them or none. */
+        keepOut: (grant, datasets, version, out = true) => decide(`grants/${id(grant)}/scope`, { datasets, keep_out: out, version }),
+        /** The datasets the agent used under the rule, the last one first, and those kept out: the state only counts them. */
+        everyLists: (grant) => call('GET', `grants/${id(grant)}/every`).then(json),
+        /** Every dataset the user can open, for 7 days from now, or only the ones they name. */
+        everyDataset: (grant, every, version) => decide(`grants/${id(grant)}/every`, { every: !!every, version }),
+        /** What that would reach now. */
+        everyFound: () => call('GET', 'every').then(json),
         /** The row's tick after Allow: `{see_view}` alone (contract C9). */
         seeView: (grant, seeView, version) => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
         scope: (grant, { dataset, images, values, version }) => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version }),

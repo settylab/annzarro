@@ -155,7 +155,8 @@ def _leaves_alone(data, user, gid, before) -> bool:
 def shown(data, row, page) -> dict:
     """A pasted request as the page shows it. ``ended`` is why it is over, or None while it waits; ``came``: its agent was there already."""
     return {"id": row["id"], "request": row["request"], "status": "waiting" if row["status"] == "awaited" else "ended", "ended": row.get("ended_by"),
-            "came": row["dead"], "here": row["page"] == page, "datasets": list(row["datasets"]), "see_view": row["see_view"], "replaces": row["replaces"],
+            "came": row["dead"], "here": row["page"] == page, "datasets": list(row["datasets"]), "see_view": row["see_view"],
+            "replaces": row["replaces"],
             "expires": grants.iso(row["request_ends_ts"]), "version": grants.version(data, row)}         # also what a paste of this code sends
 
 

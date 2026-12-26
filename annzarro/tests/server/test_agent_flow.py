@@ -18,7 +18,7 @@ from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_world, up
 from annzarro.tests.server.rich_store import make_rich_store
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
-GRANT_KEYS = {"id", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view",
+GRANT_KEYS = {"every", "id", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view",
               "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 STATE_ONLY = {"is_open"}           # an answer to a decision does not say it: only the state is asked with the open dataset

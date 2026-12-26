@@ -5,6 +5,7 @@ class E {
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') this.className = String(v); } getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } removeAttribute(k) { delete this.attrs[k]; }
     addEventListener(t, f) { (this.listeners[t] ||= []).push(f); } removeEventListener() {}
     append(...ns) { for (const n of ns) { const c = typeof n === 'string' ? new T(n) : n; c.parentNode = this; this.childNodes.push(c); } } appendChild(n) { this.append(n); return n; }
+    replaceChildren(...ns) { this.childNodes = []; this.append(...ns); }
     removeChild(n) { this.childNodes = this.childNodes.filter((x) => x !== n); } remove() { if (this.parentNode) this.parentNode.removeChild(this); } after() {}
     get firstChild() { return this.childNodes[0] || null; }
     get textContent() { return this.childNodes.map((n) => n.textContent).join(''); } set textContent(t) { this.childNodes = [new T(t)]; }

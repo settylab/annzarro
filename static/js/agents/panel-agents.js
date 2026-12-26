@@ -10,6 +10,7 @@ import { agentCalls, datasetElement, datasetWords } from './dataset-name.js';
 import { fromWords } from './allow-facts.js';
 import { WAY } from './connect-words.js';
 import { pageLine } from './panel-requests.js';
+import { everyLines, takeAway } from './every-dataset.js';
 
 /** Where the tick would be, on an AnnZarro that offers Values to no agent. */
 const VALUES_NOT_OFFERED = 'Values (exact coordinates and the numbers of plots): not offered on this AnnZarro. Its administrator can allow them (agent.values).';
@@ -45,8 +46,8 @@ function row(grant, ctx) {
         lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}`));
         const elsewhere = pageLine(grant, ctx, card);
         if (elsewhere) lines.push(elsewhere);
-        for (const d of grant.datasets || []) lines.push(scopeRow(grant, d, policy, act, names));
-        lines.push(h('div', { class: 'mt-1' }, button('Choose datasets\u2026', () => ctx.chooseFor(grant), { focusKey: `choose-${grant.id}` })));
+        for (const d of grant.datasets || []) lines.push(h('div', {}, scopeRow(grant, d, policy, act, names), takeAway(grant, d, ctx, card)));
+        lines.push(h('div', { class: 'mt-1' }, button('Choose datasets\u2026', () => ctx.chooseFor(grant), { focusKey: `choose-${grant.id}` })), ...everyLines(grant, ctx, card));
         // the row's tick after Allow: a scope of its own, `{see_view}` alone (contract C9)
         const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });
         tick.checked = grant.see_view === true;

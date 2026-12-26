@@ -15,7 +15,7 @@ import time
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 
-from . import activity, datasets, errors, grants, page_text, render_images, render_linkage, renders, told
+from . import activity, datasets, errors, every, grants, page_text, render_images, render_linkage, renders, told
 
 POLL_S = 0.5
 URI_PREFIX = "annzarro-render://"
@@ -67,19 +67,20 @@ def render(config, user, user_name, grant, args) -> dict:
     from annzarro.agent.plotspec.answer import site_lines
     from annzarro.agent.schema import drop_user_keys
     from annzarro.headless.sources import resolve_panel_set
-    real = datasets.in_grant(config, user_name, grant, args.get("dataset"))
+    given = datasets.named_in_grant(config, user_name, grant, args.get("dataset"))
+    real = given and datasets.file_of(config, user_name, given)
     if real is None:
         refused = datasets.refusal(config, user_name, grant, args.get("dataset"))
         if refused in (None, datasets.NOT_GIVEN):
             raise ToolRefusal("dataset_not_in_grant", sentence("dataset_not_in_grant"), 403)
         raise _dataset_refused(refused)
+    every.was_read(config, user, grant, given, args["dataset"])
     if resolve_set is None:
         raise ToolRefusal("not_available", sentence("not_available"), 503)
     document = resolve_set(config, user_name, real, args.get("set"))
     missing = datasets.missing_set(real, document)
     if missing is not None:
         raise ToolRefusal("set_not_found", sentence("set_not_found"), 404, {"sets": missing})
-    given = next(d for d in grant["datasets"] if datasets.file_of(config, user_name, d) == real)
     values = datasets.values_allowed(config, grant, given)
     reason, cut, stored = args.get("reason") or "", [], False
     try:

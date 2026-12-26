@@ -10,7 +10,7 @@ from flask import current_app, g, jsonify, request
 from annzarro.agent import fingerprint, wire
 from annzarro.server.policy import agents as settings
 
-from . import activity, datasets, grants, guard, identity, key_change, key_grants, page_routes, pages, store, tokens
+from . import activity, datasets, every, grants, guard, identity, key_change, key_grants, page_routes, pages, store, tokens
 from .shape import PAGE_ID, Route, Shape
 
 BASE = wire.API
@@ -92,8 +92,12 @@ def paste():
         return page_routes._bad_datasets(body["datasets"], refused)
     chosen = list(chosen.values())
     asked = REQUEST_BODY.clean(body)
+    if not chosen and not asked["every"]:
+        return page_routes._bad_datasets()
+    if asked["every"] and not every.offered(config, user):
+        return guard.refuse("every_not_offered", 403)
     given = grants.given(chosen, asked["see_view"], settings.setting(config, "agent.images"),
-                         datasets.names(config, g.agent_user, {"datasets": chosen}))
+                         datasets.names(config, g.agent_user, {"datasets": chosen}), every.new(_now()) if asked["every"] else None)
     account, page = tokens.account_of(config, user), asked["page"]
     try:
         row = store.update(config, lambda data: dict(key_grants.paste(data, user, account, code, page, given, body.get("version"),

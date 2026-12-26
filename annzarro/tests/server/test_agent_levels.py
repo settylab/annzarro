@@ -76,7 +76,8 @@ def row(mode="replace", tiles=1, subset="absent", closed=0, gid="0" * 16):
 
 
 def may(app, gid, proposal=None, page=A):
-    return levels.may_apply(app.config, grant_of(app, gid), proposal or row(), page)
+    grant = grant_of(app, gid)
+    return levels.may_apply(app.config, grant, {**(proposal or row()), "dataset": grant["datasets"][0]}, page)         # a row names it as the grant does
 
 
 # ---- the cap ----------------------------------------------------------------------------------------------------------------

@@ -113,7 +113,7 @@ def test_a_restricted_users_page_allows_adds_and_scopes_by_the_name_it_is_shown(
     assert scope.status_code == 200, scope.get_json()
     assert scope.get_json()["scopes"]["team/sub/c.zarr"]["images"] == "off"
     client = app.test_client()
-    assert call(client, token, "whoami")[0]["datasets"] == ["team/sub/c.zarr", "team/d.zarr"]
+    assert call(client, token, "whoami")[0]["datasets"] == ["team/d.zarr", "team/sub/c.zarr"]
     assert call(client, token, "describe_dataset", {"dataset": "team/sub/c.zarr"})[1] is False
     from annzarro.server.agent import store
     kept = store.read(app.config)["grants"][gid]["datasets"]      # the real place, so a later grant that changes the names loses nothing

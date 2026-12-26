@@ -12,10 +12,10 @@ const MOST = bodyOf('grant_allow').properties.datasets.maxItems;
 const NAMED = 3;      // contract-value-ok: chosen, how many names a sentence holds; in the dataset browser each refused one is marked as well
 
 /** What is said of datasets the server refused; it says the same of one that does not exist and of one the user may not open. */
-function refusedWords(paths, names) {
+function refusedWords(paths, names, nothing = 'Nothing was allowed') {
     const more = paths.length - NAMED;
     const listed = `${paths.slice(0, NAMED).map((path) => datasetWords(path, names)).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
-    return `Nothing was allowed: ${listed} cannot be opened. ${paths.length === 1 ? 'Its tick is' : 'Their ticks are'} cleared, so you can go on without ${paths.length === 1 ? 'it' : 'them'}.`;
+    return `${nothing}: ${listed} cannot be opened. ${paths.length === 1 ? 'Its tick is' : 'Their ticks are'} cleared, so you can go on without ${paths.length === 1 ? 'it' : 'them'}.`;
 }
 
 /** The question that is asked now, also while it has stepped aside for the dataset browser: one at a time. An answer on its way holds up no other. */
@@ -41,6 +41,23 @@ export function chooseForAgent(grant, { images, names, add }) {
         accept: async (paths) => {
             const answer = await add(paths);
             return answer && answer.refused ? { ...answer, message: refusedWords(answer.refused, names) } : answer;
+        },
+    });
+}
+
+/**
+ * Datasets the user keeps out of "every dataset I can open", before they set that or while it holds.
+ * @param {object} grant
+ * @param {{out: string[], names?: object, keep: (paths: string[]) => Promise<null | {refused?: string[], message: string}>}} o - `out`: those kept out already
+ */
+export function chooseToKeepOut(grant, { out, names, keep }) {
+    return chooseDatasets({
+        title: `Keep datasets out for ${quoted(grant.name)}`,
+        note: 'The agent cannot read the datasets you tick, also while it may read every dataset you can open. One you gave it by name is taken away. Nothing is opened here.',
+        given: out, givenWords: 'kept out already', max: out.length + MOST, action: (n) => (n === 1 ? 'Keep out 1 dataset' : `Keep out ${n} datasets`),
+        accept: async (paths) => {
+            const answer = await keep(paths);
+            return answer && answer.refused ? { ...answer, message: refusedWords(answer.refused, names, 'Nothing was kept out') } : answer;
         },
     });
 }

@@ -76,7 +76,7 @@ def test_the_administrators_list_is_ordered_oldest_first_and_paused_means_the_gr
     rows = root.client.get("/api/v1/admin/agents").get_json()["agents"]
     assert [r["id"] for r in rows] == [first, second, third]
     assert [r["paused"] for r in rows] == [False, True, True]
-    assert set(rows[0]) == {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "user"}
+    assert set(rows[0]) == {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "every", "user"}
 
 
 def test_the_administrator_routes_refuse_a_bearer_header_even_from_a_signed_in_administrator(tmp_path):

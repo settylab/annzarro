@@ -125,7 +125,7 @@ def may_draw(config, grant, dataset) -> Verdict:
     refused = datasets.refusal(config, name, live, dataset, kept=True)
     if refused is not None:
         return _refused("not_in_scope", refused.ended, refused)
-    images = (live["scopes"].get(dataset) or {}).get("images", "off")
+    images = grants.scope_of(live, datasets.named_in_grant(config, name, live, dataset, kept=True)).get("images", "off")
     rank = min(grants.CAP_RANK.get(images, 0), grants.CAP_RANK[settings.setting(config, "agent.images")])
     if rank == 0:
         return _refused("images_off", "Images were turned off for this dataset.")
@@ -389,7 +389,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
     if not isinstance(formats, list) or not formats or len(formats) > MAX_FORMATS or any(f not in render_images.FORMATS for f in formats):
         raise RenderError("bad_formats")
     formats = list(dict.fromkeys(formats))
-    scope = grant["scopes"].get(dataset) or {}
+    scope = grants.scope_of(grant, dataset)
     if "svg" in formats and not lim["values"]:
         raise RenderError("values_not_offered", 403)
     if "svg" in formats and not scope.get("values"):
@@ -774,7 +774,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         if panel in req["results"]:
             raise RenderError("already_uploaded", 409)
         wanted = set(req["formats"]) | ({"png"} if panel == "layout" else set())
-        scope = grant["scopes"].get(req["dataset"]) or {}
+        scope = grants.scope_of(grant, req["dataset"])
         for fmt, content in held.items():
             if fmt not in wanted:
                 raise RenderError("format_not_requested", 400)

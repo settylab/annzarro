@@ -96,6 +96,22 @@ table's search. **Deny** ends the request.
 click, **Space** or **Enter** sets it, and nothing is opened. Datasets of the same name show their whole path. Back in the question,
 the ones you ticked stand in the list, and **Allow** is still yours to press. An agent can have {limit}`page_routes.MAX_DATASETS` datasets at most.
 
+**Every dataset I can open here, now and later** lets the agent read all of them without naming any, also those that are added while it holds.
+It is off unless you tick it, here or in the agent's row.
+
+- AnnZarro asks at each call whether you may open the dataset. What you can no longer open, the agent cannot read either.
+- It reaches the datasets that **Search** in the dataset browser can find. AnnZarro says how many there are, and whether its search stopped at a
+  limit. Datasets at web addresses are not included. You can choose any dataset by name as well.
+- Every drawing asks you first, every proposal waits for you, and Values are not included. To give more, choose the dataset by name.
+  A dataset you gave by name stays after the {limit}`every.DAYS` days, until you take it away.
+- To keep datasets out, allow the agent without this, press **Keep datasets out…** in its row and tick them, then press **Every dataset I can
+  open…**. The agent never reads them. The row lists the ones kept out, with a way back for each. They stay kept out when the time runs out, and
+  when you end or renew it.
+- It ends by itself after {limit}`every.DAYS` days. The row shows the day and has **Renew**. **Only the ones I name** ends it at once.
+- The agent can read the names of all your datasets, and a name can say something about a sample. For an administrator these are the datasets of all
+  users.
+- An agent that connected with a one-time code cannot have it.
+
 An agent stays connected for {limit}`grants.TOKEN_DAYS` days, or {limit}`grants.IDLE_DAYS` days without a call. After that it needs a new prompt.
 
 ## What an agent can and cannot see
@@ -122,6 +138,11 @@ AnnZarro names it and clears its tick, and one more press adds the others. Each 
 
 The agent reads what lies at the dataset's place now. If a link in the data folder is pointed at another file, the agent reads that
 file from then on, as your own page does. A proposal or a drawing that was still waiting ends.
+
+**Take away** beside a dataset ends the agent's access to it at once: drawings and proposals that wait for it end too. While the agent may read
+every dataset, the row names the ones it used, the last one first, each with **Take away**; **Show all** lists the others. A dataset you took away stays out, also when it is renamed
+and when you renew. A copy of it is another dataset, so the agent can read the copy. To give it back, choose it
+by name, or let it back in where the row lists the ones kept out. What the agent read before stays with it.
 
 **Your data leaves AnnZarro.** What an agent reads or receives goes wherever that agent runs. For a hosted model, that is the
 company that runs the model. Names, labels and pictures can identify a person, so ask yourself whether they may go there.

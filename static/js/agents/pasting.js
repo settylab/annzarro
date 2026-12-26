@@ -18,11 +18,12 @@ import { allowWithDatasets } from './choose-datasets.js';
  * @param {(call: Function) => Promise<any>} env.ask - sends a decision and gives its answer (`controller.js`)
  * @param {() => Promise<any>} env.look - asks for the state
  * @param {(error: Error) => string} env.notDone
+ * @param {() => Promise<object>} env.found - what "every dataset I can open" would reach
  * @param {() => () => boolean} env.watch - its result says whether the page still shows the same user's agents, unlocked
  * @param {(id: string) => void} env.shown - the request's id, once the panel shows it
  * @returns {(text: string) => Promise<string|null>} what to say where the code was not taken ('' where there is nothing to say), null where it was
  */
-export function createPasting({ state, datasets, page, ask, look, notDone, shown, watch = () => () => true }) {
+export function createPasting({ state, datasets, page, ask, look, notDone, shown, found, watch = () => () => true }) {
     const refused = new Map();      // code -> {version, seen}
 
     const shownVersion = (code) => {
@@ -60,7 +61,7 @@ export function createPasting({ state, datasets, page, ask, look, notDone, shown
                 version = versionOf(code);
                 return kept.replaces && !allowed().some((g) => g.id === kept.replaces) ? { replaces: null, note: REPLACED_GONE } : {};
             },
-            ask: (kept) => askPaste({ code, policy: (state() || {}).policy || {}, agents: allowed(), ...kept }),
+            ask: (kept) => askPaste({ code, policy: (state() || {}).policy || {}, agents: allowed(), look: found, ...kept }),
             send: async (answer) => {
                 try { said = await send(code, version, answer); return null; } catch (error) { return error.refused; }
             },

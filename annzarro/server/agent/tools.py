@@ -16,7 +16,7 @@ from annzarro.agent.describe import label, plain_label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
-from . import activity, datasets, grants, levels, limits, pages, pair as pairing_tool, views
+from . import activity, datasets, every, grants, levels, limits, pages, pair as pairing_tool, views
 from . import errors as codes
 from .shape import violation
 from .errors import CANNOT_CHECK, CANNOT_READ, NO_SUCH_SET
@@ -128,6 +128,7 @@ def _in_scope(ctx, args):
         _log_refused(ctx, name, refused)
         raise dataset_refused(refused)
     ctx.dataset = given          # what records and answers name it by
+    every.was_read(ctx.config, ctx.user, ctx.grant, given, name, ctx.address)
     return datasets.file_of(ctx.config, ctx.user_name, given)
 
 
@@ -251,11 +252,31 @@ def whoami(ctx, args):
     refused = {d: datasets.refusal(ctx.config, ctx.user_name, grant, d, kept=True) for d in grant["datasets"]}
     told = datasets.names(ctx.config, ctx.user_name, grant)
     unusable = {told[d]: {"why": no.sentence, **no.for_agent} for d, no in refused.items() if no}
+    names, more = _names_after(ctx, args.get("after") or "")
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
-            "datasets": list(told.values()), **({"unusable": unusable} if unusable else {}), "see_view": bool(grant["see_view"]),
+            "datasets": names, **more, **({"unusable": unusable} if unusable else {}), "see_view": bool(grant["see_view"]),
             "scopes": {told[d]: scope for d, scope in grants.scopes_now(ctx.config, grant).items() if d in told},
             **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"]),
             "limits": _limits(ctx.config)}
+
+
+NOT_ALL = "There are more datasets than this list has. The user can give one by name."
+
+
+def _names_after(ctx, after) -> tuple:
+    """``(names, what is to be said of the list)``: the names of the datasets the agent may use, in their order, from the first after ``after``."""
+    config, user_name, grant = ctx.config, ctx.user_name, ctx.grant
+    names = sorted(name for name in datasets.names(config, user_name, grant).values() if name > after)
+    if not every.in_force(config, grant, grants.clock()):
+        return names, {}
+    mine = {datasets.real_of(config, stored) for stored in grant["datasets"]}
+    found = every.page_of(config, user_name, grant, after, every.PAGE, without=mine)
+    names = sorted({*names, *found["names"]})           # none of the rule's is one that the agent was told of another dataset
+    if found["more"]:             # what comes after the last one found is for the next page
+        names = [name for name in names if name <= found["names"][-1]]
+    more = found["more"] or len(names) > every.PAGE
+    return names[:every.PAGE], {**({"more": "Ask whoami again with `after` set to the last of these names."} if more else {}),
+                                **({} if found["complete"] else {"complete": False, "note": NOT_ALL})}
 
 
 def _told(ctx, stored) -> str:
@@ -412,9 +433,12 @@ TOOLS = {
                   "note": "How long this session lasts, and that the user must allow the agent in the Agents panel."},
                  ("name_required", "session_required", "already_paired", "invalid_code", "too_many_agents"),
                  "The grant's id and `pending`: the user must still allow it."),
-    "whoami": Tool(whoami, "Who this token is, whether the user has allowed it, and which datasets it may use.", {}, (), "read",
+    "whoami": Tool(whoami, "Who this token is, whether the user has allowed it, and which datasets it may use. after continues a long list of datasets.",
+                   {"after": {"type": "string", "maxLength": 1000, "description": "Only the names of datasets that come after this one."}}, (), "read",
                    {"grant": "The grant's id.", "name": "What the agent called itself.", "status": "`pending`, `allowed` or another state of the grant.",
-                    "paused": "Whether the user, or all of the user's agents, are paused.", "datasets": "The names of the datasets this agent was given.",
+                    "paused": "Whether the user, or all of the user's agents, are paused.", "datasets": "The names of the datasets this agent may use.",
+                    "more": "Present where there are more names: how to get them.", "complete": "`false` where AnnZarro did not find every dataset.",
+                    "note": "What that means.",
                     "unusable": "Present where one of them cannot be used now: for each, why, and what to tell the user.",
                     "see_view": "Whether the user let this agent see their open view.", "scopes": "For each dataset, what the agent may receive of it.",
                     "level": "How much the agent may do without asking.", "max_level": "The most the user's settings allow it.",
@@ -566,6 +590,8 @@ def call(ctx, name, args):
             return entry.function(ctx, args)
     except ToolError:
         raise
+    except every.Busy:
+        raise ToolError("datasets_not_ready") from None
     except Exception as error:
         logger.exception("agent tool %s failed", name)
         raise ToolError("failed", f"The tool failed ({type(error).__name__}).") from None

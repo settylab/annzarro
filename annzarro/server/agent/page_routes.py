@@ -11,7 +11,7 @@ import re
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, tokens, views
+from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, tokens, views
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server import access, confinement
 from annzarro.server.policy import agents as settings
@@ -25,16 +25,23 @@ MAX_DATASET_PATH = 1000
 
 #: The version of the state the user saw (``grants.version``), sent with what raises. Read leniently: anything but the one now is an old one.
 SEEN = {"version": {}}
-ALLOW_BODY = Shape({"datasets": {"type": "array", "minItems": 1, "maxItems": MAX_DATASETS, "items": {"type": "string"}},
-                    "see_view": {"type": "boolean", "default": False}, "page": {"type": "string", "pattern": PAGE_ID}, **SEEN},
-                   required=("datasets",), closed=False, about="the datasets the user ticked, whether the agent may see the view, and the page they are in")
+ALLOW_BODY = Shape({"datasets": {"type": "array", "maxItems": MAX_DATASETS, "items": {"type": "string"}},
+                    "every": {"type": "boolean", "default": False}, "see_view": {"type": "boolean", "default": False}, "page": {"type": "string", "pattern": PAGE_ID}, **SEEN},
+                   required=("datasets",), closed=False, about="the datasets the user ticked (at least one, but with ``every``: every dataset the user can open), whether the agent may see "
+                                                                "the view, and the page they are in")
 LEVEL_BODY = Shape({"level": {"type": "string", "enum": list(levels.LEVELS)}, "page": {"type": "string", "pattern": PAGE_ID},
                     "renew": {"type": "boolean", "default": False}, **SEEN},
                    required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew)")
 SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean", "enum": [True]}, **SEEN}, required=("dataset", "add"),
                        about="add this dataset to an allowed grant")
-SCOPE_ADD_SEVERAL_BODY = Shape({"datasets": ALLOW_BODY.properties["datasets"], "add": {"type": "boolean", "enum": [True]}, **SEEN},
+SCOPE_ADD_SEVERAL_BODY = Shape({"datasets": {**ALLOW_BODY.properties["datasets"], "minItems": 1}, "add": {"type": "boolean", "enum": [True]}, **SEEN},
                                required=("datasets", "add"), about="add all of these datasets to an allowed grant, or none")
+SCOPE_REMOVE_BODY = Shape({"dataset": {"type": "string"}, "remove": {"type": "boolean", "enum": [True]}, **SEEN}, required=("dataset", "remove"),
+                          about="take a dataset away from an allowed grant")
+SCOPE_KEEP_OUT_BODY = Shape({**SCOPE_ADD_SEVERAL_BODY.properties, "keep_out": {"type": "boolean"}}, required=("datasets", "keep_out"),
+                            about="keep datasets out of every dataset the user can open, or let them back in: all of these or none")
+EVERY_BODY = Shape({"every": {"type": "boolean"}, **SEEN}, required=("every",),
+                   about="let the agent read every dataset the user can open, for 7 days from now, or no longer")
 SCOPE_VIEW_BODY = Shape({"see_view": {}, **SEEN}, required=("see_view",), about="the row's tick after Allow")
 SCOPE_SET_BODY = Shape({"dataset": {"type": "string"}, "images": {}, "values": {}, **SEEN}, required=("dataset",), closed=False,
                        about="what one dataset of a grant may hand out")
@@ -110,7 +117,7 @@ def _folders() -> list:
 
 def _names(rows) -> dict:
     """What the page calls each dataset of ``rows`` and of all the user's agents (``datasets.shown``): one name for one dataset in every answer."""
-    agents = grants.user_grants(store.read(_config()), _user())
+    agents = [{"datasets": [*grant["datasets"], *every.lately(grant)]} for grant in grants.user_grants(store.read(_config()), _user())]
     return datasets.shown(_config(), g.agent_user, list(dict.fromkeys(datasets.of_rows([*agents, *rows]))))
 
 
@@ -128,7 +135,9 @@ def _with_names(rows) -> tuple:
 
 def _agents(rows, grant_of) -> list:
     """The agents' rows, each with the names its agent is told of its datasets (``agent_calls``). ``grant_of``: id -> the grant as it is kept."""
-    return [{**row, "agent_calls": datasets.names(_config(), g.agent_user, grant_of[row["id"]]) if row["id"] in grant_of else {}} for row in rows]
+    def calls(grant):
+        return {**every.called_so(grant), **datasets.names(_config(), g.agent_user, grant)}
+    return [{**row, "agent_calls": calls(grant_of[row["id"]]) if row["id"] in grant_of else {}} for row in rows]
 
 
 def _records(rows, names_of=None):
@@ -157,18 +166,21 @@ def _records(rows, names_of=None):
 
 
 def _open_ones(opened) -> list:
-    """Which datasets of the user's agents, proposals, drawings and guides, as their rows keep them, are the one the asking page has open."""
+    """Which datasets of the user's agents, proposals, drawings and guides, as their rows keep them, are the one the asking page has open; and the
+    ids of the agents that may read that one because they may read every dataset."""
     if not opened:
         return []
     asked = [*proposals.stamp(_config(), _user()), *guides.cards(_config(), _user()), *(r for r in renders.read(_config())["requests"].values() if r["user"] == _user())]
     kept = {d for grant in store.read(_config())["grants"].values() if grant["user"] == _user() for d in grant["datasets"]}
-    return sorted(d for d in kept | {row["dataset"] for row in asked} if datasets.is_open(_config(), g.agent_user, d, opened))
+    ruled = [grant for grant in store.read(_config())["grants"].values() if grant["user"] == _user() and every.in_force(_config(), grant, grants.clock())]
+    return sorted([*(d for d in kept | {row["dataset"] for row in asked} if datasets.is_open(_config(), g.agent_user, d, opened)),
+                   *(grant["id"] for grant in ruled if datasets.named_in_grant(_config(), g.agent_user, grant, opened, kept=True) is not None)])
 
 
 def _against_open(rows, ones) -> list:
     """The rows, each with ``is_open``: whether its dataset, or one of an agent's, is one of ``ones`` (:func:`_open_ones`). Asked of what the row
     keeps, before a restricted user's rows are renamed: the names of two sections may differ for one dataset."""
-    return [{**row, "is_open": any(d in ones for d in (row["datasets"] if "datasets" in row else [row["dataset"]]))} for row in rows]
+    return [{**row, "is_open": any(d in ones for d in ([row["id"], *row["datasets"]] if "datasets" in row else [row["dataset"]]))} for row in rows]
 
 
 def get_state():
@@ -218,7 +230,8 @@ def void_pairing():
 # ---- the user's decisions on one grant -------------------------------------------------------------------------------------
 
 def _decide(gid, action, mutate, text, extra=None):
-    """Run ``mutate(data)`` -> grant under the store's lock and record it. ``text`` is a format string over ``name``."""
+    """Run ``mutate(data)`` -> grant under the store's lock and record it. ``text`` is a format string over ``name``, or makes the
+    record's words from the grant."""
     def run(data):
         grant = mutate(data)
         return dict(grant)
@@ -235,7 +248,7 @@ def _decide(gid, action, mutate, text, extra=None):
         return jsonify(_now(gid, grant))
     if action == "deny" and grant["status"] == "revoked":          # an Allow was there first
         action, text = "revoke", REVOKED
-    _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
+    _event(grant, text(grant) if callable(text) else activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
     return jsonify(_now(gid, grant))
 
 
@@ -269,15 +282,20 @@ def allow(gid):
     if refused:
         return _bad_datasets(body["datasets"], refused)
     chosen = list(chosen.values())
+    if not chosen and not body.get("every"):
+        return _bad_datasets()
     if bad is not None:
-        return guard.refuse("bad_page" if bad == "page" else "bad_see_view", 400)
+        return guard.refuse(f"bad_{bad}", 400)
     page = body.get("page")
-    see_view = ALLOW_BODY.clean(body)["see_view"]
+    asked = ALLOW_BODY.clean(body)
+    see_view = asked["see_view"]
+    if asked["every"] and not every.offered(_config(), _user()):
+        return guard.refuse("every_not_offered", 403)
     cap = settings.setting(_config(), "agent.images")
     called = datasets.names(_config(), g.agent_user, {"datasets": chosen})
     reply = _decide(gid, "allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, called=called,
-                                                            seen=body.get("version"), page=page),
-                   'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
+                                                            seen=body.get("version"), page=page, rule=every.new(grants.clock()) if asked["every"] else None),
+                   'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view, **({"every": True} if asked["every"] else {})})
     if reply.status_code == 200 and page:
         pages.pressed(_config(), _user(), page)
     if reply.status_code == 409 and not see_view:
@@ -350,6 +368,8 @@ def _add_datasets(gid, body):
         return guard.refuse("not_found", 404, **({"refused": refused} if several else {}))
     cap = settings.setting(_config(), "agent.images")
 
+    known = [every.identity(_config(), real) for real in chosen]
+
     def run(data):
         grant = grants.owned(data, _user(), gid)
         have = {datasets.file_of(_config(), g.agent_user, dataset) for dataset in grant["datasets"]}
@@ -357,9 +377,12 @@ def _add_datasets(gid, body):
         if grant["status"] == "allowed" and not new:
             grants.decided(grant)
             return dict(grant), new
-        called = datasets.names(_config(), g.agent_user, {**grant, "datasets": [*grant["datasets"], *new]})
-        return dict(grants.add_datasets(data, _user(), gid, new, images_cap=cap, most=MAX_DATASETS, called={dataset: called[dataset] for dataset in new},
-                                        seen=body.get("version"))), new
+        told = datasets.names(_config(), g.agent_user, {**grant, "datasets": [*grant["datasets"], *new]})
+        called = {dataset: told[dataset] for dataset in new}
+        grants.add_datasets(data, _user(), gid, new, images_cap=cap, most=MAX_DATASETS, called=called, seen=body.get("version"))
+        for one in known if grant.get("every") else ():
+            every.let_in(grant["every"], one)
+        return dict(grant), new
     try:
         grant, new = store.update(_config(), run)
     except grants.GrantError as error:
@@ -373,8 +396,117 @@ def _add_datasets(gid, body):
     return jsonify(_now(gid, grant))
 
 
+def _take_away(gid, body):
+    """"Take away": of a dataset given by name and of one the agent has under the rule. The dataset may be gone, or no longer the user's to open."""
+    if SCOPE_REMOVE_BODY.refusal(body) is not None:
+        return guard.refuse("bad_scope", 400)
+    config = _config()
+    if datasets.real_of(config, body["dataset"]) is None:
+        return guard.refuse("dataset_not_in_grant", 404)
+    dataset = datasets.whole(config, g.agent_user, body["dataset"])
+    real = datasets.real_of(config, dataset)
+    lost = _losing({real: dataset})
+    reply = _decide(gid, "scope_remove", lambda data: grants.take_away(data, _user(), gid, *lost(data, gid)[0]),
+                    lambda grant: activity.about(config, _user(), 'You took {dataset} away from "{name}".', dataset, name=grant["name"])["text"],
+                    {"about": datasets.said(config, g.agent_user, dataset), "dataset": datasets.audited(dataset)})
+    _took_away()
+    return reply
+
+
+def _losing(chosen):
+    """For ``{real path: how the page calls it}``: a function of the store and a grant's id that gives each as ``grants.take_away`` takes it."""
+    config = _config()
+    known = {real: every.identity(config, real) for real in chosen}
+
+    def rows(data, gid):
+        grant = grants.owned(data, _user(), gid)
+        told = datasets.names(config, g.agent_user, grant)
+        have = {entry: datasets.real_of(config, entry) for entry in grant["datasets"]}
+        return [([entry for entry, its in have.items() if entry == dataset or its == real], known[real], dataset, told)
+                for real, dataset in chosen.items()]
+    return rows
+
+
+def _took_away():
+    views.drop(_config(), _user())                  # it may be a view of this dataset; the page sends its view again where one may still be seen
+    _stop_drawings()
+
+
+def _keep_out(gid, body):
+    """Datasets kept out of the rule, before it is set or while it holds, and the way back for them."""
+    refused = SCOPE_KEEP_OUT_BODY.refusal(body)
+    if refused is not None:
+        return _bad_datasets() if refused == "datasets" else guard.refuse("bad_scope", 400)
+    raw = body["datasets"]
+    if not body["keep_out"]:
+        def meant(paths):
+            names = _kept_names(paths)
+            found = {path for path in paths if path in raw or names[path] in raw and datasets.restricted(g.agent_user)}
+            return found if len(found) == len(set(raw)) else None
+        return _decide(gid, "every_let_back", lambda data: grants.let_back(data, _user(), gid, meant, body.get("version")),
+                       'You no longer keep some datasets out of what "{name}" may read.', {"datasets": len(raw)})
+    if not every.offered(_config(), _user()):
+        return guard.refuse("every_not_offered", 403)
+    chosen, refused = _clean_datasets(raw)
+    if refused:
+        return _bad_datasets(raw, refused)
+    lost = _losing(chosen)
+    reply = _decide(gid, "every_keep_out", lambda data: grants.keep_out(data, _user(), gid, lost(data, gid)),
+                    'You keep some datasets out of what "{name}" may read.', {"datasets": len(chosen)})
+    if reply.status_code == 200:
+        _took_away()
+    return reply
+
+
+def _kept_names(paths) -> dict:
+    return _names([{"datasets": paths}])
+
+
+def get_lists(gid):
+    """The datasets of one agent that the state only counts: those it used under the rule and those the user keeps out."""
+    try:
+        told = every.lists(grants.owned(store.read(_config()), _user(), gid))
+    except grants.GrantError as error:
+        return _error(error, gid)
+    names = _kept_names([*told["used"], *told["out"]])
+    if datasets.restricted(g.agent_user):          # their page learns no path: it sends the names back
+        told = {key: [names[path] for path in paths] for key, paths in told.items()}
+        names = {name: name for name in names.values()}
+    return jsonify({**told, "dataset_names": names})
+
+
+def set_every(gid):
+    body = guard.body()
+    if EVERY_BODY.refusal(body) is not None:
+        return guard.refuse("bad_every", 400)
+    on = body["every"]
+    if on and not every.offered(_config(), _user()):
+        return guard.refuse("every_not_offered", 403)
+    reply = _decide(gid, "every", lambda data: grants.set_every(data, _user(), gid, on, grants.clock(), body.get("version")),
+                    'You let "{name}" read every dataset you can open, for 7 days.' if on else '"{name}" reads only the datasets you name.', {"every": on})
+    if not on:
+        views.drop(_config(), _user())
+        _stop_drawings()
+    return reply
+
+
+def get_every():
+    """How many datasets the rule would reach for this user, for the words beside the tick."""
+    if not every.offered(_config(), _user()):
+        return guard.refuse("every_not_offered", 403)
+    try:
+        found = every.found(_config(), g.agent_user)
+    except every.Busy:
+        return guard.refuse("datasets_not_ready", 503)
+    return jsonify({"count": len(found.datasets), "complete": found.complete, "left_out": found.left_out})
+
+
 def scope(gid):
     body = guard.body()
+    if "remove" in body:
+        return _take_away(gid, body)
+    if "keep_out" in body:
+        return _keep_out(gid, body)
     if "add" in body:
         return _add_datasets(gid, body)
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
@@ -506,7 +638,10 @@ ROUTES = (
     Route("grant_revoke", "POST", "grants/<gid>/revoke", revoke),
     Route("grant_pause", "POST", "grants/<gid>/pause", pause),
     Route("grant_resume", "POST", "grants/<gid>/resume", resume, RESUME_BODY),
-    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "add_several": SCOPE_ADD_SEVERAL_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
+    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "add_several": SCOPE_ADD_SEVERAL_BODY, "remove": SCOPE_REMOVE_BODY, "keep_out": SCOPE_KEEP_OUT_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
+    Route("grant_every", "POST", "grants/<gid>/every", set_every, EVERY_BODY),
+    Route("every", "GET", "every", get_every),
+    Route("grant_lists", "GET", "grants/<gid>/every", get_lists),
     Route("grant_level", "POST", "grants/<gid>/level", level, LEVEL_BODY),
     Route("pause_all", "POST", "pause-all", pause_all, PAUSE_ALL_BODY),
     Route("revoke_all", "POST", "revoke-all", revoke_all),
@@ -515,8 +650,8 @@ ROUTES = (
 )
 
 
-#: no visitor's: a visitor's agent connects by a request code alone
-OWNERS = ("pairing_make", "pairing_void")
+#: no visitor's: a visitor's agent connects by a request code alone, and reads the datasets named for it alone
+OWNERS = ("pairing_make", "pairing_void", "grant_every", "grant_lists", "every")
 
 
 def add_to(bp):

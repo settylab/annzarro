@@ -2,17 +2,13 @@
  "grant_allow": [
   {
    "body": {
-    "datasets": [
-     "x"
-    ]
+    "datasets": []
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "unknown_key": 1
    },
    "refusal": null
@@ -70,12 +66,6 @@
   {
    "body": {
     "datasets": "x"
-   },
-   "refusal": "datasets"
-  },
-  {
-   "body": {
-    "datasets": []
    },
    "refusal": "datasets"
   },
@@ -219,279 +209,419 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
+    "every": false
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": null
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": 0
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": 1.5
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": ""
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": []
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": {}
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
     "see_view": false
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": null
    },
    "refusal": "see_view"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": true
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": 0
    },
    "refusal": "see_view"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": 1.5
    },
    "refusal": "see_view"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": ""
    },
    "refusal": "see_view"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": "x"
    },
    "refusal": "see_view"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": []
    },
    "refusal": "see_view"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "see_view": {}
    },
    "refusal": "see_view"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef"
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": null
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": true
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": 0
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": 1.5
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": ""
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "x"
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": []
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": {}
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcde"
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef0"
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789ABCDEF"
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "gggggggggggggggg"
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef\n"
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "version": "x"
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "version": null
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "version": true
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "version": 0
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "version": 1.5
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "version": ""
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "version": []
    },
    "refusal": null
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
+    "version": {}
+   },
+   "refusal": null
+  }
+ ],
+ "grant_every": [
+  {
+   "body": {
+    "every": false
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "every"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "every": null
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "every": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": 0
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "every": 1.5
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "every": ""
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "every": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "every": []
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "every": {}
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "every": false,
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "every": false,
     "version": {}
    },
    "refusal": null
@@ -1961,6 +2091,730 @@
   {
    "body": {
     "dataset": "x",
+    "version": {}
+   },
+   "refusal": null
+  }
+ ],
+ "grant_scope/keep_out": [
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "datasets"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": null,
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": true,
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": 0,
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": 1.5,
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": "",
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": "x",
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": {},
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x",
+     null
+    ],
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "datasets": [
+     1
+    ],
+    "keep_out": false
+   },
+   "refusal": "datasets"
+  },
+  {
+   "body": {
+    "add": true,
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": null,
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 0,
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 1.5,
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "",
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "x",
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": [],
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": {},
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 1,
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "nope",
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": false,
+    "version": {}
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ]
+   },
+   "refusal": "keep_out"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": null
+   },
+   "refusal": "keep_out"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": 0
+   },
+   "refusal": "keep_out"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": 1.5
+   },
+   "refusal": "keep_out"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": ""
+   },
+   "refusal": "keep_out"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": "x"
+   },
+   "refusal": "keep_out"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": []
+   },
+   "refusal": "keep_out"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "keep_out": {}
+   },
+   "refusal": "keep_out"
+  }
+ ],
+ "grant_scope/remove": [
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "dataset"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "remove": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": null,
+    "remove": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": true,
+    "remove": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": 0,
+    "remove": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": 1.5,
+    "remove": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": "",
+    "remove": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": [],
+    "remove": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": {},
+    "remove": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": "x"
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": null
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": 0
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": 1.5
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": ""
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": "x"
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": []
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": {}
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": 1
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": "nope"
+   },
+   "refusal": "remove"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "remove": true,
     "version": {}
    },
    "refusal": null
@@ -4229,9 +5083,7 @@
  "request_paste": [
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x"
    },
@@ -4239,9 +5091,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "unknown_key": 1
@@ -4270,18 +5120,14 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef"
    },
    "refusal": "request"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": null
    },
@@ -4289,9 +5135,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": true
    },
@@ -4299,9 +5143,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": 0
    },
@@ -4309,9 +5151,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": 1.5
    },
@@ -4319,9 +5159,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": ""
    },
@@ -4329,9 +5167,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": []
    },
@@ -4339,9 +5175,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": {}
    },
@@ -4349,9 +5183,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
    },
@@ -4359,9 +5191,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
    },
@@ -4369,18 +5199,14 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "request": "x"
    },
    "refusal": "page"
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": null,
     "request": "x"
    },
@@ -4388,9 +5214,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": true,
     "request": "x"
    },
@@ -4398,9 +5222,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": 0,
     "request": "x"
    },
@@ -4408,9 +5230,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": 1.5,
     "request": "x"
    },
@@ -4418,9 +5238,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "",
     "request": "x"
    },
@@ -4428,9 +5246,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "x",
     "request": "x"
    },
@@ -4438,9 +5254,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": [],
     "request": "x"
    },
@@ -4448,9 +5262,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": {},
     "request": "x"
    },
@@ -4458,9 +5270,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcde",
     "request": "x"
    },
@@ -4468,9 +5278,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef0",
     "request": "x"
    },
@@ -4478,9 +5286,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789ABCDEF",
     "request": "x"
    },
@@ -4488,9 +5294,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "gggggggggggggggg",
     "request": "x"
    },
@@ -4498,9 +5302,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef\n",
     "request": "x"
    },
@@ -4508,9 +5310,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": "x",
     "request": "x"
@@ -4519,9 +5319,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": null,
     "request": "x"
@@ -4530,9 +5328,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": true,
     "request": "x"
@@ -4541,9 +5337,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": 0,
     "request": "x"
@@ -4552,9 +5346,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": 1.5,
     "request": "x"
@@ -4563,9 +5355,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": "",
     "request": "x"
@@ -4574,9 +5364,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": [],
     "request": "x"
@@ -4585,9 +5373,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "replaces": {},
     "request": "x"
@@ -4644,14 +5430,6 @@
   {
    "body": {
     "datasets": "x",
-    "page": "0123456789abcdef",
-    "request": "x"
-   },
-   "refusal": "datasets"
-  },
-  {
-   "body": {
-    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x"
    },
@@ -4807,9 +5585,88 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
+    "every": false,
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": null,
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": true,
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": 0,
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": 1.5,
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": "",
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": "x",
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": [],
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
+    "every": {},
+    "page": "0123456789abcdef",
+    "request": "x"
+   },
+   "refusal": "every"
+  },
+  {
+   "body": {
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": false
@@ -4818,9 +5675,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": null
@@ -4829,9 +5684,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": true
@@ -4840,9 +5693,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": 0
@@ -4851,9 +5702,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": 1.5
@@ -4862,9 +5711,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": ""
@@ -4873,9 +5720,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": "x"
@@ -4884,9 +5729,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": []
@@ -4895,9 +5738,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "see_view": {}
@@ -4906,9 +5747,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": "x"
@@ -4917,9 +5756,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": null
@@ -4928,9 +5765,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": true
@@ -4939,9 +5774,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": 0
@@ -4950,9 +5783,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": 1.5
@@ -4961,9 +5792,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": ""
@@ -4972,9 +5801,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": []
@@ -4983,9 +5810,7 @@
   },
   {
    "body": {
-    "datasets": [
-     "x"
-    ],
+    "datasets": [],
     "page": "0123456789abcdef",
     "request": "x",
     "version": {}

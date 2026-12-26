@@ -10,8 +10,9 @@ import json
 
 from flask import request
 
+from annzarro.server import access
 from annzarro.server.policy import agents as settings
-from . import activity, grants, key_grants, levels, owner, pairing, reach, store, views
+from . import activity, every, grants, key_grants, levels, owner, pairing, reach, store, views
 from .instance import instance_id
 
 PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: [], "proposals": lambda config, user: [],
@@ -38,7 +39,7 @@ def etag(config, user, instance, token=None, page=None, against=None) -> str:
     code = pairing.current(data, user, now)
     parts = [grants.listed(config, data, user, now, page), key_grants.requests_for(config, data, user, page), grants.user_version(data, user),
              activity.of(config, user, limit=TAIL), instance, user, code and code["expires_ts"], data["paused"].get(user, False),
-             views.held(config, user), settings.setting(config, "agent.values"), levelled, _unlock(config, token), others, against]
+             views.held(config, user), settings.setting(config, "agent.values"), every.offered(config, user), levelled, _unlock(config, token), others, against]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 
 
@@ -72,6 +73,8 @@ def build(config, user, token=None, page=None) -> dict:
     tail, _ = activity.of(config, user, limit=TAIL)        # read last: what the providers end is recorded
     return {**({"owner": unlock} if unlock else {}),
         "policy": {"images": settings.setting(config, "agent.images"), "values": settings.setting(config, "agent.values"),
+                   "every_dataset": every.offered(config, user),
+                   **({"every_of_all_users": True} if user.startswith("user:") and access.is_admin(user[5:]) else {}),
                    "public_url": public_url or None, "reach_note": note or None, "reach": reach.facts(config, local_connect=local, visitor=visitor),
                    **({"visitors": True} if settings.visitors_on(config) else {})},
         "view_held": views.held(config, user),         # false: the page that has a seeing grant sends its view again

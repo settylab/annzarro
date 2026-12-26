@@ -244,7 +244,7 @@ def test_a_name_told_only_while_the_user_was_restricted_is_never_another_dataset
     access.set_restricted(app.config, "bob", False)
     assert ask(agent, "whoami")["datasets"] == ["study/a.zarr"]
     assert tab.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "add": True, "version": tab.row(gid)["version"]}).status_code == 200
-    assert ask(agent, "whoami")["datasets"] == ["study/a.zarr", "a.zarr (2)"]
+    assert ask(agent, "whoami")["datasets"] == ["a.zarr (2)", "study/a.zarr"]
     grant = store.read(app.config)["grants"][gid]
     with app.app_context():
         assert datasets.named_in_grant(app.config, "bob", grant, "a.zarr (2)") == str(tmp_path / "data" / "a.zarr")

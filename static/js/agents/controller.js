@@ -25,7 +25,7 @@ import { createTold } from './told.js';
 import { createEnded } from './ended.js';
 import { messageCount } from './panel-requests.js';
 import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
-import { allowWithDatasets, chooseForAgent } from './choose-datasets.js';
+import { chooseToKeepOut, allowWithDatasets, chooseForAgent } from './choose-datasets.js';
 import { endChoosing } from '../utils/dataset-choosing.js';
 import { stillHeld } from './open-dataset.js';
 import { createGuides } from './guide-run.js';
@@ -214,7 +214,7 @@ export function createController(env) {
                     grant = held;
                     return {};
                 },
-                ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], ...kept }),
+                ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], look: () => api.everyFound(), ...kept }),
                 send: async (answer) => {
                     let refused = null;
                     await act(grant.id, async (a) => {
@@ -248,6 +248,26 @@ export function createController(env) {
             await poller.kick();
             panel.focusAfter(place);
         },
+        keepOut: async (grant) => {
+            const place = panel.placeOf(grant.id);
+            const still = watch();
+            panel.say(null);
+            try {
+                const { out, dataset_names: names } = await api.everyLists(grant.id);
+                if (!still()) return;
+                await chooseToKeepOut(grant, { out, names,
+                    keep: async (paths) => {
+                        try { await ask((a) => a.keepOut(grant.id, paths, grant.version)); return null; } catch (error) {
+                            if (error.code === 'locked') return null;
+                            if (error.data && error.data.refused) return { refused: error.data.refused };
+                            return { message: error.code === 'too_many_kept_out' ? 'Nothing was kept out: that is more than AnnZarro can keep out for one agent.' : notDone(error) };
+                        }
+                    } });
+            } catch (error) { if (still()) panel.say(place, notDone(error)); return; }
+            await poller.kick();
+            panel.focusAfter(place);
+        },
+        everyLists: (grant) => api.everyLists(grant.id),
         told, ended, toldKey: () => dismissed,
         repaint: (about) => {
             const place = panel.placeOf(about);
@@ -257,7 +277,7 @@ export function createController(env) {
             panel.focusAfter(place);
         },
         usePage: (grant) => act(grant.id, (a) => a.usePage(grant.id, ownPage(), grant.version)),
-        paste: createPasting({ state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look: () => poller.kick(), notDone, shown: (id) => panel.showRequest(id), watch }),
+        paste: createPasting({ found: () => api.everyFound(), state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look: () => poller.kick(), notDone, shown: (id) => panel.showRequest(id), watch }),
         draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
         decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,

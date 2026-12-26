@@ -463,10 +463,16 @@
  },
  {
   "name": "whoami",
-  "description": "Who this token is, whether the user has allowed it, and which datasets it may use. Budget: read, 60 calls a minute.",
+  "description": "Who this token is, whether the user has allowed it, and which datasets it may use. after continues a long list of datasets. Budget: read, 60 calls a minute.",
   "inputSchema": {
    "type": "object",
-   "properties": {},
+   "properties": {
+    "after": {
+     "type": "string",
+     "maxLength": 1000,
+     "description": "Only the names of datasets that come after this one."
+    }
+   },
    "required": [],
    "additionalProperties": false
   }

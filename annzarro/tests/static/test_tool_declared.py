@@ -60,7 +60,8 @@ HANDLER_LIMITS = [
 #: listed, is always a failure).
 NOT_REACHED = {
     "pair": {"transport_reason": "only behind an undeclared proxy", "transport_note": "only over plain HTTP"},
-    "whoami": {"unusable": "only where a dataset of the grant cannot be used (``test_agent_dataset_refused``)"},
+    "whoami": {"unusable": "only where a dataset of the grant cannot be used (``test_agent_dataset_refused``)",
+               **dict.fromkeys(("more", "complete", "note"), "only where the user lets the agent read every dataset (``test_agent_every_dataset``)")},
     "render": {"findings": "only for a set with errors (``test_agent_render_tools``)"},
     "get_render": {"results": "only once a page has drawn", "layout": "only once a page has drawn a layout",
                    "next": "only once a page has drawn, or while the server is busy"},

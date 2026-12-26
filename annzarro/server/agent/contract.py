@@ -17,7 +17,7 @@ import os
 from typing import Any
 
 from . import guide_controls, guide_routes
-from . import grants, instance, levels, owner, pairing, proposal_form, proposal_routes, render_images, render_routes, renders, views
+from . import every, grants, instance, levels, owner, pairing, proposal_form, proposal_routes, render_images, render_routes, renders, views
 from . import desktop, key_grants, page_routes, pages, request_routes, stage, visitors
 from annzarro.agent import wire
 from .shape import INSTANCE_ID, PAGE_ID, SHA256
@@ -77,6 +77,7 @@ def build() -> dict:
             "viewResendS": views.RESEND_S,
             "pairingCodeS": pairing.TTL_S,
             "requestS": key_grants.REQUEST_S,
+            "everyDatasetS": every.DAYS * 86400,
             "pageAskS": pages.ASK_S,
             "unlockKeyS": owner.KEY_TTL_S,
             "nameChars": grants.NAME_CHARS,

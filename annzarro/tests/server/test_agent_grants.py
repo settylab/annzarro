@@ -19,7 +19,7 @@ from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "guides", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
-GRANT_KEYS = {"id", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
+GRANT_KEYS = {"every", "id", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 STATE_ONLY = {"is_open"}           # an answer to a decision does not say it: only the state is asked with the open dataset
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "program", "desktop", "local_connect", "host_known", "hosted"}
@@ -61,7 +61,7 @@ def test_state_has_the_documented_shape_before_any_code_exists(world):
     assert body["grants"] == [] and body["requests"] == [] and body["pairing"] is None and body["renders"] == [] and body["proposals"] == [] and body["drawn"] == [] and body["paused"] is False
     assert body["login"] is bool(app.config["auth_enabled"]) and body["owner_warning"] is (not app.config["auth_enabled"])
     policy = body["policy"]
-    assert set(policy) == {"images", "values", "public_url", "reach_note", "reach"}
+    assert set(policy) == {"images", "values", "every_dataset", "public_url", "reach_note", "reach"}
     assert (policy["images"], policy["values"], policy["public_url"], policy["reach_note"]) == ("on", not app.config["auth_enabled"], None, None)
     assert set(policy["reach"]) == REACH_KEYS
     assert policy["reach"]["local_connect"] is (not app.config["auth_enabled"]) and policy["reach"]["listen_loopback"] is True

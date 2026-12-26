@@ -220,8 +220,12 @@
     "words": "4f53cda18c2b"
   },
   "whoami": {
-    "shape": "643d54371042",
+    "shape": "4f3dee5ba580",
     "words": "4f53cda18c2b"
+  },
+  "whoami.after": {
+    "shape": "72fff14c1fcd",
+    "words": "0710bb1a5f41"
   },
   "withdraw_proposal": {
     "shape": "74a08a3b671d",

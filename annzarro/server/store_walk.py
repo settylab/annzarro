@@ -40,13 +40,12 @@ def iter_stores(config, scope=None, user=None, deadline=None, max_depth=6, max_v
     from .routes import data_routes, dataset_folders as df
     stats = stats if stats is not None else WalkStats()
     data_dir = os.path.expanduser(config.get("data_dir"))
-    top_skip = panel_sets.top_level_skip(config)
     stores = []
     if scope is not None:
         if not os.path.isdir(scope):
             raise FileNotFoundError(scope)
         if df.is_store_dir(scope, os.path.basename(scope.rstrip(os.sep))):
-            return _walk(config, data_dir, [], [], set(), None, user, deadline, max_depth, max_visited, stats, data_routes, df, top_skip)
+            return _walk(config, data_dir, [], [], set(), None, user, deadline, max_depth, max_visited, stats, data_routes, df)
         queue, seen = [(scope, 0)], {os.path.realpath(scope)}
     elif user:
         queue, seen = [], set()
@@ -65,15 +64,35 @@ def iter_stores(config, scope=None, user=None, deadline=None, max_depth=6, max_v
             if real not in seen:
                 seen.add(real)
                 queue.append((root["path"], 1))
-    return _walk(config, data_dir, stores, queue, seen, scope, user, deadline, max_depth, max_visited, stats, data_routes, df, top_skip)
+    return _walk(config, data_dir, stores, queue, seen, scope, user, deadline, max_depth, max_visited, stats, data_routes, df)
 
 
-def _walk(config, data_dir, stores, queue, seen, scope, user, deadline, max_depth, max_visited, stats, data_routes, df, top_skip):
+def _skipped(config, data_dir, folder):
+    """The names of ``folder`` that no walk looks at, beside hidden ones."""
+    top = panel_sets.top_level_skip(config) if os.path.realpath(folder) == os.path.realpath(data_dir) else ()
+    return top + panel_sets.state_folders_in(config, folder)
+
+
+def still_leads(config, start, path, user=None):
+    """Whether a walk that begins at ``start`` would still come to the store ``path`` below it: every step is judged anew, as the walk judges it."""
+    from .routes import dataset_folders as df
+    data_dir = os.path.expanduser(config.get("data_dir"))
+    folder, *names = start, *os.path.relpath(path, start).split(os.sep)
+    for i, name in enumerate(names):
+        if name.startswith(".") or name in _skipped(config, data_dir, folder):
+            return False
+        entry = df._entry(data_dir, folder, name)
+        if entry is None or entry["kind"] != ("store" if i == len(names) - 1 else "folder") or user and not access.may_read(user, entry["path"]):
+            return False
+        folder = entry["path"]
+    return True
+
+
+def _walk(config, data_dir, stores, queue, seen, scope, user, deadline, max_depth, max_visited, stats, data_routes, df):
     yield from stores
     while queue and not stats.truncated:
         folder, depth = queue.pop(0)
-        skip = top_skip if os.path.realpath(folder) == os.path.realpath(data_dir) else ()
-        skip = skip + panel_sets.state_folders_in(config, folder)
+        skip = _skipped(config, data_dir, folder)
         for name in data_routes._listdir(folder):
             if name in skip or name.startswith("."):
                 continue

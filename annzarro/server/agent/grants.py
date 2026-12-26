@@ -25,7 +25,7 @@ from annzarro.agent.messages import NAME_CHARS, clean_name  # noqa: F401  (their
 
 from annzarro.server.policy import agents as settings
 
-from . import levels, machine, pages
+from . import every, levels, machine, pages
 
 #: At most this many agents per user (amendment 1, limits).
 MAX_AGENTS = 5
@@ -190,6 +190,14 @@ def same_name_as(data, grant, now):
     return older[0]["id"] if older else None
 
 
+def scope_of(grant, dataset) -> dict:
+    """What the user chose for ``dataset``. One the agent has under the rule (:mod:`.every`) asks for each drawing and never has Values.
+    That the agent may read it at all is asked elsewhere (``datasets.refusal``)."""
+    if dataset in grant["scopes"] or not (grant.get("every") or {}).get("until"):
+        return grant["scopes"].get(dataset) or {}
+    return {"images": "ask", "values": False}
+
+
 def scopes_now(config, grant) -> dict:
     """What the agent may receive of each dataset as it is now: a Values tick counts only while ``agent.values`` offers it."""
     offered = config is None or settings.setting(config, "agent.values")
@@ -206,7 +214,7 @@ def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:
             "last_used": iso(grant.get("last_used_ts")), "last_address": grant.get("last_address"),
             "datasets": list(grant["datasets"]), **levels.of(config, grant), "see_view": bool(grant["see_view"]),
             "scopes": scopes_now(config, grant), "paused": bool(grant["paused"] or user_paused),
-            "expires": iso(grant["expires_ts"])}
+            "expires": iso(grant["expires_ts"]), "every": every.shown(config, grant, clock())}
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
         out["same_name_as"] = same_name_as(data, grant, clock())
@@ -322,13 +330,13 @@ def default_images(images_cap="on"):
     return "ask" if CAP_RANK[images_cap] >= CAP_RANK["ask"] else "off"
 
 
-def given(datasets, see_view, images_cap, called) -> dict:
-    """What an allowed agent may have, as its row keeps it."""
-    return {"datasets": list(datasets), "see_view": bool(see_view), "called": dict(called or {}),
+def given(datasets, see_view, images_cap, called, rule=None) -> dict:
+    """What an allowed agent may have, as its row keeps it. ``rule``: the user ticked "every dataset I can open" (:func:`.every.new`)."""
+    return {**({"every": rule} if rule else {}), "datasets": list(datasets), "see_view": bool(see_view), "called": dict(called or {}),
             "scopes": {d: {"images": default_images(images_cap), "values": False} for d in datasets}}
 
 
-def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None, seen=None, page=None):
+def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None, seen=None, page=None, rule=None):
     """``called``: ``{dataset: the name the agent is told}`` at this moment; a dataset the user loses has no name of its own any more.
     ``page``: the page the user pressed in, to which an agent with a key then belongs."""
     grant = owned(data, user, gid)
@@ -340,10 +348,12 @@ def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None
     current(data, grant, seen)
     if grant["status"] != "pending" or not live(grant, now):
         raise GrantError(MOVED if grant.get("key") else "not_pending", 409)
+    if rule and not grant.get("key"):
+        raise GrantError("every_not_offered", 403)            # whoever reads a token is the agent
     paused = grant["paused"]
     move(data, grant, "allow", now, page_open=page is not None)
     grant["paused"] = paused                  # an agent with a token may have been paused while it waited, and Allow is no Resume
-    grant.update(given(datasets, see_view, images_cap, called))
+    grant.update(given(datasets, see_view, images_cap, called, rule))
     if grant.get("key"):
         del grant["request_ends_ts"]
         grant.update(page=page, expires_ts=now + TOKEN_DAYS * 86400, last_used_ts=now, told={"what": "connected", "at": now})
@@ -456,6 +466,80 @@ def add_datasets(data, user, gid, datasets, *, images_cap="on", most, called, se
     grant["datasets"] += datasets
     grant.setdefault("called", {}).update(called)
     grant["scopes"].update({dataset: {"images": default_images(images_cap), "values": False} for dataset in datasets})
+    decided(grant)
+    return grant
+
+
+def set_every(data, user, gid, on, now, seen=None):
+    """The rule "every dataset I can open here" for an allowed agent with a key: set or renewed (a raise), or switched off. What the user keeps out
+    stays kept out for the next time. That it is offered here at all the caller asks (:func:`.every.offered`)."""
+    grant = owned(data, user, gid)
+    current(data, grant, seen, raises=on)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    if on and not grant.get("key"):
+        raise GrantError("every_not_offered", 403)
+    if on:
+        grant["every"] = every.new(now, grant.get("every"))
+    elif grant.get("every"):
+        grant["every"] = every.none(grant["every"]) if grant["every"]["out"] else None
+    decided(grant)
+    return grant
+
+
+def keep_out(data, user, gid, rows):
+    """The user keeps datasets out of the rule, also before it is set: ``rows`` as :func:`take_away` takes each of them. One given by name is taken
+    away with it. All or none."""
+    grant = owned(data, user, gid)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    if not grant.get("key"):
+        raise GrantError("every_not_offered", 403)
+    rule = grant.get("every") or every.none()
+    if len(rule["out"]) + sum(known not in rule["out"] for _, known, *_ in rows) > every.MAX_OUT:
+        raise GrantError("too_many_kept_out", 409)
+    grant["every"] = rule
+    for row in rows:
+        take_away(data, user, gid, *row)
+    return grant
+
+
+def let_back(data, user, gid, find, seen):
+    """The way back for datasets kept out: ``find(paths)`` gives those of the kept paths that are meant, or None where one is not kept out."""
+    grant = owned(data, user, gid)
+    current(data, grant, seen)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    rule = grant.get("every") or every.none()
+    paths = find([row["path"] for row in rule["out"]])
+    if not paths:
+        raise GrantError("dataset_not_in_grant", 404)
+    for known in [row for row in rule["out"] if row["path"] in paths]:
+        every.let_in(rule, known)
+    decided(grant)
+    return grant
+
+
+def take_away(data, user, gid, entries, known, called, told):
+    """The agent loses a dataset: ``entries``, what the grant calls it (none where it has it under the rule alone); ``told``: the name the
+    agent is told now of each dataset of the grant (``datasets.names``). They are written down first, so that no other dataset gets the name of this one. ``known``: what it is known by
+    (:func:`.every.identity`), ``called``: what the page called it; where the user ever set the rule for this agent, it stays out of it. It lowers, so it always applies."""
+    grant = owned(data, user, gid)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    if not entries and not grant.get("every"):
+        raise GrantError("dataset_not_in_grant", 404)
+    called_so, once = grant.setdefault("called", {}), grant.setdefault("once_called", {})
+    for entry, name in ((entry, told[entry]) for entry in grant["datasets"] if entry in told):          # of several, some are gone by now
+        if called_so.setdefault(entry, name) != name:
+            once.setdefault(name, entry)
+    for entry in entries:
+        grant["datasets"].remove(entry)
+        grant["scopes"].pop(entry, None)
+        for name in [called_so.pop(entry), *(name for name, stored in once.items() if stored == entry)]:
+            once[name] = known["path"]
+    if grant.get("every"):
+        every.keep_out(grant["every"], known, called)
     decided(grant)
     return grant
 

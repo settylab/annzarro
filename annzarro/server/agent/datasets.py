@@ -104,6 +104,13 @@ def is_open(config, user_name, stored, opened) -> bool:
     return real is not None and file_of(config, user_name, stored) == real
 
 
+def real_of(config, stored) -> Optional[str]:
+    """The real path that ``stored`` (an entry, a path) names, whether or not anything is there and whoever may read it."""
+    if not isinstance(stored, str) or not stored or len(stored) > 1000 or "\x00" in stored or "://" in stored:
+        return None
+    return os.path.realpath(spelled(config, stored))
+
+
 def _data_dir(config) -> str:
     from annzarro.utils.paths import default_data_dir
     return os.path.abspath(os.path.expanduser(config.get("data_dir") or str(default_data_dir())))
@@ -166,7 +173,8 @@ def _name(config, user_name, stored) -> str:
 
 
 def _told_before(grant) -> list:
-    """``[(name, the grant's own entry)]`` of every name its agent was told: at Allow and Add (``called``), and since (``once_called``, :func:`note_told`)."""
+    """``[(name, the grant's own entry)]`` of every name its agent was told: at Allow and Add (``called``), and since
+    (``once_called``): :func:`note_told`, the first use under the rule (:mod:`.every`), and of a dataset that was taken away, with its real path."""
     return [(name, stored) for stored, name in (grant.get("called") or {}).items()] + list((grant.get("once_called") or {}).items())
 
 
@@ -182,7 +190,7 @@ def names(config, user_name, grant) -> dict:
     for stored in entries:
         name = called.get(stored)
         if name is None or name in taken or hidden and not ("/" + _name(config, user_name, stored)).endswith("/" + name):
-            others = taken | {name for name, holder in before if holder != stored} | {name for holder, name in of_page.items() if holder != stored}
+            others = taken | {name for name, holder in before if holder != stored and (holder in entries or real_of(config, holder) != real_of(config, stored))} | {name for holder, name in of_page.items() if holder != stored}
             name = first = of_page[stored] if hidden else _name(config, user_name, stored)
             n = 1
             while name in others:
@@ -246,7 +254,7 @@ def said(config, user_name, stored):
 
 def of_rows(rows) -> list:
     """The datasets that agents' rows, drawings, proposals, guides and records name."""
-    return [d for row in rows for d in row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])]
+    return [d for row in rows for d in [*(row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])), *(row.get("every") or {}).get("read", ())]]
 
 
 def for_page(user_name, rows, names_of) -> tuple:
@@ -266,6 +274,8 @@ def for_page(user_name, rows, names_of) -> tuple:
             row["dataset"] = names_of[row["dataset"]]
         if "datasets" in row:
             row["datasets"] = list(dict.fromkeys(names_of[d] for d in row["datasets"]))
+        if row.get("every"):
+            row["every"] = {**row["every"], "read": [names_of[d] for d in row["every"]["read"]]}
         if "scopes" in row:         # of two spellings of one dataset the first counts (``named_in_grant``)
             scopes, row["scopes"] = row["scopes"], {}
             for stored, scope in scopes.items():
@@ -277,13 +287,62 @@ def for_page(user_name, rows, names_of) -> tuple:
 
 
 def named_in_grant(config, user_name, grant, text, kept=False):
-    """The grant's own entry for the dataset ``text`` when the user can still read it, else None. Records and answers name a dataset by this,
-    never by what a caller wrote (M2-CONTRACT 3h item 6, C3).
+    """The grant's own entry for the dataset ``text`` (the entry, the name an agent was told, or a path) when the user can still read it,
+    else None. Records and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3). A dataset the agent has
+    under the rule (:mod:`.every`) has no entry: it is named by its path.
 
     ``text`` is what an agent says: the name it was told, else an entry or a path. With ``kept`` it is what AnnZarro kept or the user's page
-    sends: an entry or a path, and never a name an agent was told, which may be the spelling of another entry."""
+    sends: an entry or a path, and never a name an agent was told, which may be the spelling of another entry. Only then may it be the path of a
+    dataset under the rule; an agent has to use a name of the rule's list, and a name it was told of a dataset stays that one's. Raises
+    ``every.Busy`` where the list is not known yet."""
+    from . import every
+    now = grants_clock()
+    ruled = every.in_force(config, grant, now)
+    if not kept:
+        told = _told_name(config, user_name, grant, text)
+        named = None if told is None else _given(config, user_name, grant, told)
+        if named is None and ruled:
+            named = every.called(config, user_name, grant, text, now)
+        if named is not None or told is not None:
+            return named
     entry = _entry(config, user_name, grant, text, kept)
-    real = resolve(config, user_name, text) if entry is None else file_of(config, user_name, entry)
+    named = _given(config, user_name, grant, text if entry is None else entry, entry is None)
+    if named is None and kept and ruled:
+        path = _flat(config, user_name, text)
+        named = path if path is not None and every.holds(config, user_name, grant, path, now) else None
+    return named
+
+
+def grants_clock():
+    from . import grants
+    return grants.clock()
+
+
+def _flat(config, user_name, text) -> Optional[str]:
+    """:func:`whole` without the ".." that no link stands before, as the rule's list spells a dataset; None where there is nothing to open."""
+    if resolve(config, user_name, text) is None:
+        return None
+    path = whole(config, user_name, text)
+    flat = os.path.abspath(path)
+    return flat if os.path.realpath(flat) == os.path.realpath(path) else path
+
+
+def holders(config, user_name, grant) -> dict:
+    """``{name: the datasets it was ever told of}``, for :func:`free`."""
+    out = {}
+    for name, stored in [*_told_before(grant), *((name, stored) for stored, name in names(config, user_name, grant).items())]:
+        out.setdefault(name, []).append(stored)
+    return out
+
+
+def free(config, held, name, path) -> bool:
+    """Whether the dataset at ``path`` may be called ``name``: not where the agent was told that name of another one (``held``: :func:`holders`)."""
+    return all(stored == path or real_of(config, stored) == os.path.realpath(path) for stored in held.get(name, ()))
+
+
+def _given(config, user_name, grant, text, by_page=False):
+    """The grant's own entry for the dataset that ``text`` names, when the user can still read it. ``by_page``: read as the page reads it."""
+    real = resolve(config, user_name, text) if by_page else file_of(config, user_name, text)
     if real is None:
         return None
     for named in grant["datasets"]:
@@ -292,20 +351,23 @@ def named_in_grant(config, user_name, grant, text, kept=False):
     return None
 
 
-def _by_other_name(config, user_name, grant, text):
-    """The entry an agent means by a ``text`` it is not told now, or None: the dataset it was told so before, though that one cannot be opened any
-    more; else the one the user's page calls so now; else the entry itself."""
-    names_of = [*_told_before(grant), *((name, stored) for stored, name in shown(config, user_name, grant["datasets"]).items())]
-    return next((stored for name, stored in names_of if name == text), text if text in grant["datasets"] else None)
+def _told_name(config, user_name, grant, text):
+    """The dataset that the agent of ``grant`` is told is called ``text``, or was told so before, whether or not the grant still has it; or None."""
+    found = next((stored for stored, name in names(config, user_name, grant).items() if name == text), None)
+    return found if found is not None else next((stored for name, stored in _told_before(grant) if name == text), None)
 
 
 def _entry(config, user_name, grant, text, kept):
-    """The grant's own entry that ``text`` means (``kept``: see :func:`named_in_grant`), whether or not it can be used now, or None. A dataset that
-    is not in the grant is never looked for."""
+    """The dataset of the grant that ``text`` means (``kept``: see :func:`named_in_grant`), whether or not it can be used now, or None: the one the
+    agent calls so or was told so before, though that one is not in the grant any more; else the one the user's page calls so now; else the entry
+    itself. A dataset that is not in the grant is never looked for."""
     if not kept:
-        told_now = names(config, user_name, grant)
-        found = next((stored for stored, name in told_now.items() if name == text), None)
-        return found if found is not None else _by_other_name(config, user_name, grant, text)
+        told = _told_name(config, user_name, grant, text)
+        if told is not None:
+            return told
+        found = next((stored for stored, name in shown(config, user_name, grant["datasets"]).items() if name == text), None)
+        if found is not None:
+            return found
     return text if text in grant["datasets"] else None
 
 
@@ -318,7 +380,7 @@ def told_as(config, user_name, grant, stored) -> str:
 def refusal(config, user_name, grant, text, kept=False) -> Optional[Refused]:
     """None when the agent of ``grant`` may use the dataset ``text`` now, else which of the two it is. The one place that decides it:
     every tool, every end of a proposal or a drawing and every page reply takes its words from the answer. With ``grant`` None it is asked
-    for the user alone (what they may see of a drawing whose agent is gone), and ``text`` is the name a record keeps. ``kept``: see
+    for the user alone (what they may see of a drawing whose agent is gone), and ``text`` is the name a record keeps. ``kept``: as in
     :func:`named_in_grant`."""
     if grant is not None:
         if named_in_grant(config, user_name, grant, text, kept) is not None:

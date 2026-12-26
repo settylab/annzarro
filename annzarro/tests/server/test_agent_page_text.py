@@ -348,7 +348,7 @@ def test_the_page_and_the_agent_name_two_datasets_alike(tmp_path):
     client = app.test_client()
     for one, row in ((token, rows[gid]), (only_y, rows[gid_y])):
         told = call(client, one, "whoami")[0]
-        assert told["datasets"] == row["datasets"] and set(told["scopes"]) == set(row["scopes"])
+        assert told["datasets"] == sorted(row["datasets"]) and set(told["scopes"]) == set(row["scopes"])
         assert all(state["dataset_names"][name] == name for name in row["datasets"])
     assert rows[gid_y]["datasets"] == [rows[gid]["datasets"][0]], "the name is the dataset's, whichever others are beside it"
 
