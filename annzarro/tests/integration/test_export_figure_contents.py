@@ -1,0 +1,80 @@
+"""What the bytes of an exported figure hold (static/js/utils/recipe-view.js).
+
+A dataset in a folder of its own, with words that must not leave with a figure: a column the plot does not use, a
+field, a gene list, a table's search and another panel's title. The figure is read byte by byte, and ``--from`` makes
+the same picture from what is left.
+
+Needs a Chrome, Chromium or Edge; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+import re
+import shutil
+
+import pytest
+
+from annzarro.tests.headless.need_browser import require_browser
+
+require_browser()
+
+from annzarro.export import read_recipe
+from annzarro.tests.integration.test_export_reproducible import FIXTURE, UMAP, _export
+
+MARKS = [b"MARK_folder", b"MARK_listed", b"MARK_search", b"MARK_title", b"MARK_closed"]
+
+
+def _set(filtered):
+    plot = {"id": "cell-plot-1", **UMAP, "color": {"type": "obs", "key": "cell_type", "column": ""},
+            "exportWidth": 600, "exportHeight": 400, "scaleExport": False}
+    if filtered:
+        plot["tableFilter"] = "cell-table-1"
+    table = {"id": "cell-table-1", "title": "MARK_title table", "searchText": "" if filtered else "MARK_search",
+             "columns": [{"type": "obs", "key": "cell_type", "column": ""}]}
+    if filtered:
+        table["searchText"] = "T"
+    return {"name": "s", "view": {"v": 1, "constants": {"focusedGene": "GENE004", "focusedCell": "cell_0011"},
+                                  "layout": {"v": 1, "controlState": {},
+                                             "hierarchy": [{"type": "split", "direction": "horizontal",
+                                                            "panes": [{"percentage": 50}, {"percentage": 50}],
+                                                            "children": [{"type": "tile", "id": "cell-plot-1"},
+                                                                         {"type": "tile", "id": "cell-table-1"}]}],
+                                             "panelConfigs": {
+                                                 "cell-plot-1": plot, "cell-table-1": table,
+                                                 "gene-signature-1": {"id": "gene-signature-1", "genes": ["MARK_listed"], "version": 1},
+                                                 "cell-plot-9": {"id": "cell-plot-9", "title": "MARK_closed"}}}}}
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["plain", "filtered"])
+def made(request, tmp_path_factory):
+    base = tmp_path_factory.mktemp("contents")
+    store = base / "MARK_folder" / "fixture_small.zarr"
+    shutil.copytree(FIXTURE, store)
+    (base / "view.json").write_text(json.dumps(_set(request.param)))
+    files = {}
+    for fmt in ("png", "svg"):
+        target = base / f"fig.{fmt}"
+        proc = _export([str(base / "view.json"), "--store", str(store), "--panel", "cell-plot-1", "--out", str(target)], base)
+        assert proc.returncode == 0, proc.stderr + proc.stdout
+        files[fmt] = target
+    return base, store, files, request.param
+
+
+def test_the_bytes_hold_no_word_the_plot_does_not_need(made):
+    _, _, files, filtered = made
+    for path in files.values():
+        data = path.read_bytes()
+        assert not [m for m in MARKS if m in data], path.name
+        recipe = read_recipe(str(path))
+        view = recipe["panel_set"]["view"]
+        assert set(view["layout"]["panelConfigs"]) == ({"cell-plot-1", "cell-table-1"} if filtered else {"cell-plot-1"})
+        assert recipe["panel_set"]["dataset"] == view["store"]["path"] == "fixture_small.zarr"
+        assert "fields" not in view["store"]["fp"] and view["store"]["fp"]["data"]
+        assert b"cell_type" in data          # the control: what draws the plot is found where the words are looked for
+
+
+def test_from_the_figure_makes_the_same_figure(made, tmp_path):
+    base, store, files, _ = made
+    for fmt, original in files.items():
+        again = tmp_path / f"again.{fmt}"
+        proc = _export(["--from", str(original), "--store", str(store), "--out", str(again)], base)
+        assert proc.returncode == 0, proc.stderr + proc.stdout
+        assert again.read_bytes() == original.read_bytes(), f"--from {fmt} is not the same figure"
