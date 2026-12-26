@@ -2,6 +2,7 @@
 With the real settings, users and files, whichever way the right went and whether or not anybody used the link meanwhile."""
 import json
 import os
+import threading
 
 import pytest
 
@@ -269,6 +270,45 @@ def test_a_new_password_and_an_account_that_goes_end_the_links_and_the_list_says
         row = listed(site.root, link["id"])
         assert (row["state"], row["why"]) == ("ended", "new_password" if again == "another password" else "account_gone")
         assert site.root.post(f"{API}/links/{link['id']}/go-on", {}).status_code == 404
+
+
+def test_who_asks_for_a_user_while_a_hold_is_written_does_not_wait_for_it(site, monkeypatch):
+    """Whoever opens a link has the links' lock and asks for its owner; a change of the users has the users' lock and wants the links'."""
+    site.links()
+    manager, real, answered = site.app.auth_manager, share_links.put, []
+
+    def put(config, said):
+        if said:
+            asks = threading.Thread(target=lambda: answered.append(manager.get_user("alice")), daemon=True)
+            asks.start()
+            asks.join(3)
+            answered.append("written")
+        return real(config, said)
+    monkeypatch.setattr(share_links, "put", put)
+    assert manager.set_password("alice", "another " + PASSWORD)
+    assert answered.index("written") == 1, "the user was told before the hold was written"
+
+
+def test_while_nothing_can_be_said_not_every_request_asks_again(site, monkeypatch):
+    from annzarro.server import share_rights
+    used, jane, _ = site.links()
+    asked, real, now = [], share_rights._answers, [1000.0]
+    monkeypatch.setattr(share_rights, "_answers", lambda config, links: asked.append(1) or real(config, links))
+    monkeypatch.setattr(share_rights, "monotonic", lambda: now[0], raising=False)
+    path, stranger = settings.access_path(site.config), Browser(site.app)
+    with open(path, encoding="utf-8") as handle:
+        whole = handle.read()
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(whole[:20])
+    for _ in range(5):
+        stranger.get("/login")
+    assert len(asked) == 1
+    now[0] += share_rights.AGAIN_S + 1
+    stranger.get("/login")
+    assert len(asked) == 2
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(whole)
+    assert read(jane, site.own) == (200, None) and len(asked) == 3, "another file is asked at once"
 
 
 def test_the_command_line_holds_what_it_takes_and_nothing_else(site, tmp_path, monkeypatch):

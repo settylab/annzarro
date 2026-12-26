@@ -200,8 +200,8 @@ class AuthManager:
         data = {u: user.to_dict() for u, user in table.items()}
         with share_rights.guarded({**self.agent_config, "user_file": self.user_file}, self.user_file, data):
             atomic_store.write_json(self.user_file, data)
-        self.users = table
-        self._file_stamp = self._stamp()
+            self.users = table          # inside: who asks for a user while a hold is written must find the table read
+            self._file_stamp = self._stamp()
 
     def _save_users(self, changed=(), created=(), removed=()):
         """Write this process's changes to the users file without losing anyone else's.

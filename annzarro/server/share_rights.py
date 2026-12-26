@@ -11,13 +11,16 @@ import logging
 import os
 import shutil
 import tempfile
+from time import monotonic
 
 from annzarro.server import atomic_store, confinement, share_links
 
 RIGHT_LOST, TURNED_OFF, NEW_PASSWORD, ACCOUNT_GONE = "right_lost", "turned_off", "new_password", "account_gone"
 
 _logger = logging.getLogger(__name__)
-_asked: dict = {}           # links file: the stamps of the three files when this process asked last
+#: chosen: seconds until the question is asked again of the same files where something could not be told or written
+AGAIN_S = 5
+_asked: dict = {}           # links file: (the stamps of the three files when this process asked last, when to ask again or None)
 
 
 class HoldOwed(atomic_store.LockTimeout):
@@ -129,15 +132,18 @@ def _ask(config) -> dict:
 
 def look(config, always=False) -> None:
     """Ask again where one of the files is not the one this process asked last, or ``always`` (a start: the configuration may be another).
-    Raises where a hold cannot be written; the next look then asks again."""
+    Raises where a hold cannot be written; that, and what could not be told, is asked again a little later."""
     if not _not_ended(config):
         return
     key = share_links._path(config)
     now = [atomic_store.stamp(path) for path in _files(config)]
-    if always or _asked.get(key) != now:
-        links = _not_ended(config)
-        if len(_ask(config)) == len(links):
-            _asked[key] = now
+    stamps, again = _asked.get(key, (None, None))
+    if not always and stamps == now and (again is None or monotonic() < again):
+        return
+    _asked[key] = now, monotonic() + AGAIN_S
+    links = _not_ended(config)
+    if len(_ask(config)) == len(links):
+        _asked[key] = now, None
 
 
 def _would_have(config, path, data, owed) -> bool:

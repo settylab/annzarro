@@ -734,7 +734,8 @@ on the server, no agents.
   AnnZarro no longer serves. When the right is back, the link still waits: its owner or an administrator presses **Resume**.
 - AnnZarro notices a right that was changed by hand in `users.json`, `access.json` or `overlay.json` at the next request. One that was taken
   away and given back by hand with no request in between, or while AnnZarro was stopped, leaves the link open: to be sure, end it. The
-  command line reads the configuration file: a server that was started with other settings needs the same file there.
+  command line reads the configuration file: a server that was started with other settings needs the same file there. An AnnZarro that
+  is started without sign-in on the same state directory puts all links on hold.
 - While the share links' file cannot be written, a right that would open such a link again is not given back, and the page says so.
 - A link waits for its owner when another dataset stands in the place of the shared one, when that cannot be told, and when a file link in
   the dataset leads out of it. A dataset with such a file link gets no share link. With **Resume** the owner lets it go on, to the dataset as it is then, or ends it.
