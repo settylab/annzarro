@@ -147,5 +147,6 @@ def drawn_page(browser, root):
 
 def test_drawn_for_you_offers_the_plot_and_the_picture_and_no_python(engine, on_server):
     ctx, page = drawn_page(engine, on_server[0])
-    assert page.locator(".agents-drawn-plot button").all_inner_texts() == ["Add to view", "Download"]
+    # the page asks for the state again once its dataset is open
+    playwright.expect(page.locator(".agents-drawn-plot button")).to_have_text(["Add to view", "Download"], timeout=30000)
     ctx.close()
