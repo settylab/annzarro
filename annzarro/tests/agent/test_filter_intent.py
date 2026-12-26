@@ -60,3 +60,8 @@ def test_the_pages_canonical_form_is_the_servers(case):
     """`applied` in the vectors is the page's canonical form; the server's parse_spec(...).canonical() must leave it as it is."""
     from annzarro.core.subset import parse_spec
     assert parse_spec(case["applied"]).canonical() == case["applied"]
+
+
+def test_a_whole_number_too_large_for_a_double_is_infinity_as_in_the_page():
+    from annzarro.agent.filter_intent import js_string
+    assert (js_string(10 ** 400), js_string(-10 ** 400)) == ("Infinity", "-Infinity")

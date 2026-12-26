@@ -26,7 +26,7 @@ def js_string(value: Any) -> str:
     if isinstance(value, int):
         if abs(value) <= 2 ** 53:
             return str(value)
-        value = float(value) if value.bit_length() <= 1023 else math.copysign(math.inf, value)      # a JavaScript number is a double
+        value = float(value) if value.bit_length() <= 1023 else math.inf if value > 0 else -math.inf      # a JavaScript number is a double
     if isinstance(value, float):
         if math.isnan(value):
             return "NaN"

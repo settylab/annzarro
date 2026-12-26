@@ -2154,6 +2154,7 @@
  ],
  "annzarro/tests/agent/test_filter_intent.py": [
   "test_a_whole_number_read_as_a_float_is_the_same_value_as_the_page_reads_it",
+  "test_a_whole_number_too_large_for_a_double_is_infinity_as_in_the_page",
   "test_dormant_parts_match_the_page",
   "test_js_string",
   "test_same_subset_matches_the_page",
