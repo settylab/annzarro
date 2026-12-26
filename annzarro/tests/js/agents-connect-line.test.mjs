@@ -1,6 +1,7 @@
 // The first prompt (contract 0.10.0, 6.5): one command with every address the page may tell, and for whom the program's path stands in it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { firstPrompt } from '../../../static/js/agents/connect-line.js';
 
 const CONNECT = 'AZC1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-4Z6Q-Q4KH-L6CY-WH27-D73S-DF';
@@ -48,6 +49,22 @@ test('the program\'s path is quoted for its shell, and left out where there is n
     assert.match(text({ cli: '/Applications/An App/annzarro', platform: 'darwin' }), /use `'\/Applications\/An App\/annzarro'` in place of `annzarro`\.\n/);
     assert.match(text({ cli: 'C:\\AnnZarro\\annzarro-server.exe', platform: 'win32' }), /use `"C:\\AnnZarro\\annzarro-server\.exe"` in place of `annzarro`\. In PowerShell, put `& ` in front of it\.\n/);
     for (const cli of [null, '/opt/`x`/annzarro']) assert.doesNotMatch(text({ cli, platform: 'linux' }), /in place of/);
+});
+
+test('an address with brackets is quoted, so that every shell hands it on as it is; the others stay bare', (t) => {
+    const over = { browserAddress: 'http://[::1]:8050' };
+    // double quotes: the ones sh, zsh, cmd and PowerShell all take
+    assert.ok(text(over).includes(' --at http://127.0.0.1:8050 --at "http://[::1]:8050" --name '), text(over));
+    assert.match(text({ loopbackBrowser: false, browserAddress: 'http://[2001:db8::7]:8050/v' }), / --at "http:\/\/\[2001:db8::7\]:8050\/v" --name /);
+    const words = /`annzarro ([^`]+)`/.exec(text(over))[1].replace(/<[^>]+>/, 'Claude');
+    let tried = 0;
+    for (const [shell, ...plain] of [['zsh', '-f'], ['bash', '--norc'], ['sh']]) {
+        const out = spawnSync(shell, [...plain, '-c', `printf '%s\\n' ${words}`], { encoding: 'utf8' });
+        if (out.error) continue;               // this computer does not have it
+        tried += 1;
+        assert.deepEqual([out.status, out.stdout.trim().split('\n').slice(-4)], [0, ['--at', 'http://[::1]:8050', '--name', 'Claude']], `${shell}: ${out.stderr}`);
+    }
+    if (!tried) t.diagnostic('no shell here: the text alone was looked at');
 });
 
 test('a value of another form never reaches the command', () => {

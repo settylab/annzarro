@@ -51,7 +51,7 @@ export function firstPrompt({ facts, connect }) {
     checked(connect, isConnectString, 'the connect string');
     const program = facts.cli ? shellWord(facts.cli, facts.platform) : 'annzarro';       // the plain name where the path cannot be quoted
     return { kind: 'text', note, text: [
-        `Connect to AnnZarro: run \`${commands.connect} ${connect} --instance ${instance} ${all.map((address) => `--at ${address}`).join(' ')} --name <a short name for yourself>\``
+        `Connect to AnnZarro: run \`${commands.connect} ${connect} --instance ${instance} ${all.map((address) => `--at ${address.includes('[') ? `"${address}"` : address}`).join(' ')} --name <a short name for yourself>\``
             + ' and follow its line that starts with `Next:`. If it prints a request code, give it to me exactly as printed.',
         ...(program === 'annzarro' ? [] : [`If that command is not found and you run on AnnZarro\u2019s own computer, use \`${program}\` in place of \`annzarro\`.`
             + `${program.startsWith('"') ? ' In PowerShell, put `& ` in front of it.' : ''}`]),
