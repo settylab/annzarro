@@ -83,7 +83,6 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
         desktop, reportLane: createLaneReporter(globalThis.api),
         proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },
         onDataset: (fn) => DatasetState.subscribe(fn),
-        switchTo: (path) => DatasetState.open(path),
         readView: () => SessionManager.captureView(),
         readDrawn: addedFrom,
         ready: () => SessionManager.isReady(),

@@ -22,7 +22,7 @@ const NOT_STARTED = 'The guide did not start. It may have ended.';
  * @param {object} env.api - startGuide, declineGuide, endGuide
  * @param {string} env.page - this load of the page
  * @param {() => string|null} env.dataset - the dataset on screen
- * @param {(path: string) => Promise<any>} env.switchTo - open a dataset as the user does, with what a switch asks
+ * @param {(path: string) => Promise<object|null>} env.switchTo - open a dataset as the user does; null where it did not open (proposal-host.js)
  * @param {() => void} env.foldPanel - fold the Agents panel to its strip, so that nothing lies over the view
  * @param {() => Promise<void>} env.declined - the card goes, and the focus to the next one
  * @param {() => void} env.changed - ask the server for the state, and draw the cards again
@@ -95,12 +95,12 @@ export function createGuides(env) {
             presses.note(press);
             if (run || starting) return;
             starting = true;
-            const at = stops, before = env.dataset();
+            const at = stops;
+            let opened = null;
             env.changed();
-            try { await env.switchTo(guide.dataset); } catch (error) { console.warn('The dataset of a guide did not open:', error); } finally { starting = false; }
+            try { opened = await env.switchTo(guide.dataset); } catch (error) { console.warn('The dataset of a guide did not open:', error); } finally { starting = false; }
             if (at !== stops) return;
-            const now = env.dataset();
-            if (!now || now === before) env.say(NOT_OPENED);
+            if (!opened) env.say(NOT_OPENED);
             else await guides.start(guide).catch((error) => env.say((error.data && error.data.next) || NOT_STARTED));
             if (!run) env.changed();
         },

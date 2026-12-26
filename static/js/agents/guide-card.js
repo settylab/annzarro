@@ -5,6 +5,7 @@
 import { h, button, clock, framed, framedBlock, quoted } from './dom.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { isOfOpen } from './open-dataset.js';
+import { twoWays } from './two-ways.js';
 import { CONTROLS } from './guide-find.js';
 
 const REFUSED = 'That did not work. The guide may have ended.';
@@ -19,8 +20,7 @@ export function guideCard(guide, ctx) {
         problem.hidden = false;
     });
     const starts = here ? [button('Start guide', act(guides.start), { kind: 'primary', focusKey: `start-g-${guide.id}` })]
-        : [button(`Open ${datasetWords(guide.dataset, ctx.names)} and start`, act(guides.openAndStart), { kind: 'primary', focusKey: `open-g-${guide.id}` }),
-            open && button('Start here', act((g, press) => guides.start(g, press, true)), { focusKey: `here-g-${guide.id}` })].filter(Boolean);
+        : twoWays(datasetWords(guide.dataset, ctx.names), { open: act(guides.openAndStart), here: act((g, press) => guides.start(g, press, true)), then: 'and start', key: `g-${guide.id}` }).slice(0, open ? 2 : 1);
     for (const start of starts) start.disabled = !!guides.running();
     const n = guide.steps.length;
     return h('div', { class: 'agents-card agents-guide-card', attrs: { tabindex: '-1' }, data: { offer: guide.id } },

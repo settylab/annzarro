@@ -777,7 +777,7 @@ SWITCHING = """async ([meanwhile]) => {
     const busy = guides.running();
     if (meanwhile === 'locked') guides.stop();
     if (meanwhile !== 'cancelled') open = meanwhile === 'another' ? '/c.zarr' : '/b.zarr';
-    let_go(); await over;
+    let_go(meanwhile === 'cancelled' ? null : { into: null }); await over;
     return { calls: calls.map((c) => c.dataset), said, busy: !!busy, after: guides.running(), box: !!document.getElementById('agents-guide') };
 }"""
 
