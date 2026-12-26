@@ -2654,6 +2654,7 @@
   "test_the_add_level_brings_panels_closed_and_undo_removes_just_those",
   "test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a_pause",
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so",
+  "test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset",
   "test_the_menu_asks_first_and_a_cancel_leaves_ask",
   "test_three_undos_set_the_agent_to_ask",
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"

@@ -273,6 +273,19 @@ def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world
     _size_is(page, 3)
 
 
+def test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset(world):
+    grant = world.grant()
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/every", {"every": True, "version": grant["version"]})
+    page = world.page(dataset=world.b)
+    _set_level(world, page, "change")
+    document = {"view": view_of({P1: plot(P1, pointSize=9, autoPointSize=False)})}
+    proposed = world.tool("propose_view", dataset="b.zarr", set=document, mode="replace", description="points of size 9", reason="to look")
+    _size_is(page, 9)
+    assert world.status(proposed)["applied"] == "unasked" and world.grant()["datasets"] == [world.a]
+    page.click(f"{NOTICE} button:has-text('Undo')")
+    _size_is(page, 3)
+
+
 def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
     page = world.page()
     _set_level(world, page, "change")
