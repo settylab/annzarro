@@ -40,16 +40,17 @@ def tellings(app, client, own, token, words):
     return codes, found
 
 
-@pytest.mark.parametrize("state", ["whole", "damaged"])
+@pytest.mark.parametrize("state", ["whole", "damaged", "names damaged"])
 def test_no_answer_tells_a_folder_an_account_or_the_computer(site, state, monkeypatch):     # noqa: F811
     app, data = site
     own = os.path.join(data, "a.zarr")
     app.config["PROPAGATE_EXCEPTIONS"] = False
     _, client = guest(app, own)
-    if state == "damaged":
-        look = share_stamp.cheap(own)
-        monkeypatch.setattr(share_stamp, "cheap", lambda path: look)         # else the link waits, and nobody is told anything
-        for name in ("A", "_index"):
+    if state != "whole":
+        if state == "damaged":
+            look = share_stamp.cheap(own)
+            monkeypatch.setattr(share_stamp, "cheap", lambda path: look)     # else the link waits, and no reading is reached
+        for name in ("A", "_index") if state == "damaged" else ("_index",):
             for folder, _, files in os.walk(os.path.join(own, "obs", name)):
                 for file in files:
                     if not file.startswith(".z") and file != "zarr.json":
@@ -60,7 +61,10 @@ def test_no_answer_tells_a_folder_an_account_or_the_computer(site, state, monkey
     with app.test_request_context(headers={"Cookie": f"{cookie}={client.get_cookie(cookie).value}"}):
         token = share_links.csrf_token()
     codes, found = tellings(app, client, own, token, words)
-    assert {200, 400, 404} <= codes and 429 not in codes and not found, found[:10]
-    assert state == "whole" or max(codes) >= 500, codes
+    assert 429 not in codes and not found, found[:10]
+    if state == "names damaged":
+        assert codes & {401, 503} and 200 not in codes, codes
+        return
+    assert {200, 400, 404} <= codes and (state == "whole" or max(codes) >= 500), codes
     owner = login(app, "root")
     assert tellings(app, owner, own, unsafe_headers(owner)[csrf.CSRF_HEADER], {data})[1]          # the same questions do tell a folder to somebody who may read it

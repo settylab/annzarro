@@ -145,6 +145,49 @@ def test_a_panel_set_in_the_dataset_leaves_the_link_open(shared):
         assert how(app, own, jane, lid) == OPEN
 
 
+@pytest.mark.parametrize("shared", ["zarr2-loose"], indirect=True)
+def test_a_column_of_the_genes_in_raw_makes_the_link_wait(shared):
+    app, own, jane, _ = shared
+    raw = os.path.join(own, "raw")
+    shutil.rmtree(raw)
+    os.mkdir(raw)
+    shutil.copy(os.path.join(own, "var", ".zgroup"), raw)
+    for name in ("X", "var"):
+        shutil.copytree(os.path.join(own, name), os.path.join(raw, name))
+    link = made(Browser(app, "alice"), own)
+    jane = Browser(app)
+    assert jane.post(f"{API}/open", {"token": link["token"]}).status_code == 200
+    assert how(app, own, jane, link["id"]) == OPEN
+    before = [os.stat(folder).st_mtime_ns for folder in (own, raw)]
+    var = os.path.join(raw, "var")                      # by its files alone: a library may touch the folders above as well
+    with open(os.path.join(var, ".zattrs"), encoding="utf-8") as handle:
+        attrs = json.load(handle)
+    shutil.copytree(os.path.join(var, attrs["column-order"][0]), os.path.join(var, "NEWCOLUMN"))
+    with open(os.path.join(var, ".zattrs"), "w", encoding="utf-8") as handle:
+        json.dump({**attrs, "column-order": [*attrs["column-order"], "NEWCOLUMN"]}, handle)
+    assert [os.stat(folder).st_mtime_ns for folder in (own, raw)] == before
+    assert how(app, own, jane, link["id"]) == HELD
+
+
+@pytest.mark.parametrize("name", ["../../../elsewhere", "whole", "..", ".", "", "a\0b"])
+@pytest.mark.parametrize("shared", ["zarr2-loose"], indirect=True)
+def test_nothing_outside_of_the_dataset_is_looked_at_whatever_its_index_is_called(shared, tmp_path, monkeypatch, name):
+    _, own, _, _ = shared
+    away = tmp_path / "elsewhere"
+    away.mkdir()
+    (away / "file").write_text("x")
+    with open(os.path.join(own, "obs", ".zattrs"), encoding="utf-8") as handle:
+        attrs = json.load(handle)
+    with open(os.path.join(own, "obs", ".zattrs"), "w", encoding="utf-8") as handle:
+        json.dump({**attrs, "_index": str(away) if name == "whole" else name}, handle)
+    seen, look, files = [], share_stamp._look, share_stamp._files_of
+    monkeypatch.setattr(share_stamp, "_look", lambda path: (seen.append(path), look(path))[1])
+    monkeypatch.setattr(share_stamp, "_files_of", lambda path: (seen.append(path), files(path))[1])
+    found = share_stamp.cheap(own)
+    assert [path for path in seen if not os.path.abspath(path).startswith(own)] == []
+    assert found["names"][0] == [[look(path), files(path)] for path in (os.path.join(own, "obs", "_index", *below) for below in ((), ("c",), ("values",), ("values", "c")))]
+
+
 def _chunk(own):
     """The file of the first chunk of the cells' names."""
     folder = os.path.join(own, "obs", "_index")
