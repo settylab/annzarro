@@ -132,6 +132,20 @@ def test_the_first_filter_of_a_table_is_named_with_its_words(seen, part):
     assert world.unasked(made)
 
 
+def test_a_small_change_after_it_does_not_hide_a_filter_taken_away(seen):
+    world, page = seen
+    view = _view(world, page)
+    _set_level(world, page, "change")
+    _send(world, view, NONE)
+    _rows(page, ALL)
+    page.wait_for_selector(f"{FOUND} li:has-text('taken away: ')", timeout=15000)
+    view["layout"]["panelConfigs"][T]["searchBuilderConfig"] = NONE
+    view["layout"]["panelConfigs"][P1]["hideOutliers"] = True
+    _send(world, view, None, "a small change")
+    page.wait_for_selector(".notification-ask:has-text('a small change') .agents-found-earlier li:has-text('Filter of “Cells” taken away: ')", timeout=45000)
+    assert page.locator(".notification-ask:has-text('changed this view')").count() == 1
+
+
 def test_a_filter_the_user_set_since_waits_with_the_reason_on_the_card(seen):
     world, page = seen
     view = _view(world, page)

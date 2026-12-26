@@ -115,14 +115,24 @@ async function world(over = {}) {
     const w = {
         state: { paused: false, grants: [{ id: 'g1', level: 'change', level_page: PAGE, paused: false }], proposals: [], renders: [] },
         visible: true, blocked: false, dataset: 'a.zarr', idle: true, accepted: [], refused: [], chosen: [], notices: [], asked: [], position: 3, steps: [], removed: [], ids: ['cell-plot-a'],
-        now: 1000, choice: new Promise(() => {}), user: new EventTarget(), still: true, waits: 0,
+        now: 1000, user: new EventTarget(), still: true, waits: 0,
     };
+    w.step = (by) => { w.position += by; for (const fn of w.steps) fn({ said: '' }); };
+    w.open = () => w.asked.filter((n) => n.open);
     w.act = () => { w.user.dispatchEvent(new Event('keydown')); };
     const host = {
         dataset: () => w.dataset, position: () => w.position, seen: () => ({ view: w.view ?? `entry ${w.position}`, position: w.position, still: w.still }), onStep: (fn) => { w.steps.push(fn); return () => {}; },
         notify: (title, message) => w.notices.push(message),
-        ask: (title, message, choices, options) => { if (w.afterFirst) { const then = w.afterFirst; w.afterFirst = null; then(w); } w.asked.push({ message, choices: choices.map((c) => c.key), options }); return w.choice; },
-        back: async (at) => { w.position = at - 1; for (const fn of w.steps) fn({ said: '' }); },
+        ask: (title, message, choices, options) => {
+            if (w.afterFirst) { const then = w.afterFirst; w.afterFirst = null; then(w); }
+            return new Promise((resolve) => {
+                const notice = { message, choices: choices.map((c) => c.key), options, open: true, answer: (key) => { notice.open = false; resolve(key); } };
+                options.handle.cancel = () => notice.answer(null);
+                w.asked.push(notice);
+            });
+        },
+        written: async () => { if (w.unwritten) { w.unwritten = false; w.step(1); } },
+        back: async (at) => { w.position = at - 1; w.step(0); },
         panelIds: () => [...w.ids], removePanels: (ids) => { w.removed.push(...ids); w.ids = w.ids.filter((i) => !ids.includes(i)); },
     };
     const released = [];
@@ -140,9 +150,9 @@ async function world(over = {}) {
             w.accepted.push({ id: proposal.id, ...rest });
             if (w.result) return w.result;
             if (proposal.mode === 'add') { w.ids.push('cell-plot-new'); return { status: 'accepted', position: null }; }
-            w.position += 1;
+            w.step(1);
             const at = w.position;
-            return { status: 'accepted', position: at, told: w.lines ? { filters: [], reach: [], losses: [], others: w.lines } : null };
+            return { status: 'accepted', position: at, told: w.lines ? { filters: w.filters || [], reach: [], losses: [], others: w.lines } : null };
         },
     });
     Object.assign(w, over);
@@ -345,26 +355,123 @@ test('three Undos within an hour set that agent to ask and say so; Undos an hour
 });
 
 test('the notice’s Undo of added panels removes exactly the ids that arrived', async () => {
-    let answer;
-    const w = await world({ choice: new Promise((resolve) => { answer = resolve; }) });
+    const w = await world();
     await w.propose('p1', 'add');
     await w.auto.settled();
     assert.match(w.asked[0].message, /added 1 panel, closed/);
-    answer('undo');
+    w.step(1);
+    w.open()[0].answer('undo');
     await tick();
     assert.deepEqual(w.removed, ['cell-plot-new']);
     assert.deepEqual(w.ids, ['cell-plot-a']);
+    assert.equal(w.open().length, 0);
 });
 
 test('the notice’s Undo of a change steps back to before it, and not further once the user has gone there', async () => {
-    let answer;
-    const w = await world({ choice: new Promise((resolve) => { answer = resolve; }) });
+    const w = await world();
     await w.propose();
     await w.auto.settled();
     w.position = 1;                                  // the user went back past it themselves
-    answer('undo');
+    w.open()[0].answer('undo');
     await tick();
     assert.equal(w.position, 1);
+});
+
+const SINCE = /The view was changed since\. Undo at the top goes back step by step\./;
+const lines = (notice) => notice.options.detail.querySelectorAll('li').map((li) => li.textContent);
+
+test('the notice’s Undo takes back its change alone: it goes with the next step, whoever made it, and comes back with the way back', async () => {
+    const w = await world();
+    await w.propose();
+    await w.auto.settled();
+    w.step(1);
+    assert.equal(w.open().length, 1);
+    assert.deepEqual(w.open()[0].choices, ['review']);
+    assert.match(w.open()[0].options.detail.textContent, SINCE);
+    const shown = w.asked.length;
+    w.step(1);
+    assert.equal(w.asked.length, shown, 'not raised anew at every step');
+    w.step(-2);
+    assert.deepEqual(w.open()[0].choices, ['undo', 'review']);
+    w.open()[0].answer('undo');
+    await tick();
+    assert.deepEqual([w.position, w.open().length], [3, 0], 'one step, and nothing is left to say');
+});
+
+test('a press on Undo in the moment of another change takes nothing back and says so', async () => {
+    const w = await world();
+    await w.propose();
+    await w.auto.settled();
+    w.unwritten = true;                             // on screen, with no entry of the history yet
+    w.open()[0].answer('undo');
+    await tick();
+    assert.equal(w.position, 5);
+    assert.deepEqual(w.open().map((n) => n.choices), [['review']]);
+    assert.match(w.open()[0].options.detail.textContent, SINCE);
+});
+
+test('a change undone at the top takes its notice with it; the one before it is told again, with its Undo', async () => {
+    const w = await world();
+    for (const id of ['p1', 'p2']) { await w.propose(id, 'replace', { description: id }); await w.auto.settled(); }
+    assert.deepEqual(w.open().map((n) => [n.message.includes('“p2”'), n.choices.length]), [[true, 2]], 'one notice for the agent');
+    w.step(-1);
+    assert.deepEqual(w.open().map((n) => [n.message.includes('“p1”'), n.choices[0]]), [[true, 'undo']]);
+    w.step(-1);
+    assert.equal(w.open().length, 0);
+});
+
+test('a later change does not hide what an earlier one did to a filter; what is left out is counted', async () => {
+    const w = await world({ lines: ['a size'], filters: ['Filter of “Cells” taken away: grp < 7.'] });
+    await w.propose('p1');
+    await w.auto.settled();
+    w.filters = [];
+    await w.propose('p2');
+    await w.auto.settled();
+    assert.deepEqual(lines(w.open()[0]), ['a size', 'Filter of “Cells” taken away: grp < 7.']);
+    await w.propose('p3');
+    await w.auto.settled();
+    assert.deepEqual(lines(w.open()[0]), ['a size', 'Filter of “Cells” taken away: grp < 7.', '1 more change']);
+    w.filters = ['b', 'c', 'd', 'e'];
+    await w.propose('p4');
+    await w.auto.settled();
+    w.filters = [];
+    await w.propose('p5');
+    await w.auto.settled();
+    assert.deepEqual(lines(w.open()[0]), ['a size', 'b', 'c', 'd', '2 more filters', '2 more changes']);
+    w.open()[0].answer(null);                       // the cross
+    await tick();
+    await w.propose('p6');
+    await w.auto.settled();
+    assert.deepEqual(lines(w.open()[0]), ['a size'], 'what the user pressed away is not told again');
+});
+
+test('a dialog that opens answers nothing: once it is gone the notice is back, with the filters', async () => {
+    const w = await world({ lines: [], filters: ['Filter of “Cells” taken away: grp < 7.'] });
+    await w.propose();
+    await w.auto.settled();
+    const [notice] = w.open();
+    notice.options.handle.withdrawn = true;         // as main.js `_askNotification` does
+    notice.answer(null);
+    await tick();
+    assert.equal(w.open().length, 0);
+    for (const fn of globalThis.document.listeners['hidden.bs.modal']) fn();
+    assert.deepEqual(lines(w.open()[0]), ['Filter of “Cells” taken away: grp < 7.']);
+});
+
+test('each agent has its own notice; the other’s change is a step after it, and an Undo counts for the one it names', async () => {
+    const w = await world();
+    w.state.grants.push({ id: 'g2', level: 'change', level_page: PAGE, paused: false });
+    for (let i = 0; i < 3; i++) {
+        await w.propose(`a${i}`);
+        await w.auto.settled();
+        await w.propose(`b${i}`, 'replace', { grant: 'g2', agent: 'Other' });
+        await w.auto.settled();
+        const [first, second] = [/Claude/, /Other/].map((name) => w.open().find((n) => name.test(n.message)));
+        assert.deepEqual([first.choices, second.choices], [['review'], ['undo', 'review']]);
+        second.answer('undo');
+        await tick();
+    }
+    assert.deepEqual(w.chosen, [['g2', 'ask']], 'three of its changes, and none of the other’s');
 });
 
 // ---- the button, the row, the imports ---------------------------------------------------------------------------------------

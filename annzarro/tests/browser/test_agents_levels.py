@@ -350,6 +350,80 @@ def test_three_undos_set_the_agent_to_ask(world):
     assert world.grant()["level"] == "ask"
 
 
+CHANGED = f"{NOTICE}:has-text('changed this view')"
+SINCE = "The view was changed since. Undo at the top goes back step by step."
+
+
+def _applied(world, page, size):
+    proposed = world.propose(size)
+    _size_is(page, size)
+    page.wait_for_selector(f"{CHANGED} button:has-text('Undo')", timeout=15000)
+    assert world.unasked(proposed)
+
+
+def _type_size(page, size):
+    page.fill(f"#point-size-input-{P1}", str(size))
+    page.press(f"#point-size-input-{P1}", "Tab")
+    _size_is(page, size)
+
+
+def test_undo_in_the_notice_never_takes_back_what_the_user_did_after_the_change(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    _applied(world, page, 9)
+    _type_size(page, 12)
+    page.wait_for_selector(f"{CHANGED}:has-text('{SINCE}')", timeout=15000)
+    assert page.locator(f"{CHANGED} button:text-is('Undo')").count() == 0 and _size(page) == 12
+    page.click("#view-undo")
+    _size_is(page, 9)
+    page.click(f"{CHANGED} button:text-is('Undo')")
+    _size_is(page, 3)
+    page.wait_for_selector(CHANGED, state="detached", timeout=15000)
+
+
+def test_undo_in_the_notice_pressed_right_after_an_edit_leaves_the_edit(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    _applied(world, page, 9)
+    page.evaluate("""([field, notice]) => {
+        const input = document.getElementById(field);
+        input.value = '12';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        [...document.querySelectorAll(notice)].find((n) => n.textContent.includes('changed this view')).querySelector('[data-action="undo"]').click();
+    }""", [f"point-size-input-{P1}", NOTICE])
+    page.wait_for_selector(f"{CHANGED}:has-text('{SINCE}')", timeout=15000)
+    expect_stays(lambda: _size(page) == 12, "the edit is no part of the agent's change", page=page, seconds=2.0)
+
+
+def test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes(world):
+    page = world.page()
+    page.set_viewport_size({"width": 1440, "height": 900})
+    _set_level(world, page, "change")
+    for size in (9, 8):
+        _applied(world, page, size)
+    assert page.locator(CHANGED).count() == 1 and "1 more change" in page.inner_text(CHANGED)
+    page.click("#btn-agents", timeout=5000)
+    page.wait_for_selector("#agents-panel", state="visible")
+    page.click("#agents-panel .btn-close")
+    for size, left in ((9, 1), (3, 0)):
+        page.click("#view-undo")
+        _size_is(page, size)
+        page.wait_for_function("([css, n]) => [...document.querySelectorAll(css)].filter((e) => e.textContent.includes('changed this view')).length === n", arg=[NOTICE, left], timeout=15000)
+
+
+def test_a_dialog_that_opens_does_not_answer_the_notice_of_a_change(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    _applied(world, page, 9)
+    page.click("#btn-open-link")
+    page.wait_for_selector(".modal.show")
+    page.wait_for_selector(CHANGED, state="detached", timeout=15000)
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".modal.show", state="detached")
+    page.click(f"{CHANGED} button:text-is('Undo')", timeout=15000)
+    _size_is(page, 3)
+
+
 def test_the_add_level_brings_panels_closed_and_undo_removes_just_those(world):
     page = world.page()
     _set_level(world, page, "add")

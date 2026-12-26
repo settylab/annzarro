@@ -5,6 +5,7 @@ class E {
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') this.className = String(v); } getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } removeAttribute(k) { delete this.attrs[k]; }
     addEventListener(t, f) { (this.listeners[t] ||= []).push(f); } removeEventListener() {}
     append(...ns) { for (const n of ns) { const c = typeof n === 'string' ? new T(n) : n; c.parentNode = this; this.childNodes.push(c); } } appendChild(n) { this.append(n); return n; }
+    prepend(...ns) { const rest = this.childNodes; this.childNodes = []; this.append(...ns, ...rest); }
     replaceChildren(...ns) { this.childNodes = []; this.append(...ns); }
     removeChild(n) { this.childNodes = this.childNodes.filter((x) => x !== n); } remove() { if (this.parentNode) this.parentNode.removeChild(this); } after() {}
     get firstChild() { return this.childNodes[0] || null; }
@@ -17,7 +18,7 @@ class E {
 }
 export function install() {
     const body = new E('body');
-    globalThis.document = { body, createElement: (t) => new E(t), createElementNS: (_, t) => new E(t), createTextNode: (d) => new T(d), activeElement: null, addEventListener() {}, removeEventListener() {}, querySelector: (s) => body.querySelector(s), getElementById: (id) => body.querySelector('#' + id) };
+    globalThis.document = { body, createElement: (t) => new E(t), createElementNS: (_, t) => new E(t), createTextNode: (d) => new T(d), activeElement: null, listeners: {}, addEventListener(t, f) { (this.listeners[t] ||= []).push(f); }, removeEventListener() {}, querySelector: (s) => body.querySelector(s), getElementById: (id) => body.querySelector('#' + id) };
     // a tab says that it is shown, as Bootstrap's does, at each of its ancestors
     const showTab = (tab) => { for (let el = tab.parentNode; el; el = el.parentNode) for (const f of (el.listeners || {})['shown.bs.tab'] || []) f({ target: tab }); };
     globalThis.bootstrap = { Modal: class { show() {} hide() {} dispose() {} }, Tab: { getOrCreateInstance: (tab) => ({ show: () => showTab(tab) }) } };

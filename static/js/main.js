@@ -2220,7 +2220,7 @@ const App = (function() {
                 document.removeEventListener('show.bs.modal', withdraw);
                 resolve(key);
             };
-            const withdraw = () => finish(null);
+            const withdraw = () => { if (handle) handle.withdrawn = true; finish(null); };       // no press of the user's
             document.addEventListener('show.bs.modal', withdraw);
             const bar = document.createElement('div');
             bar.className = 'notification-actions';

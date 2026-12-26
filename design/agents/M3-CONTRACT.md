@@ -590,6 +590,11 @@ Amendment 1's three levels, per agent, set by the user in the agent's row (a men
   "“<name>” changed this view: “<description, first 80>”" (or "added <n> panels, closed") with **Undo** and
   **Review** (opens the card of the accepted proposal, read-only, with its description and reason). Undo is the
   history step back, with section 7.3's rule; for an `add` it removes exactly the panels that arrived, by id.
+- Undo in the notice takes back that change and nothing else: it is offered only while the change is the last step of
+  the history. After any other step the notice says "The view was changed since. Undo at the top goes back step by step."
+- One notice for each agent, in the place of the proposals' notices: the newest change, and below it what the earlier
+  ones that are neither undone nor pressed away did to filters and searches; what is left out is counted. A change that
+  is undone, by whatever way, leaves the notice. A dialog that opens is no answer: the notice returns when it is gone.
 - **Three Undos within an hour** of changes one agent applied unasked set that agent's level to Ask, with the
   notice "“<name>” asks again: you undid its last 3 changes." (decided: the levels' counterpart of amendment 3's
   three Cancels; the count is the page's and only ever lowers a level).

@@ -12,6 +12,14 @@ function stack() {
         || document.body.appendChild(h('div', { attrs: { id: 'agents-notices' } }));
 }
 
+/** The place of the notices of changes made without a press: in that stack, above the proposals, which may fill it. */
+export function changesPlace() {
+    const all = stack();
+    const own = all.querySelector('.agents-changes');
+    if (!own) all.prepend(h('div', { class: 'agents-changes' }));
+    return own || all.querySelector('.agents-changes');
+}
+
 /** @param {{host: Function, openDataset: () => string|null, review: Function}} env */
 export function createProposalNotices({ host, openDataset, review }) {
     const arrived = new Set();

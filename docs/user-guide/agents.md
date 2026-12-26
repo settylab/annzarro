@@ -153,7 +153,8 @@ Up to {limit}`proposals.MAX_WAITING|words` proposals of one agent can wait, each
 **Add panels without asking** or **Change this view without asking**. That holds only in this tab, while you see it and are not at work in it, and it counts for every dataset the agent may read. Each change
 is one step of **Undo**. If you changed the view yourself after the proposal came, or another view is still opening, it waits as a card. The choice ends when you close the tab, pause the agent or undo {limit}`levels.UNDOS_MAX|words` of its changes within an hour.
 The notice of a change names the filters and searches of tables first, with what was there before and the panels they reach, then the first three other
-things AnnZarro found changed; **Review** lists them all. A change of the cells shown always asks, and so does a change of a filter or search that the
+things AnnZarro found changed; **Review** lists them all. Each agent has one notice: its newest change, and below it what its earlier ones did to filters.
+**Undo** in the notice takes back that one change. Once the view was changed again, use **Undo** at the top, step by step. A change of the cells shown always asks, and so does a change of a filter or search that the
 agent has not seen as it is now.
 
 ## Plots it draws

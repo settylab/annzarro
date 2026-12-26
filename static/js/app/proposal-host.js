@@ -111,6 +111,9 @@ export function createProposalHost(page) {
             if (after) entries.record(at, entry.before, after);
         },
 
+        /** Resolves when a change of the user's that is on screen has its own entry of the history. */
+        written: () => page.history.writeNow(),
+
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
         back(at, before) {
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
