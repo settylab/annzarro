@@ -146,11 +146,10 @@ def test_a_dataset_that_does_not_open_adds_nothing(server, browser, mode):  # no
     ctx, page = _open(browser, server, mock)
     _settled(page)
     row = mock.propose(_doc(CHANGED), dataset=os.path.join(os.path.dirname(a), "gone.zarr"), mode=mode)
-    at = page.evaluate(IDX)
     page.click(f"{_card(page, row, ready=False)} button:has-text('Open gone.zarr and')")
     _says(page, "gone.zarr was not opened, so nothing was added.")
     assert _tiles(page) == [P1] and page.evaluate(PANELS) == 1 and row["status"] == "pending" and not mock.count("POST", "accept")
-    _back_at(page, at)
+    assert page.evaluate(SIZE) == 3
     assert page.evaluate("() => window.annzarro.getDataset().path").endswith("a.zarr")
     ctx.close()
 
