@@ -1163,6 +1163,24 @@ outside. They are configured under `site` ({doc}`../deployment/public-site`).
 | `GET /robots.txt` | `User-agent: *` and `Disallow: /` when `site.robots` asks search engines to stay away (`noindex`, or `auto` with login on; every reply then also carries `X-Robots-Tag: noindex, nofollow`); otherwise `404` |
 | `GET /.well-known/security.txt` | `Contact`, `Expires` (a year ahead) and `Preferred-Languages` (RFC 9116) when `site.security_contact` is set; otherwise `404` |
 
+(http-share)=
+## Share links without sign-in
+
+A share link opens one dataset to a browser without an account ({ref}`admin-share-links`). Making, listing and ending links needs a sign-in; opening one does not.
+
+| Route | Returns |
+|---|---|
+| `GET /share` | the page a link leads to. The link's secret stands behind the `#` and is not in the request |
+| `POST /api/v1/share/open` `{"token"}` | `{dataset, ends}` and the cookie of the link; `404 not_open` for a secret that is wrong, used or ended; `403 unprotected` over plain HTTP; `409 signed_in`; `429 too_many_tries` |
+| `GET /api/v1/share/view` | `{view}` that came with the link, or `null`; `404` for everybody but the link's guest |
+| `POST /api/v1/share/links?dataset_path=` `{"for", "days", "first_only", "view"}`, all optional | `{id, token, ends, only_here}`. The secret is told here only. `403 may_not_share`, `403 unprotected`; `409 leads_out`, `too_large`, `unreadable`, `too_many_links`; `400 not_shareable`, `bad_days`, `bad_view`, `view_has_path`; `503 busy` |
+| `GET /api/v1/share/links` | `{may_share, links}`: the requester's links, for an administrator everybody's, each with `state` (`open`, `waits`, `ended`), `why` it waits (`replaced`, `leads_out`, `turned_off`), `opened`, `last` and `address` |
+| `POST /api/v1/share/links/<id>/end`, `/go-on` | ends a link; lets a waiting one go on. `404` for a link of somebody else |
+| `POST /api/v1/share/end-all` | administrators: `{ended}`, how many |
+
+With the link's cookie the routes that read a dataset answer for that dataset alone, as they do for a restricted user; every other route is `404 not_found`. When the link no longer opens, they
+answer `401` with `share_ended` or `share_waits`; `429 too_many_requests` and `503 busy` carry `Retry-After`. An answer that is sent in blocks stops when the link ends.
+
 (http-admin)=
 ## Admin API
 
