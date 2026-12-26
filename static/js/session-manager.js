@@ -279,9 +279,7 @@ const SessionManager = (function() {
         })) : [];
         try {
             const response = await fetch(Config.API.SESSIONS_LIST);
-            if (!response.ok) {
-                throw new Error(`API error: ${response.statusText}`);
-            }
+            if (!response.ok) throw new Error(`API error: ${response.statusText}`);
             return [...last, ...(await response.json())];
         } catch (error) {
             console.error('Error listing sessions:', error);
