@@ -6055,6 +6055,11 @@
   "test_undo_after_a_switch_brings_no_name_of_the_other_dataset",
   "test_what_is_exported_while_the_notice_stands_has_no_name_of_the_other_dataset"
  ],
+ "annzarro/tests/browser/test_names_over_three_datasets.py": [
+  "test_a_chosen_species_stays_with_its_dataset_over_three",
+  "test_every_dataset_shows_the_name_given_on_it_and_no_other",
+  "test_undo_over_three_datasets_brings_no_name_of_another"
+ ],
  "annzarro/tests/browser/test_names_race.py": [
   "test_a_panel_made_while_switching_datasets_shows_the_new_one",
   "test_a_plot_made_before_the_names_arrive_waits_for_them",
