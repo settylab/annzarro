@@ -79,6 +79,9 @@ AGE = {"type": "obs", "column": "age"}
     ({"range": [41, 41.5]}, ["Without cells where age is outside 41 to 41.5."]),               # a count plot leaves them out unless told to keep them
     ({"method": "log", "range": [41, None]}, ["Without cells where age is below 41."]),
     ({"range": [None, 41.5]}, ["Without cells where age is above 41.5."]),
+    ({"method": "log"}, ["Without cells where age is 0 or below."]), ({"method": "log", "zero_bin": True}, []),       # log-spaced bins have no place for them
+    ({"method": "log", "range": [1, 41], "outside": "clamp"}, ["Without cells where age is 0 or below."]),
+    ({"method": "log", "range": [None, 41]}, ["Without cells where age is 0 or below.", "Without cells where age is above 41."]),
     ({"range": [41, 41.5], "outside": "clamp"}, []), ({"range": [None, None]}, []), ({"bins": 5}, []),
     ({"method": "equal_count", "range": [41, 41.5]}, []), ({"method": "manual", "thresholds": [41], "range": [41, 41.5]}, []),     # no range is read
 ])

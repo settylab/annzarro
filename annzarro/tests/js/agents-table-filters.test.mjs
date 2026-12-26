@@ -1,0 +1,114 @@
+/**
+ * What a change without a press tells of the tables' filters: what the page sends of them, the sentence of each, and every panel they reach.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const load = (rel) => import(path.join(ROOT, 'static/js', rel));
+const { filtersOnScreen, changeTold, toldLines, titleIn, FILTER_SETTINGS } = await load('agents/proposal-check.js');
+await load('utils/cell-table-source.js');
+await load('utils/cell-group-source.js');
+await load('panels/registrations.js');
+const { registerReferences } = await load('utils/panel-references.js');
+registerReferences('cell-grouping', (await load('panels/cell-grouping/factors.js')).groupingReferences);
+registerReferences('cell-count', (await load('panels/cell-count/controls-model.js')).countReferences);
+registerReferences('cell-gene', (await load('panels/cell-gene/sections.js')).cellGeneReferences);
+const { diffViews } = await load('utils/view-diff.js');
+
+const [T, T2, P, P2, G] = ['cell-table-t', 'cell-table-u', 'cell-plot-p', 'cell-plot-q', 'cell-grouping-g'];
+const A = { type: 'obs', key: 'A', column: '' }, B = { type: 'obs', key: 'B', column: '' };
+const filter = { logic: 'AND', criteria: [{ condition: '=', data: 'A', origData: 'obs_A_main', type: 'string', value: ['x'] }] };
+const table = { title: 'Cells', columns: [A, B], searchBuilderConfig: filter }, plot = { title: 'One', tableFilter: T, removeNonTableEntries: true };
+const view = (open, closed = {}) => ({ layout: { hierarchy: Object.keys(open).map((id) => ({ type: 'tile', id })), panelConfigs: { ...open, ...closed } } });
+
+/** The server's comparison of the same two views (annzarro/server/agent/table_filters.py). */
+function server(before, after) {
+    const code = `import json, sys
+from annzarro.server.agent import table_filters as t
+g = json.load(sys.stdin)
+print(json.dumps({"changes": t.changes(g["screen"], {"view": g["after"]}), "settings": t.SETTINGS,
+    "same": t.of_document({"view": g["before"]}) == {i: {k: t._digest(v) for k, v in t._parts(o["config"], o["follows"]).items()} for i, o in g["screen"].items()}}))`;
+    return JSON.parse(execFileSync(process.env.ANNZARRO_PYTHON || 'python3', ['-c', code], { cwd: ROOT, encoding: 'utf8',
+        input: JSON.stringify({ screen: filtersOnScreen(before), before, after }) }));
+}
+const told = (before, after, losses) => changeTold(diffViews({ view: before }, { view: after }), server(before, after).changes, { view: before }, { view: after }, losses);
+
+test('the page sends what the server digests of an uploaded view, closed tables too', () => {
+    const before = view({ [P]: plot, [P2]: { tableFilter: T2 } }, { [T]: { ...table, searchText: 'b', searchRegex: true }, [T2]: { title: 'No filter' } });
+    const sent = filtersOnScreen(before);
+    assert.deepEqual(Object.keys(sent), [T]);
+    assert.deepEqual([sent[T].closed, sent[T].follows], [true, [[P, true]]]);
+    const there = server(before, before);
+    assert.equal(there.same, true);
+    assert.deepEqual([...there.settings].sort(), [...FILTER_SETTINGS].sort());
+    assert.equal(titleIn(before, T), 'Cells');
+    assert.equal(titleIn(before, 'cell-table-none'), null);
+});
+
+test('every setting of a table is said to choose its rows or not: a new one that does cannot slip through', async () => {
+    const { DESCRIPTORS } = await load('panels/schema/index.js');
+    const others = 'closedSelection currentEntries filterFolded filteredCells filteredGenes fixedHeader pageLength responsive scoreOptions searchBuilderEnabled'.split(' ');
+    const all = new Set(Object.keys(DESCRIPTORS).filter((type) => type.endsWith('-table')).flatMap((type) => Object.keys(DESCRIPTORS[type].keys)));
+    assert.deepEqual([...all].sort(), [...FILTER_SETTINGS, ...others].sort(), 'does it choose the rows that pass? Then FILTER_SETTINGS of agents/proposal-check.js, else here');
+});
+
+test('a filter and a search are told first, each with what was there before', () => {
+    const other = { ...filter, criteria: [{ ...filter.criteria[0], value: ['y'] }] };
+    const lines = (from, to) => toldLines(told(view({ [T]: { ...table, ...from }, [P]: plot }), view({ [T]: { ...table, ...to }, [P]: { ...plot, title: 'New' } })), 3);
+    assert.deepEqual(lines({}, { searchBuilderConfig: other }).slice(0, 2), ['Filter of “Cells”: A = “y”. Before: A = “x”.', 'Also changes: “New”']);
+    assert.deepEqual(lines({ searchBuilderConfig: {} }, {})[0], 'Filter of “Cells”: A = “x”.');
+    assert.deepEqual(lines({}, { searchBuilderConfig: { criteria: [] } })[0], 'Filter of “Cells” taken away: A = “x”.');
+    assert.deepEqual(lines({ searchText: 'b' }, {})[0], 'Search of “Cells” taken away: “b”.');
+    assert.deepEqual(lines({ searchText: 'b' }, { searchText: 'b', searchRegex: true })[0], 'Search of “Cells” changed: “b”.');
+    assert.ok(!lines({}, { searchBuilderConfig: other }).some((line) => /Filters:|follows a panel/.test(line)), 'and not a second time in other words');
+});
+
+test('a title of the agent\'s cannot end its quotation in the sentence of a filter', () => {
+    const [line] = toldLines(told(view({ [T]: { ...table, searchBuilderConfig: {} } }), view({ [T]: { ...table, title: 'x” taken away. “' } })));
+    assert.equal((line.match(/”/g) || []).length, 2, line);
+});
+
+// every way in which a panel loses or changes a filter it stood under: once a question, now a line of the notice
+const group = { type: 'cell-group', key: G };
+const was = view({ [T]: table, [P]: plot });
+const fixed = { [T]: table, [G]: { title: 'Groups', partitionings: [{ source: { type: 'table', key: T } }] } };
+const emptied = { ...table, searchBuilderConfig: { criteria: [] } };
+for (const [name, before, after, words] of [
+    ['the plot no longer follows the table', was, view({ [T]: table, [P]: { title: 'One', pointSize: 9 } }), /“One” .*(Table|table|Filter)/],
+    ['the plot draws the cells the table leaves out', was, view({ [T]: table, [P]: { title: 'One', tableFilter: T } }), /“One” /],
+    ['the table under a new id without its filter', was, view({ [T2]: { title: 'Cells 2', columns: [A, B] }, [P]: { ...plot, tableFilter: T2 } }), /^Filter of “Cells” taken away: A = “x”\.$/],
+    ['a tile of the table with no entry', was, { layout: { ...was.layout, panelConfigs: { [P]: plot } } }, /^Filter of “Cells” taken away/],
+    ['the column the condition reads is taken out', was, view({ [T]: { ...table, columns: [B] }, [P]: plot }), /^Filter of “Cells” changed/],
+    ['the table off the screen', was, view({ [P]: plot }), /^Filter of “Cells” taken away/],
+    ['a new plot of every cell in place of the filtered one', was, view({ [T]: table, [P2]: { title: 'Two' } }), /^“One” closed$/],
+    ['the plot followed a closed table', view({ [P]: plot }, { [T]: table }), view({ [P]: { title: 'One' } }), /“One” /],
+    ['a search that read a column taken out', view({ [T]: { ...emptied, searchText: 'x' } }), view({ [T]: { ...emptied, columns: [A], searchText: 'x' } }), /^Search of “Cells” changed/],
+]) {
+    test(`named in the notice: ${name}`, () => {
+        const lines = toldLines(told(before, after), 3);
+        assert.ok(lines.some((line) => words.test(line)), JSON.stringify(lines));
+    });
+}
+
+test('what a filter reaches is named at second hand too, and closed panels with the word', () => {
+    for (const [id, reads] of [['cell-count-c', { x: { source: group } }], ['cell-gene-g', { cellAxis: group }], ['cell-plot-c', { color: { type: 'table', key: T } }]]) {
+        const to = { ...fixed, [T]: emptied };
+        const { reach } = told(view({ ...fixed, [id]: { title: 'Far', ...reads } }), view({ ...to, [id]: { title: 'Far', ...reads } }));
+        assert.deepEqual(reach, ['“Groups”', '“Far”'], id);
+        const shut = told(view({ [T]: table, [id]: { title: 'Far', ...reads } }, { [G]: fixed[G] }), view({ [T]: emptied, [id]: { title: 'Far', ...reads } }));
+        assert.ok(shut.reach.includes('“Groups” (closed)') && shut.reach.includes('“Far”'), JSON.stringify(shut.reach));
+    }
+    const let_go = told(was, view({ [T]: emptied, [P]: { title: 'One' } }));
+    assert.deepEqual(let_go.reach, ['“One”'], 'also what followed it before and does not any more');
+});
+
+test('the notice names three filters and counts the rest as filters, and no title or size takes their place', () => {
+    const filters = ['F1.', 'F2.', 'F3.', 'F4.', 'F5.'], reach = ['“a”', '“b”', '“c”', '“d”'], others = ['o1', 'o2', 'o3', 'o4', 'o5'];
+    assert.deepEqual(toldLines({ filters, reach, losses: ['One condition was not used.'], others }, 3), ['F1.', 'F2.', 'F3.', 'and 2 more filters',
+        'Also changes: “a”, “b”, “c” and 1 more panel', 'One condition was not used.', 'o1', 'o2', 'o3', 'and 2 more']);
+    assert.equal(toldLines({ filters, reach, losses: [], others }).length, 11, 'Review lists them all');
+});

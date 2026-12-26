@@ -457,7 +457,7 @@ def test_accept_asks_the_levels_and_records_unasked(world, monkeypatch):
     asked = []
     monkeypatch.setattr(levels, "may_apply", lambda config, grant, row, page: asked.append((grant["id"], row["id"], page)) or (True, None))
     pid = world.ok()["proposal"]
-    assert world.accept(pid, auto=True).status_code == 200
+    assert world.accept(pid, auto=True, filters={}).status_code == 200
     world.result(pid, "accepted")
     assert asked == [(world.gid, pid, PAGE)] and world.get(pid)["applied"] == "unasked"
 
@@ -468,7 +468,7 @@ def opening(world, monkeypatch):
     from annzarro.server.agent import levels
     monkeypatch.setattr(levels, "may_apply", lambda *given: (True, None))
     pid = world.ok()["proposal"]
-    assert world.accept(pid, auto=True).get_json() == {"status": "pending"}
+    assert world.accept(pid, auto=True, filters={}).get_json() == {"status": "pending", "filters": []}
     return world, pid
 
 
@@ -500,7 +500,7 @@ def test_a_proposal_the_page_did_not_open_waits_for_the_user_and_the_agent_hears
 def test_while_a_page_opens_a_proposal_nobody_else_takes_it_and_a_page_that_is_gone_leaves_a_card(opening, monkeypatch):
     world, pid = opening
     other = {"page": "f" * 16}
-    for reply in (world.accept(pid), world.accept(pid, auto=True, **other)):
+    for reply in (world.accept(pid), world.accept(pid, auto=True, filters={}, **other)):
         assert reply.status_code == 409 and reply.get_json() == {"error": "not_pending", "status": "pending", "next": proposals.OPENING}
     assert world.tool("withdraw_proposal", pid)[0]["status"] == "pending"
     world.page.post(f"proposals/{pid}/result", world.body(pid, phase="accepted", **other))
@@ -529,14 +529,14 @@ def test_an_agent_revoked_while_a_page_opens_its_proposal(opening, phase, status
     assert world.rows()[pid]["status"] == status and len(_lines(world)) == (phase == "accepted")
 
 
-def test_a_change_to_a_table_filter_waits_for_the_user_and_the_agent_is_told(world, monkeypatch):
+def test_a_page_that_does_not_say_what_its_tables_filter_leaves_it_to_the_user_and_the_agent_is_told(world, monkeypatch):
     from annzarro.server.agent import levels
     monkeypatch.setattr(levels, "may_apply", lambda *given: (True, None))
     pid = world.ok()["proposal"]
-    reply = world.accept(pid, auto=True, table_filter=True)
-    assert (reply.status_code, reply.get_json()) == (403, {"error": "level", "why": "table_filter"})
+    reply = world.accept(pid, auto=True)
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "level", "why": "filter_unseen"})
     told = world.get(pid)
-    assert told["status"] == "pending" and told["applied"] is None and "filter or search of a table" in told["why"]
+    assert told["status"] == "pending" and told["applied"] is None and "filter or search" in told["why"] and "get_view" in told["why"]
     assert world.accept(pid).status_code == 200
     told = world.get(pid)
     assert (told["status"], told["applied"], told["why"]) == ("accepted", "by_user", None)
@@ -946,7 +946,7 @@ def test_an_unasked_accept_is_recorded_with_the_pages_name_and_id(tmp_path, monk
     monkeypatch.setattr(levels, "may_apply", lambda *a: (True, None))
     world = World(tmp_path, auth=auth)
     pid = world.ok()["proposal"]
-    assert world.accept(pid, auto=True).status_code == 200
+    assert world.accept(pid, auto=True, filters={}).status_code == 200
     world.result(pid, "accepted")
     rows = [json.loads(line) for line in open(os.path.join(admin_dir(world.app.config), "audit.jsonl"))]
     [made] = [r for r in rows if r["action"] == "agent.proposal_accept"]

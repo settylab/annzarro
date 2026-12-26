@@ -42,7 +42,7 @@ def test_the_level_counts_under_the_rule_as_for_a_dataset_given_by_name(site):  
     for dataset in ("a.zarr", "b.zarr"):
         made = ask(agent, "propose_view", dataset=dataset, set=doc(), mode="replace", description="d", reason="r")
         pid = made["proposal"]
-        body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.page, "auto": True, "dataset": dataset}
+        body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.page, "auto": True, "filters": {}, "dataset": dataset}
         refused = tab.post(f"proposals/{pid}/accept", body)
         assert (refused.status_code, refused.get_json()["why"]) == (403, "level_ask"), dataset
         assert decide(tab, gid, "level", level="change", page=tab.page).status_code == 200
@@ -56,7 +56,7 @@ def test_the_level_applies_nothing_once_the_dataset_is_out(site, end):  # noqa: 
     app.config["agent"]["max_level"] = "change"
     agent, gid, _ = connected(app, tab, every=True)
     pid = ask(agent, "propose_view", dataset="b.zarr", set=doc(), mode="replace", description="d", reason="r")["proposal"]
-    body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.page, "auto": True, "dataset": "b.zarr"}
+    body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.page, "auto": True, "filters": {}, "dataset": "b.zarr"}
     assert decide(tab, gid, "level", level="change", page=tab.page).status_code == 200
     if end == "taken away":
         assert take_away(tab, gid, tab.row(gid)["every"]["read"][0]).status_code == 200

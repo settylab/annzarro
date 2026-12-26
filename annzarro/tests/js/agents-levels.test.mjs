@@ -142,7 +142,7 @@ async function world(over = {}) {
             if (proposal.mode === 'add') { w.ids.push('cell-plot-new'); return { status: 'accepted', position: null }; }
             w.position += 1;
             const at = w.position;
-            return { status: 'accepted', position: at, lines: w.lines };
+            return { status: 'accepted', position: at, told: w.lines ? { filters: [], reach: [], losses: [], others: w.lines } : null };
         },
     });
     Object.assign(w, over);
@@ -177,12 +177,10 @@ test('the notice names what the page found changed, three of them, beside the wo
     assert.match(w.asked[0].message, /changed this view: “bigger points”$/, 'nothing of the page runs on from the words of the agent');
     assert.equal(own.querySelector('strong').textContent, 'What AnnZarro found changed');
     assert.deepEqual(own.querySelectorAll('li').map((li) => li.textContent), ['a', 'b', 'c', 'and 2 more']);
-    for (const [lines, words] of [[null, 'AnnZarro could not list what changed.'], [[], 'AnnZarro found nothing changed.']]) {
-        const other = await world({ lines });
-        await other.propose();
-        await other.auto.settled();
-        assert.equal(other.asked[0].options.detail.textContent, words);
-    }
+    const other = await world({ lines: [] });
+    await other.propose();
+    await other.auto.settled();
+    assert.equal(other.asked[0].options.detail.textContent, 'AnnZarro found nothing changed.');
 });
 
 test('nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level', async () => {

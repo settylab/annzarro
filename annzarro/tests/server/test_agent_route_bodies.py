@@ -498,16 +498,16 @@ def test_put_view_checks_the_body_before_the_grants(app_page):
 
 # ---- proposals: the validators ------------------------------------------------------------------------------------------------------
 
-def test_accept_body_returns_its_six_keys_with_the_three_marks_defaulting_to_false():
+def test_accept_body_returns_its_six_keys_with_its_marks_defaulting_to_false():
     base = {"sha256": SHA, "page": PAGE}
-    assert form.accept_body(base) == {**base, "auto": False, "table_filter": False, "dataset": None, "here": False}
-    for given in ({"auto": True}, {"auto": False}, {"table_filter": True}, {"auto": True, "table_filter": True}, {"dataset": "a.zarr"}):
-        assert form.accept_body({**base, **given}) == {**base, "auto": False, "table_filter": False, "dataset": None, "here": False, **given}
+    assert form.accept_body(base) == {**base, "auto": False, "filters": None, "dataset": None, "here": False}
+    for given in ({"auto": True}, {"auto": False}, {"filters": {}}, {"auto": True, "filters": {"cell-table-t": {}}}, {"dataset": "a.zarr"}):
+        assert form.accept_body({**base, **given}) == {**base, "auto": False, "filters": None, "dataset": None, "here": False, **given}
 
 
 ACCEPT_REFUSED = [
     None, [], "text", 5, {}, {"sha256": SHA}, {"page": PAGE},
-    {"sha256": SHA, "page": PAGE, "zzz": 1}, {"sha256": SHA, "page": PAGE, "phase": "preview"}, {"sha256": SHA, "page": PAGE, "table_filter": 1},
+    {"sha256": SHA, "page": PAGE, "zzz": 1}, {"sha256": SHA, "page": PAGE, "phase": "preview"}, {"sha256": SHA, "page": PAGE, "filters": 1},
     {"sha256": SHA.upper(), "page": PAGE}, {"sha256": SHA[:63], "page": PAGE}, {"sha256": SHA + "0", "page": PAGE},
     {"sha256": "g" * 64, "page": PAGE}, {"sha256": 1234567, "page": PAGE}, {"sha256": None, "page": PAGE}, {"sha256": [SHA], "page": PAGE},
     {"sha256": SHA, "page": PAGE[:15]}, {"sha256": SHA, "page": PAGE + "0"}, {"sha256": SHA, "page": PAGE.upper()},
@@ -646,9 +646,11 @@ def test_accept_checks_the_body_before_the_state_of_the_proposal(prop):
     refused(page.post(f"proposals/{pid}/accept", {"sha256": SHA, "page": PAGE}), 409, "not_pending", status="declined")
 
 
-def test_accept_body_over_4_kib_is_too_large(prop):
+def test_accept_body_over_256_kib_is_too_large_and_the_filters_of_the_pages_tables_fit(prop):
     world, page, pid = prop
-    refused(page.post(f"proposals/{pid}/accept", {"sha256": _sha(world, pid), "page": PAGE, "pad": "x" * 5000}), 413, "too_large")
+    body = {"sha256": _sha(world, pid), "page": PAGE, "dataset": "a.zarr"}
+    refused(page.post(f"proposals/{pid}/accept", {**body, "pad": "x" * (256 * 1024)}), 413, "too_large")
+    assert page.post(f"proposals/{pid}/accept", {**body, "filters": {"cell-table-t": {"config": {"searchText": "x" * 5000}}}}).status_code == 200
 
 
 def test_accept_of_an_unknown_proposal_after_a_good_body_is_not_found(prop):

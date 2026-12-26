@@ -1,5 +1,6 @@
 """The filter of a table in the user's view, there and back: a real server, page and agent (``get_view``, ``propose_view``). An agent is told of the
-filter without its conditions, cannot take it away by sending the view back, and a change of it waits for the user at every level.
+filter without its conditions and cannot take it away by sending the view back. A filter it has seen it may change where the user lets it change the view,
+as one step of Undo, named first in the notice; one it has not seen waits for the user.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -10,6 +11,7 @@ import pytest
 
 from annzarro.tests.browser import test_agents_levels as levels
 from annzarro.tests.browser.test_agents_levels import P1, _open_panel, _set_level, _size, _size_is, browser, owner_server, plot  # noqa: F401
+from annzarro.tests.browser.table_filter import open_filter, search
 from annzarro.tests.browser.waits import expect_stays
 
 T = "cell-table-t"
@@ -74,29 +76,107 @@ def test_the_agent_is_told_of_the_filter_and_cannot_send_the_view_back_without_i
     assert _size(page) == 3 and PASSING in page.evaluate(ROWS) and not world.state().get("proposals")
 
 
+FOUND = ".notification-ask .agents-found"
+NONE, LOW = {"logic": "AND", "criteria": []}, {"logic": "AND", "criteria": [BELOW]}
+
+
+def _lines(page):
+    """The page's own words in the newest notice of a change without a press."""
+    page.wait_for_selector(FOUND, timeout=45000)
+    return page.eval_on_selector_all(FOUND, "(all) => [...all[all.length - 1].querySelectorAll('li')].map((li) => li.textContent)")
+
+
+def _waits(world, page, made, size=3):
+    page.wait_for_function("() => /[1-9]/.test(document.getElementById('btn-agents').getAttribute('aria-label') || '')", timeout=45000)
+    expect_stays(lambda: _size(page) == size, "the proposal is not applied without the user", page=page, seconds=6.0)
+    told = world.status(made)
+    assert told["status"] == "pending", told
+    return told
+
+
 @pytest.mark.parametrize("way", ["undo", "back"])
-@pytest.mark.parametrize("table_filter", [{"logic": "AND", "criteria": []}, {"logic": "AND", "criteria": [BELOW]}], ids=["marks-taken-out", "another-filter"])
-def test_a_change_of_the_filter_waits_for_the_user_who_can_undo_it(seen, table_filter, way):
+@pytest.mark.parametrize("table_filter", [NONE, LOW], ids=["marks-taken-out", "another-filter"])
+def test_a_filter_the_agent_has_seen_changes_without_asking_as_one_step(seen, table_filter, way):
     world, page = seen
     view = _view(world, page)          # first: the page takes the level's question back when the agent's row changes under it
     _set_level(world, page, "change")
     made = _send(world, view, table_filter)["structuredContent"]
-    page.wait_for_function("() => /[1-9]/.test(document.getElementById('btn-agents').getAttribute('aria-label') || '')", timeout=45000)
-    expect_stays(lambda: _size(page) == 3 and PASSING in page.evaluate(ROWS), "the proposal is not applied without the user", page=page, seconds=6.0)
-    told = world.status(made)
-    assert told["status"] == "pending" and "filter or search of a table" in (told["why"] or ""), told
-    _open_panel(page, "For you")
-    page.wait_for_selector("text=Filters", timeout=30000)
-    page.click("button:has-text('Accept')")
     _size_is(page, 9)
-    _rows(page, ALL if not table_filter["criteria"] else "of 7 entries")
-    assert world.status(made)["applied"] == "by_user"
+    _rows(page, "of 7 entries" if table_filter["criteria"] else ALL)
+    lines = _lines(page)
+    assert lines[0].startswith("Filter of “Cells”") and "x" in lines[0] and ("Before: " if table_filter["criteria"] else "taken away: ") in lines[0], lines
+    assert lines[1].startswith("Also changes: “") and not any("Filters" in line for line in lines), lines
+    assert world.unasked(made)
     if way == "undo":
         page.click("#view-undo")
     else:
         page.evaluate("() => history.back()")
     _size_is(page, 3)
     _rows(page, PASSING)
+
+
+def test_a_filter_the_user_set_since_waits_with_the_reason_on_the_card(seen):
+    world, page = seen
+    view = _view(world, page)
+    _set_level(world, page, "change")
+    search(page, T, "x")
+    told = _waits(world, page, _send(world, view, NONE)["structuredContent"])
+    assert "get_view" in told["why"] and '"x"' not in json.dumps(told), told
+    _open_panel(page, "For you")
+    page.wait_for_selector(".agents-unseen-filter:has-text('“Cells” has a filter this agent has not seen.')", timeout=30000)
+    page.click("button:has-text('Accept')")
+    _size_is(page, 9)
+    _rows(page, ALL)
+
+
+def test_two_filters_in_a_row_go_through_and_two_undos_bring_back_the_first_view(seen):
+    """The table writes its filter back in a form of its own: that is not a step of the user's."""
+    world, page = seen
+    view = _view(world, page)
+    _set_level(world, page, "change")
+    first = _send(world, view, LOW)["structuredContent"]
+    _rows(page, "of 7 entries")
+    second = _send(world, view, NONE)["structuredContent"]
+    _rows(page, ALL)
+    assert world.unasked(first) and world.unasked(second)
+    page.click("#view-undo")
+    _rows(page, "of 7 entries")
+    page.click("#view-undo")
+    _rows(page, PASSING)
+    _size_is(page, 3)
+
+
+def test_a_filter_set_between_the_servers_yes_and_the_opening_stays(seen):
+    world, page = seen
+    view = _view(world, page)
+    _set_level(world, page, "change")
+    held = []
+
+    def hold(route):
+        if held:
+            route.continue_()
+        else:
+            held.append((route, route.fetch()))
+            page.evaluate("() => { window.answerHeld = true; }")
+    page.route("**/proposals/*/accept", hold)
+    made = _send(world, view, NONE)["structuredContent"]
+    page.wait_for_function("() => window.answerHeld", timeout=45000)
+    search(page, T, "x")
+    route, answer = held[0]
+    route.fulfill(response=answer)
+    told = _waits(world, page, made)
+    assert told["applied"] is None and page.evaluate(f"() => window.PanelManager.getPanel('{T}').getConfig().searchText") == "x"
+    _rows(page, "filtered from")
+
+
+def test_nothing_changes_while_the_user_has_a_tables_filter_open(seen):
+    world, page = seen
+    view = _view(world, page)
+    _set_level(world, page, "change")
+    open_filter(page, T)
+    made = _send(world, view, NONE)["structuredContent"]
+    expect_stays(lambda: _size(page) == 3 and PASSING in page.evaluate(ROWS), "the user is at work in the filter", page=page, seconds=8.0)
+    assert world.status(made)["status"] == "pending"
 
 
 def test_a_view_that_writes_the_same_filter_as_on_screen_is_still_applied_without_asking(seen):
@@ -137,13 +217,17 @@ def _column_taken_out(view, configs):
     configs[T]["columns"] = [c for c in configs[T]["columns"] if c["key"] != "A"]
 
 
+NAMED = {_plot_let_go: "“One”", _table_under_a_new_id: "Filter of “Cells”", _column_taken_out: "Filter of “Cells” changed"}
+
+
 @pytest.mark.parametrize("change", [_plot_let_go, _table_under_a_new_id, _tile_with_no_entry, _column_taken_out], ids=lambda f: f.__name__.strip("_").replace("_", "-"))
-def test_what_reads_or_holds_the_filter_is_not_changed_without_the_user(seen, change):
-    """The filter itself is written back as it is; the plot that follows it, the table or the column it names is not. The test above is the control."""
+def test_what_reads_or_holds_the_filter_changes_by_name(seen, change):
+    """The filter itself is written back as it is; the plot that follows it, the table or the column it names is not."""
     world, page = seen
     view = _view(world, page)
     configs = view["layout"]["panelConfigs"]
     assert configs[P1].get("tableFilter") == T, configs[P1]
+    title = configs[P1].get("title") or P1
     configs[T]["searchBuilderConfig"] = page.evaluate(OWN_FILTER)
     change(view, configs)
     _set_level(world, page, "change")
@@ -152,14 +236,9 @@ def test_what_reads_or_holds_the_filter_is_not_changed_without_the_user(seen, ch
         assert sent["isError"] and "reference_missing" in json.dumps(sent), sent
         return
     assert not sent["isError"], json.dumps(sent)[:1500]
-    made = sent["structuredContent"]
-    page.wait_for_function("() => /[1-9]/.test(document.getElementById('btn-agents').getAttribute('aria-label') || '')", timeout=45000)
-    expect_stays(lambda: _size(page) == 3 and PASSING in page.evaluate(ROWS), "the proposal is not applied without the user", page=page, seconds=6.0)
-    told = world.status(made)
-    assert told["status"] == "pending" and "filter or search of a table" in (told["why"] or ""), told
-
-
-FOUND = ".notification-ask .agents-found"
+    lines = _lines(page)
+    assert any(NAMED[change].replace("One", title) in line for line in lines), lines
+    assert world.unasked(sent["structuredContent"])
 
 
 def test_the_page_lists_what_changed_apart_from_the_agents_words(seen):
@@ -180,7 +259,7 @@ def test_the_page_lists_what_changed_apart_from_the_agents_words(seen):
     assert world.unasked(made)
 
 
-def test_a_comparison_that_fails_says_so_and_the_change_is_applied(seen):
+def test_a_change_the_page_cannot_compare_waits_for_the_user(seen):
     world, page = seen
     view = _view(world, page)
     page.evaluate("""async () => {
@@ -191,9 +270,7 @@ def test_a_comparison_that_fails_says_so_and_the_change_is_applied(seen):
     }""")
     _set_level(world, page, "change")
     made = _send(world, view, page.evaluate(OWN_FILTER))["structuredContent"]
-    page.wait_for_selector(f"{FOUND}:has-text('AnnZarro could not list what changed.')", timeout=45000)
-    _size_is(page, 9)
-    assert world.unasked(made)
+    _waits(world, page, made)
 
 
 GROUPS = "cell-grouping-g"

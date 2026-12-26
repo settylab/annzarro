@@ -227,7 +227,7 @@ def test_a_set_applied_without_a_press_says_shown_or_failed_and_nothing_finer(tm
     world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
     assert world.page.post(f"grants/{world.gid}/level", {"level": level, "page": PAGE}).status_code == 200
     pid = world.ok(set=with_condition(doc(), "table filter"), mode=mode)["proposal"]
-    assert world.accept(pid, auto=True).status_code == 200
+    assert world.accept(pid, auto=True, filters={}).status_code == 200
     seen = {}
     for state in (*STATES, "error"):
         assert world.result(pid, "accepted", panels={TILE: {**record(37), "state": state}}).status_code == 200

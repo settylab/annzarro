@@ -15,6 +15,7 @@ globalThis.fetch = () => new Promise(() => {}); // config.js asks the server at 
 globalThis.location ??= { origin: 'http://127.0.0.1:1', hostname: '127.0.0.1', pathname: '/', protocol: 'http:', search: '', hash: '' };
 const { createProposals } = await import('../../../static/js/agents/proposal-apply.js');
 const { SessionManager } = await import('../../../static/js/session-manager.js');
+const { DataManager } = await import('../../../static/js/data-manager.js');
 
 const TEXT = JSON.stringify({ view: { layout: { hierarchy: [{ type: 'tile', id: 'cell-plot-P3' }], panelConfigs: { 'cell-plot-P3': { id: 'cell-plot-P3' } } } } });
 const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TEXT))), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -27,6 +28,8 @@ const fails = (error) => async () => { throw error; };
 function decisions(t, { api = {}, host = {} } = {}) {
     for (const name of ['warn', 'error']) t.mock.method(console, name, () => {});
     for (const name of ['captureView', 'saveToLocalStorage']) t.mock.method(SessionManager, name, () => ({}));      // they read the panels on screen
+    t.mock.method(DataManager, 'getCurrentDataset', () => 'a.zarr');
+    t.mock.method(DataManager, 'getDatasetStructure', async () => ({}));
     const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
     const page = { dataset: () => 'a.zarr', position: () => 1, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
         open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, removeClosed: (ids) => seen.removed.push(ids), ...host };
@@ -61,6 +64,14 @@ test('without a press nothing is told as accepted that is not on screen: the pro
         assert.ok(seen.said.join('|').includes(said) && !(said === '' && seen.said.length), `${name}: ${seen.said}`);
         assert.ok(!seen.said.join('|').includes('accepted but'), name);
     }
+});
+
+test('without a press a change the page cannot compare is not asked of the server: the proposal waits as a card', async (t) => {
+    const asked = [];
+    const { proposals, seen } = decisions(t, { api: { acceptProposal: async () => { asked.push(1); return { status: 'pending' }; } } });
+    t.mock.method(DataManager, 'getCurrentDataset', () => { throw new Error('test'); });
+    assert.equal((await proposals.accept(PROPOSAL, { auto: true, still: () => true })).status, 'not_compared');
+    assert.deepEqual([asked, seen.sent, seen.said], [[], [], []]);
 });
 
 test('a preview that fails to open says so, and the view before it comes back', async (t) => {

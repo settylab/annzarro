@@ -8,7 +8,7 @@ DOC = {"name": "n", "view": {"v": 1, "layout": {"v": 1, "controlState": {}, "pan
     "cell-plot-a": {"id": "cell-plot-a", "title": "A"}, "cell-table-b": {"id": "cell-table-b", "title": "B"}},
     "hierarchy": [{"type": "tile", "id": "cell-plot-a"}]}}}
 CARD = {"id", "grant", "agent", "dataset", "mode", "status", "created", "expires", "description", "reason", "sha256", "panels",
-        "warnings", "render", "reviewing"}
+        "warnings", "render", "reviewing", "unseen_filters"}
 AGENT = {"proposal", "dataset", "mode", "status", "created", "expires", "sha256", "reviewing", "decided", "applied", "why", "result",
          "next"}
 
