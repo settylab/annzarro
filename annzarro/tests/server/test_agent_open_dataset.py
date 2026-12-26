@@ -236,10 +236,19 @@ def test_a_proposal_whose_agent_was_revoked_is_not_added_anywhere(two):  # noqa:
     assert (late.status_code, late.get_json()) == (409, {"error": "not_pending", "status": "withdrawn"})
 
 
-def test_the_open_dataset_and_a_row_of_another_one_never_bear_one_name(two):  # noqa: F811
-    """The page writes both in one sentence ("Open X and add", "It shows Y now")."""
+@pytest.mark.parametrize("which", [0, 1], ids=["for the first", "for the second"])
+def test_the_open_dataset_and_a_row_of_another_one_never_bear_one_name(two, which):  # noqa: F811
+    """The page writes both in one sentence ("Open X and add", "It shows Y now"). A row's name does not depend on what is open: the answer to a
+    decision, which knows of no open dataset, would say another one."""
     app, tab, given = two
-    proposal_of(app, tab, given, 1)
-    state = tab.client.get("/api/v1/agent/state", query_string={"page": tab.page, "load": tab.load, "open": given[0]}, headers=tab.headers).get_json()
+    _, gid, _, _ = proposal_of(app, tab, given, which)
+
+    def state_with(opened):
+        return tab.client.get("/api/v1/agent/state", query_string={"page": tab.page, "load": tab.load, "open": opened}, headers=tab.headers).get_json()
+
+    state = state_with(given[1 - which])
     [row] = state["proposals"]
     assert not row["is_open"] and state["open_name"] and state["open_name"] != state["dataset_names"][row["dataset"]], state["dataset_names"]
+    assert state["dataset_names"] == state_with(given[which])["dataset_names"] == state_with("")["dataset_names"]
+    answer = tab.post(f"grants/{gid}/pause", {"paused": True, "version": tab.row(gid)["version"]}).get_json()
+    assert {path: state["dataset_names"][path] for path in answer["dataset_names"]} == answer["dataset_names"]

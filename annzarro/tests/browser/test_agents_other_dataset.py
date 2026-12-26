@@ -29,7 +29,7 @@ def _says(page, text):
 def _settled(page):
     """The address holds the view on screen."""
     page.wait_for_function("() => window.annzarroHeadless !== undefined")
-    page.evaluate("async () => { await window.annzarroHeadless.settled(null, { timeoutMs: 30000 }); await new Promise((r) => setTimeout(r, 1500)); }")
+    page.evaluate("async () => { await window.annzarroHeadless.settled(window.PanelManager.getActivePanels().map((p) => p.getId()), { timeoutMs: 30000 }); await new Promise((r) => setTimeout(r, 1500)); }")
 
 
 def _elsewhere(browser, server, doc=None, mode="replace", **more):  # noqa: F811
@@ -176,26 +176,24 @@ def test_neither_way_is_taken_without_the_users_press(server, browser):  # noqa:
     ctx.close()
 
 
-def test_what_means_something_else_here_is_left_out_and_said(server, browser):  # noqa: F811
+def test_a_kept_zoom_is_named_and_an_empty_plot_said(server, browser):  # noqa: F811
     far = {"xrange": [90, 91], "yrange": [90, 91]}
     umap = {axis: {"type": "obsm", "key": "X_umap", "column": n} for axis, n in (("x", "0"), ("y", "1"))}
-    doc = _doc({P1: ONE[P1], P3: {**plot(P3), **umap, "z": None, "title": "Far", "viewport2D": far}}, constants={"focusedCell": "c3"})
+    doc = _doc({P1: ONE[P1], P3: {**plot(P3), **umap, "z": None, "title": "Far", "viewport2D": far}})
     ctx, page, _, _, card = _elsewhere(browser, server, doc)
-    page.evaluate("() => window.DataManager.setFocusedCell('c7')")
     page.click(f"{card} button:has-text('Accept on this dataset')")
-    _says(page, "It shows a.zarr now, not b.zarr. Left out, because they mean something else here: the focused cell. Zoom is as set for b.zarr. "
+    _says(page, "It shows a.zarr now, not b.zarr. Zoom is as set for b.zarr. "
                 "Nothing is in sight at that zoom in \u201cFar\u201d. Zoom out to see it.")
-    assert page.evaluate("() => window.DataManager.getFocusedCell()") != "c3"
     ctx.close()
 
 
-def _with_drawing(browser, server, dataset):  # noqa: F811
+def _with_drawing(browser, server, dataset, configs=None, drawn="cell-plot-D"):  # noqa: F811
     _, a, _ = server
     mock = _mock(a)
-    config = {**plot("cell-plot-D"), "title": "Drawn"}
+    configs = configs or {drawn: {**plot(drawn), "title": "Drawn"}}
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": dataset, "thumb_url": "/x.png", "status": "done",
-                   "panels": [{"id": "cell-plot-D", "type": "cell-plot", "title": "Drawn", "urls": {"png": "/x.png"}, "python": "pass"}]}]
-    mock.details["d1"] = [{"panel": "cell-plot-D", "panel_set": {"document": {"view": {"layout": {"panelConfigs": {"cell-plot-D": config}}}}}}]
+                   "panels": [{"id": drawn, "type": drawn.rsplit("-", 1)[0], "title": "Drawn", "urls": {"png": "/x.png"}, "python": "pass"}]}]
+    mock.details["d1"] = [{"panel": drawn, "panel_set": {"document": {"view": {"layout": {"panelConfigs": configs}}}}}]
     ctx, page = _open(browser, server, mock)
     _settled(page)
     page.click("#btn-agents")
@@ -217,6 +215,20 @@ def test_a_drawn_plot_of_another_dataset_is_added_in_one_step(server, browser, w
     _dataset(page, a)
     page.wait_for_function("() => window.PanelManager.getAllPanels().length === 1", timeout=30000)
     assert _tiles(page) == [P1] and page.evaluate(IDX) == at
+    ctx.close()
+
+
+def test_a_drawn_plot_of_one_bin_says_that_its_group_is_another_here(server, browser):  # noqa: F811
+    """As a panel set of another dataset does: the bins are cut anew, and the plot names what its group was."""
+    _, _, b = server
+    grouping = {"id": "cell-grouping-G", "version": 1, "title": "Grouping 1", "partitionings": [{"source": {"type": "obs", "key": "grp"}, "binning": {"method": "equal_count", "bins": 4}}]}
+    sets = [{"source": {"type": "obs", "key": "A"}, "member": {"levels": ["c:x"]}},
+            {"source": {"type": "cell-group", "key": "cell-grouping-G"}, "member": {"group": ["bin:1"], "groupWas": ["grp 3 to 4"]}}]
+    venn = {"id": "cell-count-D", "version": 1, "title": "Drawn", "mode": "venn", "sets": sets}
+    ctx, page, _ = _with_drawing(browser, server, b, {"cell-count-D": venn, "cell-grouping-G": grouping}, "cell-count-D")
+    page.click(".agents-drawn-plot button:has-text('Add to this dataset')")
+    _says(page, "It shows a.zarr now, not b.zarr. Groups are matched by name.")
+    page.wait_for_function("() => [...document.querySelectorAll('.ccnt-set__note p')].some((p) => p.textContent.startsWith(\"This group has changed: was 'grp 3 to 4', now '\"))", timeout=60000)
     ctx.close()
 
 

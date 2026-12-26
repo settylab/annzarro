@@ -2649,13 +2649,14 @@
   "test_a_dataset_that_does_not_open_adds_nothing",
   "test_a_drawing_that_is_gone_after_the_switch_adds_nothing",
   "test_a_drawn_plot_of_another_dataset_is_added_in_one_step",
+  "test_a_drawn_plot_of_one_bin_says_that_its_group_is_another_here",
+  "test_a_kept_zoom_is_named_and_an_empty_plot_said",
   "test_a_no_after_the_switch_leaves_the_dataset_with_the_users_own_panels",
   "test_a_proposal_that_adds_panels_has_both_ways_too",
   "test_accept_on_this_dataset_says_which_one_it_shows_and_sends_no_result",
   "test_neither_way_is_taken_without_the_users_press",
   "test_open_and_accept_is_one_step_there_and_back",
-  "test_what_ended_during_the_switch_is_not_accepted",
-  "test_what_means_something_else_here_is_left_out_and_said"
+  "test_what_ended_during_the_switch_is_not_accepted"
  ],
  "annzarro/tests/browser/test_agents_owner_lifetime.py": [
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so"
@@ -10305,17 +10306,10 @@
   "the state is asked about the dataset that is open then, and its rows hold for that one"
  ],
  "annzarro/tests/js/agents-other-dataset.test.mjs": [
-  "a bin turned off is turned on again where the edges come from the data: ${name}",
-  "a category that is called \"bin:1\" is a name, not a bin",
-  "a layer reads a cell in a panel of genes, and a gene in a panel of cells",
-  "a plot fixed to one cell follows the focus, and one that followed it says nothing",
-  "a plot of the values of one bin does not read another bin of the same number",
-  "bins with edges written by hand mean the same in any dataset and stay",
+  "cells, bins and conditions stay as in a panel set of another dataset",
   "columns, genes, groups by name, zoom and ranges stay, and the document given is not changed",
-  "the column of one cell leaves a table, and the lock of an input is said",
-  "the focused cell, its row and the species are left out, the focused gene stays",
-  "the rows a table noted for itself go without a word",
-  "the words: which dataset, what was left out, what is kept, and groups by name"
+  "the species and the rows a table noted for itself are left out",
+  "the words: which dataset, what is kept, and groups by name"
  ],
  "annzarro/tests/js/agents-page-identity.test.mjs": [
   "a copy of a tab that does not answer is a new page at once; so is a tab after a crash",
