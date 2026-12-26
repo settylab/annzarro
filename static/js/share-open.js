@@ -4,11 +4,11 @@
     const said = document.getElementById('share-said');
     const root = button.dataset.root;
     const token = location.hash.slice(1);
-    history.replaceState(null, '', location.pathname);
+    location.replace('#');          // in place of the entry that has the token, without loading the page again
     button.addEventListener('click', async () => {
         button.disabled = true;
         try {
-            const reply = await fetch(`${root}/api/v1/share/open`, {
+            const reply = await globalThis.fetch(`${root}/api/v1/share/open`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
             const answer = await reply.json();
             if (reply.ok) location.replace(`${root}/?dataset_path=${encodeURIComponent(answer.dataset)}`);
