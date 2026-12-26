@@ -103,6 +103,7 @@ def _told(config, key, invite, name, way, address, shown_way, message, nonce) ->
     now, data = grants.clock(), store.read(config)
     grant = key_check.live(config, key)
     if grant is None and not grants.own_name(grants.clean_name(name)):
+        _end_refused(config, key, invite)
         return Collected(400, {"error": "name_refused"}, message, nonce)
     if grant is None and _collectable(config, data, key, invite, now):
         grant = _collect(config, key, invite, name, shown_way, address, nonce)
@@ -111,6 +112,19 @@ def _told(config, key, invite, name, way, address, shown_way, message, nonce) ->
         return _allowed(config, key, grant, way, message, nonce)
     status, why = key_grants.question(data, key, invite, now)
     return Collected(200, {"status": status, **({"why": why} if why else {})}, message, nonce)
+
+
+def _end_refused(config, key, invite) -> None:
+    """What the user pasted for this key ends with the refusal of its name: it holds no place, and they can paste the same code once more."""
+    if key_grants.collectable(store.read(config), key, invite, grants.clock()) is None:
+        return
+
+    def run(data):
+        now = grants.clock()
+        row = key_grants.collectable(data, key, invite, now)
+        if row is not None:
+            grants.move(data, row, "request_timeout", now, why="name_refused")
+    store.update(config, run)
 
 
 def _collectable(config, data, key, invite, now):

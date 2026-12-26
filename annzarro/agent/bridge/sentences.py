@@ -38,7 +38,9 @@ COPIED_WRONGLY = Said("This string was copied wrongly: one of its characters is 
                       "Copy the string that starts with AZC1- again from the prompt, whole, and run this command again.")
 NOT_A_STRING = Said("That is not the string of a prompt: it starts with AZC1-. Nothing was sent.",
                     "Copy the string that starts with AZC1- from the prompt, whole, and run this command again.")
-NOT_YOUR_NAME = Said("That name reads as AnnZarro's own. Nothing was sent.", "Run this command again with `--name` and a name of your own.")
+NOT_YOUR_NAME = Said("That name reads as AnnZarro's own or claims an office, such as administrator. Nothing was sent.", "Run this command again with `--name` and a name of your own.")
+NAME_NOT_TAKEN = Said("AnnZarro did not take this agent's name, and the request the user pasted has ended.",
+                      "Run this command again with `--name` and another name of your own. It prints a new code for the user to paste.")
 BUSY = Said("AnnZarro's agent door is busy. Try again in a minute.", "Run this command again in a minute.")
 LOST = Said("No answer came that can be trusted. The call may have happened. Nothing was repeated.", "Run this command again.")
 UNKNOWN = Said("AnnZarro does not know this agent any more: its permission was taken back, or AnnZarro was given a new key. Connect again.", ASK_PROMPT)
@@ -55,6 +57,7 @@ ENDED = {
     "page_closed": "AnnZarro's page was closed before you came. Ask the user to open it and paste the code again: {code}",
     "replaced": "Another agent replaced this one.",
     "not_collected": "The user's paste waited 10 minutes for you. Ask them to paste the code again: {code}",
+    "name_refused": "AnnZarro did not take the name you came with. Ask them to paste the code again: {code}",
     "removed": "The user removed this agent.",
     "expired": "This agent's permission ended after 30 days.",
     "unused": "This agent's permission ended after 7 days without use.",
@@ -62,7 +65,7 @@ ENDED = {
     "new_key": "AnnZarro was given a new key.",
 }
 #: the ends after which the same code can be pasted again
-PASTE_AGAIN = ("page_closed", "not_collected")
+PASTE_AGAIN = ("page_closed", "not_collected", "name_refused")
 CONNECT_ANEW = "To connect again, ask the user for a new prompt."
 
 

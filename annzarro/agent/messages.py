@@ -32,13 +32,37 @@ def clean_name(text) -> str:
 
 
 TAKEN = "annzarro"
-_LOOKS_LIKE = str.maketrans("042@", "oaza")          # the signs of a name that read as a letter of it
+_LOOKS_LIKE = str.maketrans("042@135$", "oazaiess")          # the signs of a name that read as a letter of it
+_OFFICE = re.compile("(your|the)*((administrator|admin|security|system|support)s?)+")
+
+
+def _one_letter_from_it(letters) -> bool:
+    """Whether a part of ``letters`` is AnnZarro's name with one letter more, less or another, or with two neighbours exchanged."""
+    size = len(TAKEN)
+    near = {TAKEN[:i] + TAKEN[i + 1:] for i in range(size)}          # one letter less
+    near |= {TAKEN[:i] + TAKEN[i + 1] + TAKEN[i] + TAKEN[i + 2:] for i in range(size - 1)}
+    parts = [letters[i:i + size] for i in range(len(letters) - size + 1)]
+    longer = [letters[i:i + size + 1] for i in range(len(letters) - size)]
+    return (any(one in letters for one in near) or any(sum(c != t for c, t in zip(part, TAKEN)) <= 1 for part in parts)
+            or any(part[:i] + part[i + 1:] == TAKEN for part in longer for i in range(size + 1)))
+
+
+def _claims_an_office(letters) -> bool:
+    """Whether the whole name is an office's, with or without "your" or "the" before it, and with up to two letters that are no ASCII."""
+    if letters.count("?") > 2:
+        return False
+    tries = [letters]
+    for _ in range(letters.count("?")):
+        tries = [one.replace("?", c, 1) for one in tries for c in "abcdefghijklmnopqrstuvwxyz"]
+    return any(_OFFICE.fullmatch(one) for one in tries)
 
 
 def own_name(name) -> bool:
     """Whether ``name`` (of :func:`clean_name`) is an agent's own: False where AnnZarro's stands in it, in any case, with spaces or signs
-    between, with a digit for a letter, or with up to two letters that are no ASCII (``?``)."""
+    between, with a digit for a letter, one letter from it, or with up to two letters that are no ASCII (``?``); and where it is an office's."""
     letters = "".join(c for c in name.lower().translate(_LOOKS_LIKE) if c.isalnum() or c == "?")
+    if _one_letter_from_it(letters) or _claims_an_office(letters):
+        return False
     parts = [letters[i:i + len(TAKEN)] for i in range(len(letters) - len(TAKEN) + 1)]
     return TAKEN not in letters.replace("?", "") and not any(
         part.count("?") <= 2 and all(c in (t, "?") for c, t in zip(part, TAKEN)) for part in parts)

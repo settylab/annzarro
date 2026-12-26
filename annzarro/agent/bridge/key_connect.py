@@ -168,6 +168,8 @@ def collect(reached, key, name, invite, port=0) -> dict:
     told = reached.side.collect(name, invite)
     if told.get("error") == "plain_http_off":
         raise CannotConnect(sentences.way_off(port))
+    if told.get("error") == "name_refused":
+        raise CannotConnect(sentences.NAME_NOT_TAKEN)
     return told
 
 

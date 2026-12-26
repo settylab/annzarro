@@ -43,6 +43,7 @@ export const CAME_ALREADY = 'The agent with this code came already, so nothing m
 export const REQUEST_ENDED = Object.freeze({
     page_closed: 'The page this code was pasted into was closed, and the request ended. Paste the code once more.',
     not_collected: 'No agent came with this code. Ask your agent to run its command again, then paste the code once more.',
+    name_refused: 'The agent with this code came with a name that reads as AnnZarro\u2019s or claims an office, so it was refused. Ask it to take another name and to say which code to paste.',
 });
 
 // ---- an agent

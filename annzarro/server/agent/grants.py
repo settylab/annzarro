@@ -150,7 +150,7 @@ REASONS = {"deny": {"awaited": "taken_back", "pending": "not_allowed", None: "re
 
 #: every word of ``ended_by``
 WHY_ENDED = tuple(dict.fromkeys([word for said in REASONS.values() for word in (said.values() if isinstance(said, dict) else (said,))]
-                                + ["unused", "session", VISITOR_LEFT]))
+                                + ["unused", "session", "name_refused", VISITOR_LEFT]))
 
 
 def move(data, grant, event, now, page_open=False, why=None) -> machine.Step:
