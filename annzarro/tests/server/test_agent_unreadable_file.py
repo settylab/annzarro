@@ -1,0 +1,92 @@
+"""A file of the agents' state that cannot be read (cut short by a full disk, edited by hand): AnnZarro runs without agents, says which file it is and
+leaves it as it is."""
+import os
+
+import pytest
+
+from annzarro.server.agent import activity, guides, instance, limits, nonces, owner, pages, proposals, renders, store
+from annzarro.server.agent import levels
+from annzarro.tests.server import agent_keys
+from annzarro.tests.server.admin_helpers import make_app
+from annzarro.tests.server.agent_keys import Tab, connected
+from annzarro.tests.server.test_agent_every_dataset import ask
+
+KEPT = {"agents": store.path, "proposals": proposals._path, "guides": guides._path, "drawings": renders._path, "activity": activity.path}
+RUN = {name: lambda config, name=name: str(owner.run_dir(config) / name)
+       for name in (pages.FILE, levels.FILE, limits.FILE, nonces.SPENT_FILE, owner.TOKENS_FILE, owner.HANDSHAKE_FILE)}
+CUT = '{"grants": {"a1'
+
+
+def cut(path, text=CUT):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
+
+
+def start_again(app):
+    return make_app(app.config["tmp"], auth=False, state_dir=app.config["state_dir"], agent={"connections": True})
+
+
+@pytest.fixture
+def running(tmp_path, monkeypatch):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent={"connections": True, "guides": True})
+    app.config["tmp"] = tmp_path
+    tab = Tab(app, "a")
+    return app, tab, connected(app, tab)[0]
+
+
+@pytest.mark.parametrize("text", [CUT, "", "[]"], ids=["cut short", "empty", "a list"])
+@pytest.mark.parametrize("what", KEPT)
+def test_a_start_with_an_unreadable_file_has_agents_off_and_names_it(running, what, text):
+    app, _, _ = running
+    path = KEPT[what](app.config)
+    cut(path, text)
+    again = start_again(app)
+    assert again.test_client().get("/").status_code == 200, "AnnZarro runs"
+    told = again.test_client().get("/api/v1/agent/cannot-start").get_json()
+    assert told["cannot_start"] is True and path in told["reason"]
+    assert open(path, encoding="utf-8").read() == text, "it is left as it is"
+
+
+@pytest.mark.parametrize("name", RUN)
+def test_a_file_that_every_start_makes_anew_stops_nothing(running, name):
+    app, _, _ = running
+    cut(RUN[name](app.config))
+    assert "annzarro_agent" in start_again(app).extensions
+
+
+@pytest.mark.parametrize("what", ["agents", "proposals", "guides"])
+def test_a_running_server_says_which_file_to_the_page_and_not_to_the_agent(running, what):
+    app, tab, agent = running
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    path = KEPT[what](app.config)
+    cut(path)
+    reply = tab.get("state")
+    assert (reply.status_code, reply.get_json()["error"]) == (503, "state_unreadable") and path in reply.get_json()["reason"]
+    if what == "agents":
+        reply = agent.ask("POST", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}})
+        assert (reply.status_code, reply.get_json()) == (503, {"error": "state_unreadable", "message": reply.get_json()["message"]})
+        assert os.path.basename(path) not in reply.get_data(as_text=True)
+    assert open(path, encoding="utf-8").read() == CUT
+
+
+def test_a_user_who_may_not_read_paths_is_told_no_path(tmp_path, monkeypatch):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True)
+    tab = Tab(app, "a", "alice")
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    cut(store.path(app.config))
+    reply = tab.get("state")
+    assert reply.status_code == 503 and "reason" not in reply.get_json() and "agents.json" not in reply.get_data(as_text=True)
+
+
+def test_it_goes_on_when_the_file_is_whole_again(running):
+    app, tab, agent = running
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    path = store.path(app.config)
+    whole = open(path, encoding="utf-8").read()
+    cut(path)
+    assert tab.get("state").status_code == 503
+    cut(path, whole)
+    assert tab.get("state").status_code == 200 and ask(agent, "whoami")["datasets"] == ["a.zarr"]
+    assert instance.state_dir(app.config).is_dir()

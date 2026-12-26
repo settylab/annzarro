@@ -49,6 +49,16 @@ def test_a_reference_whose_name_is_not_plain_is_never_written(tmp_path, uri):
     assert seen == [] and not (tmp_path / "figures").exists()
 
 
+@pytest.mark.parametrize("files", [{}, None], ids=["the figure is refused", "the figure is written"])
+def test_a_path_beside_a_reference_is_the_helpers_own(tmp_path, files):
+    named = {"uri": f"annzarro-render://{RID}/cell-plot-a.png", "path": "/etc/passwd", "fetch_error": "as the server says"}
+    result, _ = _localise(tmp_path, {"results": [{"images": [named]}]}, **({} if files is None else {"files": files}))
+    for told in (result["structuredContent"], json.loads(result["content"][0]["text"])):
+        item = told["results"][0]["images"][0]
+        assert "/etc/passwd" not in str(item) and "as the server says" not in str(item)
+        assert ("path" in item) is (files is None)
+
+
 def test_a_figure_the_server_does_not_have_is_an_error_beside_the_reference_and_nothing_is_written(tmp_path):
     structured = {"results": [{"images": [{"uri": f"annzarro-render://{RID}/cell-plot-a.png"}]}]}
     result, _ = _localise(tmp_path, structured, files={})

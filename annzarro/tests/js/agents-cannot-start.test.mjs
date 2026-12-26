@@ -29,6 +29,14 @@ test("a reason without a command gives its advice and no code block", async () =
     assert.equal(parts.flatMap((p) => p.all()).filter((n) => n.tagName === "CODE").length, 0);
 });
 
+test("where AnnZarro goes on by itself, nobody is told to restart it", async () => {
+    install();
+    const { cannotStartParts } = await import("../../../static/js/agents/cannot-start.js");
+    const text = cannotStartParts({ reason: "AnnZarro cannot read /x/agents.json", advice: "Put back a copy" }, { running: true }).map((p) => p.textContent).join("\n");
+    assert.match(text, /agents\.json/);
+    assert.doesNotMatch(text, /restart/);
+});
+
 test("a viewer who is not told the reason is told where it is", async () => {
     const { text } = await words({ cannot_start: true });
     assert.match(text, /Ask whoever runs this AnnZarro/);

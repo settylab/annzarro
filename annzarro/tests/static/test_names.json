@@ -29,6 +29,7 @@
   "test_a_figure_reference_becomes_a_file_with_its_path",
   "test_a_figure_the_limit_allows_fits_in_one_response_body",
   "test_a_figure_the_server_does_not_have_is_an_error_beside_the_reference_and_nothing_is_written",
+  "test_a_path_beside_a_reference_is_the_helpers_own",
   "test_a_reference_whose_name_is_not_plain_is_never_written",
   "test_an_answer_without_a_reference_fetches_nothing",
   "test_no_more_than_forty_figures_are_fetched_from_one_answer"
@@ -2918,6 +2919,9 @@
   "test_the_agent_hears_the_same_of_its_panel_that_the_user_opened",
   "test_the_agent_hears_the_same_whatever_the_number_is",
   "test_with_values_the_two_differ"
+ ],
+ "annzarro/tests/browser/test_agents_unreadable_file.py": [
+  "test_the_page_says_why_no_agent_works_and_goes_on_by_itself"
  ],
  "annzarro/tests/browser/test_agents_ux.py": [
   "test_a_dataset_is_named_not_pathed",
@@ -10141,7 +10145,8 @@
   "a reason without a command gives its advice and no code block",
   "a viewer who is not told the reason is told where it is",
   "server text is text, never markup",
-  "the reason and the exact command are shown, the command on its own in a code block"
+  "the reason and the exact command are shown, the command on its own in a code block",
+  "where AnnZarro goes on by itself, nobody is told to restart it"
  ],
  "annzarro/tests/js/agents-choose-datasets.test.mjs": [
   "a refused answer comes back only when the question the user went on to is over",
@@ -19236,6 +19241,13 @@
   "test_an_unknown_agent_environment_variable_warns_and_the_bridges_own_does_not",
   "test_the_configuration_check_warns_of_each_unknown_agent_key_and_still_passes",
   "test_the_shipped_defaults_and_every_declared_key_are_known"
+ ],
+ "annzarro/tests/server/test_agent_unreadable_file.py": [
+  "test_a_file_that_every_start_makes_anew_stops_nothing",
+  "test_a_running_server_says_which_file_to_the_page_and_not_to_the_agent",
+  "test_a_start_with_an_unreadable_file_has_agents_off_and_names_it",
+  "test_a_user_who_may_not_read_paths_is_told_no_path",
+  "test_it_goes_on_when_the_file_is_whole_again"
  ],
  "annzarro/tests/server/test_agent_values_default.py": [
   "test_every_grants_tick_starts_off_and_is_given_only_where_it_is_offered",
