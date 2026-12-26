@@ -13,6 +13,7 @@ import functools
 import http.server
 import os
 import re
+import sys
 import threading
 import time
 
@@ -296,6 +297,61 @@ def test_hosted_server_with_allowlist(http_store, make_client):
     other = base.replace("127.0.0.1", "localhost")
     resp = _get(client, "X", f"{other}/toy.zarr", cols="1")
     assert resp.status_code == 403
+
+
+DATA = "/api/v1/data/"
+PLACE = object()          # the dataset, in a body
+#: what the page and its panels ask of a dataset: (path, query) or (path, body to post)
+ASKED = [
+    (DATA + "fingerprint", {}), (DATA + "info", {}), (DATA + "dataset_structure", {}), (DATA + "cells", {}), (DATA + "genes", {}),
+    (DATA + "names", {"entity": "genes", "q": "gene"}), (DATA + "names/status", {}), (DATA + "names/duplicates", {}),
+    (DATA + "X", {"cols": "2"}), (DATA + "X", {"rows": "4"}), (DATA + "obs", {"columns": "cell_type"}), (DATA + "var", {}),
+    (DATA + "obsm/X_umap", {"cols": "0"}), (DATA + "obsp/connectivities", {"rows": "4"}), (DATA + "matrix_kind", {}),
+    (DATA + "paginated", {"matrix_type": "obsm", "key": "X_umap", "rows": "1,2"}), (DATA + "statistics", {}), (DATA + "subset", {}),
+    (DATA + "subset/locate", {"rows": "1,2"}), ("/api/v1/dataset/panel-sets", {}), ("/api/v1/datasets/info", {}),
+    ("/api/v1/datasets/details", {}), (DATA + "gene_score", {"post": {"recipe": {"genes": ["gene_1", "gene_3"]}}}),
+    (DATA + "cell_groups", {"post": {"shape": "grouping", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}}),
+    (DATA + "refresh", {"post": {"dataset_path": PLACE}}),
+]
+
+
+@pytest.fixture(params=["local", "confined"])
+def by_address(request, http_store, make_client, tmp_path):
+    """A server (a local one, or a shared one that keeps to its data folders and opens the addresses on its list), with the same store in a folder of
+    its own and at an address: (client, folder, address)."""
+    _write_store(tmp_path / "toy.zarr")
+    base, _ = http_store
+    config = {} if request.param == "local" else {"host": "0.0.0.0", "auth_enabled": False, "follow_symlinks_outside": False, "remote_allowlist": [f"{base}/"]}
+    return make_client(data_dir=str(tmp_path), **config), str(tmp_path / "toy.zarr"), f"{base}/toy.zarr"
+
+
+@pytest.mark.parametrize("path, params", ASKED, ids=lambda v: v.rsplit("v1/", 1)[-1] if isinstance(v, str) else "-".join(v))
+def test_a_dataset_opened_by_its_address_answers_what_its_folder_answers(by_address, path, params):
+    client, *places = by_address
+    said = []
+    for place in places:
+        where = {"dataset_path": place, "path": place}
+        resp = (client.post(path, query_string=where, json={k: place if v is PLACE else v for k, v in params["post"].items()}) if "post" in params else client.get(path, query_string={**where, **params}))
+        said.append((resp.status_code, resp.get_data()[:300]))
+    assert [status for status, _ in said] == [200, 200], said
+
+
+def test_the_first_fingerprint_of_an_address_has_the_counts(by_address):
+    client, _, url = by_address
+    found = _get(client, "fingerprint", url).get_json()
+    assert (found["fingerprint"]["n_obs"], found["fingerprint"]["n_var"]) == (N_OBS, N_VAR)
+
+
+def test_the_counts_of_an_s3_store_are_read_the_same_way(tmp_path, monkeypatch, make_client):
+    """No s3 here: what opens an address hands out a group of the disk, and the counts must ask it, under the server's rule."""
+    _write_store(tmp_path / "toy.zarr")
+    make_client(host="0.0.0.0", auth_enabled=False, follow_symlinks_outside=False, remote_allowlist=["s3://lab/atlases/"])
+    opened = []
+    monkeypatch.setattr(sys.modules[ZarrReader.__module__], "open_remote_group", lambda url: opened.append(url) or zarr.open_group(str(tmp_path / "toy.zarr"), mode="r"))
+    assert ZarrReader().get_basic_counts("s3://lab/atlases/toy.zarr") == {"cell_count": N_OBS, "gene_count": N_VAR}
+    with pytest.raises(remote.RemoteAccessDenied):
+        ZarrReader().get_basic_counts("s3://other/toy.zarr")
+    assert opened == ["s3://lab/atlases/toy.zarr"]
 
 
 def test_allowlisted_host_cannot_redirect_the_server(http_store, make_client):

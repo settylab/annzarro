@@ -374,7 +374,7 @@ def _svg(page, tile="cell-plot-1"):
     return page.evaluate("(id) => window.annzarroExport(id, 'svg')", tile)
 
 
-def _upload(page, root, file_path):
+def _upload(page, root, file_path, button="Load"):
     page.goto(root + "/")
     page.wait_for_function("() => !!window.PanelManager", timeout=30000)
     page.wait_for_timeout(1000)
@@ -384,7 +384,8 @@ def _upload(page, root, file_path):
     page.set_input_files("#session-file-upload", str(file_path))
     # the file's card: Load switches dataset and opens the saved layout; its notice (where it
     # opened) is what the user reads
-    page.locator("#upload-card .session-load").click(timeout=30000)
+    load = page.locator("#upload-card .session-load", has_text=re.compile(f"^\\s*{button}\\s*$"))
+    load.click(timeout=30000)
     page.wait_for_selector(".tile[data-tile-id]", timeout=30000)
     at_load = _notices(page)
     return at_load
@@ -418,16 +419,14 @@ def test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg(browser,
     file_path = tmp_path / "portable.json"
     file_path.write_text(json.dumps(saved))
 
-    for name, note in (("C", None), ("B", "Opened on another path")):
+    for name in ("C", "B"):
         ctx, page, errors = _page(browser)
         try:
-            at_load = _upload(page, roots[name], file_path)
+            # B holds the same cells and genes under another name: that one is open, and Load says that it takes the open one
+            at_load = _upload(page, roots[name], file_path, button="Load" if name == "C" else "Load on the current dataset")
             _drawn(page)
             assert _state(page) == on_a, name
             # the load's notice is read before the export, whose own notice takes its place
-            if note and note not in " ".join(at_load):
-                page.wait_for_function(
-                    "(note) => [...document.querySelectorAll('.notification')].some((e) => e.innerText.includes(note))", arg=note)
             at_load += _notices(page)
             svg = _svg(page)
             if name == "C":
@@ -438,8 +437,7 @@ def test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg(browser,
                 assert _strip_recipe(svg) == _strip_recipe(svg_a), "the drawing on B differs from A's"
                 assert '"dataset":"moved.zarr"' in svg and "datasets/moved.zarr" not in svg, "a figure names the file, no folder"
             text = " ".join(at_load + _notices(page))
-            if note:
-                assert note in text and "same cells and genes" in text, text
+            assert "Opened on another path" not in text, text
             assert "Dataset not found" not in text
             assert not errors, errors
         finally:

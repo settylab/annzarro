@@ -4440,6 +4440,10 @@
   "test_theme_is_set_once_before_the_first_paint",
   "test_toggle_has_three_states_and_remembers_the_choice"
  ],
+ "annzarro/tests/browser/test_data_of_an_address.py": [
+  "test_a_page_elsewhere_reaches_no_store_through_the_server",
+  "test_the_page_opened_by_a_link_elsewhere_gets_the_data"
+ ],
  "annzarro/tests/browser/test_dataset_bar_wraps.py": [
   "test_the_bar_breaks_into_two_lines_instead_of_hiding_things"
  ],
@@ -4525,6 +4529,25 @@
   "test_the_footer_counts_names_and_descriptions_once_both_answers_are_in",
   "test_the_policy_off_hides_the_toggle_and_asks_nothing",
   "test_typing_asks_once_per_pause_and_an_empty_query_asks_nothing"
+ ],
+ "annzarro/tests/browser/test_dataset_by_address.py": [
+  "test_a_copied_link_of_a_dataset_outside_the_data_folder_asks_before_it_opens_one_of_the_name",
+  "test_a_copied_link_offers_the_dataset_outside_that_is_in_the_readers_recent_list_too",
+  "test_a_link_of_a_data_folder_takes_no_dataset_of_the_folder_the_server_was_started_in",
+  "test_a_link_to_an_address_draws_its_plots_and_lists_its_table",
+  "test_a_new_link_of_the_data_folder_opens_and_the_card_tells_other_cells",
+  "test_a_panel_set_and_a_headless_run_take_no_dataset_by_its_name",
+  "test_a_path_that_is_gone_is_not_replaced_by_its_name",
+  "test_a_path_that_starts_with_a_folder_called_as_the_data_folder_is_another_place",
+  "test_a_recent_dataset_and_the_saved_absolute_path_are_offered_not_opened",
+  "test_a_slow_address_is_waited_for",
+  "test_a_step_back_to_a_dataset_that_is_gone_takes_no_other",
+  "test_an_address_that_cannot_be_opened_is_not_replaced",
+  "test_change_dataset_answers_the_notice_of_an_address",
+  "test_every_spelling_of_the_dataset_itself_opens_without_a_question",
+  "test_several_datasets_of_the_name_are_all_named_and_none_is_opened",
+  "test_the_card_of_a_link_speaks_of_the_dataset_the_link_names",
+  "test_the_link_of_a_dataset_of_the_start_folder_says_nothing_of_a_data_folder_and_opens"
  ],
  "annzarro/tests/browser/test_dataset_early_open.py": [
   "test_a_dataset_opened_from_outside_during_the_start_ends_the_browser",
@@ -6186,7 +6209,7 @@
   "test_a_link_this_version_cannot_read_opens_the_dataset_and_says_it_needs_a_newer_annzarro",
   "test_a_link_to_a_missing_store_shows_not_found_on_its_card",
   "test_a_pasted_panel_sets_text_shows_the_load_card_of_an_uploaded_file",
-  "test_a_store_outside_the_data_directory_is_named_by_its_file_name_and_found_again_in_recent",
+  "test_a_store_outside_the_data_directory_is_named_by_its_file_name_and_offered_from_recent",
   "test_a_store_this_server_lacks_opens_the_layout_without_data_and_the_browser_names_it",
   "test_a_view_that_inflates_past_the_cap_is_cut_off_and_the_dataset_still_opens",
   "test_back_before_the_link_is_written_to_the_history_still_returns_to_the_view_it_replaced",
@@ -6967,6 +6990,9 @@
   "test_a_drawn_plot_is_not_final_while_the_reply_for_its_redraw_is_held_back",
   "test_not_final_before_a_delayed_draw_has_ended",
   "test_not_final_while_a_reply_is_held_back_and_final_in_fact_afterwards"
+ ],
+ "annzarro/tests/browser/test_shared_badge_press.py": [
+  "test_a_press_in_a_shared_badge_runs_when_the_tile_s_wait_ends_under_it"
  ],
  "annzarro/tests/browser/test_short_uns_palette.py": [
   "test_a_palette_with_a_colour_per_category_is_used",
@@ -9339,6 +9365,13 @@
   "test_sharded_pairwise_reads_gather_by_inner_chunk",
   "test_unsharded_pairwise_reads_keep_the_single_orthogonal_read"
  ],
+ "annzarro/tests/core/test_text_codec.py": [
+  "test_a_damaged_text_is_refused_before_it_is_decoded",
+  "test_bytes_are_read_as_they_were_written_and_refused_when_damaged",
+  "test_lists_are_read_as_they_were_written_and_refused_when_damaged",
+  "test_sound_texts_are_read_as_they_were_written",
+  "test_the_edges_of_a_chunk"
+ ],
  "annzarro/tests/core/test_writer_checks_file.py": [
   "test_a_damaged_file_is_repaired_within_itself",
   "test_an_ordinary_file_is_saved_into_and_repaired_whatever_the_setting",
@@ -9921,6 +9954,7 @@
   "test_wrong_passwords_count_for_the_visitor_who_typed_them"
  ],
  "annzarro/tests/integration/test_remote_http_store.py": [
+  "test_a_dataset_opened_by_its_address_answers_what_its_folder_answers",
   "test_allowlisted_host_cannot_redirect_the_server",
   "test_chunk_cache_serves_overlapping_reads",
   "test_concurrent_zarr_reads_keep_their_own_deadlines",
@@ -9936,6 +9970,8 @@
   "test_remote_h5ad_is_a_clear_400",
   "test_store_that_stalls_mid_read_is_a_504",
   "test_store_that_stalls_on_open_is_a_504",
+  "test_the_counts_of_an_s3_store_are_read_the_same_way",
+  "test_the_first_fingerprint_of_an_address_has_the_counts",
   "test_trickling_store_is_a_504_at_the_deadline",
   "test_without_a_deadline_the_trickle_completes"
  ],
@@ -17293,9 +17329,6 @@
   "without the Navigation API: the page knows its own entries only"
  ],
  "annzarro/tests/js/view-store.test.mjs": [
-  "automaticCandidate: two matches, the one with the saved name wins; else ask",
-  "automaticCandidate: with a fingerprint, a store of that name with other cells is not opened silently",
-  "automaticCandidate: without a fingerprint, the one store with the saved name",
   "compare: a large store still hashing compares counts and fields only",
   "compare: no fingerprint (a view from before v0.4.1) is unknown and says nothing",
   "compare: one obs column more is the mild notice naming it",
@@ -17303,7 +17336,13 @@
   "compare: same counts, other cell names is a strong warning naming the cells",
   "compare: the same store is silent",
   "fieldChanges: missing fields, and groups changed with the same names",
+  "listedAs: the spellings of one listed store, and no store that only has the name",
   "normalizeView keeps the store and the version a view was saved with",
+  "offerWords names every store that is offered with its whole path, and why",
+  "offeredCandidates: the same cells and genes with other fields",
+  "offeredCandidates: two matches are both offered, also when one has the saved name",
+  "offeredCandidates: with a fingerprint, not a store of that name with other cells",
+  "offeredCandidates: without a fingerprint, the store with the saved name",
   "orderCandidates: same cells and genes first, then same name, then the rest",
   "storeRecord: outside the data directory (desktop, admin) keeps the absolute path",
   "storeRecord: relative path inside the data directory, absolute kept as a hint",
@@ -19795,6 +19834,7 @@
   "test_a_failed_password_gives_the_retry_a_working_token",
   "test_a_field_from_one_page_does_not_go_with_the_cookie_of_another",
   "test_a_foreign_referer_is_refused_when_nothing_else_says_where_the_request_came_from",
+  "test_a_page_elsewhere_gets_no_data_of_a_web_address",
   "test_a_referer_does_not_overrule_the_headers_a_browser_volunteers",
   "test_a_refusal_without_a_foreign_origin_does_not_blame_the_proxy",
   "test_a_refused_request_changes_nothing",
@@ -19811,9 +19851,11 @@
   "test_logging_in_again_rotates_the_token",
   "test_logout_needs_the_token_and_the_form_carries_it",
   "test_logout_with_the_header_works_for_the_page",
+  "test_other_requests_of_a_page_elsewhere_are_answered_as_before",
   "test_the_form_field_is_accepted_nowhere_else",
   "test_the_inventory_has_the_routes_the_design_lists",
   "test_the_logout_page_sends_a_content_security_policy",
+  "test_the_own_page_and_programs_get_it",
   "test_the_page_carries_the_token_only_for_its_user",
   "test_the_right_token_reaches_the_route",
   "test_the_sign_in_page_sets_a_strict_short_lived_cookie_and_a_keyed_field",

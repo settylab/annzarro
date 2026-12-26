@@ -35,7 +35,8 @@ http://<server>/?dataset_path=<path on the server>#view=z1.<compressed view>
 - `dataset_path` (query) is the dataset: its name in the server's data directory, such as
   `bm_aging_annzarro.zarr`, when it is inside it (links made before v0.4.1 hold the absolute path), the
   store's file name for a store outside it (the link you copy holds no directory of your computer; the address bar
-  keeps the whole path), or a remote URL ({doc}`remote-datasets`). A name relative
+  keeps the whole path; such a link says that its
+  store lay outside, and always asks before it opens one of that name), or a remote URL ({doc}`remote-datasets`). A name relative
   to the data directory works on any server that has that store there (the tutorials' links are
   written this way, {ref}`tut-start-links`).
 - `#view=` (fragment) holds the view: the focused cell, focused gene and taxonomy, the cell subset
@@ -183,9 +184,9 @@ the view you had (panels, settings and dataset). A notice says where the link ca
   shows a page that says to use **File > Open in Browser** in the app, which gives that browser access to the view.
 - The field also takes the end of a link (`?dataset_path=…#view=…`, or just `#view=…`) and a panel set's text, which
   shows the same Load card as an uploaded file. Quotes, angle brackets and the line breaks a mail program adds are removed.
-- The store is found as it is for any link: by its name in the data directory, then by its fingerprint, and a store you
-  opened from outside the data directory is found again among your Recent datasets when its fingerprint matches. If it
-  is not here, the layout opens without data and you choose a dataset ({doc}`reproducing`).
+- The store is found as it is for any link: at the path the link names. If it is not here, the layout opens without data,
+  and stores of that name or with the same cells and genes, in the data directory or among your Recent datasets, are
+  offered ({doc}`reproducing`).
 - A link of a newer view format says "This link needs a newer AnnZarro"; a link saved by a newer version of the same format opens, and the
   notice says that settings this version does not know are ignored. A link that opens more than 24 panels lists them closed,
   as a panel set does.

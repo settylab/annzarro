@@ -1150,7 +1150,7 @@ class ZarrReader(CacheSettings):
         This is a faster alternative to open_dataset_by_path when only basic counts are needed.
         
         Args:
-            path: Path to the zarr directory or file
+            path: Path to the zarr directory or file, or its address
             
         Returns:
             Dict with cell_count and gene_count
@@ -1162,8 +1162,8 @@ class ZarrReader(CacheSettings):
         if problem:
             raise ZarrFormatError(problem)
         try:
-            # Open the zarr store
-            root = zarr_open.open_group(path)
+            # Open the zarr store (zarr_open's is for a local one)
+            root = self._get_root(path) if is_remote_path(path) else zarr_open.open_group(path)
             
             # Initialize counts
             cell_count = 0

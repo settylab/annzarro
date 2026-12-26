@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+# Before anything reads a store
+from . import text_codec  # noqa: F401
+
 # Import zarr reader class
 from .zarr_reader import ZarrReader
 from .h5ad_reader import h5adReader

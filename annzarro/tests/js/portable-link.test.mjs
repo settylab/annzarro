@@ -78,11 +78,15 @@ test("the copied link carries no local path: no abs, a store outside the data di
   assert.equal(inside.store.abs, "/Users/alice/annzarro-data/proj/x.zarr", "the captured view is not changed");
   const outside = { ...VIEW, store: { path: "/home/bob/scratch/y.zarr", name: "y.zarr" } };
   const b = portableLink(outside, "/home/bob/scratch/y.zarr");
-  assert.deepEqual([b.datasetPath, b.view.store.path], ["y.zarr", "y.zarr"]);
+  assert.deepEqual([b.datasetPath, b.view.store], ["y.zarr", { path: "y.zarr", name: "y.zarr", outside: true }], "the copy says that the store lay outside, not where");
   const win = portableLink({ ...VIEW, store: { path: "C:\\Users\\bob\\y.zarr", name: "y.zarr" } }, "C:\\Users\\bob\\y.zarr");
   assert.deepEqual([win.datasetPath, win.view.store.path], ["y.zarr", "y.zarr"]);
   const remote = portableLink({ ...VIEW, store: { path: "s3://bucket/z.zarr", name: "z.zarr" } }, "s3://bucket/z.zarr");
   assert.deepEqual([remote.datasetPath, remote.view.store.path], ["s3://bucket/z.zarr", "s3://bucket/z.zarr"]);
+  assert.equal(remote.view.store.outside, false);
+  const start = portableLink({ ...VIEW, store: { path: "mine.zarr", name: "mine.zarr" } }, "mine.zarr");
+  assert.equal("outside" in start.view.store, false, "a relative path that is not known to be in the data directory: nothing is said");
+  assert.equal(portableLink(b.view, "y.zarr").view.store.outside, true, "copied again before the store was chosen");
   assert.equal(portableLink(VIEW, "x.zarr").view, VIEW, "a view without a store passes through");
   const url = buildDeepLinkUrl("https://h.test/annzarro/", b.datasetPath, await encodeViewPayload(b.view));
   assert.equal(url.includes("home"), false, "the link text holds no local directory");

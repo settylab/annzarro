@@ -122,32 +122,56 @@ test("orderCandidates: same cells and genes first, then same name, then the rest
   const ordered = vs.orderCandidates(list, { path: "bm.zarr", name: "bm.zarr", fp: FP });
   assert.deepEqual(ordered.map(e => [e.name, e.match]),
     [["copy.zarr", "same"], ["bm.zarr", "name-different"], ["a.zarr", "different"], ["z.zarr", "other"]]);
-  assert.equal(vs.automaticCandidate(ordered, { path: "bm.zarr", name: "bm.zarr", fp: FP }).name, "copy.zarr");
+  assert.deepEqual(vs.offeredCandidates(ordered).map(e => e.name), ["copy.zarr"], "offered: the fingerprint compares names, not numbers");
 });
 
-test("automaticCandidate: two matches, the one with the saved name wins; else ask", () => {
+test("offeredCandidates: two matches are both offered, also when one has the saved name", () => {
   const list = entries().map(e => ({ ...e, cmp: vs.compareStores(FP, FP) }));
   list[3].cmp = vs.compareStores(FP, { ...FP, n_obs: 5, n_var: 5 });
   list[1].cmp = vs.compareStores(FP, { ...FP, n_obs: 999 });
-  const saved = { path: "copy.zarr", name: "copy.zarr", fp: FP };
-  assert.equal(vs.automaticCandidate(vs.orderCandidates(list, saved), saved).name, "copy.zarr");
-  const other = { path: "q.zarr", name: "q.zarr", fp: FP };
-  assert.equal(vs.automaticCandidate(vs.orderCandidates(list, other), other), null);
+  for (const name of ["copy.zarr", "q.zarr"]) {
+    const saved = { path: name, name, fp: FP };
+    const ordered = vs.orderCandidates(list, saved);
+    assert.deepEqual(vs.offeredCandidates(ordered).map(e => e.path).sort(), ["/d/a.zarr", "/d/copy.zarr"]);
+  }
 });
 
-test("automaticCandidate: without a fingerprint, the one store with the saved name", () => {
+test("offeredCandidates: without a fingerprint, the store with the saved name", () => {
   const saved = vs.savedStoreOf(null, "/old/server/path/bm.zarr");
   assert.deepEqual(saved, { path: "/old/server/path/bm.zarr", name: "bm.zarr" });
-  assert.equal(vs.automaticCandidate(vs.orderCandidates(entries(), saved), saved).path, "/d/bm.zarr");
-  assert.equal(vs.automaticCandidate(vs.orderCandidates(entries(), vs.savedStoreOf(null, "nope.zarr")),
-    vs.savedStoreOf(null, "nope.zarr")), null);
+  const ordered = vs.orderCandidates(entries(), saved);
+  assert.deepEqual(vs.offeredCandidates(ordered).map(e => e.path), ["/d/bm.zarr"]);
+  assert.deepEqual(vs.offeredCandidates(vs.orderCandidates(entries(), vs.savedStoreOf(null, "nope.zarr"))), []);
 });
 
-test("automaticCandidate: with a fingerprint, a store of that name with other cells is not opened silently", () => {
+test("offeredCandidates: with a fingerprint, not a store of that name with other cells", () => {
   const list = entries();
   list[1].cmp = vs.compareStores(FP, { ...FP, n_obs: 999 });
   const saved = { path: "bm.zarr", name: "bm.zarr", fp: FP };
-  assert.equal(vs.automaticCandidate(vs.orderCandidates(list, saved), saved), null);
+  assert.deepEqual(vs.offeredCandidates(vs.orderCandidates(list, saved)), []);
+});
+
+test("offeredCandidates: the same cells and genes with other fields", () => {
+  const list = entries();
+  list[2].cmp = vs.compareStores({ ...FP, meta: "a" }, { ...FP, meta: "b" });
+  const saved = { path: "bm.zarr", name: "bm.zarr", fp: { ...FP, meta: "a" } };
+  const ordered = vs.orderCandidates(list.filter(e => e.name !== "bm.zarr"), saved);
+  assert.equal(ordered[0].match, "fields");
+  assert.deepEqual(vs.offeredCandidates(ordered).map(e => e.path), ["/d/copy.zarr"]);
+});
+
+test("listedAs: the spellings of one listed store, and no store that only has the name", () => {
+  const list = [{ path: "/srv/data/sub/x.zarr", rel_path: "sub/x.zarr", name: "x.zarr" }];
+  for (const same of ["/srv/data/sub/x.zarr", "/srv/data/sub/x.zarr/", "/srv//data/sub/x.zarr", "sub/x.zarr", "./sub/x.zarr", "sub\\x.zarr"]) {
+    assert.equal(vs.listedAs(list, same), list[0], same);
+  }
+  for (const other of ["x.zarr", "data/sub/x.zarr", "/old/data/sub/x.zarr", "old/sub/x.zarr", "http://h/data/sub/x.zarr", "", null]) assert.equal(vs.listedAs(list, other), null, String(other));
+});
+
+test("offerWords names every store that is offered with its whole path, and why", () => {
+  assert.equal(vs.offerWords([{ path: "/d/x.zarr", match: "name" }]), "Not opened: /d/x.zarr has the same name; it can be another dataset.");
+  const two = vs.offerWords([{ path: "/d/x.zarr", match: "name" }, { path: "/e/y.zarr", match: "cells" }]);
+  assert.ok(two.includes("/d/x.zarr has the same name") && two.includes("/e/y.zarr has the same cells and genes; the numbers can differ"), two);
 });
 
 test("normalizeView keeps the store and the version a view was saved with", () => {

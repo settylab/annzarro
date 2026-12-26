@@ -18,6 +18,9 @@ here), applied to every other route that changes state.
   to hold a token, so only ``Origin`` and ``Sec-Fetch-Site`` are checked. A
   request without either header (``curl``, ``annzarro export``) passes.
 
+A request that only reads is refused in one case: it names a web address as its dataset, and the browser says that a page of
+another site makes it (``names_address_from_elsewhere``).
+
 Routes that guard themselves are skipped: admin routes (``_annzarro_admin``,
 see ``admin/guard.py``) and those marked with ``exempt`` (``POST /login``,
 which has no session yet and uses a double-submit token instead, below).
@@ -37,6 +40,8 @@ import secrets
 from urllib.parse import urlsplit
 
 from flask import current_app, jsonify, make_response, request, session
+
+from ..core.remote import is_remote_path
 
 logger = logging.getLogger(__name__)
 
@@ -147,9 +152,25 @@ def guards_itself(view):
     return bool(getattr(view, "_annzarro_admin", False) or getattr(view, "_annzarro_csrf_exempt", False))
 
 
+def names_address_from_elsewhere():
+    """Whether a page of another site asks the API for data of a web address. Only ``Sec-Fetch-Site`` is asked: the browser compares the names
+    it knows itself, so a proxy, a tunnel or a path prefix changes nothing, and a program sends none. With ``cors_enabled`` other sites may."""
+    if request.headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site") or not request.path.startswith("/api/"):
+        return False
+    if current_app.config.get("cors_enabled", False):
+        return False
+    named = [value for values in request.args.listvalues() for value in values] + list((request.view_args or {}).values())
+    return any(is_remote_path(value) for value in named)
+
+
 def enforce():
     """``before_request`` hook, see the module docstring."""
     if request.method in SAFE_METHODS:
+        if names_address_from_elsewhere():
+            logger.warning("Refused %s %s from %r: a page of another site named a web address", request.method, request.path, request.remote_addr)
+            response = jsonify(error="Data of a web address is given to AnnZarro's own page and to programs, not to other sites.", reason="other_site")
+            response.headers["Cache-Control"] = "no-store"
+            return response, 403
         return None
     view = current_app.view_functions.get(request.endpoint)
     if view is None or guards_itself(view):
