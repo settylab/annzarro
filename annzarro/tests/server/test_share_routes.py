@@ -9,6 +9,7 @@ from annzarro.tests.server.test_share_guest import site     # noqa: F401
 from annzarro.tests.server.share_browser import Browser
 
 API = "/api/v1/share"
+PASSWORD = "correct horse battery"
 CLOSED = "This link cannot be opened over an unprotected connection. Ask the person who sent it."
 
 
@@ -116,6 +117,25 @@ def test_the_list_tells_the_owner_and_never_the_token(world):
     for text in (reply.get_data(as_text=True), stored):
         assert link["token"] not in text
     assert Browser(app, "bob").get(f"{API}/links").get_json()["links"] == []
+
+
+def test_an_administrators_list_tells_their_own_links_from_those_of_others(world):
+    app, own, alice, _ = world
+    root = Browser(app, "root")
+    hers, theirs = made(alice, own)["id"], made(root, own)["id"]
+    rows = lambda who: {link["id"]: (link["owner"], link["mine"]) for link in who.get(f"{API}/links").get_json()["links"]}     # noqa: E731
+    assert rows(root) == {hers: ("alice", False), theirs: ("root", True)} and rows(alice) == {hers: ("alice", True)}
+
+
+def test_a_new_account_with_a_removed_ones_name_does_not_see_its_links(world):
+    app, own, alice, _ = world
+    old, manager = made(alice, own)["id"], app.auth_manager
+    listed = lambda who: [(link["id"], link.get("mine")) for link in who.get(f"{API}/links").get_json()["links"]]     # noqa: E731
+    assert manager.set_password("alice", "another " + PASSWORD) and manager.set_password("alice", PASSWORD)
+    assert [lid for lid, _ in listed(Browser(app, "alice"))] == [old], "a new password makes nobody another"
+    assert manager.remove_user("alice") and manager.create_user("alice", PASSWORD)
+    assert listed(Browser(app, "alice")) == []
+    assert listed(Browser(app, "root")) == [(old, False)]
 
 
 def test_the_end_holds_at_once_and_is_the_owners_or_an_administrators(world):

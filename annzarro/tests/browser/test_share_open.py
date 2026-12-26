@@ -95,6 +95,45 @@ def test_a_second_link_says_that_it_closes_the_first_and_opens_at_the_next_press
         page.click(BUTTON)
 
 
+PRESSING = """
+window.sent = [];
+window.fetch = async (url, init) => {
+    window.sent.push({ at: performance.now(), body: JSON.parse(init.body) });
+    if (window.sent.length > 1) return new Promise(() => {});
+    return new Response(JSON.stringify({ error: 'Another one is open.', reason: 'another_open' }), { status: 409 });
+};
+setInterval(() => {
+    const button = document.getElementById('share-open');
+    if (!button) return;
+    window.since ??= performance.now();
+    button.click();
+}, 10);
+"""
+
+
+def test_a_press_meant_for_the_page_before_opens_nothing(world, token):
+    """Somebody who presses all the time: neither the button that has just come nor the one that has just changed takes it."""
+    context = world.browser.new_context()
+    world.contexts.append(context)
+    page = context.new_page()
+    page.add_init_script(PRESSING)
+    page.goto(f"{world.root}/share#{token}")
+    page.wait_for_function("() => window.sent.length === 2")
+    since, sent = page.evaluate("() => [window.since, window.sent]")
+    assert [one["body"] for one in sent] == [{"token": token}, {"token": token, "instead": True}]
+    gaps = [sent[0]["at"] - since, sent[1]["at"] - sent[0]["at"]]
+    assert min(gaps) >= 590, gaps
+
+
+def test_the_button_takes_no_press_when_the_page_comes_back_to_sight(world, token):
+    page, _ = _guest(world, token)
+    playwright.expect(page.locator(BUTTON)).to_be_enabled()
+    page.focus(BUTTON)
+    assert page.evaluate("(at) => { document.dispatchEvent(new Event('visibilitychange')); return document.querySelector(at).disabled; }", BUTTON)
+    playwright.expect(page.locator(BUTTON)).to_be_enabled()
+    playwright.expect(page.locator(BUTTON)).to_be_focused()
+
+
 def test_a_server_that_does_not_answer_is_said(world, token):
     page, _ = _guest(world, token)
     page.route("**/api/v1/share/open", lambda route: route.abort())

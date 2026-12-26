@@ -2,6 +2,7 @@
 With the real settings, users and files, whichever way the right went and whether or not anybody used the link meanwhile."""
 import json
 import os
+import shutil
 import threading
 
 import pytest
@@ -227,6 +228,21 @@ def test_a_data_folder_that_is_named_no_more_counts_as_lost_and_one_that_is_away
     site.config["data_dir"] = folder
     share_routes.at_start(site.app)
     assert read(jane, site.own) == (401, "share_waits") and listed(site.root, used["id"])["why"] == "right_lost"
+
+
+def test_a_data_folder_taken_from_the_running_site_and_given_back_opens_no_link(site, tmp_path):
+    more = tmp_path / "more"
+    shutil.copytree(site.own, more / "b.zarr")
+    own, given = os.path.realpath(more / "b.zarr"), [{"path": str(more)}]
+    site.config["admin_data_roots"] = [str(tmp_path)]
+    with site.app.app_context():
+        overlay.update(site.config, lambda d: d.update(data_roots=given))
+    link, jane = made(site.alice, own), Browser(site.app)
+    assert jane.post(f"{API}/open", {"token": link["token"]}).status_code == 200 and read(jane, own) == (200, None)
+    with site.app.app_context():
+        overlay.update(site.config, lambda d: d.pop("data_roots"))
+        overlay.update(site.config, lambda d: d.update(data_roots=given))
+    assert read(jane, own) == (401, "share_waits") and listed(site.root, link["id"])["why"] == "right_lost"
 
 
 def test_a_start_without_sign_in_lets_the_links_wait(site):

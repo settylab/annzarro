@@ -94,7 +94,7 @@ def test_one_press_makes_one_link_below_the_warning(world, size):
 
 def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
     now = time.time()
-    row = lambda name, state, **more: {"id": name, "owner": "alice", "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state,    # noqa: E731
+    row = lambda name, state, **more: {"id": name, "owner": "alice", "mine": True, "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state,    # noqa: E731
                                        "why": None, "first_only": True, "opened": 0, "last": None, "address": None, **more}
     rows = [row("new", "open"), row("used", "open", last=now, address="192.0.2.1"), row("over", "ended"), row("moved", "waits", why="replaced"),
             row("out", "waits", why="leads_out"), row("off", "waits", why="turned_off"), row("right", "waits", why="right_lost"),
@@ -109,6 +109,25 @@ def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
     buttons = {name: at.locator("button").all_inner_texts() for name, at in said.items()}
     assert buttons == {"new": ["End now"], "used": ["End now"], **{n: [] for n in ("over", "password", "gone")},
                        **{n: ["Resume", "End now"] for n in ("moved", "out", "off", "right")}}
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
+def test_the_links_of_others_stand_apart_and_say_whose_they_are(world, size):
+    now = time.time()
+    rows = [{"id": name, "owner": owner, "mine": mine, "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state, "why": why,
+             "first_only": True, "opened": 0, "last": None, "address": None}
+            for name, owner, mine, state, why in (("one", "root", True, "open", None), ("two", "a-long-name-of-somebody-else", False, "open", None),
+                                                  ("three", "bob", False, "waits", "right_lost"))]
+    page = _owner(world, size, prepare=lambda p: p.route("**/api/v1/share/links", lambda route: route.fulfill(json={"may_share": True, "links": rows})))
+    _open(page)
+    mine, others = page.locator(f"{DIALOG} section", has_text="Your links"), page.locator(f"{DIALOG} section", has_text="Links of others")
+    expect(mine.locator("strong")).to_have_text(["one"])
+    expect(mine.locator("button")).to_have_text(["End now"])
+    expect(others.locator("strong")).to_have_text(["two", "three"])
+    expect(others.locator(".share-link-about").nth(1)).to_contain_text("Made by bob")
+    expect(others.locator("button")).to_have_text(["End link of a-long-name-of-somebody-else", "Resume", "End link of bob"])
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate("(at) => { const b = document.querySelector(at); return b.scrollWidth <= b.clientWidth; }", f"{DIALOG} .modal-body")
 
 
 def test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server(world):
