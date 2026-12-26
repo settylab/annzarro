@@ -88,7 +88,7 @@ def propose_view(ctx, args):
     except form.FormError as error:
         raise tools.ToolError(error.code, error.message) from None
     document, stored = _set_document(ctx, real, wanted["set"])
-    from annzarro.agent.check import check_panel_set, finding
+    from annzarro.agent.check import check_panel_set, finding, refusing
     from annzarro.agent.plotspec.answer import site_lines
     from annzarro.headless.errors import InputError
     if form.names_panels_outside(document):
@@ -111,7 +111,7 @@ def propose_view(ctx, args):
         checked = result.as_dict()
     except InputError:
         raise tools.ToolError("cannot_check") from None
-    errors = [f for f in checked["findings"] if f["level"] == "error"]
+    errors = refusing(checked["findings"])
     if errors:
         _refused_by_check(ctx, errors)
     findings = checked["findings"] + page_text.cut_findings(cut, named=values or not stored)

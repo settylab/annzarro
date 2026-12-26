@@ -122,7 +122,7 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "10 values (violin) or 5 (box), so its shape is not a distribution of cells", 'draw cells (`boxes: "group_cells"`, or `"gene_cells"` with '
         '`cells: "groups"`), or mode "swarm"'),
     Row(("key_ignored",), ("warning",), "a key of a Box, Violin or Swarm that the arrangement of its boxes leaves without effect, such as `cellAxis` "
-        "under `boxes: gene_cells` without `cells`", "write what the hint names, or delete the key"),
+        "under `boxes: gene_cells` without `cells`; or `subset`, `filter` or `where` in a place where nothing reads it", "write what the hint names, or delete the key"),
     Row(("numeric_without_binning",), ("warning",), "a numeric column groups cells only when it is binned", "add `binning` to the factor"),
     Row(("reference_missing", "reference_wrong_type", "reference_loop"), ("error",),
         "a panel reference points at nothing, at the wrong type, or in a circle; or a formula reads a column that the table lacks, or itself", "fix the id, or the column's key"),
@@ -1687,16 +1687,32 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> bool:
     result.walkers = walkers
 
 
+#: What a choice of cells is called where nothing reads it, besides `view.subset` itself.
+_CELLS_KEYS = ("subset", "filter", "where")
+
+
+def refusing(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The findings that end an agent's drawing or proposal: every error, and a subset that cannot be read. The page would open such a set
+    with other cells than the agent then speaks of."""
+    return [{**f, "level": "error"} for f in findings if f["level"] == "error" or f["code"] == "bad_subset"]
+
+
 def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, Any], view: Dict[str, Any]) -> None:
     """Unknown keys of the envelope and the view (the panels' keys are the walker's)."""
     for scope, obj, spec, where in (("set", doc, schema["document"]["envelope"], ()), ("view", view, schema["document"]["view"], ("view",))):
         keys = spec["keys"]
         for key, value in obj.items():
-            if key in keys:
+            if key in keys or key in _CELLS_KEYS:
                 continue
             near = _nearest(key, keys)
             result.add(finding("warning", "unknown_key", f"The {scope} has no such key; it is ignored.", path=pointer(*where, key),
                                hint=(f'Did you mean "{near}"?' if near else "See the document format in the schema."), value=key, has_value=True))
+    # a choice of cells where nothing reads it: the set opens with other cells than its maker thinks
+    for where, obj in (((), doc), (("view",), view), (("view", "layout"), view.get("layout")), (("view", "constants"), view.get("constants"))):
+        for key in _CELLS_KEYS:
+            if isinstance(obj, dict) and key in obj and (where, key) != (("view",), "subset"):
+                result.add(finding("warning", "key_ignored", "Nothing reads this here: `view.subset` alone says which cells are shown.", path=pointer(*where, key),
+                                   hint='Move the conditions to `view.subset`, as `{"n": null, "where": [...]}`, or delete the key.'))
     for key in ("description", "name"):
         if key in doc and not isinstance(doc[key], str):
             result.add(finding("error", "wrong_type", "This key holds text.", path=pointer(key), value=doc[key]))

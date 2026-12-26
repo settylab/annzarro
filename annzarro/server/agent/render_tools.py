@@ -63,7 +63,7 @@ def _no_values(config, grant, dataset) -> ToolRefusal:
 
 def render(config, user, user_name, grant, args) -> dict:
     """Queue a drawing. ``user`` is the user key, ``user_name`` the signed-in name (None for the owner)."""
-    from annzarro.agent.check import check_panel_set
+    from annzarro.agent.check import check_panel_set, refusing
     from annzarro.agent.plotspec.answer import site_lines
     from annzarro.agent.schema import drop_user_keys
     from annzarro.headless.sources import resolve_panel_set
@@ -95,8 +95,9 @@ def render(config, user, user_name, grant, args) -> dict:
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", sentence("bad_set")) from None
     answer = checked.as_dict()                                   # once: it is redacted each time it is made
-    if not answer["ok"]:
-        return {"status": "invalid", "findings": [f for f in answer["findings"] if f["level"] == "error"][:25]}
+    refused = refusing(answer["findings"])
+    if refused or not answer["ok"]:
+        return {"status": "invalid", "findings": refused[:25]}
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
