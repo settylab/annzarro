@@ -54,7 +54,7 @@ function panelItem(panel) {
     li.className = 'change-card__panel';
     li.dataset.status = panel.status;
     li.dataset.panelId = panel.id;
-    li.append(text('span', 'change-card__status', STATUS_WORDS[panel.status]), ' ', text('span', 'change-card__name', panel.title));
+    li.append(text('span', 'change-card__status', STATUS_WORDS[panel.status]), ' ', text('span', 'change-card__name', panel.closed ? `${panel.title} (closed)` : panel.title));
     if (panel.changes.length) {
         const list = document.createElement('ul');
         list.className = 'change-card__changes';

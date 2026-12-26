@@ -2577,6 +2577,10 @@
   "test_what_changed_meanwhile_is_said_and_the_next_press_counts",
   "test_while_the_user_chooses_the_request_still_counts_and_no_second_question_opens"
  ],
+ "annzarro/tests/browser/test_agents_closed_panels.py": [
+  "test_a_closed_panel_that_gets_other_settings_is_named_with_them",
+  "test_a_panel_that_comes_back_as_it_was_is_not_named"
+ ],
  "annzarro/tests/browser/test_agents_decision_order.py": [
   "test_no_order_of_the_answers_gives_an_agent_more_than_the_last_one"
  ],
@@ -17058,6 +17062,7 @@
   "Layout: arrangement changed names only the same panels arranged otherwise, not panels that come or go",
   "New, Changed, Unchanged and Closed by this, with old and new values",
   "a changed input shows both values; a title change is a change",
+  "a closed panel that is replaced by other settings is listed with them, wherever it stands before and after",
   "a dataset change is stated on its own, by name, and is not same",
   "a declared setting the summaries reduce to a count is Changed, named and without its value",
   "a different arrangement of the same panels is a layout row",
@@ -17065,6 +17070,7 @@
   "a margin without the padding no control shows opens with it, and a look that does change is told by its name",
   "a panel closed now and open in the incoming view is New",
   "a panel that arrives closed and is not open now changes nothing; one that is open now is Closed by this",
+  "a setting this version does not know, which an agent's view leaves out, counts as a change; a view of the user's own says nothing of it",
   "a size the page computes is no setting while auto is on, and is one once auto is off",
   "a source that really differs is still a change, history or not",
   "a sparse incoming panel against a full live one: the summaries decide, so equal defaults are unchanged",

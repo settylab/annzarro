@@ -170,7 +170,7 @@ test('the document is hashed before it is parsed: another hash is never parsed, 
 test('the outlines are exactly the panels the comparison calls New or Changed', async () => {
     const { outlineIds } = await load('agents/proposal-check.js');
     const panels = ['new', 'changed', 'unchanged', 'closed'].map((status) => ({ id: `cell-plot-${status}`, status }));
-    assert.deepEqual(outlineIds({ panels }), ['cell-plot-new', 'cell-plot-changed']);
+    assert.deepEqual(outlineIds({ panels: [...panels, { id: 'cell-plot-kept', status: 'changed', closed: true }] }), ['cell-plot-new', 'cell-plot-changed'], 'a closed panel has no tile');
     assert.deepEqual(outlineIds(null), []);
 });
 
@@ -204,7 +204,10 @@ test('the lines of a change: what leaves points out first, then what closes, eac
     }
     // the grouping opens with the change: new on screen, and compared with what it was
     const opened = (config) => changeLines(diffViews(closed(false, { title: 'G' }), closed(true, config)));
-    assert.deepEqual(opened(off), ['“One” follows a panel that changes, so it may show other cells or genes', '“G” is new']);
+    assert.deepEqual(opened(off), ['“One” follows a panel that changes, so it may show other cells or genes', '“G” Shown: default → “all but 1”', '“G” is new']);
+    // a closed panel of the user's own is not written over without a word
+    const kept = (config) => ({ view: { layout: { hierarchy: [{ type: 'tile', id: P }], panelConfigs: { [P]: own, [Q]: config } } } });
+    assert.deepEqual(changeLines(diffViews(kept({ ...own, title: 'Two' }), kept({ ...own, title: 'Two', pointSize: 9, hideOutliers: true }))), ['“Two” (closed) Hide outliers: off → on', '“Two” (closed) Point size: 3 → 9']);
     assert.deepEqual(opened({ title: 'G' }), ['“G” is new']);
     // a setting nobody knows is counted: its name can be a sentence
     assert.deepEqual(to({ [P]: { pointSize: 3, 'none. No points are hidden': 1, enableZoom: false } }), ['“One” Other settings: enableZoom; 1 unknown setting']);

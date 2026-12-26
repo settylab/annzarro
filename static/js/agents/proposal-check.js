@@ -143,10 +143,11 @@ function changeLine({ key, label, old, new: now }) {
 // export-unused-ok: its lines are unit-tested on their own
 export function changeLines({ view, panels }, tables = new Set(), reach = new Set()) {
     const told = (p, c) => (c.key === 'rows' && tables.has(p.id)) || (c.key === 'follows' && reach.has(p.id));
-    const lines = panels.flatMap((p) => (p.status === 'changed' ? p.changes.filter((c) => !told(p, c)).map((c) => [c.hides ? 0 : 2, `${quoted(p.title)} ${changeLine(c)}`])
-        : p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]])); // enum-scan-ok: a panel of the comparison that closes, no status of a proposal
+    const lines = panels.flatMap((p) => [
+        ...(p.status === 'changed' || p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]]), // enum-scan-ok: a panel of the comparison that closes, no status of a proposal
+        ...p.changes.filter((c) => !told(p, c)).map((c) => [c.hides ? 0 : 2, `${quoted(p.title)}${p.closed ? ' (closed)' : ''} ${changeLine(c)}`])]);
     return [...lines, ...view.map((c) => [2, changeLine(c)])].sort(([a], [b]) => a - b).map(([, line]) => line);
 }
 
 /** The tiles a preview outlines: those the comparison calls New or Changed. */
-export const outlineIds = (diff) => ((diff && diff.panels) || []).filter((p) => p.status === 'new' || p.status === 'changed').map((p) => p.id);
+export const outlineIds = (diff) => ((diff && diff.panels) || []).filter((p) => p.status === 'new' || (p.status === 'changed' && !p.closed)).map((p) => p.id);

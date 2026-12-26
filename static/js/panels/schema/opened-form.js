@@ -287,13 +287,14 @@ function valueFor(type, key, cls, form, spec) {
 
 /**
  * The keys at which two opened forms of one type differ, by class (design 4). K10 and K11 are never compared; K9 is one row ("Zoom"); a key
- * the open panel alone has and the descriptor does not declare (K12) is never compared.
+ * the open panel alone has and the descriptor does not declare (K12) is compared with `leaving` alone, and never a mark of the page's own (`_…`).
  * @param {string} type
  * @param {Object} live - `openedForm` of the open panel's captured configuration
  * @param {Object} incoming - `openedForm` of the incoming configuration
+ * @param {boolean} [leaving] - whether a K12 key that only the open panel has counts: a view of an agent's loses it, an older one of the user's never had it
  * @returns {{keys: string[], chosen: string[], zoom: ?string}} `chosen`: keys whose new side is decided when the page opens
  */
-export function compareOpened(type, live, incoming) {
+export function compareOpened(type, live, incoming, leaving = false) {
     const descriptor = descriptorOf(type);
     const keys = [], chosen = [];
     let zoom = null;
@@ -307,7 +308,7 @@ export function compareOpened(type, live, incoming) {
             else if (zoom === null && !same(live[key], incoming[key])) zoom = 'changed';
             continue;
         }
-        if (cls === 'K12' && !(key in incoming)) continue;
+        if (cls === 'K12' && !(key in incoming) && !(leaving && !key.startsWith('_'))) continue;
         const spec = descriptor && descriptor.keys[key];
         const a = valueFor(type, key, cls, live, spec);
         const b = valueFor(type, key, cls, incoming, spec);

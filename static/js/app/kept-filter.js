@@ -7,6 +7,7 @@ import { Config } from '../config.js';
 import { findDormant, datasetOf } from '../subset-levels.js';
 import { changesFor, settledDiff } from '../ui/change-card.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
+import { withoutKeptNames } from '../utils/names-of-dataset.js';
 import { storableSessionStyles, isStyleOnly } from '../utils/session-style.js';
 import { builtinStyle } from '../panels/plot-utilities/plot-aesthetics-menu.js';
 import { fillFromDataset } from '../panels/plot-utilities/dataset-fill.js';
@@ -57,6 +58,6 @@ function sides(datasetPath, view, panels, keptWhere, sessionManager, origin) {
     const fill = open && sameDatasetPath(open, datasetPath)
         ? async () => { const structure = await DataManager.getDatasetStructure(open); return (type, config) => { const plotType = type === 'gene-plot' ? 'genes' : 'cells'; return fillFromDataset(plotType, config, structure, blockedAxisKeys(plotType, structure, (DataManager.getCells() || []).length, Config.DEFAULTS)); }; }
         : undefined;
-    return [open ? { dataset: open, view: sessionManager.captureView(), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: _sourceOrder() } : null,
+    return [open ? { dataset: open, view: withoutKeptNames(sessionManager.captureView()), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: _sourceOrder() } : null,
         { dataset: datasetPath, view, origin, panels: view && view.layout ? undefined : panels, styleOnly: isStyleOnly({ view }) }];
 }

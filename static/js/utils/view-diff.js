@@ -5,7 +5,7 @@
  *   diffViews(before, after) -> {
  *     dataset: {old, new}|null,                 the dataset changes: stated on a line of its own, first
  *     view:    [{key, label, old, new}],        focus (gene, cell, species) and subset, in that order, only what differs
- *     panels:  [{id, type, title, status, changes: [{label, old, new}]}],
+ *     panels:  [{id, type, title, status, changes: [{label, old, new}], closed?}],   `closed`: Changed, in the closed list before and after
  *     counts:  {new, changed, unchanged, closed, arrivesClosed},
  *     same:    boolean }                        nothing at all differs
  *
@@ -18,8 +18,9 @@
  *
  * Status of a panel: New (not open now, open in the incoming view), Changed (open in both, its settings differ: each difference as
  * `{label, old, new}`, read through the panel summaries so the words are the ones the panel's own card uses), Unchanged, Closed by this (open
- * now and not open in the incoming view; it goes to the closed list, as Load does). A panel that arrives closed and is not open now changes
- * nothing on screen: it is counted in `arrivesClosed` and not listed. What a panel's summary does not show is not compared: a live panel
+ * now and not open in the incoming view; it goes to the closed list, as Load does). A closed panel whose settings the incoming view replaces is
+ * listed with them too, whether it stays closed (Changed), opens (New) or closes with the view. Any other panel that arrives closed and is not
+ * open now changes nothing on screen: it is counted in `arrivesClosed` and not listed. What a panel's summary does not show is not compared: a live panel
  * carries runtime state that a saved one does not, and calling identical views Changed would teach people to ignore the card.
  */
 import { linkPanels } from './portable-link.js';
@@ -188,7 +189,7 @@ function changed(was, will, titles, env) {
     const a = openedForm(was.type, was.config, env.old);
     const b = openedForm(will.type, will.config, env.new);
     if (!a || !b) return out;
-    const found = compareOpened(will.type, a, b);
+    const found = compareOpened(will.type, a, b, env.leaving);
     // a key the page chooses when it opens is not a difference to show in numbers: the card says so in words (the summary rows of it go)
     const chosen = found.chosen;
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
@@ -266,6 +267,7 @@ export function diffViews(before, after) {
     env.new.survivorsUnordered = !Array.isArray(a.sourceOrder);
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
+    env.leaving = b.origin === 'proposal';
     env.new.uses = referencesWithin([...new Map([...byId, ...incoming]).values()]).uses;
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
     const panels = [];
@@ -274,6 +276,7 @@ export function diffViews(before, after) {
         panels.push({ id: p.id, type: p.type, title: p.title || p.id, status, changes });
     };
     const differing = new Set();            // ids whose settings differ (for what follows them)
+    const closing = new Map();              // id -> what changes in a panel that is open now and arrives closed
     const viaFollow = new Set();            // ids that differ only because they follow one that does
     if (b.styleOnly) {
         // a set that is only a style opens no panel: each open plot on Default of a type the table changes shows its look rows
@@ -289,13 +292,17 @@ export function diffViews(before, after) {
         const now = byId.get(p.id);
         const nowOpen = !!now && isOpen(now);
         if (!isOpen(p)) {
-            if (!nowOpen) counts.arrivesClosed += 1;
-            if (now && changed(now, p, titles, env).length) differing.add(p.id);
+            const changes = now ? changed(now, p, titles, env) : [];
+            if (changes.length) differing.add(p.id);
+            if (nowOpen) closing.set(p.id, changes);
+            else if (changes.length) { add(p, 'changed', changes); panels[panels.length - 1].closed = true; }
+            else counts.arrivesClosed += 1;
             continue;
         }
         if (!nowOpen) {
-            if (now && changed(now, p, titles, env).length) differing.add(p.id);
-            add(p, 'new');
+            const changes = now ? changed(now, p, titles, env) : [];
+            if (changes.length) differing.add(p.id);
+            add(p, 'new', changes);
             continue;
         }
         // a tile listed without a `panelConfigs` entry is the entry {}: both ways of opening a view remove every id it names, and the panel is built from nothing (design 12.1)
@@ -320,7 +327,7 @@ export function diffViews(before, after) {
     for (const p of was) {
         // open now, and not open in the incoming view (absent, or arriving closed): Load closes it
         const next = incoming.get(p.id);
-        if (isOpen(p) && !(next && isOpen(next))) add(p, 'closed');
+        if (isOpen(p) && !(next && isOpen(next))) add(p, 'closed', closing.get(p.id));
     }
     const view = viewRows;
     if (looks.differs) view.push({ key: 'look', label: 'Default plot look', old: null, new: null });

@@ -98,6 +98,33 @@ test("a panel closed now and open in the incoming view is New", () => {
   assert.equal(status(diffViews(side(before), side(after)), "cell-plot-1"), "new");
 });
 
+const changesOf = (d, id) => (d.panels.find(p => p.id === id) || { changes: [] }).changes.map(c => `${c.label}: ${c.old} → ${c.new}`);
+const sized = (pointSize, more = {}) => ({ ...plot(), pointSize, autoPointSize: false, ...more });
+
+test("a closed panel that is replaced by other settings is listed with them, wherever it stands before and after", () => {
+  const [open, closed] = [(c) => view({ open: { "cell-plot-1": c } }), (c) => view({ closed: { "cell-plot-1": c } })];
+  const row = "Point size: 9 → 3";
+  let d = diffViews(side(closed(sized(9))), side(closed(sized(3))));
+  assert.deepEqual([status(d, "cell-plot-1"), changesOf(d, "cell-plot-1"), d.panels[0].closed, d.same], ["changed", [row], true, false], "closed before and after");
+  assert.equal(d.counts.arrivesClosed, 0, "it is listed, so it is not one of the 'more' that arrive closed");
+  d = diffViews(side(open(sized(9))), side(closed(sized(3))));
+  assert.deepEqual([status(d, "cell-plot-1"), changesOf(d, "cell-plot-1")], ["closed", [row]], "it closes and changes");
+  d = diffViews(side(closed(sized(9))), side(open(sized(3))));
+  assert.deepEqual([status(d, "cell-plot-1"), changesOf(d, "cell-plot-1")], ["new", [row]], "it opens and changes");
+  for (const [a, b] of [[open, closed], [closed, open], [closed, closed]]) assert.deepEqual(changesOf(diffViews(side(a(sized(9))), side(b(sized(9)))), "cell-plot-1"), [], "the same settings: no row");
+  d = diffViews(side(closed(sized(9))), side(view({})));
+  assert.deepEqual([d.panels, d.same], [[], true], "a closed panel the view does not name stays in the closed list as it is");
+});
+
+test("a setting this version does not know, which an agent's view leaves out, counts as a change; a view of the user's own says nothing of it", () => {
+  const [was, will] = [view({ open: { "cell-plot-1": sized(3, { "a later setting": 7 }) } }), view({ open: { "cell-plot-1": sized(3) } })];
+  const d = diffViews(side(was), { ...side(will), origin: "proposal" });
+  assert.deepEqual(changesOf(d, "cell-plot-1"), ["Other settings: 1 unknown setting: null → null"]);
+  assert.equal(diffViews(side(was), side(will)).same, true);
+  const marks = view({ open: { "cell-plot-1": sized(3, { _mark: 7 }) } });
+  assert.equal(diffViews(side(marks), { ...side(will), origin: "proposal" }).same, true, "a mark of the page's own");
+});
+
 test("an unrelated view: every panel New, every open one Closed by this", () => {
   const d = diffViews(side(view({ open: { "cell-plot-1": plot() } })), side(view({ open: { "cell-plot-2": plot() } })));
   assert.equal(status(d, "cell-plot-2"), "new");
