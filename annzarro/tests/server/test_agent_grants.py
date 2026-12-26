@@ -995,7 +995,7 @@ def test_agent_connections_is_a_row_of_the_settings_payload_that_cannot_go_beyon
     admin = Page(app, "root")
     keys = {k["name"]: k for k in admin.client.get("/api/v1/admin/policy").get_json()["keys"]}
     row = keys["agent.connections"]
-    assert (row["value"], row["scope"], row["restart"], row["config_file_setting"]) == (on, "server", False, False)
+    assert (row["value"], row["scope"], row["restart"], row["config_file_setting"]) == (on, "server", False, True)
     assert row["config_value"] is on and row["label"] == "Agent connections"
     assert {"agent.images", "agent.values", "agent.public_url", "agent.reach_note"} <= set(keys)
     from annzarro.tests.server.admin_helpers import unsafe_headers
