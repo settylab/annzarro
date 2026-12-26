@@ -93,9 +93,10 @@ def _instance():
     return current_app.extensions["annzarro_agent"].instance
 
 
-def _event(grant, text, action, **detail):
+def _event(grant, text, action, about=None, **detail):
+    """``about``: the dataset the sentence names (``activity.about``), so that the page can show its name in the place of the path."""
     activity.record(_config(), user=_user(), text=text, action=action, grant=grant["id"] if grant else None,
-                    agent=grant["name"] if grant else None, via="web", address=request.remote_addr, detail=detail)
+                    agent=grant["name"] if grant else None, via="web", address=request.remote_addr, detail=detail, dataset=about)
 
 
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
@@ -317,8 +318,8 @@ def _add_datasets(gid, body):
     except grants.GrantError as error:
         return _error(error, gid)
     if len(new) == 1:
-        _event(grant, activity.about(_config(), _user(), 'You let "{name}" work with {dataset}.', new[0], name=grant["name"])["text"],
-               "agent.scope_add", dataset=new[0][:100])
+        line = activity.about(_config(), _user(), 'You let "{name}" work with {dataset}.', new[0], name=grant["name"])
+        _event(grant, line["text"], "agent.scope_add", about=line["dataset"], dataset=new[0][:100])
     elif new:
         _event(grant, activity.phrase('You let "{name}" work with {n} more datasets.', name=grant["name"], n=str(len(new))), "agent.scope_add",
                datasets=[dataset[:100] for dataset in new])
