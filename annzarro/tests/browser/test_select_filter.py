@@ -431,39 +431,57 @@ def test_5000_options_draw_a_bounded_window(bare):
     assert 0 < bare.evaluate(count) <= 30
 
 
-TIMED = """async ([sel, steps]) => {
-    const median = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
-    const select = document.querySelector(sel);
-    const opens = [];
-    for (let i = 0; i < 5; i++) {
+# The list's times beside the browser's own work on the same 5,000 options, taken in turn, the fastest of each: a slow machine slows both.
+# `own` is a refill of the open list (read, filter, draw): most of the time to open is the browser laying the select out again.
+TIMED = """async (sel) => {
+    const select = document.querySelector(sel), best = {};
+    const box = (e) => e.getBoundingClientRect();
+    const time = async (name, work) => {
         const t0 = performance.now();
-        select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-        document.querySelector('.az-sf-list').getBoundingClientRect();
-        opens.push(performance.now() - t0);
+        await work();
+        best[name] = Math.min(best[name] ?? Infinity, performance.now() - t0);
+    };
+    const press = () => select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    const list = () => document.querySelector('.az-sf-list');
+    const copy = () => { const c = select.cloneNode(true); document.body.appendChild(c); box(c); c.remove(); };
+    const read = () => [...select.children].map((o) => ({ value: o.value, text: o.label || o.text, lower: (o.label || o.text).toLowerCase(),
+        alt: o.dataset.alt || '', title: o.title, disabled: o.disabled, hidden: o.hidden }));
+    for (let i = 0; i < 12; i++) {
+        await time('open', () => { press(); box(list()); });
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        box(select);
+        await time('copy', copy);
     }
-    select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    press();
     const field = document.querySelector('.az-sf-field');
-    const stepsMs = [];
-    for (const q of steps) {
-        const t0 = performance.now();
-        field.value = q;
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-        document.querySelector('.az-sf-list').getBoundingClientRect();
-        stepsMs.push(performance.now() - t0);
+    for (let i = 0; i < 30; i++) {
+        await time('step', () => { field.value = i % 2 ? 'o' : 'op'; field.dispatchEvent(new Event('input', { bubbles: true })); box(list()); });
+        await time('read', read);
+        let drawn = false;
+        const seen = new MutationObserver(() => { drawn = true; });
+        seen.observe(document.querySelector('.az-sf-spacer'), { childList: true });
+        await time('own', async () => { select.options[0].setAttribute('label', 'option 0'); await null; box(list()); });
+        await null;
+        seen.disconnect();
+        if (!drawn) throw new Error('the open list was not filled again');
     }
-    return { open: median(opens), step: median(stepsMs) };
+    return best;
 }"""
 
 
 def test_open_and_a_filter_step_are_within_the_loose_bound(bare):
     sel = make(bare, 5000)
     bare.evaluate("(s) => { document.querySelector(s).selectedIndex = 2500; }", sel)
-    got = bare.evaluate(TIMED, [sel, ["o", "op", "opt", "opti", "optio", "option", "option ", "option 1", "option 12", "option 123"]])
-    print(f"select-filter, 5,000 options: open {got['open']:.1f} ms, filter step {got['step']:.1f} ms (medians; the bound is 50 ms)")
-    bound = 50 if BROWSER == "chromium" else 150      # WebKit lays the 5,000-option select out again on open (69 to 78 ms measured)
-    assert got["open"] < bound, got
-    assert got["step"] < bound, got
+    ms = bare.evaluate(TIMED, sel)
+    got = {"open": ms["open"] / ms["copy"], "step": ms["step"] / ms["read"], "own": ms["own"] / ms["read"]}
+    print("select-filter, 5,000 options:", ", ".join(f"{k} {v:.2f}" for k, v in got.items()), "of the browser's own;", ", ".join(f"{k} {v:.1f} ms" for k, v in ms.items()))
+    assert max(ms["open"], ms["step"], ms["own"]) < 150, ms      # what slows the browser's own work too, a style for example, no share shows
+    if BROWSER != "chromium":        # its clock counts whole milliseconds: too coarse for a share
+        return
+    # chosen between the list as it is (at most 1.08, 0.68, 1.74, also on a busy machine) and one twice as slow (at least 2.03, 0.87, 2.56)
+    assert got["open"] < 1.6, (got, ms)
+    assert got["step"] < 0.85, (got, ms)
+    assert got["own"] < 2.15, (got, ms)
 
 
 # ----------------------------------------------------------------------------------------------------------------- where it sits
