@@ -447,7 +447,7 @@ TOOLS = {
                    (), "Who the token is, whether it is allowed and not paused, the datasets by name, what each lets it do, and when it ends. "
                        "`limits` is the calls a minute it allows."),
     "describe_dataset": Tool(describe_dataset, "What a dataset holds, from its metadata: size, matrices, tables, embeddings, panel sets and the "
-                                               "limits a panel set must respect. stats adds per-column statistics.",
+                                               "limits a panel set must respect. stats adds, for each column, its groups with their cells, or its lowest and highest value.",
                              {"dataset": DATASET, "stats": {"type": "boolean"}}, ("dataset",), "read",
                              {"dataset": "The dataset's name.", "format": "`h5ad`, `zarr2` or `zarr3`.", "n_obs": "Number of cells.", "n_vars": "Number of genes.",
                               "X": "The main matrix: shape, dtype, encoding, sparsity.", "raw": "The raw matrix, which plots do not show; null where there is none.",

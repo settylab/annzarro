@@ -40,7 +40,7 @@
  },
  {
   "name": "describe_dataset",
-  "description": "What a dataset holds, from its metadata: size, matrices, tables, embeddings, panel sets and the limits a panel set must respect. stats adds per-column statistics. Budget: read, 60 calls a minute; with stats: work, 12 calls a minute.",
+  "description": "What a dataset holds, from its metadata: size, matrices, tables, embeddings, panel sets and the limits a panel set must respect. stats adds, for each column, its groups with their cells, or its lowest and highest value. Budget: read, 60 calls a minute; with stats: work, 12 calls a minute.",
   "inputSchema": {
    "type": "object",
    "properties": {

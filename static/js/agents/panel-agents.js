@@ -27,7 +27,7 @@ function scopeRow(grant, dataset, policy, act, names) {
     images.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, images: images.value, version })));
     const called = agentCalls(grant, dataset);
     const cells = [h('div', { class: 'agents-scope-name' }, datasetElement(dataset, names), called ? h('div', { class: 'small text-muted agents-calls', text: `The agent calls it ${called}.` }) : null),
-        h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column and gene names, and the values (exact coordinates, the numbers of plots included)' : 'Can read: column and gene names, not the values' })];
+        h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column, gene and group names, and the values (exact coordinates, the numbers of plots included)' : 'Can read: column, gene and group names, the cells of each group, and a column\u2019s lowest and highest value; not the values cell by cell' })];
     if (policy.images !== 'off') cells.push(' ', h('label', { class: 'me-2', text: 'Images', attrs: { for: `${id}-images` } }), images);
     if (policy.values) {
         const values = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } });
