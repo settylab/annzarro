@@ -1,10 +1,14 @@
 """A share link is to the dataset as it was when the link was made: another one in its place waits for the owner, and none leads out of it."""
 import os
 import shutil
+from urllib.parse import urlencode
 
+import numpy as np
 import pytest
+import zarr
 
-from annzarro.server import share_links, share_stamp
+from annzarro.core import freshness
+from annzarro.server import csrf, share_links, share_stamp
 from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.share_browser import Browser
 from annzarro.tests.server.test_share_guest import site     # noqa: F401
@@ -24,7 +28,6 @@ def shared(site):     # noqa: F811
 
 def replace(own):
     """Another dataset of the same shape under the same name: one cell is another."""
-    import zarr
     shutil.copytree(own, own + ".new")
     zarr.open_group(own + ".new", mode="a", use_consolidated=False)["obs"]["_index"][:1] = "another_cell"
     shutil.rmtree(own)
@@ -204,3 +207,68 @@ def test_the_last_use_is_noted_once_a_minute(shared, monkeypatch):
     monkeypatch.setattr(share_links, "clock", lambda: now + 3600)
     ask(jane, own)
     assert before < now + 30 and last() == now + 3600
+
+
+def _column_away(own, tmp_path, *parts):
+    """The folder ``parts`` of the dataset as a link to a copy of it outside, with every cell in the first group."""
+    inside, away = os.path.join(own, *parts), str(tmp_path / "away")
+    shutil.copytree(inside, away)
+    shutil.rmtree(inside)
+    codes = zarr.open_array(away if parts[-1] == "codes" else os.path.join(away, "codes"), mode="r+")
+    codes[:] = np.zeros(codes.shape, codes.dtype)
+    os.symlink(away, inside)
+    return inside, away
+
+
+def _back(inside, away):
+    os.unlink(inside)
+    shutil.copytree(away, inside)
+    codes = zarr.open_array(inside, mode="r+")
+    codes[:] = np.ones(codes.shape, codes.dtype)
+
+
+def test_a_calculation_that_read_outside_sends_the_guest_nothing_of_it(shared, tmp_path):
+    app, own, _alice, jane, lid = shared
+    name = share_links.cookie_name(app.config)
+    with app.test_request_context(headers={"Cookie": f"{name}={jane.client.get_cookie(name).value}"}):
+        token = share_links.csrf_token()
+    _column_away(own, tmp_path, "obs", "leiden")
+    reply = jane.post("/api/v1/data/cell_groups?" + urlencode({"dataset_path": own}),
+                      {"shape": "grouping", "partitionings": [{"source": {"type": "obs", "key": "leiden"}}]},
+                      headers={csrf.CSRF_HEADER: token})
+    assert reply.status_code == 200                         # the answer had begun
+    assert b'"result"' not in reply.get_data()
+    assert state(app, lid) == share_links.WAITS
+
+
+@pytest.mark.parametrize("then", ["resumed", "another link"])
+def test_a_link_opens_to_nothing_that_was_read_before_it(shared, tmp_path, then):
+    app, own, alice, jane, lid = shared
+    asked = {"dataset_path": own, "columns": "cell_type"}
+    read = lambda who: who.get(OBS, query_string=asked).get_json()["data"]["cell_type"]     # noqa: E731
+    read(alice)
+    if then == "another link":
+        with app.app_context():
+            share_links.end(app.config, lid)
+    places = _column_away(own, tmp_path, "obs", "cell_type", "codes")
+    with app.app_context():
+        freshness.bump(own)
+    outside = read(alice)
+    assert len(set(outside)) == 1
+    _back(*places)                                          # the times of obs and of the dataset are as before
+    if then == "resumed":
+        assert alice.post(f"{API}/links/{lid}/go-on", {}).status_code == 200
+    else:
+        jane = Browser(app)
+        assert jane.post(f"{API}/open", {"token": made(alice, own)["token"]}).status_code == 200
+    got = read(jane)
+    assert len(set(got)) == 1 and got[0] != outside[0]
+
+
+def test_a_note_in_this_process_ends_with_what_was_kept(shared, monkeypatch):
+    app, own, alice, jane, lid = shared
+    with app.app_context():
+        share_links._led_out[os.path.realpath(own)] = freshness.generation(own)         # this worker could not write the hold, another did
+        share_links.hold(app.config, lid, "leads_out")
+    assert alice.post(f"{API}/links/{lid}/go-on", {}).status_code == 200
+    assert ask(jane, own)[0] == 200 and state(app, lid) == "open"

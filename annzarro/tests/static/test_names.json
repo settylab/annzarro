@@ -21916,13 +21916,16 @@
   "test_who_may_not_share_makes_none"
  ],
  "annzarro/tests/server/test_share_same_dataset.py": [
+  "test_a_calculation_that_read_outside_sends_the_guest_nothing_of_it",
   "test_a_dataset_that_cannot_be_judged_waits_and_one_still_being_read_is_asked_again",
   "test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out",
   "test_a_dataset_whose_names_take_long_is_asked_again_and_read_anew_once",
   "test_a_dataset_with_a_link_out_of_it_is_not_shared",
+  "test_a_link_opens_to_nothing_that_was_read_before_it",
   "test_a_link_out_that_came_later_makes_the_share_link_wait_whoever_reads",
   "test_a_link_out_where_the_share_links_cannot_be_written_stops_the_guest_and_nobody_else",
   "test_a_link_that_stays_inside_the_dataset_does_no_harm",
+  "test_a_note_in_this_process_ends_with_what_was_kept",
   "test_a_panel_set_saved_into_the_dataset_is_no_other_dataset",
   "test_an_end_while_the_answer_is_made_takes_the_answer_back",
   "test_an_h5ad_file_that_names_another_file_leads_out",

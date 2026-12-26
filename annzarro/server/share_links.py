@@ -121,6 +121,8 @@ def _stamp(path) -> dict:
         raise ShareError("busy")
     if not full or cheap is None:
         raise ShareError("unreadable")
+    from annzarro.core import freshness
+    freshness.bump(path)            # a guest gets nothing that was read before the link opened: all that is kept for them goes by the generation
     return {"cheap": cheap, "full": full}
 
 
@@ -232,17 +234,19 @@ def hold_all(config, why) -> None:
         _update(config, wait)
 
 
-#: The real paths of datasets a read led out of while their links could not be written: until that is done, no guest reads them in this process
-_led_out: set = set()
+#: The datasets (by real path) a read led out of while their links could not be written, with the generation of what may be kept of them: no
+#: guest reads them in this process until the links are written or that generation is over
+_led_out: dict = {}
 
 
 def left(config, root) -> None:
     """A file link in the dataset at the real path ``root`` leads out of it, whoever read there: its share links wait."""
-    _led_out.add(root)
+    from annzarro.core import freshness
+    _led_out[root] = freshness.generation(root)
     for lid, link in read(config).items():
         if link["path"] == root and link["state"] == "open":
             hold(config, lid, "leads_out")
-    _led_out.discard(root)
+    _led_out.pop(root, None)
 
 
 def go_on(config, lid, owner=None) -> bool:
@@ -267,13 +271,15 @@ def go_on(config, lid, owner=None) -> bool:
 def look(config, user):
     """Whether the dataset of the guest ``user`` is still the one that was shared: None, or ``busy`` (its names are still being read) or
     :data:`WAITS` (it is not, or nobody can tell)."""
+    from annzarro.core import freshness
+
     from . import share_stamp
     lid = user[len(PREFIX):]
     link = read(config).get(lid)
     if link is None:
         return None
     path, stamp = link["path"], link["stamp"]
-    if path in _led_out:            # what was read from outside may be kept in memory: no file would be opened, and no link met
+    if path in _led_out and _led_out[path] == freshness.generation(path):       # what was read from outside may be kept in memory: no file would be opened, and no link met
         with contextlib.suppress(OSError):
             left(config, path)
         return WAITS
@@ -285,7 +291,6 @@ def look(config, user):
         # another folder or file stands there, maybe with the old one's times: nothing remembered of the old one counts
         if clock() - asked[1] < ANEW_S:
             return "busy"
-        from annzarro.core import freshness
         freshness.bump(path)
 
         def note(links):

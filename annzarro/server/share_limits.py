@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import time
 
 from flask import current_app, g, request
 
@@ -13,9 +12,6 @@ from .admin.guard import RateLimiter
 REQUESTS, OF_ONE, OF_ALL = 600, 1, 2
 CALCULATE = frozenset({"cell_groups_route", "gene_score_route"})
 WAIT_S = 2
-#: chosen: seconds after which an answer that is still being sent asks again whether its link is open
-LOOK_S = 1
-steps = time.monotonic
 
 
 class _Places:
@@ -43,10 +39,11 @@ def enter(guest):
 
 
 class _Followed:
-    """The blocks of an answer that is sent after its request is over. It ends where ``open_still`` says no, and holds the calculation's place until then."""
+    """The blocks of an answer that is sent after its request is over. Each is asked for with ``open_still`` once it is
+    made, since what it holds may have been read just before; it ends where that says no, and holds the calculation's place until then."""
 
     def __init__(self, blocks, open_still, free):
-        self.blocks, self.inner, self.open_still, self.free, self.looked = blocks, iter(blocks), open_still, free, steps()
+        self.blocks, self.inner, self.open_still, self.free = blocks, iter(blocks), open_still, free
 
     def __iter__(self):
         return self
@@ -57,11 +54,9 @@ class _Followed:
         except BaseException:           # the last block is out, or the answer failed
             self.close()
             raise
-        if steps() - self.looked >= LOOK_S:         # after the wait for the block, which may have been long
-            if not self.open_still():
-                self.close()
-                raise StopIteration
-            self.looked = steps()
+        if not self.open_still():
+            self.close()
+            raise StopIteration
         return block
 
     def close(self):
