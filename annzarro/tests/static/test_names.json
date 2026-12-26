@@ -2453,6 +2453,7 @@
   "test_screenshots",
   "test_the_mark_is_reachable_by_keyboard_and_closes_on_escape",
   "test_the_settings_and_public_site_tabs",
+  "test_the_text_comes_back_when_the_focus_arrives_while_it_fades_in",
   "test_the_users_dialogs_and_the_access_panel"
  ],
  "annzarro/tests/browser/test_admin_limits.py": [
@@ -5566,6 +5567,7 @@
   "test_a_lost_webgl_context_ends_the_3d_plot_with_a_subset_and_redraw",
   "test_a_marker_the_browser_cannot_draw_is_clamped_and_says_so",
   "test_a_press_whose_pick_blocks_the_thread_for_700_ms_is_still_a_click",
+  "test_a_tooltip_comes_back_when_the_focus_arrives_while_it_fades_in",
   "test_a_translucent_plot_previews_by_its_own_minimum",
   "test_above_the_ceiling_3d_is_refused_with_a_subset_offer_and_the_toggle_says_why",
   "test_above_the_translucency_cap_the_plot_is_drawn_opaque_and_says_why",
