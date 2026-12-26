@@ -100,7 +100,7 @@ def _following(worded):
 @pytest.mark.parametrize("values", [False, True], ids=["without values", "with values"])
 def test_a_plot_of_the_cell_in_focus_names_no_cell_without_values(world, values):
     if values:
-        world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "images": "ask", "values": True})
+        world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "images": "ask", "values": True, "version": world.grant()["version"]})
     page, answers = world.page(), []
     said, worded = _drawn(world, page, _following(False), answers), _drawn(world, page, _following(True))
     for panel in said:

@@ -54,11 +54,11 @@ def test_without_recipe_hands_on_only_what_it_can_vouch_for():
 
 def test_without_recipe_takes_the_svg_metadata_out():
     from annzarro.server.agent import render_images
-    svg = (b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:annzarro="https://annzarro.readthedocs.io/recipe" width="2" height="2">'
-           b'<metadata id="annzarro-recipe"><annzarro:recipe version="1">{"panel":"cell_1"}</annzarro:recipe></metadata><rect/></svg>')
+    svg = (b'<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2">'
+           b'<metadata id="annzarro-recipe"><annzarro:recipe xmlns:annzarro="https://annzarro.readthedocs.io/recipe">{"panel":"cell_1"}</annzarro:recipe></metadata><rect/></svg>')
     got = render_images.without_recipe("svg", svg)
     assert b"cell_1" not in got and b"<rect/>" in got and got.endswith(b"</svg>")
-    assert render_images.without_recipe("jpeg", b"\xff\xd8\xff-bytes") == b"\xff\xd8\xff-bytes"
+    assert render_images.without_recipe("jpeg", b"\xff\xd8\xff-bytes") is None, "no picture in it"
 
 
 def test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it(world):
