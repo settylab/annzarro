@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CELL_STANDIN as S, withUsersCells } from '../../../static/js/agents/users-cells.js';
+import { withUsersCells } from '../../../static/js/agents/users-cells.js';
+
+const S = '<cell name>';
 
 const view = (cell, search, values) => ({ v: 1, subset: { where: [{ col: '_index', op: 'in', values }] }, layout: { v: 1, hierarchy: [], panelConfigs: {
     'gene-plot-a': { title: `Counts in ${cell}`, color: { type: 'layer', key: 'L', column: cell, locked: true } },

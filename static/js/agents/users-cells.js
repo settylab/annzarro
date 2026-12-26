@@ -5,7 +5,7 @@
  */
 
 /** `CELL_STANDIN` of annzarro/agent/check.py. */
-export const CELL_STANDIN = '<cell name>';
+const CELL_STANDIN = '<cell name>';
 
 const same = (a, b, keys) => !!b && typeof b === 'object' && keys.every((k) => a[k] === b[k]);
 

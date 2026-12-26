@@ -36,6 +36,12 @@ def test_the_view_it_tells_is_not_refused_when_it_comes_back():
     assert refusing(findings) == [], refusing(findings)
 
 
+def test_the_page_knows_the_same_stand_in():
+    from pathlib import Path
+    import annzarro
+    assert f"const CELL_STANDIN = '{CELL_STANDIN}';" in (Path(annzarro.__file__).parents[1] / "static/js/agents/users-cells.js").read_text()
+
+
 @pytest.mark.parametrize("name", ["1", "a"])
 def test_a_short_name_changes_no_other_text(name):
     view, _ = view_form.normal({**VIEW, "constants": {"focusedCell": name}, "subset": None}, None)

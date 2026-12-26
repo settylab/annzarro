@@ -295,7 +295,9 @@ def test_control_with_values_the_image_keeps_its_recipe(world):
 def test_control_an_inline_set_without_values_keeps_its_recipe_of_the_agents_own_text(world):
     """A set the agent passes is its own text (check_document ``stored`` False: no ``shown``, no ``agent_view``): the recipe is handed on."""
     gid = world.agent()
-    made = _render(world, gid, _doc())
+    document = _doc()
+    document["view"]["subset"] = {"n": 100, "seed": 0}          # an agent's own set names no cell without Values
+    made = _render(world, gid, document)
     assert made.get("panels") and all("handle" not in p for p in made["panels"]), made.get("panels")
     _draw(world, gid, made["id"], lambda drawn: {p: world.ok(_recipe_png(p, drawn)) for p in (PID_A, PID_B)})
     _, images = _read_all(world, gid, made["id"])
