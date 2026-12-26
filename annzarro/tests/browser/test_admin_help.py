@@ -28,6 +28,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.tooltip_gap import check_tooltip  # noqa: E402
 from annzarro.tests.server.admin_helpers import ADMIN, PASSWORD, USER  # noqa: E402
 from annzarro.tests.server.docs_anchors import guide_exists  # noqa: E402
 
@@ -237,6 +238,16 @@ def test_the_mark_is_reachable_by_keyboard_and_closes_on_escape(browser, hosted)
         assert mark.evaluate("e => e.tabIndex") >= 0
         mark.hover()
         page.wait_for_selector(".tooltip.show")
+    finally:
+        context.close()
+
+
+def test_the_text_comes_back_when_the_focus_arrives_while_it_fades_in(browser, hosted):
+    context, page = _open(browser, hosted, "settings")
+    try:
+        page.wait_for_selector(".policy-row")
+        check_tooltip(page, "[data-setting='panel.cell-plot.enabled'] [data-help]")
+        assert page.errors == []
     finally:
         context.close()
 

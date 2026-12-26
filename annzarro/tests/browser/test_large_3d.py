@@ -21,6 +21,7 @@ from annzarro.tests.browser import test_large_plot_mode as plot_mode  # noqa: E4
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_axis_title_restore import _start  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.tooltip_gap import check_tooltip  # noqa: E402
 
 PID = "cell-plot-L"
 TILE = f'.tile[data-tile-id="{PID}"]'
@@ -537,7 +538,7 @@ def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focu
     page.hover(toggle)
     page.wait_for_function(TIPSHOWN, arg=why, timeout=5000)
     page.mouse.move(5, 5)
-    page.wait_for_function("() => !document.querySelector('.tooltip.show')", timeout=5000)
+    page.wait_for_function("() => !document.querySelector('.tooltip')", timeout=5000)      # gone, not only fading
     # keyboard focus
     page.focus(toggle)
     page.wait_for_function(TIPSHOWN, arg=why, timeout=5000)
@@ -549,6 +550,15 @@ def test_the_3d_toggle_of_a_plot_above_the_ceiling_says_why_on_hover_and_on_focu
     pop = page.inner_text(f"{TILE} .ps-pop[data-pop='refused']")
     assert "The tab may stop responding" in pop and "Estimated time to draw" in pop, pop
     assert page.evaluate("(g) => document.querySelector(g).data.some(t => t.type === 'scattergl') && !document.querySelector(g)._fullLayout.scene", GD)
+
+
+def test_a_tooltip_comes_back_when_the_focus_arrives_while_it_fades_in(page, ceiling_server):
+    open_plot(page, ceiling_server, CELL_TYPE, z=None)
+    check_tooltip(page, f'{TILE} button[id^="z-axis-toggle-"]')
+    # with a delay before it shows, as on the Load buttons of a panel set (panelset-load-ui.js)
+    page.evaluate("""() => { const b = document.body.appendChild(document.createElement('button')); b.id = 'late-tip';
+        new bootstrap.Tooltip(b, { trigger: 'hover focus', container: 'body', title: 'Late', delay: { show: 250, hide: 0 } }); }""")
+    check_tooltip(page, "#late-tip")
 
 
 # -- edits that keep the positions on the GPU ---------------------------------------------------------------------------------
