@@ -165,6 +165,25 @@ def test_a_request_that_is_not_understood_makes_no_link(world, body):
     assert share_links_of(app) == {}
 
 
+@pytest.mark.parametrize("who", ["bob", None])
+@pytest.mark.parametrize("sent", [{"Origin": "https://elsewhere.example"}, {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"},
+                                  {"Referer": "https://elsewhere.example/"}, {"Referer": "http://localhost/share"}, {}],
+                         ids=["another site", "null", "fetched from another site", "a page of another site", "no origin", "nothing"])
+def test_a_press_that_does_not_come_from_the_links_page_is_refused_signed_in_or_not(world, who, sent):
+    app, own, alice, jane = world
+    token = made(alice, own)["token"]
+    browser = Browser(app, who)
+    reply = browser.client.post(f"{API}/open", json={"token": token}, headers={"X-AnnZarro-CSRF": "", **sent})
+    assert (reply.status_code, reply.get_json()["reason"]) == (403, "csrf_failed") and "Set-Cookie" not in reply.headers
+    assert jane.post(f"{API}/open", {"token": token}).status_code == 200, "it was not used up"
+
+
+def test_the_links_page_does_not_know_that_somebody_is_signed_in_and_they_are_told(world):
+    app, own, alice, _ = world
+    reply = Browser(app, "alice").post(f"{API}/open", {"token": made(alice, own)["token"]}, headers={"X-AnnZarro-CSRF": ""})
+    assert (reply.status_code, reply.get_json()["reason"]) == (409, "signed_in")
+
+
 def test_another_site_opens_no_link(world):
     app, own, alice, jane = world
     token = made(alice, own)["token"]

@@ -64,6 +64,21 @@ def test_a_used_link_says_so_and_the_button_can_be_pressed_again(world, token):
     assert second.locator(BUTTON).is_enabled() and second.url.startswith(f"{world.root}/share")
 
 
+def test_somebody_signed_in_is_told_to_take_a_private_window(world, token):
+    page = world._signed_in().new_page()
+    page.goto(f"{world.root}/share#{token}")
+    page.wait_for_function("() => !location.hash")
+    with page.expect_response(lambda r: r.url.endswith("/share/open")) as done:
+        page.click(BUTTON)
+    page.wait_for_function("() => document.getElementById('share-said').textContent")
+    assert page.inner_text("#share-said") == "You are signed in here. Open the link in a private window."
+    assert done.value.status == 409 and page.locator(BUTTON).is_enabled()
+    guest, _ = _guest(world, token)
+    with guest.expect_response(lambda r: r.url.endswith("/share/open")) as opened:
+        guest.click(BUTTON)
+    assert opened.value.status == 200, "it was not used up"
+
+
 def test_a_server_that_does_not_answer_is_said(world, token):
     page, _ = _guest(world, token)
     page.route("**/api/v1/share/open", lambda route: route.abort())

@@ -7004,6 +7004,7 @@
  "annzarro/tests/browser/test_share_open.py": [
   "test_a_server_that_does_not_answer_is_said",
   "test_a_used_link_says_so_and_the_button_can_be_pressed_again",
+  "test_somebody_signed_in_is_told_to_take_a_private_window",
   "test_the_token_leaves_the_address_and_is_sent_once_at_the_press"
  ],
  "annzarro/tests/browser/test_shared_badge_press.py": [
@@ -21902,6 +21903,7 @@
  "annzarro/tests/server/test_share_routes.py": [
   "test_a_guest_makes_and_sees_no_links",
   "test_a_link_is_made_and_opens_the_dataset_for_a_browser_without_an_account",
+  "test_a_press_that_does_not_come_from_the_links_page_is_refused_signed_in_or_not",
   "test_a_request_that_is_not_understood_makes_no_link",
   "test_a_sign_in_takes_the_guests_cookie_away",
   "test_an_administrator_ends_all_links_and_nobody_else_does",
@@ -21912,6 +21914,7 @@
   "test_over_plain_http_from_elsewhere_there_is_no_button_and_a_token_that_came_ends_its_link",
   "test_somebody_signed_in_stays_so_and_does_not_use_the_link_up",
   "test_the_end_holds_at_once_and_is_the_owners_or_an_administrators",
+  "test_the_links_page_does_not_know_that_somebody_is_signed_in_and_they_are_told",
   "test_the_list_tells_the_owner_and_never_the_token",
   "test_the_page_of_a_link_holds_a_button_and_nothing_of_the_dataset",
   "test_tries_are_counted_for_each_address",
