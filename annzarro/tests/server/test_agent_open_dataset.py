@@ -57,7 +57,14 @@ def test_a_proposal_is_accepted_only_on_its_own_dataset(two, which, auto):  # no
         assert (reply.status_code, reply.get_json()["error"]) == (409, "other_dataset"), wrong
         assert reply.get_json()["next"] == "The open dataset changed, so nothing was done. Choose again on the card."
     assert tab.get(f"proposals/{pid}").get_json()["status"] == "pending"
-    assert tab.post(f"proposals/{pid}/accept", {**body, "dataset": given[which]}).get_json() == {"status": "accepted"}
+    status = lambda: tab.get(f"proposals/{pid}").get_json()["status"]  # noqa: E731
+    assert tab.post(f"proposals/{pid}/accept", {**body, "dataset": given[which]}).get_json() == {"status": "pending" if auto else "accepted"}
+    if auto:                # accepted once the page says that it is on screen, and it can say so of the proposal's own dataset only
+        said = {"sha256": sha256, "page": tab.page, "phase": "accepted"}
+        for wrong in ({}, {"dataset": given[1 - which]}):
+            assert tab.post(f"proposals/{pid}/result", {**said, **wrong}).get_json() == {"kept": False} and status() == "pending"
+        assert tab.post(f"proposals/{pid}/result", {**said, "dataset": given[which]}).get_json() == {"kept": True}
+    assert status() == "accepted"
 
 
 @pytest.mark.parametrize("which", [0, 1], ids=["for the first", "for the second"])
