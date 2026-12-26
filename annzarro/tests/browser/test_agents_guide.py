@@ -7,13 +7,14 @@ import json
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import expect
 
 from annzarro.server.agent.guide_controls import CHOOSER, CONTROLS, HEADER
 from annzarro.tests.browser.test_agents_page import _panel
 from annzarro.tests.browser.test_agents_proposals import P1, P2, T1, _mock, _open, browser, server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_what_will_change import plot, table
 from annzarro.tests.browser.waits import expect_stays
+
+expect = pytest.importorskip("playwright.sync_api").expect
 
 PAGE = "0123456789abcdef"
 TYPES = sorted({t for c in CONTROLS.values() for t in c.types})
