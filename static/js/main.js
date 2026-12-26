@@ -215,9 +215,7 @@ const App = (function() {
             // what the user does from here on is noted, even before the address follows the view (the opening view's entry)
             _history.watchActions();
             await leaveUndecidedPreview(_history.putState);      // a reload during a proposal's preview: the view from before it
-            // the hidden frame of a drawing takes its set alone (app/headless.js): it opens nothing by itself, so nothing is asked where nobody sees it
-            const drawsOnly = inStage();
-            const earlyLink = drawsOnly ? null : await _parseDeepLink();
+            const earlyLink = inStage() ? null : await _parseDeepLink();      // the hidden frame of a drawing takes its set alone (app/headless.js)
             let linkLoad = earlyLink ? _beginLinkLoad(earlyLink) : null;
             
             // Check for autosave session before initializing panel manager.
@@ -269,7 +267,7 @@ const App = (function() {
             const autosave = SessionManager.autoRestoreCandidate({ navigation });
             let deepLink = earlyLink;
             // nothing is opened by itself after a session that did not finish: the welcome screen offers it
-            let holdBack = drawsOnly || SessionManager.startHeldBack(autosave);
+            let holdBack = inStage() || SessionManager.startHeldBack(autosave);      // that frame opens nothing at all: nothing is asked where nobody sees it
             if (deepLink && deepLink.view && SessionManager.linkDidNotFinishHere()) {
                 holdBack = true;
                 // the reload of a tab that ended while it drew this view: it is
