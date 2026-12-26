@@ -248,6 +248,8 @@ def register_core_routes(app, api_version):
             "can_refresh": refresh_policy.allowed(app.config),
             # whether this requester may make links that need no account (share_links)
             "may_share": share_links.may_share(app.config, username),
+            # whether they have such links, which they see and end also without that right
+            "has_shared": bool(username) and share_links.has_open(app.config, username),
         }
         policy = get_remote_policy()
         if policy.enabled and policy.allowlist:

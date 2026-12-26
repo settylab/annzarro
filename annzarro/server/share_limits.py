@@ -42,8 +42,8 @@ class _Followed:
     """The blocks of an answer that is sent after its request is over. Each is asked for with ``open_still`` once it is
     made, since what it holds may have been read just before; it ends where that says no, and holds the calculation's place until then."""
 
-    def __init__(self, blocks, open_still, free):
-        self.blocks, self.inner, self.open_still, self.free = blocks, iter(blocks), open_still, free
+    def __init__(self, blocks, open_still, over):
+        self.blocks, self.inner, self.open_still, self.over, self.sent = blocks, iter(blocks), open_still, over, 0
 
     def __iter__(self):
         return self
@@ -57,6 +57,7 @@ class _Followed:
         if not self.open_still():
             self.close()
             raise StopIteration
+        self.sent += len(block)
         return block
 
     def close(self):
@@ -64,21 +65,26 @@ class _Followed:
             for part in (self.inner, self.blocks):
                 getattr(part, "close", lambda: None)()
         finally:
-            free, self.free = self.free, lambda: None
-            free()
+            over, self.over = self.over, lambda sent: None
+            over(self.sent)
 
 
 def follow(response, guest) -> None:
     """Let ``response`` end with the link of ``guest`` where it is sent block by block."""
     if not response.is_streamed or response.status_code >= 400:          # an error is no calculation any more
         return
+    from . import share_usage
     app, places, held = current_app._get_current_object(), _places(), g.pop("share_place", None)
 
     def open_still():
         from . import share_links
         with app.app_context():
             return share_links.dataset_of(guest, app.config) is not None and share_links.look(app.config, guest) is None
-    response.response = _Followed(response.response, open_still, lambda: _free(places, held))
+
+    def over(sent):
+        _free(places, held)
+        share_usage.count(app, guest, 0, sent)
+    response.response = _Followed(response.response, open_still, over)
 
 
 def leave(_exc=None) -> None:

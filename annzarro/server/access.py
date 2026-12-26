@@ -1026,7 +1026,8 @@ def _still_a_guest(response):
     if share_links.dataset_of(g.guest, config) is not None:
         found = share_links.look(config, g.guest)
         if found is None:
-            from . import share_limits
+            from . import share_limits, share_usage
+            share_usage.follow(response, g.guest)
             share_limits.follow(response, g.guest)
             return response
         response.close()

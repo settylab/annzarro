@@ -133,7 +133,7 @@ def make(config, owner, path, for_whom="", days=DAYS, first_only=True, view=None
         raise ShareError("may_not_share")
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
         raise ShareError("bad_days")
-    from . import share_view
+    from . import share_usage, share_view
     if view is not None:
         try:
             view = share_view.cleaned(config, view, path)
@@ -159,6 +159,7 @@ def make(config, owner, path, for_whom="", days=DAYS, first_only=True, view=None
         raise
     for old in gone:
         share_view.forget(config, old)
+    share_usage.forget(config, gone)
     return lid, token
 
 
@@ -357,20 +358,29 @@ def touch(config) -> None:
     _update(config, note)
 
 
-def end_all(config) -> int:
-    """End every link that is not ended yet; how many."""
+def end_all(config) -> dict:
+    """End every link that is not over yet; how many of each owner."""
     def close(links):
-        now, ended = clock(), []
+        now, ended = clock(), {}
         for lid, link in links.items():
-            if link["state"] != ENDED:
+            if link["state"] != ENDED and now < link["ends"]:
                 link["state"], link["ended"] = ENDED, now
-                ended.append(lid)
+                ended[lid] = link["owner"]
         return ended
     from . import share_view
     ended = _update(config, close)
     for lid in ended:
         share_view.forget(config, lid)
-    return len(ended)
+    owners = list(ended.values())
+    return {owner: owners.count(owner) for owner in sorted(set(owners))}
+
+
+def has_open(config, user) -> bool:
+    """Whether ``user`` has a link of this account that is not over: they see and end it also when they may make none."""
+    from .agent.tokens import same_account
+    now = clock()
+    return any(link["owner"] == user and link["state"] != ENDED and now < link["ends"] and same_account(config, "user:" + user, link["account"])
+               for link in read(config).values())
 
 
 # -- the guest of a request ------------------------------------------------------------------

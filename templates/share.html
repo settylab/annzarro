@@ -24,6 +24,7 @@
         <button type="button" id="share-open" disabled data-root="{{ request.script_root }}">Open the dataset</button>
         <p id="share-once" hidden>It then opens only in this browser.</p>
         <p id="share-said" role="status"></p>
+        <p><small>AnnZarro counts how often this link is used and how much is sent, not what you look at.</small></p>
         <script type="module" src="{{ static_url('js/share-open.js', module=True) }}"></script>
         {% else %}<p>{{ instead }}</p>
         {% if login %}<p>Have an account here? <a href="{{ login }}">Sign in</a></p>{% endif %}{% endif %}

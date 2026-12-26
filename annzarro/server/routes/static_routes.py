@@ -71,6 +71,7 @@ def register_static_routes(app, api_version):
         Returns:
             Flask response
         """
+        from annzarro.server import share_usage
         from annzarro.server.core import require_auth
         
         # Skip API routes - they will be handled by the API endpoints
@@ -108,6 +109,7 @@ def register_static_routes(app, api_version):
         full_path = os.path.join(static_dir, path)
         if not path or (os.path.exists(full_path) and os.path.isdir(full_path)):
             logger.debug(f"Rendering index.html template")
+            share_usage.page_opened()
             return render_index()
         
         # Check if the file exists and isn't in a protected location

@@ -12,7 +12,7 @@ from flask import current_app, has_request_context, jsonify, make_response, rend
 
 from annzarro.utils.loopback import is_loopback
 
-from . import access, confinement, csrf, permissions, request_body, share_links, share_policy, share_rights, transport
+from . import access, confinement, csrf, permissions, request_body, share_links, share_policy, share_rights, share_usage, transport
 from .admin import audit
 from .admin.guard import RateLimiter, _harden, with_csp
 
@@ -151,7 +151,7 @@ def _links():
     """The requester's own links (``mine``: of this account, not of a removed one of the same name); an administrator's list has everybody's."""
     from .agent.tokens import same_account
     config, (user, is_admin) = current_app.config, permissions.current_user()
-    now, rows = share_links.clock(), []
+    now, rows, usage = share_links.clock(), [], share_usage.of(config)
     for lid, link in share_links.read(config).items():
         mine = link["owner"] == user and same_account(config, "user:" + user, link["account"])
         if not mine and not is_admin:
@@ -160,7 +160,8 @@ def _links():
         state = link["state"] if link["state"] != "open" or now < link["ends"] else share_links.ENDED
         rows.append({"id": lid, "owner": link["owner"], "mine": mine, "for": link["for"], "dataset": access.shown_name(link["path"]), "made": link["made"],
                      "ends": link["ends"], "state": state, "why": link.get("why"), "first_only": link["first_only"], "opened": len(browsers),
-                     "last": time.strftime("%Y-%m-%d", time.localtime(browsers[-1]["last"])) if browsers else None})         # the day and no more
+                     "last": time.strftime("%Y-%m-%d", time.localtime(browsers[-1]["last"])) if browsers else None,          # the day and no more
+                     "usage": usage(lid)})
     return _harden(jsonify({"may_share": share_links.may_share(config, user), "links": sorted(rows, key=lambda r: -r["made"])}))
 
 
@@ -186,9 +187,10 @@ def _go_on(lid):
 def _end_all():
     if not permissions.current_user()[1]:
         return _error(403, "admin_only", "Only an administrator can end all links.")
-    ended = share_links.end_all(current_app.config)
-    audit.record("share.ended_all", detail={"links": ended})
-    return jsonify({"ended": ended})
+    owners = share_links.end_all(current_app.config)
+    ended = sum(owners.values())
+    audit.record("share.ended_all", detail={"links": ended, "owners": owners})
+    return jsonify({"ended": ended, "owners": owners})
 
 
 def at_start(app) -> None:
