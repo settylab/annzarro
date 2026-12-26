@@ -2,6 +2,7 @@
 import pytest
 
 from annzarro.agent import check
+from annzarro.agent.plotspec import answer  # noqa: F401  (it keeps the check it finds when it is loaded: never the stand-in below)
 from annzarro.server.agent import activity, renders, set_conditions, told
 from annzarro.tests.server.test_agent_render_tools import FakeChecked, call, world  # noqa: F401  (a fixture)
 from annzarro.tests.server.test_agent_renders import document, finish
