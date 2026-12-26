@@ -17790,6 +17790,7 @@
  ],
  "annzarro/tests/server/test_agent_guides.py": [
   "test_a_body_out_of_its_shape_is_refused",
+  "test_a_guide_ends_when_its_datasets_link_is_pointed_at_another_file",
   "test_a_guide_is_declined_and_not_started_after",
   "test_a_guide_lapses",
   "test_a_guide_needs_a_dataset_of_the_agents",

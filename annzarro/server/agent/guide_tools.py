@@ -5,7 +5,7 @@ import secrets
 
 from annzarro.agent.describe import plain_label
 
-from . import activity, guides, tools
+from . import activity, datasets, guides, tools
 from . import proposal_tools  # its tools are listed before these, whichever module is imported first
 from .guide_controls import CONTROLS, PANEL
 
@@ -45,11 +45,11 @@ def _told(ctx, row) -> dict:
 def propose_guide(ctx, args):
     tools.need_page(ctx)
     _need_offered(ctx)
-    tools._in_scope(ctx, args)
+    real = tools._in_scope(ctx, args)
     title, steps = _clean("title", args["title"]), steps_of(args)
     now = guides.clock()
     row = {"id": secrets.token_hex(16), "user": ctx.user, "grant": ctx.grant["id"], "account": ctx.grant.get("account"), "agent": ctx.grant["name"],
-           "dataset": ctx.dataset, "title": title, "steps": steps, "status": guides.WAITING, "page": None, "why": None,
+           "dataset": ctx.dataset, "real": real, "title": title, "steps": steps, "status": guides.WAITING, "page": None, "why": None,
            "created_ts": now, "expires_ts": now + guides.EXPIRES_S, "decided_ts": None}
     try:
         replaces = guides.create(ctx.config, row)
@@ -57,7 +57,7 @@ def propose_guide(ctx, args):
         raise tools.ToolError(error.code) from None
     activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, '"{agent}" made a guide for {dataset}.', ctx.dataset, agent=ctx.grant["name"]),
                     action="agent.guide", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
-                    detail={"dataset": ctx.dataset[:100], "guide": row["id"], "controls": args["controls"]})
+                    detail={"dataset": datasets.audited(ctx.dataset), "guide": row["id"], "controls": args["controls"]})
     return {**_told(ctx, row), "replaces": replaces}
 
 

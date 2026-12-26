@@ -76,18 +76,22 @@ def _load(config) -> dict:
     return atomic_store.read_json(_path(config), json.loads(json.dumps(EMPTY)))
 
 
-def _finish(row, status, now) -> None:
+def _finish(row, status, now, why=None) -> None:
     """A guide is over: what the agent wrote goes with it, for nothing reads it any more."""
-    row.update(status=status, why=WHY.get(status), decided_ts=now, title="", steps=[])
+    row.update(status=status, why=why or WHY.get(status), decided_ts=now, title="", steps=[])
 
 
-def _may(config, row) -> bool:
-    """Whether the agent may have this guide shown now: guides are on, the grant and the dataset are its own still, and nobody paused it."""
-    if not offered(config) or proposals._lost(config, row):
-        return False
+def _withdrawn(config, row) -> "str | None":
+    """Why the agent may not have this guide shown now, or None: guides are off, the grant or the dataset is not its own any more, another file
+    lies at the dataset's place, or somebody paused it."""
+    lost = proposals._lost(config, row)
+    if lost and lost != "grant":
+        return lost.ended
     data = store.read(config)
     grant = data["grants"].get(row["grant"])
-    return grant is not None and not grant["paused"] and not data["paused"].get(row["user"], False)
+    if lost or not offered(config) or grant is None or grant["paused"] or data["paused"].get(row["user"], False):
+        return WHY["withdrawn"]
+    return None
 
 
 def _sweep(config, data, now, user) -> None:
@@ -96,8 +100,8 @@ def _sweep(config, data, now, user) -> None:
         if row["status"] in (WAITING, RUNNING):
             if row["expires_ts"] <= now:
                 _finish(row, "expired", now)
-            elif row["user"] == user and not _may(config, row):
-                _finish(row, "withdrawn", now)
+            elif row["user"] == user and (why := _withdrawn(config, row)):
+                _finish(row, "withdrawn", now, why)
         elif now - row["created_ts"] >= KEEP_S:
             del data["guides"][gid]
 

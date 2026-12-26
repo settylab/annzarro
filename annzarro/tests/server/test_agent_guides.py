@@ -231,3 +231,20 @@ def test_the_dataset_in_the_card_is_the_users_own(world):
     world.made()
     [card] = world.page.get("state").get_json()["guides"]
     assert card["dataset"] == on_disk(world.app, "a.zarr")
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_a_guide_ends_when_its_datasets_link_is_pointed_at_another_file(tmp_path, started):
+    world, data = World(tmp_path), tmp_path / "data"
+    (data / "a.zarr").rename(data / "old.zarr")
+    (data / "a.zarr").symlink_to(data / "old.zarr", target_is_directory=True)
+    gid = world.made()
+    if started:
+        assert world.start(gid).status_code == 200
+    assert world.status(gid) == ("running" if started else "waiting")
+    (data / "a.zarr").unlink()
+    (data / "a.zarr").symlink_to(data / "b.zarr", target_is_directory=True)
+    assert world.shown() == {}
+    told, _ = call(world.client, world.token, "get_guide", {"guide": gid})
+    assert (told["status"], told["why"]) == ("withdrawn", "Another file lies at the dataset's place now.")
+    assert world.status(world.made()) == "waiting", "the agent goes on with what lies there now"
