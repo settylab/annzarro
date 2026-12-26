@@ -4,12 +4,15 @@
  *
  * The pictures are fetched with the page's own headers (the owner header with login off) and shown from a Blob, never from an address the
  * browser would load by itself. "Add to view" opens the plot where a new panel would, under a fresh id, as one step Undo takes back; the
- * other panels, the filter and the focus are not touched.
+ * other panels, the filter and the focus are not touched. A plot of another dataset than the one on screen has two buttons instead (two-ways.js).
  */
 import { h, button, clock, quoted } from './dom.js';
 import { agentText, agentName } from './frame.js';
-import { datasetElement } from './dataset-name.js';
-import { addPlot, notNow } from './drawn-add.js';
+import { datasetElement, datasetWords } from './dataset-name.js';
+import { addPlot, notNow, ofThisDataset, emptyAtZoom } from './drawn-add.js';
+import { forAnother, anotherWords } from './other-dataset.js';
+import { twoWays } from './two-ways.js';
+import { proposalHost } from '../app/proposal-host.js';
 import { kindLabel } from './panel-kinds.js';
 
 function thumb(api, url, alt) {
@@ -18,9 +21,10 @@ function thumb(api, url, alt) {
     return img;
 }
 
+const OTHER = 'The open dataset changed, so nothing was added. Choose again.';
 let adding = false;       // one press at a time, also where the section is painted again meanwhile
 
-function plotRow(api, drawn, panel, note) {
+function plotRow(api, drawn, panel, note, { names, fresh, openName }) {
     const first = Object.keys(panel.urls)[0];
     const save = async () => {
         try {
@@ -32,30 +36,55 @@ function plotRow(api, drawn, panel, note) {
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         } catch { note('That picture is no longer kept.'); }
     };
-    const add = async (event) => {
+    const documentOf = async () => (await api.get(drawn.id)).panels_detail.find((p) => p.panel === panel.id).panel_set.document;
+    /** One press: `step` adds the plot. What goes wrong is said by `tell`. */
+    const once = (step, tell = note) => async (event) => {
         if (adding || (event && event.detail > 1)) return;       // a double click is one press
-        const why = notNow(drawn);
-        if (why) { note(why); return; }
+        const why = notNow();
+        if (why) { tell(why); return; }
         adding = true;
-        try {
-            const detail = await api.get(drawn.id);
-            const late = notNow(drawn);                  // the view may have changed while the answer was on its way
-            if (late) { note(late); return; }
-            addPlot(detail.panels_detail.find((p) => p.panel === panel.id).panel_set.document, panel, drawn.id);
-            note('Added to your view.');
-        } catch { note('That plot could not be added.'); } finally { adding = false; }
+        try { await step(tell); } catch (error) { console.warn('A drawn plot was not added:', error); tell('That plot could not be added.'); } finally { adding = false; }
     };
+    const add = once(async (tell) => {
+        const document = await documentOf();
+        const late = notNow() || (ofThisDataset(drawn) ? null : OTHER);                  // the view may have changed while the answer was on its way
+        if (late) { tell(late); return; }
+        addPlot(document, panel, drawn.id);
+        tell('Added to your view.');
+    });
+    // a switch of dataset draws this section again, so what these two say is a notice
+    const say = (text) => proposalHost().notify('Drawn for you', text, 'info');
+    const name = datasetWords(drawn.dataset, names);
+    const open = once(async (tell) => {
+        const opened = await proposalHost().openDataset(drawn.dataset);
+        if (!opened) { tell(`${name} was not opened, so nothing was added.`); return; }
+        const document = await documentOf();
+        const now = await fresh(drawn.id);
+        const joined = now && ofThisDataset(now) && await proposalHost().join(opened.into);
+        if (!now || !ofThisDataset(now) || notNow()) { tell(now ? OTHER : 'This drawing is no longer kept, so only the dataset was opened.'); return; }
+        addPlot(document, panel, drawn.id);
+        tell(`Added to ${name}. ${joined ? 'Undo returns to the view you had.' : 'Undo takes the plot back, a second Undo the dataset.'}`);
+    }, say);
+    const here = once(async (tell) => {
+        const on = proposalHost().dataset();
+        const another = forAnother(await documentOf());
+        if (notNow() || proposalHost().dataset() !== on) { tell(notNow() || OTHER); return; }
+        const id = addPlot(another.document, panel, drawn.id);
+        const empty = await emptyAtZoom(another.document, (made) => (made === panel.id ? id : made));
+        tell(['Added to your view.', ...anotherWords(another, { made: name, open: openName(), empty })].join(' '));
+    }, say);
+    const buttons = ofThisDataset(drawn) ? [button('Add to view', add, { kind: 'primary' })] : twoWays(name, { open, here, add: true, key: `${drawn.id}-${panel.id}` });
     return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-start mb-2' }, thumb(api, panel.urls[first], panel.title || panel.id),
         h('div', { class: 'small flex-grow-1' }, h('div', {}, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''),
-            h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, button('Add to view', add, { kind: 'primary' }), button('Download', save))));
+            h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, ...buttons, button('Download', save))));
 }
 
 /** The `drawn` hook of the panel (agents/hooks.js). */
-export function fillDrawn(mount, { drawn, api, names }) {
+export function fillDrawn(mount, { drawn, api, names, fresh, openName }) {
     const live = h('div', { class: 'small text-muted', attrs: { role: 'status' } });
     const note = (text) => { live.textContent = text; };
     mount.replaceChildren(...drawn.map((d) => h('div', { class: 'agents-card', data: { drawn: d.id } },
         h('div', { class: 'small text-muted' }, agentName(d.agent), ' · ', datasetElement(d.dataset, names), ` · ${clock(d.at)}`),
         d.description ? agentText(d.agent, d.description) : null,
-        ...(d.panels || []).map((p) => plotRow(api, d, p, note)))), live);
+        ...(d.panels || []).map((p) => plotRow(api, d, p, note, { names, fresh, openName })))), live);
 }

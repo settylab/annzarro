@@ -3,7 +3,7 @@
  * the stage frame that claims and draws. The Agents interface calls a hook when one is registered and draws a plain fallback otherwise.
  *
  * A hook is a function; the panel passes what it knows and never what an agent wrote unframed.
- *   drawn(mount, {drawn, state, api})      fills the "Drawn for you" section's body
+ *   drawn(mount, {drawn, state, api, names, fresh, openName})      fills the "Drawn for you" section's body
  *   drawing(mount, {renders, api})         fills the drawing status at the top of the panel
  *   stage({state, api, owner})             started once the interface is ready; returns a stop function
  *   proposalArrived(proposal)              a pending proposal this page sees for the first time (the levels above Ask)

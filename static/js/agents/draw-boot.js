@@ -14,5 +14,5 @@ export function registerDrawLane() {
     setAgentHook('stage', (env) => { owner = env.owner || null; visitor = env.visitor || null; return startDrawLane({ state: env.state, owner, visitor }); });
     setAgentHook('drawing', (mount, env) => fillDrawing(mount, env));
     // the thumbnails are fetched with the same headers as every agent call (the owner header with login off)
-    setAgentHook('drawn', (mount, env) => fillDrawn(mount, { drawn: env.drawn, api: createDrawApi({ getOwner: () => owner, getVisitor: () => visitor }), names: env.names }));
+    setAgentHook('drawn', (mount, env) => fillDrawn(mount, { drawn: env.drawn, api: createDrawApi({ getOwner: () => owner, getVisitor: () => visitor }), names: env.names, fresh: env.fresh, openName: env.openName }));
 }

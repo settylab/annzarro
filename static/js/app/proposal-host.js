@@ -70,13 +70,27 @@ export function createProposalHost(page) {
         notify: page.notify,
         ask: page.ask,
 
-        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds. Nothing is written to the intent. */
-        async open(document, { preview = null, brought } = {}) {
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds; `into`: see `openDataset`. Nothing is written to the intent. */
+        async open(document, { preview = null, brought, into = null } = {}) {
             const before = SessionManager.captureView();
-            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought });
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
             return { ...done, before };
         },
+
+        /**
+         * Open the dataset at `path` as the user's own choice of it does, with what that asks. Resolves to `{into}`, the position of the history
+         * entry it made (null where it made none), which what follows can join (`open`, `join`); or to null where the dataset on screen is the
+         * one before: it did not open, or the user stayed. Which dataset is on screen then is the server's to say (agents/open-dataset.js).
+         */
+        async openDataset(path) {
+            const before = host.dataset(), from = position(), steps = page.history.steps();
+            await DatasetState.open(path, { source: 'user' });
+            if (!host.dataset() || host.dataset() === before || DatasetState.get().status !== 'open') return null;
+            return { into: steps === page.history.steps() && position() > from ? position() : null };
+        },
+        /** What is changed next, in the same turn, is one step with the entry `into` (`openDataset`). */
+        join: (into) => (into === null ? Promise.resolve(false) : page.history.join(into)),
 
         /** The proposal whose entry is `at` is kept: the intent takes what it applied, and keeps what this dataset lacks (7.4). */
         async keep(at, pruned) {
@@ -123,11 +137,11 @@ export function createProposalHost(page) {
             host.removePanels(ids.filter((id) => !open.has(id)));
         },
 
-        /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. */
-        addPanels(document, name) {
+        /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. `madeFor`: the name of the other dataset it was made for. */
+        addPanels(document, name, { madeFor = null } = {}) {
             const plan = panelSetToView(document);
             if (!plan) throw new Error('not a panel set');
-            return page.addPanelSet({ ...plan, datasetPath: null }, name);
+            return page.addPanelSet({ ...plan, datasetPath: null }, name, madeFor);
         },
     };
     return host;

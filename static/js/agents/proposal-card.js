@@ -5,7 +5,9 @@
  */
 import { h, button, clock, quoted, framed, framedBlock } from './dom.js';
 import { oneLine } from './connect-prompt.js';
-import { datasetElement } from './dataset-name.js';
+import { datasetElement, datasetWords } from './dataset-name.js';
+import { twoWays } from './two-ways.js';
+import { WAY } from './proposal-apply.js';
 import { isOfOpen } from './open-dataset.js';
 import { changesOnScreen, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
@@ -92,7 +94,9 @@ export function proposalCard(proposal, ctx) {
         framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, `${oneLine(proposal.agent, limits.nameChars)} wrote`));
     const decline = button('Decline', () => proposals.decline(proposal), { focusKey: `decline-p-${proposal.id}` });
     if (!here) {
-        card.append(h('p', { class: 'small agents-proposal-elsewhere', }, 'For ', datasetElement(proposal.dataset, ctx.names), ', which is not open in this tab.'), decline);
+        card.append(h('p', { class: 'small agents-proposal-elsewhere', }, 'For ', datasetElement(proposal.dataset, ctx.names), ', which is not open in this tab.'), h('div', { class: 'd-flex flex-wrap gap-2 mt-1' }, ...twoWays(datasetWords(proposal.dataset, ctx.names), {
+            open: () => proposals.accept(proposal, { way: WAY.open }), here: () => proposals.accept(proposal, { way: WAY.here }),
+            add: proposal.mode === MODE.add, key: proposal.id, off: !!previewing || !globalThis.crypto?.subtle }), decline));
         return card;
     }
     const host = h('div', { class: 'agents-proposal-body' });

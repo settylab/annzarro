@@ -873,7 +873,7 @@ const App = (function() {
     createProposalHost({
         open: _viewOpener.openProposal, history: _history, applyView: _applyView, keptIntent: () => _keptIntent(),
         saveIntent: (intent) => saveKept(_recentsUserKey, intent),
-        addPanelSet: (plan, name) => _addPanelSet(plan, name), notify: _showNotification, ask: _askNotification, panels: PanelManager
+        addPanelSet: _addPanelSet, notify: _showNotification, ask: _askNotification, panels: PanelManager
     });
 
     /**
@@ -1648,9 +1648,9 @@ const App = (function() {
      * is offered.
      * @private
      */
-    async function _addPanelSet(plan, name) {
+    async function _addPanelSet(plan, name, madeFor = null) {
         const current = DataManager.getCurrentDataset();
-        let other = null;
+        let other = madeFor;
         if (plan.datasetPath) {
             const listing = await DataManager.loadDatasets().catch(() => []);
             if (!current || !sameDatasetPath(plan.datasetPath, current, listing)) other = plan.datasetPath;

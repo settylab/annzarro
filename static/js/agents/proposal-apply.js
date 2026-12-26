@@ -9,7 +9,10 @@ import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds, changesTableFilter, changeLines } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
-import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay } from '../app/preview-entry.js';
+import { datasetWords } from './dataset-name.js';
+import { forAnother, anotherWords } from './other-dataset.js';
+import { emptyAtZoom } from './drawn-add.js';
+import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
@@ -36,6 +39,7 @@ export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
     accepted: 'This proposal was accepted in another tab, so the preview was closed.',
 });
 const UNKNOWN_WORDS = 'AnnZarro did not answer, so this proposal may or may not have been accepted. The preview stays; Keep asks again.';
+const NOT_READ = 'This proposal could not be read, so nothing was added.';
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
 const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
 /** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
@@ -57,12 +61,15 @@ const unanswered = (error) => !error || error.status === undefined;
 function refusedWords(error, not) {
     if (unanswered(error)) return 'AnnZarro did not answer, so this decision may or may not have arrived. The proposal stays listed if it did not.';
     if (error.data && error.data.next) return error.data.next;
-    if (error.code === 'not_pending') return `${not}: the proposal was ${(error.data && error.data.status) || 'closed'}.`;
+    if (error.code === 'not_pending') return `${not}: the proposal was ${(error.data && error.data.status) || 'closed'}.`; // enum-scan-ok: a word for the user where the server names no status
     if (error.code === 'hash_mismatch') return `${not}: the proposal no longer matches what was shown.`;
     return `${not}: that did not work. Try again.`;
 }
 
 let active = null;
+
+/** How the user takes a proposal whose dataset is not the open one: open that one first, or add it to the open one. */
+export const WAY = Object.freeze({ open: 'open', here: 'here' });
 
 /** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask. */
 export function acceptProposal(proposal, { auto = false } = {}) {
@@ -77,6 +84,9 @@ export function acceptProposal(proposal, { auto = false } = {}) {
  * @param {() => object|null} env.host - app/proposal-host.js `proposalHost`
  * @param {() => void} env.changed - the state on screen changed (a preview began or ended): repaint and ask the server again
  * @param {() => void} env.closePanel
+ * @param {(id: string) => Promise<object|null>} env.fresh - the card form of a waiting proposal, asked of the server now; null when it waits no more
+ * @param {() => object} env.names - `dataset_names` of the last state
+ * @param {() => string} env.openName - what the last state calls the dataset on screen
  */
 export function createProposals(env) {
     const { api, page } = env;
@@ -339,8 +349,79 @@ export function createProposals(env) {
         await send(proposal, PHASE.accepted, null, records, on);      // the page's own words, and nothing of what is open
     }
 
-    async function accept(proposal, { auto = false } = {}) {
+    const nameOf = (path) => datasetWords(path, env.names());
+
+    /**
+     * The first half of "Open X and accept": the user's own switch to the proposal's dataset, then the server is asked again. Resolves to
+     * `{proposal, into}`, or null where nothing may be added (said): it did not open, or the proposal ended or another dataset came meanwhile.
+     */
+    async function openFirst(proposal) {
+        const opened = await host().openDataset(proposal.dataset);
+        const now = opened && await env.fresh(proposal.id);
+        if (now && onItsDataset(now)) return { proposal: now, into: opened.into };
+        const name = nameOf(proposal.dataset);
+        if (!opened) say(`${name} was not opened, so nothing was added.`, 'warning');
+        else say(now ? `Another dataset than ${name} is open now, so nothing was added.` : 'This proposal has ended, so only the dataset was opened. Undo returns to the view you had.', 'warning');
+        return null;
+    }
+
+    /** "Add to this dataset": the server closes the proposal first, then it opens over the dataset on screen. The agent gets no result of it. */
+    async function acceptHere(proposal) {
+        const on = host().dataset();
+        const got = await load(proposal);
+        if (!got.document) { say(NOT_READ, 'warning'); return { status: got.problem }; }
+        const another = forAnother(got.document);
+        try {
+            await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: on, here: true });
+        } catch (error) {
+            say(refusedWords(error, 'Not added'), 'warning');
+            return { status: (error && error.code) || 'failed' };
+        }
+        const made = nameOf(proposal.dataset), open = env.openName();
+        const failed = (why) => { say(`The proposal from ${from(proposal)} was not opened: ${why}`, 'warning'); return { status: 'cancelled' }; };
+        if (host().dataset() !== on) return failed('another dataset was opened meanwhile.');
+        try {
+            if (proposal.mode === MODE.add) {
+                await host().addPanels(another.document, `from ${from(proposal)}`, { madeFor: made });
+                say(anotherWords(another, { made, open }).join(' '));
+                return { status: 'here', position: null };
+            }
+            const done = await host().open(another.document);
+            if (done.status !== 'ok') return failed(done.failed ? 'its data could not be loaded. Your view is unchanged.' : 'the view changed meanwhile.');
+            await host().keep(done.position, done.pruned);
+            const empty = await emptyAtZoom(another.document);
+            say([`Proposal from ${from(proposal)} added.`, ...anotherWords(another, { made, open, empty }), ...done.losses, 'Undo returns to the view you had.'].join(' '));
+            return { status: 'here', position: done.position };
+        } catch (error) {
+            console.error('A proposal did not open over another dataset:', error);
+            return failed('opening it failed. If your view changed, Undo returns to it.');
+        }
+    }
+
+    /** `way` (WAY): the button the user pressed where the proposal is for another dataset than the one on screen; never with `auto`. */
+    async function accept(proposal, { auto = false, way = null } = {}) {
         if (busy || preview) return { status: 'busy' };
+        if (way && !viewSettled()) { say('Your view is changing. Try again in a moment.', 'warning'); return { status: 'busy' }; }
+        if (way && !auto) {
+            busy = true;
+            let first = null;
+            try {
+                if (way === WAY.here) return await acceptHere(proposal);
+                first = await openFirst(proposal);
+            } catch (error) {
+                console.error('A proposal was not accepted:', error);
+                say(refusedWords(error, 'Not accepted'), 'warning');
+            } finally {
+                busy = false;
+                if (!first) env.changed();
+            }
+            return first ? acceptOpen(first.proposal, { into: first.into }) : { status: 'other_dataset' };
+        }
+        return acceptOpen(proposal, { auto });
+    }
+
+    /** Accept a proposal of the dataset on screen. `into`: the history entry it joins (app/proposal-host.js `openDataset`). */
+    async function acceptOpen(proposal, { auto = false, into = null } = {}) {
         if (!onItsDataset(proposal)) return { status: 'other_dataset' };
         busy = true;
         const on = host().dataset();
@@ -367,7 +448,8 @@ export function createProposals(env) {
             const adds = proposal.mode === MODE.add;
             let done = null;
             try {
-                done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document);
+                if (adds && into !== null) await host().join(into);
+                done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document, { into });
             } catch (error) {
                 console.error('An accepted proposal did not open:', error);
                 await notOpened(proposal, got.document, on, 'opening it failed. If your view changed, Undo returns to it.');

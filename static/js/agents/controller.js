@@ -3,6 +3,7 @@
  * page, made by `startAgents` (boot.js). Nothing here decides anything for the user: every route it calls is the user's own decision
  * (Allow, Deny, Pause, Revoke, Draw, Decline), and the agent's words are only ever passed on as text.
  */
+import { datasetWords } from './dataset-name.js';
 import { buttonState } from './button-state.js';
 import { createPoller } from './polling.js';
 import { createPanel } from './panel.js';
@@ -107,8 +108,12 @@ export function createController(env) {
     if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
     const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal } = env.proposalPage || NO_PROPOSALS;
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
+    const openName = () => {
+        const name = (latest && latest.open_name) || (env.openDatasets()[0] || {}).label || '';
+        return datasetWords(name, { ...(latest && latest.dataset_names), [name]: name });
+    };
     const proposals = createProposals({
-        api, page: pageId, host: proposalHost, closePanel: () => panel.close(),
+        api, page: pageId, host: proposalHost, closePanel: () => panel.close(), names: () => (latest && latest.dataset_names) || {}, openName, fresh: (id) => freshRow('proposals', id),
         changed: () => {
             if (proposals.previewing()) notices.withdraw(proposals.previewing());
             if (latest) panel.refresh(latest);
@@ -193,6 +198,12 @@ export function createController(env) {
     async function look() {
         await poller.kick();
         await poller.settled();
+    }
+
+    /** The row `id` of `state[key]` as the server says it now, held against the dataset open now; null where it is gone or the page was locked. */
+    async function freshRow(key, id) {
+        await look();
+        return (mode === 'ready' && latest && (latest[key] || []).find((row) => row.id === id)) || null;
     }
 
     async function act(about, call) {
@@ -292,6 +303,7 @@ export function createController(env) {
         draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
         decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,
+        freshDrawn: (id) => freshRow('drawn', id), openName,
         openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
         chooseLevel: (grant, level) => act(grant.id, (a) => a.level(grant.id, level, pageId, { version: grant.version })),
         addDataset: (grant, dataset) => act(grant.id, (a) => a.addDataset(grant.id, dataset, grant.version)),

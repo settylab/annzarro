@@ -32,7 +32,7 @@ export function createViewOpener(host) {
      *   the entry written, null when none was pushed. `brought` takes the ids of the panels that only this view brought to the page;
      *   `ready` is called when the entry is made and the view is about to open
      */
-    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null }) {
+    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null }) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
@@ -41,7 +41,7 @@ export function createViewOpener(host) {
         // the user's own view leaves a proposal's preview first: its entry follows the view before
         const stuck = what === 'proposal' ? null : await leaveForView();
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
-        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck });
+        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck, into });
         if (pushed === null) return { status: 'cancelled', tooMany, tiles, position: null };
         if (ready) ready();
         const position = pushed ? (window.history.state || {}).azIdx || null : null;
@@ -99,17 +99,17 @@ export function createViewOpener(host) {
 
     /**
      * Open a proposal's checked document on the open dataset (M3 contract 6.1). `proposal.document` is the parsed document whose hash the
-     * caller has checked. Nothing is written to the filter intent here (7.3 and 7.4 do that at Keep and Accept).
+     * caller has checked. `into`: the history entry it joins (app/view-history.js `begin`). Nothing is written to the filter intent here (7.3 and 7.4 do that at Keep and Accept).
      * @returns {Promise<{status: string, position: ?number, losses: string[], pruned: ?Object, subset: ?Object, tooMany: boolean, tiles: number}>}
      *   `pruned`: the spec applied (undefined: the document had no `subset`); `subset`: the result's record
      */
-    async function openProposal({ datasetPath, document: doc, preview = null, brought }) {
+    async function openProposal({ datasetPath, document: doc, preview = null, brought, into = null }) {
         const plan = panelSetToView(doc);
         if (!plan) throw new Error('not a panel set');
         endLoadGrant();
         const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
         const carried = await carry(datasetPath, plan.view);
-        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought,
+        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought, into,
             what: 'proposal', retry: false });      // it opens again by its own buttons only
         if (done.status === 'cancelled') return { ...done, losses: [], pruned: undefined, subset: null };
         host.history.soon();

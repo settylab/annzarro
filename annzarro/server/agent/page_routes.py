@@ -206,10 +206,12 @@ def get_state():
             body[key] = _against_open(body[key], ones)
         sections = ("grants", "requests", "renders", "drawn", "proposals", "guides", "activity_tail")
         kept = sections[:-1] if datasets.restricted(g.agent_user) else sections         # a restricted user's records hold names, no paths
-        names_of = _names([row for key in kept for row in body[key]])
+        here = datasets.whole(_config(), g.agent_user, opened) if opened and datasets.resolve(_config(), g.agent_user, opened) else None
+        names_of = _names([*([{"dataset": here}] if here else []), *(row for key in kept for row in body[key])])       # the open dataset's name is told apart from the rows' too
         for key in sections:
             body[key], names = (_records if key == "activity_tail" else _named)(body[key], names_of)
             body["dataset_names"].update(names)
+        body["open_name"] = names_of[here] if here else None
         reply = jsonify(body)
     reply.headers.update(headers)
     return reply

@@ -77,7 +77,7 @@ function changeLine({ key, label, old, new: now }) {
  */
 export function changeLines({ view, panels }) {
     const lines = panels.flatMap((p) => (p.status === 'changed' ? p.changes.map((c) => [c.hides ? 0 : 2, `${quoted(p.title)} ${changeLine(c)}`])
-        : p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]]));
+        : p.status === 'unchanged' ? [] : [[p.status === 'closed' ? 1 : 2, `${quoted(p.title)} ${p.status === 'closed' ? 'closed' : 'is new'}`]])); // enum-scan-ok: a panel of the comparison that closes, no status of a proposal
     return [...lines, ...view.map((c) => [2, changeLine(c)])].sort(([a], [b]) => a - b).map(([, line]) => line);
 }
 

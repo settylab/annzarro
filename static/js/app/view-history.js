@@ -487,9 +487,10 @@ export function createViewHistory(host) {
      * touches the screen. Best effort: false means the ordinary write after the load makes the entry.
      * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does;
      *   own: the user's view, opened from a proposal that could not be left: what is on screen is not theirs and is not written first
-     * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
+     *   `into`: the position of an entry this same act of the user's made already (a switch of dataset): while it is on screen, the view takes its place, and both are one step
+     * @returns {Promise<boolean|string|null>} whether an entry was pushed ('joined': `into` took it); null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null, preview = null, own = false }) {
+    async function begin({ path, view, label = null, preview = null, own = false, into = null }) {
         if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
@@ -499,24 +500,41 @@ export function createViewHistory(host) {
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = `begin-${++_actionSeq}`;
         _actionAt = Date.now();
+        const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
         // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
         if (epoch !== _historyEpoch || _historyBusy) return null;
         // the first view of a tab stays one entry (Back from it leaves the app)
         if (!path) return false;
-        if (_historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
+        if (!joined && _historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
         const next = syncedLocation(window.location.href, path, payload);
         if (!next) return false;
-        _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
+        if (!joined) _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
         _labelFixed = !!label;
-        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path), preview, own });
+        _writeEntry(joined ? 'replace' : 'push', next, { label: label || describeFrom(_entryBase, view, path), preview, own });
         _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
         _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
         _begun = true;
+        return joined ? 'joined' : true;
+    }
+
+    /**
+     * What the caller changes next, in the same turn, belongs to the entry at `position`, which this same act of the user's made: the next write
+     * rewrites it, and one Undo takes both. Resolves false where that entry is not on screen any more: the change is then a step of its own.
+     */
+    async function join(position) {
+        const epoch = _historyEpoch;
+        clearTimeout(_urlSyncTimer);
+        _urlSyncTimer = null;
+        await _syncUrlNow({ key: _actionKey });
+        if (epoch !== _historyEpoch || _historyBusy || _entryBase === undefined || position !== ((history.state && history.state.azIdx) || 0)) return false;
+        _begun = true;
+        _syncUrlSoon();
         return true;
     }
 
     /** The dataset of the view begin() made an entry for did not open: back to the entry on screen, whose view still stands. */
     function takeBack(pushed) {
+        if (pushed === 'joined') { _syncUrlSoon(); return; }      // the entry stays the switch's: it takes the view on screen again
         if (pushed) _historyBusy = stepReturn.back(() => { _historyBusy = false; }, -1);
     }
 
@@ -587,7 +605,7 @@ export function createViewHistory(host) {
             return _syncUrlNow(force ? { force } : {});
         },
         putState: (state) => _replace(state, window.location.href),      // a state the browser lost (app/preview-entry.js)
-        begin, takeBack, status, step,
+        begin, join, takeBack, status, step,
         /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
         isSwitch, beginSwitch,

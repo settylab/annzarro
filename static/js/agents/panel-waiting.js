@@ -82,6 +82,6 @@ export function drawnSection(state, ctx) {
     const drawn = state.drawn || [];
     if (!drawn.length) return [];                 // no heading and no empty text while nothing was drawn (contract 3c)
     const mount = h('div', { class: 'agents-drawn' });
-    agentHook('drawn')(mount, { drawn, state, api: ctx.api, names: ctx.names });
+    agentHook('drawn')(mount, { drawn, state, api: ctx.api, names: ctx.names, fresh: ctx.freshDrawn, openName: ctx.openName });
     return [h('h3', { class: 'agents-heading', text: 'Drawn for you' }), mount];
 }
