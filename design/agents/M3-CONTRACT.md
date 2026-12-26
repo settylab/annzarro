@@ -1180,7 +1180,8 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
   `applied: "unasked"`, also after a Decline: it says what is on the screen. Phase `discarded`, or no report in that time, and it waits for the user.
 - The page applies a `replace` unasked only onto the view the proposal came to, apart from what the same agent changed unasked since. A change by the user (an Undo too)
   or by another agent in between, and it waits as a card. Proposals go in one after the other, in the order they came; each is one step of Undo.
-- `accept` and `result` name the dataset open in the page. If it is not the proposal's by the real file, the answer to `accept` is `409 other_dataset`, and nothing the
+- `accept` and `result` name the dataset open in the page. If it is not the proposal's by the real file, the answer to `accept` is `409 other_dataset` (for
+  **Accept on this dataset** the other way round: if it is the proposal's), and nothing the
   page shows of another dataset is kept or told.
 
 ### 17.6 New codes
@@ -1192,7 +1193,7 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
 | `proposals_waiting` | `propose_view` | 3 of this agent's proposals wait; `waiting` lists them |
 | `cell_named`, `cell_withheld` | findings of the check | 17.4 |
 | `state_unreadable` | page and tools, 503 | a file of the agents' state cannot be read or does not hold what it should: AnnZarro runs, no agent works, the file stays as it is. Its name is told only in the page's state, to whoever may read paths of the computer |
-| `closed` | status of a proposal | ended by the user while another dataset was open; the agent is not told which button |
+| `closed` | status of a proposal | ended by the user while another dataset was open, by **Accept on this dataset** or by **Decline**; the agent is not told which |
 | `other_dataset` | `accept`, 409 | 17.5 |
 | `every_not_offered` | page routes, 403 | 17.1 |
 
