@@ -11077,6 +11077,7 @@
   "next to a narrow matrix the titles take the free width and the dots and swatches start under them",
   "raising the legend\\'s smallest dot moves its first entry up; 1 px puts it back at the range\\'s start",
   "scaling: ten times the cells take at most fifteen times as long, heatmap and dots",
+  "scaling: the time grows with the cells and not with their square, heatmap and dots",
   "swap puts the genes on y and the groups on x, dots and heatmap",
   "the color bar has two lines when scaled: statistic and layer, then the scaling",
   "the color range is the range of the data; Min, Max and Center set it, a center keeps it symmetric",
