@@ -380,6 +380,17 @@ NOT_A_COUNT.update({
     "machine._STEPS": "the contract's table, read at import",
     "machine._SAME": "the contract's table, read at import",
     "machine.MOVES": "the contract's facts, filled at import",
+    "forms.GUIDES": "a constant: the form of a file, or a part of one",
+    "forms._ROW": "a constant: the form of a file, or a part of one",
+    "forms.DRAWINGS": "a constant: the form of a file, or a part of one",
+    "forms.PAGES": "a constant: the form of a file, or a part of one",
+    "forms.LEVELS": "a constant: the form of a file, or a part of one",
+    "forms.HANDSHAKE": "a constant: the form of a file, or a part of one",
+    "forms.ACTIVITY": "a constant: the form of a file, or a part of one",
+    "forms.GRANTS": "a constant: the form of a file, or a part of one",
+    "forms.PROPOSALS": "a constant: the form of a file, or a part of one",
+    "forms.TOKENS": "a constant: the form of a file, or a part of one",
+    "forms.OR_NONE": "a constant: the form of a file, or a part of one",
     "request_routes.PAGE": "the shape of a page id, a constant",
 })
 
