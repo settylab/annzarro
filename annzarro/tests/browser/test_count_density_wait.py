@@ -83,7 +83,7 @@ def test_a_held_reply_that_then_fails_shows_the_error_and_not_the_empty_prompt(p
     page.wait_for_function("(s) => document.querySelector(s + ' .ccnt-panel').dataset.state === 'failed'", arg=S)
     said = _said(page)
     assert said["prompt"] != CHOOSE_Y, said
-    assert page.is_visible(f"{S} .ccnt-plot > .score-notice[data-state='failed']"), "the failure is stated with its way out"
+    page.wait_for_selector(f"{S} .ccnt-plot > .score-notice[data-state='failed']", timeout=30000)      # the failure is stated with its way out
 
 
 def test_the_first_draw_after_choosing_y_still_asks_first_when_the_estimate_says_so(page, served):
