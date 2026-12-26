@@ -12,6 +12,13 @@ import { copyMade } from './clipboard.js';
 import { saveTextFile } from './download-file.js';
 import { notFinal } from './load-scope.js';
 
+let ownerProof = () => ({});
+
+/** The headers that show this page is the owner's, set by the Agents interface where it runs (agents/boot.js). */
+export function setOwnerProof(headers) {
+    ownerProof = headers;
+}
+
 /** The request for the file of the plot `gd`, made at once (nothing awaited); throws with a sentence for the user. */
 function requestOf(gd) {
     const why = notFinal(gd);
@@ -20,14 +27,14 @@ function requestOf(gd) {
     const recipe = figureRecipe(gd, { how: 'full', format: 'png', ...size });
     const dataset = recipe && recipe.panel_set && recipe.panel_set.dataset;
     if (!dataset) throw new Error('No dataset is open.');
-    return { url: `${appUrl('/api/v1/export/python')}?dataset_path=${encodeURIComponent(dataset)}`,
+    return { proof: ownerProof(), url: `${appUrl('/api/v1/export/python')}?dataset_path=${encodeURIComponent(dataset)}`,
         body: JSON.stringify({ view: recipe.panel_set.view, panel: recipe.panel, width: size.width, height: size.height, scale: size.scale,
             background: size.transparent ? 'transparent' : 'opaque' }) };
 }
 
 /** `{script, name}` as the server writes it for `request`. */
-async function fileOf({ url, body }) {
-    const response = await csrfFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+async function fileOf({ proof, url, body }) {
+    const response = await csrfFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...proof }, body });
     let made;
     try { made = await response.json(); } catch { throw new Error('AnnZarro did not answer.'); }
     if (!response.ok || !made.script) throw new Error(made.error || 'AnnZarro did not answer.');
@@ -59,7 +66,7 @@ export async function copyPython(key, make, refused) {
 export async function pythonFile(gd, how) {
     try {
         const request = requestOf(gd);
-        if (how === 'copy') return await copyPython(`${request.url} ${request.body}`, async () => (await fileOf(request)).script, 'Could not copy: try Save Python.');
+        if (how === 'copy') return await copyPython(`${request.url} ${JSON.stringify(request.proof)} ${request.body}`, async () => (await fileOf(request)).script, 'Could not copy: try Save Python.');
         const { script, name } = await fileOf(request);
         saveTextFile(script, name, 'text/x-python');
         return `Saved ${name}.`;

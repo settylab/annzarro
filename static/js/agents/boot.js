@@ -18,7 +18,8 @@ import { proposalCard } from './proposal-card.js';
 import { createProposalNotices } from './proposal-notice.js';
 import { proposalHost } from '../app/proposal-host.js';
 import { createOwnerStore, ownerKeyFromFragment, withoutOwnerKey } from './owner.js';
-import { createVisitorStore } from './visitor.js';
+import { createVisitorStore, proofHeaders } from './visitor.js';
+import { setOwnerProof } from '../utils/python-script.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { appRoot } from '../utils/app-url.js';
 import { registerDrawLane } from './draw-boot.js';
@@ -60,6 +61,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;
     store = desktop ? null : createOwnerStore(storage, hello.instance, appRoot(doc));
+    setOwnerProof(() => proofHeaders(store && store.get()));      // "Copy Python": where visitors are on, the path is the owner's alone
     if (!desktop && hello.visitors === true) visitor = createVisitorStore(storage, hello.instance, appRoot(doc));
     let controller = null;
     identity = createPageIdentity({ storage: areas.tab, instance: hello.instance, onChange: (old) => controller && controller.moved(old) });

@@ -90,3 +90,27 @@ def test_a_restricted_one_person_gets_no_path(tmp_path, monkeypatch):
     monkeypatch.setattr(access, "is_restricted_requester", lambda: True)
     line, _ = path_in(client, tmp_path)
     assert line.startswith("DATASET = ''  #"), line
+
+
+def test_where_visitors_may_connect_agents_only_the_unlocked_owner_gets_the_path(tmp_path, monkeypatch):
+    """Without sign-in a visitor is served the same routes as the owner: only the owner token tells them apart."""
+    from annzarro.server.agent import owner
+    from annzarro.server.core import create_app
+    monkeypatch.setenv("ANNZARRO_HOME", str(tmp_path / "home"))
+    make_rich_store(tmp_path / "data" / "a.zarr")
+    app = create_app({"data_dir": str(tmp_path / "data"), "auth_enabled": False, "state_dir": str(tmp_path / "state"),
+                      "agent": {"connections": True, "visitors": True}})
+    client = app.test_client()
+    visitor = client.post("/api/v1/agent/visitor").get_json()["visitor"]
+    for headers in ({}, {owner.HEADER: "x" * 43}, {"X-AnnZarro-Visitor": visitor}):
+        line = next(x for x in ask_with(client, headers).splitlines() if x.startswith("DATASET = "))
+        assert line.startswith("DATASET = ''  #"), headers
+    with app.app_context():
+        token = owner.issue_token(app.config)
+    assert f"DATASET = {ascii(str(tmp_path / 'data' / 'a.zarr'))}  #" in ask_with(client, {owner.HEADER: token})
+
+
+def ask_with(client, headers):
+    reply = client.post("/api/v1/export/python", query_string={"dataset_path": "a.zarr"}, headers=headers, json={"view": a_view(), "panel": "cell-plot-1"})
+    assert reply.status_code == 200, reply.get_json()
+    return reply.get_json()["script"]

@@ -5,7 +5,8 @@ be shown it, the path of the dataset. Nothing is stored and nothing is run.
 
 THE PATH is in the file only on a server that this user alone reaches: the desktop app or a server of one's own on this
 computer, without sign-in, or with sign-in where :func:`annzarro.server.one_person.alone` can tell that it is one person.
-Not through a proxy, and never for a restricted user.
+Not through a proxy, and never for a restricted user. Where visitors may connect agents, only the page that holds the owner
+token is the owner's: a visitor is served the same routes.
 """
 import os
 
@@ -16,6 +17,8 @@ from annzarro.core.remote import is_remote_path
 from annzarro.headless import script
 from annzarro.headless.errors import InputError
 from annzarro.server import access, forwarded, one_person, path_display, request_body, site
+from annzarro.server.agent import owner
+from annzarro.server.policy import agents
 from annzarro.server.routes import data_routes
 
 #: What a request may set of the export, beside the view and the plot.
@@ -34,6 +37,8 @@ def path_shown(dataset):
     if config.get("auth_enabled"):
         one_person.notice()         # its before_request runs only where agent connections are on: a proxy shows here too
     if forwarded.came_through_proxy(request) or access.is_restricted_requester():
+        return None, False
+    if agents.visitors_on(config) and not owner.token_valid(config, request.headers.get(owner.HEADER)):
         return None, False
     if site.is_hosted(config) and not (config.get("auth_enabled") and one_person.alone(config)):
         return None, False

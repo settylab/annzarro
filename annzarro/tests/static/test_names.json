@@ -15413,6 +15413,9 @@
   "no request before 5 s, one when the dataset is still current",
   "none when the dataset changed meanwhile"
  ],
+ "annzarro/tests/js/python-script-owner.test.mjs": [
+  "the request of the file carries the owner header while the page holds the token"
+ ],
  "annzarro/tests/js/range-boxes.test.mjs": [
   "a bar of 0 stays undrawn under a Min above 0",
   "an unset box shows the drawn value alone (its title says it is automatic); a set box shows its number; Center has no drawn value",
@@ -19618,7 +19621,8 @@
   "test_a_server_of_ones_own_writes_the_path",
   "test_a_server_with_sign_in_writes_no_path",
   "test_the_one_person_of_a_server_with_sign_in_gets_the_path",
-  "test_where_others_may_reach_it_there_is_no_path"
+  "test_where_others_may_reach_it_there_is_no_path",
+  "test_where_visitors_may_connect_agents_only_the_unlocked_owner_gets_the_path"
  ],
  "annzarro/tests/server/test_external_requests_config.py": [
   "test_an_admin_turns_it_off",
