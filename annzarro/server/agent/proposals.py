@@ -268,7 +268,7 @@ def stop_ended(config, user) -> None:
 
 # ---- decisions --------------------------------------------------------------------------------------------------------------------
 
-NOT_OPEN = "This proposal belongs to another dataset. Open that one, then accept it."
+OPEN_CHANGED = "The open dataset changed, so nothing was done. Choose again on the card."
 
 
 def _on_its_dataset(config, row, opened) -> bool:
@@ -276,9 +276,10 @@ def _on_its_dataset(config, row, opened) -> bool:
     return datasets.is_open(config, _name(row["user"]), row["dataset"], opened)
 
 
-def accept(config, user, pid, sha256, page, auto=False, table_filter=False, opened=None) -> dict:
+def accept(config, user, pid, sha256, page, auto=False, table_filter=False, opened=None, here=False) -> dict:
     """One locked step: pending, the same document, the grant and the dataset still the agent's, that dataset the one the page has open
-    (``opened``), and, unasked, the level. Returns the accepted row; ``ProposalError`` otherwise."""
+    (``opened``), and, unasked, the level. ``here``: the user adds it to the open dataset, which is another one; the row is then ``closed``, as by a
+    Decline there (:func:`decline`). Returns the row; ``ProposalError`` otherwise."""
     def run(data):
         row = find(data, user, pid)
         if row["status"] != form.PENDING:
@@ -292,8 +293,11 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False, open
         if lost:
             _end_lost(row, lost)
             return dict(row), lost
-        if not _on_its_dataset(config, row, opened):
-            raise ProposalError("other_dataset", 409, next=NOT_OPEN)
+        if not opened or _on_its_dataset(config, row, opened) == here:
+            raise ProposalError("other_dataset", 409, next=OPEN_CHANGED)
+        if here:
+            _finish(row, "closed", None, clock())
+            return dict(row), None
         if auto:
             may, why = levels.may_apply(config, grant, dict(row), page)
             if not may:
@@ -314,12 +318,14 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False, open
     return row
 
 
-def decline(config, user, pid) -> dict:
+def decline(config, user, pid, opened=None) -> dict:
+    """``declined`` with the proposal's own dataset open. With another (or none, or none named) the row is ``closed``, as by "Add to this dataset":
+    what became of it there is not the agent's to know, and a plain no would tell the two apart."""
     def run(data):
         row = find(data, user, pid)
         if row["status"] != form.PENDING:
             raise ProposalError("not_pending", 409, status=row["status"])
-        _finish(row, "declined", None, clock())
+        _finish(row, "declined" if _on_its_dataset(config, row, opened) else "closed", None, clock())
         return dict(row)
     return update(config, run)
 

@@ -230,7 +230,7 @@ PROPOSAL = {"type": "string", "description": "The id propose_view returned.", "m
 _PROPOSAL_ERRORS = ("not_found", "not_in_scope")
 _PROPOSED = {
     "proposal": "The proposal's id.", "dataset": "The dataset it is for.", "mode": "`replace` or `add`.",
-    "status": "`pending`, `accepted`, `declined`, `expired`, `superseded` or `withdrawn`.", "created": "When it was made.",
+    "status": "`pending`, `accepted`, `declined`, `closed`, `expired`, `superseded` or `withdrawn`.", "created": "When it was made.",
     "expires": "When it lapses if nobody decides.", "sha256": "The hash of the document the user sees.",
     "reviewing": "Whether the user is looking at it now.", "decided": "When the user decided, if they did.",
     "applied": "What the page applied, once it did.", "why": "AnnZarro's words for how it ended, or why it waits for the user.",
@@ -262,7 +262,7 @@ tools.register("propose_view", propose_view,
                answers="The new proposal, pending. `findings` holds warnings and notes; `replaces` names the proposal it superseded.")
 tools.register("get_proposal", get_proposal, "What became of a proposal of this agent: pending, accepted, declined or ended, and what "
                "the user's page reported of it.", {"proposal": PROPOSAL}, ("proposal",), budget="read", returns=_PROPOSED, errors=_PROPOSAL_ERRORS,
-               answers="`status` (pending, accepted, declined, expired, superseded or withdrawn), whether the user is looking, and what the page reported.")
+               answers="`status` (pending, accepted, declined, closed, expired, superseded or withdrawn), whether the user is looking, and what the page reported.")
 tools.register("wait_for_decision", wait_for_decision, f"Wait up to {WAIT_MAX_S} seconds for the user to look at or decide a proposal. Answers at "
                "once when AnnZarro is busy; then call get_proposal after the pause it names.", {"proposal": PROPOSAL}, ("proposal",),
                budget="wait", returns=_PROPOSED, errors=_PROPOSAL_ERRORS,

@@ -31,6 +31,7 @@ export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
     withdrawn: 'The agent withdrew this proposal, so the preview was closed.',
     expired: 'This proposal expired, so the preview was closed.',
     declined: 'This proposal was declined in another tab, so the preview was closed.',
+    closed: 'This proposal was closed in another tab, so the preview was closed.',
     superseded: 'The agent replaced this proposal with a newer one, so the preview was closed.',
     accepted: 'This proposal was accepted in another tab, so the preview was closed.',
 });
@@ -392,7 +393,7 @@ export function createProposals(env) {
 
     async function decline(proposal) {
         if (preview && preview.proposal.id === proposal.id) await discard({ tell: false });
-        try { await api.declineProposal(proposal.id); } catch (error) { say(refusedWords(error, 'Not declined'), 'warning'); }
+        try { await api.declineProposal(proposal.id, { dataset: host().dataset() }); } catch (error) { say(refusedWords(error, 'Not declined'), 'warning'); }
         env.changed();
     }
 

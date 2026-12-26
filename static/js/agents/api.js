@@ -165,7 +165,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             return response.blob();
         },
         acceptProposal: (pid, body) => post(`proposals/${id(pid)}/accept`, body),
-        declineProposal: (pid) => post(`proposals/${id(pid)}/decline`),
+        declineProposal: (pid, body) => post(`proposals/${id(pid)}/decline`, body),
         startGuide: (gid, body) => post(`guides/${id(gid)}/start`, body),
         declineGuide: (gid) => post(`guides/${id(gid)}/decline`),
         /** `keepalive` for the request a closing page sends. */

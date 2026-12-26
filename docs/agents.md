@@ -674,7 +674,7 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 | Tool | What it does |
 |---|---|
 | `propose_view` | Sends a panel set (the document, or the name of a stored set) with `mode` (`replace` opens it in place of the view, `add` puts its panels, closed, into Current panels), a `description` (at most {limit}`proposal_form.DESCRIPTION_CHARS` characters in {limit}`proposal_form.DESCRIPTION_LINES` lines) and a `reason` (at most {limit}`proposal_form.REASON_CHARS`), both required. |
-| `get_proposal` | Says whether the proposal is pending, accepted, declined, expired, superseded or withdrawn, and what the user's page reported of it. |
+| `get_proposal` | Says whether the proposal is pending, accepted, declined, closed, expired, superseded or withdrawn, and what the user's page reported of it. |
 | `wait_for_decision` | The same, after waiting up to {limit}`wait.WAIT_MAX_S` seconds for something to change. One wait at a time, drawings included. |
 | `withdraw_proposal` | Takes back a pending proposal. A paused agent may still do this. |
 

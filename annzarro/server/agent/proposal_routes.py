@@ -95,8 +95,9 @@ def accept(pid):
     def run():
         upload = _body(form.accept_body, MAX_DECISION)
         row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"], table_filter=upload["table_filter"],
-                               opened=upload["dataset"])
+                               opened=upload["dataset"], here=upload["here"])
         _event(row, 'A proposal of "{agent}" for {dataset} was applied without asking.' if upload["auto"]
+               else 'You added a proposal of "{agent}" for {dataset} to another dataset.' if upload["here"]
                else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"],
                unasked=upload["auto"])
         return jsonify({"status": row["status"]})
@@ -105,8 +106,7 @@ def accept(pid):
 
 def decline(pid):
     def run():
-        _body(form.decline_body, MAX_DECISION)
-        row = proposals.decline(_config(), _user(), pid)
+        row = proposals.decline(_config(), _user(), pid, _body(form.decline_body, MAX_DECISION)["dataset"])
         _event(row, 'You declined a proposal of "{agent}" for {dataset}.', "agent.proposal_decline")
         return jsonify({"status": row["status"]})
     return _answer(run)

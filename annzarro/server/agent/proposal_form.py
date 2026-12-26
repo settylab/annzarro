@@ -23,7 +23,8 @@ from .shape import PAGE_ID, SHA256, Shape
 MODES = ("replace", "add")
 PHASES = ("preview", "accepted", "discarded")
 PENDING = "pending"
-ENDED = ("accepted", "declined", "expired", "superseded", "withdrawn")
+#: ``closed``: the user added it to another dataset or declined it there. The agent is not told which
+ENDED = ("accepted", "declined", "closed", "expired", "superseded", "withdrawn")
 DESCRIPTION_CHARS = panel_schema()["document"]["limits"]["descriptionChars"]      # the schema's: a set's description
 DESCRIPTION_LINES = 20       # chosen (contract 4.1 step 3)
 REASON_CHARS = 500
@@ -251,13 +252,14 @@ def own_result(record, upload, pairs=None) -> dict:
 
 # ---- the page's bodies -------------------------------------------------------------------------------------------------------------
 
-#: the dataset the page has open (accept), or had when it read what it reports (result). Optional in the form only: without it nothing is accepted or kept
+#: the dataset the page has open (accept, decline), or had when it read what it reports (result). Optional in the form only: without it nothing is accepted
+#: or kept, and a no is not told from an "add here"
 OPENED = {"type": ["string", "null"], "maxLength": 1000, "default": None}
 ACCEPT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
                     "auto": {"type": "boolean", "default": False}, "table_filter": {"type": "boolean", "default": False},
-                    "dataset": OPENED},
-                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, and whether it changes the filter of a table on screen")
-DECLINE_BODY = Shape({}, about="nothing travels from the user to the agent")
+                    "dataset": OPENED, "here": {"type": "boolean", "default": False}},
+                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, whether it changes the filter of a table on screen, and whether the user pressed for the open dataset instead of the proposal's own")
+DECLINE_BODY = Shape({"dataset": OPENED}, about="the dataset the page has open; nothing else travels")
 RESULT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
                      "phase": {"type": "string", "enum": list(PHASES)}, "panels": {"type": ["object", "null"], "default": None},
                      "subset": {"type": ["object", "null"], "default": None}, "dataset": OPENED},
@@ -265,13 +267,14 @@ RESULT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"
 
 
 def accept_body(body):
-    """``{"sha256", "page", "auto"}``, or None."""
-    return None if ACCEPT_BODY.refusal(body) is not None else ACCEPT_BODY.clean(body)
+    """The body with its defaults, or None. ``here`` is a press of the user's: what is applied unasked is never added to another dataset."""
+    made = None if ACCEPT_BODY.refusal(body) is not None else ACCEPT_BODY.clean(body)
+    return None if made and made["here"] and made["auto"] else made
 
 
 def decline_body(body):
-    """``{}``: nothing travels from the user to the agent. None for anything else."""
-    return None if DECLINE_BODY.refusal(body) is not None else {}
+    """``{"dataset"}``, or None for anything else."""
+    return None if DECLINE_BODY.refusal(body) is not None else DECLINE_BODY.clean(body)
 
 
 def _count(value):
@@ -306,6 +309,7 @@ NEXT = {
     "reviewing": "The user is looking at it. Call wait_for_decision.",
     "accepted": "The user's page shows it now.",
     "declined": "The user declined. Do not propose the same again unless they ask.",
+    "closed": "The user closed this proposal while its dataset was not open. Do not propose the same again unless they ask.",
     "expired": "Nobody decided in time. Ask the user before you propose it again.",
     "superseded": "A newer proposal of yours replaced it.",
     "withdrawn": "It was withdrawn.",
