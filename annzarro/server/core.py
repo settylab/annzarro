@@ -275,16 +275,15 @@ def login_required_response():
         # reason lets the frontend tell an expired login from other 401s
         # (static/js/utils/session-expiry.js)
         return jsonify({"error": "Authentication required", "reason": "login_required"}), 401
-    if request.path in ("/", "/index.html"):
-        from .share_routes import over
-        page = over()
-        if page:
-            return page
     root = request.script_root
     target = root + (request.full_path.rstrip("?") if request.query_string else request.path)
-    if safe_next(target, root) == root + "/":
-        return redirect(root + "/login")
-    return redirect(root + "/login?next=" + quote(target, safe="/"))
+    login = root + "/login" + ("" if safe_next(target, root) == root + "/" else "?next=" + quote(target, safe="/"))
+    if request.path in ("/", "/index.html"):
+        from .share_routes import over
+        page = over(login)
+        if page:
+            return page
+    return redirect(login)
 
 
 def require_auth(f):

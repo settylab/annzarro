@@ -139,6 +139,8 @@ def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it
     page.reload()
     page.get_by_text("This link has ended.").wait_for()
     assert page.locator("#share-open, input[type=password]").count() == 0
+    page.get_by_role("link", name="Sign in").click()                              # who has an account here is not kept out by it
+    page.wait_for_selector("input[type=password]")
 
 
 def test_a_link_without_sign_in_pasted_into_the_page_goes_to_a_browser(world):

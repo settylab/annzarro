@@ -1,5 +1,8 @@
 """What somebody who came by a share link reaches: ONE dataset, on the addresses that are open to them by name, and nothing else."""
+import html
 import os
+import re
+from urllib.parse import quote
 
 import pytest
 
@@ -195,10 +198,17 @@ def test_the_address_of_a_link_that_ended_says_so_in_place_of_the_sign_in(site):
     app, data = site
     lid, client = guest(app, os.path.join(data, "a.zarr"))
     pages = ("/", "/?dataset_path=a.zarr", "/?dataset_path=" + os.path.join(data, "a.zarr"))
+    there = ["/login", "/login?next=/%3Fdataset_path%3Da.zarr", "/login?next=" + quote("/?dataset_path=" + os.path.join(data, "a.zarr"), safe="/")]
+
+    def ways(page):
+        """Where somebody with an account here is sent to sign in."""
+        return html.unescape(re.search(r'Have an account here\? <a href="([^"]+)">Sign in</a>', client.get(page).get_data(as_text=True)).group(1))
     with app.app_context():
         share_links.hold(app.config, lid, "replaced")
+    assert [ways(page) for page in pages] == there
     assert ["This link is on hold" in client.get(page).get_data(as_text=True) for page in pages] == [True] * 3
     with app.app_context():
         share_links.end(app.config, lid)
     assert ["This link has ended." in client.get(page).get_data(as_text=True) for page in pages] == [True] * 3
+    assert [ways(page) for page in pages] == there
     assert "This link has ended." not in app.test_client().get("/", follow_redirects=True).get_data(as_text=True)
