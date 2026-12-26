@@ -70,6 +70,38 @@ def test_the_groups_a_grouping_shows_are_said():
         assert words(with_view(cell_grouping_g={"visible": {"mode": mode, "keys": [["c:d1", "@na"], ["c:d2"]]}})) == [said]
 
 
+AGE = {"type": "obs", "column": "age"}
+
+
+@pytest.mark.parametrize("binning, said", [
+    ({"range": [41, 41.5], "outside": "exclude"}, ["Without cells where age is outside 41 to 41.5."]),
+    ({"range": [41, 41.5]}, ["Without cells where age is outside 41 to 41.5."]),               # a count plot leaves them out unless told to keep them
+    ({"method": "log", "range": [41, None]}, ["Without cells where age is below 41."]),
+    ({"range": [None, 41.5]}, ["Without cells where age is above 41.5."]),
+    ({"range": [41, 41.5], "outside": "clamp"}, []), ({"range": [None, None]}, []), ({"bins": 5}, []),
+    ({"method": "equal_count", "range": [41, 41.5]}, []), ({"method": "manual", "thresholds": [41], "range": [41, 41.5]}, []),     # no range is read
+])
+def test_the_cells_a_count_plot_leaves_out_by_its_range_are_said(binning, said):
+    for config in ({"x": {"source": AGE, "binning": binning}}, {"split": {"source": AGE, "binning": binning}},
+                   {"value": {"factor": {"source": AGE, "binning": binning}}}):
+        assert words(with_view(cell_count_c={"mode": "histogram", **config})) == said
+    assert words(with_view(cell_grouping_g={"partitionings": [{"source": AGE, "binning": binning}]})) == [], "a grouping keeps every cell"
+
+
+def test_a_densitys_axes_leave_out_what_is_outside_their_range_whatever_the_set_says():
+    kept = {"source": AGE, "binning": {"range": [41, 41.5], "outside": "clamp"}}
+    for mode, axis, said in (("density", "x", 1), ("density2d", "y", 1), ("density", "split", 0), ("histogram", "x", 0)):
+        assert len(words(with_view(cell_count_c={"mode": mode, axis: kept}))) == said, (mode, axis)
+
+
+@pytest.mark.parametrize("n, said", [(1, ["Only 1 cell, picked by chance."]), (20, ["Only 20 cells, picked by chance."]),
+                                     (99, ["Only 99 cells, picked by chance."]), (100, []), (None, []), ("20", [])])
+def test_a_small_sample_is_said(n, said):
+    doc = with_view()
+    doc["view"]["subset"]["n"] = n
+    assert words(doc) == said
+
+
 FACTOR = {"source": {"type": "obs", "key": "donor"}}
 #: Each key by which a set chooses cells, in settings that use it
 SAID = {
@@ -81,6 +113,7 @@ SAID = {
     "unticked": with_view(cell_count_c={"x": {**FACTOR, "unticked": ["c:d1"]}}),
     "member": with_view(cell_count_c={"sets": [{**FACTOR, "member": {"levels": ["c:d1"]}}]}),
     "hideOutliers": with_view(cell_plot_a={"hideOutliers": True}),
+    "binning": with_view(cell_count_c={"x": {**FACTOR, "binning": {"range": [1, 2]}}}),
     "visible": with_view(cell_grouping_g={"visible": {"mode": "only", "keys": [["c:d1"]]}}),
     "off": with_view(cell_grouping_g={"groupOverrides": [{"key": ["c:d1"], "name": "one", "off": True}, {"key": ["c:d2"], "name": "two"}]}),
     "hiddenLevels": with_view(cell_plot_a={"color": {"type": "obs", "key": "donor", "hiddenLevels": ["c:d1"]}}),
@@ -88,7 +121,7 @@ SAID = {
 #: and those that are not said, with the reason
 NOT_SAID = {
     "filteredCells": "a note of the rows that passed, which no plot reads", "filteredGenes": "the same for genes", "subsettedGenes": "kept for old links; no plot reads it",
-    "binning": "it cuts every cell into bins and leaves none out", "small": "it joins or leaves out groups by their size alone", "minSize": "the same for an UpSet plot",
+    "small": "it joins or leaves out groups by their size alone", "minSize": "the same for an UpSet plot",
 }
 
 
