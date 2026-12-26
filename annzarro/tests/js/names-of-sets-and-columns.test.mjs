@@ -95,3 +95,54 @@ test('a view an agent sends back does not lose the names kept for sets and colum
     const back = withKeptNamesOf(sent, shown).layout.panelConfigs;
     assert.deepEqual([back.count.namesOf, back.table.namesOf], [shown.layout.panelConfigs.count.namesOf, shown.layout.panelConfigs.table.namesOf]);
 });
+
+/** Every object in `value`, itself too, closed to writing. */
+const frozen = (value) => { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); Object.values(value).forEach(frozen); } return value; };
+const given = (name) => ({
+    groups: { partitionings: [{ source: leiden }], ...(name ? { groupOverrides: [{ name: '1', label: name, color: '#f00' }] } : {}) },
+    'quantile groups': { partitionings: [{ source: { type: 'obs', key: 'score' }, binning: { n: 4 }, ...(name ? { labels: { '@0': name } } : {}) }] },
+    'colors and places': { partitionings: [{ source: leiden, ...(name ? { colors: { overrides: { 'c:1': name } } } : {}) }], ...(name ? { order: { anchors: [{ key: ['c:1'], at: 0, name }], mode: 'hand' } } : {}) },
+    sets: { sets: [{ source: leiden, member: { levels: ['c:1'] }, ...(name ? { name } : {}) }] },
+    bars: { x: { source: leiden, ...(name ? { labels: { 'c:1': name } } : {}) } },
+    columns: { columns: [{ ...stat, ...(name ? { name } : {}) }] },
+    'a formula': { columns: [stat, { type: 'derived', key: 'f', column: '', formula: { f: '$0 + 1', of: [{ col: getColumnKey(stat) }], text: '[1: mean \u00b7 X] + 1' }, ...(name ? { name } : {}) }] },
+    'a drawn line': { columns: [stat, { type: 'derived', key: '1: mean \u00b7 X \u2212 2\u00b7mean', column: '', expr: { y: stat, x: { type: 'var', key: 'mean', column: '' }, m: 2 }, ...(name ? { name } : {}) }] },
+});
+
+/** The same numbers in every run (mulberry32), from 0 up to `n`. */
+const drawn = (seed) => (n) => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n; };
+const WALKS = 200, STEPS = 12;       // chosen: enough for every order of the four, in under a second
+
+for (const kind of Object.keys(given())) {
+    test(`${kind}: walks over four datasets, a name given, changed or taken off now and then: each dataset shows its own, and what is given is never written into`, () => {
+        const datasets = [A, B, C, '/data/d.zarr'], pick = drawn(20261226);
+        const shown = ({ namesOf: _, ...rest }) => rest;
+        for (let walk = 0; walk < WALKS; walk += 1) {
+            const own = new Map(), path = [];
+            let at = datasets[pick(4)], settings = given()[kind];
+            for (let step = 0; step < STEPS; step += 1) {
+                if (pick(3) === 0) {
+                    const name = pick(4) ? `name ${walk}.${step}` : undefined;
+                    own.set(at, name);
+                    settings = { ...given(name)[kind], ...(settings.namesOf ? { namesOf: settings.namesOf } : {}) };
+                    path.push(`${name || 'no name'} on ${at}`);
+                }
+                const to = datasets[pick(4)];
+                settings = namesFor(frozen(settings), at, to);
+                at = to;
+                path.push(to);
+                assert.deepEqual(shown(settings), given(own.get(at))[kind], path.join(', '));
+            }
+        }
+    });
+}
+
+test('a table that keeps names and has none in use: another object with the mark of the dataset that opens', () => {
+    const b = frozen(namesFor({ columns: [{ ...stat, name: 'on a' }] }, A, B));
+    const c = namesFor(b, B, C);
+    assert.notEqual(c, b, 'the page hands on only what is another object');
+    assert.equal(b.namesOf.here, datasetMark(B));
+    assert.equal(c.namesOf.here, datasetMark(C));
+    const last = frozen(namesFor(namesFor({ columns: [stat], namesOf: { here: datasetMark(B), kept: {} } }, B, C), C, A));
+    assert.deepEqual(last, { columns: [stat] });
+});
