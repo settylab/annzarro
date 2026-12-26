@@ -73,6 +73,7 @@ def _open():
         return _error(403, "unprotected", UNPROTECTED)
     if permissions.current_user()[0] is not None and access.guest() is None:
         return _error(409, "signed_in", "You are signed in here. Open the link in a private window.")
+    # asked at the press and not by the page: the cookie is SameSite=Strict, so a page reached from a mail or another site comes without it
     if body.get("instead") is not True and share_links.had_one(config) == "share_waits":        # not over: open, or on hold
         return _error(409, "another_open", "This browser has another shared dataset open. Opening this one closes it; you may need a new link for it.")
     https = transport.site_https(request.environ, config)
