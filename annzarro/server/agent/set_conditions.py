@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import re
 
-from annzarro.agent.check import panel_type_of
 from annzarro.agent.describe import label
 from annzarro.agent.filter_intent import CELL_NAMES, js_string, stored_subset
 
@@ -106,7 +105,7 @@ def _source(source) -> str:
 
 
 def _left_out(config) -> list:
-    """The inputs of a count plot whose range leaves cells out: unless the set keeps them in the end bins, which the axes of a density never do."""
+    """The inputs (of a count plot; no other has a range at one) whose range leaves cells out: unless the set keeps them in the end bins, which the axes of a density never do."""
     out, value = [], config.get("value")
     for axis, one in (*((k, config.get(k)) for k in ("x", "y", "split")), ("value", value.get("factor") if isinstance(value, dict) else None)):
         source, bins = (one.get(k) if isinstance(one.get(k), dict) else {} for k in ("source", "binning")) if isinstance(one, dict) else ({}, {})
@@ -160,9 +159,7 @@ def words(document, drawn) -> list:
         if search and isinstance(search, str):
             out.append(f"A table keeps only rows with {_quoted(search)}")
         out += [s for factor in _factors(config) for s in _of_factor(factor)]
-        out += _members(config)
-        if panel_type_of(tile) == "cell-count":
-            out += _left_out(config)
+        out += _members(config) + _left_out(config)
         if isinstance(single := config.get("groupOverrides"), list):
             out += _groups("Without", [g.get("key") for g in single if isinstance(g, dict) and g.get("off") is True])
         if isinstance(visible := config.get("visible"), dict):
