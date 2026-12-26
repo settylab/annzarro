@@ -170,32 +170,49 @@ def _long_over(links, owner, now) -> list:
     return [lid for i, lid in enumerate(newest) if i >= KEEP_OVER or over[lid] < now - KEEP_OVER_S]
 
 
+def _by_token(links, token):
+    """The id of the link of ``token``, whether it opens or not, else None."""
+    if not isinstance(token, str) or not _TOKEN.match(token):
+        return None
+    digest = _digest(token)
+    return next((lid for lid, link in links.items() if hmac.compare_digest(link["token"], digest)), None)
+
+
+def _opens(config, link, now) -> bool:
+    """Whether ``link`` opens in one more browser."""
+    return _live(config, link, now) and len(link["browsers"]) < (1 if link["first_only"] else MAX_BROWSERS)
+
+
+def pressed(config, token):
+    """``(what, the link)`` a press with ``token`` meets in this browser, before anything is used up: ``open_here`` or ``share_waits`` where it is the link the
+    browser has already, ``another_open`` where it would take the place of one that is not over, ``not_open``, or None: it opens."""
+    links, mine = read(config), _by_cookie(config)
+    lid, waits = _by_token(links, token), had_one(config) == "share_waits"
+    if lid is not None and mine and mine[0] == lid and waits:
+        return "open_here" if requester(config) else "share_waits", links[lid]
+    if lid is None or not _opens(config, links[lid], clock()):
+        return "not_open", None
+    return "another_open" if waits else None, links[lid]
+
+
 def open_with(config, token, address="", agent="", https=False):
     """``(id, cookie)`` for the browser that presses the button. Compared and used up in one step: of two at once one gets a link for the
     first browser. Every other token is ``not_open``, whatever it once was."""
-    if not isinstance(token, str) or not _TOKEN.match(token):
-        raise ShareError("not_open")
-    now, digest, cookie = clock(), _digest(token), secrets.token_urlsafe(32)
+    now, cookie = clock(), secrets.token_urlsafe(32)
 
     def take(links):
-        found = [lid for lid, link in links.items() if hmac.compare_digest(link["token"], digest)]
-        if not found or not _live(config, links[found[0]], now):
+        lid = _by_token(links, token)
+        if lid is None or not _opens(config, links[lid], now):
             raise ShareError("not_open")
-        link = links[found[0]]
-        if len(link["browsers"]) >= (1 if link["first_only"] else MAX_BROWSERS):
-            raise ShareError("not_open")
-        link["browsers"][_digest(cookie)] = {"opened": now, "last": now, "address": address, "agent": agent[:200], "https": bool(https)}
-        return found[0]
+        links[lid]["browsers"][_digest(cookie)] = {"opened": now, "last": now, "address": address, "agent": agent[:200], "https": bool(https)}
+        return lid
     return _update(config, take), cookie
 
 
 def spend(config, token) -> bool:
     """End the link of a token that crossed a network unprotected. Whether there was one."""
-    if not isinstance(token, str) or not _TOKEN.match(token):
-        return False
-    digest = _digest(token)
-    found = [lid for lid, link in read(config).items() if hmac.compare_digest(link["token"], digest)]
-    return bool(found) and end(config, found[0])
+    lid = _by_token(read(config), token)
+    return lid is not None and end(config, lid)
 
 
 def end(config, lid, owner=None) -> bool:

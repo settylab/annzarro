@@ -83,6 +83,9 @@ def test_a_second_link_says_that_it_closes_the_first_and_opens_at_the_next_press
     page, _ = _guest(world, token)
     page.click(BUTTON)
     page.wait_for_url(f"{world.root}/?dataset_path=**")
+    page.goto(f"{world.root}/share#{token}")
+    page.click(BUTTON)              # the same link again: nothing to ask
+    page.wait_for_url(f"{world.root}/?dataset_path=**")
     second = world.user("POST", "/api/v1/share/links?dataset_path=a.zarr", {"for": "Jane"})["token"]
     page.goto(f"{world.root}/share#{second}")
     page.click(BUTTON)

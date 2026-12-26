@@ -159,6 +159,37 @@ def test_a_second_link_in_a_browser_is_opened_only_when_the_first_is_given_up(wo
     assert jane.post(f"{API}/open", {"token": made(alice, own)["token"]}).status_code == 200, "one that is over is nothing to give up"
 
 
+@pytest.mark.parametrize("first_only", [True, False])
+def test_the_same_link_again_in_the_browser_that_has_it_opens_and_uses_nothing_up(world, first_only):
+    app, own, alice, jane = world
+    link = made(alice, own, first_only=first_only)
+    first = jane.post(f"{API}/open", {"token": link["token"]})
+    again = [jane.post(f"{API}/open", {"token": link["token"]}) for _ in range(2)]
+    assert [reply.status_code for reply in again] == [200, 200]
+    assert all(reply.get_json() == first.get_json() and not reply.headers.getlist("Set-Cookie") for reply in again)
+    listed = lambda: next(one for one in alice.get(f"{API}/links").get_json()["links"] if one["id"] == link["id"])     # noqa: E731
+    assert listed()["opened"] == 1
+    with app.app_context():
+        assert share_links.hold(app.config, link["id"], "replaced")
+    held = jane.post(f"{API}/open", {"token": link["token"]})
+    assert held.status_code == 409 and held.get_json() == {"error": "This link is on hold. Ask the person who sent it.", "reason": "share_waits"}
+
+
+@pytest.mark.parametrize("over", ["used", "ended", "wrong"])
+def test_a_link_that_opens_nothing_does_not_ask_for_the_one_that_is_open(world, over):
+    app, own, alice, jane = world
+    assert jane.post(f"{API}/open", {"token": made(alice, own)["token"]}).status_code == 200
+    other = made(alice, own)
+    if over == "used":
+        assert Browser(app).post(f"{API}/open", {"token": other["token"]}).status_code == 200
+    elif over == "ended":
+        alice.post(f"{API}/links/{other['id']}/end", {})
+    for more in ({}, {"instead": True}):
+        reply = jane.post(f"{API}/open", {"token": "x" * 43 if over == "wrong" else other["token"], **more})
+        assert (reply.status_code, reply.get_json()["reason"]) == (404, "not_open") and not reply.headers.getlist("Set-Cookie")
+    assert jane.get("/api/v1/data/obs", query_string={"dataset_path": own}).status_code == 200
+
+
 def test_a_sign_in_takes_the_guests_cookie_away(world):
     app, own, alice, jane = world
     jane.post(f"{API}/open", {"token": made(alice, own)["token"]})

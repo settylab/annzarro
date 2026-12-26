@@ -55,6 +55,12 @@ def over(login):
     return why and _page(access.GUEST_OUT[why][0], login)
 
 
+def _opened(link):
+    response = make_response(jsonify({"dataset": os.path.basename(link["path"]), "ends": link["ends"]}))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def _open():
     config = current_app.config
     # the page does not know whether somebody is signed in, so it sends no token; a browser always says where a POST comes from
@@ -74,7 +80,14 @@ def _open():
     if permissions.current_user()[0] is not None and access.guest() is None:
         return _error(409, "signed_in", "You are signed in here. Open the link in a private window.")
     # asked at the press and not by the page: the cookie is SameSite=Strict, so a page reached from a mail or another site comes without it
-    if body.get("instead") is not True and share_links.had_one(config) == "share_waits":        # not over: open, or on hold
+    met, link = share_links.pressed(config, token)
+    if met == "open_here":          # the cookie it has goes on
+        return _opened(link)
+    if met == "share_waits":
+        return _error(409, met, access.GUEST_OUT[met][0])
+    if met == "not_open":
+        return _error(404, met, NOT_OPEN)
+    if met == "another_open" and body.get("instead") is not True:
         return _error(409, "another_open", "This browser has another shared dataset open. Opening this one closes it; you may need a new link for it.")
     https = transport.site_https(request.environ, config)
     try:
@@ -83,10 +96,9 @@ def _open():
         return _error(404, "not_open", NOT_OPEN)
     audit.record("share.opened", target=lid)
     link = share_links.read(config)[lid]
-    response = make_response(jsonify({"dataset": os.path.basename(link["path"]), "ends": link["ends"]}))
+    response = _opened(link)
     response.set_cookie(share_links.cookie_name(config), cookie, max_age=max(1, int(link["ends"] - share_links.clock())), httponly=True,
                         samesite="Strict", secure=https, path=request.script_root or "/")
-    response.headers["Cache-Control"] = "no-store"
     return response
 
 
