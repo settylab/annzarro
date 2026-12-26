@@ -52,6 +52,17 @@ test('the row says until when, what stays out and what was used, and offers it t
     assert.doesNotMatch(before, /No longer reads|Can read/);
 });
 
+test('the question says that what the agent may do without asking counts there too, for an agent that has such a level', async () => {
+    for (const [level, said] of [['ask', false], ['add', true], ['change', true]]) {
+        const card = globalThis.document.createElement('div');
+        const nodes = everyLines(grant({ level }), { act() {}, policy: { every_dataset: true }, names: {} }, card);
+        [...nodes[0].querySelectorAll('button')].find((b) => b.textContent.startsWith('Every dataset I can open')).listeners.click[0]({ stopPropagation() {} });
+        await settle();
+        assert.match(card.textContent, /read every dataset you can open here, now and later\?/);
+        assert.equal(card.textContent.includes('What it may do without asking counts for these datasets too, while one is open.'), said, level);
+    }
+});
+
 test('while the rule holds, one choice of Images is there for all of them, within what the administrator allows', () => {
     const sent = [];
     const select = (images, policy, until = '2026-12-31T10:00:00Z') => {
