@@ -5444,6 +5444,9 @@
   "test_all_cells_again_after_a_subset",
   "test_leaving_large_mode_leaves_one_hover"
  ],
+ "annzarro/tests/browser/test_large_plots_together.py": [
+  "test_two_large_plots_opened_together_both_take_a_click_and_can_be_saved"
+ ],
  "annzarro/tests/browser/test_large_refusal_clears.py": [
   "test_a_color_chosen_while_refused_waits_and_turning_3d_off_draws_with_it",
   "test_a_link_with_3d_is_refused_and_the_toggle_turns_it_to_a_large_2d_plot",
@@ -15180,6 +15183,7 @@
   "nearest point equals brute force: ${name}, inside, on the edges and outside",
   "no points, one point and all points identical",
   "ring search equals brute force exactly: random, clustered, lattice (cell edges, ties), thin and wide ellipses",
+  "several sliced builds at once all finish, in turn, and one given up or failing holds up none",
   "skipped point ranges (categories hidden with the legend) never answer a lookup; the nearest visible point does",
   "the pointer radius is an ellipse in data units: pixel distance, not data distance",
   "the sliced build gives the same index, in slices, and stops when cancelled"
