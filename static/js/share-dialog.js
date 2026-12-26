@@ -70,9 +70,10 @@ export function openShareDialog({ dataset, mayShare, link, plain }) {
     anyone.addEventListener('input', () => { make.disabled = false; });
     dialog.el.addEventListener('shown.bs.modal', () => go.focus());         // Enter copies the link, as the button alone did before
 
+    const refused = (error) => { dialog.setError(error.message); dialog.el.querySelector('[role=alert]').scrollIntoView({ block: 'nearest' }); };       // below a long list too
     const attempt = async (work) => {
         dialog.setError('');
-        try { await work(); } catch (error) { dialog.setError(error.message); }
+        try { await work(); } catch (error) { refused(error); }
     };
     const act = (row, what) => attempt(async () => { await ask(`${LINKS}/${row.id}/${what}`, {}); await refresh(); });
     async function refresh() {
@@ -101,7 +102,7 @@ export function openShareDialog({ dataset, mayShare, link, plain }) {
         }
         await refresh();
     });
-    refresh().catch((error) => dialog.setError(error.message));
+    refresh().catch(refused);
     dialog.show();
     return dialog;
 }
