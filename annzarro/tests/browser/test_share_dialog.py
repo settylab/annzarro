@@ -302,6 +302,29 @@ def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it
     page.wait_for_selector("input[type=password]")
 
 
+def test_a_link_made_from_a_page_that_a_copied_link_opened_brings_that_view(world):
+    first = _owner(world)
+    _open(first)
+    first.click(f"{DIALOG} >> text=Copy link")
+    first.wait_for_function("() => window.copied.length === 1")
+    second = first.context.new_page()
+    second.goto(first.evaluate("() => window.copied[0]"))
+    second.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    second.wait_for_function(DRAWN, timeout=60000)
+    _open(second)
+    _, address = _make(second, "Milo")
+    context = world.browser.new_context(viewport={"width": 1440, "height": 900})
+    world.contexts.append(context)
+    page, refused = context.new_page(), []
+    page.on("response", lambda r: refused.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+    page.goto(address)
+    page.click("#share-open")
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    page.wait_for_function(DRAWN, timeout=60000)
+    expect(page.locator("#dataset-button")).to_have_text("a.zarr", use_inner_text=True)
+    assert page.locator(".tile[data-tile-id]").count() == second.locator(".tile[data-tile-id]").count() and refused == []
+
+
 def test_a_link_without_sign_in_pasted_into_the_page_goes_to_a_browser(world):
     page, address = _owner(world), "https://lab.example.org/share#abc-DEF_1.1"
     page.click("#btn-open-link")

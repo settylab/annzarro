@@ -6995,6 +6995,7 @@
  ],
  "annzarro/tests/browser/test_share_dialog.py": [
   "test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it_ends",
+  "test_a_link_made_from_a_page_that_a_copied_link_opened_brings_that_view",
   "test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server",
   "test_a_link_without_sign_in_pasted_into_the_page_goes_to_a_browser",
   "test_a_row_says_how_the_link_stands_and_what_can_be_done",
