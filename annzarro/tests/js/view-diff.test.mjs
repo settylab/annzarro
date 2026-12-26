@@ -132,6 +132,14 @@ test("a look setting an agent's view leaves out goes back to the built-in look: 
   assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle }), ["Other settings: fontSize: null → null"]);
   assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }), [], "the built-in look is not known: nothing is claimed");
   assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle }, "view"), [], "a link or a set of the user's own, as before");
+  // a session with a look of its own: a plot of a set is on it only where the set says so, and brings it
+  const sessionStyles = { "cell-plot": { fontSize: 20 } }, builtin = { ...siteStyle, fontFamily: "Arial, Helvetica, sans-serif" };
+  const onDefault = side(view({ open: { "cell-plot-1": sized(3, { ...builtin, fontSize: 20, styleDefault: true }) } }));
+  const brings = side(view({ open: { "cell-plot-1": sized(3, { styleDefault: true }) }, extra: { sessionStyles } }));
+  assert.equal(diffViews({ ...onDefault, siteStyle: builtin, sessionStyles }, { ...brings, origin: "proposal" }).same, true);
+  assert.match(changesOf(diffViews({ ...onDefault, siteStyle: builtin, sessionStyles }, { ...side(view({ open: { "cell-plot-1": sized(3) } })), origin: "proposal" }), "cell-plot-1")[0], /styleDefault/);
+  assert.deepEqual(changes({ ...siteStyle, fontSize: 20 }, { siteStyle, sessionStyles }), ["Other settings: fontSize: null → null"], "a look of its own, though it is the session's too");
+  assert.deepEqual(changes(siteStyle, { siteStyle, sessionStyles }), []);
 });
 
 test("the names the page keeps for other datasets are no difference of the user's own views; ones an agent sends are", () => {
