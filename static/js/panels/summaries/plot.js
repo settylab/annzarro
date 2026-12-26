@@ -1,5 +1,5 @@
 /** Cell Plot and Gene Plot: the axes, the color, and the settings that differ from the defaults. */
-import { TOLD_TOGETHER } from '../../utils/panel-summary.js';
+import { AUTO, TOLD_TOGETHER } from '../../utils/panel-summary.js';
 import { keyed, axesText, changed, count, hiddenText, isObject, listText, sourceName } from './common.js';
 
 export function summarizePlot(config, ctx) {
@@ -23,7 +23,7 @@ export function summarizePlot(config, ctx) {
     changed(settings, 'Color map', config.colorScale, 'Portland');
     changed(settings, 'Color map reversed', config.colorReversed, false, () => 'yes');
     if (config.colorMin != null || config.colorMax != null) {
-        settings.push({ label: 'Color range', value: `${config.colorMin ?? 'automatic'} to ${config.colorMax ?? 'automatic'}` });
+        settings.push({ label: 'Color range', value: `${config.colorMin ?? AUTO} to ${config.colorMax ?? AUTO}` });
     }
     if (config.autoPointSize === false) settings.push({ label: 'Point size', value: String(config.pointSize) });
     if (config.autoPointOpacity === false) settings.push({ label: 'Point opacity', value: String(config.pointOpacity) });

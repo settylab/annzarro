@@ -10,7 +10,7 @@ import { load, page, view, useMiniDom } from './agents-page.mjs';
 useMiniDom();
 const { DESCRIPTORS, switchedBy } = await load('panels/schema/index.js');
 const { TOLD_TOGETHER } = await load('utils/panel-summary.js');
-const { AUTOMATIC_IF_EMPTY } = await load('utils/value-diff.js');
+const { AUTO_IF_EMPTY } = await load('utils/value-diff.js');
 await load('panels/registrations.js');
 const { diffViews } = await load('utils/view-diff.js');
 const { changeLines } = await load('agents/proposal-check.js');
@@ -31,7 +31,7 @@ for (const one of CASES) {
     const on = { [key]: kept, [by]: true }, set = (value, more = {}) => ({ [id]: { title: 'Mine', [key]: value, [by]: false, ...more } }), user = { [id]: { title: 'Mine', ...on } };
     const line = (rest) => `“Mine” ${label}: ${rest}`, told = (lines) => about(lines, one);
     // the step's own line knows the size there was; the comparison of several steps has it no more
-    const seen = word === 'automatic' ? `automatic (${kept})` : word;
+    const seen = word === 'auto' ? `auto (${kept})` : word;
 
     test(`${type} ${key}: the card says what was on screen, both ways`, () => {
         const rows = (from, to) => diffViews({ view: view(from) }, { view: view(to), origin: 'proposal' }).panels[0].changes.filter((c) => (c.of || []).some((k) => [key, by].includes(k))).map((c) => [c.label, c.old, c.new]);
@@ -84,7 +84,7 @@ test('a word stands without quotes only where it is ours, whatever a title, a co
         return changeLines(diffViews(at(from), { ...at(to), origin: 'proposal', ...more }));
     };
     const column = (key) => ({ type: 'obs', key, column: '' }), plot = { x: column('A'), y: column('B'), color: column('A') };
-    for (const word of ['off', 'on', 'none', 'default', 'automatic', 'automatic (3.5)', 'off (1)', '5', '-3.5']) {
+    for (const word of ['off', 'on', 'none', 'default', 'auto', 'auto (3.5)', 'automatic', 'off (1)', '5', '-3.5']) {
         const quoted = `“${word}”`;
         assert.deepEqual(lines('cell-plot', plot, { ...plot, title: word }), [`${quoted} Title: “Mine” → ${quoted}`]);
         assert.deepEqual(lines('cell-plot', { ...plot, title: word }, plot), [`“Mine” Title: ${quoted} → “Mine”`]);
@@ -102,7 +102,7 @@ test('a word stands without quotes only where it is ours, whatever a title, a co
     ]) assert.deepEqual(lines(type, from, to), [`“Mine” ${line}`]);
 });
 
-test('a limit or a count that is empty is told as automatic, in every panel: each the schema calls so, and no other', () => {
+test('a limit or a count that is empty is told as auto, in every panel: each the schema calls so, and no other', () => {
     const schema = JSON.parse(readFileSync(new URL('../../../static/js/panels/panel-schema.json', import.meta.url), 'utf8')), says = new Map();
     const walk = (node, name) => {
         if (!node || typeof node !== 'object') return;
@@ -112,16 +112,16 @@ test('a limit or a count that is empty is told as automatic, in every panel: eac
     };
     walk(schema, '');
     const automatic = /automatic(?!ally)|absent is the data's/;
-    assert.deepEqual([...says].filter(([, docs]) => docs.some((doc) => automatic.test(doc))).map(([name]) => name).sort(), [...AUTOMATIC_IF_EMPTY].sort());
-    for (const name of AUTOMATIC_IF_EMPTY) assert.ok(says.get(name).every((doc) => automatic.test(doc)), `${name} means one thing: ${says.get(name).join(' | ')}`);
+    assert.deepEqual([...says].filter(([, docs]) => docs.some((doc) => automatic.test(doc))).map(([name]) => name).sort(), [...AUTO_IF_EMPTY].sort());
+    for (const name of AUTO_IF_EMPTY) assert.ok(says.get(name).every((doc) => automatic.test(doc)), `${name} means one thing: ${says.get(name).join(' | ')}`);
 
     const cluster = { type: 'obs', key: 'cluster', column: '' }, age = { type: 'obs', key: 'age', column: '' }, bins = (range) => ({ x: { source: age, binning: { method: 'equal_width', bins: 10, ...(range ? { range } : {}) } } });
     for (const [type, from, to, line] of [
-        ['cell-plot', {}, { colorMin: 5, colorMax: 30 }, 'Color range: automatic → 5 to 30'], ['cell-plot', { colorMin: 5, colorMax: 30 }, { colorMin: 5 }, 'Color range: 5 to 30 → 5 to automatic'],
-        ['gene-plot', { colorMax: 3 }, {}, 'Color range: automatic to 3 → automatic'], ['cell-plot', { tickCount: 5, styleDefault: false }, { tickCount: null, styleDefault: false }, 'Tick count: 5 → automatic'],
-        ['cell-gene', {}, { limits: [null, 5] }, 'Color limits: automatic → automatic, 5'], ['cell-gene', { limits: [1, 5] }, {}, 'Color limits: 1, 5 → automatic'],
-        ['cell-gene', { center: 1 }, {}, 'Color center: 1 → automatic'], ['cell-count', { x: { source: cluster } }, { x: { source: cluster }, color: { min: 1 } }, 'Colors · min: automatic → 1'],
-        ['cell-count', bins(), bins([0, null]), 'X · binning · range: automatic → 0, automatic'],
+        ['cell-plot', {}, { colorMin: 5, colorMax: 30 }, 'Color range: auto → 5 to 30'], ['cell-plot', { colorMin: 5, colorMax: 30 }, { colorMin: 5 }, 'Color range: 5 to 30 → 5 to auto'],
+        ['gene-plot', { colorMax: 3 }, {}, 'Color range: auto to 3 → auto'], ['cell-plot', { tickCount: 5, styleDefault: false }, { tickCount: null, styleDefault: false }, 'Tick count: 5 → auto'],
+        ['cell-gene', {}, { limits: [null, 5] }, 'Color limits: auto → auto, 5'], ['cell-gene', { limits: [1, 5] }, {}, 'Color limits: 1, 5 → auto'],
+        ['cell-gene', { center: 1 }, {}, 'Color center: 1 → auto'], ['cell-count', { x: { source: cluster } }, { x: { source: cluster }, color: { min: 1 } }, 'Colors · min: auto → 1'],
+        ['cell-count', bins(), bins([0, null]), 'X · binning · range: auto → 0, auto'],
     ]) {
         const id = `${type}-1`, at = (config) => ({ view: view({ [id]: { title: 'Mine', ...config } }) });
         const lines = diffViews(at(from), { ...at(to), origin: 'proposal' }).panels[0].changes.map((c) => `${c.label}: ${c.old} → ${c.new}`);

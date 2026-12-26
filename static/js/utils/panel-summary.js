@@ -33,6 +33,9 @@ export const TOLD_TOGETHER = {
     criteria: { condition: ['data', 'origData', 'type', 'condition', 'value', 'value1', 'value2'] },
 };
 
+/** What a value is called that the page works out itself: the word of the boxes and of the user guide. */
+export const AUTO = 'auto';
+
 /** Not readable: what a section says when its fields are not what this version writes. */
 // export-unused-ok: pure; held by the Node tests
 export const NOT_READABLE = 'Not readable in this version.';

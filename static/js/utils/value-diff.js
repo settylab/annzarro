@@ -7,6 +7,7 @@
  */
 import { parseLevelId } from './level-id.js';
 import { quotedLine } from './one-line.js';
+import { AUTO } from './panel-summary.js';
 
 /** A list with at most this many values on each side is written whole; of a longer one, what came and what went (chosen). */
 const WHOLE = 3;
@@ -26,7 +27,7 @@ export const isShown = (v) => isObject(v) && ['except', 'only'].includes(v.mode)
 const isCondition = (v) => typeof v.condition === 'string' && typeof (v.data ?? v.origData) === 'string';
 const absent = (v) => v === undefined || v === null || v === '';
 /** The limits and counts the page works out itself where they are empty, by name (the schema's own words; a test holds the two together). */
-export const AUTOMATIC_IF_EMPTY = ['colorMin', 'colorMax', 'limits', 'heightLimits', 'min', 'max', 'center', 'range', 'dotMin', 'dotMax', 'tickCount'];
+export const AUTO_IF_EMPTY = ['colorMin', 'colorMax', 'limits', 'heightLimits', 'min', 'max', 'center', 'range', 'dotMin', 'dotMax', 'tickCount'];
 /** What a source remembers or is shown by; none of it is what the source is. */
 const NOT_THE_SOURCE = ['label', 'labelFull', 'groupWas', 'history', 'auto'];
 
@@ -163,14 +164,14 @@ function namesOf(list, titleOf, named) {
 export function valueDiff(a, b, label, ctx = {}, path = []) {
     if (equal(a, b) || path.length > DEEP) return [];
     const { titleOf, known = () => true } = ctx;
-    const isAutomatic = AUTOMATIC_IF_EMPTY.includes(path.at(-1) ?? ctx.key), unset = isAutomatic ? 'automatic' : ctx.unset;
+    const isAuto = AUTO_IF_EMPTY.includes(path.at(-1) ?? ctx.key), unset = isAuto ? AUTO : ctx.unset;
     // a setting of the panel that differs from a switch which is given is its other position, whichever that is; deeper, what is not given is not known
     const given = path.length ? undefined : [a, b].find((v) => typeof v === 'boolean');
     const list = Array.isArray(a) || Array.isArray(b);
-    const say = (v) => (isAutomatic && Array.isArray(v) ? v.map((one) => say(one)).join(', ') : !absent(v) ? valueText(v, titleOf) : unset ? unset : list ? 'none' : given === undefined ? 'default' : given ? 'off' : 'on');
+    const say = (v) => (isAuto && Array.isArray(v) ? v.map((one) => say(one)).join(', ') : !absent(v) ? valueText(v, titleOf) : unset ? unset : list ? 'none' : given === undefined ? 'default' : given ? 'off' : 'on');
     // `ours`: of each of the two, that its words are AnnZarro's: whoever writes for an agent puts everything else in quotes
     const row = (was, will, more = '', ours = [false, false]) => [{ path, label: label + more, old: was, new: will, ours }];
-    const said = (was, will) => row(say(was), say(will), '', [was, will].map((v) => isOurs(v) && (isAutomatic || !(absent(v) && unset))));
+    const said = (was, will) => row(say(was), say(will), '', [was, will].map((v) => isOurs(v) && (isAuto || !(absent(v) && unset))));
     const inSight = (hidden, shown) => [...(hidden.length ? [{ path, label: `${label}, now hidden`, old: null, new: some(hidden, titleOf) }] : []),
         ...(shown.length ? [{ path, label: `${label}, now shown`, old: null, new: some(shown, titleOf) }] : [])];
     const words = (key) => (label === 'Margins' && SIDES[key] ? SIDES[key] : known(key) ? keyWords(key) : quotedLine(wordOf(key), SHORT));

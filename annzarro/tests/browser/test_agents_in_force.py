@@ -1,4 +1,4 @@
-"""What the notice says of a point size the page works out itself (a real server, page and agent): it was automatic, never the number a new plot starts from.
+"""What the notice says of a point size the page works out itself (a real server, page and agent): it was auto, never the number a new plot starts from.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -48,4 +48,4 @@ def test_a_size_that_was_automatic_is_told_so_after_any_number_of_changes(automa
         _size_is(page, size)
         page.wait_for_function("(size) => [...document.querySelectorAll('li')].some((li) => li.textContent.includes(`Point size: `) && li.textContent.endsWith(`→ ${size}`))", arg=size, timeout=15000)
         # a change that stands alone is told as the page saw it, with the size there was
-        assert _about_size(page) == [f"“{P1}” Point size: automatic{f' ({was:g})' if not first and n == 0 else ''} → {size}"]
+        assert _about_size(page) == [f"“{P1}” Point size: auto{f' ({was:g})' if not first and n == 0 else ''} → {size}"]

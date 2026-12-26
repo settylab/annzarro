@@ -24,7 +24,7 @@
  * carries runtime state that a saved one does not, and calling identical views Changed would teach people to ignore the card.
  */
 import { linkPanels } from './portable-link.js';
-import { summarizeConfig, setTitleOf } from './panel-summary.js';
+import { AUTO, summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
 import { takeNames, withoutKeptNames } from './names-of-dataset.js';
 import { holdsText, givenChanges } from './names-given.js';
@@ -32,7 +32,7 @@ import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
 import { isLookKey, viewStyleChange } from './session-style.js';
-import { valueDiff, valueText, keyWords, isOurs, AUTOMATIC_IF_EMPTY } from './value-diff.js';
+import { valueDiff, valueText, keyWords, isOurs, AUTO_IF_EMPTY } from './value-diff.js';
 import { cutApart } from './one-line.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
@@ -168,14 +168,14 @@ const rowsKey = (keys) => ({ of: keys, ...(keys.some((k) => CHOOSES_ROWS.include
 
 /**
  * The rows of the settings a switch puts out of force (`switchedBy` of the schema): one for a setting and its switch, with what was on screen, never a value that
- * is only stored: a size the page works out is "automatic", with the size where the open panel has it, and what it will be is not known. `keys`: those that differ.
+ * is only stored: a size the page works out is "auto", with the size where the open panel has it, and what it will be is not known. `keys`: those that differ.
  */
 function switchedRows(type, keys, was, a, b) {
     const out = [];
     for (const [key, { by, word }] of Object.entries(switchedBy(type))) {
         if (![key, by].some((k) => keys.includes(k))) continue;
         // a number beside the word: the size the open panel has, or, where only what is kept under the switch differs, what that is
-        const kept = a[by] === true && b[by] === true, shown = word === 'automatic' && !was._closed ? was[key] : undefined;
+        const kept = a[by] === true && b[by] === true, shown = word === AUTO && !was._closed ? was[key] : undefined;
         const [old, now] = [[a, kept ? a[key] : shown], [b, kept ? b[key] : undefined]]
             .map(([form, beside]) => (form[by] !== true ? valueText(form[key]) : Number.isFinite(beside) ? `${word} (${valueText(beside)})` : word));
         out.push({ label: wordsOf(type, key), old, new: now, ours: [a, b].map((form) => form[by] === true || isOurs(form[key])), ...rowsKey([by, key]) });
@@ -190,7 +190,7 @@ function summaryChanges(was, will) {
         const old = new Map(was[kind].map(r => [r.label, r]));
         const now = new Map(will[kind].map(r => [r.label, r]));
         for (const label of [...now.keys(), ...[...old.keys()].filter(k => !now.has(k))]) {
-            const keys = (now.get(label) || old.get(label)).keys || [], empty = keys.some((k) => AUTOMATIC_IF_EMPTY.includes(k)) ? 'automatic' : absent;
+            const keys = (now.get(label) || old.get(label)).keys || [], empty = keys.some((k) => AUTO_IF_EMPTY.includes(k)) ? AUTO : absent;
             const [a, b] = [old, now].map((side) => (side.has(label) ? String(side.get(label).value) : empty));
             // a row that is not there is told by our word
             if (a !== b) out.push({ label, old: a, new: b, ours: [!old.has(label), !now.has(label)], keys });

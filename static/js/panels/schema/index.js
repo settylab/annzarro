@@ -16,6 +16,7 @@ import { descriptor as cellGrouping } from './cell-grouping.js';
 import { descriptor as cellGene } from './cell-gene.js';
 import { descriptor as cellCount } from './cell-count.js';
 import { documentGrammar } from './document.js';
+import { AUTO } from '../../utils/panel-summary.js';
 
 const BY_TYPE = new Map([cellPlot, genePlot, cellTable, geneTable, geneSignature, geneSet, cellGrouping, cellGene, cellCount].map((d) => [d.type, d]));
 
@@ -96,10 +97,10 @@ export function switchesOf(type) {
 }
 
 /**
- * The settings of a type that a switch puts out of force while it is on, `{ pointSize: { by: 'autoPointSize', word: 'automatic' } }`: what is stored is then not
+ * The settings of a type that a switch puts out of force while it is on, `{ pointSize: { by: 'autoPointSize', word: 'auto' } }`: what is stored is then not
  * what is on screen. `word`: what is, in one word.
  */
-export const switchedBy = (type) => Object.fromEntries([['followsSwitch', 'automatic'], ['offSwitch', 'off']]
+export const switchedBy = (type) => Object.fromEntries([['followsSwitch', AUTO], ['offSwitch', 'off']]
     .flatMap(([attribute, word]) => keysWith(type, attribute).map((k) => [k, { by: descriptorOf(type).keys[k][attribute], word }])));
 
 /** `{ pointSize: 'autoPointSize', ... }` over every type: the keys that follow a switch, by name, for a reader that sees a configuration without its type. */
