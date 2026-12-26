@@ -64,6 +64,7 @@ function page(first) {
     const items = (el) => (el ? el.querySelectorAll('li').map((li) => li.textContent) : []);
     const notice = (agent) => w.asked.filter((n) => n.open && n.message.includes(`“${agent}”`)).at(-1);
     w.notice = (agent = 'One') => items(notice(agent)?.detail);
+    w.words = (agent = 'One') => notice(agent).detail.textContent;
     w.review = async (agent = 'One') => {
         notice(agent).answer('review');
         for (let i = 0; i < 8; i += 1) await tick();
@@ -117,7 +118,7 @@ test('another agent\'s value is not taken for the user\'s', async () => {
     assert.ok(two.includes('“Mine” Point size: 9 (by “One”) → 8, yours was 3'), two.join(' | '));
     assert.ok(two.some((l) => l.endsWith('now hidden: “y”')), 'and only what it hid itself');
     const one = w.notice('One');
-    assert.ok(!one.some((l) => l.includes('Point size: ')) || one.some((l) => l.includes('as it was before')), `its size does not stand any more: ${one.join(' | ')}`);
+    assert.ok(one.includes('“Mine” Point size: 3 → 9, changed again since'), one.join(' | '));
     assert.ok(one.some((l) => l.endsWith('now hidden: “x”')), one.join(' | '));
     await w.agent(size(3, ['c:x', 'c:y']), 'Two');
     assert.ok(w.notice('Two').some((l) => l === '“Mine” Point size: 9 (by “One”) → 3, as you had it'), w.notice('Two').join(' | '));
@@ -157,6 +158,11 @@ test('where the views cannot be compared, every step is told as it was', async (
     w.fails = true;
     await w.agent(plot({ pointSize: 8, autoPointSize: false }));
     assert.ok(w.notice().includes('“Mine” Point size: 9 → 8') && w.notice().length === 2, w.notice().join(' | '));
+    assert.match(w.words(), /The last step/);
+    assert.match(w.words(), /What you had before could not be told\./);
+    const one = page(plot({ pointSize: 3, autoPointSize: false }));
+    await one.agent(plot({ pointSize: 9, autoPointSize: false }));
+    assert.doesNotMatch(one.words(), /last step|could not be told/, 'one step alone is told against what the user had');
 });
 
 test('of an earlier change only what still stands is named, and what leaves something out before the rest', async () => {
@@ -192,7 +198,7 @@ for (const [name, parts, base, make] of [
     ['a set', SET, { member: { op: '>', value: 1 } }, (x) => ({ [C]: { title: 'Mine', mode: 'venn', sets: [{ source: A, member: { levels: ['c:a'] } }, { source: B, ...x }] } })],
 ]) {
     test(`a part that leaves something out is still said after any other part of the same setting changed: ${name}`, async () => {
-        const { viewWithout } = await load('utils/view-without.js');
+        const { viewWithout } = await load('agents/view-without.js');
         const lines = (now, steps) => mods.changeLines(mods.diffViews({ view: viewWithout(now, steps).view }, { view: now, origin: 'proposal' }));
         for (const hides of Object.keys(parts).filter((k) => HIDES[k])) {
             for (const other of Object.keys(parts).filter((k) => k !== hides && !(hides in parts[k]) && !(k in parts[hides]))) {
@@ -205,3 +211,54 @@ for (const [name, parts, base, make] of [
         }
     });
 }
+
+test('what the user changed after the agent is not told as brought back by it', async () => {
+    const size = (n) => plot({ pointSize: n, autoPointSize: false });
+    for (const own of [5, 3]) {
+        const w = page(size(3));
+        await w.agent(size(9));
+        await w.user(size(own));
+        assert.deepEqual(w.notice(), ['“Mine” Point size: 3 → 9, changed again since'], `the user set ${own}`);
+    }
+    const w = page(table(1));
+    await w.agent(table(5));
+    await w.user(table(null));
+    assert.deepEqual(w.notice(), ['Filter of “Cells”: A > 5. Before: A > 1. Changed again since.']);
+});
+
+const PLACES = {
+    'a factor': [(a, b) => ({ [G]: { title: 'Mine', partitionings: [a, b] } }), { source: S }, { source: S, unticked: ['c:Tumor'] }, { source: A }, /now hidden: “Tumor”/],
+    'one of two factors of one source': [(a, b) => ({ [G]: { title: 'Mine', partitionings: [a, b] } }), { source: S }, { source: S, unticked: ['c:Tumor'] }, { source: S, order: { by: 'size' } }, /now hidden: “Tumor”/],
+    'a set': [(a, b) => ({ [C]: { title: 'Mine', mode: 'venn', sets: [a, b] } }), { source: B, member: { op: '>', value: 1 } }, { source: B, member: { op: '>', value: 7 } }, { source: A, member: { levels: ['c:a'] } }, /value: 1 → 7/],
+    'a section': [(a, b) => ({ 'cell-gene-e': { title: 'Mine', cellAxis: S, sections: [a, b] } }), { source: 'gene-signature-1', rows: 'genes' }, { source: 'gene-signature-1', rows: 'set' }, { gene: 'CD3E' }, /rows: “genes” → “set”/],
+    'a column': [(a, b) => ({ [T]: { title: 'Cells', columns: [a, b] } }), { type: 'gene', key: 'CD3E', column: '' }, { type: 'gene', key: 'CD3E', column: '', layer: 'counts' }, A, /layer: (none|default) → “counts”/],
+};
+for (const [name, [make, was, will, beside, says]] of Object.entries(PLACES)) {
+    test(`what an agent changed in one of a list is said after the list was put in another order: ${name}`, async () => {
+        for (const mover of ['user', 'Two']) {
+            const move = (w, configs) => (mover === 'user' ? w.user(configs) : w.agent(configs, mover)), side = (more) => plot({ pointSize: 3, autoPointSize: false, ...more });
+            const w = page({ ...make(was, beside), ...side() });
+            await w.agent({ ...make(will, beside), ...side() });
+            await move(w, { ...make(beside, will), ...side() });
+            const first = w.notice().join(' | ');
+            assert.match(first, says, mover);
+            assert.doesNotMatch(first, /as it was before|since/, mover);
+            await w.agent({ ...make(beside, will), ...side({ hideOutliers: true }) });
+            // what leaves nothing out is counted in the notice, with the way to Review
+            if (['a factor', 'one of two factors of one source', 'a set'].includes(name)) assert.match(w.notice().join(' | '), says, `${mover}, and one more step`);
+            assert.match((await w.review()).join(' | '), says);
+        }
+    });
+}
+
+test('one of a list that was moved and changed by somebody else is said as the step it was', async () => {
+    const sets = (...of) => ({ [C]: { title: 'Mine', mode: 'venn', sets: of } }), over = (value) => ({ source: B, member: { op: '>', value } }), [x, y] = ['a', 'b'].map((l) => ({ source: A, member: { levels: [`c:${l}`] } }));
+    const w = page(sets(over(1), x, y));
+    await w.agent(sets(over(7), x, y));
+    await w.user(sets(y, over(8), x));
+    assert.match(w.notice().join(' | '), /value: 1 → 7 \(one step; what you had before could not be told\)/);
+    const gone = page(sets(over(1), x, y));
+    await gone.agent(sets(over(7), x, y));
+    await gone.user(sets(y, x));
+    assert.match(gone.notice().join(' | '), /changed again since/, 'the user took it out');
+});

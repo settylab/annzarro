@@ -5,28 +5,72 @@
  * A part counts as the step's while it still has the value the step gave it. Pure, so Node tests cover it.
  */
 import { openedForm, compareOpened } from '../panels/schema/opened-form.js';
-import { linkPanels } from './portable-link.js';
-import { sameFilter } from './same-filter.js';
-import { equal, isShown, isSource } from './value-diff.js';
+import { linkPanels } from '../utils/portable-link.js';
+import { sameFilter } from '../utils/same-filter.js';
+import { canon, equal, isShown, isSource } from '../utils/value-diff.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const OF_A_SOURCE = ['type', 'key', 'column'];
 /** A list of things, each of which comes and goes by itself; numbers in a list (a range, bin edges) are one value. */
 const isSet = (list) => list.every((v) => typeof v !== 'number' && typeof v !== 'boolean' && v !== null);
 
+/** What a thing in a list is, whatever else is set of it: a factor and a section by their source, a set by its condition, a column by its key, a group by its own. */
+function whatItIs(v) {
+    const source = isObject(v.source) ? v.source : isSource(v) ? v : null;
+    if (source) return canon([OF_A_SOURCE.map((k) => source[k] ?? ''), v.member ?? null]);
+    return canon(v.source ?? v.gene ?? v.key ?? (v.data ? [v.data, v.condition] : v));
+}
+
+/**
+ * Which of `to` is each of `from`: `{pairs: Map index -> index, unsure}`. The same thing with the same settings first, then the same thing; what is left is one
+ * that was made another in its place, as long as the others kept theirs. `unsure`: some of what is left on both sides may be one thing, and nobody knows which.
+ */
+function pairUp(from, to) {
+    const pairs = new Map(), taken = new Set();
+    const left = (list, has) => list.map((_, i) => i).filter((i) => !has(i));
+    const pair = (i, j) => { pairs.set(i, j); taken.add(j); };
+    from.forEach((v, i) => { const j = equal(v, to[i]) ? i : to.findIndex((x, at) => !taken.has(at) && equal(x, v) && !equal(x, from[at])); if (j >= 0 && !taken.has(j)) pair(i, j); });
+    let unsure = false;
+    for (const i of left(from, (at) => pairs.has(at))) {
+        const same = left(to, (at) => taken.has(at)).filter((j) => whatItIs(to[j]) === whatItIs(from[i]));
+        const twins = left(from, (at) => pairs.has(at)).filter((k) => whatItIs(from[k]) === whatItIs(from[i]));
+        if (same.length > 1 || (same.length && twins.length > 1)) unsure = unsure || !same.includes(i);
+        if (same.length) pair(i, same.includes(i) ? i : same[0]);
+    }
+    const [here, there] = [left(from, (i) => pairs.has(i)), left(to, (j) => taken.has(j))];
+    if ([...pairs].every(([i, j]) => i === j) && here.join() === there.join()) here.forEach((i) => pair(i, i));
+    else unsure = unsure || (here.length > 0 && there.length > 0);
+    return { pairs, unsure };
+}
+
+/** {@link partWithout} for a list of things with settings of their own (factors, sets, sections, columns), wherever each of them stands now. */
+function thingsWithout(now, before, after, clash) {
+    const step = pairUp(after, before), since = pairUp(after, now), at = new Map([...since.pairs].map(([i, j]) => [j, i]));
+    if (since.unsure) clash();
+    const without = now.map((v, j) => {
+        const i = at.get(j);
+        if (i === undefined) return { v };                           // somebody else's
+        const old = step.pairs.get(i);
+        return old === undefined ? null : { v: partWithout(v, before[old], after[i], clash), old };       // null: the step brought it
+    }).filter(Boolean);
+    const kept = new Set(step.pairs.values());
+    before.forEach((v, old) => { if (!kept.has(old) && !now.some((x) => equal(x, v))) without.splice(Math.min(old, without.length), 0, { v, old }); });
+    // the order is the step's too, where nobody moved anything since
+    const moved = [...step.pairs].some(([, old], n, all) => n && old < all[n - 1][1]), stands = now.length === after.length && [...since.pairs].every(([i, j]) => i === j);
+    if (moved && stands) without.sort((x, y) => x.old - y.old);
+    return without.map(({ v }) => v);
+}
+
 /** `now` without what `after` has that `before` had not. `clash`: called where somebody else changed the same thing since and the two cannot be told apart. */
-export function partWithout(now, before, after, clash = () => {}) {
+function partWithout(now, before, after, clash = () => {}) {
     if (equal(before, after)) return now;
     if (equal(now, after)) return before;
     if (Array.isArray(now) && Array.isArray(after)) {
         const was = Array.isArray(before) ? before : [];
         if (![now, after, was].every(isSet)) return now;
-        if (now.length === after.length && now.length === was.length && now.every((v, i) => isObject(v) && isObject(after[i]) && isObject(was[i]))) {
-            return now.map((v, i) => partWithout(v, was[i], after[i], clash));
-        }
+        if ([now, after, was].every((list) => list.every(isObject))) return thingsWithout(now, was, after, clash);
         const lacks = (list) => (v) => !list.some((x) => equal(x, v));
         const [came, went] = [after.filter(lacks(was)), was.filter(lacks(after))];
-        if (came.some((v) => isObject(v) && lacks(now)(v))) clash();
         return [...now.filter(lacks(came)), ...went.filter(lacks(now))];
     }
     if (isObject(now) && isObject(after)) {

@@ -1,10 +1,11 @@
 /**
  * What of an agent's changes without a press still stands, for its notice and for Review: ONE comparison, of the view as it was before the first of them that
- * still stands with the view now (utils/view-without.js). So a large change made in two steps is told whole, one that hides a group is told as long as the
+ * still stands with the view now (view-without.js). So a large change made in two steps is told whole, one that hides a group is told as long as the
  * group is hidden, whatever came after, and what the user or another agent did in between is not taken for the agent's.
  */
-import { viewWithout } from '../utils/view-without.js';
+import { viewWithout } from './view-without.js';
 import { sameFilter } from '../utils/same-filter.js';
+import { equal } from '../utils/value-diff.js';
 import { linkPanels } from '../utils/portable-link.js';
 import { changeTold, linesOf, newLine, titleIn, withOther } from './proposal-check.js';
 import { quoted } from './dom.js';
@@ -55,13 +56,15 @@ const settings = ({ panel, of }) => (of || []).map((key) => `${panel}|${key}`);
  * @param {Array} env.shown - those the notice is about, the newest first
  * @param {?Object} env.now - the view on screen
  * @param {(from: Object, to: Object) => Promise<Object>} env.compare - the page's comparison of two views
- * @returns {Object|Promise<Object>} `{told, earlier: [{text, whole, first}]}`, at once where nothing has to be compared. `told`: what the newest is about, against what the user had; `earlier`:
+ * @returns {Object|Promise<Object>} `{told, earlier: [{text, whole, first}], step}`, at once where nothing has to be compared. `step`: the steps are told one by one, as
+ *   what the user had could not be worked out. `told`: what the newest is about, against what the user had; `earlier`:
  *   what the others are about, `first`: it leaves something out or changes what a panel follows
  */
 export function changesSince({ changes, shown, now, compare }) {
     const [newest, ...before] = shown;
     const inFull = (c) => (c.told ? linesOf(c.told) : []);
-    const all = () => ({ told: newest.told, earlier: before.flatMap(inFull) });
+    // steps told one by one say so: the value before a step may be the agent's own
+    const all = () => ({ told: newest.told, earlier: before.flatMap(inFull), step: changes.length > 1 });
     const mine = changes.filter((c) => c.grant === newest.grant);
     if (!newest.told || !now || changes.some((c) => !c.before || !c.after)) return all();
     if (changes.length === 1 && JSON.stringify(now) === JSON.stringify(newest.after)) return all();
@@ -88,16 +91,21 @@ async function comparedSince({ changes, mine, shown, now, compare }) {
         .flatMap(({ step, panel, key }) => [...step.told.filters, ...step.told.others].filter((line) => line.hides && settings(line).includes(`${panel}|${key}`)).map((line) => [step, line]));
     const isLast = (line) => !settings(line).length || settings(line).some((s) => last.has(s)) || !settings(line).some((s) => first.has(s) || !before.length);
     const isOld = (line) => !isLast(line) && settings(line).some((s) => first.has(s));
-    const there = [...whole.filters, ...whole.others], lines = new Set(there.flatMap(settings));
+    const there = [...whole.filters, ...whole.others], lines = new Set(there.flatMap(settings)), said = new Set(steps.flatMap(([, line]) => settings(line)));
     // a step that brought back what was there: said, or the newest would seem to have done nothing
-    const back = newest.told.others.filter((line) => line.old !== undefined && settings(line).length && !settings(line).some((s) => lines.has(s)))
-        .map((line) => ({ ...line, text: `${line.text}, as it was before`, whole: `${line.whole}, as it was before` }));
-    const told = { ...whole, filters: whole.filters.filter((l) => !isOld(l)), others: [...whole.others.filter((l) => !isOld(l)), ...back] };
+    // and one that somebody changed again since is not on screen any more
+    const is = (view, id, key) => settingsOf(view, id)[key];
+    const stands = ({ panel, of }) => of.every((key) => (key === 'searchBuilderConfig' ? sameFilter(is(newest.after, panel, key), is(now, panel, key)) : equal(is(newest.after, panel, key), is(now, panel, key))));
+    const gone = (list, again, before0) => list.filter((line) => line.old !== undefined && line.panel && settings(line).length && !settings(line).some((s) => lines.has(s) || said.has(s)))
+        .map((line) => { const more = stands(line) ? before0 : again; return { ...line, text: line.text + more, whole: line.whole + more }; });
+    const told = { ...whole, filters: [...whole.filters.filter((l) => !isOld(l)), ...gone(newest.told.filters, ' Changed again since.', ' As it was before.')],
+        others: [...whole.others.filter((l) => !isOld(l)), ...gone(newest.told.others, ', changed again since', ', as it was before')] };
     const reaches = told.filters.length > 0 || !whole.filters.some(isOld);
     const old = { filters: whole.filters.filter(isOld), others: whole.others.filter(isOld), losses: [], reach: reaches ? [] : whole.reach };
     for (const [step, line] of new Set(steps)) {
         const into = step === newest ? told.others : old.others;
-        if (!into.some((l) => l.text === line.text)) into.push(line);
+        const note = ' (one step; what you had before could not be told)';
+        if (!into.some((l) => l.text === line.text)) into.push({ ...line, text: line.text + note, whole: line.whole + note });
     }
     return { told: { ...told, reach: reaches ? whole.reach : [] }, earlier: linesOf(old) };
 }

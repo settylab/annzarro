@@ -29,11 +29,11 @@ const NAMED = 3;      // contract-value-ok: a length of the notice, not the numb
 const lineItem = (text) => h('li', { text, ...(text.length > 400 ? { class: 'long-line', attrs: { tabindex: '0' } } : {}) });
 
 /** What the page itself found changed (proposal-check.js `changeTold`), in an element of its own: never a sentence beside the agent's words. */
-function foundBlock(told, most = Infinity) {
+function foundBlock(told, step, most = Infinity) {
     const lines = toldLines(told, most);
     if (!lines.length) return h('p', { class: 'agents-found small mb-1', text: 'AnnZarro found nothing changed.' });
-    return h('div', { class: 'agents-found small' }, h('strong', { text: 'What AnnZarro found changed' }),
-        h('ul', { class: 'mb-1 ps-3' }, ...lines.map((text) => lineItem(text))));
+    return h('div', { class: 'agents-found small' }, h('strong', { text: step ? 'The last step' : 'What AnnZarro found changed' }),
+        h('ul', { class: 'mb-1 ps-3' }, ...lines.map((text) => lineItem(text))), ...(step ? [h('p', { class: 'mb-1', text: 'What you had before could not be told.' })] : []));
 }
 
 /** The view of a look (view-watch.js), or null where it is not known. */
@@ -129,12 +129,12 @@ export function createAutoApply(env) {
 
     /** Resolves to whether the dialog stands. */
     async function review(notice) {
-        const [{ proposal }] = notice.changes, { told, earlier: lines } = await since(notice);
+        const [{ proposal }] = notice.changes, { told, earlier: lines, step } = await since(notice);
         let got;
         try { got = await api.proposal(proposal.id); } catch { host().notify('Agents', 'This proposal is no longer kept.', 'info'); return false; }
         const dialog = openDialog({
             title: `Proposal from ${theAgent(got.agent)}`,
-            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, got.agent), ...(told ? [foundBlock(told)] : []), ...(lines.length ? [earlierBlock(lines)] : [])],
+            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, got.agent), ...(told ? [foundBlock(told, step)] : []), ...(lines.length ? [earlierBlock(lines)] : [])],
             footer: [],
         });
         dialog.el.querySelector('.modal-footer').append(button('Close', () => dialog.hide()));
@@ -161,7 +161,7 @@ export function createAutoApply(env) {
         return found.then((said) => { if (notice.turn === turn && notices.get(notice.grant) === notice) show(notice, said); });
     }
 
-    function show(notice, { told, earlier: before }) {
+    function show(notice, { told, earlier: before, step }) {
         const [change] = notice.changes;
         const last = !!change && isLast(change);
         const drawn = `${notice.changes.length} ${last} ${JSON.stringify([told, before])}`;
@@ -176,7 +176,7 @@ export function createAutoApply(env) {
             ? `The agent ${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
             : `The agent ${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
         const choices = [...(last ? [{ key: 'undo', label: 'Undo', primary: true }] : []), { key: 'review', label: 'Review' }];
-        const detail = h('div', {}, ...(told ? [foundBlock(told, NAMED)] : []), ...(before.length ? [earlierBlock(before, NAMED)] : []),
+        const detail = h('div', {}, ...(told ? [foundBlock(told, step, NAMED)] : []), ...(before.length ? [earlierBlock(before, NAMED)] : []),
             ...(change.position && !last ? [h('p', { class: 'small mb-1', text: 'The view was changed since. Undo at the top goes back step by step.' })] : []));
         // no focus: a change nobody pressed for must not put the next Enter on its Undo
         host().ask('Agents', message, choices, { type: 'info', focus: '', handle, into: changesPlace(), detail })

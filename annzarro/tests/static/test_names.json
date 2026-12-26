@@ -10260,8 +10260,11 @@
   "a step back to what the user had says so; three steps in a row are one; a new panel is new, and what is hidden in it later is said",
   "another agent\\'s value is not taken for the user\\'s",
   "of an earlier change only what still stands is named, and what leaves something out before the rest",
+  "one of a list that was moved and changed by somebody else is said as the step it was",
   "the notice cuts, Review does not: every level and every value is there",
   "two steps of an agent are told against what the user had, in the notice and in Review: ${name}",
+  "what an agent changed in one of a list is said after the list was put in another order: ${name}",
+  "what the user changed after the agent is not told as brought back by it",
   "what the user did in between is the user\\'s, by the part: the rest of the same setting is still the agent\\'s",
   "where the views cannot be compared, every step is told as it was"
  ],
