@@ -13,6 +13,7 @@ from flask import current_app, g, jsonify, request
 
 from . import activity, datasets, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, tokens, views
 from .shape import PAGE_ID, Route, Shape
+from annzarro.server import access, confinement
 from annzarro.server.policy import agents as settings
 
 BASE = wire.API
@@ -101,6 +102,12 @@ def _event(grant, text, action, about=None, **detail):
 
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
 
+def _folders() -> list:
+    """What the names of :func:`_names` are cut by: the folders the server may read, and those granted to a restricted user."""
+    granted = access.grants_of(g.agent_user).active() if datasets.restricted(g.agent_user) else None
+    return [confinement.allowed_roots(_config()), granted and [(grant["real"], grant["name"]) for grant in granted]]
+
+
 def _names(rows) -> dict:
     """What the page calls each dataset of ``rows`` and of all the user's agents (``datasets.shown``): one name for one dataset in every answer."""
     agents = grants.user_grants(store.read(_config()), _user())
@@ -144,7 +151,7 @@ def get_state():
     if page and load:
         pages.heard(_config(), _user(), page, load)
     ones = _open_ones(opened)
-    tag = state_module.etag(_config(), _user(), _instance(), token, page, [opened, ones])
+    tag = state_module.etag(_config(), _user(), _instance(), token, page, [opened, ones, _folders()])
     headers = {"ETag": tag, "Cache-Control": "no-store"}
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)

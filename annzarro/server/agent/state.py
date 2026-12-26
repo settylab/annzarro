@@ -30,7 +30,8 @@ def _local_connect(config) -> bool:
 
 def etag(config, user, instance, token=None, page=None, against=None) -> str:
     """A tag from what the answer is made of: this page's own rows of the grant store, the live code, the user, and the user's rows of the
-    other stores, and what the rows are held ``against``: the dataset the page has open, and which of the user's are that one. Never the stamp of a file: all users share it, and a request pasted in another page must not be noticed here."""
+    other stores, and what the rows are held ``against``: the dataset the page has open, which of the user's are that one, and the folders
+    that the datasets' names are cut by. Never the stamp of a file: all users share it, and a request pasted in another page must not be noticed here."""
     now, levelled = grants.clock(), levels.stamp(config, user)          # first: it records the end of a level that lapsed
     others = [stamp(config, user) for stamp in STAMPS]
     data = store.read(config)
