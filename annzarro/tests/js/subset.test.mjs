@@ -13,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../static/js", rel)).href);
 
 const {
-  canonicalSubset, describeCondition, subsetParam, normalizeViewSubset, sameSubset, describeSubset,
+  unreadFilterWords, canonicalSubset, describeCondition, subsetParam, normalizeViewSubset, sameSubset, describeSubset,
   searchBuilderToWhere, MAX_SEED, opsFor, SUBSET_OPS
 } = await load("utils/subset.js");
 const { normalizeView } = await load("utils/deeplink.js");
@@ -314,4 +314,25 @@ test("opsFor: a category column whose levels are all numbers takes the number op
   assert.ok(names.includes("in") && names.includes("contains") && names.includes(">") && names.includes("between") && names.includes("empty"));
   assert.ok(!opsFor("categorical").map(o => o.op).includes(">"));
   assert.ok(!opsFor("float64", true).map(o => o.op).includes("in"));
+});
+
+test('a filter that cannot be read, whole or in part, is marked in the view and said', () => {
+    const is = { col: 'donor', op: 'in', values: ['7'] };
+    const marked = (subset) => normalizeView({ v: 1, subset }).filterUnread;
+    for (const subset of ['donor_7', { where: [{ key: 'donor', op: 'in', values: ['7'] }] }, { where: [{ ...is, op: 'matches' }] }, { conditions: [is] }, { n: null, where: is }]) {
+        assert.equal(marked(subset), 'all', JSON.stringify(subset));
+    }
+    for (const subset of [{ where: [is], within: 3 }, { where: [{ ...is, negate: true }] }, { n: 10, balanced: 'donor' }, { where: [{ any: [is], all: [is] }] }, { n: 10, where: is }]) {
+        assert.equal(marked(subset), 'part', JSON.stringify(subset));
+    }
+    for (const subset of [undefined, null, 'all', {}, { n: 5, seed: 1, balance: 'donor', where: [is], part: 1 }, { n: null, where: [{ any: [is, { ...is, value: null }] }] }]) {
+        assert.equal(marked(subset), undefined, JSON.stringify(subset));
+    }
+    const twice = normalizeView(normalizeView({ v: 1, subset: 'donor_7' }));
+    assert.deepEqual([twice.filterUnread, 'subset' in twice], ['all', false], 'a view read twice still says it');
+    assert.equal(normalizeView({ v: 1, filterUnread: '<b>' }).filterUnread, undefined);
+    assert.deepEqual(unreadFilterWords({ filterUnread: 'all' }, 'link', null), ['The filter of this link could not be read, so all cells are shown.']);
+    assert.deepEqual(unreadFilterWords({ filterUnread: 'all' }, 'view', { n: 100 }), ['The filter of this view could not be read, so it is not applied.']);
+    assert.deepEqual(unreadFilterWords({ filterUnread: 'part' }, 'link', { n: 100 }), ['A part of the filter of this link could not be read, so other cells may be shown than it says.']);
+    assert.deepEqual(unreadFilterWords({}, 'link', null), []);
 });

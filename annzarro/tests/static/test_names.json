@@ -4677,6 +4677,9 @@
  "annzarro/tests/browser/test_figure_is_of_the_present_state.py": [
   "test_an_old_figure_never_counts_as_the_present_state"
  ],
+ "annzarro/tests/browser/test_filter_not_read.py": [
+  "test_a_link_says_what_of_its_filter_was_not_read"
+ ],
  "annzarro/tests/browser/test_filter_typed_while_column_arrives.py": [
   "test_after_a_pause_in_the_field_the_rows_come_and_the_keys_stay_in_the_filter",
   "test_the_rest_of_a_word_typed_as_the_column_arrives_counts_when_the_fields_are_left",
@@ -16459,6 +16462,7 @@
   "OR and nested groups translate, up to two deep",
   "a cell table's AND filter on obs columns becomes subset conditions",
   "a date condition is copied only where every date is written as it is typed",
+  "a filter that cannot be read, whole or in part, is marked in the view and said",
   "a group of which nothing can be copied is lost, and gives up the OR it is in",
   "a spec too long for a request line is refused before it is sent",
   "an OR with a condition that cannot be applied is not copied at all",
