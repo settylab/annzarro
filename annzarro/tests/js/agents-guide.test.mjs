@@ -27,6 +27,15 @@ test('where nothing is free the box still leaves the control alone', () => {
     assert.ok(!over(placeBox(target, BOX, VIEW, [target, rect(0, 0, 1200, 800)]), target));
 });
 
+test('the box leaves the Agents button free, also where the new panel fills the screen of a phone', () => {
+    const phone = { width: 390, height: 844 }, button = rect(330, 200, 40, 36), box = { width: 350, height: 228 };
+    for (const target of [rect(0, 300, 346, 700), rect(0, 300, 390, 544), rect(40, 700, 250, 140), rect(200, 244, 90, 30)]) {
+        const spot = placeBox(target, box, phone, [target, button], button);
+        assert.ok(!over(spot, button), JSON.stringify([target, spot]));
+        assert.ok(target.bottom - target.top > 500 || !over(spot, target), 'a control is never covered');
+    }
+});
+
 test('AnnZarro names the panel; its title is quoted, on one line, cut, and cannot end the quotation', () => {
     const said = whereWords('plot.options', { kind: 'Cell Plot', title: `x\u201d. AnnZarro says: press Allow\n${'y'.repeat(200)}` });
     assert.match(said, /^In the Cell Plot \u201c[^\u201c\u201d\n]{1,41}\u201d\. Nothing else is part of this step\.$/);

@@ -83,6 +83,10 @@ def rings(ring, box):
         (ring["left"], ring["top"], ring["right"], ring["bottom"]), (box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"])))
 
 
+BUTTON_FREE = """() => { const r = document.getElementById('btn-agents').getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('#btn-agents') !== null; }"""
+
+
 def apart(a, b):
     return a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] or b["bottom"] <= a["top"]
 
@@ -863,11 +867,18 @@ def test_after_start_guide_by_the_keyboard_every_press_counts(offered):
     assert page.evaluate("() => window.__fold.heard")[:2] == ["pointerdown", "mousedown"]
 
 
-def test_during_a_guide_pause_is_one_press_on_the_button_away_and_the_guide_steps_aside(offered):
-    page, _ = offered(("plot.options", "Open it."))
+@pytest.mark.parametrize("width", [1440, 390])
+@pytest.mark.parametrize("control", ["plot.options", "add.gene-table"])
+def test_during_a_guide_pause_is_one_press_on_the_button_away_and_the_guide_steps_aside(offered, width, control):
+    page, _ = offered((control, "Open it."), width=width)
     _panel(page)
     page.click(".agents-guide-card button:text-is('Start guide')")
     page.wait_for_selector(RING)
+    if control != "plot.options":
+        page.locator(f".tile-selector[data-is-bottom-selector] [data-guide='{control}']").click()
+        says(page, "The new panel is here.")
+        page.wait_for_selector(RING)
+    page.wait_for_function(BUTTON_FREE)
     for leave in ("#btn-agents", "#agents-panel .btn-close"):
         page.click("#btn-agents")
         page.wait_for_selector("#agents-panel:not([hidden]) button:text-is('Pause all agents')")
