@@ -23,7 +23,7 @@ from annzarro.tests.server.test_agent_renders import CLAIM, Env, png, uri
 
 SHA = hashlib.sha256(b"SAMPLE_A").hexdigest()
 PAGE = PAGE_ID
-GRANT_KEYS = {"created", "datasets", "expires", "id", "last_address", "last_used", "level", "level_page", "max_level", "name", "paused",
+GRANT_KEYS = {"agent_calls", "created", "datasets", "expires", "id", "last_address", "last_used", "level", "level_page", "max_level", "name", "paused",
               "scopes", "see_view", "status", "version"}
 
 

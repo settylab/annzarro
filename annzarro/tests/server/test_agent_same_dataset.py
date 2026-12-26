@@ -361,3 +361,57 @@ def test_a_path_from_the_working_directory_counts_only_where_the_page_reads_it_a
             return
         with app.test_request_context("/api/v1/data/fingerprint", query_string={"dataset_path": "data/lab/x.zarr"}):
             assert page_opens(app, "data/lab/x.zarr") == str(both) == datasets.resolve(app.config, None, "data/lab/x.zarr")
+
+
+def test_an_agents_row_says_what_the_agent_calls_a_dataset_where_the_page_says_it_otherwise(tmp_path, monkeypatch):
+    """The administrator puts ``more`` in the place of ``more/lab``: the page says ``more/lab/x.zarr`` from then on, the agent keeps its name."""
+    from annzarro.server.agent import store
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.rich_store import make_rich_store
+    from annzarro.tests.server.test_agent_told_names import ask
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent={"connections": True})
+    first, other = str(tmp_path / "more" / "lab" / "x.zarr"), str(tmp_path / "data" / "lab" / "x.zarr")
+    for path in (first, other):
+        make_rich_store(path, zarr2=True)
+    roots = [str(tmp_path / "data"), str(tmp_path / "more" / "lab")]
+    monkeypatch.setattr(confinement, "allowed_roots", lambda config: list(roots))
+    tab = Tab(app, "a")
+    agent, gid, _ = connected(app, tab, datasets=[first])
+    assert tab.row(gid)["agent_calls"] == {}, "one name for both"
+    roots[1] = str(tmp_path / "more")
+    reply = tab.post(f"grants/{gid}/scope", {"dataset": other, "add": True, "version": tab.row(gid)["version"]})
+    assert reply.status_code == 200, reply.get_data()
+    row, names = tab.row(gid), strict_names(tab)
+    assert (names[first], names[other]) == ("more/lab/x.zarr", "lab/x.zarr")
+    assert row["agent_calls"] == {first: "lab/x.zarr", other: "lab/x.zarr (2)"}
+    paused = tab.post("pause-all", {"paused": True}).get_json()["grants"]
+    assert [reply.get_json()["agent_calls"], *(g["agent_calls"] for g in paused)] == [row["agent_calls"]] * 2, "every answer with a row says it"
+    assert tab.post("pause-all", {"paused": False, "version": tab.get("state").get_json()["version"]}).status_code == 200
+    assert sorted(ask(agent, "whoami")["datasets"]) == sorted(row["agent_calls"].values())
+    with app.app_context():
+        grant = store.read(app.config)["grants"][gid]
+        assert {name: datasets.named_in_grant(app.config, None, grant, name) for name in row["agent_calls"].values()} \
+            == {name: path for path, name in row["agent_calls"].items()}
+
+
+def test_a_restricted_users_row_says_no_more_of_the_agents_names_than_the_page_shows(tmp_path, monkeypatch):
+    """Two granted folders of one name are told apart by the folder above, on the page. The agent keeps the short name it was told before."""
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.rich_store import make_rich_store
+    from annzarro.tests.server.test_agent_told_names import ask
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    one, two = (tmp_path / "data" / "SECRETPARENT" / side / "lab" for side in ("one", "two"))
+    for folder in (one, two):
+        make_rich_store(folder / "x.zarr", zarr2=True)
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "dir", str(two), actor="root")
+    tab = Tab(app, "a", "bob")
+    agent, gid, _ = connected(app, tab, datasets=["lab/x.zarr"])
+    assert tab.row(gid)["agent_calls"] == {}
+    access.add_grant(app.config, "bob", "dir", str(one), actor="root")
+    reply = tab.post(f"grants/{gid}/scope", {"dataset": "one/lab/x.zarr", "add": True, "version": tab.row(gid)["version"]})
+    assert reply.status_code == 200, reply.get_data()
+    row = tab.row(gid)
+    assert row["datasets"] == ["two/lab/x.zarr", "one/lab/x.zarr"] and row["agent_calls"] == {"two/lab/x.zarr": "lab/x.zarr"}
+    assert "SECRET" not in tab.get("state").get_data(as_text=True) + reply.get_data(as_text=True)
+    assert sorted(ask(agent, "whoami")["datasets"]) == ["lab/x.zarr", "one/lab/x.zarr"]

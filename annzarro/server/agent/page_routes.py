@@ -76,7 +76,7 @@ def _now(gid, decided=None, page=None):
     data, grant = read_row(gid, decided)
     if grant is None:
         return None
-    [row], _ = _named([grants.public(grant, data["paused"].get(_user(), False), data, _config(), page or _asked())])
+    [row], _ = _named(_agents([grants.public(grant, data["paused"].get(_user(), False), data, _config(), page or _asked())], {grant["id"]: grant}))
     return row
 
 
@@ -104,6 +104,11 @@ def _event(grant, text, action, about=None, **detail):
 def _named(rows):
     """``(rows, {what a row calls a dataset: the name the dataset button shows})`` (``datasets.for_page``)."""
     return datasets.for_page(_config(), g.agent_user, rows)
+
+
+def _agents(rows, grant_of) -> list:
+    """The agents' rows, each with the names its agent is told of its datasets (``agent_calls``). ``grant_of``: id -> the grant as it is kept."""
+    return [{**row, "agent_calls": datasets.names(_config(), g.agent_user, grant_of[row["id"]]) if row["id"] in grant_of else {}} for row in rows]
 
 
 def _records(rows):
@@ -140,6 +145,7 @@ def get_state():
     else:
         body = state_module.build(_config(), _user(), token, page)
         body["dataset_names"] = {}
+        body["grants"] = _agents(body["grants"], store.read(_config())["grants"])
         for key in ("grants", "renders", "drawn", "proposals", "guides"):
             body[key] = _against_open(body[key], ones)
         for key in ("grants", "requests", "renders", "drawn", "proposals", "guides", "activity_tail"):
@@ -384,7 +390,7 @@ def pause_all():
 def _all_now():
     data = store.read(_config())
     return {"paused": bool(data["paused"].get(_user(), False)), "version": grants.user_version(data, _user()),
-            "grants": _named(grants.listed(_config(), data, _user(), page=_asked()))[0]}
+            "grants": _named(_agents(grants.listed(_config(), data, _user(), page=_asked()), data["grants"]))[0]}
 
 
 def revoke_all():

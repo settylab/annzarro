@@ -247,8 +247,11 @@ def said(config, user_name, stored):
 def for_page(config, user_name, rows) -> tuple:
     """``(rows, names)``: grants, drawings and proposals as the page of ``user_name`` is told them, and ``{what a row calls a dataset:
     what the page calls it}``. A restricted user's rows name each dataset once, by the name they are shown: two paths cut to one name
-    by the reply would be one key twice."""
+    by the reply would be one key twice. Of an agent's names of its datasets (``agent_calls``: :func:`names`) only those stay that the page
+    says otherwise."""
     names_of = shown(config, user_name, [d for row in rows for d in row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])])
+    rows = [{**row, "agent_calls": {d: name for d, name in row["agent_calls"].items() if name != names_of.get(d, name)}} if "agent_calls" in row else row
+            for row in rows]
     if not restricted(user_name):
         return rows, names_of
     out = []
@@ -262,6 +265,8 @@ def for_page(config, user_name, rows) -> tuple:
             scopes, row["scopes"] = row["scopes"], {}
             for stored, scope in scopes.items():
                 row["scopes"].setdefault(names_of[stored], scope)
+        if "agent_calls" in row:
+            row["agent_calls"] = {names_of[stored]: name for stored, name in row["agent_calls"].items()}
         out.append(row)
     return out, {name: name for name in names_of.values()}
 
