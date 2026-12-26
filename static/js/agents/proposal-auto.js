@@ -36,9 +36,10 @@ function foundBlock(told, most = Infinity) {
 function earlierBlock(changes, most = Infinity) {
     const lines = changes.flatMap((c) => (c.told ? c.told.filters : []));
     const others = changes.filter((c) => !c.told || !c.told.filters.length).length;
-    const more = (n, word) => (n > 0 ? [`${n} more ${word}${n === 1 ? '' : 's'}`] : []);
+    const left = lines.length - most;
+    const counted = [left > 0 && `${left} more filter${left === 1 ? '' : 's'}`, others && `${others} more change${others === 1 ? '' : 's'}`].filter(Boolean);
     return h('div', { class: 'agents-found-earlier small' }, h('strong', { text: 'Earlier changes by this agent' }),
-        h('ul', { class: 'mb-1 ps-3' }, ...[...lines.slice(0, most), ...more(lines.length - most, 'filter'), ...more(others, 'change')].map((text) => h('li', { text }))));
+        h('ul', { class: 'mb-1 ps-3' }, ...[...lines.slice(0, most), ...counted].map((text) => h('li', { text }))));
 }
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const UNDO_WINDOW_MS = ms('undoWindowS');

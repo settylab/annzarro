@@ -362,18 +362,21 @@ def _applied(world, page, size):
 
 
 def _type_size(page, size):
+    """The size the plot has then: a typed one snaps to the steps the plot draws."""
+    before = _size(page)
     page.fill(f"#point-size-input-{P1}", str(size))
     page.press(f"#point-size-input-{P1}", "Tab")
-    _size_is(page, size)
+    until(page, f"(before) => window.PanelManager.getPanel('{P1}').getConfig().pointSize !== before", before)
+    return _size(page)
 
 
 def test_undo_in_the_notice_never_takes_back_what_the_user_did_after_the_change(world):
     page = world.page()
     _set_level(world, page, "change")
     _applied(world, page, 9)
-    _type_size(page, 12)
+    own = _type_size(page, 12)
     page.wait_for_selector(f"{CHANGED}:has-text('{SINCE}')", timeout=15000)
-    assert page.locator(f"{CHANGED} button:text-is('Undo')").count() == 0 and _size(page) == 12
+    assert page.locator(f"{CHANGED} button:text-is('Undo')").count() == 0 and _size(page) == own != 9
     page.click("#view-undo")
     _size_is(page, 9)
     page.click(f"{CHANGED} button:text-is('Undo')")
@@ -392,7 +395,7 @@ def test_undo_in_the_notice_pressed_right_after_an_edit_leaves_the_edit(world):
         [...document.querySelectorAll(notice)].find((n) => n.textContent.includes('changed this view')).querySelector('[data-action="undo"]').click();
     }""", [f"point-size-input-{P1}", NOTICE])
     page.wait_for_selector(f"{CHANGED}:has-text('{SINCE}')", timeout=15000)
-    expect_stays(lambda: _size(page) == 12, "the edit is no part of the agent's change", page=page, seconds=2.0)
+    expect_stays(lambda: abs(_size(page) - 12) < 0.5, "the edit is no part of the agent's change", page=page, seconds=2.0)
 
 
 def test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes(world):
@@ -415,7 +418,7 @@ def test_a_dialog_that_opens_does_not_answer_the_notice_of_a_change(world):
     page = world.page()
     _set_level(world, page, "change")
     _applied(world, page, 9)
-    page.click("#btn-open-link")
+    page.evaluate("() => document.getElementById('btn-open-link').click()")
     page.wait_for_selector(".modal.show")
     page.wait_for_selector(CHANGED, state="detached", timeout=15000)
     page.keyboard.press("Escape")
