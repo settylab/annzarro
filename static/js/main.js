@@ -2,7 +2,7 @@
  * Main Application Module for AnnZarro
  */
 import { fontsReady } from './utils/fonts.js';
-import { namesFor, namesMoved, withoutKeptNames, isStoreOf } from './utils/names-of-dataset.js';
+import { namesFor, namesMoved, isStoreOf } from './utils/names-of-dataset.js';
 import { namesArrival, namesReady } from './utils/names-notice.js';
 import { notifySettle, beginWork } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser, sentView } from './app/headless.js';

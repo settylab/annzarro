@@ -6665,7 +6665,7 @@
  ],
  "annzarro/tests/browser/test_portable_views.py": [
   "test_a_link_opened_on_other_cells_warns_first",
-  "test_a_link_opened_on_other_fields_names_them",
+  "test_a_link_opened_on_other_fields_says_which_part_changed",
   "test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg",
   "test_a_store_without_a_field_marks_it_and_switching_back_restores_it",
   "test_an_old_absolute_link_still_opens",
@@ -9845,7 +9845,8 @@
  ],
  "annzarro/tests/integration/test_export_figure_contents.py": [
   "test_from_the_figure_makes_the_same_figure",
-  "test_the_bytes_hold_no_word_the_plot_does_not_need"
+  "test_the_bytes_hold_no_word_the_plot_does_not_need",
+  "test_what_the_user_chose_changes_the_picture"
  ],
  "annzarro/tests/integration/test_export_gates.py": [
   "test_a_plot_that_is_drawn_twice_is_announced_and_its_file_is_the_reference",
@@ -13432,11 +13433,11 @@
   "a copied link drops the field names and keeps the folder below the data directory",
   "a downloaded panel set holds no absolute path and no field names",
   "a figure holds its own plot and nothing with a marker word in it",
+  "a panel goes in whole: a setting nobody knows comes through unchanged",
+  "a panel set file and a copied link keep every panel as it was; only the store and paths change",
   "a plot keeps which layer and statistic it shows: every key of every kind of source",
   "a table that filters the plot comes along with its filter, without its title and without columns the filter does not use",
-  "every key the schema lets a plot\\'s source hold is in the list, or is the history it forgets",
-  "every look setting of a plot is let in or named as left out",
-  "every setting the panel schema keeps is let into a figure or named as left out",
+  "a table the plot reads for more than its filter keeps its columns",
   "the export says what of the data a figure still holds",
   "the focused cell is in a figure only where it is drawn",
   "the names a grouping keeps of other datasets are in no figure",
