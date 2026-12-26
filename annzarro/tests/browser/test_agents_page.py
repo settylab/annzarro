@@ -388,7 +388,8 @@ def test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_da
     page.click("button:has-text('Review…')")
     dialog_open(page)
     dialog = page.inner_text(".agents-dialog")
-    assert "Let this agent see my current view" in dialog and "never the values" in dialog
+    assert "Let this agent see my current view" in dialog and "never the values" not in dialog
+    assert "the names of the groups of a column, how many cells each has, and the lowest and highest value of a column of numbers. Group names can be sample or patient ids." in dialog
     assert page.is_checked("#agents-allow-view") is False, "nothing is ticked by default beyond the open dataset"
     page.check("#agents-allow-view")
     page.click(".agents-dialog .btn-primary")
