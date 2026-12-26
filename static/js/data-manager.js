@@ -1253,7 +1253,8 @@ const DataManager = (function() {
      * @param {string[]} names
      */
     function cellRowHints(names) {
-        const known = _currentDataset ? _rowsFor(_currentDataset).rows : new Map();
+        // only read: the rows of a dataset stay while another one is open for a moment (one that does not open)
+        const known = _currentDataset && _cellRows.datasetPath === _currentDataset ? _cellRows.rows : new Map();
         const out = {};
         for (const name of names) {
             if (typeof name === 'string' && known.has(name)) out[name] = known.get(name);

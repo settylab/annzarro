@@ -11613,6 +11613,7 @@
   "an older server: no dataset_rows, no dataset-wide search, and a true message",
   "one row asked for by dataset row must come back as one row",
   "rows learned for a dataset are not used for another",
+  "the rows are only read for a view: one taken while another dataset opens, and does not open, loses none",
   "with the names on the server, a known row is located without a name lookup"
  ],
  "annzarro/tests/js/cell-methods.test.mjs": [
