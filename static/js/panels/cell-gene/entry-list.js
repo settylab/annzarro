@@ -42,7 +42,7 @@ export function createSectionList({ D, model, on }) {
     let drawnKey = null;
     let renaming = null;          // {index, draft}: the title being renamed, kept across the list's redraws
     const cards = [];             // the entity cards on the page now: their menus are destroyed when the list is drawn again
-    const redraw = createCardRedraw({ cards: () => cards, draw: repaint, menus: () => model().sections.map((s) => [s.gene ?? s.title, s.rows]) });
+    const redraw = createCardRedraw({ cards: () => cards, draw: repaint, menus: () => model().sections.map((s) => [s.of(), s.rows]) });
 
     /**
      * Genes / One row, a two-segment toggle (the radio pattern): one tab stop, the arrow keys move to the other segment and select it,
@@ -156,6 +156,7 @@ export function createSectionList({ D, model, on }) {
     /** Draw the list again, keeping the focus on the same control of the same section. */
     function repaint() {
         const m = model();
+        drawnKey = keyOf(m);
         const active = document.activeElement;
         const at = active && list.contains(active) ? active.closest('.az-card') : null;
         const cls = at ? ['az-card__head', 'az-card__more', 'cgene-chip__x'].map((c) => `.${c}`).find((c) => active.matches(c)) || (active.closest('.cgene-section__rows') ? '.cgene-section__rows [aria-checked="true"]' : null) : null;
@@ -169,10 +170,12 @@ export function createSectionList({ D, model, on }) {
         if (target) target.focus();
     }
 
+    const keyOf = (m) => JSON.stringify(m, (k, v) => (typeof v === 'function' ? undefined : v));
+
     /** Paint when what the list shows changed (never per frame). */
     function paint() {
-        const key = JSON.stringify(model(), (k, v) => (typeof v === 'function' ? undefined : v));
-        if (key !== drawnKey && redraw.paint()) drawnKey = key;
+        const key = keyOf(model());
+        if (key !== drawnKey) redraw.paint();
     }
 
     /** The ⋯ menus are pop-overs: they close themselves on a click elsewhere and on Escape. */
@@ -212,11 +215,11 @@ function ruleOf(config, section, r, { baseThreshold, sizeDrawn }) {
 export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThreshold, sizeDrawn, hasGene }) {
     return {
         sections: config.sections.map((section) => {
-            if (isGeneEntry(section)) return { gene: section.gene, missing: !hasGene(section.gene) };
+            if (isGeneEntry(section)) return { of: () => section, gene: section.gene, missing: !hasGene(section.gene) };
             const r = resolveSource(section.source);
             const title = sectionTitle(section, () => r.title);
             return {
-                title, rows: section.rows, word: r.kind && title === r.title ? KIND_WORD[r.kind] || r.kind : '',
+                of: () => section, title, rows: section.rows, word: r.kind && title === r.title ? KIND_WORD[r.kind] || r.kind : '',
                 // `signature · 8 genes`, or `signature Source · 8 genes` when the title is the user's own; the first genes after it
                 // a source that cannot be read yet has no count to give (the note says what is waited for)
                 summary: r.kind ? [`${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''}`, r.recipe && sectionLine(r)].filter(Boolean).join(' · ') : r.empty,

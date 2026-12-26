@@ -204,3 +204,21 @@ def test_every_action_of_a_section_card_works_from_its_menu(page, served):
     page.click(f"{TP} .cgene-section[data-index='0'] .cgene-section__rows [data-rows='set']")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[0].rows === 'set'", P)
     assert n() == 1
+
+
+def test_a_change_under_an_open_menu_of_a_section_is_drawn_when_it_closes_and_so_is_its_undo(page, served):
+    _open(page, served, {P: _plot(cellAxis=OBS, sections=[{"source": S1, "rows": "genes"}]), GA: _grouping(), S1: _sig(S1, "Markers", GENES[0:3])}, open_ids=(P, GA, S1))
+    _drawn(page)
+    summary = f"{TP} .cgene-section .az-card__summary"
+    shows = "([s, text]) => document.querySelector(s).textContent === text"
+    genes = "([id, genes]) => window.PanelManager.getPanel(id).updateConfig({genes})"
+    until(page, shows, [summary, "signature · 3 genes"])
+    page.click(f"{TP} .cgene-section .az-card__more")
+    page.wait_for_selector(MENU)
+    page.evaluate(genes, [S1, GENES[0:5]])
+    _drawn(page)
+    assert page.locator(MENU).count() == 1, "the change closed the menu under the pointer"
+    page.keyboard.press("Escape")
+    until(page, shows, [summary, "signature · 5 genes"])
+    page.evaluate(genes, [S1, GENES[0:3]])
+    until(page, shows, [summary, "signature · 3 genes"])
