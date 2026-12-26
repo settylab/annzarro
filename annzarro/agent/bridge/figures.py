@@ -124,6 +124,8 @@ def localise(result: dict, read: Callable[[str], Optional[dict]], instance: str,
             return {"fetch_error": "The figure could not be saved on this computer."}
 
     for item in targets:
+        for ours in ("path", "fetch_error"):          # only this program says them
+            item.pop(ours, None)
         if item["uri"] not in done:
             done[item["uri"]] = fetch(item["uri"]) if len(done) < MAX_FIGURES else {"fetch_error": "Too many figures in one answer; call get_render again for the rest."}
         item.update(done[item["uri"]])
