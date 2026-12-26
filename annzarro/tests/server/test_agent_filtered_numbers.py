@@ -7,7 +7,7 @@ import pytest
 from annzarro.server.agent import grants, render_tools, renders, told
 from annzarro.tests.server.agent_helpers import make_world, Page, upload
 from annzarro.tests.server.test_agent_mcp import call, on_disk
-from annzarro.tests.server.test_agent_proposals import doc, TILE, World
+from annzarro.tests.server.test_agent_proposals import doc, PAGE, TILE, World
 from annzarro.tests.server.test_agent_renders import CLAIM, document, Env, png
 
 WHERE = {"where": [{"col": "a_column", "op": ">", "value": 7}]}
@@ -165,9 +165,51 @@ def test_the_view_of_the_user_tells_its_numbers_only_without_a_condition(tmp_pat
         assert not is_error and "filtered" not in out
         told_.append({**out, "age_s": 0})
     assert (told_[0] == told_[1]) is (name is not None)
-    assert told_[0]["panels"][TILE]["coverage"].get("shown") == (37 if name is None else None)
+    assert told_[0]["panels"][TILE] == ({**record(37)} if name is None else {"state": "shown"})
     world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "values": True})
     assert call(world.client, world.token, "get_view")[0]["panels"][TILE]["coverage"]["shown"] == 38
+
+
+STATES = ("ready", "nodata", "refused", "question", "cancelled")
+
+
+@pytest.mark.parametrize("level,mode", [("change", "replace"), ("add", "add")])
+def test_a_set_applied_without_a_press_says_shown_or_failed_and_nothing_finer(tmp_path, level, mode):
+    world = World(tmp_path)
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    assert world.page.post(f"grants/{world.gid}/level", {"level": level, "page": PAGE}).status_code == 200
+    pid = world.ok(set=with_condition(doc(), "table filter"), mode=mode)["proposal"]
+    assert world.accept(pid, auto=True).status_code == 200
+    seen = {}
+    for state in (*STATES, "error"):
+        assert world.result(pid, "accepted", panels={TILE: {**record(37), "state": state}}).status_code == 200
+        for tool in ("get_proposal", "wait_for_decision"):
+            seen.setdefault(state, []).append(world.tool(tool, pid)[0]["result"]["panels"])
+    assert all(seen[state] == [{TILE: {"state": "shown"}}] * 2 for state in STATES), seen
+    assert seen["error"] == [{TILE: {"state": "failed"}}] * 2
+    world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "values": True})
+    assert world.get(pid)["result"]["panels"][TILE]["state"] == "error"
+
+
+def test_after_a_press_the_state_and_the_reasons_stay(tmp_path):
+    world = World(tmp_path)
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    pid = world.ok(set=with_condition(doc(), "table filter"))["proposal"]
+    assert world.accept(pid).status_code == 200
+    world.result(pid, "accepted", panels={TILE: {**record(37), "state": "nodata"}})
+    got = world.get(pid)["result"]["panels"][TILE]
+    assert got["state"] == "nodata" and got["coverage"]["gaps"][0]["reason"] == "filtered"
+
+
+def test_a_view_with_a_condition_says_shown_or_failed_whoever_put_the_condition_there(tmp_path):
+    world = World(tmp_path)
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    view, seen = with_condition(doc(), "table filter")["view"], {}
+    for state in (*STATES, "error"):
+        world.page.put("view", upload(view=view, panels={TILE: {**record(37), "state": state}}))
+        seen[state] = call(world.client, world.token, "get_view")[0]["panels"]
+    assert all(seen[state] == {TILE: {"state": "shown"}} for state in STATES), seen
+    assert seen["error"] == {TILE: {"state": "failed"}}
 
 
 def test_what_is_a_condition():

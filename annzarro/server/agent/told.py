@@ -149,6 +149,12 @@ def without_numbers(value, key=""):
     return _DROP if isinstance(value, (int, float)) and not isinstance(value, bool) else value
 
 
+def shown_or_failed(panels):
+    """The page's records of the panels as ``shown`` or ``failed`` alone. Whether a condition leaves anything is an answer of the data, and a set applied
+    without a press can ask it again and again: its state, its notices and what is missing are not told. ``None`` where the page said nothing."""
+    return panels and {k: v and {"state": "failed" if v.get("state") == "error" else "shown"} for k, v in panels.items()}
+
+
 def subset_not_applied(record) -> bool:
     """Whether the drawing shows other cells than the set asked for. The comparison is the shared one (``filter_intent.same_subset``: the
     server's own canonical form of what the set wrote), never a raw compare of the two."""

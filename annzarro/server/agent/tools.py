@@ -390,7 +390,7 @@ def get_view(ctx, args):
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."}
     if found.pop("filtered") and not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
-        found["panels"] = told.without_numbers(found["panels"])
+        found["panels"] = told.shown_or_failed(found["panels"])      # the condition may be one an agent set without a press
     return {**found, "dataset": _told(ctx, found["dataset"]), "note": VIEW_DATA_NOTE}
 
 
