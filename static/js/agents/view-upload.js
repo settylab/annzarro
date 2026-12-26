@@ -28,11 +28,12 @@ const rightsIn = (state) => JSON.stringify(sharing(state).map((g) => [g.id, g.ve
 /**
  * The body of `PUT view` from a view, the panel records (`inspect()`'s object keyed by panel id, or null when the page cannot say) and
  * `dormant`: how many parts of the user's kept filter this dataset lacks. Only that count goes: never the parts themselves (filter-intent design, M2).
- * `page` is this page load's id (16 hex) and `dataset` the open dataset's path as the listing spells it; the view has no such key and gains none.
+ * `drawn`: the open plots the user added from an agent's drawing (`{panel id: drawing id}`), left out where there are none. `page` is this page load's id (16 hex) and `dataset` the open dataset's path as the listing spells it; the view has no such key and gains none.
  */
 // export-unused-ok: the body's shape is unit-tested on its own
-export function viewBody(view, ids, records, dormant, page, dataset) {
-    const body = { page, dataset, view, panels: panelRecords(ids, records), dormant };
+export function viewBody(view, ids, records, dormant, page, dataset, drawn = {}) {
+    const added = Object.fromEntries(Object.entries(drawn).filter(([id]) => ids.includes(id)));
+    const body = { page, dataset, view, panels: panelRecords(ids, records), dormant, ...(Object.keys(added).length ? { drawn: added } : {}) };
     // the contract's shape judges the body; a refused key keeps the sentence of the check it replaced, and the first failing key stays the same
     const refused = REFUSED[refusal(bodyOf('view_put'), { ...body, page: String(page) })];
     if (refused) throw new Error(refused);
@@ -85,9 +86,10 @@ const RESEND_MS = ms('viewResendS');
  * @param {() => number} [env.now] - the clock (a test passes its own)
  * @param {() => boolean} [env.isLocked] - whether this page is locked: a locked page sends nothing, whatever the server holds
  * @param {() => void} [env.soon] - called when a view should go but cannot yet (no dataset open, not settled, a card): the caller offers the state again shortly
+ * @param {() => object} [env.readDrawn] - `{panel id: drawing id}` of the plots added from an agent's drawing
  * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
-export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, settled = viewSettled, epoch = viewEpoch, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, soon = () => {}, isLocked = () => false }) {
+export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, readDrawn = () => ({}), settled = viewSettled, epoch = viewEpoch, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, soon = () => {}, isLocked = () => false }) {
     if (typeof readView !== 'function' || typeof readDataset !== 'function') throw new Error('a wrong view is worse than none: the applied view and the open dataset are required');
     let last = null;
     let heldAnswer = null;
@@ -115,7 +117,7 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
                 if (!dataset) return notYet();
                 const view = await readView();
                 if (!view) return notYet();
-                const body = viewBody(view, panelIdsOf(view), await readRecords(), await readDormant(), page, dataset);
+                const body = viewBody(view, panelIdsOf(view), await readRecords(), await readDormant(), page, dataset, readDrawn());
                 sig = JSON.stringify(body);
                 if (refused && sig === refused.sig && rights === refused.rights) return false;
                 // `=== false`: a server that does not say (an older one) never triggers it. One send per answer: the same answer offered again

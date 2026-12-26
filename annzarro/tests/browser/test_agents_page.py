@@ -991,11 +991,11 @@ OPEN_TILES = "() => window.PanelManager.getActivePanels().map((p) => p.getId())"
 ALL_PANELS = "() => window.PanelManager.getAllPanels().map((p) => p.getId())"
 
 
-def _drawn_plot(browser, root, *, dataset="fixture_small.zarr", table=None, elsewhere=()):
+def _drawn_plot(browser, root, *, dataset="fixture_small.zarr", table=None, elsewhere=(), see_view=False):
     """A page with one Cell Plot open, and one more of the same dataset under Drawn for you."""
     mock = AgentMock()
     mock.other_files.update(elsewhere)
-    mock.grants = [grant("g1")]
+    mock.grants = [grant("g1", see_view=see_view)]
     config = {"id": "cell-plot-D", "title": "Drawn by the agent", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
               "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None, "color": {"type": "obs", "key": "cell_type", "column": ""}}
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": dataset, "thumb_url": "/x.png",
@@ -1007,12 +1007,34 @@ def _drawn_plot(browser, root, *, dataset="fixture_small.zarr", table=None, else
     page.wait_for_function("() => !document.querySelector('.tile[aria-busy=true]')")
     _panel(page)
     page.wait_for_selector(".agents-drawn-plot")
+    ctx.agent_mock = mock
     return ctx, page
+
+
+def _until(page, condition, what, seconds=60):
+    end = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < end, what
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")      # lets the page and the route handlers run
 
 
 def _add_to_view(page, says):
     page.click(".agents-drawn-plot button:has-text('Add to view')")
     page.wait_for_function("(t) => document.querySelector('.agents-drawn [role=status]').textContent === t", arg=says)
+
+
+def test_the_view_an_agent_may_see_names_the_plot_that_came_from_a_drawing(on_server, browser):
+    root, _ = on_server
+    ctx, page = _drawn_plot(browser, root, see_view=True)
+    mock = ctx.agent_mock
+    _until(page, lambda: mock.views, "the view was not sent")
+    assert "drawn" not in mock.count("PUT", "view")[-1]["body"]
+    _add_to_view(page, "Added to your view.")
+    new = next(i for i in page.evaluate(OPEN_TILES) if i != "cell-plot-K")
+    _until(page, lambda: mock.count("PUT", "view")[-1]["body"].get("drawn") == {new: "d1"}, "the plot is not named")
+    page.click("#view-undo")
+    _until(page, lambda: "drawn" not in mock.count("PUT", "view")[-1]["body"], "a plot that is gone is still named")
+    ctx.close()
 
 
 def test_add_to_view_opens_the_drawn_plot_and_undo_takes_it_back(on_server, browser):

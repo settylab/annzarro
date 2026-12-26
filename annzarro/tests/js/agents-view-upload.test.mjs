@@ -305,3 +305,10 @@ test("a view is sent only while the dataset it was read on is the open one", asy
         assert.equal(sent[0].dataset, "other.zarr");
     }
 });
+
+test('the body names the open plots that came from a drawing, and has no such key without one', () => {
+    const view = { v: 1 };
+    const drawn = { 'cell-plot-new': '0123456789abcdef', 'cell-plot-closed': 'fedcba9876543210' };
+    assert.deepEqual(viewBody(view, ['cell-plot-a', 'cell-plot-new'], null, 0, PAGE, DATASET, drawn).drawn, { 'cell-plot-new': '0123456789abcdef' });
+    assert.equal('drawn' in viewBody(view, ['cell-plot-a'], null, 0, PAGE, DATASET, drawn), false);
+});

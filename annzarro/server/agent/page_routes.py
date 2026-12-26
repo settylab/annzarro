@@ -11,7 +11,7 @@ import re
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, told, tokens, views
+from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, told, tokens, view_form, views
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server import access, confinement
 from annzarro.server.policy import agents as settings
@@ -54,9 +54,11 @@ VIEW_BODY = Shape({"page": {"type": "string", "pattern": PAGE_ID},
                    "dataset": {"type": "string", "minLength": 1, "maxLength": MAX_DATASET_PATH},
                    "view": {"type": "object"},
                    "panels": {"type": ["object", "null"], "default": None},
-                   "dormant": {"type": "integer", "minimum": 0, "maximum": MAX_DORMANT, "default": 0}},
+                   "dormant": {"type": "integer", "minimum": 0, "maximum": MAX_DORMANT, "default": 0},
+                   "drawn": {"type": ["object", "null"], "default": None}},
                   required=("page", "dataset", "view"),
-                  about="the view the page has applied, the records of its panels, and how many parts of the kept filter the dataset lacks")
+                  about="the view the page has applied, the records of its panels, how many parts of the kept filter the dataset lacks, and which "
+                        "plots the user added from a drawing")
 
 
 def _config():
@@ -598,7 +600,7 @@ def revoke_all():
 
 def view_upload(body):
     """``PUT view``'s body as the server takes it (M2-CONTRACT 3h item 2), or None: ``{"page", "dataset", "view", "panels",
-    "dormant"}``. ``VIEW_BODY`` says what it holds; nothing else of the page's state (above all the user's filter intent) is taken. A pure
+    "dormant", "drawn"}``. ``VIEW_BODY`` says what it holds; nothing else of the page's state (above all the user's filter intent) is taken. A pure
     function: the page's test mock accepts a body through it and nothing else."""
     return None if VIEW_BODY.refusal(body) is not None else VIEW_BODY.clean(body)
 
@@ -618,7 +620,8 @@ def put_view():
     dataset = datasets.whole(_config(), g.agent_user, upload["dataset"])
     with datasets.telling(_config(), g.agent_user, {"datasets": [dataset]}):          # what is kept is told to agents
         view, panels = views.normal(upload["view"], upload["panels"])
-    if not views.put(_config(), _user(), upload["page"], dataset, view, panels, upload["dormant"], told.has_condition(upload["view"])):
+    if not views.put(_config(), _user(), upload["page"], dataset, view, panels, upload["dormant"], told.has_condition(upload["view"]),
+                     view_form.added_plots(upload["drawn"])):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})
 

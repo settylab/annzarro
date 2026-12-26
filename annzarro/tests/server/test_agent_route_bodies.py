@@ -411,9 +411,9 @@ def _view(**kw):
 
 def test_view_upload_returns_the_normal_form_with_defaults():
     assert page_routes.view_upload({"page": PAGE, "dataset": "SAMPLE_A", "view": {"v": 1}}) == \
-        {"page": PAGE, "dataset": "SAMPLE_A", "view": {"v": 1}, "panels": None, "dormant": 0}
+        {"page": PAGE, "dataset": "SAMPLE_A", "view": {"v": 1}, "panels": None, "dormant": 0, "drawn": None}
     assert page_routes.view_upload({"page": PAGE, "dataset": "SAMPLE_A", "view": {}, "panels": {"p": 1}, "dormant": 7}) == \
-        {"page": PAGE, "dataset": "SAMPLE_A", "view": {}, "panels": {"p": 1}, "dormant": 7}
+        {"page": PAGE, "dataset": "SAMPLE_A", "view": {}, "panels": {"p": 1}, "dormant": 7, "drawn": None}
 
 
 VIEW_REFUSED = [

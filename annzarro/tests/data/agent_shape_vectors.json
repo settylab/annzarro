@@ -6521,6 +6521,78 @@
     "view": {}
    },
    "refusal": "dormant"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": {},
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": null,
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": true,
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": "drawn"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": 0,
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": "drawn"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": 1.5,
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": "drawn"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": "",
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": "drawn"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": "x",
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": "drawn"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "drawn": [],
+    "page": "0123456789abcdef",
+    "view": {}
+   },
+   "refusal": "drawn"
   }
  ]
 }

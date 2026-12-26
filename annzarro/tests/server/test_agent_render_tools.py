@@ -272,3 +272,22 @@ def test_a_queued_drawing_says_where_a_box_holds_few_values_and_which_key_has_no
     out = call(world, gid, set=told)
     assert out["status"] == "waiting_for_user"
     assert [f["code"] for f in out["findings"]] == ["few_values"] and "group_cells" in out["findings"][0]["hint"]
+
+
+def test_get_view_names_the_plots_the_user_added_from_this_agents_drawings_and_no_others(world):
+    from annzarro.server.agent import tools
+    from annzarro.tests.server.agent_helpers import upload
+    mine, others = world.agent(), world.agent()
+    for gid in (mine, others):
+        assert world.page.post(f"grants/{gid}/scope", {"see_view": True}).status_code == 200
+    rid, theirs = world.make(mine)["id"], world.make(others)["id"]
+    view = {"v": 1, "layout": {"hierarchy": [{"type": "tile", "id": "cell-plot-new"}]}}
+
+    def seen(gid, drawn):
+        body = upload(view=view, **({"drawn": drawn} if drawn is not None else {}))
+        assert world.page.put("view", body).status_code == 200
+        return tools.get_view(tools.Context(world.app.config, world.grant(gid), False, None), {})
+    drawn = {"cell-plot-new": rid, "cell-plot-b": theirs, "cell-plot-c": "f" * 16, "no panel": rid, "cell-plot-d": 7}
+    assert seen(mine, drawn)["added"] == {"cell-plot-new": rid}
+    assert seen(others, drawn)["added"] == {"cell-plot-b": theirs}
+    assert "added" not in seen(mine, None) and "added" not in seen(mine, {"cell-plot-b": theirs})

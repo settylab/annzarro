@@ -709,6 +709,13 @@
             "minimum": 0,
             "maximum": 10000,
             "default": 0
+          },
+          "drawn": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "default": null
           }
         },
         "required": [
@@ -717,7 +724,7 @@
           "view"
         ],
         "additionalProperties": false,
-        "about": "the view the page has applied, the records of its panels, and how many parts of the kept filter the dataset lacks"
+        "about": "the view the page has applied, the records of its panels, how many parts of the kept filter the dataset lacks, and which plots the user added from a drawing"
       }
     },
     "activity": {

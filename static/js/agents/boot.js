@@ -7,6 +7,7 @@
  * take the key out of the address, and start the state polling. A page with no sign-in and no token is locked; where `hello` says that
  * visitors may have agents, its user can go on as a visitor (visitor.js).
  */
+import { addedFrom } from './drawn-add.js';
 import { appUrl } from '../utils/app-url.js';
 import { ownNavigation } from '../utils/own-navigation.js';
 import { DatasetState } from '../utils/dataset-state.js';
@@ -83,6 +84,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
         proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },
         onDataset: (fn) => DatasetState.subscribe(fn),
         readView: () => SessionManager.captureView(),
+        readDrawn: addedFrom,
         ready: () => SessionManager.isReady(),
         cardShowing: () => !!doc.querySelector('#open-link-modal.show'),     // the card that asks "open this?" (a link, a set): its view is not the user's yet
         openDatasets: () => { const d = DatasetState.get(); return d && d.path && d.status === 'open' ? [{ path: d.path, label: d.label || d.path }] : []; },

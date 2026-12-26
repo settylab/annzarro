@@ -392,7 +392,15 @@ def get_view(ctx, args):
     if found.pop("filtered") and not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
         found["panels"] = told.shown_or_failed(found["panels"])      # the condition may be one an agent set without a press
         found["view"] = view_form.without_automatic(found["view"])
-    return {**found, "dataset": _told(ctx, found["dataset"]), "note": VIEW_DATA_NOTE}
+    added = _of_own_drawings(ctx, found.pop("drawn"))
+    return {**found, "dataset": _told(ctx, found["dataset"]), **({"added": added} if added else {}), "note": VIEW_DATA_NOTE}
+
+
+def _of_own_drawings(ctx, drawn) -> dict:
+    """Those of ``drawn`` (``{panel id: drawing id}``, as the page says it) whose drawing this agent asked for and the server still keeps."""
+    from . import renders
+    kept = renders.read(ctx.config)["requests"] if drawn else {}
+    return {panel: rid for panel, rid in drawn.items() if rid in kept and kept[rid]["user"] == ctx.user and kept[rid]["grant"] == ctx.grant["id"]}
 
 
 def _log(ctx, what, dataset, after=""):
@@ -514,7 +522,8 @@ TOOLS = {
                      + VIEW_NOTE, {}, (), "read",
                      {"dataset": "The dataset of the view; null until the page has sent one.", "age_s": "Seconds since the page sent it.",
                       "view": "The view as the page keeps it.", "panels": "What the page reports of each open panel.",
-                      "dormant": "How many filter conditions of other datasets are kept and not applied here.", "note": "How to read the answer."},
+                      "dormant": "How many filter conditions of other datasets are kept and not applied here.", "added": "The panels the user added from a drawing of yours: panel id to drawing id. Only when there are any, while the drawing is kept.",
+                      "note": "How to read the answer."},
                      (*_SCOPE, "no_page"), "The newest view of a dataset this agent holds; `dataset` is null until the page has sent one."),
 }
 

@@ -41,7 +41,7 @@ function plotRow(api, drawn, panel, note) {
             const detail = await api.get(drawn.id);
             const late = notNow(drawn);                  // the view may have changed while the answer was on its way
             if (late) { note(late); return; }
-            addPlot(detail.panels_detail.find((p) => p.panel === panel.id).panel_set.document, panel);
+            addPlot(detail.panels_detail.find((p) => p.panel === panel.id).panel_set.document, panel, drawn.id);
             note('Added to your view.');
         } catch { note('That plot could not be added.'); } finally { adding = false; }
     };

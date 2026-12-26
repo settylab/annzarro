@@ -66,16 +66,16 @@ def _change(config, user, mutate) -> None:
                 pass
 
 
-def put(config, user, page, dataset, view, panels, dormant=0, filtered=True) -> bool:
+def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, drawn=None) -> bool:
     """Keep the page's view (already in normal form); False when it is too large. ``filtered``: it chooses cells or genes by a condition
-    (``told.has_condition``, of the upload: the normal form does not hold a table's conditions)."""
+    (``told.has_condition``, of the upload: the normal form does not hold a table's conditions). ``drawn``: ``{panel id: drawing id}`` of the plots the user added from a drawing."""
     try:
         size = len(json.dumps({"view": view, "panels": panels}, separators=(",", ":")))
     except (TypeError, ValueError):
         return False
     if size > MAX_BYTES:
         return False
-    entry = {"dataset": dataset, "view": view, "panels": panels, "dormant": dormant, "filtered": bool(filtered), "at": time.time(),
+    entry = {"dataset": dataset, "view": view, "panels": panels, "dormant": dormant, "filtered": bool(filtered), "drawn": drawn or {}, "at": time.time(),
              "account": tokens.account_of(config, user)}
     _change(config, user, lambda pages: pages.__setitem__(page, entry))
     return True
@@ -83,13 +83,13 @@ def put(config, user, page, dataset, view, panels, dormant=0, filtered=True) -> 
 
 def get(config, user, name_of, of=None):
     """The newest kept view whose dataset ``name_of(dataset)`` knows (the grant's own name for it, else None), as ``get_view`` answers
-    it: ``{"dataset", "age_s", "view", "panels", "dormant", "filtered"}``; None when there is none. ``of``: only the views these page loads sent."""
+    it: ``{"dataset", "age_s", "view", "panels", "dormant", "filtered", "drawn"}``; None when there is none. ``of``: only the views these page loads sent."""
     kept = _read(config, user)
     for entry in sorted((v for load, v in kept.items() if of is None or load in of), key=lambda v: v["at"], reverse=True):
         name = name_of(entry["dataset"])
         if name is not None:
             return {"dataset": name, "age_s": max(0, int(time.time() - entry["at"])), "view": entry["view"],
-                    "panels": entry["panels"], "dormant": entry["dormant"], "filtered": entry.get("filtered", True)}
+                    "panels": entry["panels"], "dormant": entry["dormant"], "filtered": entry.get("filtered", True), "drawn": entry.get("drawn") or {}}
     return None
 
 

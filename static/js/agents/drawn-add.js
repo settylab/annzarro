@@ -13,6 +13,7 @@ import { decodeViewPayload, parseDeepLinkLocation } from '../utils/deeplink.js';
 import { usersOf } from '../utils/panel-references.js';
 
 const added = new Set();      // the ids of the panels added on this page, a plot before what it reads
+const drawnFrom = new Map();  // the id of an added plot -> the drawing it came from
 let watching = false;
 
 /** The ids of the panels, open and closed, that the view in the address holds. */
@@ -50,8 +51,11 @@ export function notNow(drawn) {
     return isOfOpen(drawn, proposalHost().dataset()) ? null : 'This plot belongs to another dataset. Open that one, then add it.';
 }
 
-/** Open the drawn plot `panel` of the panel set `document`. Throws where it did not open, and leaves nothing of it on the page. */
-export function addPlot(document, panel) {
+/** `{panel id: drawing id}` of the plots added on this page, since it was loaded. */
+export const addedFrom = () => Object.fromEntries(drawnFrom);
+
+/** Open the drawn plot `panel` of the panel set `document`, which the drawing `drawing` (its id) holds. Throws where it did not open, and leaves nothing of it on the page. */
+export function addPlot(document, panel, drawing) {
     const entries = plotEntries(document, panel);
     const ids = entries.map((entry) => entry.id);
     try {
@@ -61,5 +65,6 @@ export function addPlot(document, panel) {
         throw error;
     }
     for (const id of ids) added.add(id);
+    drawnFrom.set(ids[0], drawing);
     if (!watching) { watching = true; proposalHost().onStep(stepped); }
 }

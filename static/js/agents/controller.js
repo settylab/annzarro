@@ -96,6 +96,7 @@ export function createController(env) {
         send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked', page: pageId,
         // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)
         readView: async () => (env.readView ? env.readView() : null),
+        readDrawn: () => (env.readDrawn ? env.readDrawn() : {}),
         readDataset: () => { const d = env.openDatasets()[0]; return d && (!env.ready || env.ready()) ? d.path : null; },
         cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
         // a page that is still opening its dataset would else wait for the next question, up to 20 s: its agent asks for the view before that

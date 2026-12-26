@@ -342,6 +342,11 @@ def without_automatic(view):
     return view
 
 
+def added_plots(drawn) -> dict:
+    """``{panel id: drawing id}`` of the plots the user added from a drawing, as the page says it: well-formed ids only."""
+    return {k: v for k, v in list((drawn or {}).items())[:MAX_PANELS] if panel_type(k) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{16}", v)}
+
+
 def known_panels(panels):
     """The entries of ``panels`` whose id names a panel type (None for no object)."""
     return {k: v for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)} if isinstance(panels, dict) else None
