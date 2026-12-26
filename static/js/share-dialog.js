@@ -10,6 +10,7 @@ import { sayCopied } from './utils/copied-mark.js';
 import { csrfFetch } from './utils/csrf.js';
 import { decodeViewPayload, parseDeepLinkLocation } from './utils/deeplink.js';
 import { readJson } from './utils/load-scope.js';
+import { dateLabel as day } from './utils/dataset-browser-model.js';
 
 const LINKS = '/api/v1/share/links';
 const DAYS = 7;
@@ -30,7 +31,6 @@ const button = (text, cls, onclick) => {
     el.addEventListener('click', () => onclick(el));
     return el;
 };
-const day = (seconds) => new Date(seconds * 1000).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
 /** The server's answer; its own sentence is thrown where it refuses. */
 async function ask(path, body = null) {

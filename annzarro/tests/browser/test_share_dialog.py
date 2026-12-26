@@ -79,10 +79,11 @@ def test_one_press_makes_one_link_below_the_warning(world, size):
     top = lambda at: page.locator(at).bounding_box()["y"]     # noqa: E731
     assert top(".share-warning") < top("text=Make link") and page.locator(f"{DIALOG} >> text=Copy link").is_hidden()
     assert page.locator(".share-warning").inner_text().startswith("Anybody who gets this link can see and copy the whole dataset")
-    _make(page)
+    who = f"Jane at {size[0]}"
+    _make(page, who)
     again = page.locator("text=Make another link")
     expect(again).to_be_disabled()
-    expect(page.locator(".share-link-row >> text=Jane")).to_have_count(1)
+    expect(page.locator(".share-link-row", has_text=who)).to_have_count(1)
     assert top("text=Make another link") < top(".share-links")
     page.fill("#share-for", "Sam")
     expect(again).to_be_enabled()
@@ -108,18 +109,18 @@ def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
 def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it_ends(world):
     owner = _owner(world)
     _open(owner)
-    lid, address = _make(owner)
+    lid, address = _make(owner, "Rosa")
     context = world.browser.new_context(viewport={"width": 1440, "height": 900})
     world.contexts.append(context)
     page, refused, errors = context.new_page(), [], []
-    page.on("response", lambda r: refused.append((r.status, r.url)) if r.status >= 400 else None)
+    page.on("response", lambda r: refused.append(f"{r.status} {r.url} on {r.frame.url}") if r.status >= 400 else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(address)
     page.get_by_text("It then opens only in this browser.").wait_for()
     page.click("#share-open")
     page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
     page.wait_for_function(DRAWN, timeout=60000)
-    assert errors == [] and refused == []                                          # nothing is asked that a guest is not given
+    assert "\n".join(errors + refused) == ""                                          # nothing is asked that a guest is not given
     name = page.locator("#dataset-button")
     expect(name).to_be_disabled()
     expect(name).to_have_text("a.zarr")
@@ -131,8 +132,8 @@ def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it
     kept = page.evaluate("() => Object.keys(localStorage)")
     assert not [key for key in kept if "a.zarr" in (page.evaluate("(k) => localStorage.getItem(k)", key) or "")], kept
 
-    owner.locator(".share-link-row", has_text="Jane").locator("text=End now").click()
-    expect(owner.locator(".share-link-row", has_text="Jane")).to_contain_text("Ended")
+    owner.locator(".share-link-row", has_text="Rosa").locator("text=End now").click()
+    expect(owner.locator(".share-link-row", has_text="Rosa")).to_contain_text("Ended")
     page.evaluate("() => fetch('/api/v1/data/obs?dataset_path=a.zarr')")         # as any panel asks
     expect(page.locator("#share-over")).to_have_text("This link has ended. What is on this page stays until you close it.")
     page.reload()
