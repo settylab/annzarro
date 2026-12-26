@@ -17,6 +17,9 @@ CONDITIONS = {
     "table search": {"config": {"searchText": "abc"}},
     "colour limits": {"config": {"hideOutliers": True, "colorMax": 7}},
     "levels": {"config": {"x": {"source": {}, "levels": ["a"]}}},
+    "ticked levels": {"config": {"x": {"source": {}, "ticked": ["a"], "fixed": True}}},
+    "unticked levels": {"config": {"x": {"source": {}, "unticked": ["a"]}}},
+    "sets": {"config": {"sets": [{"source": {}, "member": {"op": ">", "value": 7}}]}},
     "bins": {"config": {"x": {"source": {}, "binning": {"range": [0, 7]}}}},
 }
 

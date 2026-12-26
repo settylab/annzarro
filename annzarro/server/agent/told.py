@@ -117,9 +117,10 @@ def strictest(held) -> str:
 # ---- the numbers of a set with a condition ---------------------------------------------------------------------------------------------
 
 #: The keys, at any depth of a set, that choose cells or genes by a value: the subset's and a table's filter, a table's search, a factor's levels and
-#: bins, what a Cell Plot or Gene Plot hides outside its colour limits, the smallest group kept. A number of cells to draw (``n``) is no condition.
-CONDITIONS = frozenset({"where", "criteria", "searchText", "filteredCells", "filteredGenes", "subsettedGenes", "levels", "binning", "hideOutliers",
-                        "small", "minSize"})
+#: bins, the members of a set, what a Cell Plot or Gene Plot hides outside its colour limits, the smallest group kept. A number of cells to draw
+#: (``n``) is no condition.
+CONDITIONS = frozenset({"where", "criteria", "searchText", "filteredCells", "filteredGenes", "subsettedGenes", "levels", "ticked", "unticked",
+                        "member", "binning", "hideOutliers", "small", "minSize"})
 _COUNTED = re.compile(r"(?<![^\W\d])\d")         # a number of a sentence, and not the digit of a name (CD8A)
 
 
