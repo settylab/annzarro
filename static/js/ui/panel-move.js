@@ -175,7 +175,7 @@ export function installPanelMove({ container, reveal }) {
         if (!mode) return;
         const m = mode;
         if (!container.contains(m.tile)) { cancel('Move canceled: the panel is gone.'); return; }
-        const dt = Math.min(64, now - m.last) / 1000;
+        const dt = Math.min(64, Math.max(0, now - m.last)) / 1000;      // a frame's time is its beginning: the first one can lie before the move's
         m.last = now;
         let changed = false;
         if (m.point) {
