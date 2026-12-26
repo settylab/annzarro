@@ -328,14 +328,16 @@ def test_choosing_a_dataset_for_a_view_marks_the_stores_that_match_it(browser, s
         ctx.close()
 
 
-def test_a_link_opened_on_other_fields_names_them(browser, servers):
+def test_a_link_opened_on_other_fields_says_which_part_changed(browser, servers):
     link = _shared_view(browser, servers)
     ctx, page, errors = _page(browser)
     try:
         page.goto(link.replace("dataset_path=fixture_small.zarr", "dataset_path=fields.zarr"))
         _drawn(page)
         text = " ".join(_notices(page))
-        assert "Same cells and genes" in text and "obs/leiden is not in this store" in text
+        # a link holds no field names, so the notice says which part changed and not which column
+        assert "Same cells and genes, other fields" in text and "obs changed" in text, text
+        assert "is not in this store" not in text and "added" not in text, text
         assert page.query_selector(".notification-ask") is None
         assert not errors, errors
     finally:
@@ -429,7 +431,7 @@ def test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg(browser,
             else:
                 # another name: the same drawing; the recipe names the store as B has it
                 assert _strip_recipe(svg) == _strip_recipe(svg_a), "the drawing on B differs from A's"
-                assert '"dataset":"datasets/moved.zarr"' in svg
+                assert '"dataset":"moved.zarr"' in svg and "datasets/moved.zarr" not in svg, "a figure names the file, no folder"
             text = " ".join(at_load + _notices(page))
             if note:
                 assert note in text and "same cells and genes" in text, text

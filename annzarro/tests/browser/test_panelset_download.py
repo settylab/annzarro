@@ -115,7 +115,11 @@ def test_each_saved_set_has_a_download_that_returns_the_stored_document(server, 
         assert download.suggested_filename == "kept-set.json"
         path = tmp_path / "kept-set.json"
         download.save_as(path)
-        assert json.loads(path.read_text()) == json.loads((DATA["sets"] / "kept-set.json").read_text())
+        stored, got = json.loads((DATA["sets"] / "kept-set.json").read_text()), json.loads(path.read_text())
+        # what a file that is handed on leaves out, by name; `del` asks that each was in the stored set
+        del stored["datasetAbs"], stored["view"]["store"]["abs"], stored["view"]["store"]["fp"]["fields"]
+        assert got["view"]["store"].pop("outside") is False and "outside" not in stored["view"]["store"]
+        assert got == stored
         assert seen["errors"] == [] and seen["dialogs"] == []
     finally:
         ctx.close()

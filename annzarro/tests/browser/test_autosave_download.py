@@ -194,7 +194,12 @@ def test_download_writes_the_autosave_without_opening_or_fetching_and_the_file_u
             if held.get("store"):
                 held["store"].pop("fp", None)
             _settled(page2)
-            assert _diff(held, page2.evaluate(VIEW)) == []
+            opened = page2.evaluate(VIEW)
+            # the file holds no absolute path of the store, and says that it lay in the data directory; the page that
+            # opens it knows its own path
+            assert "datasetAbs" not in doc and "abs" not in held["store"] and held["store"].pop("outside") is False, held["store"]
+            opened.get("store", {}).pop("abs", None)
+            assert _diff(held, opened) == []
             assert seen2["errors"] == [] and seen2["dialogs"] == []
         finally:
             ctx2.close()
