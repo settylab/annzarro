@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../../../static/js/panels/registrations.js';
 import { diffViews } from '../../../static/js/utils/view-diff.js';
+import { TOLD_TOGETHER } from '../../../static/js/utils/panel-summary.js';
 import { DESCRIPTORS } from '../../../static/js/panels/schema/index.js';
 import { openedForm, classOf } from '../../../static/js/panels/schema/opened-form.js';
 
@@ -90,7 +91,7 @@ function differing(a, b, out = new Set()) {
     return out;
 }
 
-const seen = { same: [], bare: [] };
+const seen = { same: [], bare: [], several: new Set() };
 for (const [type, { keys }] of Object.entries(DESCRIPTORS)) {
     for (const [key, spec] of Object.entries(keys)) {
         if (['K10', 'K11'].includes(classOf(type, key)) || key === 'title') continue;
@@ -102,6 +103,7 @@ for (const [type, { keys }] of Object.entries(DESCRIPTORS)) {
             const form = (v) => JSON.stringify(openedForm(type, { ...BESIDE[key], [key]: v }, {})[key]);
             if (form(base) === form(value)) { seen.same.push(at); continue; }
             const { panels: [panel] } = diffViews(side(base), { ...side(value), origin: 'proposal' });
+            for (const c of panel.changes) if (c.of?.length > 1 && !['name', 'colour'].includes(c.key)) seen.several.add(c.of.join());
             const lines = panel.changes.map((c) => (['name', 'colour'].includes(c.key) ? c.label : `${c.old ?? ''} → ${c.new ?? ''}`));
             const wanted = [...differing(base, value)];
             if (!lines.some((line) => wanted.some((w) => line.includes(w)))) seen.bare.push(`${at}: ${panel.changes.map((c) => `${c.label}: ${c.old} → ${c.new}`).join(' | ') || 'no line'} (${wanted.join(' / ')})`);
@@ -114,4 +116,9 @@ test('every setting, at any depth, is told with a value of one side at least', (
 });
 test('the two values of every setting open differently, or the setting is listed with its reason', () => {
     assert.deepEqual(seen.same, []);
+});
+test('a line that tells several settings as one is in the list the comparison of several agents reads', () => {
+    const listed = Object.values(TOLD_TOGETHER.config).map((keys) => keys.join());
+    assert.ok(seen.several.size > 0);
+    assert.deepEqual([...seen.several].filter((keys) => !listed.includes(keys)), []);
 });

@@ -1,4 +1,5 @@
 /** Cell Plot and Gene Plot: the axes, the color, and the settings that differ from the defaults. */
+import { TOLD_TOGETHER } from '../../utils/panel-summary.js';
 import { keyed, axesText, changed, count, hiddenText, isObject, listText, sourceName } from './common.js';
 
 export function summarizePlot(config, ctx) {
@@ -42,7 +43,7 @@ export function summarizePlot(config, ctx) {
 
     keyed(inputs, { X: ['x'], Y: ['y'], Z: ['z'], 'Color by': ['color'], 'Hover columns': ['hoverInfo'], 'Table filter': ['tableFilter'] });
     keyed(settings, {
-        'Color map': ['colorScale'], 'Color map reversed': ['colorReversed'], 'Color range': ['colorMin', 'colorMax', 'colorRangeUnits'],
+        'Color map': ['colorScale'], 'Color map reversed': ['colorReversed'], 'Color range': TOLD_TOGETHER.config.range,
         'Point size': ['autoPointSize', 'pointSize'], 'Point opacity': ['autoPointOpacity', 'pointOpacity'], 'Drawing mode': ['drawMode'],
         'Flip X': ['flipX'], 'Flip Y': ['flipY'], 'Flip Z': ['flipZ'], Grid: ['showGrid'], 'Equal aspect': ['equalAspect'],
         'Lock color range': ['lockColorRange'], 'Hide values not in the subset': ['hideNonSubset'], 'Category palette': ['categoryPalette'],

@@ -18,6 +18,19 @@
 
 const registry = new Map();
 
+/**
+ * The settings one line tells as one value, by what holds them. The lines (view-diff.js, names-given.js, summaries/plot.js) and the comparison of the changes of
+ * several agents (agents/view-without.js) both read this list: taken one by one, the lower limit of the user's range and the upper one of an agent's would
+ * read like a range somebody had.
+ */
+export const TOLD_TOGETHER = {
+    view: { cells: ['subset'] },
+    config: { range: ['colorMin', 'colorMax', 'colorRangeUnits'], search: ['searchText', 'searchRegex', 'searchSmart', 'searchCaseInsensitive'] },
+    colors: { palette: ['palette', 'start'] },
+    color: { palette: ['palette', 'start'] },
+    criteria: { condition: ['data', 'origData', 'type', 'condition', 'value', 'value1', 'value2'] },
+};
+
 /** Not readable: what a section says when its fields are not what this version writes. */
 // export-unused-ok: pure; held by the Node tests
 export const NOT_READABLE = 'Not readable in this version.';

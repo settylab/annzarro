@@ -12,8 +12,9 @@ const PAGE = 'a'.repeat(16);
 const A = { type: 'obs', key: 'A', column: '' }, B = { type: 'obs', key: 'B', column: '' };
 const S = { type: 'obs', key: 'cluster', column: '' };
 const G = 'cell-grouping-g', P = 'cell-plot-p', C = 'cell-count-c', T = 'cell-table-t';
-const view = (configs) => ({ layout: { hierarchy: Object.keys(configs).filter((id) => !configs[id]._closed).map((id) => ({ type: 'tile', id })), panelConfigs: configs } });
+const view = ({ subset, ...configs }) => ({ ...(subset ? { subset } : {}), layout: { hierarchy: Object.keys(configs).filter((id) => !configs[id]._closed).map((id) => ({ type: 'tile', id })), panelConfigs: configs } });
 const quote = (f) => f && f.criteria && f.criteria.length ? f.criteria.map((c) => `${c.data} ${c.condition} ${c.value}`).join(' and ') : null;
+const searched = (c) => (c && c.searchText ? `${JSON.stringify(c.searchText)}${c.searchRegex ? ' as a pattern' : ''}` : null);
 
 let mods;
 beforeEach(async () => {
@@ -43,7 +44,7 @@ function page(first) {
         visible: () => true, blocked: () => false, changed: () => {}, setTimer: (fn) => setImmediate(fn), watch: mods.createViewWatch({ target: new EventTarget(), view: () => host.seen() }), compare,
         accept: async () => {
             const [was, will] = [w.view, view(w.next)];
-            const said = Object.keys(w.next).map((id) => ({ panel: id, filter: ['old', 'new'].map((_, i) => quote([was, will][i].layout.panelConfigs[id]?.searchBuilderConfig)), search: null })).filter(({ filter: [a, b] }) => a !== b);
+            const said = Object.keys(w.next).filter((id) => id !== 'subset').map((id) => ({ panel: id, filter: ['old', 'new'].map((_, i) => quote([was, will][i].layout.panelConfigs[id]?.searchBuilderConfig)), search: ['old', 'new'].map((_, i) => searched([was, will][i].layout.panelConfigs[id])) })).map((row) => ({ ...row, ...Object.fromEntries(['filter', 'search'].filter((part) => row[part][0] === row[part][1]).map((part) => [part, null])) })).filter((row) => row.filter || row.search);
             const told = mods.changeTold(mods.diffViews({ view: was }, { view: will, origin: 'proposal' }), said, { view: was }, { view: will });
             w.view = will;
             w.position += 1;
@@ -306,4 +307,43 @@ test('each list told in full ends with a full stop', async () => {
     const [line] = mods.linesOf(mods.changeTold(diff, [{ panel: T, filter: [text, text] }], { view: a }, { view: b }));
     const parts = line.whole.split(' In full: ');
     assert.ok(parts.length > 2 && parts.every((part) => part.endsWith('.')), line.whole);
+});
+
+/** For each entry of the list: the user's, what One makes of it, and what Two makes of that by a part of it alone; `never`: what nobody ever had. */
+const between = (a, b) => ({ [T]: { title: 'Cells', columns: [A], searchBuilderConfig: { logic: 'AND', criteria: [{ data: 'A', origData: 'obs_A_main', condition: 'between', value: [a, b], type: 'num' }] } } });
+const search = (more) => ({ [T]: { title: 'Cells', columns: [A], ...more } });
+const cells = (subset) => ({ ...plot({}), subset });
+const where = (values) => [{ col: 'k', op: 'in', values }];
+const TWO_AGENTS = {
+    'config.range': [plot({}), plot({ colorMin: 5, colorMax: 30 }), plot({ colorMin: 5, colorMax: 30.5 }), /auto to 30/, [/default → “5 to 30”, changed again since/, /“5 to 30” \(by “One”\) → “5 to 30\.5”, yours was default/]],
+    'config.search': [search({}), search({ searchText: 'a.b' }), search({ searchText: 'a.b', searchRegex: true }), /One”?\. .*as a pattern\. Changed/, [/"a\.b"\. Changed again since/, /"a\.b" as a pattern\. Before: "a\.b" \(by “One”\)\. Yours: none/]],
+    'colors.palette': [f({ colors: { palette: 'Set1' } }), f({ colors: { palette: 'Dark2', start: 2 } }), f({ colors: { palette: 'Dark2', start: 4 } }), /Set1” from color [35]/, [/Set1.*Dark2” from color 3.*changed again since/, /Dark2” from color 3.*Dark2” from color 5/]],
+    'color.palette': [plot({ color: { ...S, palette: 'Set1' } }), plot({ color: { ...S, palette: 'Dark2', start: 2 } }), plot({ color: { ...S, palette: 'Dark2', start: 4 } }), /Set1” from color [35]/, [/Set1.*Dark2” from color 3.*changed again since/, /Dark2” from color 3.*Dark2” from color 5/]],
+    'criteria.condition': [between('1', '9'), between('5', '30'), between('5', '30.5'), /30\.5, 1|1, ?30|, 9, |30\.5, ?9/, [/A between 5,30\. Before: A between 1,9\. Changed again since/, /A between 5,30\.5\. Before: A between 5,30 \(by “One”\)\. Yours: A between 1,9\./]],
+    'view.cells': [cells({ n: 100, where: where(['a']) }), cells({ n: 200, where: where(['b']) }), cells({ n: 300, where: where(['b']) }), /300 cells, filtered by k in \{a|200 cells, filtered by k in \{a|100 cells, filtered by k in \{b/, [/100 cells.*200 cells.*changed again since/, /200 cells.*300 cells/]],
+};
+test('what one line tells as one value is taken as one: each entry of the list has its case', async () => {
+    const { TOLD_TOGETHER } = await load('utils/panel-summary.js');
+    assert.deepEqual(Object.keys(TWO_AGENTS).sort(), Object.entries(TOLD_TOGETHER).flatMap(([of, groups]) => Object.keys(groups).map((name) => `${of}.${name}`)).sort());
+});
+for (const [name, [user, one, two, never, says]] of Object.entries(TWO_AGENTS)) {
+    test(`two agents, one line of several settings: nothing is told that nobody had (${name})`, async () => {
+        const w = page(user);
+        await w.agent(one, 'One');
+        await w.agent(two, 'Two');
+        for (const [i, agent] of ['One', 'Two'].entries()) {
+            const lines = [...w.notice(agent), ...await w.review(agent)].join(' | ');
+            assert.doesNotMatch(lines, never, agent);
+            assert.match(lines, says[i], agent);
+        }
+    });
+}
+test('a setting AnnZarro does not know is told as one text, and taken as one', async () => {
+    const w = page(plot({ mystery: { a: 1, b: 1 } }));
+    await w.agent(plot({ mystery: { a: 2, b: 2 } }), 'One');
+    await w.agent(plot({ mystery: { a: 2, b: 3 } }), 'Two');
+    const said = {};
+    for (const agent of ['One', 'Two']) said[agent] = [...w.notice(agent), ...await w.review(agent)].join(' | ');
+    for (const text of Object.values(said)) assert.doesNotMatch(text, /a 1, b 3/);
+    assert.match(said.One, /“mystery: a 1, b 1” → “mystery: a 2, b 2”, changed again since/);
 });

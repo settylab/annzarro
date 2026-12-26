@@ -285,6 +285,9 @@ function valueFor(type, key, cls, form, spec) {
     }
 }
 
+/** Whether AnnZarro knows a setting: the name of any other can be any text, and is not repeated. */
+export const isKnown = (type, key) => classOf(type, key) !== 'K12' || isLookKey(type, key);
+
 /**
  * The keys at which two opened forms of one type differ, by class (design 4). K10 and K11 are never compared; K9 is one row ("Zoom"); a key
  * the open panel alone has and the descriptor does not declare (K12) is compared with `leaving` alone, and never a mark of the page's own (`_…`).

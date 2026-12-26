@@ -38,16 +38,16 @@ import { cutApart } from './one-line.js';
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
 // utils/ may not import panels/ (panels/schema/opened-form.js).
 const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
-let openedForm = unregistered, compareOpened = unregistered, classOf = unregistered, defaultTitle = unregistered;
+let openedForm = unregistered, compareOpened = unregistered, isKnown = unregistered, classOf = unregistered, defaultTitle = unregistered;
 let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, leavesOut = unregistered, isKeyName = unregistered;
 
 /**
- * @param {{openedForm: Function, compareOpened: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
+ * @param {{openedForm: Function, compareOpened: Function, isKnown: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
  *   fillKindOf: Function, tableSourceTypes: Function, leavesOut: Function, focusKeys: Function, isKeyName: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
  *   fill a type has (`entity` of a type that has `filledAtOpen` keys), and the types a table filter may name (`via: 'filter'`)
  */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, leavesOut, isKeyName } = api);
+    ({ openedForm, compareOpened, isKnown, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, leavesOut, isKeyName } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -184,8 +184,6 @@ function summaryChanges(was, will) {
 /** The parts of a setting that decide which cells or groups there are, wherever they stand. */
 const LEAVES_OUT = ['unticked', 'ticked', 'levels', 'rest', 'binning', 'hiddenLevels', 'member'];
 
-/** Whether AnnZarro knows a setting: the name of any other can be any text, and is not repeated. */
-const isKnown = (type, key) => classOf(type, key) !== 'K12' || isLookKey(type, key);
 /** The two values of a setting nobody declared, each as one text. */
 const unknownValues = (key, a, b) => {
     const [old, now] = cutApart(...[a, b].map((v) => (v === undefined ? 'none' : `${key}: ${valueText(v)}`)), Infinity);
@@ -255,6 +253,10 @@ function changed(was, will, titles, env) {
     const chosen = found.chosen;
     const bareNames = [a, b].map((form) => namelessForm(form, palettes));
     const onlyNames = (k) => out.length > 0 && !same(a[k], b[k]) && same(bareNames[0][k], bareNames[1][k]);
+    // a line about a color says which settings hold it, as every other line does
+    const ofGiven = out.filter((row) => givenColours.includes(row.label));
+    const held = !ofGiven.length ? [] : found.keys.filter((k) => (palettes && k === 'categoryPalette') || (!same(a[k], b[k]) && [a, b].some((form, i) => !same(form[k], bareNames[i][k]))));
+    if (held.length) for (const row of ofGiven) row.of = held;
     const zooms = found.zoom ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => classOf(will.type, k) === 'K9') : [];
     const differing = found.keys.filter(k => !chosen.includes(k) && classOf(will.type, k) !== 'K9' && !onlyNames(k) && !isSaid(k));
     // a plain value is said as the panel's own summary says it; whatever has parts, by the part that differs (value-diff.js), never by how many there are

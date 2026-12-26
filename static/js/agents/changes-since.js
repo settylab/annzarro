@@ -5,16 +5,19 @@
  */
 import { viewWithout } from './view-without.js';
 import { sameFilter } from '../utils/same-filter.js';
-import { equal } from '../utils/value-diff.js';
+import { TOLD_TOGETHER } from '../utils/panel-summary.js';
+import { canon, equal } from '../utils/value-diff.js';
 import { linkPanels } from '../utils/portable-link.js';
 import { changeTold, linesOf, newLine, titleIn, withOther } from './proposal-check.js';
 import { quoted } from './dom.js';
 
 const settingsOf = (view, id) => (linkPanels(view).find((p) => p.id === id) || { config: {} }).config;
+/** A search with its options, as the table reads them; without a text they say nothing. */
+const searchOf = (c) => (c.searchText ? canon(TOLD_TOGETHER.config.search.map((k) => c[k] ?? k !== 'searchRegex')) : '');
 /** The two parts of a table the server words: whether two settings of it say the same, and whether one says nothing. */
 const PARTS = {
     filter: { same: (a, b) => sameFilter(a.searchBuilderConfig, b.searchBuilderConfig), none: (c) => sameFilter(c.searchBuilderConfig, null) },
-    search: { same: (a, b) => (a.searchText || '') === (b.searchText || ''), none: (c) => !c.searchText },
+    search: { same: (a, b) => searchOf(a) === searchOf(b), none: (c) => !c.searchText },
 };
 
 /** The server's words of the filters that differ between `base` and `now`, taken from the answers to the steps (`said`): it worded every one of them then. */
@@ -94,9 +97,9 @@ async function comparedSince({ changes, mine, shown, now, compare }) {
     const there = [...whole.filters, ...whole.others], lines = new Set(there.flatMap(settings)), said = new Set(steps.flatMap(([, line]) => settings(line)));
     // a step that brought back what was there: said, or the newest would seem to have done nothing
     // and one that somebody changed again since is not on screen any more
-    const is = (view, id, key) => settingsOf(view, id)[key];
+    const is = (view, id, key) => (id ? settingsOf(view, id) : view)[key];
     const stands = ({ panel, of }) => of.every((key) => (key === 'searchBuilderConfig' ? sameFilter(is(newest.after, panel, key), is(now, panel, key)) : equal(is(newest.after, panel, key), is(now, panel, key))));
-    const gone = (list, again, before0) => list.filter((line) => line.old !== undefined && line.panel && settings(line).length && !settings(line).some((s) => lines.has(s) || said.has(s)))
+    const gone = (list, again, before0) => list.filter((line) => line.old !== undefined && (line.panel || TOLD_TOGETHER.view.cells.includes(line.of[0])) && settings(line).length && !settings(line).some((s) => lines.has(s) || said.has(s)))
         .map((line) => { const more = stands(line) ? before0 : again; return { ...line, text: line.text + more, whole: line.whole + more }; });
     const told = { ...whole, filters: [...whole.filters.filter((l) => !isOld(l)), ...gone(newest.told.filters, ' Changed again since.', ' As it was before.')],
         others: [...whole.others.filter((l) => !isOld(l)), ...gone(newest.told.others, ', changed again since', ', as it was before')] };

@@ -14,6 +14,7 @@ import { parseLevelId } from './level-id.js';
 import { quotedLine } from './one-line.js';
 import { canon, valueText } from './value-diff.js';
 import { referencesWithin } from './panel-references.js';
+import { TOLD_TOGETHER } from './panel-summary.js';
 import { setText } from './set-plot-model.js';
 
 /** The length of a name in a line (chosen). */
@@ -252,7 +253,7 @@ function colourLines(old, now, shown) {
 /** What chooses the colours of all groups of a panel at once: `Map thing -> [its words, its value]`. */
 function palettesOf(config) {
     const out = new Map(), nth = new Map();
-    const palette = ({ palette: name, start } = {}) => `${name ? quoted(name) : 'its own'}${start ? ` from color ${Number(start) + 1}` : ''}`;
+    const palette = (colors = {}) => { const [name, start] = TOLD_TOGETHER.colors.palette.map((k) => colors[k]); return `${name ? quoted(name) : 'its own'}${start ? ` from color ${Number(start) + 1}` : ''}`; };
     eachFactor(config, (factor) => {
         const of = sourceId(factor), n = nth.get(of) || 0;
         nth.set(of, n + 1);
