@@ -162,8 +162,8 @@ export function comparable(config) {
     // where the plot is zoomed or turned is its own kind of change (viewOf): drawn by a relayout
     delete out.viewport2D;
     delete out.viewport3D;
-    if (out.autoPointSize !== false) delete out.pointSize;
-    if (out.autoPointOpacity !== false) delete out.pointOpacity;
+    if (out.autoPointSize) delete out.pointSize;             // without the switch the size is the user's (Cell Count Plot)
+    if (out.autoPointOpacity) delete out.pointOpacity;
     // what an axis remembers of its earlier picks (history) is the control's memory, not a view: it is filled in as the
     // panel is used, after the address was written, and must not make an unchanged view look changed (Back would be taken for a revert)
     for (const axis of ['x', 'y', 'z', 'color']) {
