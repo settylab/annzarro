@@ -21,6 +21,7 @@ CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view",
               "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
+STATE_ONLY = {"is_open"}           # an answer to a decision does not say it: only the state is asked with the open dataset
 PANEL_SET = {"name": "t", "view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-a"}], "controlState": {},
                                                       "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}
 
@@ -84,7 +85,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
 
     # pending: it may ask who it is, and nothing about the data
     grant = page.get("state").get_json()["grants"][0]
-    assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == gid and grant["status"] == "pending"
+    assert set(grant) == GRANT_KEYS | PENDING_KEYS | STATE_ONLY and grant["id"] == gid and grant["status"] == "pending"
     assert grant["datasets"] == [] and grant["level"] == "ask" and grant["level_page"] is None and grant["max_level"] == ("ask" if login else "change")     # no sign-in: the cap is change (M3 contract 8)
     assert grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
     me, is_error = tool(token, "whoami")

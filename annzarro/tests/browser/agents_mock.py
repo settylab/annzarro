@@ -86,7 +86,7 @@ class AgentMock:
         self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
         self.activity = []
         self.dataset_names = {}       # what the server says each path is called
-        self.elsewhere = set()        # datasets that are not the open one though they bear its name (is_open)
+        self.other_files = set()      # datasets that are not the open one though they bear its name (is_open)
         self.older_activity = []      # served by `activity?before=` (paging back through the log)
         self.last_query = ""
         self.pairing = None           # {code, expires}: what `POST pairing` returned; `state` carries only {live, expires} (the code is shown once)
@@ -218,8 +218,8 @@ class AgentMock:
         self.bump()
 
     def is_open(self, dataset, opened):
-        """What ``datasets.is_open`` finds by the real files. There are none here: one name is one dataset, but for those in ``elsewhere``."""
-        return bool(opened) and dataset not in self.elsewhere and os.path.basename(opened) == os.path.basename(dataset)
+        """What ``datasets.is_open`` finds by the real files. There are none here: one name is one dataset, but for those in ``other_files``."""
+        return bool(opened) and dataset not in self.other_files and os.path.basename(opened) == os.path.basename(dataset)
 
     def _against(self, rows, opened):
         return [{**row, "is_open": any(self.is_open(d, opened) for d in row.get("datasets", [row.get("dataset", "")]))} for row in rows]

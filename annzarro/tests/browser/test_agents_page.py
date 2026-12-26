@@ -993,7 +993,7 @@ ALL_PANELS = "() => window.PanelManager.getAllPanels().map((p) => p.getId())"
 def _drawn_plot(browser, root, *, dataset="fixture_small.zarr", table=None, elsewhere=()):
     """A page with one Cell Plot open, and one more of the same dataset under Drawn for you."""
     mock = AgentMock()
-    mock.elsewhere.update(elsewhere)
+    mock.other_files.update(elsewhere)
     mock.grants = [grant("g1")]
     config = {"id": "cell-plot-D", "title": "Drawn by the agent", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
               "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None, "color": {"type": "obs", "key": "cell_type", "column": ""}}

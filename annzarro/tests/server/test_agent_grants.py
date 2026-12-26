@@ -21,6 +21,7 @@ CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
+STATE_ONLY = {"is_open"}           # an answer to a decision does not say it: only the state is asked with the open dataset
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "program", "desktop", "local_connect", "host_known", "hosted"}
 
 
@@ -402,7 +403,7 @@ def test_a_pending_grant_says_how_it_came_and_whom_it_is_named_like(world):
     assert -60 < (datetime.fromisoformat(rows[second]["code_made"]) - before).total_seconds() <= 1
     page.post(f"grants/{first}/allow", {"datasets": ["a.zarr"]})
     rows = {g["id"]: g for g in page.get("state").get_json()["grants"]}
-    assert set(rows[first]) == GRANT_KEYS, "an allowed grant carries none of the three"
+    assert set(rows[first]) == GRANT_KEYS | STATE_ONLY, "an allowed grant carries none of the three"
     assert rows[second]["same_name_as"] == first
     page.post(f"grants/{first}/revoke")
     rows = {g["id"]: g for g in page.get("state").get_json()["grants"] if g["status"] == "pending"}
@@ -416,7 +417,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
-    assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
+    assert set(grant) == GRANT_KEYS | PENDING_KEYS | STATE_ONLY and grant["id"] == body["grant"] and grant["status"] == "pending"
     assert grant["datasets"] == [] and grant["level"] == "ask" and grant["level_page"] is None and grant["max_level"] == ("ask" if app.config["auth_enabled"] else "change") and grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
 
 

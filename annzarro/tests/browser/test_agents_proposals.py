@@ -759,7 +759,7 @@ def test_a_proposal_for_a_dataset_of_the_same_name_is_for_another_dataset(server
     """The open path ends in the name the proposal is for, and the server says that it is another dataset."""
     _, a, _ = server
     mock = _mock(a)
-    mock.elsewhere.add("a.zarr")
+    mock.other_files.add("a.zarr")
     mock.dataset_names["a.zarr"] = "one/a.zarr"
     ctx, page = _open(browser, server, mock)
     row = mock.propose(_doc(CHANGED), dataset="a.zarr")
@@ -778,7 +778,7 @@ def test_a_page_that_judged_by_an_older_answer_is_told_by_the_server(server, bro
     ctx, page = _open(browser, server, mock)
     row = mock.propose(_doc(CHANGED), dataset=a)
     card = _card(page, row)
-    mock.elsewhere.add(a)
+    mock.other_files.add(a)
     page.click(f"{card} button:has-text('Accept')")
     page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('This proposal belongs to another dataset. Open that one, then accept it.')", timeout=15000)
     assert row["status"] == "pending" and _tiles(page) == [P1] and not _results(mock)

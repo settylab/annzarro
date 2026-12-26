@@ -44,7 +44,9 @@ def send(page, gid, step, **more):
 
 
 def shown(page, gid):
-    return next(g for g in page.get("state").get_json()["grants"] if g["id"] == gid)
+    """The row of the state, as an answer to a decision has it: without what only the state says, of the open dataset."""
+    row = next(g for g in page.get("state").get_json()["grants"] if g["id"] == gid)
+    return {k: v for k, v in row.items() if k != "is_open"}
 
 
 def without_version(grant):
