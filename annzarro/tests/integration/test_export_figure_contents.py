@@ -24,7 +24,7 @@ MARKS = [b"MARK_folder", b"MARK_listed", b"MARK_search", b"MARK_title", b"MARK_c
 
 
 #: the plot filtered by a table's search or by a condition of it, colored by a signature's score, with a legend entry
-#: hidden (of a column, of a grouping), or a Cell-Gene plot whose one row per section is scored by the median
+#: hidden (of a column, of a grouping), or a Cell-Gene plot whose one row per section is scored by the z-score
 CASES = ["plain", "search", "condition", "score", "hidden", "hidden-group", "cell-score"]
 GROUPING = {"id": "cell-grouping-3", "title": "Grouping 1", "version": 1,
             "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
@@ -35,7 +35,7 @@ CHOICES = {"hidden": ("color", "hiddenLevels"), "hidden-group": ("color", "hidde
 def _plot_of(case):
     return "cell-gene-1" if case == "cell-score" else "cell-plot-1"
 CONDITION = {"logic": "AND", "criteria": [{"condition": "=", "data": "cell_type", "origData": "obs_cell_type_main",
-                                          "type": "string", "value": ["T"]}]}
+                                          "type": "string", "value": ["Kupffer"]}]}
 
 
 def _set(case, without=False):
@@ -47,10 +47,10 @@ def _set(case, without=False):
     if case == "score":
         plot["color"] = {"type": "gene-score", "key": "gene-signature-2", "column": "mean", "layer": "X"}
     if case == "hidden":
-        plot["color"]["hiddenLevels"] = ["T"]
+        plot["color"]["hiddenLevels"] = ["Kupffer"]
     if case == "hidden-group":
-        plot["color"] = {"type": "cell-group", "key": GROUPING["id"], "column": "", "hiddenLevels": ['["c:T"]']}
-    scored = {"id": "cell-gene-1", "version": 1, "mode": "box", "boxes": "group_cells", "cellScore": "median",
+        plot["color"] = {"type": "cell-group", "key": GROUPING["id"], "column": "", "hiddenLevels": ['["c:Kupffer"]']}
+    scored = {"id": "cell-gene-1", "version": 1, "mode": "box", "boxes": "group_cells", "cellScore": "zscore_mean",
               "cellAxis": {"type": "obs", "key": "cell_type"}, "sections": [{"source": "gene-signature-2", "rows": "set"}],
               "color": {"stat": "mean", "layer": "X"}, "size": {"stat": "fraction_of_cells", "layer": "X"},
               "exportWidth": 600, "exportHeight": 400, "scaleExport": False}
@@ -60,7 +60,7 @@ def _set(case, without=False):
     table = {"id": "cell-table-1", "title": "MARK_title table", "searchText": "" if filtered else "MARK_search",
              "columns": [{"type": "obs", "key": "cell_type", "column": ""}]}
     if case == "search":
-        table["searchText"] = "T"
+        table["searchText"] = "Kupffer"
     if case == "condition":
         table["searchBuilderConfig"] = CONDITION
     return {"name": "s", "view": {"v": 1, "constants": {"focusedGene": "GENE004", "focusedCell": "cell_0011"},

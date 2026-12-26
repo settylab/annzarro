@@ -166,7 +166,11 @@ def test_each_file_is_exactly_what_the_pages_own_export_hook_returns(work, first
             # a figure holds the exported plot and the panels it reads, and these two read none (utils/recipe-view.js)
             assert set(configs_made) == set(configs_hook) == {pid}, f"{pid} {fmt}: {sorted(configs_made)}"
             saved = make_set()["view"]["layout"]["panelConfigs"][pid]
-            assert {k: configs_made[pid][k] for k in saved} == saved, f"{pid} {fmt}: a saved setting was changed"
+            # one thing the page adds itself inside x, y, z and color, by name: `locked: false`. Nothing else may differ
+            made_of = configs_made[pid]
+            kept = {k: {j: w for j, w in made_of[k].items() if not (j == "locked" and w is False and j not in v)}
+                    if isinstance(v, dict) else made_of[k] for k, v in saved.items()}
+            assert kept == saved, f"{pid} {fmt}: a saved setting was changed"
             assert {k: v for k, v in recipe_made.items() if k != "panel_set"} == {k: v for k, v in recipe_hook.items() if k != "panel_set"}
             assert not underscored(recipe_made), f"{pid} {fmt}: the recipe holds an internal key: {underscored(recipe_made)}"
 
