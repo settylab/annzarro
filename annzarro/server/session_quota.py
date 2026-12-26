@@ -58,7 +58,7 @@ def summary(path: str) -> Optional[Summary]:
     if hit is not None and hit[0] == stamp:
         return hit[1]
     try:
-        with open(path, "r") as fh:
+        with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         if not isinstance(data, dict):
             raise ValueError("not a JSON object")

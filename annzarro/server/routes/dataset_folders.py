@@ -54,7 +54,7 @@ def _is_sharded(entry_path):
     """Whether X is written with the v3 sharding codec (one small file read)."""
     for rel in ("X", os.path.join("X", "data")):
         try:
-            with open(os.path.join(entry_path, rel, "zarr.json")) as fh:
+            with open(os.path.join(entry_path, rel, "zarr.json"), encoding="utf-8") as fh:
                 if "sharding_indexed" in fh.read(65536):
                     return True
         except OSError:

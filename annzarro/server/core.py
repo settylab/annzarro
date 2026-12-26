@@ -761,7 +761,7 @@ def setup_logging(config: Dict[str, Any]) -> None:
                                  datefmt="%Y-%m-%d %H:%M:%S")
     
     # File handler
-    file_handler = private_files.PrivateFileHandler(log_file)
+    file_handler = private_files.PrivateFileHandler(log_file, encoding="utf-8")
     file_handler.setLevel(log_level)
     file_handler.setFormatter(formatter)
     
@@ -958,7 +958,7 @@ def load_config_from_file(config_file: str) -> Dict[str, Any]:
         
     # Load from file if it's a string path
     try:
-        with open(config_file, 'r') as f:
+        with open(config_file, 'r', encoding="utf-8") as f:
             # Determine file format by extension
             if config_file.endswith(('.yaml', '.yml')):
                 import yaml

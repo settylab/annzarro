@@ -277,7 +277,7 @@ class ConfigManager:
             return
 
         try:
-            with open(path, 'r') as f:
+            with open(path, 'r', encoding="utf-8") as f:
                 file_content = f.read()
 
             # Check for duplicate top-level keys in YAML files: the parser
@@ -888,7 +888,7 @@ class ConfigManager:
                 logger.warning(f"Schema file not found: {self.SCHEMA_PATH}")
                 return {}
                 
-            with open(self.SCHEMA_PATH, 'r') as f:
+            with open(self.SCHEMA_PATH, 'r', encoding="utf-8") as f:
                 schema = yaml.safe_load(f)
                 
             # Cache schema

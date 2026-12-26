@@ -14,6 +14,8 @@ import argparse
 import json
 import os
 import re
+import subprocess
+import sys
 
 import pytest
 import yaml
@@ -25,6 +27,8 @@ from annzarro.server.core import create_app
 from annzarro.server.policy.resolver import PolicyEngine
 from annzarro.server.site import Site
 from annzarro.utils.config_manager import ConfigManager
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
 @pytest.fixture
@@ -560,3 +564,17 @@ def test_a_wrong_word_for_a_switch_that_stops_the_start_gets_no_line(isolated, m
     with pytest.raises(ValueError) as refused:
         Site.from_config(tree)
     assert all(name in str(refused.value) for name in STOP_THE_START if name.startswith("site."))
+
+
+def test_a_configuration_is_read_and_the_log_written_as_utf8_whatever_the_system_uses(tmp_path):
+    site, log = tmp_path / "site.yaml", tmp_path / "server.log"
+    site.write_text("server:\n  data_dir: /data/Jörg\n", encoding="utf-8")
+    code = ("import logging, sys; from annzarro.server import core; from annzarro.utils.config_manager import ConfigManager; manager = ConfigManager(); "
+            "found = manager.load_config(env='production', config_path=sys.argv[1])['server']['data_dir']; "
+            "core.setup_logging({'log_file': sys.argv[2]}); logging.getLogger().warning('opens %s', found); print(ascii(found))")
+    done = subprocess.run([sys.executable, "-c", code, str(site), str(log)], capture_output=True, text=True, encoding="utf-8", timeout=120,
+                          env={**os.environ, "HOME": str(tmp_path), "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0",
+                               "PYTHONIOENCODING": "utf-8", "PYTHONPATH": REPO})
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert done.stdout.strip().endswith(ascii("/data/Jörg"))
+    assert "opens /data/Jörg" in log.read_text(encoding="utf-8")

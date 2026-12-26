@@ -1078,7 +1078,7 @@ class _BuildLock:
             fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, private_files.FILE_MODE)
         except FileExistsError:
             return False
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"pid": os.getpid(), "host": _host(), "started": time.time()}, f)
         self._stop.clear()
         self._thread = threading.Thread(target=self._beat, name="moments-heartbeat", daemon=True)

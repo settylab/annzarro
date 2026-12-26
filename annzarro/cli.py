@@ -206,7 +206,7 @@ def stop_server(args: argparse.Namespace) -> int:
         if hasattr(os, "getuid") and st.st_uid != os.getuid():
             logger.error(f"Refusing to use {pid_file}: it is not owned by you")
             return 1
-        pid = int(pid_file.read_text().strip())
+        pid = int(pid_file.read_text(encoding="utf-8").strip())
     except (OSError, ValueError) as e:
         logger.error(f"Unreadable PID file {pid_file}: {e}")
         return 1
@@ -924,11 +924,11 @@ def config_command(args: argparse.Namespace) -> int:
         
         try:
             import yaml
-            with open(base_config_path, 'r') as f:
+            with open(base_config_path, 'r', encoding="utf-8") as f:
                 config = yaml.safe_load(f)
                 
             # Write to output file
-            with open(output_path, 'w') as f:
+            with open(output_path, 'w', encoding="utf-8") as f:
                 yaml.dump(config, f, default_flow_style=False)
                 
             logger.info(f"Configuration file initialized: {output_path}")
