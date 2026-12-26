@@ -315,7 +315,7 @@ NEXT = {
 def _latest_result(record, detail, choice, bare):
     """The newest result of any phase. ``detail``: whether the agent may also have the message, coverage and notices of a panel; its
     state it always has (contract 4.3, decided at the hand-out). ``choice``: what ``told.choose`` said for this answer. Without Values the panels
-    are named as they are told, and of the filter only the counts are given (its conditions are typed text). ``bare`` (``told.no_numbers``): no number
+    are named as they are told, and of the filter only the counts are given (its conditions are typed text). ``bare`` (the same): no number
     of the page's is given, and of the filter only whether it was applied; of a set applied without a press, only whether each
     panel is shown (``told.shown_or_failed``)."""
     if not record["results"]:

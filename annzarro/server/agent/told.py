@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import unicodedata
+from typing import NamedTuple
 
 from annzarro.agent.describe import cut_paths, label, plain_label
 
@@ -84,29 +85,22 @@ _AFTER_A_DOT = re.compile(_WHOLE)
 
 # ---- the choice ------------------------------------------------------------------------------------------------------------------
 
-def choose(config, held) -> str:
-    """How an answer tells ``held`` (a stored drawing or proposal) NOW: the grant is read again, so ask once for an answer and pass it on."""
-    if held.get("stored") is False:            # the agent's own text
-        return RAW
+class Choice(NamedTuple):
+    """What one answer may tell. ``choice``: the texts of the set, :data:`RAW`, :data:`WITHHELD` or :data:`NOTHING`. ``svg``: whether an SVG may be
+    read, which carries exact coordinates. ``bare``: the page's numbers are left out."""
+    choice: str
+    svg: bool
+    bare: bool
+
+
+def choose(config, held) -> Choice:
+    """How an answer tells ``held`` (a stored drawing or proposal) NOW. The grant is read here and nowhere else, so ask once for an answer and pass
+    it on: a second question could be answered otherwise, and one answer would mix two states. The agent's own set is told as it is; its SVG, and the
+    number of cells or genes a condition in it leaves (``filtered``, :func:`has_condition`; a record without the mark counts as one that has
+    one), belong to the data and need Values all the same."""
     grant = store.read(config)["grants"].get(held["grant"])
-    return RAW if grant is not None and datasets.values_allowed(config, grant, held["dataset"]) else strictest(held)
-
-
-def gives_svg(config, held, choice) -> bool:
-    """Whether an SVG drawn for ``held`` may be read in the answer ``choice`` was made for: it carries exact coordinates, so an agent's own set
-    needs Values for it too. Of a stored set ``choice`` says it already: one answer asks once, or it could mix two states."""
-    return choice == RAW if held.get("stored") is not False else _values_now(config, held)
-
-
-def _values_now(config, held) -> bool:
-    grant = store.read(config)["grants"].get(held["grant"])
-    return grant is not None and datasets.values_allowed(config, grant, held["dataset"])
-
-
-def no_numbers(config, held) -> bool:
-    """Whether the answer about ``held`` leaves the page's numbers out: Values are off now, and the set chooses cells or genes by a condition
-    (``filtered``, :func:`has_condition`; a record without the mark counts as one that does). How many are left is a number of the data, whoever wrote the set."""
-    return held.get("filtered", True) and not _values_now(config, held)
+    values = grant is not None and datasets.values_allowed(config, grant, held["dataset"])
+    return Choice(RAW if values else strictest(held), values, held.get("filtered", True) and not values)
 
 
 def strictest(held) -> str:
@@ -117,10 +111,10 @@ def strictest(held) -> str:
 # ---- the numbers of a set with a condition ---------------------------------------------------------------------------------------------
 
 #: The keys, at any depth of a set, that choose cells or genes by a value: the subset's and a table's filter, a table's search, a factor's levels and
-#: bins, the members of a set, what a Cell Plot or Gene Plot hides outside its colour limits, the smallest group kept. A number of cells to draw
-#: (``n``) is no condition.
+#: bins, the members of a set, what a Cell Plot or Gene Plot hides outside its colour limits, the smallest group kept, groups turned
+#: off and legend entries hidden (``visible`` of a grouping too: :func:`has_condition`). A number of cells to draw (``n``) is no condition.
 CONDITIONS = frozenset({"where", "criteria", "searchText", "filteredCells", "filteredGenes", "subsettedGenes", "levels", "ticked", "unticked",
-                        "member", "binning", "hideOutliers", "small", "minSize"})
+                        "member", "binning", "hideOutliers", "small", "minSize", "off", "hiddenLevels"})
 _COUNTED = re.compile(r"(?<![^\W\d])\d")         # a number of a sentence, and not the digit of a name (CD8A)
 
 
@@ -130,7 +124,7 @@ def has_condition(document) -> bool:
     while todo:
         value = todo.pop()
         if isinstance(value, dict):
-            if any(value.get(key) for key in CONDITIONS):
+            if any(value.get(key) for key in CONDITIONS) or value.get("visible") and isinstance(value["visible"], dict):      # a section's is true or false
                 return True
             todo.extend(value.values())
         elif isinstance(value, list):

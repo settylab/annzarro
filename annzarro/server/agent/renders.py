@@ -664,7 +664,7 @@ def claim(config, user, rid, kind):
 def _drawn_document(config, req):
     """The document the page draws. Values are asked now, as the page takes the request: without them the titles of EVERY panel are drawn as the
     agent is told them (a plot's, and a table's, a grouping's or a signature's that a plot quotes); the stored document keeps its own text."""
-    document, choice, titles = document_of(config, req["id"]), told.choose(config, req), {}
+    document, choice, titles = document_of(config, req["id"]), told.choose(config, req).choice, {}
     if choice != told.RAW:
         titles = _withheld_now(config, req).get("titles") if choice == told.WITHHELD else None
         if titles is None:

@@ -1,10 +1,12 @@
 """Values off and a set with a condition: an answer says what was drawn and why something is missing, and leaves the page's numbers out."""
 import copy
 import json
+from pathlib import Path
 
 import pytest
 
-from annzarro.server.agent import grants, render_tools, renders, told
+import annzarro
+from annzarro.server.agent import datasets, grants, proposal_tools, render_tools, renders, told
 from annzarro.tests.server.agent_helpers import make_world, Page, upload
 from annzarro.tests.server.test_agent_mcp import call, on_disk
 from annzarro.tests.server.test_agent_proposals import doc, PAGE, TILE, World
@@ -19,6 +21,9 @@ CONDITIONS = {
     "levels": {"config": {"x": {"source": {}, "levels": ["a"]}}},
     "ticked levels": {"config": {"x": {"source": {}, "ticked": ["a"], "fixed": True}}},
     "unticked levels": {"config": {"x": {"source": {}, "unticked": ["a"]}}},
+    "groups shown": {"config": {"visible": {"only": ["k"]}}},
+    "a group turned off in an older link": {"config": {"groupOverrides": [{"name": "k", "off": True}]}},
+    "legend entries hidden": {"config": {"color": {"hiddenLevels": ["B"]}}},
     "sets": {"config": {"sets": [{"source": {}, "member": {"op": ">", "value": 7}}]}},
     "bins": {"config": {"x": {"source": {}, "binning": {"range": [0, 7]}}}},
 }
@@ -129,6 +134,34 @@ def test_values_are_asked_at_each_answer(env):
     assert scope(False).status_code == 200 and seen() is None
 
 
+def only_the_first_time(monkeypatch):
+    """Values are on when they are asked for first, and off from then on; the list grows with each question."""
+    asked = []
+    monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: asked.append(1) or len(asked) == 1)
+    return asked
+
+
+def test_one_answer_about_a_drawing_of_the_agents_own_set_asks_for_values_once(env, monkeypatch):
+    gid, rid = drawn(env, with_condition(document(), "subset"), 37, values=True)
+    asked = only_the_first_time(monkeypatch)
+    seen = lambda: answer(env, gid, rid)["results"][0]["coverage"].get("shown")   # noqa: E731
+    assert (seen(), len(asked)) == (37, 1)
+    assert (seen(), len(asked)) == (None, 2), "the next answer asks again"
+
+
+@pytest.mark.parametrize("stored", [False, True], ids=["the agent's own set", "a set the dataset stores"])
+def test_one_answer_about_a_proposal_asks_for_values_once(tmp_path, monkeypatch, stored):
+    world, own = World(tmp_path), proposal_tools._own
+    monkeypatch.setattr(proposal_tools, "_own", lambda *a: {**own(*a), "stored": stored, "withheld": {"panels": {TILE: TILE}, "pairs": {}}})
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    pid = world.ok(set=doc(subset=WHERE))["proposal"]
+    assert world.result(pid, "preview", panels={TILE: record(37)}, subset=subset(37)).status_code == 200
+    asked = only_the_first_time(monkeypatch)
+    seen = lambda: world.get(pid)["result"]["panels"][TILE]["coverage"].get("shown")   # noqa: E731
+    assert (seen(), len(asked)) == (37, 1)
+    assert (seen(), len(asked)) == (None, 2)
+
+
 @pytest.mark.parametrize("args", [{"set": doc(subset=WHERE)}, {"set": doc(), "mode": "add"}, {"set": doc()}],
                          ids=["filter", "added to the open view", "cells of the open view"])
 def test_the_result_of_a_proposal_is_the_same_for_37_and_38_cells(tmp_path, args):
@@ -228,6 +261,38 @@ def test_a_view_with_a_condition_leaves_out_the_size_the_page_worked_out_and_kee
     assert (got.get("pointSize"), got["autoPointSize"], got["pointOpacity"]) == (None if condition else 7.5, True, 0.4)
 
 
+#: Every other key that changes what a plot draws (the schema's ``plots: "data"``), and why it is no condition.
+NO_CONDITION = {
+    "parts of a condition": "ticked's: fixed rest; searchText's: searchCaseInsensitive searchRegex searchSmart; member's: op value; binning's: bins edges_from "
+                            "edges_within outside range thresholds zero_bin; minSize's: top; a table's own condition: removeNonTableEntries",
+    "which data a plot reads or computes, for every cell shown": "color columns genes gene group input kind layer rows sections sets size by cells stat measure "
+                                                                 "methods mode boxes order controls down down_weight clip seed scoreOptions",
+    "what is drawn differently, and leaves no cell out": "adjust arrangement center centeringActive cluster colorMax colorMin colorRangeUnits dotMax dotMin height "
+                                                         "heightLimits hoverInfo limits max min of partitionings reverse scale separator setOrder sort sortByColor "
+                                                         "sortGroups sortReverse vennArea",
+    "a threshold whose shares are drawn and not told": "above detect_above",
+    "how many values are missing describe_dataset tells": "hideNaN",
+    "a set of cells: its `where` is the condition": "subset"}
+
+
+def test_every_key_that_changes_what_is_drawn_is_a_condition_or_says_why_not():
+    schema, found = json.loads((Path(annzarro.__file__).parent.parent / "static/js/panels/panel-schema.json").read_text(encoding="utf-8")), set()
+
+    def walk(value, key=None):
+        if isinstance(value, dict):
+            if value.get("plots") == "data" and "doc" in value:
+                found.add(key)
+            for name, inner in value.items():
+                walk(inner, name)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner, key)
+    walk(schema)
+    named = set(" ".join(NO_CONDITION.values()).replace(":", " ").replace(";", " ").split())
+    assert len(found) > 50 and sorted(found - told.CONDITIONS - {"visible"} - named) == []
+
+
 def test_what_is_a_condition():
+    assert not told.has_condition({"view": {"panels": [{"type": "gene-set", "config": {"sections": [{"id": "links", "visible": True}]}}]}}), "a section shown"
     assert not told.has_condition({"view": {"subset": {"n": 5, "where": []}, "layout": {"panelConfigs": {"a": {"searchText": "", "hideOutliers": False}}}}})
     assert told.has_condition({"view": {"panels": [{"type": "cell-count", "config": {"y": {"binning": {"bins": 5}}}}]}})
