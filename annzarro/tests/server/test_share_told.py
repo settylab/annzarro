@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from annzarro.server import csrf, share_links
+from annzarro.server import csrf, share_links, share_stamp
 from annzarro.tests.server.admin_helpers import login, unsafe_headers
 from annzarro.tests.server.test_share_guest import READS, addresses, guest, site     # noqa: F401
 
@@ -41,12 +41,14 @@ def tellings(app, client, own, token, words):
 
 
 @pytest.mark.parametrize("state", ["whole", "damaged"])
-def test_no_answer_tells_a_folder_an_account_or_the_computer(site, state):     # noqa: F811
+def test_no_answer_tells_a_folder_an_account_or_the_computer(site, state, monkeypatch):     # noqa: F811
     app, data = site
     own = os.path.join(data, "a.zarr")
     app.config["PROPAGATE_EXCEPTIONS"] = False
     _, client = guest(app, own)
     if state == "damaged":
+        look = share_stamp.cheap(own)
+        monkeypatch.setattr(share_stamp, "cheap", lambda path: look)         # else the link waits, and nobody is told anything
         for name in ("A", "_index"):
             for folder, _, files in os.walk(os.path.join(own, "obs", name)):
                 for file in files:
