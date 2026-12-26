@@ -138,6 +138,9 @@ there, with the panels it reads; **Undo** takes it back. It shows the cells you 
 **Pause** holds one agent, **Pause all agents** every one. **Revoke** asks once and then
 disconnects it at once; to use it again you connect and allow it again.
 
+Both also end a drawing that waits for your answer, and **Revoke** ends the agent's waiting proposals. **For you** then says what ended and why, until you
+press **Dismiss**.
+
 ## Activity
 
 **Activity** lists what you and your agents did, newest first. **Show all** shows older entries and

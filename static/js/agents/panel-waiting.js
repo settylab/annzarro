@@ -59,6 +59,11 @@ export function drawingSection(state, ctx) {
     return [mount, ...inTheApp];
 }
 
+/** One line for what ended while it waited (ended.js). It asks nothing, so it stands below what does. */
+const endedCard = (line, ctx) => h('div', { class: 'agents-card agents-ended', attrs: { tabindex: '-1' }, data: { render: line.id } },
+    h('div', { class: 'small', attrs: { role: 'status' } }, agentName(line.agent), line.text),
+    button('Dismiss', () => { ctx.ended.dismiss(line.id); ctx.repaint(line.id); }, { focusKey: `dismiss-${line.id}` }));
+
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
@@ -66,6 +71,7 @@ export function waitingSection(state, ctx) {
     return [
         h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),
         ...(cards.length ? cards : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
+        ...(ctx.ended ? ctx.ended.shown().map((line) => endedCard(line, ctx)) : []),
     ];
 }
 

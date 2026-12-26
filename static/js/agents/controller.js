@@ -22,6 +22,7 @@ import { closeQuestions } from './modal.js';
 import { createPageLife } from './page-life.js';
 import { createPasting } from './pasting.js';
 import { createTold } from './told.js';
+import { createEnded } from './ended.js';
 import { messageCount } from './panel-requests.js';
 import { STATE_MOVED } from './connect-words.js';
 
@@ -78,6 +79,7 @@ export function createController(env) {
     const pageId = env.identity ? env.identity.load : newPageId();       // one per page load: the uploads and a proposal's accept and result carry it
     const ownPage = () => (env.identity ? env.identity.id() : null);       // the page an agent belongs to: the same after a reload
     const told = env.told || { request: createTold(null, instance), agent: createTold(null, instance) };
+    const ended = createEnded(told.request);
     let dismissed = 0;
     const showButton = () => button.show(buttonState(latest, now(), auto.acting(), messageCount(latest, told)));
     const uploader = createViewUploader({
@@ -183,7 +185,7 @@ export function createController(env) {
             const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
             if (answer) await act(grant.id, (a) => a.allow(grant.id, { ...answer, version: grant.version, page: grant.way === undefined ? null : ownPage() }));
         },
-        told, toldKey: () => dismissed,
+        told, ended, toldKey: () => dismissed,
         repaint: (about) => {
             const place = panel.placeOf(about);
             dismissed += 1;
@@ -215,7 +217,8 @@ export function createController(env) {
 
     function apply(state) {
         if (mode === 'locked') return;
-        if (latest && !latest.visitor !== !state.visitor) forget();      // a visitor unlocked the page, here or in another tab: another user's agents
+        if (latest && !latest.visitor !== !state.visitor) { forget(); latest = null; }      // a visitor unlocked the page, here or in another tab: another user's agents
+        ended.note(latest, state);
         latest = state;
         shown += 1;
         holder.shown(state.grants || []);
@@ -273,6 +276,7 @@ export function createController(env) {
 
     /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
     function forget() {
+        ended.clear();
         proposals.discard({ tell: false });
         notices.clear();
         cards.clear();
