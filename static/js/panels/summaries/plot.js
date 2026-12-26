@@ -23,7 +23,7 @@ export function summarizePlot(config, ctx) {
     changed(settings, 'Color map', config.colorScale, 'Portland');
     changed(settings, 'Color map reversed', config.colorReversed, false, () => 'yes');
     if (config.colorMin != null || config.colorMax != null) {
-        settings.push({ label: 'Color range', value: `${config.colorMin ?? 'auto'} to ${config.colorMax ?? 'auto'}` });
+        settings.push({ label: 'Color range', value: `${config.colorMin ?? 'automatic'} to ${config.colorMax ?? 'automatic'}` });
     }
     if (config.autoPointSize === false) settings.push({ label: 'Point size', value: String(config.pointSize) });
     if (config.autoPointOpacity === false) settings.push({ label: 'Point opacity', value: String(config.pointOpacity) });

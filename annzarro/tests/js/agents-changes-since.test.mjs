@@ -254,7 +254,7 @@ const reference = (valueRef, valueRefOff) => ({ 'cell-gene-1': { title: 'Mine', 
 const cells = (subset) => ({ ...plot({}), subset });
 const where = (values) => [{ col: 'k', op: 'in', values }];
 const TWO_AGENTS = {
-    'config.range': [plot({}), plot({ colorMin: 5, colorMax: 30 }), plot({ colorMin: 5, colorMax: 30.5 }), /auto to 30/, [/default → “5 to 30”, changed again since/, /“5 to 30” \(by “One”\) → “5 to 30\.5”, yours was default/]],
+    'config.range': [plot({}), plot({ colorMin: 5, colorMax: 30 }), plot({ colorMin: 5, colorMax: 30.5 }), /automatic to 30/, [/automatic → “5 to 30”, changed again since/, /“5 to 30” \(by “One”\) → “5 to 30\.5”, yours was automatic/]],
     'config.size': [plot({ autoPointSize: true, pointSize: 1.37 }), plot({ autoPointSize: false, pointSize: 8 }), plot({ autoPointSize: false, pointSize: 7 }), /size: 5|was 5/,
         [/Point size: automatic \(1\.37\) → 8, changed again since/, /Point size: 8 \(by “One”\) → 7, yours was automatic/]],
     'config.opacity': [plot({ autoPointOpacity: true, pointOpacity: 0.13 }), plot({ autoPointOpacity: false, pointOpacity: 0.4 }), plot({ autoPointOpacity: false, pointOpacity: 0.6 }), /opacity: 1|was 1/,
@@ -355,7 +355,7 @@ for (const [name, [, ...steps]] of Object.entries(SEQUENCES)) {
     });
 }
 test('the first step stands beside a small one that came after the user, in the notice and in Review', async () => {
-    for (const [name, first] of [['range', /Color range: default → “5 to 30”, changed again since/], ['range, the user had 1 to 9', /Color range: “1 to 9” → “5 to 30”, changed again since/],
+    for (const [name, first] of [['range', /Color range: automatic → “5 to 30”, changed again since/], ['range, the user had 1 to 9', /Color range: “1 to 9” → “5 to 30”, changed again since/],
         ['condition, the user had 1 to 200', /A between 5,30\. Before: A between 1,200\. Changed again since\./], ['cells', /“the default” → “100 cells, [^|]*, changed again since/], ['cells, the user had 500', /“500 cells” → “100 cells, [^|]*, changed again since/]]) {
         const said = (await after(name, SEQUENCES[name].length - 1)).One;
         for (const text of said) { assert.match(text, first); assert.match(text, /\(one step; what you had before could not be told\)/); }

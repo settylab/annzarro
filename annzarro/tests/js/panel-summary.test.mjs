@@ -41,7 +41,7 @@ test("Cell Plot: 3D, a score color named by its panel's title, changed settings,
   assert.equal(row(s.inputs, "Hover columns"), "age");
   assert.equal(row(s.settings, "Color map"), "Viridis");
   assert.equal(row(s.settings, "Point size"), "9");
-  assert.equal(row(s.settings, "Color range"), "0 to auto");
+  assert.equal(row(s.settings, "Color range"), "0 to automatic");
   assert.equal(row(s.settings, "Flip Y"), "yes");
 });
 

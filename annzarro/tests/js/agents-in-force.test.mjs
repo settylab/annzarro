@@ -3,12 +3,14 @@
  * that a switch puts out of force, through the comparison the card uses and through the notice and Review of several changes.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { load, page, view, useMiniDom } from './agents-page.mjs';
 
 useMiniDom();
 const { DESCRIPTORS, switchedBy } = await load('panels/schema/index.js');
 const { TOLD_TOGETHER } = await load('utils/panel-summary.js');
+const { AUTOMATIC_IF_EMPTY } = await load('utils/value-diff.js');
 await load('panels/registrations.js');
 const { diffViews } = await load('utils/view-diff.js');
 const { changeLines } = await load('agents/proposal-check.js');
@@ -98,4 +100,31 @@ test('a word stands without quotes only where it is ours, whatever a title, a co
         ['cell-plot', { ...plot, pointSize: 3, autoPointSize: false }, { ...plot, pointSize: 9, autoPointSize: false }, 'Point size: 3 → 9'], ['cell-plot', plot, { ...plot, colorScale: 'Viridis' }, 'Color map: default → “Viridis”'],
         ['cell-gene', { valueRef: 1 }, { valueRef: 1, valueRefOff: true }, 'Reference value: 1 → off'],
     ]) assert.deepEqual(lines(type, from, to), [`“Mine” ${line}`]);
+});
+
+test('a limit or a count that is empty is told as automatic, in every panel: each the schema calls so, and no other', () => {
+    const schema = JSON.parse(readFileSync(new URL('../../../static/js/panels/panel-schema.json', import.meta.url), 'utf8')), says = new Map();
+    const walk = (node, name) => {
+        if (!node || typeof node !== 'object') return;
+        const own = node.kind && typeof node.key === 'string' ? node.key.split('.').at(-1) : name;
+        if (node.kind === 'number' || (node.kind === 'list' && node.items?.kind === 'number')) says.set(own, [...(says.get(own) || []), node.doc || '']);
+        for (const [k, v] of Object.entries(node)) if (k !== 'items' || node.kind !== 'list' || node.items.kind !== 'number') walk(v, k);
+    };
+    walk(schema, '');
+    const automatic = /automatic(?!ally)|absent is the data's/;
+    assert.deepEqual([...says].filter(([, docs]) => docs.some((doc) => automatic.test(doc))).map(([name]) => name).sort(), [...AUTOMATIC_IF_EMPTY].sort());
+    for (const name of AUTOMATIC_IF_EMPTY) assert.ok(says.get(name).every((doc) => automatic.test(doc)), `${name} means one thing: ${says.get(name).join(' | ')}`);
+
+    const cluster = { type: 'obs', key: 'cluster', column: '' }, age = { type: 'obs', key: 'age', column: '' }, bins = (range) => ({ x: { source: age, binning: { method: 'equal_width', bins: 10, ...(range ? { range } : {}) } } });
+    for (const [type, from, to, line] of [
+        ['cell-plot', {}, { colorMin: 5, colorMax: 30 }, 'Color range: automatic → 5 to 30'], ['cell-plot', { colorMin: 5, colorMax: 30 }, { colorMin: 5 }, 'Color range: 5 to 30 → 5 to automatic'],
+        ['gene-plot', { colorMax: 3 }, {}, 'Color range: automatic to 3 → automatic'], ['cell-plot', { tickCount: 5, styleDefault: false }, { tickCount: null, styleDefault: false }, 'Tick count: 5 → automatic'],
+        ['cell-gene', {}, { limits: [null, 5] }, 'Color limits: automatic → automatic, 5'], ['cell-gene', { limits: [1, 5] }, {}, 'Color limits: 1, 5 → automatic'],
+        ['cell-gene', { center: 1 }, {}, 'Color center: 1 → automatic'], ['cell-count', { x: { source: cluster } }, { x: { source: cluster }, color: { min: 1 } }, 'Colors · min: automatic → 1'],
+        ['cell-count', bins(), bins([0, null]), 'X · binning · range: automatic → 0, automatic'],
+    ]) {
+        const id = `${type}-1`, at = (config) => ({ view: view({ [id]: { title: 'Mine', ...config } }) });
+        const lines = diffViews(at(from), { ...at(to), origin: 'proposal' }).panels[0].changes.map((c) => `${c.label}: ${c.old} → ${c.new}`);
+        assert.ok(lines.includes(line), `${line}, not ${lines.join(' | ')}`);
+    }
 });

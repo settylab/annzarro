@@ -32,7 +32,7 @@ import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
 import { isLookKey, viewStyleChange } from './session-style.js';
-import { valueDiff, valueText, keyWords, isOurs } from './value-diff.js';
+import { valueDiff, valueText, keyWords, isOurs, AUTOMATIC_IF_EMPTY } from './value-diff.js';
 import { cutApart } from './one-line.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
@@ -190,10 +190,10 @@ function summaryChanges(was, will) {
         const old = new Map(was[kind].map(r => [r.label, r]));
         const now = new Map(will[kind].map(r => [r.label, r]));
         for (const label of [...now.keys(), ...[...old.keys()].filter(k => !now.has(k))]) {
-            const a = old.has(label) ? String(old.get(label).value) : absent;
-            const b = now.has(label) ? String(now.get(label).value) : absent;
+            const keys = (now.get(label) || old.get(label)).keys || [], empty = keys.some((k) => AUTOMATIC_IF_EMPTY.includes(k)) ? 'automatic' : absent;
+            const [a, b] = [old, now].map((side) => (side.has(label) ? String(side.get(label).value) : empty));
             // a row that is not there is told by our word
-            if (a !== b) out.push({ label, old: a, new: b, ours: [!old.has(label), !now.has(label)], keys: (now.get(label) || old.get(label)).keys || [] });
+            if (a !== b) out.push({ label, old: a, new: b, ours: [!old.has(label), !now.has(label)], keys });
         }
     }
     return out;
@@ -293,7 +293,7 @@ function changed(was, will, titles, env) {
     for (const k of differing.filter(key => !said.has(key))) {
         // a look is compared as it opens: with what the page fills in
         const [x, y] = classOf(will.type, k) === 'K7' || !isKnown(will.type, k) || isLookKey(will.type, k) ? found.values.get(k) : [a[k], b[k]];
-        const rowsOf = (label, one, two) => valueDiff(one, two, label, { ...ctx, named: a[k] }).map(({ path, ...row }) => ({ ...row, ...(hides(k, path) ? { hides: true } : {}), ...rowsKey([k]) }));
+        const rowsOf = (label, one, two) => valueDiff(one, two, label, { ...ctx, key: k, named: a[k] }).map(({ path, ...row }) => ({ ...row, ...(hides(k, path) ? { hides: true } : {}), ...rowsKey([k]) }));
         // what nobody declared is one value, and its name is not repeated: it can be any text
         if (!isKnown(will.type, k)) { out.push({ label: 'A setting AnnZarro does not know', ...unknownValues(k, x, y), of: [k] }); continue; }
         // an agent's own words stand in the user's figure: the line says whose they are
