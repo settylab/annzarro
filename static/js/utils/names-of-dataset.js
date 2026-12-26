@@ -2,9 +2,10 @@
  * Names, colours and places given to groups by hand belong to the dataset they were given on: cluster "1" of another dataset is
  * another cluster. The ones in use (`groupOverrides`, a factor's `labels` and `colors.overrides`, the anchors of the order) are always
  * the open dataset's; those of other datasets are kept beside them, in the same settings, under the dataset's mark (`datasetMark`: its
- * file name and a digest of its path, so that a saved set names no folder):
+ * file name and a digest of its path, so that a saved set names no folder). In a Cell Count these are the `labels` and
+ * `colors.overrides` of its inputs and the `name` of a set, in a table the names of columns that show one group (names-of-columns.js):
  *
- *     namesOf: { here: '<mark>', kept: { '<other mark>': { groups?, factors?, anchors?, mode? } } }
+ *     namesOf: { here: '<mark>', kept: { '<other mark>': { groups?, factors?, anchors?, mode?, sets?, columns? } } }
  *
  * They are MOVED, so no reader of a grouping needs to know of this. A grouping with nothing kept has no such field, and its names
  * belong to the dataset the panel set or link names. Which groups are off and which levels are ticked are no names: they stay.
@@ -13,6 +14,7 @@
  */
 
 import { hashString } from './last-sessions.js';
+import { putColumnNames, readsGroups, takeColumnNames } from './names-of-columns.js';
 
 /** What happens to names given on another dataset: 'aside' (kept, not used, offered) or 'use'. The one place that decides it. */
 const OTHER_DATASET_NAMES = 'aside';
@@ -20,8 +22,24 @@ const OTHER_DATASET_NAMES = 'aside';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const filled = (v) => (isObject(v) ? Object.keys(v).length > 0 : Array.isArray(v) && v.length > 0);
 const isGrouping = (s) => isObject(s) && Array.isArray(s.partitionings);
+const sourced = (p) => isObject(p) && isObject(p.source);
+/** The inputs of a Cell Count that have levels (their settings are a factor's). */
+const INPUTS = ['x', 'y', 'split'];
+const isCount = (s) => isObject(s) && (INPUTS.some((k) => sourced(s[k])) || Array.isArray(s.sets) || (isObject(s.value) && sourced(s.value.factor)));
+/** A table that ever kept names stays one, also when the column is gone: what it holds next belongs to the dataset open then. */
+const isTable = (s) => isObject(s) && Array.isArray(s.columns) && (isObject(s.namesOf) || readsGroups(s.columns));
+const holdsNames = (s) => isGrouping(s) || isCount(s) || isTable(s);
 const entryId = (o) => (Array.isArray(o.key) ? `k${JSON.stringify(o.key)}` : `n${o.name}`);
 const sourceId = (p) => JSON.stringify(['type', 'key', 'column', 'layer'].map((k) => (p && p.source && p.source[k]) || ''));
+/** What a set is, whatever it is called; of one that follows the focus, not which gene that is now. */
+const setId = (set) => {
+    const { levels, group, op, value } = set.member || {};
+    const source = set.follows === true && set.locked !== true ? { ...set.source, column: '' } : set.source;
+    return JSON.stringify([sourceId({ source }), levels || group || null, op || null, value === undefined ? null : value]);
+};
+/** Tells equal ones apart, in order: `count(id)` is how many of `id` came before (nothing for the first). */
+const counter = () => { const seen = new Map(); return (id) => { const n = seen.get(id) || 0; seen.set(id, n + 1); return n ? { nth: n } : {}; }; };
+const isOf = (id, { nth = 0 }) => (entry) => entry.of === id && (entry.nth || 0) === nth;
 const named = (o) => isObject(o) && (o.label !== undefined || o.color !== undefined);
 
 /** The file name of a dataset's path or address. */
@@ -48,26 +66,45 @@ export function isStoreOf(store, path, relPath = null) {
     return !!store.path && !!relPath && !store.outside && oneSpelling(store.path) === oneSpelling(relPath);
 }
 
+/** The settings with `change` made to every factor: a grouping's partitionings, a Cell Count's inputs. */
+function eachFactor(settings, change) {
+    const next = { ...settings };
+    if (isGrouping(settings)) next.partitionings = settings.partitionings.map(change);
+    for (const k of INPUTS) if (sourced(settings[k])) next[k] = change(settings[k]);
+    if (isObject(settings.value) && sourced(settings.value.factor)) next.value = { ...settings.value, factor: change(settings.value.factor) };
+    return next;
+}
+
 /** The settings without their names, and the names (null when there are none). */
 function takeNames(settings) {
-    const rest = { ...settings };
+    if (isTable(settings)) {
+        const { rest, columns } = takeColumnNames(settings);
+        return { rest, names: columns.length ? { columns } : null };
+    }
     const names = {};
+    const factors = [];
+    const nth = counter();
+    const rest = eachFactor(settings, (p) => {
+        const overrides = isObject(p.colors) ? p.colors.overrides : undefined;
+        const which = nth(sourceId(p));
+        if (!filled(p.labels) && !filled(overrides)) return p;
+        factors.push({ of: sourceId(p), ...which, ...(filled(p.labels) ? { labels: p.labels } : {}), ...(filled(overrides) ? { overrides } : {}) });
+        const { labels, colors, ...bare } = p;
+        const { overrides: _, ...look } = colors || {};
+        return filled(look) ? { ...bare, colors: look } : bare;
+    });
     if (Array.isArray(settings.groupOverrides)) {
         const groups = settings.groupOverrides.filter(named);
         const others = settings.groupOverrides.filter((o) => !named(o));      // a group added and not named stays
         if (groups.length) names.groups = groups;
         if (others.length) rest.groupOverrides = others; else delete rest.groupOverrides;
     }
-    const factors = [];
-    rest.partitionings = settings.partitionings.map((p) => {
-        const overrides = isObject(p.colors) ? p.colors.overrides : undefined;
-        if (!filled(p.labels) && !filled(overrides)) return p;
-        factors.push({ of: sourceId(p), ...(filled(p.labels) ? { labels: p.labels } : {}), ...(filled(overrides) ? { overrides } : {}) });
-        const { labels, colors, ...bare } = p;
-        const { overrides: _, ...look } = colors || {};
-        return filled(look) ? { ...bare, colors: look } : bare;
-    });
     if (factors.length) names.factors = factors;
+    if (Array.isArray(settings.sets) && settings.sets.some((set) => isObject(set) && set.name)) {
+        const which = counter();
+        names.sets = settings.sets.filter(isObject).map((set) => ({ of: setId(set), ...which(setId(set)), name: set.name })).filter((n) => n.name);
+        rest.sets = settings.sets.map((set) => { if (!isObject(set)) return set; const { name: _, ...bare } = set; return bare; });
+    }
     if (isObject(settings.order) && filled(settings.order.anchors)) {
         const { anchors, mode, ...rule } = settings.order;
         names.anchors = anchors;
@@ -80,25 +117,32 @@ function takeNames(settings) {
 /** The settings with these names in use; what the settings name themselves wins. */
 export function putNames(settings, names) {
     if (!names) return settings;
-    const next = { ...settings };
+    let next = { ...settings };
+    if (filled(names.columns) && Array.isArray(settings.columns)) next.columns = putColumnNames(settings.columns, names.columns);
+    if (filled(names.factors)) {
+        const nth = counter();
+        next = eachFactor(settings, (p) => {
+            const f = names.factors.find(isOf(sourceId(p), nth(sourceId(p))));
+            if (!f) return p;
+            const out = { ...p };
+            if (f.labels) out.labels = { ...f.labels, ...p.labels };
+            if (f.overrides) out.colors = { ...p.colors, overrides: { ...f.overrides, ...(p.colors && p.colors.overrides) } };
+            return out;
+        });
+    }
+    if (filled(names.sets) && Array.isArray(settings.sets)) {
+        const nth = counter();
+        next.sets = settings.sets.map((set) => {
+            const found = isObject(set) ? names.sets.find(isOf(setId(set), nth(setId(set)))) : null;
+            return !found || set.name ? set : { ...set, name: found.name };
+        });
+    }
     if (filled(names.groups)) {
         const mine = settings.groupOverrides || [];
         const has = new Set(mine.filter(named).map(entryId));
         const coming = names.groups.filter((o) => !has.has(entryId(o)));
         const replaced = new Set(coming.map(entryId));
         next.groupOverrides = [...mine.filter((o) => !replaced.has(entryId(o))), ...coming];
-    }
-    if (filled(names.factors)) {
-        const left = [...names.factors];
-        next.partitionings = settings.partitionings.map((p) => {
-            const i = left.findIndex((f) => f.of === sourceId(p));
-            if (i < 0) return p;
-            const [f] = left.splice(i, 1);
-            const out = { ...p };
-            if (f.labels) out.labels = { ...f.labels, ...p.labels };
-            if (f.overrides) out.colors = { ...p.colors, overrides: { ...f.overrides, ...(p.colors && p.colors.overrides) } };
-            return out;
-        });
     }
     if (filled(names.anchors) && !(settings.order && filled(settings.order.anchors))) {
         next.order = { ...settings.order, anchors: names.anchors, ...(names.mode !== undefined ? { mode: names.mode } : {}) };
@@ -114,7 +158,7 @@ export function putNames(settings, names) {
  * @param {?string} to - the path of the dataset that opens
  */
 export function namesFor(settings, from, to) {
-    if (!isGrouping(settings) || !to) return settings;
+    if (!holdsNames(settings) || !to) return settings;
     const mark = isObject(settings.namesOf) ? settings.namesOf : null;
     const here = (mark && mark.here) || (from ? datasetMark(from) : null);
     const there = datasetMark(to);
@@ -134,14 +178,14 @@ export function namesFor(settings, from, to) {
 
 /** The settings of a dataset that is now at `path` (a server moved, another spelling): the names in use are that dataset's. */
 export function namesMoved(settings, path) {
-    const mark = isGrouping(settings) && isObject(settings.namesOf) ? settings.namesOf : null;
+    const mark = holdsNames(settings) && isObject(settings.namesOf) ? settings.namesOf : null;
     if (!mark || !path || mark.here === datasetMark(path)) return settings;
     return { ...settings, namesOf: { ...mark, here: datasetMark(path) } };
 }
 
 /** The names kept of other datasets: `[{from, names}]` (`from`: a mark), the last one kept first. */
 export function keptNames(settings) {
-    const kept = isGrouping(settings) && isObject(settings.namesOf) ? settings.namesOf.kept : null;
+    const kept = holdsNames(settings) && isObject(settings.namesOf) ? settings.namesOf.kept : null;
     return isObject(kept) ? Object.entries(kept).map(([from, names]) => ({ from, names })).reverse() : [];
 }
 

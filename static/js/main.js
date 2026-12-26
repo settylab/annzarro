@@ -305,7 +305,8 @@ const App = (function() {
             // Notices raised by modules that cannot import main.js (utils/notify.js)
             document.addEventListener(NOTIFY_EVENT, (e) => {
                 const { title, message, type, duration, action } = e.detail || {};
-                _showNotification(title || '', message || '', type || 'warning', duration, action);
+                const shown = _showNotification(title || '', message || '', type || 'warning', duration, action);
+                e.detail.close = () => _removeNotification(shown);
             });
 
             // Load available datasets
@@ -1001,7 +1002,7 @@ const App = (function() {
         for (const panel of PanelManager.getAllPanels()) {
             const config = panel.getConfig ? panel.getConfig() : null;
             const next = namesFor(config, from, to);
-            if (next !== config) panel.setConfig(next);
+            if (next !== config) (panel.setConfig || panel.updateConfig)(next);
         }
     }
 
