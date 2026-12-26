@@ -114,8 +114,14 @@ def test_export_on_plain_http_copies_at_the_second_press_and_never_an_older_plot
     context.close()
 
 
+class Mock(AgentMock):
+    def answer(self, method, path, headers, body, url):
+        headers.pop("if-none-match", None)          # WebKit cannot be given a 304 from a route
+        return super().answer(method, path, headers, body, url)
+
+
 def drawn_page(browser, root, detail):
-    mock = AgentMock()
+    mock = Mock()
     mock.grants = [grant("g1")]
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/x.png",
                    "status": "done", "panels": [{"id": PLOT, "type": "cell-plot", "title": "Drawn", "urls": {"png": "/x.png"}}]}]
