@@ -155,8 +155,9 @@ class _Own:
     def __init__(self, folders, files, data_roots, shared=()):
         folders = [os.path.realpath(f) for f in folders]
         self.folders = {_fold(f) for f in folders}
-        self.folder_ids = {i for i in map(_identity, folders) if i}
         files = [os.path.realpath(f) for f in files]
+        self.folder_paths, self.file_paths = folders, files
+        self.folder_ids = {i for i in map(_identity, folders) if i}
         self.files = [(_fold(os.path.dirname(f)), _fold(os.path.basename(f))) for f in files]
         self.file_ids = {i for i in map(_identity, files) if i}
         self.data = set()
@@ -176,7 +177,17 @@ class _Own:
                 self.shared.add(_fold(folder))
 
     def is_folder(self, real: str) -> bool:
-        return _fold(real) in self.folders or (bool(self.folder_ids) and _identity(real) in self.folder_ids)
+        return _fold(real) in self.folders or (bool(self.folder_ids) and self._has_now(_identity(real), self.folder_ids, self.folder_paths))
+
+    @staticmethod
+    def _has_now(identity, ids, paths) -> bool:
+        """Whether one of ``paths`` has ``identity``. ``ids`` were taken a moment ago; a file written anew since has another number, and the file
+        system may have given the old one to a dataset, so a hit is looked at again."""
+        return identity in ids and any(_identity(path) == identity for path in paths)
+
+    def is_file_by_number(self, st: os.stat_result) -> bool:
+        """Whether this is one of the own files under another name (a hard link)."""
+        return self._has_now((st.st_dev, st.st_ino), self.file_ids, self.file_paths)
 
     def is_file(self, real: str) -> bool:
         """One of the own files, or what is written beside it: ``<name>.lock``, ``<name>.1``, ``.<name>_….tmp``."""
@@ -251,7 +262,7 @@ def is_own(real: str, st: Optional[os.stat_result] = None) -> bool:
             st = None
     if st is not None and stat.S_ISDIR(st.st_mode):
         return _dir_is_own(real, own)
-    if own.is_file(real) or (st is not None and (st.st_dev, st.st_ino) in own.file_ids):
+    if own.is_file(real) or (st is not None and own.is_file_by_number(st)):
         return True
     kind = _dir_kind(os.path.dirname(real), own)
     if kind == _SHARED and real.lower().endswith(".h5ad"):

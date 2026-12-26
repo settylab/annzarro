@@ -1185,3 +1185,42 @@ def test_a_linked_file_rewritten_to_lead_to_an_own_file_is_read_again(tmp_path, 
         fh["x"] = h5py.ExternalLink(str(secret), "/s")
     with pytest.raises(store_confine.StoreEscapeError):
         _verified(top)
+
+
+# -- a number the file system gives again ---------------------------------------------------------------------------------
+
+@pytest.fixture
+def own_and_data(tmp_path):
+    """One file and one folder of the server's own, and a data folder, just looked at (what is own is remembered for a moment)."""
+    data, users, state = tmp_path / "data", tmp_path / "users" / "users.json", tmp_path / "state"
+    for folder in (data, users.parent, state):
+        folder.mkdir()
+    users.write_text("{}")
+    store_confine.configure(True, lambda: [str(data)], own_fn=lambda: ([str(state)], [str(users)]), follow_h5ad_external_files=True)
+    assert store_confine.is_own(str(users)) and store_confine.is_own(str(state)) and not store_confine.is_own(str(data))
+    return data, users, state
+
+
+def test_a_new_dataset_with_the_number_a_rewritten_own_file_had_is_no_own_file(own_and_data):
+    """A file that is written anew has another number, and the file system may give the old one to the next file made."""
+    data, users, _ = own_and_data
+    os.rename(users, data / "x.h5ad")                 # a data file with the number the own file had a moment ago
+    users.write_text("{}")
+    assert os.stat(users).st_ino != os.stat(data / "x.h5ad").st_ino, "precondition"
+    assert not store_confine.is_own(str(data / "x.h5ad")) and store_confine.is_own(str(users))
+    assert store_confine.check_real(str(data / "x.h5ad"))
+
+
+def test_a_new_store_with_the_number_an_own_folder_had_is_no_own_folder(own_and_data):
+    data, _, state = own_and_data
+    os.rename(state, data / "x.zarr")
+    state.mkdir()
+    assert not store_confine.is_own(str(data / "x.zarr")) and store_confine.is_own(str(state))
+
+
+def test_an_own_file_under_a_second_name_in_the_data_folder_is_refused(own_and_data):
+    data, users, _ = own_and_data
+    os.link(users, data / "x.h5ad")
+    assert store_confine.is_own(str(data / "x.h5ad"))
+    with pytest.raises(store_confine.StoreEscapeError):
+        store_confine.check_real(str(data / "x.h5ad"))
