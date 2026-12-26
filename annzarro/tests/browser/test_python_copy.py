@@ -34,10 +34,18 @@ PLAIN_HTTP = """() => {
     document.execCommand = (name, ...rest) => { if (name === 'copy') window.__copies.push(document.activeElement.value); return exec(name, ...rest); };
 }"""
 COPIES = "() => window.__copies"
-#: the file comes late, after the press is over: a copy made only then is refused by a browser that wants it in the press
-SLOW = """() => { const real = window.fetch.bind(window); window.fetch = async (url, options) => {
-    if (String(url).includes('/export/python')) await new Promise((done) => setTimeout(done, 6000));
-    return real(url, options); }; }"""
+#: whether each write to the clipboard was issued inside the press, which Safari demands. The WebKit of these tests takes a copy made
+#: seconds later too, so that it copies says nothing about Safari: where the write is issued does.
+WATCH_WRITES = """() => {
+    let pressed = false;
+    window.__inPress = [];
+    window.addEventListener('click', () => { pressed = true; setTimeout(() => { pressed = false; }, 0); }, true);
+    for (const name of ['write', 'writeText']) {
+        const real = navigator.clipboard[name].bind(navigator.clipboard);
+        Object.defineProperty(navigator.clipboard, name, { configurable: true, value: (what) => { window.__inPress.push(pressed); return real(what); } });
+    }
+}"""
+IN_PRESS = "() => window.__inPress"
 SAYS = "([s, t]) => [...document.querySelectorAll(s)].some((n) => n.textContent === t)"
 
 
@@ -90,9 +98,10 @@ def says(page, where, text):
 
 def test_export_copies_at_one_press_where_the_page_has_a_clipboard(engine, served):
     context, page = plot_page(engine, served)
-    page.evaluate(SLOW)
+    page.evaluate(WATCH_WRITES)
     press(page)
     says(page, NOTE, "Python copied.")
+    assert page.evaluate(IN_PRESS) == [True]
     assert pasted(page).startswith("# AnnZarro ")
     context.close()
 
@@ -149,8 +158,10 @@ def press_drawn(page):
 
 def test_drawn_for_you_fetches_the_file_and_copies_it_at_one_press(engine, on_server):
     ctx, page = drawn_page(engine, on_server[0], {"python": FILE})
+    page.evaluate(WATCH_WRITES)
     press_drawn(page)
     says(page, DRAWN_NOTE, "Python copied.")
+    assert page.evaluate(IN_PRESS) == [True]
     assert pasted(page) == FILE
     ctx.close()
 
