@@ -23,7 +23,7 @@ const NOT_STARTED = 'The guide did not start. It may have ended.';
  * @param {string} env.page - this load of the page
  * @param {() => string|null} env.dataset - the dataset on screen
  * @param {(path: string) => Promise<object|null>} env.switchTo - open a dataset as the user does; null where it did not open (proposal-host.js)
- * @param {() => void} env.foldPanel - fold the Agents panel to its strip, so that nothing lies over the view
+ * @param {() => void} env.closePanel - close the Agents panel, so that nothing lies over the view
  * @param {() => Promise<void>} env.declined - the card goes, and the focus to the next one
  * @param {() => void} env.changed - ask the server for the state, and draw the cards again
  * @param {(text: string) => void} env.say - a notice of AnnZarro's
@@ -113,7 +113,7 @@ export function createGuides(env) {
             try { await env.api.startGuide(guide.id, { page: env.page, dataset: on, ...(here ? { here } : {}) }); } finally { starting = false; }
             if (at !== stops) return;            // locked meanwhile: onState ends it at the server once the page is unlocked
             const panel = doc.getElementById('agents-panel'), stood = panel && panel.getBoundingClientRect();
-            env.foldPanel();
+            env.closePanel();
             if (stood) presses.left(stood);
             run = { id: guide.id, openThen: on, steps: guide.steps, at: 0, sought: null, stood: standing(doc), made: [] };
             const mine = run;

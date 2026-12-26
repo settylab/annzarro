@@ -40,7 +40,8 @@ export function mountAgentsButton(anchor) {
     const icon = h('i', { class: 'fas fa-robot', attrs: { 'aria-hidden': 'true' } });
     const live = h('span', { class: 'visually-hidden', attrs: { role: 'status', 'aria-live': 'polite' } });
     const padlock = h('i', { class: 'fas fa-lock agents-lock', attrs: { 'aria-hidden': 'true', hidden: true } });
-    const el = h('button', { class: 'btn btn-outline-secondary agents-button', attrs: { id: 'btn-agents', type: 'button', 'aria-controls': 'agents-panel', 'aria-expanded': 'false' } }, icon, padlock, ring.svg, dot, badge, ' ', label);
+    const acts = h('i', { class: 'fas fa-pen agents-acts', attrs: { 'aria-hidden': 'true', hidden: true } });
+    const el = h('button', { class: 'btn btn-outline-secondary agents-button', attrs: { id: 'btn-agents', type: 'button', 'aria-controls': 'agents-panel', 'aria-expanded': 'false' } }, icon, padlock, acts, ring.svg, dot, badge, ' ', label);
     let opener = () => {};
     let lastAnnounce = '';
     let locked = false;
@@ -62,6 +63,7 @@ export function mountAgentsButton(anchor) {
             el.dataset.dot = view.dot;
             icon.className = 'fas fa-robot';
             padlock.hidden = true;
+            acts.hidden = !view.acts;
             label.textContent = 'Agents';
             el.title = view.label;
             el.setAttribute('aria-label', view.label);
@@ -82,6 +84,7 @@ export function mountAgentsButton(anchor) {
             el.removeAttribute('data-dot');
             icon.className = 'fas fa-robot';
             padlock.hidden = false;
+            acts.hidden = true;
             label.textContent = 'Agents';
             badge.hidden = true;
             const text = 'Agents (locked). Click to unlock.';

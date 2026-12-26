@@ -739,7 +739,7 @@ Where the administrator has switched guides on (`agent.guides`, off by default),
 {limit}`guides.STEPS_MAX` steps, each a control from the list below (`controls`) and a text for it (`texts`). `panels` names the panel of a step by its id, and is needed only
 where more than one open panel has the control. `get_guide` says what became of it, and not which step the user is at.
 
-The user sees a card with **Start guide** and **Decline** in the Agents panel, under **For you**. **Start guide** folds the panel to its strip. In a guide AnnZarro rings the real control and says itself what the step points at; the
+The user sees a card with **Start guide** and **Decline** in the Agents panel, under **For you**. **Start guide** closes the panel. If the user opens it during the guide, **Pause all agents** is in sight, and the guide steps aside until it is closed. In a guide AnnZarro rings the real control and says itself what the step points at; the
 agent's text stands below, in the frame of agent text. **Back**, **Next** and **End guide** are the user's, and so is every press: neither AnnZarro
 nor the agent presses, types or changes the view, and AnnZarro does not move the keyboard focus to a ringed control.
 

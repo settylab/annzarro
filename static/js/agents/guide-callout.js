@@ -37,9 +37,12 @@ export function whereWords(name, panel, chooser = null) {
 
 const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
 
-/** Where the box goes: beside the ringed control, on none of `keep` (the control, open pop-overs), inside the window; else the corner that covers least. */
+/**
+ * Where the box goes: beside the ringed control, on none of `keep` (the control, open pop-overs, the Agents button), inside the window. Where
+ * nothing is free it leaves the control and the button alone, and of a large thing (a new panel on a phone) it may cover up to half: Pause is behind the button.
+ */
 // export-unused-ok: held by agents-guide.test.mjs
-export function placeBox(target, size, view, keep = []) {
+export function placeBox(target, size, view, keep = [], button = null) {
     const at = (left, top) => ({ left, top, right: left + size.width, bottom: top + size.height });
     const maxLeft = Math.max(EDGE, view.width - size.width - EDGE), maxTop = Math.max(EDGE, view.height - size.height - EDGE);
     const x = (v) => Math.min(Math.max(v, EDGE), maxLeft), y = (v) => Math.min(Math.max(v, EDGE), maxTop);
@@ -47,7 +50,11 @@ export function placeBox(target, size, view, keep = []) {
         at(x(target.left - GAP - size.width), y(target.top)), at(x(target.right + GAP), y(target.top))] : [];
     const spots = [...beside, at(EDGE, maxTop), at(maxLeft, maxTop), at(EDGE, EDGE), at(maxLeft, EDGE)];
     const free = spots.find((s) => keep.every((k) => apart(s, k)));
-    return free || spots.find((s) => !target || apart(s, target)) || spots[0];
+    const clear = (s) => !button || apart(s, button);
+    const covered = (s) => (apart(s, target) ? 0 : (Math.min(s.right, target.right) - Math.max(s.left, target.left)) * (Math.min(s.bottom, target.bottom) - Math.max(s.top, target.top)));
+    const half = target ? (target.right - target.left) * (target.bottom - target.top) / 2 : 0;
+    return free || spots.find((s) => clear(s) && (!target || apart(s, target))) || spots.find((s) => clear(s) && covered(s) <= half)
+        || spots.find((s) => !target || apart(s, target)) || spots[0];
 }
 
 /**
@@ -136,14 +143,15 @@ export function createCallout({ agent, on, presses, doc = document }) {
             at0 = spotNow;
             ring.hidden = !r || !still;
             if (r) Object.assign(ring.style, { left: `${r.left - PAD}px`, top: `${r.top - PAD}px`, width: `${r.width + 2 * PAD}px`, height: `${r.height + 2 * PAD}px` });
-            const keep = [...(r ? [r] : []), ...[...doc.querySelectorAll('#az-popover-layer > *, #agents-strip')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
+            const agents = doc.getElementById('btn-agents'), button = agents && agents.getClientRects().length ? agents.getBoundingClientRect() : null;
+            const keep = [...(r ? [r] : []), ...(button ? [button] : []), ...[...doc.querySelectorAll('#az-popover-layer > *')].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect())];
             const size = { width: box.offsetWidth, height: box.offsetHeight };
             const view = { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight };
             const key = JSON.stringify([at, size, view, keep.map((k) => [k.left, k.top, k.right, k.bottom].map(Math.round))]);
             if (key === placed || (r && !still)) return;
             if (placed) presses.left(box.getBoundingClientRect(), { box: true });
             placed = key;
-            const spot = placeBox(r, size, view, keep);
+            const spot = placeBox(r, size, view, keep, button);
             Object.assign(box.style, { left: `${spot.left}px`, top: `${spot.top}px` });
         },
         /** Nothing of the guide stands on the page: something asks the user for a decision. */

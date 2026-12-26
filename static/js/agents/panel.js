@@ -7,8 +7,8 @@
  *   Agents    the connected ones with their rights, then Connect another agent, folded: the request code, and on a hosted https site the way
  *             without the annzarro program
  *   Activity
- * The part changes only by the user's press. What waits is counted in every part, on the button and on the strip the panel folds to.
- * In a wide window the view makes room for the panel, or for the strip (agents.css, `data-agents-room` of the body).
+ * The part changes only by the user's press. What waits is counted in every part and on the button, which opens and closes the panel.
+ * In a wide window the view makes room for the panel (agents.css, `data-agents-room` of the body).
  */
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
@@ -49,7 +49,6 @@ export function createPanel(ctx) {
     // why there is a lock at all, and who can change that (the unlock dialog says the same)
     const locks = h('div', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('details', {}, h('summary', { text: 'Who can change that' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.settings })));
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton, unlockButton,
-        button('Fold', () => fold(), { focusKey: 'fold', attrs: { title: 'Fold the panel to a narrow strip' } }),
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
@@ -77,9 +76,6 @@ export function createPanel(ctx) {
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
         button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
     root.append(header, warning, visiting, locks, hosts.drawing, foot, tablist, waits, h('div', { class: 'tab-content' }, ...Object.values(panes)));
-    const stripCount = h('span', { class: 'agents-strip-count' });
-    const strip = h('button', { class: 'agents-strip', attrs: { type: 'button', id: 'agents-strip', hidden: true, 'aria-controls': 'agents-panel', 'aria-expanded': 'false' }, on: { click: () => open() } },
-        stripCount, h('span', { text: 'Agents' }));
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {
@@ -90,7 +86,7 @@ export function createPanel(ctx) {
         e.stopPropagation();
         close();
     };
-    document.body.append(root, strip);
+    document.body.append(root);
     // the arrow keys of the tabs are Bootstrap's, as in Dataset information
     for (const tab of Object.values(tabs)) globalThis.bootstrap.Tab.getOrCreateInstance(tab);
 
@@ -98,7 +94,7 @@ export function createPanel(ctx) {
         if (part !== shown) globalThis.bootstrap.Tab.getOrCreateInstance(tabs[part]).show();
     }
 
-    /** How much waits for the user, at the part, in the other two, and on the strip. */
+    /** How much waits for the user, at the part and in the other two. */
     function paintCount() {
         const messages = state && ctx.told ? messageCount(state, ctx.told) : 0;
         const n = state ? waitingCount(state, messages) : 0;
@@ -109,10 +105,6 @@ export function createPanel(ctx) {
         waitsText.textContent = words;
         waits.hidden = !n || shown === 'you';
         if (held && waits.hidden && !root.hidden && shown !== 'you') tabs[shown].focus({ preventScroll: true });
-        stripCount.textContent = n ? String(n) : '';
-        const title = `Agents: unfold the panel${n ? `. ${words}` : ''}`;
-        strip.title = title;
-        strip.setAttribute('aria-label', title);
     }
 
     function section(name, host, slice, build) {
@@ -216,19 +208,17 @@ export function createPanel(ctx) {
         const beside = view && globalThis.matchMedia('(min-width: 64rem)').matches;
         const top = view ? `${view.getBoundingClientRect().top}px` : '0';
         root.style.top = beside || !anchor ? top : `${Math.ceil(anchor.getBoundingClientRect().bottom + 6)}px`;
-        strip.style.top = top;
     }
     // the header above may take another line, and the window another width: both change the view's size
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(setTop);
 
-    /** The panel, the strip or neither, and the room the view leaves for it. */
-    function place(what) {
-        root.hidden = what !== 'panel';
-        strip.hidden = what !== 'strip';
-        if (what) document.body.dataset.agentsRoom = what; else delete document.body.dataset.agentsRoom;
+    /** Show the panel or not, and with it the room the view leaves for it. */
+    function place(open) {
+        root.hidden = !open;
+        document.body.toggleAttribute('data-agents-room', open);
         const view = document.getElementById('tile-container');
-        if (sized && view) { if (what) sized.observe(view); else sized.disconnect(); }
-        if (what) setTop();
+        if (sized && view) { if (open) sized.observe(view); else sized.disconnect(); }
+        if (open) setTop();
     }
 
     /** Opening ends at what waits for the user, if anything does. */
@@ -247,13 +237,13 @@ export function createPanel(ctx) {
 
     let opener = null;
     function open() {
-        if (root.hidden && strip.hidden) opener = document.activeElement;
+        if (root.hidden) opener = document.activeElement;
         if (state) {
             const connected = (state.grants || []).some((g) => g.status === 'allowed');
             if (root.hidden) another.open = !connected;
             if (!connected) showPart('agents');
         }
-        place('panel');
+        place(true);
         untouched = true;
         if (state) refresh(state);
         root.focus({ preventScroll: true });
@@ -262,23 +252,13 @@ export function createPanel(ctx) {
         keys.addEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(true);
     }
-    function leave(what) {
-        place(what);
+    function close() {
+        place(false);
         give.forget();
         say(null);
         keys.removeEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(false);
-    }
-    function close() {
-        leave(null);
         if (opener && opener.focus) opener.focus();
-    }
-    /** Fold an open panel to the strip, which holds the count; `open` unfolds it. The focus goes along only if the panel had it. */
-    function fold() {
-        if (root.hidden) return;
-        const held = root.contains(document.activeElement);
-        leave('strip');
-        if (held) strip.focus({ preventScroll: true });
     }
     /** Open the panel at a proposal's card (the notice's Review). */
     function review(proposalId) {
@@ -327,5 +307,5 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, showRequest, refresh, looked, say, review, open, close, fold, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
+    return { el: root, showRequest, refresh, looked, say, review, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
 }

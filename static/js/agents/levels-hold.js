@@ -53,6 +53,8 @@ export function createLevelHolder({ api, page, ask, target = globalThis, setTime
         shown(grants) { held = new Map(grants.filter((g) => g.level_page === page && g.level !== LEVEL.ask && belongsHere(g)).map((g) => [g.id, g.level])); arm(); },
         /** The level this page holds for `grant`, or undefined. */
         holds: (grant) => held.get(grant),
+        /** Whether any agent may change the view here without asking (add panels, or more). */
+        any: () => held.size > 0,
         clear,
     };
 }

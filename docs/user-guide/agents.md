@@ -47,8 +47,9 @@ The number at **For you** says how much waits for you. In the other two parts a 
 "1 proposal is waiting for you.", and **Show** takes you there. The panel never changes the part by itself. Above the parts, whichever you are in, stand a drawing at work with
 **Cancel**, **Pause all agents** and **Revoke all**.
 
-In a wide window your plots make room for the panel. In a narrow one it covers them. **Fold** turns it
-into a narrow strip that keeps the number; press the strip to unfold it. **Escape** closes the panel. With the focus on a
+In a wide window your plots make room for the panel. In a narrow one it covers them. The Agents
+button in the header opens and closes it. While it is closed, the button keeps the number, and a small pen on it says that an agent may change this
+view without asking. **Escape** closes the panel too. With the focus on a
 part's name, the arrow keys change the part.
 
 ## Connect an agent

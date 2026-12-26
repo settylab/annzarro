@@ -19,6 +19,7 @@ export const CHOICES = wordsFor(enums.levels, { ask: 'Ask every time', add: 'Add
 const ABOVE_ASK = enums.levels.filter((level) => level !== LEVEL.ask);
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const ELSEWHERE = wordsFor(ABOVE_ASK, { add: 'adds panels without asking, in another tab', change: 'changes the view without asking, in another tab' });
+const NOT_OFFERED = wordsFor(enums.levels.slice(0, -1), { ask: 'Adding panels or changing this view without asking', add: 'Changing this view without asking' });
 const TAIL = 'It applies only in this tab, only while the tab is visible, and you can undo each change. It ends when you close the tab.';
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const QUESTION = wordsFor(ABOVE_ASK, { add: ' add panels to Current panels without asking? ', change: ' change this view without asking? ' });
@@ -54,6 +55,8 @@ function levelMenu(grant, ctx, card) {
 export function levelLines(grant, ctx, card) {
     const lines = [];
     if ((RANK[grant.max_level] || 0) > 0) lines.push(levelMenu(grant, ctx, card));
+    const cap = NOT_OFFERED[grant.max_level];
+    if (cap) lines.push(h('div', { class: 'small text-muted agents-level-off', text: `${cap}: not offered on this AnnZarro. Its administrator can allow it (agent.max_level).` }));
     if (grant.level !== LEVEL.ask && grant.level_page !== ctx.pageId && ELSEWHERE[grant.level]) {
         lines.push(h('div', { class: 'small fw-semibold agents-level-elsewhere' }, `${ELSEWHERE[grant.level]} `,
             button('Stop', () => ctx.chooseLevel(grant, LEVEL.ask), { focusKey: `stop-${grant.id}` })));

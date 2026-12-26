@@ -92,7 +92,7 @@ export function createController(env) {
     const told = env.told || { request: createTold(null, instance), agent: createTold(null, instance) };
     const ended = createEnded(told.request);
     let dismissed = 0;
-    const showButton = () => button.show(buttonState(latest, now(), auto.acting(), messageCount(latest, told)));
+    const showButton = () => button.show(buttonState(latest, now(), auto.acting(), messageCount(latest, told), holder.any()));
     const uploader = createViewUploader({
         send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked', page: pageId,
         // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)
@@ -122,7 +122,7 @@ export function createController(env) {
     });
     const win = globalThis.window || new EventTarget();      // Node tests have no window
     const guides = createGuides({
-        api, page: pageId, dataset: openDataset, switchTo: (path) => proposalHost().openDataset(path), foldPanel: () => panel.fold(),
+        api, page: pageId, dataset: openDataset, switchTo: (path) => proposalHost().openDataset(path), closePanel: () => panel.close(),
         declined: async () => { await poller.kick(); panel.focusAfter({ name: 'waiting', at: 0, id: null }); },
         changed: () => { if (latest) panel.refresh(latest); poller.kick(); },
         say: (text) => { const host = proposalHost(); if (host) host.notify('Guide', text, 'info'); },
@@ -509,8 +509,6 @@ export function createController(env) {
         mode: () => mode,
         /** File ▸ Agents… of the app's menu. False before the interface is ready. */
         openPanel: () => { if (mode !== 'ready') return false; panel.open(); return true; },
-        /** Fold the panel to its strip, so that nothing lies over the view (a guide does it). */
-        foldPanel: () => panel.fold(),
         panel,
         poller,
     };

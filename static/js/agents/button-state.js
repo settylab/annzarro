@@ -13,6 +13,7 @@ import { named } from './enum-names.js';
 
 const RENDER = named(enums.renderActive);
 
+const ACTS = '. An agent may change this view without asking.';
 const ACTIVE_MS = 5 * 60 * 1000;
 
 /** The agent's name as it may stand in a label: agent-chosen text, so one short plain line. */
@@ -36,13 +37,13 @@ const waits = (state) => ({
     guides: waitingGuides(state).length,
 });
 
-/** How much waits for the user: the one count of the button, the panel's part "For you" and its folded strip. `messages` as in `buttonState`. */
+/** How much waits for the user: the one count of the button, and the panel's part "For you". `messages` as in `buttonState`. */
 export function waitingCount(state, messages = 0) {
     const { pending, consent, proposals, guides } = waits(state);
     return pending + consent + proposals + guides + messages;
 }
 
-/** What waits for the user, in the words of the button, the panel's line and its strip: "1 proposal is waiting"; empty when nothing does. */
+/** What waits for the user, in the words of the button and the panel's line: "1 proposal is waiting"; empty when nothing does. */
 export function waitingWords(state, messages = 0) {
     const n = waitingCount(state, messages);
     if (!n) return '';
@@ -56,14 +57,15 @@ export function waitingWords(state, messages = 0) {
  * @param {number} now - ms since the epoch
  * @param {string|null} [acted] - the agent whose change was just applied without asking
  * @param {number} [messages] - lines of the panel that wait for the user's word (panel-requests.js `messageCount`)
- * @returns {{state: string, label: string, badge: number|null, dot: 'none'|'grey'|'green'|'bar', ring: number|null, announce: string}}
+ * @param {boolean} [acts] - whether an agent may change the view of this page without asking: said behind every state, and a sign of its own
+ * @returns {{state: string, label: string, badge: number|null, dot: 'none'|'grey'|'green'|'bar', ring: number|null, acts: boolean, announce: string}}
  */
-export function buttonState(state, now, acted = null, messages = 0) {
+export function buttonState(state, now, acted = null, messages = 0, acts = false) {
     const grants = ((state && state.grants) || []).filter(live);
     const allowed = grants.filter((g) => g.status === 'allowed');
     const renders = (state && state.renders) || [];
     const drawing = renders.filter((r) => r.status === RENDER.drawing);
-    const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}`, badge: null, dot: 'none', ring: null, announce: `Agents: ${label}`, ...extra });
+    const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}${acts ? ACTS : ''}`, badge: null, dot: 'none', ring: null, acts, announce: `Agents: ${label}`, ...extra });
 
     if (acted) return result('acting', `${agentLabel(acted)} changed this view`, { dot: 'green' });
     // a pause keeps what waits (M3 contract 4.2), so it is counted before the pause is said
