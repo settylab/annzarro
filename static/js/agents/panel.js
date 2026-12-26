@@ -25,7 +25,7 @@ import { dialogNote, askInCard } from '../ui/card-dialog.js';
 import { UNLOCK_WORDS } from './unlock-dialog.js';
 import { inOrder } from './proposal-check.js';
 
-const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
+const OWNER_WARNING = 'This AnnZarro has no sign-in: other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
 const PARTS = { you: 'For you', agents: 'Agents', activity: 'Activity' };
 /** The part of a section; one that is not here stands above the parts. */
@@ -48,7 +48,8 @@ export function createPanel(ctx) {
     unlockButton.hidden = true;
     const visiting = h('p', { class: 'small', text: VISITORS_AGENTS, attrs: { hidden: true } });
     // why there is a lock at all, and who can change that (the unlock dialog says the same)
-    const locks = h('div', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('details', {}, h('summary', { text: 'Who can change that' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.settings })));
+    const whyLocks = () => [h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('p', { class: 'mb-1', text: UNLOCK_WORDS.settings })];
+    const locks = h('details', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('summary', { text: 'Why pages are locked' }), ...whyLocks());
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton, unlockButton,
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
@@ -171,10 +172,11 @@ export function createPanel(ctx) {
         const held = focused();
         warning.hidden = !state.owner_warning;
         if (state.owner_warning && !warning.firstChild) {
-            warning.append(h('strong', { text: OWNER_WARNING }), ' ', state.policy && state.policy.visitors ? VISITORS_MAY : OWNER_WARNING_TAIL, ' ',
-                h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } }));
+            const visitors = state.policy && state.policy.visitors;      // a danger of its own: in sight
+            warning.append(h('strong', { text: OWNER_WARNING }), visitors ? ` ${VISITORS_MAY}` : '', h('details', {}, h('summary', { text: 'More' }), visitors ? null : h('p', { class: 'mb-1', text: OWNER_WARNING_TAIL }),
+                ...whyLocks(), h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } })));
         }
-        locks.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
+        locks.hidden = !state.visitor;         // the owner reads it under the warning
         // a visitor has no Lock, and connects an agent by a request code alone
         visiting.hidden = !state.visitor;
         unlockButton.hidden = !state.visitor || !ctx.canUnlock();

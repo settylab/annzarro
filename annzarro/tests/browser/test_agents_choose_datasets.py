@@ -514,8 +514,9 @@ def test_an_agent_is_connected_without_an_open_dataset(world, tmp_path):
 def test_the_panel_says_why_there_is_a_lock_and_offers_values_here(world):
     page = world.page()
     agents(page)
-    assert "Pages are locked only because this AnnZarro has no sign-in." in page.inner_text(".agents-why-locks")
-    assert not page.is_visible(".agents-why-locks details p"), "folded: what waits needs the room"
-    page.click(".agents-why-locks summary")
-    assert "agent.owner_max_age_h" in page.inner_text(".agents-why-locks details p")
+    warning = page.locator("#agents-owner-warning")
+    assert "Pages are locked" not in warning.inner_text(), "folded: what waits needs the room"
+    warning.locator("summary").click()
+    assert "Pages are locked only because this AnnZarro has no sign-in." in warning.inner_text() and "agent.owner_max_age_h" in warning.inner_text()
+    assert not page.is_visible(".agents-why-locks"), "said once"
     assert page.locator(".agents-row [id$=-values]").count() == 1 and page.locator(".agents-values-off").count() == 0

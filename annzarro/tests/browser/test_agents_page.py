@@ -523,9 +523,17 @@ def test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on
     root, _ = on_server
     ctx, page = _open(browser, root, AgentMock())
     _panel(page)
-    assert "This AnnZarro has no sign-in. Other users of this machine can open it and see its data." in page.inner_text("#agents-owner-warning")
+    assert page.inner_text("#agents-owner-warning strong") == "This AnnZarro has no sign-in: other users of this machine can open it and see its data."
+    assert "Agents work only in a browser tab you unlocked." not in page.inner_text("#agents-owner-warning"), "folded: what waits needs the room"
+    page.click("#agents-owner-warning summary")
     assert "Agents work only in a browser tab you unlocked." in page.inner_text("#agents-owner-warning")
     assert page.is_visible(".agents-panel-head button:has-text('Lock')")
+    ctx.close()
+    mock = AgentMock()
+    mock.policy = {**mock.policy, "visitors": True}
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    assert "Every visitor of this AnnZarro can connect agents (agent.visitors)." in page.inner_text("#agents-owner-warning"), "not folded"
     ctx.close()
     ctx, page = _open(browser, root, AgentMock(login=True))
     _panel(page)
