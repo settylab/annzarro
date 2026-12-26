@@ -52,6 +52,11 @@ def _view(world, page):
     raise AssertionError("the page sent no view")
 
 
+def _allow_values(world):
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "values": True, "version": world.grant()["version"]})
+    assert world.grant()["scopes"][world.a]["values"] is True
+
+
 def _send(world, view, table_filter, description="larger points"):
     """The view as the agent got it, with a larger point; ``table_filter`` in place of the table's filter, None to leave it as told."""
     view = copy.deepcopy(view)
@@ -67,8 +72,7 @@ def _send(world, view, table_filter, description="larger points"):
 def test_the_agent_is_told_of_the_filter_and_cannot_send_the_view_back_without_it(seen, values):
     world, page = seen
     if values:
-        world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "values": True, "version": world.grant()["version"]})
-        assert world.grant()["scopes"][world.a]["values"] is True
+        _allow_values(world)
     view = _view(world, page)
     told = view["layout"]["panelConfigs"][T]["searchBuilderConfig"]
     assert told["criteria"] == [] and told["criteria_total"] == 3 and "may show fewer rows" in told["withheld"], told
@@ -122,9 +126,13 @@ def test_the_first_filter_of_a_table_is_named_with_its_words(seen, part):
     world, page = seen
     view = _view(world, page)
     _set_level(world, page, "change")
-    if part == "search":
+    if part == "search":          # a search reads the names of the cells too: without Values it is refused
         view["layout"]["panelConfigs"][T]["searchText"] = "x"
+        refused = _send(world, view, None)
+        assert refused["isError"] and "cell_named" in json.dumps(refused), refused
+        _allow_values(world)
     made = _send(world, view, LOW if part == "filter" else None)["structuredContent"]
+    assert made.get("proposal"), made
     _size_is(page, 9)
     lines = _lines(page)
     assert lines[0] == ("Filter of “Cells”: grp < 7." if part == "filter" else "Search of “Cells”: “x”."), lines
