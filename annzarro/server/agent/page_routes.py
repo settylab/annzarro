@@ -132,10 +132,28 @@ def _agents(rows, grant_of) -> list:
 
 
 def _records(rows, names_of=None):
-    """:func:`_named` for activity records. A restricted user's hold the name already (``activity.about``)."""
+    """:func:`_named` for activity records. To a restricted user each sentence is told anew, by the name they are shown now: a line can be older
+    than the restriction. Of a dataset that is not theirs any more it says the file's own name and no folder."""
     if not datasets.restricted(g.agent_user):
         return _named(rows, names_of)
-    return rows, {row["dataset"]: row["dataset"] for row in rows if row.get("dataset")}
+    real = {kept: datasets.resolve(_config(), g.agent_user, kept) for kept in {row["dataset"] for row in rows if row.get("dataset")}}
+    names = datasets.shown(_config(), g.agent_user, sorted({path for path in real.values() if path}))
+    out = []
+    for row in rows:
+        if row.get("dataset"):
+            kept, written = row["dataset"], row.get("dataset_text")
+            name = names.get(real[kept])
+            row = {key: value for key, value in row.items() if key not in ("dataset", "dataset_text")}
+            said = activity.phrase("{name}", name=name or re.split(r"[\\/]", kept.rstrip("\\/"))[-1])
+            before, cut, after = row["text"].partition(written) if written else (row["text"], "", "")
+            if not cut:                 # a sentence that was cut within the dataset cannot be told anew
+                before, after = "An older line about ", "."
+            gone = "" if name else ", which you can no longer open" + ("," if after[:1] == " " else "")
+            row["text"] = f"{before}{said}{gone}{after}"
+            if name:
+                row.update(dataset=name, dataset_text=said)
+        out.append(row)
+    return out, {name: name for name in names.values()}
 
 
 def _open_ones(opened) -> list:
