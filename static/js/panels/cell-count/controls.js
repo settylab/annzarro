@@ -106,7 +106,7 @@ export function createControls({ D, id, model, on }) {
     };
 
     // ---------------------------------------------------------------- Mode
-    const modeSelect = el('select', { class: 'form-select form-select-sm ccnt-mode', id: `ccnt-mode-${id}`,
+    const modeSelect = el('select', { class: 'form-select form-select-sm ccnt-mode', data: { guide: 'count.mode' }, id: `ccnt-mode-${id}`,
         on: { change: () => commit({ ...setMode(model().config, modeSelect.value) }, `mode ${C.modes[modeSelect.value]}`) } });
     const modeRow = el('div', { class: 'ctl-row ccnt-row ccnt-row--mode' },
         el('label', { class: 'ctl-label', for: `ccnt-mode-${id}`, text: C.rows.mode }), modeSelect);
@@ -839,13 +839,13 @@ export function createControls({ D, id, model, on }) {
     // ---------------------------------------------------------------- the toolbar: Save as grouping, Color, Undo, Plot options
     const saveBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-save-btn', on: { click: () => on.saveAsGrouping() } },
         C.saveGrouping.button);
-    const colorBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-color-btn' }, `${CL.button} ▾`);
+    const colorBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-color-btn', data: { guide: 'count.color' } }, `${CL.button} ▾`);
     // Plot options: the shared pop-over (WP-5a, plot-utilities/options-popover.js), mounted by the panel on this button;
     // Download CSV is in its Export section
     const optionsBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-options-btn' }, C.buttons.options);
     const undoBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-undo', disabled: true, on: { click: () => on.undo() } }, C.buttons.undo);
     // 3D (UX 6b, WP-11): a view, one undoable step; disabled with its reason where it has no bars or over the bar cap
-    const view3dBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-3d-btn', aria: { pressed: 'false' }, on: { click: () => {
+    const view3dBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-3d-btn', data: { guide: 'plot.3d' }, aria: { pressed: 'false' }, on: { click: () => {
         const c = model().config;
         const was = c.view === '3d';
         const next = { ...c };
@@ -1101,6 +1101,7 @@ export function createControls({ D, id, model, on }) {
 
     // ---------------------------------------------------------------- the bar
     const xRow = inputRow(INPUT_ROWS[0]);
+    xRow.element.dataset.guide = 'count.x';
     const ringSelect = createRingMenu({ el, commit, model });
     const yRow = inputRow(INPUT_ROWS[1]);
     const splitRow = inputRow(INPUT_ROWS[2]);

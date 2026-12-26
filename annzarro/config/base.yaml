@@ -65,11 +65,19 @@ server:
   # Follow links (symlinks) in the data folders wherever they point (default).
   # Datasets are often provided as links, so this is on; but then anyone who can
   # write into a data folder can make the server read any file its account can
-  # read. false = every local read for a dataset (store root, metadata, chunks,
+  # read, apart from AnnZarro's own (state, cache and configuration folders, users
+  # file, log), which are never read as dataset content. false = every local read for a dataset (store root, metadata, chunks,
   # .h5ad file) must resolve inside data_dir, allowed_dirs or an admin-added
   # data folder, else it is refused; a dataset that is itself a link to a place
   # outside them is refused too. Restart to change.
   follow_symlinks_outside: true
+
+  # An .h5ad file can hold links to other files: external links, virtual datasets
+  # (built from other files, or from itself) and external storage. false (the
+  # default) = such a file is refused before any data is read. true = the links are
+  # followed and judged (the server's own files stay refused). A plain .h5ad is
+  # not affected. Independent of follow_symlinks_outside. Restart to change.
+  follow_h5ad_external_files: false
   
   # Logging configuration
   # null = ~/.annzarro/logs/annzarro_server.log (under server.state_dir).
@@ -90,6 +98,11 @@ server:
   # The admin Server health page asks PyPI once in a few hours whether a newer AnnZarro exists
   # (a plain GET; nothing about the server is sent). false = never ask, for offline servers.
   update_check: true
+
+  # Minutes without a request after which `annzarro start` stops the server (a request to
+  # /api/v1/health does not count). 0 = never. `annzarro panel-sets open --start` starts its
+  # one-dataset server with 120. Read at start.
+  idle_stop_min: 0
 
   # A data read stops when the browser that asked has closed its connection (a change of axis or
   # colour aborts the plot's earlier fetches), instead of reading, encoding and compressing a
@@ -533,6 +546,31 @@ integrations:
     # a versioned host, so results can be reproduced
     base_url: "https://version-12-5.string-db.org/api"
     version: "12.5"
+
+# Agent connections (docs/deployment/admin.md, "Agent connections"). Off, which is the default, the server has no agent
+# route, the page has no Agents button and nothing is stored for agents. Read at start: a change needs a restart.
+agent:
+  connections: false
+  # What an agent may be given and how often (docs/deployment/admin.md, "Agent connections"); they do nothing while connections is false.
+  images: "on"           # "on", "ask" or "off" (quoted: a bare on or off is read as true or false, which also work): what a user may give an agent in the way of drawings of a dataset
+  values: null           # true or false: whether a user may let an agent receive Values (exact coordinates and the numbers of plots); not set means on without sign-in, and with it only where AnnZarro can tell that one person alone reaches it (docs/deployment/admin.md)
+  every_dataset: null    # true or false: whether a user may let an agent read every dataset the user can open, for 7 days at a time, in place of naming them; not set means as for values
+  max_level: null        # "ask", "add" or "change": the most a user may let an agent do without asking; not set means ask with sign-in and change without
+  guides: false          # true or false: whether an agent may offer to show a user where to press; the user starts or declines each guide and presses everything
+  owner_max_age_h: 168   # without sign-in: hours after an unlock at which a page is locked again, 1 to 2160 (168 = 7 days); a value out of bounds stops the start
+  owner_idle_h: 24       # without sign-in: hours without a request after which it is locked again, 1 to 720, not above owner_max_age_h
+  renders_per_hour: 20   # drawing requests per agent and hour (plots: three times as many)
+  render_plot_s: 120     # seconds per plot (a request: five times as long)
+  render_max_mb: 8       # largest image per plot, in MB (a request: four times as much)
+  render_keep_min: 30    # minutes the server keeps drawings
+  public_url: null       # the address agents should use when it differs from the browser's; its host is a name the server answers to
+  reach_note: null       # one line for the text a user hands to an agent
+  entrance: true         # an address of its own for agents beside the page, with TLS 1.3 and AnnZarro's own key
+  plain_http: true       # whether agents that cannot reach that address may use the page's port over plain HTTP, every request and answer signed
+  port: 0                # its port; 0 means the one used last, else the next free one after the page's. A port set here and in use leaves agents off
+  min_version: 1         # the oldest protection version agents may use there; this AnnZarro has version 1 alone
+  visitors: false        # without sign-in: true lets everybody who can open this AnnZarro connect agents of their own, and so use this computer through them, though nobody identified them
+  max_visitors: 32       # with visitors: how many of them are kept at one time
 
 # Cost limits (docs/deployment/resource-limits.md, "Cost limits"). When a computation (a gene score, a grouping, a
 # Cell-Gene or Cell Count Plot) asks before it runs and when it is refused, by its estimated seconds; how large a

@@ -61,6 +61,14 @@ test('the scene gets the new size and opacity; Plotly state follows; legend entr
     assert.deepEqual(gd._fullData.map(t => t.marker.size), [1.18, 5, 1.18, 1.18]);
 });
 
+test('just before a fit the new size is set and nothing is painted: the fit paints', async () => {
+    const { gd, calls } = fakeGd();
+    await restyleMarkers(gd, { pointSize: 1.96, pointOpacity: 0.39 }, { paint: false });
+    assert.equal(calls.update[0].size, 1.96);
+    assert.equal(gd.data[0].marker.size, 1.96);
+    assert.deepEqual([calls.clear, calls.draw], [0, 0]);
+});
+
 test('a new opacity carries the selection opacities Plotly derived from the old one (render drift)', () => {
     const { gd } = fakeGd();
     // as Plotly's defaults leave them: selected = the opacity, unselected = 0.2 of it; trace 2 sets its own

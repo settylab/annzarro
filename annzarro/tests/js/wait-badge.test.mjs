@@ -46,8 +46,10 @@ class El {
     hasAttribute(k) { return k in this.attributes; }
 }
 
+/** The page's click listeners, in the capture phase first: the badge's own runs a button of its pop-over. */
+const CLICKS = [];
 const onClick = [];
-globalThis.document = { addEventListener: (type, fn) => { if (type === 'click') onClick.push(fn); }, querySelectorAll: () => [] };
+globalThis.document = { addEventListener: (type, fn, capture) => { if (type === 'click') onClick.push(fn); if (type === 'click' && capture) CLICKS.push(fn); }, querySelectorAll: () => [] };
 const pressed = (e) => onClick.at(-1)(e);      // wait.js's own listener: it is loaded after the strip's
 const { wait } = await import('../../../static/js/utils/wait.js');
 const { renderCoverageNotice, setStatusTag } = await import('../../../static/js/utils/panel-surface.js');
@@ -72,6 +74,36 @@ function setup({ drawn }) {
     const strip = () => panel.children.find((c) => c.classList.contains('plot-status')) || null;
     return { panel, host, tag, strip };
 }
+
+test('an edit before its time puts no badge, keeps one that is on when the other wait ends, and takes it away when it ends itself', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const { host, tag } = setup({ drawn: true });
+        const early = { text: 'Updating…', under: true, early: true };
+        wait(host, early, 'edit');
+        mock.timers.tick(1000);
+        assert.equal(tag(), null, 'it puts none');
+        assert.equal(host.hasAttribute('aria-busy'), false);
+        wait(host, { ...early, early: false }, 'edit');
+        assert.equal(tag(), 'Updating…', 'its time has come: at once');
+        wait(host, null, 'edit');
+        wait(host, early, 'edit');
+        wait(host, { text: "Updating 'T'…" }, 'painter');
+        wait(host, null, 'painter');
+        mock.timers.tick(1000);
+        assert.equal(tag(), null, 'a wait that ended before its badge leaves none');
+        wait(host, { text: "Updating 'T'…" }, 'painter');
+        mock.timers.tick(250);
+        assert.equal(tag(), 'Updating…');
+        wait(host, null, 'painter');
+        assert.equal(tag(), 'Updating…', 'the edit is still on its way');
+        wait(host, { ...early, early: false }, 'edit');
+        assert.equal(tag(), 'Updating…');
+        wait(host, early, 'edit');
+        wait(host, null, 'edit');
+        assert.equal(tag(), null, 'the end of the edit ends it, before its time too');
+    } finally { mock.timers.reset(); }
+});
 
 test('a drawn host gets no line: after 250 ms the bar says "Updating…" with the count, and it goes at once', () => {
     mock.timers.enable({ apis: ['setTimeout'] });
@@ -169,6 +201,110 @@ test('a short wait of the panel does not hide the long one: the pop-over says ea
     } finally { mock.timers.reset(); }
 });
 
+test('a tile and what is drawn in it share one badge: the one that ends first leaves it to the other', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        for (const first of ['tile', 'host']) {
+            const { panel, host, tag } = setup({ drawn: true });
+            panel.querySelector = (s) => (s === '.js-plotly-plot' ? host : null);
+            const hosts = { tile: panel, host };
+            wait(panel, { text: 'Loading part 2…' }, 'subset');
+            wait(host, { text: 'Reading 500 rows…', count: '1 of 2' }, 'rows');
+            mock.timers.tick(250);
+            const other = first === 'tile' ? 'host' : 'tile';
+            wait(hosts[first], null, first === 'tile' ? 'subset' : 'rows');
+            assert.equal(tag(), other === 'host' ? 'Updating… 1 of 2' : 'Updating…', `${first} ended first`);
+            wait(hosts[other], null, other === 'tile' ? 'subset' : 'rows');
+            assert.equal(tag(), null);
+        }
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+/** Press the button `name` of the badge's pop-over; false when the pop-over has none. */
+function press(strip, name) {
+    if (!strip()._body.innerHTML.includes(`data-ps-action="${name}"`)) return false;
+    const button = { dataset: { psAction: name }, closest: () => strip() };
+    for (const fn of CLICKS) fn({ target: { closest: () => button } });
+    return true;
+}
+
+/** A panel with these waits, [key, say] in the order they were said, its badge shown. */
+function waiting(...says) {
+    const panel = setup({ drawn: true });
+    panel.host.appendChild(new El('canvas'));
+    for (const [key, say] of says) wait(panel.host, say, key);
+    mock.timers.tick(250);
+    return panel;
+}
+
+test('Cancel stops each wait the pop-over names, once, and leaves the one that cannot be stopped', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const ran = [];
+        const { host, strip, tag } = waiting(
+            ['score', { text: 'Computing…', cancel: () => { ran.push('score'); wait(host, null, 'score'); } }],
+            ['names', { text: 'Reading names…' }],
+            ['points', { text: 'Reading 60 cells…', cancel: () => { ran.push('points'); wait(host, null, 'points'); } }]);
+        assert.ok(press(strip, 'cancel'));
+        assert.deepEqual(ran.sort(), ['points', 'score']);
+        assert.equal(tag(), 'Updating…', 'the names are still read');
+        assert.equal(strip()._body.innerHTML.includes('data-ps-action'), false);
+    } finally { mock.timers.reset(); }
+});
+
+test('a wait that ended with the one before it is not canceled again, nor is one said since', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const ran = [];
+        const load = (name) => ({ text: name, cancel: () => { ran.push(name); wait(host, null, 'axis'); wait(host, null, 'draw'); wait(host, { text: 'New', cancel: () => ran.push('new') }, 'later'); } });
+        const { host, strip } = waiting(['axis', load('axis')], ['draw', load('draw')]);
+        press(strip, 'cancel');
+        assert.deepEqual(ran, ['draw'], 'one load, two of its steps');
+    } finally { mock.timers.reset(); }
+});
+
+test('Cancel is offered when a wait beside the latest can be stopped, and says for how many plots', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const score = ['score', { text: 'Computing…', cancel: () => {}, cancelLabel: 'Cancel for 3 plots' }];
+        assert.match(waiting(score, ['names', { text: 'Reading names…' }]).strip()._body.innerHTML, />Cancel for 3 plots</);
+        assert.match(waiting(score, ['points', { text: 'Reading…', cancel: () => {} }]).strip()._body.innerHTML, />Cancel for 3 plots</);
+    } finally { mock.timers.reset(); }
+});
+
+test('a question keeps its own buttons beside a wait that can be stopped', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const ran = [];
+        const { strip } = waiting(['points', { text: 'Reading…', cancel: () => ran.push('points') }],
+            ['score', { text: 'Will take 2 minutes.', ask: [['Compute', () => ran.push('compute'), true, 'score-compute']] }]);
+        assert.equal(press(strip, 'cancel'), false);
+        assert.ok(press(strip, 'score-compute'));
+        assert.deepEqual(ran, ['compute']);
+    } finally { mock.timers.reset(); }
+});
+
+for (const last of ['read', 'table']) {
+    test(`Cancel leaves a wait that other panels share while the panel has one of its own, and then stops it (the ${last} said last)`, () => {
+        mock.timers.enable({ apis: ['setTimeout'] });
+        try {
+            const ran = [];
+            const end = (key) => () => { ran.push(key); wait(host, null, key); };
+            const says = [['table', { text: 'Building…', apart: true, cancel: end('table'), cancelLabel: 'Cancel for 2 plots' }], ['read', { text: 'Reading…', cancel: end('read') }]];
+            const { host, strip, tag } = waiting(...(last === 'read' ? says : says.reverse()));
+            assert.match(strip()._body.innerHTML, />Cancel</, 'it stops this panel\'s own only, and says so');
+            press(strip, 'cancel');
+            assert.deepEqual(ran, ['read']);
+            assert.match(strip()._body.innerHTML, /Building….*>Cancel for 2 plots</, 'the build is still said, with its own Cancel');
+            press(strip, 'cancel');
+            assert.deepEqual(ran, ['read', 'table']);
+            assert.equal(tag(), null);
+        } finally { mock.timers.reset(); }
+    });
+}
+
 test('Cancel in the badge stops every wait its text names, once, and keeps the label that counts the plots', () => {
     mock.timers.enable({ apis: ['setTimeout'] });
     try {
@@ -185,5 +321,19 @@ test('Cancel in the badge stops every wait its text names, once, and keeps the l
         pressed({ target: button });
         pressed({ target: button });
         assert.deepEqual(stopped, ['read', 'score']);
+    } finally { mock.timers.reset(); }
+});
+
+test('the buttons of a wait that ended are let go: they hold on to its panel', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const ran = [];
+        const { host } = waiting(['score', { text: 'Will take 2 minutes.', ask: [['Compute', () => ran.push('compute'), true, 'score-compute']] }]);
+        const button = () => { const b = { dataset: { psAction: 'score-compute' }, closest: (s) => (s === '.plot-status' ? { _host: host } : b) }; return b; };
+        pressed({ target: button() });
+        assert.deepEqual(ran, ['compute'], 'the case: the button is known');
+        wait(host, null, 'score');
+        pressed({ target: button() });
+        assert.deepEqual(ran, ['compute']);
     } finally { mock.timers.reset(); }
 });

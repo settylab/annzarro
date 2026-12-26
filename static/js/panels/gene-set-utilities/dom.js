@@ -53,6 +53,16 @@ export function makeDom(doc) {
     }
 
     /**
+     * Give `box` the children of `next`. The same ones stay as they are: a press or a focus on a button outlives a repaint that changes
+     * nothing on it. So a button's listener reads what it needs when it runs.
+     */
+    function put(box, next) {
+        if (box.innerHTML === next.innerHTML) return;
+        clear(box);
+        box.append(...next.childNodes);
+    }
+
+    /**
      * An external link: new tab, no opener, no referrer, and a name that says
      * where it goes. The desktop app opens it in the system browser.
      */
@@ -90,7 +100,7 @@ export function makeDom(doc) {
             el('thead', {}, head), body);
     }
 
-    return { el, table, link, clear };
+    return { el, table, link, clear, put };
 }
 
 /** p-values and FDRs as the services print them: 3 significant digits. */

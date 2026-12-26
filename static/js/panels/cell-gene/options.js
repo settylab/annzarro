@@ -81,12 +81,12 @@ const GAP_STEP = 0.25;
 const DOT_PX = Object.freeze({ min: 1, max: 40, smallest: 3, largest: 20 });
 /** Largest dot, in % of its cell: the slider's ends and step; 100 (the default) fills the cell. */
 const DOT_SCALE = Object.freeze({ min: 10, max: 200, typedMax: 1000, full: 100, step: 5 });
-const DEFAULT_CLUSTER = Object.freeze({ genes: 'off', groups: 'off', linkage: 'complete', distance: 'correlation',
+export const DEFAULT_CLUSTER = Object.freeze({ genes: 'off', groups: 'off', linkage: 'complete', distance: 'correlation',
     dendrograms: Object.freeze({ genes: true, groups: true }) });
-const GENE_SCOPES = Object.freeze(['off', 'sections']);
-const GROUP_SCOPES = Object.freeze(['off', 'all', 'first']);
-const LINKAGES = Object.freeze(['complete', 'average', 'ward']);
-const DISTANCES = Object.freeze(['correlation', 'euclidean']);
+export const GENE_SCOPES = Object.freeze(['off', 'sections']);
+export const GROUP_SCOPES = Object.freeze(['off', 'all', 'first']);
+export const LINKAGES = Object.freeze(['complete', 'average', 'ward']);
+export const DISTANCES = Object.freeze(['correlation', 'euclidean']);
 
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -542,17 +542,17 @@ function mount(slot, ctx) {
         el('summary', { class: 'az-pop-section__title', text: heading }), el('div', { class: 'az-pop-section__body' }, ...children));
     const flat = (key, value, dflt, label) => ctx.set({ [key]: value === dflt ? undefined : value }, label);
     const onOff = (on, label) => `${on ? '' : 'no '}${label.toLowerCase()}`;
-    const button = (cls, label) => el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary ${cls}` }, label);
+    const button = (cls, label, data = {}) => el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary ${cls}`, data }, label);
 
     // ---------------------------------------------------------------- 3D (UX 6b, WP-12): a view, one undoable step
-    const view3dBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgene-3d-btn', aria: { pressed: 'false' },
+    const view3dBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgene-3d-btn', data: { guide: 'plot.3d' }, aria: { pressed: 'false' },
         on: { click: () => {
             const on = config().view === '3d';
             ctx.set({ view: on ? undefined : '3d' }, on ? 'show in 2D' : 'show in 3D');
         } } }, W3.button);
 
     // ---------------------------------------------------------------- Cluster ▾ (UX 3.4; WP-2: the clustering's every field)
-    const clusterBtn = button('cgene-cluster-btn', WO.cluster);
+    const clusterBtn = button('cgene-cluster-btn', WO.cluster, { guide: 'cellgene.cluster' });
     const scopeRow = (scope, label) => el('div', { class: 'cgene-cluster-scope az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label }, data: { scope } },
         el('span', { class: 'az-pop-field__label', text: label }), el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }));
     const genesRow = scopeRow('genes', WO.clusterGenes);

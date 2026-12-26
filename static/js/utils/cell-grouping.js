@@ -53,7 +53,8 @@ export const GROUPING_LIMITS = Object.freeze({
 
 /** The statistic ids a grouping can offer to its consumers (plan 1.6). */
 export const STATISTIC_IDS = Object.freeze(['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
-const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
+export const REST_VALUES = Object.freeze(['other', 'exclude']);
+export const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
 const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
@@ -185,8 +186,8 @@ export function normalizePartitioning(raw, binning) {
     const out = { source };
     normalizeLevelFields(raw, out, bad);          // `levels` of an older link, `unticked`, `ticked` and `fixed`
     if (raw.rest !== undefined) {
-        if (raw.rest === 'exclude') out.rest = 'exclude';
-        else if (raw.rest !== 'other') bad('rest', 'bad_rest');
+        if (!REST_VALUES.includes(raw.rest)) bad('rest', 'bad_rest');
+        else if (raw.rest === 'exclude') out.rest = 'exclude';
     }
     if (raw.labels !== undefined) {
         if (isObject(raw.labels)) {

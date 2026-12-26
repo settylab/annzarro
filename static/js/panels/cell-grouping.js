@@ -25,6 +25,7 @@
  * It touches no DOM until init(): a closed grouping restored from a link or a panel set is constructed and never
  * initialized (PanelManager.registerClosedPanel), and is computed only when a dependant on screen needs it (PER-5).
  */
+import { openedForm } from './schema/opened-form.js';
 import { PanelManager } from '../panel-manager.js';
 import { createPopover } from '../ui/popover.js';
 import { inlineRename } from '../ui/inline-rename.js';
@@ -61,9 +62,10 @@ import {
 } from './cell-grouping/factors.js';
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
-import { describeStatus, smallLine, noGroupReasons, shownGrouping, createEmptySteps } from './cell-grouping/status.js';
+import { describeStatus, NOT_BEGUN, smallLine, noGroupReasons, shownGrouping, createEmptySteps } from './cell-grouping/status.js';
 import { progressBar } from '../utils/source-notices.js';
 import { wait } from '../utils/wait.js';
+import { everythingSeen } from '../utils/host-binding.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
 import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
@@ -145,6 +147,7 @@ function createFactors({ D, id, model, on }) {
     const addMenu = createAddMenu({ D, id, label: 'Add factor ▾', entries: () => ADD_ENTRIES.map(({ entry, label, source }) => ({ value: entry, label, source })),
         onPick: (entry) => openRow(entry) });
     const addBtn = addMenu.button;
+    addBtn.dataset.guide = 'grouping.add-factor';
     const addWrap = addMenu.element;
     const addRow = el('div', { class: 'cgrp-addrow', hidden: true });
     const list = el('ul', { class: 'az-cards', role: 'list', aria: { label: VOCABULARY.plural.factor } });
@@ -768,11 +771,8 @@ function createStatus({ D, id, on }) {
         element.dataset.state = desc.state;
         text.textContent = extra.off && desc.state === 'ready'
             ? `${desc.text} \u00B7 ${extra.off.every ? VOCABULARY.order.off.allOff : VOCABULARY.order.off.status(extra.off.groups, extra.off.cells)}${extra.off.only ? ` \u00B7 ${VOCABULARY.order.off.newOff}` : ''}` : desc.text;
-        D.clear(actions);
-        for (const a of desc.actions) {
-            actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-action', data: { action: a.id },
-                on: { click: () => on.action(a.id) } }, a.label));
-        }
+        D.put(actions, el('span', {}, desc.actions.map((a) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgrp-action', data: { action: a.id },
+            on: { click: () => on.action(a.id) } }, a.label))));
         const n = desc.noGroup || 0;
         noGroup.hidden = !n;
         if (n) noGroup.textContent = `${fmt(n)} in no ${W.group}`;
@@ -901,7 +901,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         let D = null;
         let _handle = null;
         let _snap = null;
-        let _visible = true;
+        let _visible = true; const unseen = () => !_visible && !everythingSeen();
         let _observer = null;
         let _missing = [];
         let _message = { text: '', undo: false };
@@ -921,9 +921,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         const _listeners = [];
 
         function recipeFrom(raw) {
-            const fields = {};
-            for (const [k, v] of Object.entries(raw || {})) if (!PANEL_KEYS.includes(k)) fields[k] = v;
-            return normalizeGrouping(fields).recipe;
+            return openedForm('cell-grouping', raw);
         }
 
         // ---------------------------------------------------------------- life cycle
@@ -943,7 +941,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                     const now = !!entries[entries.length - 1].isIntersecting;
                     if (now === _visible) return;
                     _visible = now;
-                    groupSources().sources.visibilityChanged();
+                    groupSources().sources.visibilityChanged(); paint();
                 });
                 _observer.observe(_dom.root);
             }
@@ -999,7 +997,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _asked = _factors ? _factors.wanted() : [];
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
-                visible: () => _visible && !!_dom && _dom.root.isConnected,
+                visible: () => !unseen() && !!_dom && _dom.root.isConnected,
                 onChange: (snap) => { _snap = snap; noteKey(snap); settleOrder(); paint(); syncHistograms(); },
                 onError: (error) => _fail.fail(error)
             });
@@ -1329,7 +1327,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 cycleIds: snap && snap.state === 'cycle' ? cycleIds(_id) || [] : [], self: _id,
                 loopUndo: !!(step && step.closesLoop), under: _lim.underAgain(_recipe, !!snap && snap.state === 'ready'),
                 obsmWidth: (key) => obsmWidth(structureRead(), key),
-                tableTitle: titleOfPanel, gateTable: snap && snap.table ? snap.table : null
+                tableTitle: titleOfPanel, gateTable: snap && snap.table ? snap.table : null, unseen: unseen()
             });
         }
 
@@ -1348,7 +1346,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function paint() { _fail.guard(paintNow); }      // a paint that throws ends "computing": the status says so, the console has the details
         function paintNow() {
             if (!_dom) return;
-            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate;
+            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate && !(unseen() && NOT_BEGUN.includes(_snap.state));
             const desc = _fail.say() || currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;

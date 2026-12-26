@@ -26,6 +26,16 @@
 import { collectTileIds } from './deeplink.js';
 import { removeLeaf } from './layout-tree.js';
 
+// What a step compares apart is the descriptors' to say (`zoom`, `followsSwitch`); utils/ may not import panels/, so the page registers them
+// (panels/registrations.js), as it does for the card. Asked at each use, so a change of a descriptor is read at once.
+const unregistered = () => { throw new Error('url-history: registerKeyFacts was not called (panels/registrations.js is imported by the page)'); };
+let zoomKeys = unregistered, follows = unregistered;
+
+/** @param {{zoomKeys: () => string[], follows: () => Object<string, string>}} facts - the zoom keys, and `{value key: its switch}` */
+export function registerKeyFacts(facts) {
+  ({ zoomKeys, follows } = facts);
+}
+
 /** Settled changes closer than this are one action. */
 export const MERGE_MS = 1200;
 /** After Back or Forward, panels still settle (normalise their settings): that is no new action. */
@@ -128,14 +138,33 @@ export function openingEntry({ written, snap, path, view }) {
  * @returns {string}
  */
 export function viewJson(view) {
-  return JSON.stringify(view, (key, value) => ((key === 'viewport2D' || key === 'viewport3D') && value === null ? undefined : value));
+  const zoom = zoomKeys();
+  return JSON.stringify(view, (key, value) => (zoom.includes(key) && value === null ? undefined : value));
 }
 
-/** Whether two keys of a view (`path\nviewJson`) differ in the store record only, which is filled in as its fingerprint arrives. */
-export function sameButStore(a, b) {
+/**
+ * The keys of a panel's settings whose value is the page's own now: the switch they follow is there and on. A type that keeps a key of
+ * that name without a switch (a Cell Count Plot's point size) holds the user's choice in it.
+ */
+const pagesOwn = (config) => Object.entries(follows()).filter(([, on]) => on in config && config[on] !== false).map(([k]) => k);
+
+/**
+ * Whether two keys of a view (`path\nviewJson`) differ only in what the page fills in itself, which is no step of the user's: the store
+ * record, whose fingerprint arrives late, and a value that follows its switch (a point size worked out again once a plot has settled).
+ */
+export function sameButFilledIn(a, b) {
+  const settings = (config) => {
+    if (!config || typeof config !== 'object') return config;
+    const own = pagesOwn(config);
+    return Object.fromEntries(Object.entries(config).filter(([k]) => !own.includes(k)));
+  };
   const without = (key) => {
     const [path, json] = key.split('\n');
-    return `${path}\n${json ? JSON.stringify({ ...JSON.parse(json), store: undefined }) : ''}`;
+    if (!json) return `${path}\n`;
+    const view = JSON.parse(json);
+    const configs = view.layout && view.layout.panelConfigs;
+    if (configs) view.layout.panelConfigs = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, settings(config)]));
+    return `${path}\n${JSON.stringify({ ...view, store: undefined })}`;
   };
   return without(a) === without(b);
 }
@@ -160,10 +189,8 @@ export function comparable(config) {
     if (!config || typeof config !== 'object') return config || null;
     const out = { ...config };
     // where the plot is zoomed or turned is its own kind of change (viewOf): drawn by a relayout
-    delete out.viewport2D;
-    delete out.viewport3D;
-    if (out.autoPointSize !== false) delete out.pointSize;
-    if (out.autoPointOpacity !== false) delete out.pointOpacity;
+    for (const k of zoomKeys()) delete out[k];
+    for (const k of pagesOwn(config)) delete out[k];
     // what an axis remembers of its earlier picks (history) is the control's memory, not a view: it is filled in as the
     // panel is used, after the address was written, and must not make an unchanged view look changed (Back would be taken for a revert)
     for (const axis of ['x', 'y', 'z', 'color']) {

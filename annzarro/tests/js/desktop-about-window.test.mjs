@@ -226,7 +226,12 @@ test('every module the main process requires by a relative path ships in build.f
     const fs = await import('node:fs');
     const path = await import('node:path');
     const dir = path.resolve(import.meta.dirname, '../../desktop/electron');
-    const files = new Set(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).build.files);
+    const entries = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).build.files;
+    // a name ships from this folder; an entry {from, to: '.', filter} ships the named files of another one beside main.js
+    const files = new Map(entries.filter((e) => typeof e === 'string').map((name) => [name, path.join(dir, name)]));
+    for (const e of entries.filter((x) => typeof x === 'object' && x.to === '.')) {
+        for (const name of e.filter) files.set(name, path.resolve(dir, e.from, name));
+    }
     const pending = ['main.js'];
     const seen = new Set();
     while (pending.length) {
@@ -234,7 +239,7 @@ test('every module the main process requires by a relative path ships in build.f
         if (seen.has(name)) continue;
         seen.add(name);
         assert.ok(files.has(name), `${name} is required but not in build.files`);
-        const source = fs.readFileSync(path.join(dir, name), 'utf8');
+        const source = fs.readFileSync(files.get(name), 'utf8');
         for (const [, rel] of source.matchAll(/require\('\.\/([\w.-]+)'\)/g)) pending.push(rel.includes('.') ? rel : `${rel}.js`);
     }
     for (const name of ['about-window.js', 'about-logic.js', 'aux-window.js']) assert.ok(seen.has(name), `${name} is reached from main.js`);

@@ -17,6 +17,7 @@
  * snapshot, keys, staleness; runner.js: requests, retries, pacing; links.js:
  * the links), which Node tests cover.
  */
+import { openedForm } from './schema/opened-form.js';
 import { clock } from '../utils/day.js';
 import { hw } from '../utils/host-words.js';
 import { copyText } from '../utils/clipboard.js';
@@ -34,7 +35,7 @@ import { createPopover } from '../ui/popover.js';
 import { makeDom, sci, toCsv } from './gene-set-utilities/dom.js';
 import {
     setHash, inputKey, readTableSelection, selectionIds, makeSnapshot, panelStaleness, fmt,
-    settleRun, needsFetch, blockedReason, normalizeConfig, configOf, startRun, pickIdColumn, ID_COLUMN_PREFERENCE
+    settleRun, needsFetch, blockedReason, normalizeConfig, settleSource, configOf, startRun, pickIdColumn, ID_COLUMN_PREFERENCE
 } from './gene-set-utilities/state.js';
 import { createRunner } from './gene-set-utilities/runner.js';
 import { createConsent } from './gene-set-utilities/consent.js';
@@ -42,7 +43,7 @@ import { Policy, geneSetPolicy } from '../policy.js';
 import { TableResolver, describeUnresolved } from '../utils/table-resolver.js';
 import { withStandIn } from '../utils/closed-restore.js';
 import './table-utilities/table-background.js';
-import { readRunPolicy, turnedOffNotice } from './gene-set-utilities/policy-gate.js';
+import { readRunPolicy, turnedOffNotice, refusedInStage } from './gene-set-utilities/policy-gate.js';
 import { enabledAdapters, hostsOf } from './gene-set-utilities/registry.js';
 import { registerAll } from './gene-set-utilities/services/index.js';
 import { xrefsOf } from './gene-set-utilities/services/mygene.js';
@@ -71,8 +72,7 @@ const GeneSetPanel = (function() {
         const _id = options.id || `gene-set-${Date.now()}`;
         let _title = options.title || 'Gene Set Analysis';
         const _container = container;
-        const _adaptersAll = enabledAdapters(null);
-        const _settings = normalizeConfig(options, _adaptersAll, (m) => console.warn(`Gene set panel ${_id}: ${m}`));
+        const _adaptersAll = enabledAdapters(null), _settings = openedForm('gene-set', options, { adapters: _adaptersAll, warn: (m) => console.warn(`Gene set panel ${_id}: ${m}`) });
         let _controlsVisible = options.controlsVisible;
 
         // derived, never saved
@@ -739,7 +739,7 @@ const GeneSetPanel = (function() {
                 const run = _runner.get(a.id);
                 if (!fresh && !needsFetch(run, key)) continue;
                 const blocked = a.kind === 'gene' && _focus.name && !_focus.id
-                    ? { kind: 'empty', message: `${_focus.name} has no value in the ID column ${idCol()}.` }
+                    ? { kind: 'empty', message: `'${_focus.name}' has no value in the ID column ${idCol()}.` }
                     : blockedReason(a, input, { force });
                 if (blocked) {
                     refuse(a, key, blocked);
@@ -749,7 +749,7 @@ const GeneSetPanel = (function() {
             }
             paintAll();
             if (!toFetch.length) return;
-            if (policy() === 'off' || offline()) { paintAll(); return; }
+            if (policy() === 'off' || offline() || refusedInStage(toFetch, refuse)) { paintAll(); return; }
             const consent = makeConsent();
             const requestsOf = (t) => hostsOf(t.adapter, t.input).map(host => ({ host, persistable: !t.adapter.privacy, adapter: t.adapter, input: t.input }));
             // the user said "Never" to a service: its sections say so, and are not sent
@@ -911,9 +911,9 @@ const GeneSetPanel = (function() {
             }
             let changed = false;
             if (!tables.some(t => t.getId() === _settings.tableFilter)) {
-                const pick = tables.find(t => active.has(t)) || tables[0];
-                changed = _settings.tableFilter !== pick.getId();
-                _settings.tableFilter = pick.getId();
+                const pick = settleSource(_settings.tableFilter, tables.map(t => ({ id: t.getId(), open: active.has(t) })));
+                changed = _settings.tableFilter !== pick;
+                _settings.tableFilter = pick;
             }
             sel.value = _settings.tableFilter;
             return changed;
@@ -1186,8 +1186,7 @@ const GeneSetPanel = (function() {
         /** The bar: whether the results describe the selection, and the one action that fixes it. */
         function paintBar() {
             if (!_dom) return;
-            const { barText, barActions, bar } = _dom;
-            D.clear(barActions);
+            const { barText, bar } = _dom, barActions = D.el('span');
             let tone = 'notice', text;
             const g = gate();
             const n = _source.count;
@@ -1257,6 +1256,7 @@ const GeneSetPanel = (function() {
             if (_source.status === 'closed' && (g === null || g === 'empty')) {
                 barActions.appendChild(barButton('Reopen table', reopenSource, 'btn-outline-secondary'));
             }
+            D.put(_dom.barActions, barActions);
             bar.className = `gs-bar gs-bar--${tone}`;
             if (barText.textContent !== text) barText.textContent = text;
             paintConsent();
@@ -1356,36 +1356,36 @@ const GeneSetPanel = (function() {
             D.clear(parts.badge);
             parts.badge.appendChild(document.createTextNode(word));
             if (run.status === 'loading' && run.retryAt) setTimeout(() => paintSection(sid), 1000);
-            paintActions(sid, a, parts, run, visible);
+            D.put(parts.actions, actionsOf(sid, a, parts, run, visible));
             if (!visible) return;
             paintBody(sid, a, parts, run);
         }
 
-        function paintActions(sid, a, parts, run, visible) {
-            const { el } = D;
-            D.clear(parts.actions);
-            if (!visible) return;
+        function actionsOf(sid, a, parts, run, visible) {
+            const { el } = D, actions = el('span');
+            if (!visible) return actions;
             if (a.params && Object.keys(a.params).length) {
-                parts.actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Settings',
+                actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Settings',
                     aria: { label: `${sectionLabel(a)} settings`, expanded: String(!parts.params.hidden) },
                     on: { click: (e) => { parts.params.hidden = !parts.params.hidden; e.currentTarget.setAttribute('aria-expanded', String(!parts.params.hidden)); } } },
                 el('i', { class: 'fas fa-cog', aria: { hidden: 'true' } })));
             }
             const can = policy() !== 'off' && (a.kind === 'gene' ? !!_focus.id : _source.count > 0) && !gate();
-            parts.actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', disabled: !can,
+            actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', disabled: !can,
                 title: run.status === 'error' ? 'Retry' : 'Refresh this section', aria: { label: `Refresh ${sectionLabel(a)}` },
                 on: { click: () => refreshSection(a) } }, el('i', { class: 'fas fa-sync-alt', aria: { hidden: 'true' } })));
             const url = openUrlOf(a, run.resultInput || inputFor(a).input, run.status === 'ok' || run.status === 'stale' ? run.result : null);
             if (url) {
-                parts.actions.appendChild(el('a', { class: 'btn btn-sm btn-light', href: url, target: '_blank', rel: 'noopener noreferrer',
+                actions.appendChild(el('a', { class: 'btn btn-sm btn-light', href: url, target: '_blank', rel: 'noopener noreferrer',
                     referrerpolicy: 'no-referrer', title: `Open in ${a.provider.name}`, aria: { label: `Open in ${a.provider.name} (opens in a new tab)` } },
                 el('i', { class: 'fas fa-external-link-alt', aria: { hidden: 'true' } })));
             }
             if (typeof a.exportRows === 'function' && run.result && (run.status === 'ok' || run.status === 'stale')) {
-                parts.actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Download as CSV',
-                    aria: { label: `Download ${sectionLabel(a)} as CSV` }, on: { click: () => downloadRows(a, run.result) } },
+                actions.appendChild(el('button', { type: 'button', class: 'btn btn-sm btn-light', title: 'Download as CSV',
+                    aria: { label: `Download ${sectionLabel(a)} as CSV` }, on: { click: () => downloadRows(a, _runner.get(sid).result) } },
                 el('i', { class: 'fas fa-download', aria: { hidden: 'true' } })));
             }
+            return actions;
         }
 
         /** The service's own page for this input, when the adapter has one and it is https. */

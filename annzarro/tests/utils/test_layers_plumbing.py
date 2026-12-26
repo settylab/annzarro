@@ -81,7 +81,7 @@ def _group_snapshot(pgid, limit=4000):
     ``sample`` of each (the call stacks of a stuck or spinning pytest controller or xdist worker). Two failures of the plumbing tests
     ('no output for 180 s', 'ran past the 600 s cap') were never seen again by a person, and nothing said what the child was doing."""
     try:
-        table = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,stat=,pcpu=,time=,command="], capture_output=True, text=True, timeout=20).stdout
+        table = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,stat=,pcpu=,time=,command="], capture_output=True, text=True, encoding="utf-8", timeout=20).stdout
     except (OSError, subprocess.SubprocessError) as exc:
         return "(no process table: %s)" % exc
     rows = [line for line in table.splitlines() if len(line.split()) > 3 and line.split()[2] == str(pgid)]
@@ -90,7 +90,7 @@ def _group_snapshot(pgid, limit=4000):
         for r in rows[:4]:
             pid = r.split()[0]
             try:
-                sampled = subprocess.run(["sample", pid, "1"], capture_output=True, text=True, timeout=30).stdout
+                sampled = subprocess.run(["sample", pid, "1"], capture_output=True, text=True, encoding="utf-8", timeout=30).stdout
                 out.append("--- sample %s\n%s" % (pid, sampled[:1200]))
             except (OSError, subprocess.SubprocessError):
                 pass
@@ -104,7 +104,7 @@ def _group_cpu_seconds(pgid):
     looked idle for seconds at a time. Elsewhere (macOS, hundredths) it uses ``ps``."""
     if os.path.isdir("/proc") and os.path.exists("/proc/self/stat"):
         return _group_cpu_seconds_proc(pgid)
-    out = subprocess.run(["ps", "-axo", "pgid=,time="], capture_output=True, text=True).stdout
+    out = subprocess.run(["ps", "-axo", "pgid=,time="], capture_output=True, text=True, encoding="utf-8").stdout
     total = 0.0
     for line in out.splitlines():
         parts = line.split()
@@ -144,7 +144,7 @@ def _run_group(cmd, cwd, env, timeout=60, silent=180, cap=600):
     import signal
     import threading
     import time
-    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                             start_new_session=True)
     bufs = {"out": [], "err": []}
     last = {"t": time.time()}

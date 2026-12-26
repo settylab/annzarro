@@ -15,7 +15,9 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
+from annzarro.tests import store_cache
 from annzarro.tests.layers import plugin as _layers
+from annzarro.tests.skip_fails import pytest_make_collect_report, pytest_runtest_makereport  # noqa: F401 (hooks)
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 _FIXTURE = os.path.join(_DATA, "fixture_small.zarr")
@@ -97,6 +99,25 @@ def pytest_sessionfinish(session, exitstatus):
     _end_leftover_children()
 
 
+_store_cache_here = None
+
+
+def _start_store_cache():
+    """One folder of built test stores for the run, which its xdist workers inherit (``store_cache``)."""
+    global _store_cache_here
+    if not os.environ.get(store_cache.ENV):
+        _store_cache_here = tempfile.mkdtemp(prefix="annzarro-test-stores-")
+        os.environ[store_cache.ENV] = _store_cache_here
+
+
+def _end_store_cache():
+    global _store_cache_here
+    if _store_cache_here:
+        os.environ.pop(store_cache.ENV, None)
+        shutil.rmtree(_store_cache_here, ignore_errors=True)
+        _store_cache_here = None
+
+
 def pytest_configure(config):
     _layers.pytest_configure(config)
     _test_this_checkout()
@@ -108,6 +129,7 @@ def pytest_configure(config):
         pytest.exit(f"pid {other} is running the suites on a format 3 fixture in this checkout "
                     f"(ANNZARRO_TEST_ZARR_FORMAT); wait for it, or use another worktree", returncode=3)
     _restore_fixture()
+    _start_store_cache()
     from annzarro.tests.zarr_compat import NEW_FORMAT, SHARDED
     if NEW_FORMAT != 3:
         return
@@ -128,6 +150,7 @@ def pytest_configure(config):
 
 
 def pytest_unconfigure(config):
+    _end_store_cache()
     if _swapped_here:
         _restore_fixture()
 
@@ -221,6 +244,34 @@ def _restore_remote_policy():
     saved = remote.get_remote_policy()
     yield
     remote._policy = saved
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _store_confinement_starts_off_in_each_module():
+    """Start each test module with core/store_confine as it is without a server (the module before may have built an app), and
+    put the process-wide remote store policy back when the module ends: an app built once for a module (a module-scoped
+    fixture) sets it, and the per-test restore above only undoes what a single test did. The administrator's settings of the
+    last app are let go too: they would switch remote datasets off for a module that has no app."""
+    from annzarro.core import remote, store_confine
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
+    remote.bind_policy_engine(None)
+    saved = remote.get_remote_policy()
+    yield
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
+    remote._policy = saved
+
+
+@pytest.fixture(autouse=True)
+def _restore_store_confinement():
+    """Every app a test builds configures core/store_confine (the server's own folders, the data folders, the setting for
+    links); put the module back as the test found it, so a later test in the same process does not read under the
+    confinement of an app another test built, and an app built once for a whole module (a module-scoped fixture, set up
+    before this one) keeps its checks for each of that module's tests."""
+    from annzarro.core import store_confine
+    saved = store_confine.state()
+    store_confine._H5_SCOPE.clear()            # inode numbers are reused between tests: no file stays in scope from an earlier one
+    yield
+    store_confine.restore(saved)
 
 
 @pytest.fixture(autouse=True)

@@ -2,6 +2,7 @@
 """The layered-test gate: ``gate.py L1|L2|L3``, machine-neutral (CI calls it, the local shim wraps it).
 
     gate.py L1 [WORKTREE]            static, compile check, lint, Node suites, the L1 manifest's Python and browser tests
+    gate.py L1 [WORKTREE] --lane A|B  one lane only (A: browser; B: the rest), for two machines; the gate is both
     gate.py L2 [WORKTREE] [--repeat N] [--py310] [--cpu-throttle N]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
     gate.py L3 [WORKTREE]            everything
     gate.py L1|L2|L3 [WORKTREE] [--resume [RUNDIR]] [--browser-workers N]   finish a stopped run; browser lane workers
@@ -58,14 +59,22 @@ CONFIG = os.path.join(LAYERS, "config.json")
 BUDGET_RUNS = 20
 BUDGET_MEDIAN_S = 480
 BUDGET_P90_S = 600
+# CI runs one job per L1 lane (tests.yml); the limit is gate.py's own time, in each of them
+LANE_JOBS = {"A": "job A (browser)", "B": "job B (static, Node, Python)"}
 MAX_CLASSIFY = 30           # more failures than this: label nothing, the run is broken, not flaky
 RUN_STATE = "run.json"
 PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
-# Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
+# Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests, and the guards of L1's split
+# into two CI jobs and of the test-store cache).
 STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_changelog_fragments.py",
                "annzarro/tests/utils/test_no_conflict_markers.py",
                "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
                "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py",
+               "annzarro/tests/utils/test_store_cache.py",
+               "annzarro/tests/utils/test_layers_ci.py::test_tests_yml_l1_jobs_call_the_gate_and_the_canary",
+               "annzarro/tests/utils/test_ci_jobs.py::test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
+               "annzarro/tests/utils/test_ci_jobs.py::test_the_l1_check_fails_unless_both_jobs_passed",
+               "annzarro/tests/utils/test_ci_jobs.py::test_a_listed_test_belongs_to_the_job_its_folder_says",
                # every module the packaged app requires ships (a missing one hangs the app at start, 2026-12-17)
                "annzarro/tests/utils/test_desktop_packaging.py"]
 
@@ -640,7 +649,10 @@ def manifest_stage(py, manifest):
     def collect(lane, paths):
         return " ".join(shlex.quote(a) for a in [py, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
                                                   "--select-from", "%s:%s" % (manifest, lane)] + paths)
-    script = "%s; a=$?; %s; b=$?; [ $a -eq 0 ] && [ $b -eq 0 ]" % (
+    # the two collections run side by side (each imports the whole suite), each to its own file: interleaved output
+    # would break the list of missing ids
+    script = ('d=$(mktemp -d) || exit 2; %s >"$d/python" 2>&1 & p=$!; %s >"$d/browser" 2>&1; b=$?; wait $p; a=$?; '
+              'cat "$d/python" "$d/browser"; rm -rf "$d"; [ $a -eq 0 ] && [ $b -eq 0 ]') % (
         collect("python", ["annzarro/tests", "--ignore=annzarro/tests/browser", "--ignore=annzarro/tests/e2e"]),
         collect("browser", ["annzarro/tests/browser", "annzarro/tests/e2e"]))
     return Stage("manifest", "B", ["sh", "-c", script], check=manifest_check)
@@ -796,6 +808,8 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                 say("-- repeat %d of %d" % (n + 1, repeat))
                 options["logdir"] = os.path.join(logdir, "repeat%d" % (n + 1))
             stages = level_stages(level, root, config, options)
+            if options.get("lane"):
+                stages = [s for s in stages if s.lane == options["lane"]]
             carried, ended = [], None
             if repeat == 1:
                 listed = read_l2_ids(root) if level == "L2" else None       # .gate/ is not part of the commit
@@ -829,6 +843,8 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                  failed=[dict(id=i, label=lab) for r in results for i, lab in r.failed],
                  skipped=[r.name for r in results if r.status == SKIP],
                  toolchain_drift=["%s %s (pinned %s)" % d for d in drift])
+    if options.get("lane"):
+        entry["lane"] = options["lane"]
     if "browser" in [r.name for r in results]:
         entry["browser_workers"] = workers
     if parts > 1:
@@ -839,7 +855,7 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
         entry["cpu_throttle"] = options["cpu_throttle"]
     if ledger:
         append_ledger(entry)
-    report(level, results, wall, say)
+    report(level, results, wall, say, options.get("lane"))
     if parts > 1:
         say("This verdict is put together from %d parts (%s); the seconds are the last part's." % (parts, logdir))
     if state and not state["finished"]:
@@ -848,7 +864,7 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
     return (0 if result == PASS else 1), entry
 
 
-def report(level, results, wall, say):
+def report(level, results, wall, say, lane=None):
     for r in results:
         if r.status == FAIL:
             say("")
@@ -870,7 +886,9 @@ def report(level, results, wall, say):
     verdict = "PASS" if not any(r.status == FAIL for r in results) else "FAIL"
     say("GATE %s: %s in %.0fs" % (level, verdict, wall))
     if level == "L1" and wall > BUDGET_P90_S:
-        say("WARNING: L1 took %.0fs, over the %ds limit (machine load? run `gate budget`)" % (wall, BUDGET_P90_S))
+        say("WARNING: L1 %stook %.0fs, over the %ds limit (%s)"
+            % (LANE_JOBS[lane] + " " if lane else "", wall, BUDGET_P90_S,
+               "slow machine or load?" if lane else "machine load? run `gate budget`"))
 
 
 # ------------------------------------------------------------------------------------------ rerun, status, budget
@@ -931,6 +949,8 @@ def cmd_status(root, say=say_now):
         stages = " ".join("%s=%s" % (s["name"], s["status"]) for s in r.get("stages", []))
         extra = "wall=%ss manifest=%s %s" % (r["wall"], r.get("manifest"), stages) if "wall" in r else \
             "%s x%s passed %s" % (",".join(r.get("ids", [])), r.get("repeat"), r.get("passed"))
+        if r.get("lane"):
+            extra += " lane=%s only" % r["lane"]
         if r.get("cpu_throttle"):
             extra += " cpu_throttle=%g" % r["cpu_throttle"]
         if r.get("parts"):
@@ -964,7 +984,7 @@ def budget_verdict(walls):
 
 def cmd_budget(root, say=say_now):
     version = manifest_version(root)
-    rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version
+    rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version and not r.get("lane")
             and not r.get("parts")][-BUDGET_RUNS:]
     if len(rows) < 5:
         say("budget: %d L1 runs of manifest %s in the ledger; need at least 5" % (len(rows), version))
@@ -1286,10 +1306,11 @@ def default_map():
 
 
 def green_l1_ids(root):
-    """Ids of the L1 manifest when an L1 run of this exact tree passed (the ledger line says so): L2 need not repeat them."""
+    """Ids of the L1 manifest when an L1 run of this exact tree passed (the ledger line says so): L2 need not repeat them.
+    A run of one lane only (``--lane``) left the other lane's ids unrun, so it does not count."""
     head, diff = tree_id(root)
-    if not any(e.get("level") == "L1" and e.get("result") == PASS and e.get("head") == head and e.get("diff") == diff
-               and e.get("worktree") == root for e in read_ledger()):
+    if not any(e.get("level") == "L1" and e.get("result") == PASS and not e.get("lane") and e.get("head") == head
+               and e.get("diff") == diff and e.get("worktree") == root for e in read_ledger()):
         return set()
     try:
         with open(os.path.join(root, MANIFEST), encoding="utf-8") as fh:
@@ -1342,6 +1363,8 @@ def main(argv=None):
         p.add_argument("worktree", nargs="?")
         p.add_argument("--repeat", type=int, default=None)
         p.add_argument("--py310", action="store_true")
+        if level == "L1":
+            p.add_argument("--lane", choices=("A", "B"), help="run one lane only (A: browser, B: the rest)")
         p.add_argument("--cpu-throttle", type=float, default=None, metavar="N",
                        help="L2 only: slow every browser page N times (N > 1); recorded in the log and the ledger")
         p.add_argument("--resume", nargs="?", const="latest", default=None, metavar="RUNDIR",
@@ -1403,6 +1426,7 @@ def main(argv=None):
                 parser.error(str(exc))
         code, _ = run_level(args.cmd, resolve_root(args.worktree),
                             dict(repeat=args.repeat, py310=args.py310, cpu_throttle=args.cpu_throttle,
+                                 lane=getattr(args, "lane", None),
                                  resume=args.resume, browser_workers=args.browser_workers))
         return code
     if args.cmd == "rerun":

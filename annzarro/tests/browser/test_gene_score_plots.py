@@ -685,7 +685,7 @@ def test_large_plot_mode_axes_and_states(large_page, large_served):
     _slow(large_page, "confirm", 130)
     _open(large_page, large_served, wait=False)
     large_page.wait_for_selector(f"{C} .ps-tag[data-tag='wait'].ps-tag--warning", timeout=30000)
-    assert _drawn(large_page)
+    until(large_page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.length); }", C)
     assert "'T cell score' will take about 2 minutes." in _notice(large_page)["text"]
     box = _box(large_page)
     _action(large_page, "score-compute")

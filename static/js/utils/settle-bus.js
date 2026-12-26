@@ -69,7 +69,7 @@ export function workUnderWay() {
     return [...all];
 }
 
-/** A module whose computations ask first (above ask_first_s): `fn` gives the snapshots ({estimate, detail}) of those someone reads now. */
+/** A module whose computations ask first (above ask_first_s): `fn` gives the snapshots ({estimate, detail, panelId}) of those a panel reads. */
 export function reportQuestions(fn) {
     _askers.add(fn);
     return () => { _askers.delete(fn); };

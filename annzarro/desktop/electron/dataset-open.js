@@ -24,7 +24,7 @@ const shell = require('./shell-logic');
 
 const RECENT_FILE = 'recent-datasets.json';
 // How long a call waits for the page to install window.annzarro.openDataset.
-const PAGE_WAIT_MS = 30 * 1000;
+const PAGE_WAIT_MS = 30 * 1000; // contract-value-ok: how long the dataset page may take to load, not limits.levelRenewS
 
 function createDatasetOpener(deps) {
     const { app, dialog, log, registry, newWindow, userDataDir, onRecentsChanged } = deps;
@@ -247,6 +247,8 @@ function createDatasetOpener(deps) {
     const editStep = (which) => editAsk('annzarro:edit-step', which, (web) => (which === 'undo' ? web.undo() : web.redo()));
     /** Edit > Copy: the current panel's plot (the page's 'annzarro:edit-copy', static/js/app/copy-controls.js) else the native copy. */
     const editCopy = () => editAsk('annzarro:edit-copy', null, (web) => web.copy());
+    /** File > Agents...: the page opens its Agents panel (the page's 'annzarro:open-agents', static/js/agents/boot.js). */
+    const openAgents = () => editAsk('annzarro:open-agents', null, () => {});
 
     /** Say something to the user: a toast in the page if it has window.annzarro.notify, else a message box. */
     async function tell(message, window = null) {
@@ -385,6 +387,7 @@ function createDatasetOpener(deps) {
         openLinkDialog,
         editStep,
         editCopy,
+        openAgents,
         clearRecents,
         run,
         waitForPage,

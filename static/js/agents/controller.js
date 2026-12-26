@@ -1,0 +1,505 @@
+/**
+ * The Agents interface, wired: the button, the panel, the polling, the owner proof, and what the user's decisions do. One instance per
+ * page, made by `startAgents` (boot.js). Nothing here decides anything for the user: every route it calls is the user's own decision
+ * (Allow, Deny, Pause, Revoke, Draw, Decline), and the agent's words are only ever passed on as text.
+ */
+import { buttonState } from './button-state.js';
+import { createPoller } from './polling.js';
+import { createPanel } from './panel.js';
+import { askAllow } from './allow-dialog.js';
+import { openUnlockDialog, EXPIRED_NOTE } from './unlock-dialog.js';
+import { agentHook, setAgentHook } from './hooks.js';
+import { createLevelHolder } from './levels-hold.js';
+import { createAutoApply } from './proposal-auto.js';
+import { createIdleGate } from './draw-gate.js';
+import { loadsInFlight } from '../utils/load-scope.js';
+import { isLoopbackHost } from './connect-prompt.js';
+import { askInCard } from '../ui/card-dialog.js';
+import { createViewUploader, newPageId } from './view-upload.js';
+import { createDormantCounter } from './dormant.js';
+import { h } from './dom.js';
+import { closeQuestions } from './modal.js';
+import { createPageLife } from './page-life.js';
+import { createPasting } from './pasting.js';
+import { createTold } from './told.js';
+import { createEnded } from './ended.js';
+import { messageCount } from './panel-requests.js';
+import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
+import { chooseToKeepOut, allowWithDatasets, chooseForAgent } from './choose-datasets.js';
+import { endChoosing } from '../utils/dataset-choosing.js';
+import { stillHeld } from './open-dataset.js';
+import { createGuides } from './guide-run.js';
+import { guideCard } from './guide-card.js';
+
+/**
+ * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
+ * without one. A controller that was not handed them cannot show or apply a proposal, and says so: an error on the console, and a card in
+ * place of each proposal.
+ */
+const NO_PROPOSALS = {
+    proposalHost: () => null,
+    acceptProposal: async () => ({ status: 'unavailable' }),
+    proposalCard: (proposal) => h('div', { class: 'agents-card', data: { proposal: proposal.id } }, h('p', { class: 'small text-danger mb-0', attrs: { role: 'alert' },
+        text: 'An agent proposed a change, but this page cannot show it: a part of AnnZarro did not load. Reload the page.' })),
+    createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
+    createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+};
+
+/** What the panel says of a decision that does not stand as the user made it. */
+function notDone(error) {
+    if (error.code === 'state_moved') return STATE_MOVED;
+    if (error.status === undefined) return 'AnnZarro did not answer, so this choice may or may not have arrived. What is shown here once AnnZarro answers again is what counts.';
+    if (error.data && error.data.next) return error.data.next;
+    if (error.status === 409 || error.status === 404) return 'This was no longer possible, so nothing was done.';
+    return 'That did not work. Try again.';
+}
+
+/**
+ * @param {object} env
+ * @param {object} env.api
+ * @param {object} env.button - mountAgentsButton's result
+ * @param {object|null} env.ownerStore - null when login is on and no owner token is used
+ * @param {object|null} [env.visitorStore] - of a visitor's secret; null where visitors may have no agents
+ * @param {boolean} [env.unlockOff] - no command gives an unlock key here
+ * @param {() => {path: string, label: string}[]} env.openDatasets
+ * @param {(fn: () => void) => void} [env.onDataset] - calls `fn` when what the page has open changes
+ * @param {{hostname: string}} [env.location]
+ * @param {() => number} [env.now]
+ * @param {string} env.instance
+ * @param {object} [env.identity] - which page this is (page-identity.js); without it the page has only the id of its load
+ * @param {{request: object, agent: object}} [env.told] - what the user dismissed (told.js)
+ * @param {boolean} [env.desktop] - the desktop app's page: it has no lock and no unlock dialog (the app holds the owner token)
+ * @param {(state: object) => void} [env.reportLane] - the desktop app is told when a drawing window is wanted
+ */
+export function createController(env) {
+    const { api, button, ownerStore, visitorStore = null, unlockOff = false, instance } = env;
+    const loc = env.location || globalThis.location;
+    const now = env.now || Date.now;
+    const later = env.later || ((fn, ms) => globalThis.setTimeout(fn, ms));
+    const OFFER_MS = 1000;       // chosen
+    let latest = null;
+    let mode = 'init';
+    let shown = 0;             // how many answers were shown
+    let visit = 0;             // how often the page was locked
+    let user = 0;              // how often what was shown of a user was forgotten: a question asked before is not answered after
+    const watch = () => { const at = user; return () => at === user; };
+    let stopStage = null;
+    let opening = false;       // the user unlocked to reach Agents: the panel opens with the first state
+    const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
+    const pageId = env.identity ? env.identity.load : newPageId();       // one per page load: the uploads and a proposal's accept and result carry it
+    const ownPage = () => (env.identity ? env.identity.id() : null);       // the page an agent belongs to: the same after a reload
+    const told = env.told || { request: createTold(null, instance), agent: createTold(null, instance) };
+    const ended = createEnded(told.request);
+    let dismissed = 0;
+    const showButton = () => button.show(buttonState(latest, now(), auto.acting(), messageCount(latest, told)));
+    const uploader = createViewUploader({
+        send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked', page: pageId,
+        // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)
+        readView: async () => (env.readView ? env.readView() : null),
+        readDrawn: () => (env.readDrawn ? env.readDrawn() : {}),
+        readDataset: () => { const d = env.openDatasets()[0]; return d && (!env.ready || env.ready()) ? d.path : null; },
+        cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
+        // a page that is still opening its dataset would else wait for the next question, up to 20 s: its agent asks for the view before that
+        soon: () => { if (!offering) offering = later(() => { offering = null; if (latest && mode === 'ready') uploader.onState(latest); }, OFFER_MS); },
+    });
+    let offering = null;
+
+    if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
+    const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal } = env.proposalPage || NO_PROPOSALS;
+    const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
+    const proposals = createProposals({
+        api, page: pageId, host: proposalHost, closePanel: () => panel.close(),
+        changed: () => {
+            if (proposals.previewing()) notices.withdraw(proposals.previewing());
+            if (latest) panel.refresh(latest);
+            poller.kick();
+        },
+    });
+    const win = globalThis.window || new EventTarget();      // Node tests have no window
+    const guides = createGuides({
+        api, page: pageId, dataset: openDataset, foldPanel: () => panel.fold(),
+        declined: async () => { await poller.kick(); panel.focusAfter({ name: 'waiting', at: 0, id: null }); },
+        changed: () => { if (latest) panel.refresh(latest); poller.kick(); },
+        say: (text) => { const host = proposalHost(); if (host) host.notify('Guide', text, 'info'); },
+    });
+    win.addEventListener('pagehide', guides.leave);
+    const holder = createLevelHolder({ api, page: pageId, ask, target: win });
+    const auto = createAutoApply({
+        api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
+        gate: createIdleGate({ target: win, loads: loadsInFlight }), state: () => latest, host: proposalHost,
+        accept: acceptProposal, now,
+        visible: () => document.visibilityState === 'visible',
+        // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
+        blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar')
+            || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
+        changed: () => { if (latest) showButton(); poller.kick(); },
+    });
+    setAgentHook('proposalArrived', (proposal) => auto.arrived(proposal));
+    const cards = new Map();
+    const cardEnv = {
+        api, proposals, openDataset, cache: cards, keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
+        get names() { return latest && latest.dataset_names; },
+        get key() { const host = proposalHost(); return `${openDataset()}|${host ? host.position() : 0}`; },
+    };
+    const notices = createProposalNotices({ host: proposalHost, openDataset, review: (proposal) => panel.review(proposal.id) });
+    let stopStep = null;
+    let paintedKey = null;
+
+    let panelOpen = false;
+    const poller = createPoller({
+        context: () => ({ panelOpen, previewing: !!proposals.previewing() || !!guides.running() }),
+        // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
+        read: async (etag) => {
+            const at = shown;
+            const answer = await api.state(latest ? etag : null, pageId);      // a page that shows nothing needs the whole answer
+            if (at !== shown) return { status: 'old' };
+            if (answer.status === 'unchanged' && latest) { uploader.onState(latest); panel.looked(); showButton(); }      // an agent goes quiet without a change
+            return answer;
+        },
+        onState: (s) => apply(s),
+        onLocked: (sent) => refusedHere(sent),
+        now,
+    });
+
+    /**
+     * Send one decision and show the answer: the agent, or all of them, as the server has them now (a refusal says so too). Answers may come
+     * in any order, so one is shown only if no other was shown since its request went out: nothing older ever replaces what is shown.
+     */
+    async function ask(call) {
+        const at = shown;
+        const show = (told) => {
+            if (at !== shown || !latest || !told) return;
+            const { dataset_names: said, ...answer } = told;         // the rows and the names of their datasets are shown at once
+            const rows = answer.grants || [answer.grant || answer];
+            const now = (g) => { const row = rows.find((r) => r.id === g.id); return row ? stillHeld(row, g) : g; };
+            const grants = latest.grants.map(now);
+            if (told.grants || grants.some((g, i) => g !== latest.grants[i])) apply({ ...latest, grants, dataset_names: { ...latest.dataset_names, ...said }, ...(told.grants ? { paused: told.paused, version: told.version } : {}) });
+        };
+        try {
+            const answer = await call(api);
+            show(answer);
+            return answer;
+        } catch (error) {
+            if (error.code === 'locked') {
+                if (at === shown) refusedHere(error.sent);
+                if (mode !== 'locked') error.code = null;      // the page goes on, and this choice did not count: the user is told
+            }
+            show(error.data);
+            throw error;
+        }
+    }
+
+    /** Ask for the state and wait for it, also where a question is out already: its answer can be older than this call. */
+    async function look() {
+        await poller.kick();
+        await poller.settled();
+    }
+
+    async function act(about, call) {
+        const place = panel.placeOf(about);
+        const unlocked = visit;
+        panel.say(null);
+        try { await ask(call); } catch (error) {
+            if (error.code !== 'locked' && unlocked === visit) panel.say(place, notDone(error));
+        }
+        if (unlocked !== visit) return;            // locked meanwhile: the page shows nothing of it
+        await poller.kick();
+        panel.focusAfter(place);
+    }
+
+    const panel = createPanel({
+        api, instance: () => instance, dataset: () => { const d = env.openDatasets()[0]; return d ? d.label : ''; },
+        act,
+        askAllowFor: async (grant) => {
+            if (document.querySelector('.agents-dialog')) return;      // one question at a time
+            const place = panel.placeOf(grant.id);
+            const still = watch();
+            await allowWithDatasets(env.openDatasets(), {
+                still,
+                // the request itself, as the server has it now: what the question shows is what Allow is given for
+                again: async () => {
+                    await look();
+                    if (!still() || !latest) return null;
+                    const held = latest.grants.find((g) => g.id === grant.id && g.status === 'pending');
+                    if (!held) { panel.say(place, REQUEST_GONE); panel.focusAfter(place); return null; }
+                    grant = held;
+                    return {};
+                },
+                ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], look: () => api.everyFound(), ...kept }),
+                send: async (answer) => {
+                    let refused = null;
+                    await act(grant.id, async (a) => {
+                        try { return await a.allow(grant.id, { ...answer, version: grant.version, page: grant.way === undefined ? null : ownPage() }); } catch (error) {
+                            if (!(error.data && error.data.refused)) throw error;
+                            refused = error.data.refused;      // asked again in the dialog
+                            return null;
+                        }
+                    });
+                    return refused;
+                },
+            });
+        },
+        chooseFor: async (grant) => {
+            const place = panel.placeOf(grant.id);
+            let { version } = grant;
+            await chooseForAgent(grant, {
+                images: latest && latest.policy && latest.policy.images, names: latest && latest.dataset_names,
+                add: async (paths) => {
+                    panel.say(null);
+                    try { await ask((a) => a.addDatasets(grant.id, paths, version)); return null; } catch (error) {
+                        if (error.code === 'locked') return null;
+                        if (error.data && error.data.refused) return { refused: error.data.refused };
+                        // the next press is made on what the user has been told
+                        const now = latest && latest.grants.find((g) => g.id === grant.id);
+                        if (error.code === 'state_moved' && now) version = now.version;
+                        return { message: error.code === 'too_many_datasets' ? 'Nothing was added: that is more than one agent may have.' : notDone(error) };
+                    }
+                },
+            });
+            await poller.kick();
+            panel.focusAfter(place);
+        },
+        keepOut: async (grant) => {
+            const place = panel.placeOf(grant.id);
+            const still = watch();
+            panel.say(null);
+            try {
+                const { out, dataset_names: names } = await api.everyLists(grant.id);
+                if (!still()) return;
+                await chooseToKeepOut(grant, { out, names,
+                    keep: async (paths) => {
+                        try { await ask((a) => a.keepOut(grant.id, paths, grant.version)); return null; } catch (error) {
+                            if (error.code === 'locked') return null;
+                            if (error.data && error.data.refused) return { refused: error.data.refused };
+                            return { message: error.code === 'too_many_kept_out' ? 'Nothing was kept out: that is more than AnnZarro can keep out for one agent.' : notDone(error) };
+                        }
+                    } });
+            } catch (error) { if (still()) panel.say(place, notDone(error)); return; }
+            await poller.kick();
+            panel.focusAfter(place);
+        },
+        everyLists: (grant) => api.everyLists(grant.id),
+        told, ended, toldKey: () => dismissed,
+        repaint: (about) => {
+            const place = panel.placeOf(about);
+            dismissed += 1;
+            if (latest) panel.refresh(latest);
+            showButton();
+            panel.focusAfter(place);
+        },
+        usePage: (grant) => act(grant.id, (a) => a.usePage(grant.id, ownPage(), grant.version)),
+        paste: createPasting({ found: () => api.everyFound(), state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look, notDone, shown: (id) => panel.showRequest(id), watch }),
+        draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
+        decline: (render) => act(render.id, (a) => a.decline(render.id)),
+        pageId,
+        openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
+        chooseLevel: (grant, level) => act(grant.id, (a) => a.level(grant.id, level, pageId, { version: grant.version })),
+        addDataset: (grant, dataset) => act(grant.id, (a) => a.addDataset(grant.id, dataset, grant.version)),
+        cancel: (render) => act(render.id, (a) => a.cancelRender(render.id)),
+        proposalCard: (proposal) => proposalCard(proposal, cardEnv),
+        proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
+        guideCard: (guide) => guideCard(guide, { guides, openDataset, names: latest && latest.dataset_names }),
+        guidesKey: () => `${openDataset()}|${guides.running()}`,
+        revokeAll: async () => {
+            const host = document.querySelector('.agents-foot');
+            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act('all', (a) => a.revokeAll());
+        },
+        lock: () => lockNow(),
+        unlock: () => openUnlock(),
+        canUnlock: () => mayUnlock,
+        onChanged: () => poller.kick(),
+        onOpen: (open) => { panelOpen = open; button.setExpanded(open); if (open) { poller.kick(); poller.settled().then(() => panel.opened()); } },
+    });
+
+    function apply(state) {
+        if (mode === 'locked') return;
+        if (latest && !latest.visitor !== !state.visitor) { forget(); latest = null; }      // a visitor unlocked the page, here or in another tab: another user's agents
+        ended.note(latest, state);
+        latest = state;
+        shown += 1;
+        holder.shown(state.grants || []);
+        mode = 'ready';
+        if (!stopStage) startStage();
+        showButton();
+        if (opening) { opening = false; later(() => { if (mode === 'ready' && !panel.isOpen()) panel.open(); }, 0); }
+        if (env.reportLane) env.reportLane(state);
+        uploader.onState(state);
+        panel.refresh(state);
+        proposals.onState(state);
+        notices.onState(state);
+        guides.onState(state);
+        if (!stopStep && proposalHost()) stopStep = proposalHost().onStep(repaintCards);
+    }
+
+    // Another history entry or dataset: what a card compares is another view. The history also reports on every press (it writes the pending
+    // change first), so a repaint then would replace the button under the pointer and the click would be lost.
+    function repaintCards() {
+        if (!latest || cardEnv.key === paintedKey) return;
+        paintedKey = cardEnv.key;
+        panel.refresh(latest);
+    }
+
+    function startStage() {
+        const stage = agentHook('stage');
+        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null }) || null;
+    }
+    function endStage() { if (stopStage) { stopStage(); stopStage = null; } }
+
+    const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
+
+    const held = () => ({ owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null });
+
+    /**
+     * The server does not know the proof of a request any more: that one is forgotten, the owner's before the visitor's. Another one may have been
+     * stored since the request went out (another tab unlocked): it stays, and the page goes on with it.
+     */
+    function refusedHere(sent = held()) {
+        const { owner, visitor } = held();
+        if (sent.owner && owner === sent.owner) ownerStore.clear();
+        if (!sent.owner && sent.visitor && visitor === sent.visitor) visitorStore.clear();
+        const newer = (owner && owner !== sent.owner) || (!sent.owner && visitor && visitor !== sent.visitor);
+        if (newer) goOnWithNewer(); else gotLocked();
+    }
+
+    /** What was shown was asked for with another proof: the state is asked for as on a new page. */
+    function goOnWithNewer() {
+        forget();
+        mode = 'init';
+        latest = null;
+        shown += 1;
+        poller.kick();
+    }
+
+    /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
+    function forget() {
+        ended.clear();
+        guides.stop();
+        proposals.discard({ tell: false });
+        notices.clear();
+        cards.clear();
+        holder.clear();
+        endStage();
+        user += 1;
+        closeQuestions();
+        endChoosing();
+    }
+
+    function gotLocked() {
+        const ends = latest && latest.owner && Date.parse(latest.owner.expires);
+        if (ends && now() >= ends - 60000) lockNote = EXPIRED_NOTE;       // a minute's slack for the two clocks
+        forget();
+        mode = 'locked';
+        opening = false;
+        latest = null;
+        shown += 1;                // an answer to what was asked before is not shown any more
+        visit += 1;
+        panel.close();
+        if (env.desktop) {
+            // the app adds the header and replaces a token that ended: nothing for the user to do, so nothing is shown meanwhile
+            button.hide();
+            later(() => { mode = 'init'; poller.kick(); }, RELOOK_MS);
+            return;
+        }
+        // the lock icon shows only on a loopback page; elsewhere nothing is shown at all (amendment 4), unless visitors may have agents
+        if (visitorStore || isLoopbackHost(loc.hostname)) button.lock(); else button.hide();
+    }
+
+    const NOT_ANSWERED = 'AnnZarro did not answer. The key this page held is no longer kept in this browser; it ends when AnnZarro stops.';
+    let lockNote = null;
+
+    /** Lock (contract 3b): the server ends this page's token, then the page forgets it and shows the locked state whatever the answer was. */
+    async function lockNow() {
+        poller.stop();
+        lockNote = null;
+        await proposals.discard();          // while the page may still say so
+        try { await api.lockOwner(); } catch (error) { if (!error || error.status === undefined) lockNote = NOT_ANSWERED; }
+        if (ownerStore) ownerStore.clear();
+        poller.stop();                      // a question that was out may have gone on with a newer key meanwhile
+        gotLocked();
+    }
+
+    // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once, unless that tab was unlocked again since
+    if (ownerStore) ownerStore.watch(() => {
+        poller.stop();
+        lockNote = null;
+        if (ownerStore.get()) goOnWithNewer(); else gotLocked();
+    });
+
+    /** @param {() => boolean} [accepted] - told that the server took the key; false where the user cancelled meanwhile: the token is dropped, nothing else was done */
+    async function unlock(key, accepted = () => true) {
+        const result = await api.exchangeKey(key);
+        if (!result || typeof result.token !== 'string') throw new Error('no token');
+        if (!accepted()) return false;
+        ownerStore.set(result.token);
+        ownerStore.dropOthers();
+        await proven();
+        return true;
+    }
+
+    /** The page has a proof again: it asks for the state. */
+    function proven() {
+        lockNote = null;
+        mode = 'init';
+        button.show({ state: 'idle', label: 'Agents: unlocked, waiting for AnnZarro', badge: null, dot: 'none', ring: null, announce: 'Agents: unlocked' });
+        return poller.kick();
+    }
+
+    /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
+    async function unlockAndOpen(key, accepted) {
+        await unlock(key, () => accepted() && (opening = true));
+    }
+
+    /** Go on as a visitor: with the secret this browser has, and with a new one where it has none or that one ended. */
+    async function goOn(wanted) {
+        if (visitorStore.get()) {
+            opening = true;
+            await proven();
+            if (mode !== 'locked') return;
+        }
+        const secret = await api.makeVisitor();
+        if (!wanted()) return;
+        visitorStore.set(secret);
+        visitorStore.dropOthers();
+        opening = true;
+        await proven();
+    }
+
+    /** An unlock key is not sent where the connection is open to everyone on the way (L2). */
+    const mayUnlock = !unlockOff && (loc.protocol !== 'http:' || isLoopbackHost(loc.hostname));
+
+    function openUnlock() {
+        if (!ownerStore || document.querySelector('.agents-dialog')) return;
+        openUnlockDialog(unlockAndOpen, lockNote, { visitors: !!visitorStore, mayUnlock, unlockOff, goOn: visitorStore && mode === 'locked' ? goOn : null });
+    }
+
+    button.onOpen(() => {
+        if (mode === 'locked' || button.isLocked()) { openUnlock(); return; }
+        if (mode === 'init') { opening = true; poller.kick(); return; }      // unlocked, and the first state is still on its way
+        if (panel.isOpen()) panel.close(); else panel.open();
+    });
+
+    // a locked page has no proof to speak with, and is no open page
+    const life = env.identity && createPageLife({ identity: env.identity, bye: (...a) => api.bye(...a), ask: () => { poller.kick(); return poller.settled(); }, known: () => mode === 'ready', win, doc: document });
+
+    // what the rows say of the open dataset holds for the one they were asked about: another one is asked about at once
+    let openThen = openDataset();
+    if (env.onDataset) env.onDataset(() => {
+        if (openDataset() === openThen) return;
+        openThen = openDataset();
+        if (mode !== 'locked') poller.kick();
+    });
+
+    return {
+        /** This tab took a new page id: it is another page now, and leaves the one it was (page-identity.js). */
+        moved: (old) => { if (life) life.left(old); },
+        start: () => poller.kick(),
+        unlock,
+        mode: () => mode,
+        /** File ▸ Agents… of the app's menu. False before the interface is ready. */
+        openPanel: () => { if (mode !== 'ready') return false; panel.open(); return true; },
+        /** Fold the panel to its strip, so that nothing lies over the view (a guide does it). */
+        foldPanel: () => panel.fold(),
+        panel,
+        poller,
+    };
+}

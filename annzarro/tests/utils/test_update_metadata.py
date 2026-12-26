@@ -163,7 +163,7 @@ def test_builder_publishes_nothing_but_writes_the_update_files():
     assert pkg["build"]["publish"] == [
         {"provider": "github", "owner": "settylab", "repo": "annzarro", "releaseType": "release"}]
     assert "electron-updater" in pkg["dependencies"]
-    assert {"updates.js", "update-logic.js"} <= set(pkg["build"]["files"])
+    assert {"updates.js", "update-logic.js"} <= {p for p in pkg["build"]["files"] if isinstance(p, str)}
     # macOS needs the zip target; Windows and Linux self-update from nsis and AppImage
     assert "zip" in pkg["build"]["mac"]["target"]
     assert "nsis" in pkg["build"]["win"]["target"] and "AppImage" in pkg["build"]["linux"]["target"]
@@ -199,6 +199,23 @@ def test_workflow_ships_the_update_files():
     # The signing steps are untouched
     for secret in ("MAC_CSC_LINK", "MAC_CSC_KEY_PASSWORD", "APPLE_API_KEY_P8", "WIN_CSC_LINK"):
         assert secret in text
+
+
+def test_a_build_by_hand_is_given_no_signing_secret():
+    """A secret is read in a step that runs on a tag only, or is empty without one."""
+    with open(WORKFLOW) as f:
+        wf = yaml.safe_load(f)
+    tag, read = "startsWith(github.ref, 'refs/tags/v')", {}
+    assert "secrets." not in str(wf.get("env")) + "".join(str(job.get("env")) for job in wf["jobs"].values())
+    for job in wf["jobs"].values():
+        for step in job["steps"]:
+            assert "secrets." not in step.get("run", "") + str(step.get("with"))
+            on_a_tag = f"&& {tag}" in step.get("if", "") and "||" not in step["if"]
+            for name, value in step.get("env", {}).items():
+                if "secrets." in str(value):
+                    read[name] = on_a_tag or value == f"${{{{ {tag} && secrets.{name} || '' }}}}"
+    assert {"MAC_CSC_LINK", "APPLE_API_KEY_P8", "WIN_CSC_LINK", "WIN_CSC_KEY_PASSWORD"} <= set(read)
+    assert [name for name, right in read.items() if not right] == []
 
 
 def test_refresh_accepts_a_blockmap_the_yml_does_not_size(tmp_path):

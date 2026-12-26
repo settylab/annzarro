@@ -96,22 +96,21 @@ export function buildPointIndex(X, Y, rows) {
 }
 
 let _channel = null;
-/** A turn of the event loop for the page's input (a MessageChannel: no timer clamp). */
+/** A turn of the event loop for the page's input (a MessageChannel: no timer clamp). Builds of several plots wait in line, each for a message of its own. */
 function _later() {
   if (typeof MessageChannel !== 'function') return new Promise((r) => setTimeout(r, 0));
   if (!_channel) {
-    const ch = _channel = { port: new MessageChannel(), resolve: null };
+    const ch = _channel = { port: new MessageChannel(), waiting: [] };
     // node: a listening port keeps the process alive, so it is held only while a turn is awaited
     ch.port.port1.onmessage = () => {
-      const r = ch.resolve;
-      ch.resolve = null;
-      if (ch.port.port1.unref) ch.port.port1.unref();
+      const r = ch.waiting.shift();
+      if (!ch.waiting.length && ch.port.port1.unref) ch.port.port1.unref();
       if (r) r();
     };
     if (ch.port.port1.unref) ch.port.port1.unref();
   }
   return new Promise((r) => {
-    _channel.resolve = r;
+    _channel.waiting.push(r);
     if (_channel.port.port1.ref) _channel.port.port1.ref();
     _channel.port.port2.postMessage(0);
   });

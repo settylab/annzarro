@@ -65,7 +65,8 @@ async function main() {
                 callback({ cancel: true });
             }
         });
-        ses.webRequest.onCompleted((details) => {
+        // onResponseStarted, not onCompleted: a session keeps one listener per event, and the app has its own on that one (agents-main.js)
+        ses.webRequest.onResponseStarted((details) => {
             if (!isLocal(details.url)) return;
             // A 4xx from the API is an answer (e.g. 404 for a dataset without
             // stored colours); a 4xx for a page or asset is a missing file.
@@ -78,6 +79,7 @@ async function main() {
         });
         ses.webRequest.onErrorOccurred((details) => {
             if (isLocal(details.url) && details.error !== 'net::ERR_ABORTED') {
+                global.__requests.ok = global.__requests.ok.filter((u) => u !== details.url);      // its answer broke off
                 global.__requests.failed.push({ url: details.url, error: details.error });
             }
         });

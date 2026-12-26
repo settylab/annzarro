@@ -38,14 +38,14 @@ import shutil
 import threading
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from . import dataset_info, dataset_schema
+from . import dataset_info, dataset_schema, store_confine
 from .user_error import UserFacingError
 from ..utils.host_words import hw
 from annzarro.utils import private_files
 
 __all__ = ["GROUP", "SUBTREE", "SETS", "DEFAULT", "VERSION", "CURRENT_VERSION", "SUPPORTED_VIEW_VERSION",
            "MAX_SET_BYTES", "MAX_SETS", "MAX_TOTAL_BYTES", "MAX_KEY_READ", "MAX_KEY_WRITE", "MAX_NAME_CHARS",
-           "MAX_DEPTH", "SET_KEYS", "LIMITS", "REFUSALS", "MIN_FREE_BYTES", "PanelSetError", "clean_set", "read_listing",
+           "MAX_DEPTH", "MAX_DESCRIPTION_CHARS", "SET_KEYS", "LIMITS", "REFUSALS", "MIN_FREE_BYTES", "PanelSetError", "clean_set", "clean_description", "read_listing",
            "read_set", "key_for", "can_write", "lock_state", "dataset_lock", "read_lock", "replace_member", "remove_member", "sweep", "save_set", "delete_set",
            "set_default"]
 
@@ -70,11 +70,13 @@ MAX_KEY_WRITE = 80
 #: Longest display name kept, and deepest nesting of a set's JSON.
 MAX_NAME_CHARS = 100
 MAX_DEPTH = 64
+#: Longest ``description`` kept: plain text that says what the set shows, always shown as text (design 0.10.0, "Words for the story").
+MAX_DESCRIPTION_CHARS = 2000
 LIMITS = {"set_bytes": MAX_SET_BYTES, "sets": MAX_SETS, "total_bytes": MAX_TOTAL_BYTES,
-          "key_chars": MAX_KEY_WRITE, "name_chars": MAX_NAME_CHARS}
+          "key_chars": MAX_KEY_WRITE, "name_chars": MAX_NAME_CHARS, "description_chars": MAX_DESCRIPTION_CHARS}
 
 #: The top-level keys of a set that mean something inside a dataset; everything else is dropped.
-SET_KEYS = ("name", "timestamp", "constants", "panelConfigs", "view", "styleOnly")
+SET_KEYS = ("name", "description", "timestamp", "constants", "panelConfigs", "view", "styleOnly")
 #: Of ``view.store.fp`` only the data tier is kept: it tells a set that travelled to other cells or genes.
 FP_KEEP = ("v", "n_obs", "n_var", "cells", "genes", "data")
 #: Of ``view.store`` everything that names a place is dropped.
@@ -125,10 +127,29 @@ def _plain(text: str, limit: int) -> str:
     return _CONTROL.sub("", text).strip()[:limit]
 
 
+def clean_description(value: Any) -> str:
+    """The ``description`` of a set as it is kept: text only (anything else is dropped), control characters removed
+    (line breaks and tabs stay), cut to ``MAX_DESCRIPTION_CHARS``. Empty when there is nothing to keep. It is shown as
+    text wherever it is shown, never as markup; cleaning does not try to remove markup, it never reaches a parser."""
+    return _plain(value, MAX_DESCRIPTION_CHARS) if isinstance(value, str) else ""
+
+
+#: The keys of a view that the page's ``normalizeView`` (static/js/utils/deeplink.js) reads: the one list of what a view may hold. Every other
+#: key is dropped by ``_view_of`` at every caller (link, save, open, check), so a set cannot carry a place or text under a key nobody reads
+#: (M2-CONTRACT 3h item 2, L20). ``tests/agent/test_handoff.py`` holds this list to the schema's view keys and to ``normalizeView``.
+VIEW_KEYS = ("v", "constants", "store", "annzarro", "description", "sessionStyles", "subset", "layout", "panels")
+
+
 def _view_of(view: Dict[str, Any]) -> Dict[str, Any]:
-    """``view`` without the places it names (``store.path``, ``.abs``, ``.name``) and without the fingerprint's
-    metadata tier."""
-    out = dict(view)
+    """``view`` reduced to the keys the page knows (``VIEW_KEYS``), without the places it names (``store.path``, ``.abs``,
+    ``.name``) and without the fingerprint's metadata tier."""
+    out = {k: v for k, v in view.items() if k in VIEW_KEYS}
+    if "description" in out:
+        kept = clean_description(out["description"])
+        if kept:
+            out["description"] = kept
+        else:
+            del out["description"]
     store = out.get("store")
     if isinstance(store, dict):
         kept = {k: v for k, v in store.items() if k not in STORE_DROP}
@@ -145,7 +166,7 @@ def clean_set(document: Any, key: Optional[str] = None) -> Dict[str, Any]:
     """The part of a panel set document that belongs inside a dataset, or a PanelSetError (``not_a_set``).
 
     Used on what is written and on what is read, so a set another tool put in a dataset is cleaned the same way:
-    a whitelist of the top-level keys (``SET_KEYS``), no ``dataset``, ``datasetAbs``, owner or time stamps, no
+    a whitelist of the top-level keys (``SET_KEYS``; ``description`` is text, cut to ``MAX_DESCRIPTION_CHARS``), no ``dataset``, ``datasetAbs``, owner or time stamps, no
     ``view.store.path/abs/name``, only the data tier of ``view.store.fp``. The name is cleaned of control
     characters and cut; with no usable name it is ``key``. A set needs a ``view`` or ``panelConfigs`` object.
     """
@@ -161,6 +182,9 @@ def clean_set(document: Any, key: Optional[str] = None) -> Dict[str, Any]:
         raise PanelSetError("not_a_set", _PROBLEMS["not_a_set"])
     label = _plain(document["name"], MAX_NAME_CHARS) if isinstance(document.get("name"), str) else ""
     out["name"] = label or (key if key is not None else "")
+    description = clean_description(document.get("description"))
+    if description:
+        out["description"] = description
     if isinstance(document.get("timestamp"), str):
         out["timestamp"] = _plain(document["timestamp"], 40)
     if document.get("styleOnly") is True:
@@ -529,7 +553,7 @@ def _listing_file(path: str, fmt: int) -> Optional[str]:
         name = os.path.join(path, ".zmetadata")
         return name if os.path.isfile(name) else None
     try:
-        with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
+        with store_confine.open_checked(os.path.join(path, "zarr.json"), "r", encoding="utf-8") as fh:
             doc = json.load(fh)
     except (OSError, ValueError):
         return None
@@ -543,14 +567,14 @@ def _read_listing_doc(path: str, fmt: int) -> Tuple[Optional[Dict[str, Any]], Op
     if name is None:
         if fmt == 3:
             try:
-                with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
+                with store_confine.open_checked(os.path.join(path, "zarr.json"), "r", encoding="utf-8") as fh:
                     if not isinstance(json.load(fh), dict):
                         raise ValueError("root document")
             except (OSError, ValueError):
                 raise _refuse("listing_unreadable") from None
         return None, None
     try:
-        with open(name, encoding="utf-8") as fh:
+        with store_confine.open_checked(name, "r", encoding="utf-8") as fh:
             doc = json.load(fh)
         entries = doc["metadata"] if fmt == 2 else doc["consolidated_metadata"]["metadata"]
         if not isinstance(doc, dict) or not isinstance(entries, dict):
@@ -880,7 +904,7 @@ _DOCS_2 = (".zgroup", ".zarray", ".zattrs")
 
 
 def _load(name: str):
-    with open(name, encoding="utf-8") as fh:
+    with store_confine.open_checked(name, "r", encoding="utf-8") as fh:
         return json.load(fh)
 
 

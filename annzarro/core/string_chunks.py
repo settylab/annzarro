@@ -141,6 +141,12 @@ class _LocalVlenArray:
         compressor = meta.get("compressor")
         self.codec = numcodecs.get_codec(compressor) if compressor else None
 
+    def chunk_file(self, chunk_index: int) -> str:
+        return os.path.join(self.directory, str(chunk_index))
+
+    def decode(self, data):
+        return data if self.codec is None else self.codec.decode(data)
+
     @classmethod
     def open(cls, directory: Optional[str], root: Optional[str] = None):
         if not directory:
@@ -164,10 +170,9 @@ class _LocalVlenArray:
     def items(self, chunk_index: int, positions: np.ndarray,
               valid: Optional[int] = None) -> Optional[List[str]]:
         try:
-            with store_confine.open_checked(os.path.join(self.directory, str(chunk_index)), "rb") as fh:
+            with store_confine.open_checked(self.chunk_file(chunk_index), "rb") as fh:
                 data = fh.read()
-            if self.codec is not None:
-                data = self.codec.decode(data)
+            data = self.decode(data)
             return decode_vlen_items(data, positions, valid)
         except Exception as exc:
             logger.debug("Raw read of chunk %s of %s failed (%s); reading it through zarr",
@@ -248,10 +253,9 @@ def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = No
         got = None
         if raw is not None:
             try:
-                with store_confine.open_checked(os.path.join(raw.directory, str(lo // chunk)), "rb") as fh:
+                with store_confine.open_checked(raw.chunk_file(lo // chunk), "rb") as fh:
                     data = fh.read()
-                if raw.codec is not None:
-                    data = raw.codec.decode(data)
+                data = raw.decode(data)
                 got = joined_items(data, valid)
                 if got is not None and got[1].size != valid:
                     got = None

@@ -22,6 +22,7 @@ from collections import OrderedDict
 
 from flask import current_app as app, jsonify, request
 
+from ...core import store_confine
 from .. import access, atomic_store
 from . import dataset_folders
 
@@ -75,11 +76,11 @@ def _local_meta(path):
     from . import data_routes
     from ...core import store_details
     meta = {"name": _basename(path), "remote": False, "error": None}
-    meta.update(dataset_folders.store_meta(path))
+    meta.update(dataset_folders.store_meta(path, whole=True))
     fmt = meta["format"] or ""
     meta["zarr_format"] = 3 if "format 3" in fmt else 2 if "format 2" in fmt else None
     meta["sharded"] = fmt.endswith("sharded")
-    meta["size_bytes"] = os.stat(path).st_size if os.path.isfile(path) else None
+    meta["size_bytes"] = os.stat(path).st_size if os.path.isfile(path) and not store_confine.leads_to_own(path) else None
     entry = {"path": path, "h5ad": os.path.isfile(path)}
     counts = dataset_folders.fill_counts(entry)
     if isinstance(counts, atomic_store.LockTimeout):
@@ -186,7 +187,7 @@ def _for_requester(config, path, result):
             "path": None if user else path,
             "rel_path": dataset_folders.rel_path(path, data_dir),
             "is_link": link,
-            "link_target": os.path.realpath(path) if link and not user else None}
+            "link_target": os.path.realpath(path) if link and not user and store_confine.permitted(path) else None}
 
 
 def register_dataset_details_routes(app_, api_version):

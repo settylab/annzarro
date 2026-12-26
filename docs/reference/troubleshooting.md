@@ -44,6 +44,43 @@ Troubleshooting table and validation notes. Step numbers refer to the paper's Pr
 | Starting the app again does nothing visible | AnnZarro is already running; the second start brings its window to the front | Look for the existing window (Dock, taskbar) |
 | An AnnZarro desktop app of the 0.1.x series needs a Python on the computer, and when it cannot stop its own server on quitting it stops every Python process whose command line contains `annzarro` | Old build | Delete it and install the current release |
 
+## Agent connections
+
+### I switched agents on and see no Agents button
+
+Look at the header first: without sign-in a page that is not yet unlocked shows only a padlock, and a button named **Agents** with a
+warning sign means they are switched on and could not start. Click it (in the desktop app, **File > Agents…**) for the reason and the
+command that fixes it, then restart AnnZarro. The same sentence is printed at start and is in the server log, after "Agent features
+are off:". Without sign-in the reason is shown only to a page opened on the machine where AnnZarro runs (also through an SSH
+tunnel); with sign-in, only to an administrator.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "… can be written by other users of this computer" | The state directory (`~/.annzarro`, or `server.state_dir`) is group- or world-writable | `chmod go-w DIRECTORY`. It may stay readable (0755) |
+| "… is open to other accounts of this computer" (Windows) | Accounts other than yours, the system and administrators can open a folder with keys, or change the state directory | Run the `icacls` command of the message in PowerShell or `cmd` |
+| "the access list of … cannot be read" (Windows) | Windows does not let this AnnZarro look at it. An administrator's session may have made the folder, and this one be a normal one | Start AnnZarro the way you did before (as administrator, or not) |
+| "… belongs to another user", about the state directory | AnnZarro was once started as root, for example with `sudo`, or the directory is somebody else's | Where root made it and only root could write into it, `sudo chown -R USER DIRECTORY`, as the message writes it. Otherwise start with a state directory of your own (`ANNZARRO_SERVER_STATE_DIR`) |
+| "… `run` belongs to another user", "… holds something another user made" | Somebody else could once write into the state directory | Remove `run` (`sudo rm -rf DIRECTORY/run`). AnnZarro makes a new one. Do not `chown` it: that would make their files yours |
+| "… is a link to a directory …" | `run` is a link | `rm DIRECTORY/run` removes the link alone |
+| "… is held by another program" | Another program has the port on a loopback address | Stop it, or start AnnZarro on another port |
+| "the agent port … is in use (`agent.port`)" | Another program has the port you set | Stop it, or set `agent.port` to another one; `0` lets AnnZarro choose |
+| No button at all, and nothing in the log about agents | Agent connections are not on: `annzarro config show` prints `agent.connections` | Start with `--agents`, or set `agent: {connections: true}` |
+
+### My agent cannot connect
+
+The agent's command prints one sentence and then a line that starts with `Next:`. What the sentence means for you:
+
+| The agent says | Cause | What to do |
+|---|---|---|
+| "The prompt you used is too old: its invitation has ended." | A prompt works for an hour at most | Copy a new one in **Agents** |
+| "Nothing answers at …" | AnnZarro stopped or moved, or the address works only on another computer | Open AnnZarro at the address the agent's computer can reach, and copy the prompt there |
+| "Another program answers at port … of …, not AnnZarro's encrypted door." | The number of the agents' port leads to another program, often through a tunnel | Nothing has to be done: the agent goes on over the page's port. Forward the right port if it should be encrypted |
+| "The program at … is not the AnnZarro of this prompt: its key is another one." | A tunnel ends at another AnnZarro, or AnnZarro was given a new key | Make the tunnel again, then copy a new prompt |
+| "The program at … takes no agents under that name." | AnnZarro does not know the host name in the address | Use an IP address, or have the administrator add the name to `agent.public_url` or `server.allowed_hosts` |
+| "This agent uses AnnZarro's encrypted door at port …, and AnnZarro does not answer there now." | The port is blocked, AnnZarro is stopped, or it was given a new key | Start AnnZarro or open the port. Otherwise give the agent a new prompt |
+| "This AnnZarro takes agents only at its encrypted door, port …" | `agent.plain_http` is `false` and the agent cannot reach the port | Open that port for the agent's computer |
+| "This string was copied wrongly" | A character was lost or changed in the chat | Copy the prompt again, whole |
+
 ## Building views
 
 | Symptom | Cause | Fix |
@@ -97,6 +134,7 @@ Troubleshooting table and validation notes. Step numbers refer to the paper's Pr
 | `400` `rows_required` / `too_many_rows` | An `obsp`/`varp` request without `rows=`, or with more than 1,000 | Pairwise matrices are read by rows only: send the row(s) you need; `cols=` only filters them ({doc}`http-api`) |
 | `503` `read_busy` | Large `obsp`/`varp` reads already in flight hold the worker's `server.read_budget_mb` | Retry after `Retry-After` seconds (the web client does once); rechunk the matrix by rows so a row is cheap ({doc}`../data/pairwise-matrices`) |
 | `504` `remote_deadline` | One request spent all of `server.remote_request_timeout_s` (120 s hosted, 600 s single-user) on a remote store: the host answers, but too slowly, so the per-byte `remote_read_timeout_s` never fired. The connection is closed | Try again later or read from a closer copy of the store; raise `remote_request_timeout_s` only for a slow but healthy link (0 turns it off). `remote_timeout` instead means the host went silent for `remote_read_timeout_s` |
+| `504` `remote_timeout` for an `https://` dataset on Windows, while the site opens elsewhere | Windows may ask the network about the site's certificate. Where a firewall lets that request go unanswered it waits about 15 s, longer than `remote_connect_timeout_s` (10 s), and other remote reads wait with it | Open it once more. If that does not help, let the computer reach Windows Update (`ctldl.windowsupdate.com`), or raise `remote_connect_timeout_s`, e.g. to 60 ({doc}`../user-guide/remote-datasets`) |
 | Notice "Pairwise matrix chunking" when a dataset opens | A dense `obsp`/`varp` is chunked so that one row decompresses more than `max_read_mb` (e.g. chunks `(1000, n)` at a million cells) | Rewrite it with chunks of one to a few rows by a few thousand columns, e.g. `(1, 8192)`; the dataset structure's `pairwise_chunking` and the server log name the element |
 | `400` `cap_exceeded`. Reproduced | More indices than the request's own `max_cells=` / `max_genes=` parameter | Raise or drop that parameter; the server sets no such cap itself |
 | `400` `bad_indices`. Reproduced | `rows=` empty, not integers (e.g. a trailing comma from macOS `seq -s,`) or negative | Send `rows=1,2,3` or `rows=[1,2,3]` |

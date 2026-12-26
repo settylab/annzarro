@@ -1,5 +1,5 @@
 /**
- * The card the Open link dialog shows of a link (moved out of main.js unchanged apart from its three dependencies, passed in).
+ * The card the Open link dialog shows of a link (moved out of main.js unchanged apart from its four dependencies, passed in).
  */
 import { Config } from './config.js';
 import { loadAllTries } from './utils/growth-guard.js';
@@ -13,9 +13,9 @@ import { riskLines } from './utils/try-anyway.js';
 /**
  * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
  * (the same status and badges as a panel set's), the panels as the loader's icon strip (a click lists them) and where it came from;
- * the dialog's footer Open is the one action. A link has no name, date or owner: those lines are left out. The three functions come from main.js, which owns the dataset lookups: panelSetStatus, locateForCard, linkAssess.
+ * the dialog's footer Open is the one action. A link has no name, date or owner: those lines are left out. The four functions come from main.js, which owns the dataset lookups: panelSetStatus, locateForCard, linkAssess, and extras (the description and "What will change", app/card-extras.js).
  */
-export async function fillLinkCard(host, { datasetPath, view, host: from, name, stored = null }, { panelSetStatus, locateForCard, linkAssess }) {
+export async function fillLinkCard(host, { datasetPath, view, host: from, name, stored = null }, { panelSetStatus, locateForCard, linkAssess, extras }) {
     const panels = linkPanels(view);
     const status = await panelSetStatus({ dataset: datasetPath, datasetName: name, view }).catch(() => null);
     host.replaceChildren();
@@ -62,6 +62,7 @@ export async function fillLinkCard(host, { datasetPath, view, host: from, name, 
     size.className = 'open-link-size small';
     size.textContent = sizeText(assessed.size);
     host.appendChild(size);
+    host.append(extras(view && view.description, datasetPath, view));
     if (assessed.heavy) {
         const why = document.createElement('div');
         why.className = 'open-link-heavy small text-warning-emphasis mt-1';

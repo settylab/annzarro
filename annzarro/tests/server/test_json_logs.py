@@ -157,6 +157,8 @@ def test_gunicorn_writes_json_and_no_access_log_in_json_mode(tmp_path, monkeypat
     # dictConfig disables every logger that exists and is not in the spec, and sets the ones that are: put each back
     named = {name: lg for name, lg in logging.root.manager.loggerDict.items() if isinstance(lg, logging.Logger)}
     was = {name: (lg.disabled, lg.propagate, lg.level, list(lg.handlers)) for name, lg in named.items()}
+    root = logging.getLogger()                                    # not in loggerDict: the spec sets it too
+    root_was = (root.level, list(root.handlers))
     try:
         logging.config.dictConfig(spec)
         assert isinstance(gunicorn_error.handlers[0].formatter, jsonlog.JsonFormatter)
@@ -168,6 +170,17 @@ def test_gunicorn_writes_json_and_no_access_log_in_json_mode(tmp_path, monkeypat
         for name, lg in logging.root.manager.loggerDict.items():     # one the spec made: back to a logger nobody set up
             if isinstance(lg, logging.Logger) and name not in was:
                 lg.disabled, lg.propagate, lg.level, lg.handlers[:] = False, True, logging.NOTSET, []
+        root.setLevel(root_was[0])
+        root.handlers[:] = root_was[1]
+
+
+def test_the_gunicorn_logging_test_leaves_the_access_logger_as_it_found_it(tmp_path, monkeypatch):
+    """Run before a test that logs through gunicorn.access (test_request_token's ticket redaction), the spec test above
+    used to leave that logger at CRITICAL and not propagating, and the later test lost its lines."""
+    access = logging.getLogger("gunicorn.access")
+    before = access.propagate, access.level, list(access.handlers)
+    test_gunicorn_writes_json_and_no_access_log_in_json_mode(tmp_path, monkeypatch)
+    assert (access.propagate, access.level, list(access.handlers)) == before
 
 
 def test_the_environment_switches_both(tmp_path, monkeypatch):

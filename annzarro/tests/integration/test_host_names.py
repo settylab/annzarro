@@ -1,4 +1,5 @@
 """``annzarro start`` and ``annzarro serve`` without sign-in, opened under different names, directly and through a real reverse proxy."""
+import http.client
 import importlib.util
 import json
 import os
@@ -40,7 +41,7 @@ def test_a_server_under_its_names(tmp_path, command):
             try:
                 Visitor(port).ask("GET", "/api/v1/health")
                 break
-            except OSError:
+            except (OSError, http.client.BadStatusLine):          # nobody there yet; or the port, free still, was given to this very question, which then reads itself
                 assert proc.poll() is None and time.monotonic() < end, (tmp_path / "out").read_text()[-3000:]
                 time.sleep(0.2)
         for name in (f"{socket.gethostname()}:{port}", f"{socket.getfqdn()}:{port}", f"127.0.0.1:{port}", "localhost:9999", "atlas.example.org"):

@@ -82,6 +82,7 @@ export function stretch(gd) {
     if (!(width > 0 && height > 0)) return false;
     const { sx, sy } = stretchScale(full, width, height);
     if (!_overflow.has(gd)) _overflow.set(gd, gd.style.overflow);
+    pausePointer(gd);
     gd.style.overflow = 'hidden';
     el.style.transformOrigin = '0 0';
     el.style.transform = `scale(${sx}, ${sy})`;
@@ -90,11 +91,68 @@ export function stretch(gd) {
 
 /** Remove the stretch: the picture is drawn at the size it has. */
 export function unstretch(gd) {
+    resumePointer(gd);
     if (!_overflow.has(gd)) return;
     const el = picture(gd);
     if (el) { el.style.transform = ''; el.style.transformOrigin = ''; }
     gd.style.overflow = _overflow.get(gd);
     _overflow.delete(gd);
+}
+
+const _paused = new WeakMap();     // graph -> its latest pause, while it takes nothing from the pointer
+const _pausedAt = new WeakMap();   // graph -> when a pause began last
+
+/**
+ * From here the graph takes nothing from the pointer. Plotly, and the search for the point under it, work out the place by the axes as they
+ * were laid out last, which is not the picture on screen: a click or a label would be of another point. `az-refitting` (styles.css) takes
+ * the picture out of the pointer's reach and shows that it waits; a press under way ends as no click, zoom or pan, and a label goes.
+ * Not for a 3D plot, which is not stretched and finds its points itself.
+ */
+function pausePointer(gd) {
+    if (!gd.classList || !gd._fullLayout || gd._fullLayout.scene) return;
+    const first = !_paused.has(gd);
+    _paused.set(gd, {});
+    if (!first) return;
+    _pausedAt.set(gd, performance.now());
+    gd.classList.add('az-refitting');
+    if (gd._dragging) {                 // Plotly's own end of a press, with nothing pressed
+        gd._dragging = false;
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        for (const el of gd.querySelectorAll('.zoombox, .zoombox-corners')) el.remove();
+    }
+    gd.dispatchEvent(new Event('az-refitting'));
+    gd.dispatchEvent(new MouseEvent('mouseleave'));      // a large plot's own label goes, as when the pointer leaves
+    if (typeof Plotly !== 'undefined' && Plotly.Fx) Plotly.Fx.unhover(gd, { target: gd });
+}
+
+/**
+ * The pointer counts again once the page has shown what is drawn now: after the second frame, so a click made while the page stood still,
+ * at the picture before, is not taken for a place in the new one. It waits for no fit: one that fails leaves no plot without its pointer.
+ */
+function resumePointer(gd) {
+    const pause = _paused.get(gd);
+    if (!pause) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (_paused.get(gd) !== pause) return;      // the next resize has begun
+        _paused.delete(gd);
+        gd.classList.remove('az-refitting');
+    }));
+}
+
+/** A fit begins now (it draws at once): nothing from the pointer until its picture is on screen. */
+export function pauseForFit(gd) {
+    pausePointer(gd);
+    resumePointer(gd);
+}
+
+/** Whether a pause has begun since `time` (an event's timeStamp): a press from before it is no click. */
+export function pausedSince(gd, time) {
+    return _pausedAt.get(gd) >= time;
+}
+
+/** Whether the graph takes nothing from the pointer now. */
+export function pointerPaused(gd) {
+    return _paused.has(gd);
 }
 
 /** Whether a stretch is on screen: the picture is scaled to a size the graph has not been laid out at yet. */

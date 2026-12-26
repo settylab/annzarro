@@ -12,7 +12,7 @@
  *  - A panel section is fields of the schema (`registerPanelFields`) or an element the panel made (`sections[id].element`,
  *    the Cell Count Plot's own controls), moved into the pop-over while it is open.
  *  - Export: PNG, SVG, JPEG and WEBP through exportPlot (plot-aesthetics-menu.js), at the size set or the size on screen,
- *    2x unless switched off; Download CSV.
+ *    2x unless switched off; Download CSV; Copy Python and Save Python (utils/python-script.js).
  *  - Apply: the look to the other plots of the kind (after a question in place), and the session default
  *    (utils/session-style.js): make this plot's look the default, or go back to the built-in one.
  *
@@ -287,7 +287,7 @@ export function mountPlotOptions(ctx) {
     const shownLabel = el('span', { class: 'az-pop-help' });
     const shownRow = el('div', { class: 'az-pop-buttons export-shown-row' }, shownLabel, shownBtns);
     // Copy (the button and Ctrl/Cmd+C) is the plot as a PNG at its size on screen, Copy at export size at Width x Height; "Use the size on screen" writes them (export-size.js)
-    const { copyBtn, copyAtExportBtn, screenRow } = exportSizeActions({ el, ctx, panelId, config, register: registerPlotCopy, hint: copyKeyHint(), limits: (id) => (controls.get(id) || {}).field,
+    const { copyBtn, copyAtExportBtn, screenRow, pythonBtns, pythonRows } = exportSizeActions({ el, ctx, panelId, config, register: registerPlotCopy, hint: copyKeyHint(), limits: (id) => (controls.get(id) || {}).field,
         style: () => exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {}), write: (cfg, id, v) => fieldNext(controls.get(id).field, v, cfg) });
     const csvBtn = ctx.csv ? el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary az-pop-csv-btn ${classes.csv || ''}`, on: { click: () => ctx.csv() } }, 'Download CSV') : null;
 
@@ -397,6 +397,7 @@ export function mountPlotOptions(ctx) {
             formatsRow = el('div', { class: 'az-pop-buttons az-pop-export-formats' }, imageBtns, copyBtn, copyAtExportBtn);
             body.prepend(formatsRow);
             if (csvBtn) body.append(el('div', { class: 'az-pop-buttons' }, csvBtn));
+            body.append(...pythonRows);
         }
         if (sec.id === 'presets') {
             body.append(el('div', { class: 'az-pop-buttons az-pop-presets' }, PRESETS.map((p) => el('button', { type: 'button',
@@ -563,8 +564,7 @@ export function mountPlotOptions(ctx) {
             shownLabel.textContent = `As shown (${guard.size}):`;
             for (const b of shownBtns) b.hidden = !guard.shown.includes(b.dataset.format);
         }
-        if (csvBtn) csvBtn.disabled = !can;
-        if (copyBtn) copyBtn.disabled = !can;
+        for (const b of [csvBtn, copyBtn, ...pythonBtns]) if (b) b.disabled = !can;
         if (ctx.presetTitle) for (const b of root.querySelectorAll('.az-pop-preset')) b.title = ctx.presetTitle(b.dataset.preset);
         const onDefault = ctx.session ? ctx.session.onDefault() : c.styleDefault === true;
         const hasSession = ctx.session ? ctx.session.has() : hasSessionStyle(kind);

@@ -105,17 +105,25 @@ def _count_builds(page):
 
 
 def test_columns_go_in_by_keyboard_alone_with_one_table_build_for_the_burst(page, served):
-    _open(page, served)
-    _count_builds(page)
-    page.focus(BUTTON)
-    page.keyboard.press("Enter")
-    page.wait_for_selector(f"{SURFACE} .az-sf-field:focus")
-    for name in ("n20", "n21", "n22"):
-        page.keyboard.type(name)
+    """A burst is edits that follow one another within 250 ms (table-view.js BURST_MS): a machine too busy to type that fast types again."""
+    for _ in range(6):
+        page.goto("about:blank")          # else the next try goes on in the page of the last one
+        _open(page, served)
+        _count_builds(page)
+        page.focus(BUTTON)
         page.keyboard.press("Enter")
-        assert "az-sf-field" in _field(page), "the field keeps the focus after a column is added"
-    _head_count(page, 6)
-    assert page.evaluate(SAVED, TID) == ["n00", "n01", "n20", "n21", "n22"], "a new column goes last"
+        page.wait_for_selector(f"{SURFACE} .az-sf-field:focus")
+        page.evaluate("() => { window.__edits = []; document.addEventListener('keyup', (e) => { if (e.key === 'Enter') window.__edits.push(performance.now()); }, true); }")
+        for name in ("n20", "n21", "n22"):
+            page.keyboard.type(name)
+            page.keyboard.press("Enter")
+            assert "az-sf-field" in _field(page), "the field keeps the focus after a column is added"
+        _head_count(page, 6)
+        assert page.evaluate(SAVED, TID) == ["n00", "n01", "n20", "n21", "n22"], "a new column goes last"
+        if page.evaluate("() => window.__edits.length === 3 && window.__edits.every((at, i, all) => !i || at - all[i - 1] < 200)"):
+            break
+    else:
+        pytest.fail("the machine never typed three columns within a burst")
     assert page.evaluate("() => window.__builds") == 1
     page.keyboard.press("Escape")
     page.wait_for_selector(SURFACE, state="detached")

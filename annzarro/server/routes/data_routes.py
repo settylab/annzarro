@@ -17,7 +17,7 @@ import re
 
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from ...core import zarr_reader
+from ...core import store_confine, zarr_reader
 from ...core.user_error import client_text, is_own, public_message
 from annzarro.utils.host_words import hw
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
@@ -29,6 +29,7 @@ from ...core import read_guard
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
+from ...core import dataset_panel_sets
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
 from .. import http_cache, listing_probes, path_display, request_body
 from . import compute_stream, dataset_folders, dataset_lookup
@@ -648,6 +649,9 @@ def register_data_routes(app, api_version):
     cell_groups_routes.register_cell_groups_routes(app, api_version)
 
     http_cache.install_gzip(app)
+    from . import export_script as export_script_routes
+    export_script_routes.register_export_script_routes(app, api_version)
+
     # after the compression is registered, so it runs before it: a restricted user is shown display paths only
     path_display.install(app)
 
@@ -2152,6 +2156,10 @@ def register_data_routes(app, api_version):
             if not os.path.isabs(directory_path) and not directory_path.startswith(data_dir):
                 directory_path = os.path.join(data_dir, directory_path)
             
+            if store_confine.leads_to_own(directory_path):
+                logger.warning(f"Refused to list {directory_path!r}: it leads into AnnZarro's own files")
+                return jsonify({"error": store_confine.OWN_REFUSAL, "reason": "access_denied"}), 403
+
             # Check if the directory exists
             if not os.path.exists(directory_path) or not os.path.isdir(directory_path):
                 return jsonify({"error": f"Directory not found: {access.spelled(request.args.get('path'))}",
@@ -2489,6 +2497,13 @@ def register_data_routes(app, api_version):
         the set to this write. Raises session_quota.QuotaRefused, which the
         error handler answers 409.
         """
+        if isinstance(session_data, dict) and "description" in session_data:
+            # the set's words: text only, cut (design 0.10.0); nothing else of the document is touched here
+            kept = dataset_panel_sets.clean_description(session_data["description"])
+            if kept:
+                session_data["description"] = kept
+            else:
+                del session_data["description"]
         body = json.dumps(session_data, indent=2)
         owner, _ = permissions.current_user()
         session_quota.check(app.config, sessions_dir, file_path, owner, len(body.encode("utf-8")))

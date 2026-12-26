@@ -126,6 +126,29 @@ test("the sliced build gives the same index, in slices, and stops when cancelled
   assert.equal(await p, null);
 });
 
+test("several sliced builds at once all finish, in turn, and one given up or failing holds up none", async () => {
+  const n = 200000, { X, Y, rows } = cloud(n, 21, { clusters: 5 });
+  const sync = buildPointIndex(X, Y, rows);
+  const turns = [];
+  // a build reads its job once per step: the order of the slices, and a job that gives up or throws while others wait
+  const job = (name, after = () => false) => { let reads = 0; return { get cancelled() { if (turns.at(-1) !== name) turns.push(name); return after(++reads); } }; };
+  const builds = [
+    buildPointIndexSliced(X, Y, rows, job('a'), 0),
+    buildPointIndexSliced(X, Y, rows, job('given up', (k) => k > 3), 0),
+    buildPointIndexSliced(X, Y, rows, job('failing', (k) => { if (k > 3) throw new Error('lost'); return false; }), 0),
+    buildPointIndexSliced(X, Y, rows, job('b'), 0),
+  ];
+  const late = new Promise((r) => setTimeout(() => r('still waiting'), 20000).unref());
+  const [a, given, failing, b] = await Promise.race([Promise.allSettled(builds), late.then((v) => Array(4).fill(v))]);
+  for (const done of [a, b]) {
+    assert.equal(done.status, 'fulfilled');
+    assert.deepEqual(done.value.order, sync.order);
+  }
+  assert.equal(given.value, null);
+  assert.equal(failing.reason.message, 'lost');
+  assert.deepEqual(turns.slice(0, 12), ['a', 'given up', 'failing', 'b', 'a', 'given up', 'failing', 'b', 'a', 'given up', 'failing', 'b']);
+});
+
 // Ring search: the same answer as a brute-force scan, tie-break included (the smaller point number).
 function bruteFirst(X, Y, cx, cy, rx, ry) {
   let best = -1, bestD = 1;

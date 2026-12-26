@@ -43,6 +43,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -68,17 +69,17 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _serve(tmp_path_factory, config=None, data_dir=None):
+def _serve(tmp_path_factory, config=None, data_dir=None, auth=False):
     """Start a server of its own; ``(root, process)``. Its output is in ``server.log`` in its home folder."""
     home = tmp_path_factory.mktemp("home")
     for _ in range(3):      # the port is free when it is chosen; another process may take it before the server does
-        root, proc = _start(home, _free_port(), config, data_dir)
+        root, proc = _start(home, _free_port(), config, data_dir, auth)
         if root:
             return root, proc
     pytest.fail("the server did not start:\n" + (home / "server.log").read_text(errors="replace")[-4000:])
 
 
-def _start(home, port, config, data_dir):
+def _start(home, port, config, data_dir, auth):
     """``(root, process)`` once this very server answers on ``port``; ``(None, None)`` when it ended or never did."""
     instance = uuid.uuid4().hex
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1", ANNZARRO_INSTANCE_ID=instance,
@@ -89,14 +90,18 @@ def _start(home, port, config, data_dir):
         extra = ["--config", str(home / "config.yaml")]
     with open(home / "server.log", "wb") as log:
         proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", *extra, "--host", "127.0.0.1",
-                                 "--port", str(port), "--data-dir", data_dir or DATA_DIR, "--no-browser", "--auth-disabled"],
+                                 "--port", str(port), "--data-dir", data_dir or DATA_DIR, "--no-browser", *([] if auth else ["--auth-disabled"])],
                                 env=env, cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
     root = f"http://127.0.0.1:{port}"
     for i in range(120):
         if proc.poll() is not None:
             return None, None
         try:
-            with urllib.request.urlopen(root + "/api/v1/config", timeout=1) as reply:
+            try:
+                reply = urllib.request.urlopen(root + "/api/v1/config", timeout=1)
+            except urllib.error.HTTPError as refused:       # with sign-in on it refuses the unsigned read
+                reply = refused
+            with reply:
                 if reply.headers.get("X-AnnZarro-Instance") == instance:
                     return root, proc
         except OSError:

@@ -1,6 +1,6 @@
 name: Set up AnnZarro for tests
 description: >
-  Node and ESLint (optional), Python, the package with its extras, the vendored
+  Node, ESLint (optional), Python, the package with its extras, the vendored
   assets and Playwright with Chromium and WebKit (optional). Shared by tests.yml
   and full-suite.yml so the workflows cannot drift apart. Call it after
   actions/checkout.
@@ -13,22 +13,30 @@ inputs:
     description: pip extras of the package, comma separated
     required: true
   lint:
-    description: "'true' to install Node and ESLint and run ESLint (errors only)"
+    description: "'true' to install ESLint and run it (errors only)"
     required: false
     default: 'false'
   browser:
     description: "'true' to install Playwright, Chromium, WebKit and gunicorn"
     required: false
     default: 'false'
+  app-python:
+    description: >
+      'true' to run on the desktop app's kind of Python (uv's 3.13, OpenSSL 3.5 or later: agents get the post-quantum key
+      exchange). setup-python's, with the older OpenSSL, is then the other side in the tests that need one
+      (ANNZARRO_OLDER_OPENSSL_PYTHON); give the same minor version.
+    required: false
+    default: 'false'
 
 runs:
   using: composite
   steps:
+    # in every job: tests outside the Node suites start node too, and a runner's own is another version, whose V8 rounds
+    # some last digits of the page's numbers differently
     - uses: actions/setup-node@v7
-      if: inputs.lint == 'true'
       with:
         node-version: "25"
-        cache: npm
+        cache: ${{ inputs.lint == 'true' && 'npm' || '' }}
 
     - name: Install ESLint (pinned in package-lock.json)
       if: inputs.lint == 'true'
@@ -48,24 +56,34 @@ runs:
           pyproject.toml
           constraints/test-toolchain.txt
 
+    - name: Provision vendor assets
+      # The page does not start without them. Before the app's kind of Python: on macOS 26 uv's refused the certificate of code.jquery.com.
+      shell: bash
+      run: |
+        python scripts/vendor_assets.py
+
+    - name: The app's kind of Python
+      if: inputs.app-python == 'true'
+      shell: bash
+      env:                # as build.yml, "Freeze the server"
+        APP_PYTHON: '3.13.18'
+        UV_VERSION: '0.13.7'
+      run: |
+        echo "ANNZARRO_OLDER_OPENSSL_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+        python -m pip install "uv==$UV_VERSION"
+        # the program itself: `python -m uv` takes the Python that calls it when its version fits, --managed-python or not
+        "$(python -c 'import uv; print(uv.find_uv_bin())')" venv --seed --managed-python --python "$APP_PYTHON" "$RUNNER_TEMP/app-python"
+        bin="$RUNNER_TEMP/app-python/bin"
+        [ "$RUNNER_OS" != Windows ] || bin="$RUNNER_TEMP/app-python/Scripts"
+        "$bin/python" -c "import ssl, sys; print(sys.version, ssl.OPENSSL_VERSION); assert ssl.OPENSSL_VERSION_INFO >= (3, 5)"
+        echo "$bin" >> "$GITHUB_PATH"
+
     - name: Install package
       shell: bash
       run: |
         python -m pip install --upgrade pip
         # -c: the test toolchain (pytest, xdist, playwright...) at the versions the local gate uses
         pip install -c constraints/test-toolchain.txt -e ".[${{ inputs.extras }}]"
-
-    - name: Provision vendor assets
-      # Mirrors run-supervised.sh: the deep-link and vendor smoke tests check
-      # that the page's vendor bundles are actually served.
-      shell: bash
-      run: |
-        python - <<'PY'
-        import importlib.util, types
-        spec = importlib.util.spec_from_file_location("annzarro_install", "annzarro-install.py")
-        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        mod.download_external_resources(".", types.SimpleNamespace(no_electron_resources=False))
-        PY
 
     - name: Install Playwright
       if: inputs.browser == 'true'

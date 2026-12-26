@@ -12,16 +12,10 @@
 
 import { collectTileIds, panelTypeFromTileId } from './deeplink.js';
 import { referencesWithin } from './panel-references.js';
+import panelTypes from '../panels/panel-types.json' with { type: 'json' };
 
-/** The panels that draw a Plotly graph and have an image export. */
-export const PLOT_TYPES = Object.freeze(['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']); // export-unused-ok: the Node test pins the four plot types
-
-/**
- * The title a plot with none saved has when it is opened with the layout: its panel's own default. Registering a closed panel names it
- * differently ("Cell Plot 1", the closed list's unique name), and the title is in the recipe, so a staged plot is given the one the open
- * path gives it (a test compares the two for the plot types).
- */
-export const OPEN_TITLES = Object.freeze({ 'cell-plot': 'Cell Plot', 'gene-plot': 'Gene Plot', 'cell-gene': 'Cell-Gene Plot 1', 'cell-count': 'Cell Count Plot 1' }); // export-unused-ok: app/headless.js stage reads it
+/** The panels that draw a Plotly graph and have an image export: the registry's `plot: true` (panels/panel-types.json, appendix row J18). */
+export const PLOT_TYPES = Object.freeze(panelTypes.filter((t) => t.plot === true).map((t) => t.type)); // export-unused-ok: the Node test pins the four plot types
 
 /**
  * `hierarchy` without the tiles in `drop`: an emptied split goes, a split left with one child is that child, the sizes of the
@@ -50,15 +44,47 @@ export function pruneHierarchy(nodes, drop) { // export-unused-ok: the Node test
     return (Array.isArray(nodes) ? nodes : []).map(walk).filter(Boolean);
 }
 
+/** `plan` cut to the panels `only` names and what they read, through what those read. The input is not changed. */
+function onlyPlan(plan, only) {
+    const view = (plan && plan.view) || {};
+    const layout = view.layout && typeof view.layout === 'object' ? view.layout : null;
+    const configs = layout && layout.panelConfigs && typeof layout.panelConfigs === 'object' ? layout.panelConfigs : {};
+    const closed = (plan && plan.closedPanels) || [];
+    const panels = new Map();
+    const add = (id, type, config) => { if (id && !panels.has(id)) panels.set(id, { id, type: type || panelTypeFromTileId(id), config: config || {} }); };
+    (layout ? collectTileIds(layout.hierarchy) : []).forEach((id) => add(id, null, configs[id]));
+    Object.entries(configs).forEach(([id, config]) => add(id, null, config));
+    closed.forEach((p) => add(p.id, p.type, p.config));
+
+    const { uses } = referencesWithin([...panels.values()]);
+    const kept = new Set();
+    const queue = only.filter((id) => panels.has(id));
+    while (queue.length) {
+        const id = queue.pop();
+        if (kept.has(id)) continue;
+        kept.add(id);
+        queue.push(...(uses.get(id) || []));
+    }
+    const drop = new Set([...panels.keys()].filter((id) => !kept.has(id)));
+    const cut = { ...plan, closedPanels: closed.filter((p) => kept.has(p.id)) };
+    if (layout) {
+        cut.view = { ...view, layout: { ...layout, hierarchy: pruneHierarchy(layout.hierarchy, drop),
+            panelConfigs: Object.fromEntries(Object.entries(configs).filter(([id]) => kept.has(id))) } };
+    }
+    return cut;
+}
+
 /**
  * @param {{datasetPath: string|null, view: Object, closedPanels: Array, legacy: boolean}} plan - from panelSetToView
- * @param {{plotTypes?: string[]}} [options]
+ * @param {{plotTypes?: string[], only?: string[]|null}} [options] - `only`: plot ids; the plan then holds these plots and the panels
+ *   they read (transitively) and no other panel of the set, open or closed (an agent's drawing opens nothing it did not ask for)
  * @returns {{plan: Object, plots: Array<{id: string, type: string, open: boolean, uses: string[], titled: boolean, config: Object}>}}
  *   `plan` is the set with its open plots moved to the closed list (the input is not changed); `plots` lists the plots
  *   in layout order, open ones first and then the closed ones in the order the set lists them; `uses` names the panels
  *   of the set (tables, groupings, signatures) that a plot reads.
  */
-export function stagePlan(plan, { plotTypes = PLOT_TYPES } = {}) {
+export function stagePlan(given, { plotTypes = PLOT_TYPES, only = null } = {}) {
+    const plan = only ? onlyPlan(given, only) : given;
     const view = (plan && plan.view) || {};
     const layout = view.layout && typeof view.layout === 'object' ? view.layout : null;
     const configs = layout && layout.panelConfigs && typeof layout.panelConfigs === 'object' ? layout.panelConfigs : {};

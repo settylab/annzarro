@@ -19,6 +19,11 @@ import importlib.util
 import json
 import os
 import re
+import runpy
+import ssl
+import subprocess
+import sys
+import types
 
 import pytest
 
@@ -118,6 +123,43 @@ def test_provisioned_vendor_files_match_their_checksums():
     missing, mismatched = _vendor_tool().verify(VENDOR_DIR)
     assert not mismatched, f"vendored files differ from the pinned SHA-256: {mismatched}"
     assert not missing, f"vendored files missing (run scripts/vendor_assets.py): {missing}"
+
+
+def _no_certificates(*args, **kwargs):
+    raise ssl.SSLCertVerificationError("certificate verify failed: unable to get local issuer certificate")
+
+
+def test_a_download_that_fails_ends_the_command_with_an_error(tmp_path, monkeypatch, capsys):
+    """CI and the app's build run the command as a step: only its exit status stops them."""
+    tool = _vendor_tool()
+    monkeypatch.setattr(tool.urllib.request, "urlopen", _no_certificates)
+    assert tool.main(["--dest", str(tmp_path)]) == 1
+    assert "certificate verify failed" in capsys.readouterr().err
+
+
+def test_a_wheel_without_the_pages_files_is_not_built(monkeypatch):
+    """The desktop app's build installs a wheel of the checkout, and a command of it that fails ends the build."""
+    # setuptools is not installed beside the tests: what setup.py takes from it, and no more
+    parts = {name: types.ModuleType(name) for name in ("setuptools", "setuptools.command", "setuptools.command.build_py", "setuptools.command.sdist")}
+    parts["setuptools"].find_packages, parts["setuptools"].setup = lambda **kwargs: [], lambda **kwargs: None
+    built = []
+    parts["setuptools.command.build_py"].build_py = parts["setuptools.command.sdist"].sdist = type("Command", (), {"run": lambda self: built.append(self)})
+    for name, module in parts.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    setup = runpy.run_path(os.path.join(REPO_ROOT, "setup.py"))
+
+    def fails(*args, **kwargs):
+        raise setup["vendor"].VendorError("cannot download")
+    monkeypatch.setattr(setup["vendor"], "ensure", fails)
+    for command in ("build_py", "sdist"):
+        with pytest.raises(SystemExit, match="cannot download"):
+            setup[command]().run()
+    assert not built
+    spec = importlib.util.spec_from_file_location("_build_server", os.path.join(REPO_ROOT, "annzarro", "desktop", "scripts", "build_server.py"))
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    with pytest.raises(subprocess.CalledProcessError):
+        build.run([sys.executable, "-c", "raise SystemExit(1)"])
 
 
 def test_supervisor_self_provisions_vendor():

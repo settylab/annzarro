@@ -6,6 +6,8 @@
  * browser, this stops the app from trying.
  */
 import { geneSetPolicy } from '../../policy.js';
+import { inStage } from '../../utils/subset-carry.js';
+import { stageError } from './fetch-policy.js';
 
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
@@ -45,4 +47,13 @@ export function turnedOffNotice(before, now, gone) {
         return `The administrator turned off ${names.join(', ')}.`;
     }
     return null;
+}
+
+/**
+ * In the agents' stage frame a drawing is made without external results: each section that would ask is told why instead.
+ * @returns {boolean} true in that frame, where nothing is to be sent
+ */
+export function refusedInStage(toFetch, refuse, stage = inStage()) {
+    if (stage) toFetch.forEach(t => refuse(t.adapter, t.key, stageError().toJSON()));
+    return stage;
 }

@@ -27,7 +27,7 @@ import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { signedColourPatch } from '../../utils/signed-colour.js';
 import { lockForPick, repopulate, lockUsable } from '../../ui/item-chooser.js';
-import { Config } from '../../config.js'; import { stretches, stretch, unstretch, SETTLE_MS } from './resize-stretch.js';
+import { Config } from '../../config.js'; import { stretches, stretch, unstretch, pauseForFit, SETTLE_MS } from './resize-stretch.js';
 
 export function setupPlotEventListeners({
     plotContainer,
@@ -130,7 +130,7 @@ export function preFit(gd) {
 export function fitPlot(plotContainer) {
     // Check if a Plotly plot exists by verifying the presence of plot data
     if (!(plotContainer.data && plotContainer.data.length > 0 && sizeChanged(plotContainer))) return Promise.resolve(false);
-    preFit(plotContainer);
+    pauseForFit(plotContainer); preFit(plotContainer);
     // The automatic point style for the area it was fitted to follows at once. preFit cannot always know that area: Plotly
     // narrows the margins when the old ones no longer fit. The axes' bounds for the area it gives (the marker term of the fit, only in a small plot) go in the same call
     return Promise.resolve(Plotly.relayout(plotContainer, { autosize: true, ...resizeKeys(plotContainer) })).then(() => { afterFit(plotContainer);

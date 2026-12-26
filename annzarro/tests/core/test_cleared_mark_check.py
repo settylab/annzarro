@@ -10,7 +10,7 @@ from annzarro.tests.core.test_h5ad_write_flag import make_file
 @pytest.fixture(autouse=True)
 def _reset():
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 def _mark(path):
@@ -34,7 +34,7 @@ def _clear(path, tmp_path):
 @pytest.mark.parametrize("follow", [True, False])
 def test_an_ordinary_file_reads_after_the_mark_is_cleared(tmp_path, follow):
     path = _mark(make_file(tmp_path / "a.h5ad"))
-    store_confine.configure(follow, lambda: [str(tmp_path)])
+    store_confine.configure(follow, lambda: [str(tmp_path)], follow_h5ad_external_files=True)
     assert _clear(path, tmp_path) == (True, None)
 
 
@@ -46,7 +46,7 @@ def test_a_file_is_judged_after_the_mark_is_cleared(tmp_path):
         with h5py.File(path, "a", libver="latest") as f:
             f["more"] = h5py.ExternalLink(str(tmp_path / "b.h5ad"), "/")
         _mark(path)
-        store_confine.configure(follow, lambda: [str(tmp_path / "data")])
+        store_confine.configure(follow, lambda: [str(tmp_path / "data")], follow_h5ad_external_files=True)
         assert _clear(path, tmp_path) == expected
 
 

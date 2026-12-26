@@ -1035,6 +1035,118 @@ forms `<path>` is relative to the data directory (`/datasets/bm_aging_annzarro.z
 `/datasets/bm_aging_annzarro.zarr/uns/neighbors/params`); a path that does not exist is `404 not_found`,
 one that is not a dataset `400 unsupported_type`.
 
+(http-agents)=
+## Agent routes
+
+These exist only where agent connections are on ({doc}`../agents`); off, every one is `404` but `GET /agent`, which says that
+agents are off. An agent uses `/mcp`, `collect`, `guide` and
+the local routes; the page routes are the Agents panel's, and they refuse a bearer token.
+
+### For an agent
+
+A request with a browser's `Origin` or `Sec-Fetch-Site` is refused (`403` `browser_request`). An agent proves itself by its key: with its
+certificate at the address for agents, or by {ref}`signing <http-agents-signed>` at the page's port. A program without the `annzarro` program
+has a one-time code, then a token or an `Mcp-Session-Id` ({ref}`how <agents-one-time-code>`), on a hosted site over HTTPS only. Any other
+request is refused (`403` `insecure_transport`); where a proxy that `server.proxy_count` does not declare says HTTPS, the refusal also has
+`reason: "undeclared_proxy"`.
+
+| Route | What it does |
+|---|---|
+| `GET /agent` | plain text for an agent that was given a prompt: what to run, what to ask the user for, where the guide is; or that agents are off here. The same for everybody, without sign-in |
+| `POST /mcp` | JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/read` ({doc}`mcp-tools`). An allowed agent for everything but the first three and `pair` |
+| `DELETE /mcp` | ends the grant of the `Mcp-Session-Id` sent (`204`); not for an agent with a key |
+| `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, protocol}`: which server this is; with `unlock: false` where `annzarro agent unlock` gives no key. Open. At the address for agents, and signed at the page's port, also AnnZarro's protection versions and a nonce |
+| `POST /api/v1/agent/pair` | `{"code", "name"}`, on a hosted site over HTTPS: spends a pairing code for a token of a grant that still needs **Allow** |
+| `POST /api/v1/agent/collect` | an agent with a key of its own, at the address for agents or signed at the page's port: a signed question whether the user has pasted its request code; the answer is `waiting`, `allowed` with its certificate, or `ended` with the reason |
+| `GET /api/v1/agent/guide` | at the address for agents or signed at the page's port, for an allowed agent: how to use the tools, and what to do next |
+| `POST /api/v1/agent/local/hello` | without sign-in, at the address for agents: the handshake of a program that can read the run file |
+| `POST /api/v1/agent/local/connect` | without sign-in, at the address for agents: `agent connect --local`, a request with the agent's key |
+| `POST /api/v1/agent/local/unlock` | without sign-in, at the address for agents: `agent unlock`, a one-time key for a page |
+
+(http-agents-signed)=
+#### Signed requests at the page's port
+
+An agent that cannot reach the address for agents may use the page's port, where each request carries its signature in
+`X-AnnZarro-Signature` and each answer AnnZarro's (the setting [`agent.plain_http`](../deployment/admin.md#policy-agent-plain-http) closes this over
+plain HTTP). It covers `GET hello`, `GET guide`, `POST /mcp` and `POST collect`. `GET hello?challenge=<32 hex>` has
+AnnZarro sign its answer for anybody who asks.
+
+A request signs the method, the path, the body, its `Content-Type`, `X-AnnZarro-Grant`, `X-AnnZarro-Nonce` and
+`X-AnnZarro-Versions`. Every other header is ignored, except that a `Host` with a name AnnZarro does not know is refused first
+(`403` `unknown_host`, not signed), with sign-in too. The names are those of the other agent routes: an IP address always works, and
+[`agent.public_url`](../deployment/admin.md#policy-agent-public-url) or `server.allowed_hosts` adds a name. Behind a
+declared proxy the name in `X-Forwarded-Host` is the one looked at, and the `Host` as it arrived has to be known too, except on a shared
+server with sign-in. If only the second is not, it is the proxy's own name, which belongs in `server.allowed_hosts`; with sign-in the answer
+then has `reason: "proxy_host"` and a `message`. A nonce is good for one request and for 60 seconds, so a request sent
+again is refused (`401` `nonce_refused`). A signed header that occurs twice is refused. One exception: gunicorn
+(`annzarro serve`) passes on only the last of two `Content-Type` headers, so AnnZarro cannot see that there were two; it still
+accepts only the value the agent signed.
+
+An agent with a key of its own says with each request which protection versions it has, in `X-AnnZarro-Versions` (`1`, or `1,2`:
+ascending, without spaces). Where both sides have a better version than the one in use, or the one in use is no longer taken, the
+answer is `426` `{"error": "use_version", "version", "versions", "min_version"}`; `version` is the one to use, or `null` where the two
+have none in common that is better. Anything that is no such list is `400` `bad_request`. Without the header the agent has the version it uses.
+
+### For the user's page
+
+Each needs the signed-in session (and its CSRF token on a change) or, without sign-in, the token of an unlocked page.
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/agent/owner` | without sign-in only: trades an unlock key for the page's token |
+| `DELETE /api/v1/agent/owner` | without sign-in only: **Lock**, every page's token ends |
+| `POST /api/v1/agent/visitor` | without sign-in and with `agent.visitors` on: **Go on as a visitor**, a new visitor's secret for this browser, `{visitor}`. Needs no unlocked page |
+| `GET /api/v1/agent/state` | the agents, pending proposals and drawings the page shows (with an `ETag`) |
+| `POST /api/v1/agent/pairing` | makes a pairing code; `404` but on a hosted site over HTTPS |
+| `DELETE /api/v1/agent/pairing` | withdraws it |
+| `POST /api/v1/agent/prompt` | the connect string of a prompt for an agent, with the user's invitation |
+| `POST /api/v1/agent/requests` | the user pastes an agent's request code, with the datasets: allows the agent that comes with its key |
+| `POST /api/v1/agent/grants/{gid}/page` | **Use here** and **Move here**: the agent belongs to this page |
+| `POST /api/v1/agent/pages/{page}/bye` | the page says that it is closed |
+| `POST /api/v1/agent/new-key` | **New key**, without sign-in: AnnZarro has a new key at once, every agent ends and every page locks; the answer is `{server_key, ended, locked}`. With sign-in `403` `admin_only`. `503` `new_key_unfinished` where a file could not be written: asked again, it is completed |
+| `POST /api/v1/agent/grants/{gid}/allow` | **Allow**, with the datasets |
+| `POST /api/v1/agent/grants/{gid}/deny` | **Deny** |
+| `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
+| `POST /api/v1/agent/grants/{gid}/pause` | **Pause** |
+| `POST /api/v1/agent/grants/{gid}/resume` | **Resume** |
+| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive; with `{"dataset", "add": true}`, **Add this dataset**; with `{"mark", "remove": true}`, **Take away**, `mark` being the one the agent's row has for the dataset under `marks`; with `{"datasets", "keep_out": true}`, **Keep datasets out**; with `{"let_back": [marks]}`, the way back for datasets kept out |
+| `POST /api/v1/agent/grants/{gid}/every` | `{"every": true}`: the agent may read every dataset the user can open, for 7 days from now; `false` ends it. `403` `every_not_offered` where it is not offered |
+| `GET /api/v1/agent/grants/{gid}/every` | the datasets the agent used under it and those the user keeps out: `{used, out, dataset_names, marks}` |
+| `GET /api/v1/agent/every` | what it would reach now: `{count, complete, left_out}`; `complete` is false where the search stopped at its limit |
+| `POST /api/v1/agent/grants/{gid}/level` | the level the user gives an agent in this page (`ask`, `add`, `change`), and the page keeping it |
+| `POST /api/v1/agent/pause-all` | pauses every agent of this user |
+| `POST /api/v1/agent/revoke-all` | revokes every agent of this user |
+| `PUT /api/v1/agent/view` | the page's current view, kept for agents the user let see it |
+| `GET /api/v1/agent/activity` | the user's own records of what agents did |
+| `GET /api/v1/agent/proposals/{pid}` | one proposal |
+| `GET /api/v1/agent/proposals/{pid}/image` | the drawing that came with it |
+| `POST /api/v1/agent/proposals/{pid}/accept` | accepts it |
+| `POST /api/v1/agent/proposals/{pid}/decline` | declines it |
+| `POST /api/v1/agent/proposals/{pid}/result` | what the page shows after applying it |
+| `POST /api/v1/agent/guides/{gid}/start` | starts an agent's guide in this page |
+| `POST /api/v1/agent/guides/{gid}/decline` | declines it |
+| `POST /api/v1/agent/guides/{gid}/end` | the page closed it, at its last step or before |
+| `GET /api/v1/agent/renders/{rid}` | one drawing request |
+| `POST /api/v1/agent/renders/{rid}/consent` | the user's **Draw** |
+| `POST /api/v1/agent/renders/{rid}/decline` | the user's refusal |
+| `POST /api/v1/agent/renders/{rid}/claim` | a page takes the request |
+| `POST /api/v1/agent/renders/{rid}/heartbeat` | the page still draws it |
+| `PUT /api/v1/agent/renders/{rid}/panels/{panel}` | the page uploads one plot |
+| `POST /api/v1/agent/renders/{rid}/done` | the page finished |
+| `POST /api/v1/agent/renders/{rid}/cancel` | the user cancels it |
+| `GET /api/v1/agent/renders/{rid}/panels/{panel}/{fmt}` | one image |
+| `GET /api/v1/agent/cannot-start` | only where agents are switched on and could not start: `{cannot_start}`, with `reason`, `fix` and `advice` for an administrator or, without sign-in, for a request from the server's own machine. Of the agent routes only `GET /agent` exists beside it |
+| `GET /agent/stage` | the page an agent's drawing is made in |
+| `GET /agent/lane` | the desktop app only: the hidden page that draws while you work |
+
+### For an administrator
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/admin/agents` | every user's agents |
+| `POST /api/v1/admin/agents/new-key` | a new key for AnnZarro at once: every agent of every user ends and has to be connected again. The answer is `{server_key, ended, locked}` |
+| `POST /api/v1/admin/agents/{gid}/revoke` | ends one. An administrator cannot allow an agent or read what it saw |
+
 (http-site)=
 ## Public site pages
 
@@ -1106,8 +1218,8 @@ check) answers `404` `admin_requires_login` as before. The rules for the five:
   is no CSRF token and no re-authentication: there is no session to hold one and no password to ask for.
 - The rate limit is the admin one, keyed on the owner.
 - A change is audited with the actor `owner (desktop)`.
-- A `PUT` that names a setting the desktop does not show (a panel switch, a public-site text, `feature.remote_stores`, a
-  worker limit) is refused whole with `400` `not_on_desktop`, and nothing is written. `dataset.refresh` and
+- A `PUT` that names a setting the desktop does not show (a panel switch, a public-site text, `feature.remote_stores`, an
+  agent setting, a worker limit) is refused whole with `400` `not_on_desktop`, and nothing is written. `dataset.refresh` and
   `dataset.panel_sets.write` offer `all` (shown as On) and `off`; a `PUT` of `admins` is `not_on_desktop`. The `GET` reply holds
   only the shown keys, with `label` and `description` in desktop wording for the Plots, Privacy and Features keys, and
   `source` `overlay` for a value the owner changed.
@@ -1137,7 +1249,7 @@ audit log).
 | `GET /admin/users` | | A list of `{username, is_admin, last_login, password_changed_at, locked: [{address, until, failures}], panel_sets, last_seen}`. `last_seen` is the user's latest request on any worker within the session timeout, else `null` |
 | `POST /admin/users` | `{"username", "password"` or `"generate": true, "is_admin"?}` | `201 {"username", "password"?}`. `400` `invalid_username`, `weak_password`, `bad_request`; `409` `user_exists`. Audited as `user.add` |
 | `DELETE /admin/users/<username>` | `{"reassign_to"?}` | `{"removed", "panel_sets_reassigned"}`. With `reassign_to` the removed user's panel sets pass to that user (audited as `panel_sets.reassign`); without it they keep the removed name as owner, so only an admin can change them. `404` `unknown_user`; `400` `bad_request`; `409` `self`, `last_admin`. Audited as `user.remove`. The user's logins end |
-| `POST /admin/users/<username>/password` | `{"password"` or `"generate": true}` | `{}` or `{"password"}`. The user's other logins end; an admin who resets their own password stays signed in. `400` `weak_password`; `404`. Audited as `user.password` |
+| `POST /admin/users/<username>/password` | `{"password"` or `"generate": true}` | `{}` or `{"password"}`. The user's other logins and their agents end; an admin who resets their own password stays signed in. `400` `weak_password`; `404`. Audited as `user.password` |
 | `POST /admin/users/<username>/admin` | `{"is_admin"}` | `{"is_admin"}`. `409` `self` (you cannot revoke your own right here), `409` `last_admin`. Audited as `user.set_admin` |
 | `POST /admin/users/<username>/unlock` | `{"address"?}` | `{"cleared"}`: how many failed-login records were cleared, for one address or all. Audited as `user.unlock` |
 

@@ -8,8 +8,10 @@ where an installed annzarro has them) together with PyInstaller, and freezes
 ``annzarro/desktop/electron/server/annzarro-server/``, which electron-builder
 then ships as a resource.
 
-Run it with the Python the server should be frozen with (3.11 in CI); the
-result runs only on the platform and architecture it was built on.
+Run it with the Python the server should be frozen with (the one CI uses is in
+``.github/workflows/build.yml``); the result runs only on the platform and
+architecture it was built on. That Python's OpenSSL must be 3.5 or later: agents
+and AnnZarro agree on a post-quantum key exchange only from there.
 
     python annzarro/desktop/scripts/build_server.py
 """
@@ -17,7 +19,9 @@ result runs only on the platform and architecture it was built on.
 import argparse
 import json
 import os
+import platform
 import shutil
+import ssl
 import subprocess
 import sys
 import venv
@@ -32,6 +36,22 @@ SPEC = DESKTOP / "server" / "annzarro-server.spec"
 BUILD = DESKTOP / "build"
 DIST = DESKTOP / "electron" / "server"
 NAME = "annzarro-server"
+OLDEST_OPENSSL = (3, 5)
+PINS = Path(__file__).with_name("app-pins.txt")
+
+
+def openssl_problem(version, text):
+    """Why a Python with this OpenSSL (``ssl.OPENSSL_VERSION_INFO``, ``ssl.OPENSSL_VERSION``) does not build the app, or None."""
+    if tuple(version[:2]) >= OLDEST_OPENSSL and text.startswith("OpenSSL "):
+        return None
+    return (f"this Python has {text}, and the app needs OpenSSL {'.'.join(map(str, OLDEST_OPENSSL))} or later: without it the connections "
+            "of agents have no post-quantum key exchange. Build with the Python that .github/workflows/build.yml names.")
+
+
+def requirements(system=sys.platform, machine=platform.machine()):
+    """What goes into the build environment. Release 48 of cryptography is the last one with a wheel for Intel Macs."""
+    intel_mac = system == "darwin" and machine == "x86_64"
+    return [str(REPO), "pyinstaller>=6.10", *(["cryptography>=48,<49"] if intel_mac else [])]
 
 
 def run(cmd, **kw):
@@ -75,6 +95,9 @@ def main(argv=None):
     parser.add_argument("--reuse-venv", action="store_true",
                         help="Keep an existing build environment instead of recreating it")
     args = parser.parse_args(argv)
+    problem = openssl_problem(ssl.OPENSSL_VERSION_INFO, ssl.OPENSSL_VERSION)
+    if problem:
+        sys.exit(f"error: {problem}")
 
     env_dir = BUILD / "server-venv"
     if env_dir.exists() and not args.reuse_venv:
@@ -85,8 +108,10 @@ def main(argv=None):
         venv.create(env_dir, with_pip=True, symlinks=os.name != "nt")
     py = venv_python(env_dir)
     run([py, "-m", "pip", "install", "--upgrade", "pip"])
-    # Not editable: the frozen server must see the installed layout.
-    run([py, "-m", "pip", "install", str(REPO), "pyinstaller>=6.10"])
+    run([py, "-m", "pip", "install", "--no-deps", "--require-hashes", "-r", PINS])          # first: what follows keeps a version that fits
+    # Not editable: the frozen server must see the installed layout. cryptography only as its wheel: built here it would link this
+    # machine's OpenSSL, and the notices would be wrong.
+    run([py, "-m", "pip", "install", "--only-binary", "cryptography", *requirements()])
 
     out = DIST / NAME
     if out.exists():
@@ -110,11 +135,12 @@ def main(argv=None):
     # one that must not ship (GNU Readline).
     paths = json.loads(subprocess.run(
         [str(py), "-c", "import json, sys, sysconfig; print(json.dumps("
-         "[sysconfig.get_paths()['purelib'], sys.base_prefix]))"],
+         "[sysconfig.get_paths()['purelib'], sys.base_prefix, sys.builtin_module_names, "
+         "'readline' in sys.builtin_module_names and 'libedit' not in (__import__('readline').__doc__ or '')]))"],
         check=True, capture_output=True, text=True).stdout)
     exe_name = NAME + (".exe" if os.name == "nt" else "")
     inventory = notices.write_notices(out, BUILD / "pyinstaller" / NAME, paths[0], paths[1],
-                                      exe_name=exe_name)
+                                      exe_name=exe_name, built_in=paths[2], gnu_readline=paths[3])
     print(f"Third-party notices: {len(inventory)} components in {out / notices.OUT_NAME}")
 
     exe = out / (NAME + (".exe" if os.name == "nt" else ""))

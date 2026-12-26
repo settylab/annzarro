@@ -2,13 +2,14 @@
 import errno
 import os
 import socket
+import sys
 
 import pytest
 import waitress.server
 import werkzeug._reloader
 import werkzeug.serving
 
-from annzarro.server import server
+from annzarro.server import listeners, server
 
 served_by = pytest.mark.parametrize("debug", [False, True], ids=["waitress", "werkzeug"])
 
@@ -22,7 +23,7 @@ def _start(monkeypatch, tmp_path, debug, port, look):
     monkeypatch.setenv("WERKZEUG_SERVER_FD", "")
     monkeypatch.setenv("ANNZARRO_HEADLESS", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
-    server.run_server(config={"auth_enabled": False, "debug": debug, "threads": 1}, host="127.0.0.1", port=port, data_dir=str(tmp_path), no_browser=True)
+    server.run_server(config={"auth_enabled": False, "agent": {"connections": False}, "debug": debug, "threads": 1}, host="127.0.0.1", port=port, data_dir=str(tmp_path), no_browser=True)
 
 
 def _free_port():
@@ -57,6 +58,25 @@ def test_a_port_that_is_taken_is_said(answer, debug, exclusive, monkeypatch, tmp
     with pytest.raises((OSError, SystemExit)) as ended:
         _start(monkeypatch, tmp_path, debug, port, lambda sock: pytest.fail("it serves"))
     assert "Address already in use" in str(ended.value) + capsys.readouterr().err
+
+
+def test_an_address_keeps_the_number_of_its_interface(exclusive, monkeypatch):
+    """A computer's own name can stand for one that is not complete without it."""
+    address, opened = ("fe80::1", 8000, 0, 7), []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", address)])
+    monkeypatch.setattr(listeners, "_listen", lambda family, sockaddr: opened.append(sockaddr) or socket.socket())
+    monkeypatch.setattr("waitress.serve", lambda app, **kwargs: None)
+    server._serve_with_waitress(object(), "this-computer", 8000)
+    assert opened == [address]
+
+
+def test_an_open_host_covers_the_loopback_address(exclusive, monkeypatch):
+    """Windows refuses the loopback address beside it, to this program too."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    sockets, declared = listeners.hold("0.0.0.0", _free_port())
+    for sock in sockets:
+        sock.close()
+    assert declared["taken"] == [] and listeners.literal_for(declared) == "127.0.0.1"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="asks Windows itself")

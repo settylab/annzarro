@@ -2,6 +2,7 @@
  * Cell Table Panel
  * Displays cells in a DataTable with columns from obs, obsm, obsp, and layers
  */
+import { openedForm } from './schema/opened-form.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { createTablePanelStructure, settleSavedColumns, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
@@ -49,24 +50,8 @@ const CellTablePanel = (function() {
         let _tableListenersCleanup = null;
         let _opened = false;      // the first load of the rows has ended (rows, or a reason there are none): nobody reads the table before
         // Initialize settings with default options
-        const _settings = {
-            columns: [],
-            searchBuilderEnabled: true, // Always enabled
-            responsive: false, // Disable responsive (use container size)
-            fixedHeader: true, // Always use fixed header
-            searchBuilderConfig: { criteria: [] },
-            filterFolded: false,
-            searchText: '',
-            // the search box's toggles (regex, smart, case): saved with the panel
-            searchRegex: false,
-            searchSmart: true,
-            searchCaseInsensitive: true,
-            currentEntries: [],
-            filteredCells: null
-        };
-        
-        // Override with provided options
-        Object.assign(_settings, options);
+        // the defaults are the descriptor's (panels/schema/cell-table.js): one place for the code and the schema
+        const _settings = openedForm('cell-table', options);
         // Methods ▾ (decision 34): the parameters of the statistics over the table's cells, `methods` in the
         // configuration only when one is not at its default. Kept apart from the DataTable's settings.
         let _methods = cleanMethods(options.methods);
@@ -241,6 +226,7 @@ const CellTablePanel = (function() {
             // table, closing it and the Cancel button abort it. `signal` is
             // the one of the update that asks for it.
             signal = beginLoad(_tableContainer, 'table', signal);
+            const line = {};      // this load's own waiting line: a load it replaced ends later and takes away only its own
             // A table that is built from nothing (opened, or its first load) takes over the filter of
             // any background build of it (utils/table-resolver.js): the build ends before it loads a
             // second copy of the rows, and the plots wait for this table
@@ -265,7 +251,7 @@ const CellTablePanel = (function() {
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
                 // the rows (or the old table) stay as they are, with the badge in the info line, until the new ones are there
-                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getCells().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
+                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getCells().length)), cancel: () => cancelLoads(_tableContainer, true) }, line);
                 let preloaded = null;
                 if (inPlace && _dataTable) {
                     await TableColumns.swap(_id, _settings.columns, _plotType, signal);
@@ -367,7 +353,7 @@ const CellTablePanel = (function() {
                     throw error;
                 }
             } finally {
-                wait(_tableContainer, null, 'table-data');
+                wait(_tableContainer, null, line);
                 endLoad(_tableContainer, signal);
                 if (_view) _view.built();
             }

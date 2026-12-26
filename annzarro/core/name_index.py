@@ -808,15 +808,50 @@ def scan_limit() -> int:
     return _scan_names
 
 
-def cached_bytes() -> int:
-    """Memory the cached indices hold."""
+#: name -> function giving the bytes of another cache that lives under this budget (``agent.names_cache``: the name sets the check reads).
+#: They count in :func:`cached_bytes`, so the health page and the metrics report them. The other cache yields to the indices (it reads
+#: :func:`indices_bytes` when it makes room); the indices' own eviction (:func:`_evict`) counts the indices only.
+_external: "Dict[str, Callable[[], int]]" = {}
+
+
+_external_evict: "Dict[str, Callable[[int], None]]" = {}
+
+
+def register_bytes(name: str, nbytes: Callable[[], int], evict: Optional[Callable[[int], None]] = None) -> None:
+    """Count the memory of another cache under the budget of :func:`budget_bytes`. ``nbytes`` takes no lock of this module.
+
+    ``evict(limit)``, when given, drops that cache's least recently used entries until it holds at most ``limit`` bytes: the indices' own eviction
+    (:func:`_evict`) calls it, so an index built after the other cache filled the budget makes the other cache yield. It is called with this
+    module's lock held, so it takes no lock of this module either."""
+    _external[name] = nbytes
+    if evict is not None:
+        _external_evict[name] = evict
+
+
+def _external_bytes() -> int:
+    total = 0
+    for fn in list(_external.values()):
+        try:
+            total += int(fn())
+        except Exception:
+            pass
+    return total
+
+
+def indices_bytes() -> int:
+    """Memory the cached search indices hold (without the registered caches)."""
     with _lock:
         return sum(ix.nbytes() for _, ix in _cache.values())
 
 
+def cached_bytes() -> int:
+    """Memory the cached indices hold, and the caches registered under this budget (:func:`register_bytes`)."""
+    return indices_bytes() + _external_bytes()
+
+
 def _evict(room: int, keep: Optional[Tuple[str, str]] = None) -> None:
     """Drop least-recently-used indices until the cache plus ``room`` bytes
-    fits the budget. Called with _lock held."""
+    fits the budget, then the registered caches (:func:`register_bytes`) are cut to what is left. Called with _lock held."""
     budget = budget_bytes()
     total = sum(ix.nbytes() for _, ix in _cache.values())
     for key in list(_cache):
@@ -825,6 +860,11 @@ def _evict(room: int, keep: Optional[Tuple[str, str]] = None) -> None:
         if key == keep:
             continue
         total -= _cache.pop(key)[1].nbytes()
+    for fn in list(_external_evict.values()):
+        try:
+            fn(max(0, budget - total - room))          # the other caches yield: indices plus theirs stay within the budget
+        except Exception:
+            pass
 
 
 def _estimate(source) -> Optional[int]:

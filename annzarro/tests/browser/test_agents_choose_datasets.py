@@ -1,0 +1,521 @@
+"""``Choose datasets…`` in the row of an agent and in the two dialogs that allow one, against the real routes: a server with agents on and
+without sign-in. Also what the Agents panel says of Values and of the lock.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+import os
+import shutil
+
+import pytest
+
+from annzarro.server.agent import owner
+from annzarro.tests.browser.agent_standin import StandIn, takes_page
+from annzarro.tests.browser.agents_parts import show_part
+from annzarro.tests.browser.test_agents_levels import World, browser, owner_server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.test_agents_proposals import _store
+from annzarro.tests.browser.waits import dialog_open, expect_stays
+from annzarro.tests.ui_helpers import BROWSER, browser_row
+
+GIVE = "#dsb-several-give"
+#: the open dataset, the view as the page would save it, and the step of the view's history. Not the address: the page writes it a while after it opened
+STATE = """async () => { const { SessionManager } = await import(new URL('static/js/session-manager.js', document.baseURI).href);
+    const d = window.annzarro.getDataset(); return [d.status, d.path, JSON.stringify(SessionManager.captureView()), (history.state && history.state.azIdx) || 0]; }"""
+
+
+@pytest.fixture
+def world(owner_server, browser, request, tmp_path):  # noqa: F811
+    w = World(owner_server, browser, f"Agent {request.node.name[-20:]}".translate(str.maketrans("_[]", "   ")).strip(), tmp_path)
+    for waits in [g for g in w.state()["grants"] if g["status"] == "pending"]:          # of an earlier test
+        w.user("POST", f"/api/v1/agent/grants/{waits['id']}/deny", {})
+    yield w
+    w.close()
+
+
+@pytest.fixture
+def made(world):
+    """``made(name)``: a dataset beside the two of the server, gone after the test."""
+    paths = []
+
+    def make(name):
+        path = os.path.join(os.path.dirname(world.a), name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        paths.append(path)
+        _store(path)
+        return path
+    yield make
+    for path in paths:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def agents(page):
+    if not page.query_selector("#agents-panel:not([hidden])"):
+        page.evaluate("() => document.getElementById('btn-agents').click()")      # through the DOM: a notice may stand over the header
+    page.wait_for_selector("#agents-panel .agents-row", state="attached", timeout=30000)
+    show_part(page, "Agents")
+
+
+def choosing(page, press):
+    page.click(press)
+    page.wait_for_selector(f"{BROWSER}.show #dsb-table tbody tr")
+    page.click("#dsb-places [data-place=root]")
+    browser_row(page, "/a.zarr").first.wait_for()
+
+
+def tick(page, path):
+    page.click("#dsb-places [data-place=root]")
+    browser_row(page, path).locator(".dsb-name").click()
+
+
+def closed(page):
+    page.locator(BROWSER).wait_for(state="hidden")
+
+
+ROW_BUTTON = ".agents-row button:has-text('Choose datasets')"
+IN_DIALOG = ".agents-dialog button:has-text('Choose datasets')"
+ALLOW = ".agents-dialog .btn-primary:text-is('Allow')"
+
+
+def test_an_agent_gets_the_ticked_datasets_and_the_view_stays(world, made):
+    extra = made("c.zarr")
+    page = world.page()
+    agents(page)
+    before = page.evaluate(STATE)
+    choosing(page, ROW_BUTTON)
+    assert world.agent.name in page.inner_text("#dataset-browser-title")
+    assert browser_row(page, "/a.zarr").locator(".dsb-name").get_attribute("aria-checked") == "true"
+    tick(page, world.b)
+    tick(page, extra)
+    assert page.inner_text(GIVE) == "Add 2 datasets" and world.grant()["datasets"] == [world.a]
+    page.click(GIVE)
+    closed(page)
+    grant = world.grant()
+    assert grant["datasets"] == [world.a, world.b, extra]
+    assert all(grant["scopes"][p] == {"images": "ask", "values": False} for p in (world.b, extra)), "each starts as one alone does"
+    page.wait_for_function("() => document.querySelectorAll('.agents-row .agents-scope').length === 3")
+    assert world.tool("describe_dataset", dataset=extra) and page.evaluate(STATE) == before
+    # the keyboard is back in the panel once the server has said how the agent stands now (controller.js chooseFor)
+    page.wait_for_function("() => document.getElementById('agents-panel').contains(document.activeElement)", timeout=30000)
+
+
+def test_cancel_gives_nothing(world):
+    page = world.page()
+    agents(page)
+    before = page.evaluate(STATE)
+    choosing(page, ROW_BUTTON)
+    tick(page, world.b)
+    page.click("#dsb-several-cancel")
+    closed(page)
+    assert world.grant()["datasets"] == [world.a] and page.evaluate(STATE) == before
+
+
+def test_a_dataset_that_is_gone_since_the_tick_is_named_and_one_more_press_goes_on_without_it(world, made):
+    gone = made("gone.zarr")
+    page = world.page()
+    agents(page)
+    choosing(page, ROW_BUTTON)
+    tick(page, world.b)
+    tick(page, gone)
+    shutil.rmtree(gone)
+    page.click(GIVE)
+    page.wait_for_function("() => document.querySelector('.dsb-several-said').textContent")
+    assert page.inner_text(".dsb-several-said") == "Nothing was allowed: gone.zarr cannot be opened. Its tick is cleared, so you can go on without it."
+    assert world.grant()["datasets"] == [world.a] and page.inner_text(GIVE) == "Add 1 dataset"
+    page.click(GIVE)
+    closed(page)
+    assert world.grant()["datasets"] == [world.a, world.b]
+
+
+def test_what_changed_meanwhile_is_said_and_the_next_press_counts(world):
+    page = world.page()
+    agents(page)
+    choosing(page, ROW_BUTTON)
+    tick(page, world.b)
+    for way in ("pause", "resume"):
+        world.user("POST", f"/api/v1/agent/grants/{world.gid}/{way}", {"version": world.grant()["version"]})
+    page.click(GIVE)
+    page.wait_for_function("() => document.querySelector('.dsb-several-said').textContent")
+    assert "Something changed before this choice arrived" in page.inner_text(".dsb-several-said")
+    assert world.grant()["datasets"] == [world.a]
+    page.click(GIVE)
+    closed(page)
+    assert world.grant()["datasets"] == [world.a, world.b]
+
+
+def test_a_lock_ends_the_choice(world):
+    page = world.page()
+    agents(page)
+    choosing(page, ROW_BUTTON)
+    tick(page, world.b)
+    page.evaluate("() => [...document.querySelectorAll('.agents-panel-head button')].find((b) => b.textContent === 'Lock').click()")
+    closed(page)
+    page.wait_for_selector("#btn-agents[data-state='locked']")
+
+
+def waiting(world, page, folder):
+    """An agent of this computer that waits, and its Allow dialog."""
+    agent = StandIn.here(world.state_dir, folder, "Waiting agent")
+    page.evaluate("() => document.getElementById('btn-agents').click()")
+    show_part(page, "For you")
+    page.locator(f".agents-card[data-grant='{agent.grant}'] button", has_text="Review").click()
+    dialog_open(page)
+    return agent
+
+
+def granted(world, gid):
+    return next(g for g in world.state()["grants"] if g["id"] == gid)
+
+
+def test_allow_comes_back_with_the_chosen_ones_and_what_was_set_before(world, made, tmp_path):
+    same = made(os.path.join("deep", "b.zarr"))
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    question = page.inner_text(".agents-came")
+    page.check("#agents-allow-view")
+    page.uncheck("#agents-allow-ds-0")
+    choosing(page, IN_DIALOG)
+    assert page.locator(".agents-dialog").count() == 0, "one dialog at a time"
+    tick(page, world.b)
+    browser_row(page, "/deep").locator(".dsb-name").click()
+    browser_row(page, same).locator(".dsb-name").click()
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert granted(world, agent.grant)["status"] == "pending", "nothing is allowed by the ticks alone"
+    assert page.inner_text(".agents-came") == question and "Waiting agent" in page.inner_text(".agents-dialog")
+    assert page.is_checked("#agents-allow-view") and not page.is_checked("#agents-allow-ds-0")
+    labels = page.locator(".agents-dialog label[for^=agents-allow-ds-]").all_inner_texts()
+    assert labels[1:] == [world.b, same], "two of one name show their paths"
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_selector(f".agents-row[data-grant='{agent.grant}']", state="attached")
+    grant = granted(world, agent.grant)
+    assert (grant["status"], grant["datasets"], grant["see_view"]) == ("allowed", [world.b, same], True)
+    assert grant["scopes"] == {path: {"images": "ask", "values": False} for path in (world.b, same)}
+
+
+#: whether `word` in the text of each element is seen: on the screen, not cut off and under nothing
+SEEN = """([selector, words]) => [...document.querySelectorAll(selector)].map((el) => words.filter((word) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const at = node.data.indexOf(word);
+        if (at < 0) continue;
+        const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + word.length);
+        el.scrollIntoView({ block: 'center' });
+        return [...range.getClientRects()].every((r) => { const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+            return r.left >= 0 && r.right <= innerWidth && !!hit && (el.contains(hit) || hit.contains(el)); });
+    }
+    return false; }))"""
+
+
+def test_two_datasets_of_one_name_are_told_apart_on_a_narrow_screen(world, made, tmp_path):
+    """What differs in their paths is read in the browser of datasets, in the question at Allow and in the agent's row, however long the rest is."""
+    long = "a_folder_with_a_name_that_fills_the_line"
+    north, south = (made(os.path.join(long, side, long, "x.zarr")) for side in ("north", "south"))
+    page = world.page()
+    page.set_viewport_size({"width": 390, "height": 844})
+    agent = waiting(world, page, tmp_path)
+    page.uncheck("#agents-allow-ds-0")
+    page.click(IN_DIALOG)
+    page.wait_for_selector(f"{BROWSER}.show #dsb-table tbody tr")          # at the top folder; a narrow window hides the list of places
+    page.fill("#dsb-search", "x.zarr")
+    for path in (north, south):
+        browser_row(page, path).wait_for()
+    assert page.evaluate(SEEN, [f"{BROWSER} tr[data-path$='/x.zarr']", ["north", "south"]]) == [["north"], ["south"]]
+    for path in (north, south):
+        browser_row(page, path).locator(".dsb-name").click()
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert page.evaluate(SEEN, [".agents-dialog label[for^=agents-allow-ds-]", ["north", "south"]])[1:] == [["north"], ["south"]]
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    show_part(page, "Agents")
+    row = f".agents-row[data-grant='{agent.grant}'] .agents-scope-name"
+    page.wait_for_function("(sel) => document.querySelectorAll(sel).length === 2", arg=row)
+    assert page.evaluate(SEEN, [row, ["north", "south"]]) == [["north"], ["south"]]
+
+
+def test_rows_have_their_names_while_the_next_state_is_on_its_way(world, made, tmp_path):
+    """Two datasets of one name, given by Allow and one after the other: no row reads as the other one, however late the next state comes."""
+    north, south, east = (made(os.path.join(side, "lab", "x.zarr")) for side in ("north", "south", "east"))
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    page.uncheck("#agents-allow-ds-0")
+    choosing(page, IN_DIALOG)
+    page.fill("#dsb-search", "x.zarr")
+    for path in (north, south):
+        browser_row(page, path).locator(".dsb-name").click()
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    held = []
+    holding = []            # not empty: the state is held back
+
+    def state(route):
+        if holding:
+            held.append(route)
+        else:
+            route.continue_()
+
+    def names_after(press, count):
+        """The rows' names after a press, once there are `count` of them and the page has asked for the state, which is held back."""
+        holding.append(True)
+        with page.expect_request(lambda request: "/api/v1/agent/state" in request.url):
+            page.click(press)
+        page.wait_for_function("([sel, n]) => document.querySelectorAll(sel).length === n", arg=[row, count], timeout=30000)
+        names = page.locator(row).all_text_contents()
+        assert held, "no state came through"
+        holding.clear()
+        while held:
+            held.pop().continue_()
+        return names
+
+    row = f".agents-row[data-grant='{agent.grant}'] .agents-scope-name"
+    page.route("**/api/v1/agent/state*", state)
+    names = names_after(ALLOW, 2)
+    assert "north" in names[0] and "south" in names[1], names
+    agents(page)
+    choosing(page, f".agents-row[data-grant='{agent.grant}'] button:has-text('Choose datasets')")
+    page.fill("#dsb-search", "x.zarr")
+    browser_row(page, east).locator(".dsb-name").click()
+    names = names_after(GIVE, 3)
+    assert [side for side, name in zip(("north", "south", "east"), names) if side in name] == ["north", "south", "east"], names
+
+
+@pytest.mark.parametrize("way", ["Cancel", "Escape", "the close button"])
+def test_leaving_the_browser_comes_back_to_the_question_unchanged(world, tmp_path, way):
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    page.check("#agents-allow-view")
+    question = page.inner_text(".agents-dialog")
+    choosing(page, IN_DIALOG)
+    tick(page, world.b)
+    if way == "Escape":
+        page.keyboard.press("Escape")
+    else:
+        page.click("#dsb-several-cancel" if way == "Cancel" else f"{BROWSER} .btn-close")
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert page.inner_text(".agents-dialog") == question and page.is_checked("#agents-allow-ds-0") and page.is_checked("#agents-allow-view")
+    page.click(".agents-dialog button:text-is('Cancel')")
+    page.wait_for_selector(".agents-dialog", state="detached")
+    assert granted(world, agent.grant)["status"] == "pending"
+
+
+def test_allow_asks_again_without_a_dataset_that_is_gone(world, made, tmp_path):
+    gone = made("gone.zarr")
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    choosing(page, IN_DIALOG)
+    tick(page, gone)
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    shutil.rmtree(gone)
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog.show:has-text('gone.zarr cannot be opened')")
+    dialog_open(page)
+    assert granted(world, agent.grant)["status"] == "pending" and not page.is_checked("#agents-allow-ds-1")
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_selector(f".agents-row[data-grant='{agent.grant}']", state="attached")
+    assert granted(world, agent.grant)["datasets"] == [world.a]
+
+
+GONE = "This request no longer waits: it ended, or you answered it in another page. Nothing was allowed here."
+
+
+@pytest.mark.parametrize("answer", ["deny", "allow"])
+def test_a_request_answered_elsewhere_is_not_asked_about_again(world, tmp_path, answer):
+    """Also not where another one of the same name waits: that one has its own card and its own question."""
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    choosing(page, IN_DIALOG)
+    tick(page, world.b)
+    body = {"version": granted(world, agent.grant)["version"], **({"datasets": [world.a]} if answer == "allow" else {})}
+    world.user("POST", f"/api/v1/agent/grants/{agent.grant}/{answer}", body)
+    newer = StandIn.here(world.state_dir, tmp_path, "Waiting agent")
+    page.click(GIVE)
+    closed(page)
+    page.locator("#agents-pane-you", has_text=GONE).wait_for()
+    assert page.locator(".agents-dialog").count() == 0
+    assert granted(world, newer.grant)["status"] == "pending" and granted(world, newer.grant)["datasets"] == []
+    if answer == "allow":
+        assert granted(world, agent.grant)["datasets"] == [world.a], "the other page's answer stands"
+
+
+def test_a_request_denied_while_the_question_stands_gets_a_sentence_at_allow(world, tmp_path):
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    world.user("POST", f"/api/v1/agent/grants/{agent.grant}/deny", {})
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_function("() => /Something changed before|no longer possible/.test(document.getElementById('agents-panel').textContent)")
+    assert all(g["status"] != "allowed" for g in world.state()["grants"] if g["id"] == agent.grant)
+
+
+def test_while_the_user_chooses_the_request_still_counts_and_no_second_question_opens(world, tmp_path):
+    page = world.page()
+    first = waiting(world, page, tmp_path)
+    count = "() => Number(/\\d+/.exec(document.getElementById('agents-tab-you').textContent)[0])"
+    waits = page.evaluate(count)          # the fixture's agent, which has just come, counts too
+    choosing(page, IN_DIALOG)
+    assert page.evaluate(count) == waits and page.locator(f".agents-card[data-grant='{first.grant}']").count() == 1
+    second = StandIn.here(world.state_dir, tmp_path, "Second agent")
+    page.wait_for_function(f"(n) => ({count})() === n", arg=waits + 1, timeout=30000)
+    page.evaluate("(id) => [...document.querySelectorAll(`.agents-card[data-grant='${id}'] button`)].find((b) => b.textContent.startsWith('Review')).click()", second.grant)
+    expect_stays(lambda: page.locator(".agents-dialog").count() == 0 and page.is_visible(BROWSER), "a second question never comes", page=page)
+    page.click("#dsb-several-cancel")
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert "Waiting agent" in page.inner_text(".agents-dialog") and "Second agent" not in page.inner_text(".agents-dialog")
+
+
+def test_a_lock_while_the_user_chooses_ends_the_question_too(world, tmp_path):
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    choosing(page, IN_DIALOG)
+    page.evaluate("() => [...document.querySelectorAll('.agents-panel-head button')].find((b) => b.textContent === 'Lock').click()")
+    closed(page)
+    page.wait_for_selector("#btn-agents[data-state='locked']")
+    expect_stays(lambda: page.locator(".agents-dialog").count() == 0, "a question that must not come back", page=page, seconds=1.0)
+    world.headers = {owner.HEADER: owner.issue_token({"state_dir": world.state_dir})}
+    assert granted(world, agent.grant)["status"] == "pending"
+
+
+def test_a_code_is_not_used_up_by_a_refused_try_and_an_agent_that_left_is_not_replaced(world, made, tmp_path):
+    gone = made("gone.zarr")
+    page = world.page()
+    agents(page)
+    connect = world.user("POST", "/api/v1/agent/prompt", {})["connect"]
+    agent = StandIn(f"`annzarro agent connect {world.root} {connect} --name <a short name for yourself>`", tmp_path, "Pasted agent")
+    page.fill("#agents-paste", agent.printed())
+    page.click("#agents-panel button:has-text('Continue')")
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    page.select_option("#agents-paste-replaces", world.gid)
+    choosing(page, IN_DIALOG)
+    tick(page, gone)
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/revoke", {})
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show:has-text('The agent this one was to replace is not connected any more.')")
+    dialog_open(page)
+    shutil.rmtree(gone)
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog.show:has-text('gone.zarr cannot be opened')")
+    dialog_open(page)
+    assert agent.collect()["status"] != "allowed", "nothing is allowed yet"
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_function("() => document.querySelector('#agents-pane-you').textContent.includes('Waiting for the agent with this code')")
+    assert agent.collect()["status"] == "allowed" and granted(world, agent.grant)["datasets"] == [world.a]
+
+
+def test_the_question_waits_for_a_look_that_is_already_out_when_the_browser_closes(world, tmp_path):
+    """The answer that is on its way then is older than what the user has to be told."""
+    page = world.page()
+    agents(page)
+    connect = world.user("POST", "/api/v1/agent/prompt", {})["connect"]
+    agent = StandIn(f"`annzarro agent connect {world.root} {connect} --name <a short name for yourself>`", tmp_path, "Pasted agent")
+    page.fill("#agents-paste", agent.printed())
+    page.click("#agents-panel button:has-text('Continue')")
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    page.select_option("#agents-paste-replaces", world.gid)
+    choosing(page, IN_DIALOG)
+    tick(page, world.b)
+    holding, held = [True], []
+
+    def state(route):
+        if holding:
+            holding.clear()
+            held.append((route, route.fetch()))       # answered now, and on its way until the test lets it go
+        else:
+            route.continue_()
+    page.route("**/api/v1/agent/state*", state)
+    with page.expect_request(lambda request: "/api/v1/agent/state" in request.url, timeout=30000):
+        pass
+    while not held:
+        page.evaluate("1")            # the handler runs while Playwright waits
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/revoke", {})
+    page.click(GIVE)
+    closed(page)
+    expect_stays(lambda: not page.query_selector(".agents-dialog"), "the question must not come back before the answer that is held here", page=page)
+    route, answer = held.pop()
+    route.fulfill(response=answer)
+    page.wait_for_selector(".agents-dialog.show:has-text('The agent this one was to replace is not connected any more.')")
+
+
+def test_a_pasted_code_takes_chosen_datasets_too(world, tmp_path):
+    page = world.page()
+    agents(page)
+    connect = world.user("POST", "/api/v1/agent/prompt", {})["connect"]
+    agent = StandIn(f"`annzarro agent connect {world.root} {connect} --name <a short name for yourself>`", tmp_path, "Pasted agent")
+    page.fill("#agents-paste", agent.printed())
+    page.click("#agents-panel button:has-text('Continue')")
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    page.select_option("#agents-paste-replaces", world.gid)
+    choosing(page, IN_DIALOG)
+    tick(page, world.b)
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert page.input_value("#agents-paste-replaces") == world.gid and agent.code in page.inner_text(".agents-dialog")
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_function("() => document.querySelector('#agents-pane-you').textContent.includes('Waiting for the agent with this code')")
+    assert agent.collect()["status"] == "allowed" and granted(world, agent.grant)["datasets"] == [world.a, world.b]
+
+
+def test_an_agent_is_connected_without_an_open_dataset(world, tmp_path):
+    """The panel says how, stops nobody, and still nothing is open afterwards."""
+    ctx = world.browser.new_context(viewport={"width": 1500, "height": 1000})
+    world.contexts.append(ctx)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(world.key)}, {json.dumps(world.headers[owner.HEADER])});")
+    takes_page(ctx, world.instance, world.page_id)
+    page = ctx.new_page()
+    page.goto(world.root + "/")
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
+    agents(page)
+    status = "() => window.annzarro.getDataset().status"
+    before = page.evaluate(status)
+    assert before != "open"
+    assert "or press Choose datasets… when you allow the agent" in page.inner_text(".agents-give")
+    connect = world.user("POST", "/api/v1/agent/prompt", {})["connect"]
+    agent = StandIn(f"`annzarro agent connect {world.root} {connect} --name <a short name for yourself>`", tmp_path, "Pasted agent")
+    page.fill("#agents-paste", agent.printed())
+    page.click("#agents-panel button:has-text('Continue')")
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert page.is_disabled(ALLOW), "no dataset is named yet"
+    choosing(page, IN_DIALOG)
+    tick(page, world.b)
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_function("() => document.querySelector('#agents-pane-you').textContent.includes('Waiting for the agent with this code')")
+    assert agent.collect()["status"] == "allowed" and granted(world, agent.grant)["datasets"] == [world.b]
+    assert not agent.tool("describe_dataset", dataset=world.b)["isError"] and page.evaluate(status) == before
+
+
+def test_the_panel_says_why_there_is_a_lock_and_offers_values_here(world):
+    page = world.page()
+    agents(page)
+    assert "Pages are locked only because this AnnZarro has no sign-in." in page.inner_text(".agents-why-locks")
+    assert not page.is_visible(".agents-why-locks details p"), "folded: what waits needs the room"
+    page.click(".agents-why-locks summary")
+    assert "agent.owner_max_age_h" in page.inner_text(".agents-why-locks details p")
+    assert page.locator(".agents-row [id$=-values]").count() == 1 and page.locator(".agents-values-off").count() == 0

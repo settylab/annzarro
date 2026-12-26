@@ -21,26 +21,35 @@ def register_static_routes(app, api_version):
         api_version: API version string
     """
     
-    def render_index():
+    def render_index(stage=False):
         """index.html with the Content-Security-Policy this requester's policy allows (policy/csp.py),
         carrying the requester's CSRF token when login is on (csrf.py). The CSP makes the page
         no-store and Vary: Cookie, as it must be for a page that is the requester's own."""
         from ..policy import csp
         from .. import csrf, permissions
         from ..core import is_logged_in
+        from ..policy import agents
         from .. import static_versions
         token = csrf.csrf_token() if app.config.get("auth_enabled", False) and is_logged_in() else ""
         import_map = static_versions.import_map_text()   # None with static_cache: revalidate
+        map_hash = static_versions.csp_hash(import_map) if import_map else None
         page = render_template(
             "index.html",
             app_name=app.config.get("app_name", "AnnZarro"),
             project_description=app.config.get("project_description", "Zarr-based AnnData Visualization"),
             csrf_token=token,
+            stage=stage,
+            stage_csp=csp.stage_policy(map_hash),
+            agents_on="annzarro_agent" in app.extensions,      # not merely configured: they can be off at start
+            agents_blocked="annzarro_agent_problem" in app.extensions,
             import_map=import_map,
         )
         user = permissions.current_user()[0]
-        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True,
-                         inline_script_hash=static_versions.csp_hash(import_map) if import_map else None)
+        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True, framed_by_self=stage,
+                         inline_script_hash=map_hash)
+
+    # the agent blueprint's stage document is this page with the stage flag (server/agent/stage.py)
+    app.extensions["annzarro_render_index"] = render_index
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")

@@ -72,6 +72,7 @@ ROUTES = [
     ("POST", "/api/v1/dataset/panel-sets/save?dataset_path={p}"),
     ("POST", "/api/v1/dataset/panel-sets/delete?dataset_path={p}"),
     ("POST", "/api/v1/dataset/panel-sets/default?dataset_path={p}"),
+    ("POST", "/api/v1/export/python?dataset_path={p}"),
     ("GET", "/api/v1/datasets/{seg}"),
     ("GET", "/api/v1/datasets/{seg}/info"),
     ("GET", "/api/v1/datasets/{seg}/uns/structure"),
@@ -94,6 +95,7 @@ NO_PATH = {
     "admin.users_admin", "admin.users_unlock",     # test_admin_users.py
     "account_password_page", "account_password_change",   # own account (test_account_password.py)
     "site_page", "site_robots", "site_security_txt",      # the site's texts, robots.txt, security.txt (test_site.py); no dataset paths
+    "agent_text",                                         # one of two fixed texts, takes no argument (test_agent_text.py)
     "admin.access_overview", "admin.access_check", "admin.user_access", "admin.user_access_set",
     "admin.user_grants_add", "admin.user_grants_remove",   # access admin: paths to grant or check, never opened (test_admin_user_access.py)
     "admin.policy", "admin.user_policy",           # test_admin_settings.py
@@ -233,6 +235,7 @@ def test_every_route_is_classified(layout):
                                         "/api/v1/cache/reset?dataset_path={p}",
                                         "/api/v1/data/gene_score?dataset_path={p}",
                                         "/api/v1/data/cell_groups?dataset_path={p}",
+                                        "/api/v1/export/python?dataset_path={p}",
                                         "/api/v1/dataset/panel-sets/save?dataset_path={p}",
                                         "/api/v1/dataset/panel-sets/delete?dataset_path={p}",
                                         "/api/v1/dataset/panel-sets/default?dataset_path={p}") else "GET"

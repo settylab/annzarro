@@ -83,6 +83,26 @@ def test_all_green_exits_zero_and_writes_a_ledger_line(gate, tree, tmp_path):
     assert {"wall", "load_start", "load_end", "diff", "ts", "stages"} <= set(row)
 
 
+def test_one_lane_runs_only_its_stages_and_the_two_lanes_make_the_whole_gate(gate, tree, tmp_path):
+    ran = {}
+    for lane in ("A", "B"):
+        code, entry = gate.run_level("L1", str(tree), dict(lane=lane), runner=Fake({}), say=lambda *_: None)
+        assert code == 0 and entry["lane"] == lane
+        ran[lane] = [s["name"] for s in entry["stages"]]
+    assert ran == {"A": ["browser"], "B": ["manifest", "static", "compile310", "lint", "node", "python"]}
+
+
+@pytest.mark.parametrize("lane, name", [("A", "L1 job A (browser) took 601s"), ("B", "L1 job B (static, Node, Python) took 601s"),
+                                        (None, "L1 took 601s")])
+def test_the_over_limit_warning_names_the_job(gate, lane, name):
+    said = []
+    gate.report("L1", [], 601.0, said.append, lane)
+    assert [line for line in said if line.startswith("WARNING")][0].startswith("WARNING: %s, over the 600s limit" % name)
+    said.clear()
+    gate.report("L1", [], 599.0, said.append, lane)
+    assert not [line for line in said if line.startswith("WARNING")]
+
+
 def test_both_lanes_are_reported_when_both_fail(gate, tree):
     plan = {"lint": (1, "x\n✖ 3 problems (3 errors, 0 warnings)\n"), "browser": (1, "FAILED t/browser/test_b.py::test_x - boom\n")}
     out = []
@@ -179,6 +199,24 @@ def test_status_prints_only_entries_of_this_exact_tree(gate, tree):
     (tree / "a.txt").write_text("changed\n")
     out.clear()
     assert gate.cmd_status(str(tree), say=out.append) == 1 and "0 ledger entries" in out[0]
+
+
+def test_a_run_of_one_lane_is_not_a_green_l1_and_status_names_the_lane(gate, tree):
+    manifest = {"lanes": {"python": ["a/test_x.py::t"], "browser": ["b/test_y.py::t"]}}
+    (tree / "annzarro/tests/layers/l1.json").write_text(json.dumps(manifest))
+    head, diff = gate.tree_id(str(tree))
+    row = dict(level="L1", result=gate.PASS, head=head, diff=diff, worktree=str(tree), ts="t", wall=1)
+    gate.append_ledger(dict(row, lane="A"))
+    gate.append_ledger(dict(row, lane="B"))
+    assert gate.green_l1_ids(str(tree)) == set(), "L2 would skip the other lane's tests"
+    out = []
+    gate.cmd_status(str(tree), say=out.append)
+    assert [("lane=A only" in line, "lane=B only" in line) for line in out[1:]] == [(True, False), (False, True)]
+    gate.append_ledger(row)
+    assert gate.green_l1_ids(str(tree)) == {"a/test_x.py::t", "b/test_y.py::t"}
+    out.clear()
+    gate.cmd_status(str(tree), say=out.append)
+    assert "lane=" not in out[-1]
 
 
 def test_budget_arithmetic(gate):

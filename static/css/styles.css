@@ -240,6 +240,15 @@ body {
     display: none;
 }
 
+.app-header.agents-compact .header-actions .agents-button .btn-label {
+    display: none;
+}
+/* and every header button a little narrower: the extra button must not cost the others their labels at 1366 px */
+.app-header.agents-compact .header-actions .btn {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+}
+
 @media (max-width: 767.98px) {
     .header-actions .btn:not(.show-label) .btn-label {
         display: none;
@@ -869,6 +878,11 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
 .plot-panel > .plot-container {
     contain: size;
 }
+
+/* A plot whose picture is not at its place yet, in or just after a resize (resize-stretch.js): nothing under the pointer, whose cursor says
+   that it waits. Plotly sets pointer-events on its drag areas themselves. */
+.az-refitting { cursor: wait; }
+.az-refitting > .plot-container, .az-refitting > .plot-container * { pointer-events: none !important; }
 
 /* Table Panel Styles */
 .table-panel {
@@ -3450,6 +3464,7 @@ button.dtsb-button {
 }
 
 .plot-status .ps-pop {
+    width: var(--ps-held, auto);      /* held while it is pressed on (repaint.js) */
     position: absolute;
     bottom: calc(100% + var(--ps-u));
     left: calc(2 * var(--ps-u));
@@ -4030,6 +4045,15 @@ button.dtsb-button {
 .dsb-badge-match { background: var(--az-ok-bg); color: var(--az-ok-text); }
 .dsb-badge-open { background: var(--az-info-bg); color: var(--az-info-text); }
 .dsb-badge-quiet { background: var(--az-surface-3); color: var(--az-text-2); }
+.dsb-badge-refused { background: var(--az-surface-3); color: var(--az-danger-text); }
+/* ticking several datasets (utils/dataset-browser-several.js) */
+.dsb-ticking .dsb-hints { display: none; }
+.dsb-ticking .dsb-name[aria-disabled="true"] { cursor: default; color: var(--az-muted); }
+.dsb-ticking .dsb-name[aria-checked="true"] .dsb-icon { color: var(--az-link); }
+.dsb-several { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
+.dsb-several-said { color: var(--az-danger-text); overflow-wrap: anywhere; }
+.dsb-several-said:empty { display: none; }
+.dsb-several-count { color: var(--az-text); }
 .dsb-pinned { color: var(--az-warn-accent); font-size: 0.75rem; }
 /* Bootstrap paints a table's cells (--bs-table-bg, an inset shadow): the row's states are set on the cells */
 .dsb-table {
@@ -4449,7 +4473,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
     border: 0; background: transparent; line-height: 1.6;
 }
 .dataTables_info + .plot-status .ps-summary, .az-badge-anchor + .plot-status .ps-summary { display: none; }
-.dataTables_info + .plot-status .ps-pop--tag, .az-badge-anchor + .plot-status .ps-pop--tag { width: max-content; max-width: 320px; }      /* the strip is as wide as the tag: the pop-over is not */
+.dataTables_info + .plot-status .ps-pop--tag, .az-badge-anchor + .plot-status .ps-pop--tag { width: var(--ps-held, max-content); max-width: 320px; }      /* the strip is as wide as the tag: the pop-over is not */
 .az-badge-anchor { position: absolute; right: 0; bottom: 0; width: 0; height: 0; }
 .az-wait { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
 @keyframes az-wait-in { to { visibility: visible; } }

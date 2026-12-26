@@ -10,6 +10,8 @@ export const WAIT = Object.freeze({
     updating: 'Updating…',
     dontAsk: 'Don\'t ask again for this panel',
     draw: (amount, unit) => `Drawing ${amount} ${unit}…`,
+    /** Large plots are drawn one at a time. */
+    turn: 'Waiting for another drawing to finish…',
     recolor: (amount, unit) => `Recoloring ${amount} ${unit}…`,
     rows: (amount) => `Reading ${amount} rows…`,
     /** A table whose columns are being read. */

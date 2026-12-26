@@ -266,6 +266,30 @@ defaults.
 (plot-options-export)=
 ## Export
 
+**Copy Python** and **Save Python** give a Python file that draws this plot again:
+
+```python
+# AnnZarro 0.10.0. Needs: pip install "annzarro==0.10.0", and Chrome, Chromium or Edge.
+import json
+
+from annzarro import export_panels
+
+DATASET = '/data/pbmc3k.zarr'  # where the dataset is on the computer this runs on
+if not DATASET:
+    raise SystemExit('Put the path of the dataset on the computer this runs on.')
+VIEW = json.loads('…')  # this plot's view
+result = export_panels(DATASET, VIEW, panels=['cell-plot-1'], formats=('png',), width=1200, height=800, scale=2, background='transparent', out="figures", yes=True)
+```
+
+The file holds this plot's view and the panels it reads (a filtering table, a grouping, a gene signature), with the size set
+under Export, and the PNG it writes is the one the **PNG** button gives. The path of the dataset is written only where
+AnnZarro is yours alone: the desktop app, or a server you started for yourself on this computer, also with sign-in when it
+has one account and no proxy was ever seen. On a shared server, with more accounts or behind a proxy the file asks for it. Where visitors may connect agents, only the unlocked page of the
+owner gets it. A dataset at a web address cannot be read by the export yet; the file
+says so. The file holds the names your view holds (cells, genes, categories, titles), so share it as you would a share link.
+On a plain-http page (a server reached without https) a browser takes no copy once it had to wait for the file: **Copy
+Python** then says that the code is ready, and a second press copies it.
+
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
 to 5000, or to 8000 in the Cell-Gene and Cell Count Plots; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG
 and WEBP files are drawn at twice the width and height set, 2400 by 1600 pixels by default, so a

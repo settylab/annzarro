@@ -182,7 +182,7 @@ def interrupted_write(path: str, state_dir: Optional[str] = None) -> Optional[Di
     from . import store_confine
     try:
         store_confine.check_h5_path(path)
-        with h5py.File(path, "r", locking=False) as f:
+        with h5py.File(path, "r", locking=False, driver="sec2") as f:
             store_confine.verify_h5(f, path)
             ok = isinstance(group, str) and group in f and _reads(f[group])
     except store_confine.StoreEscapeError:
@@ -383,12 +383,13 @@ class H5Backend:
             clone = try_clone(self.path)
             if clone:
                 self.work, self.cloned = clone, True
+                store_confine.check_h5_path(self.work)   # the clone is a new file, and one the readers' checks apply to
         locking = True if self.lock == "free" else "best-effort"
         try:
             try:
-                self.file = h5py.File(self.work, "r+", locking=locking)
+                self.file = h5py.File(self.work, "r+", locking=locking, driver="sec2")
             except TypeError:                         # h5py older than 3.5: HDF5's default (locking on) applies
-                self.file = h5py.File(self.work, "r+")
+                self.file = h5py.File(self.work, "r+", driver="sec2")
         except OSError as exc:
             self._drop_clone()
             if "lock" in str(exc).lower() and self.lock == "free":
@@ -627,7 +628,7 @@ def _copy_around(src: str, dst: str, bad: Tuple[str, ...]) -> None:
     copy has the mode of ``src``, less the umask, from the moment it exists. An access list is not copied: the copy of a file with one
     is its owner's alone."""
     from . import dataset_panel_sets as ps
-    with h5py.File(src, "r", locking=False) as s:
+    with h5py.File(src, "r", locking=False, driver="sec2") as s:
         try:
             shared = 0o700 if _acl(src) else 0o777
             os.close(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.stat(src).st_mode & shared | 0o600))
@@ -642,7 +643,7 @@ def _copy_around(src: str, dst: str, bad: Tuple[str, ...]) -> None:
 
 
 def _copy_members(s, dst: str, bad: Tuple[str, ...]) -> None:
-    with h5py.File(dst, "w") as d:                      # keeps the file made for it, and its mode
+    with h5py.File(dst, "w", driver="sec2") as d:       # keeps the file made for it, and its mode
         for key, value in s.attrs.items():
             d.attrs[key] = value
 
@@ -695,9 +696,9 @@ def repair(path: str, state_dir: Optional[str] = None, no_lock_check: bool = Fal
         from . import store_confine
         store_confine.check_h5_path(path)
         try:
-            f = h5py.File(path, "r+", locking=locking)
+            f = h5py.File(path, "r+", locking=locking, driver="sec2")
         except TypeError:
-            f = h5py.File(path, "r+")
+            f = h5py.File(path, "r+", driver="sec2")
         except OSError as exc:
             if "lock" in str(exc).lower():
                 raise ps._refuse("in_use") from exc
@@ -706,9 +707,9 @@ def repair(path: str, state_dir: Optional[str] = None, no_lock_check: bool = Fal
             try:
                 store_confine.verify_h5(f, path)
                 checked = True
-            except store_confine.StoreEscapeError:
-                raise
-            except Exception:
+            except store_confine.StoreEscapeError as exc:
+                if not getattr(exc, "unjudged", False):
+                    raise
                 checked = False                                    # damaged, so not checked to its end: see verify_h5_link
             chain = ("uns", ps.GROUP, ps.SUBTREE, ps.SETS)
             lost = {"uns": "uns", ps.GROUP: "annzarro", ps.SUBTREE: "sets", ps.SETS: "sets"}

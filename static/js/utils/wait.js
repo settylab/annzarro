@@ -12,7 +12,8 @@
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
  * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). `line`
  * is a place in the flow (the track stands still and the host is not busy). `under`: an edit that has waited long enough already, so its
- * badge is put at once; whatever else is said is said before it. One display per host; each caller (an operation, the
+ * badge is put at once; whatever else is said is said before it. `early`: such an edit before its time: it puts no badge and only keeps one that
+ * is on. `apart`: work that other panels wait for too (a table's build). One display per host; each caller (an operation, the
  * painter) is a `key`, the last one said is shown, and the display goes when none is left. Returns, for what this call said, 'badge' when the badge says
  * it (the painter then leaves its own tag out), 'line' for the line, else null.
  */
@@ -29,6 +30,18 @@ const WAYS = new WeakMap();
 /** host -> {anchor, timer, shown}: where its badge is, and whether it is on. */
 const BADGES = new WeakMap();
 const BADGE_AFTER_MS = 250;
+/** anchor -> the badges of the hosts that are on it: a tile and the table in it share the table's info line. */
+const ON = new WeakMap();
+
+/** A badge leaves its anchor: the tag is another host's then, or goes. */
+function leave(state) {
+    const on = ON.get(state.anchor);
+    if (on) on.delete(state);
+    const other = on && [...on].pop();
+    if (other) { other.put(); return; }
+    setStatusTag(state.anchor, 'wait', null);
+    TAGWAYS.delete(state.anchor);      // its buttons hold on to the panel
+}
 /** The anchors (a table's info line, a corner) already set up to carry tags with no count of their own. */
 const PREPARED = new WeakSet();
 /** anchor -> the buttons of its badge's pop-over [name, label, fn], as last said: the strip draws their names, a click runs the function. */
@@ -47,7 +60,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 function drawn(host) {
     const gd = host._fullLayout ? host : host.querySelector && host.querySelector('.js-plotly-plot');
     if (gd) return !!gd._fullLayout;
-    return Array.from(host.children).some((c) => !/\b(az-wait|coverage-placeholder|score-notice|az-badge-anchor|plot-status)\b/.test(c.getAttribute('class') || ''));
+    return Array.from(host.children).some((c) => !/\b(az-wait|coverage-placeholder|filter-notice|score-notice|az-badge-anchor|plot-status)\b/.test(c.getAttribute('class') || ''));
 }
 
 /** What a badge hangs on: the plot itself (its strip is always there), a table's info line, or a corner of the host. */
@@ -70,11 +83,18 @@ function anchorOf(host, make) {
 /** The buttons of what is said: the question's, or Cancel; then any other way (`also`). */
 const waysOf = (now) => [...(now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : [])), ...(now.also || [])];
 
-/** What the badge's pop-over names it also stops: one Cancel for every wait it says, not for the last one alone. */
-function allOf(waits) {
-    const stops = waits.filter((one) => one.cancel);
-    const cancelLabel = stops.map((one) => one.cancelLabel).find((label) => label && label !== 'Cancel');      // "Cancel for 3 plots"
-    return { ...waits[0], cancel: stops.length ? () => stops.forEach((one) => one.cancel()) : null, cancelLabel };
+/**
+ * The badge's buttons. Its pop-over says every wait of the panel (`named`), so its Cancel stops each of them that can be stopped, the latest first, except one that is
+ * `apart` while the panel has its own: that one stays in the badge, and the next Cancel is its. A question keeps its own buttons.
+ */
+function badgeWays(host, now, named) {
+    const all = [...SAID.get(host)].reverse().filter(([, one]) => one.cancel && named.includes(one)), own = all.filter(([, one]) => !one.apart);
+    const stops = own.length ? own : all, keys = stops.map(([key]) => key);
+    if (now.ask || !keys.length) return waysOf(now);
+    const label = stops.map(([, one]) => one.cancelLabel).find((words) => words && words !== 'Cancel');      // "Cancel for 3 plots"
+    // by key: a wait that ended with the one before it (two steps of one load) is not stopped again
+    const cancel = () => { for (const key of keys) SAID.get(host).get(key)?.cancel?.(); };
+    return waysOf({ ...now, cancel, cancelLabel: label });
 }
 
 /** The badge: put (after 250 ms) or taken away at once. */
@@ -87,26 +107,30 @@ function badge(host, now, rest = [], due = false) {
         state.timer = null;
         const now = state.now;
         const anchor = anchorOf(host, true);
-        if (state.anchor && state.anchor !== anchor) setStatusTag(state.anchor, 'wait', null);
+        if (state.anchor && state.anchor !== anchor) leave(state);
         state.anchor = anchor;
+        if (!ON.has(anchor)) ON.set(anchor, new Set());
+        ON.get(anchor).add(state);
+        state.put = put;
         if (anchor !== host && !PREPARED.has(anchor)) {      // a table's line or a corner has no count to state: only its tags speak
             PREPARED.add(anchor);
             renderCoverageNotice(anchor, Coverage.complete(0, 'rows'), 'rows');
             clearCoverageNotice(anchor);
         }
-        const ways = waysOf(now.ask ? now : allOf([now, ...(state.rest || [])]));
+        const named = [now, ...(state.rest || [])];
+        const ways = badgeWays(host, now, named);
         state.shown = true;
         TAGWAYS.set(anchor, ways.map(([label, fn, , name], i) => [name || `wait-${i}`, label, fn]));
         setStatusTag(anchor, 'wait', { text: now.ask ? 'Out of date' : `Updating…${now.count ? ` ${now.count}` : ''}`,
             severity: now.ask ? 'warning' : 'notice', title: now.text,
-            pop: { text: [now, ...(state.rest || [])].flatMap((one) => [one.text, one.detail]).filter(Boolean).join(' '),      // each wait of the panel is said
+            pop: { text: named.flatMap((one) => [one.text, one.detail]).filter(Boolean).join(' '),      // each wait of the panel is said
                 actions: TAGWAYS.get(anchor),
                 tick: now.tick && now.tick.id, ticked: !!(now.tick && now.tick.ticked) } });
     };
     if (!now) {
         if (state.timer) clearTimeout(state.timer);
         state.timer = null;
-        if (state.shown && state.anchor) { setStatusTag(state.anchor, 'wait', null); TAGWAYS.delete(state.anchor); }
+        if (state.shown && state.anchor) leave(state);
         state.shown = false;
         state.now = null;            // the last wait is not kept: its Cancel closes over the panel
         state.rest = null;
@@ -159,14 +183,15 @@ export function wait(host, say, key = '') {
     if (!said) SAID.set(host, said = new Map());
     said.delete(key);
     if (say) said.set(key, say);
-    const all = [...said.values()];
-    const now = all.filter((one) => !one.under).pop() || all.pop() || null;
+    const on = (BADGES.get(host) || {}).shown;
+    const all = [...said.values()].filter((one) => on || !one.early);
+    const now = all.filter((one) => !one.under).pop() || all.at(-1) || null;
     let el = elementOf(host);
     const set = (name, on, value = '') => (on ? host.setAttribute(name, value || 'true') : host.removeAttribute(name));
     set('aria-busy', !!now && !now.ask);
     const asBadge = !!now && !now.line && drawn(host);
     set('data-wait', !!now && !now.line && !asBadge, 'over');
-    badge(host, asBadge ? now : null, [...said.values()].filter((one) => one !== now && !one.under).reverse(), [...said.values()].some((one) => one.under));
+    badge(host, asBadge ? now : null, all.filter((one) => one !== now && !one.under).reverse(), all.some((one) => one.under));
     if (!now || asBadge) {
         if (el) host.removeChild(el);
         return asBadge && now === say ? 'badge' : null;

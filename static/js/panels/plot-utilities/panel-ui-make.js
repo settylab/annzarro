@@ -1,5 +1,7 @@
 import { listAvailableColormaps } from './colors.js';
-import { setupAxisSelector, typeChoices, updateTableFilterSelect, chooseDefaultAxes, showPointStyle, showScalePreview } from './panel-ui-update.js';
+import { setupAxisSelector, typeChoices, updateTableFilterSelect, showPointStyle, showScalePreview } from './panel-ui-update.js';
+import { fillFromDataset } from './dataset-fill.js';
+import { blockedAxisKeys } from './large-plot-controls.js';
 import { buildPaletteMenu, syncPaletteMenu } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
@@ -38,6 +40,9 @@ export function populateColormapSelectorGrouped(selectElement, colormapGroups, s
   $select.prop('disabled', false);
 }
 
+/** The names of the rows a guide may point at (server/agent/guide_controls.py). */
+const GUIDED = { x: 'points.x', y: 'points.y', color: 'points.color' };
+
 /**
  * One axis row of the plot controls: its label and the type, key and column
  * selects. The type menu lists what `consumer` accepts for `roles`; setupAxisSelector
@@ -55,7 +60,7 @@ function axisRow(axis, label, id, { plotType, consumer, roles }, attrs = 'class=
   const types = typeChoices(plotType, roles, consumer === 'cell-plot')
     .map(c => `<option value="${escapeHtml(c.value)}">${escapeHtml(c.text)}</option>`).join('');
   return `
-            <div ${rowAttrs}>
+            <div ${rowAttrs}${GUIDED[axis] ? ` data-guide="${GUIDED[axis]}"` : ''}>
               <label class="axis-selector-label ctl-label" for="${axis}-type-select-${id}">${label}</label>
               <div class="axis-selector">
                 <select class="form-select form-select-sm axis-type-select" data-axis="${axis}" id="${axis}-type-select-${id}">
@@ -117,7 +122,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                     <option value="${scale}" ${scale === settings.colorScale ? 'selected' : ''}>${scaleOptionLabel(scale)}</option>
                   `).join('')}
                 </select>
-                <span class="az-map-picker-host" id="color-scale-picker-${id}"></span>
+                <span class="az-map-picker-host" data-guide="points.color-map" id="color-scale-picker-${id}"></span>
                 <span class="az-map-picker-host" id="category-palette-picker-${id}" style="display:none;"></span>
                 <select class="form-select form-select-sm category-palette-selector" id="category-palette-${id}" style="display:none;">
                   <option value="">Loading palettes…</option>
@@ -162,7 +167,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <!-- How the points are drawn and labelled -->
           <div class="ctl-group ctl-points" role="group" aria-label="Points">
             <div class="point-controls">
-              <div class="point-size-control ctl-row ctl-slider">
+              <div class="point-size-control ctl-row ctl-slider" data-guide="points.size">
                 <label class="ctl-label" for="point-size-input-${id}">Size</label>
                 <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(pointSizeScale, settings.pointSize))}" id="point-size-${id}"
                        title="Marker size in px (log scale)" aria-label="Point size (log scale)">
@@ -170,7 +175,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
                 <span class="point-auto"><button type="button" class="btn btn-sm btn-outline-secondary point-auto-btn" id="point-size-auto-${id}"
                       title="Automatic size: follows the number of points drawn (in view when zoomed)">Auto</button></span>
               </div>
-              <div class="point-opacity-control ctl-row ctl-slider">
+              <div class="point-opacity-control ctl-row ctl-slider" data-guide="points.opacity">
                 <label class="ctl-label" for="point-opacity-input-${id}">Opacity</label>
                 <input type="range" class="form-range" min="0" max="${SLIDER_STEPS}" step="1" value="${escapeHtml(trackValue(opacityScale, settings.pointOpacity))}" id="point-opacity-${id}"
                        title="Marker opacity (log scale)" aria-label="Point opacity (log scale)">
@@ -180,7 +185,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
               </div>
             </div>
 
-            <div class="table-filter-controls ctl-row">
+            <div class="table-filter-controls ctl-row" data-guide="points.table-filter">
               <label class="ctl-label" for="table-filter-${id}" title="Filter by table">Table</label>
               <div class="ctl-field">
                 <select class="form-select form-select-sm table-filter-select" id="table-filter-${id}" aria-label="Filter by table">
@@ -204,7 +209,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <!-- Panel-wide toggles and actions -->
           <div class="color-options ctl-actions">
             <span class="ctl-actions-toggles" role="group" aria-label="View">
-              <button class="btn btn-sm btn-outline-secondary" id="z-axis-toggle-${id}" aria-pressed="false" title="${VOCABULARY.plotPanel.view3dHelp}">${VOCABULARY.plotPanel.view3d}</button>
+              <button class="btn btn-sm btn-outline-secondary" data-guide="plot.3d" id="z-axis-toggle-${id}" aria-pressed="false" title="${VOCABULARY.plotPanel.view3dHelp}">${VOCABULARY.plotPanel.view3d}</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" id="equal-aspect-${id}" aria-pressed="false" title="Same scale on x and y (spatial coordinates)">Equal aspect</button>
               <button class="btn btn-sm active btn-primary" id="highlight-focused-cell-${id}" aria-pressed="true" style="display:none;">Highlight focused cell</button>
               <button class="btn btn-sm active btn-primary" id="highlight-focused-gene-${id}" aria-pressed="true" style="display:none;">Highlight focused gene</button>
@@ -399,95 +404,10 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
     }
   }
 
-  // Try to set default axes from data collection if they're undefined
-  function trySetDefaultAxes() {
-    const defaults = chooseDefaultAxes(plotType, datasetStructure);
-    if (!defaults) {
-      return false;
-    }
-
-    // Only set default x and y if they're not already defined
-    const fillX = !settings.x || !settings.x.type;
-    const fillY = !settings.y || !settings.y.type;
-    if (fillX) {
-      settings.x = defaults.x;
-    }
-
-    if (fillY) {
-      settings.y = defaults.y;
-    }
-
-    // Equal aspect starts on for a cell plot whose x AND y were both filled
-    // here from one embedding (UMAP, t-SNE, PCA, spatial): one unit is as long
-    // on both axes, whatever the tile's shape. Absent means "not chosen": a
-    // value the user, a link, a panel set or a session set (true or false) is
-    // never touched, and a link that fixes its own axes keeps opening as it did.
-    if (fillX && fillY && !isGenePlot && settings.equalAspect === undefined
-        && defaults.x.type === 'obsm' && defaults.x.key === defaults.y.key) {
-      settings.equalAspect = true;
-    }
-
-    // Only suggest z-axis if there's a third column available and z is undefined
-    if (defaults.z && settings.z === undefined) {
-      settings.z = defaults.z;
-    }
-    
-    return true;
+  // What the dataset fills in (axes, Equal aspect, colour): one pure rule, shared with the "What will change" card (dataset-fill.js fillFromDataset)
+  for (const [key, value] of Object.entries(fillFromDataset(plotType, settings, datasetStructure, blockedAxisKeys(plotType, datasetStructure, (DataManager.getCells() || []).length, Config.DEFAULTS)))) {
+    if (value === undefined) delete settings[key]; else settings[key] = value;
   }
-  
-  // Try to set a default color if not already defined
-  function trySetDefaultColor() {
-    if (settings.color && !(settings.color.type === 'none' && settings.color.auto)) {
-      return; // Color is already defined; a none without the mark `auto` is the user's choice
-    }
-    
-    // For gene plots, try to use 'highly_variable' from var as a default color
-    if (isGenePlot && datasetStructure?.var?.columns) {
-      if (datasetStructure.var.columns.includes('highly_variable')) {
-        settings.color = {
-          type: 'var',
-          key: 'highly_variable',
-          column: '',
-          auto: true
-        };
-        return;
-      }
-    }
-    
-    // For cell plots, try to use 'leiden' or another clustering from obs as a default color
-    if (!isGenePlot && datasetStructure?.obs?.columns) {
-      const obsColumns = datasetStructure.obs.columns;
-      const clusteringColumn = 
-        obsColumns.includes('leiden') ? 'leiden' : 
-        obsColumns.includes('louvain') ? 'louvain' :
-        obsColumns.find(col => col.includes('cluster'));
-      
-      if (clusteringColumn) {
-        settings.color = {
-          type: 'obs',
-          key: clusteringColumn,
-          column: '',
-          auto: true
-        };
-        console.log(`Setting default color to obs.${clusteringColumn}`);
-        return;
-      }
-    }
-  }
-  
-  // A colour the panel picked itself (`auto`, cleared by the colour menus) on
-  // another dataset is not the user's: where this dataset lacks the column it
-  // is dropped and the default chosen again, instead of reporting a column
-  // nobody asked for as "not in this dataset". A colour the user picked stays.
-  const autoColor = settings.color;
-  if (autoColor && autoColor.auto) {
-    const columns = datasetStructure?.[autoColor.type]?.columns;
-    if (Array.isArray(columns) && !columns.includes(autoColor.key)) delete settings.color;
-  }
-
-  // Try to set defaults but don't force them
-  trySetDefaultAxes();
-  trySetDefaultColor();
 
   // the button follows the setting: the listeners may have been set up before the dataset came
   $.updateButtonState($container.find(`#equal-aspect-${id}`), !!settings.equalAspect);

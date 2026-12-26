@@ -14,7 +14,8 @@
  * entered; Left or Backspace goes to the parent folder, Right enters a
  * folder; printable keys do type-ahead on the names; `/` returns to the
  * search field; Alt+D toggles the search of descriptions; Ctrl or Cmd+L edits the path). Clicking a name opens it,
- * clicking elsewhere in a row selects it and fills the details pane.
+ * clicking elsewhere in a row selects it and fills the details pane. In the mode `several` (dataset-browser-several.js) the name ticks
+ * instead: Space, Enter or a click; nothing is opened, and paths, URLs, remote stores and the desktop's own dialog are not offered.
  *
  * services (everything the dialog reads from the application):
  *   urls            {folder, search, details, lookup, textSearch}
@@ -38,7 +39,7 @@
  *   shortcut        {open, path} the platform's names of the chords ("Ctrl+O")
  */
 import {
-    pathFieldWording, splitByRanges, basename
+    pathFieldWording, basename
 } from './dataset-picker.js';
 import { recentEntries, userKey } from './dataset-recents.js';
 import { listingId } from './dataset-listing-cache.js';
@@ -55,11 +56,14 @@ import {
     applyFilters, emptyFilters, filtersActive, searchRows, sortRows, ariaSort, nextSort, typeAheadIndex,
     buildPlaces, breadcrumbs, matchBadge, matchesView, rowDescription, countLabel, dateLabel, dateTimeLabel,
     openedLabel, formatLabel, countSummary, isRemote, missingKeys,
-    TEXT_SECTION, snippetParts, textSection, MATCH_CHIP, queryTerms, termRanges, indexLine, moreLabel,
+    TEXT_SECTION, snippetParts, textSection, MATCH_CHIP, queryTerms, indexLine, moreLabel,
     FIELD_KINDS, TEXT_TOGGLE, fieldLines, showFieldTarget, showFieldLabel, openDatasetHit, withOpenHit, withFieldHits,
     searchPlaceholder, noHitText
 } from './dataset-browser-model.js';
 import { showStructureSearch } from './dataset-info-dialog.js';
+import { createBar, createTicks, sharedNames } from './dataset-browser-several.js';
+import { appendSnippet, appendWrapped, el, markTerms } from './dataset-browser-text.js';
+import { offerChoosing } from './dataset-choosing.js';
 
 const PAGE = 200;
 const DETAILS_DELAY_MS = 400;
@@ -71,61 +75,6 @@ const FILTER_SELECTS = {
     cells: { label: 'Cells', options: CELL_BANDS.map(b => [b.key, b.label]) },
     modified: { label: 'Modified', options: MODIFIED_BANDS.map(b => [b.key, b.label]) }
 };
-
-function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null && text !== '') node.textContent = text;
-    return node;
-}
-
-/** Append `text` to `parent`, in <mark> where `ranges` say, with a <wbr> after each / _ . - so long names wrap there first. */
-function appendWrapped(parent, text, ranges = []) {
-    for (const part of splitByRanges(text, ranges)) {
-        const holder = part.hit ? document.createElement('mark') : parent;
-        for (const piece of part.text.split(/(?<=[/_.-])/)) {
-            holder.appendChild(document.createTextNode(piece));
-            holder.appendChild(document.createElement('wbr'));
-        }
-        if (part.hit) parent.appendChild(holder);
-    }
-}
-
-/** Append `text` to `parent`, in <mark> where the snippet's highlights say (text nodes only, never markup). */
-function appendSnippet(parent, snippet) {
-    for (const part of snippetParts(snippet)) {
-        if (part.hit) parent.appendChild(el('mark', null, part.text));
-        else parent.appendChild(document.createTextNode(part.text));
-    }
-}
-
-/** Mark every place the terms occur in the text of `container` and bring the first into view. */
-function markTerms(container, terms) {
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
-    let first = null;
-    let marks = 0;
-    for (const node of nodes) {
-        if (marks >= 200) break;
-        const text = node.nodeValue;
-        const ranges = termRanges(text, terms);
-        if (!ranges.length) continue;
-        const pieces = document.createDocumentFragment();
-        let at = 0;
-        for (const [from, to] of ranges) {
-            if (from > at) pieces.appendChild(document.createTextNode(text.slice(at, from)));
-            const mark = el('mark', 'dsi-mark', text.slice(from, to));
-            pieces.appendChild(mark);
-            first = first || mark;
-            marks++;
-            at = to;
-        }
-        if (at < text.length) pieces.appendChild(document.createTextNode(text.slice(at)));
-        node.parentNode.replaceChild(pieces, node);
-    }
-    if (first) first.scrollIntoView({ block: 'center' });
-}
 
 /** Where a text hit matched, in a word or two. */
 function fieldLabel(field) {
@@ -184,6 +133,8 @@ export function createDatasetBrowser(services) {
             mode: options.mode || 'change',
             pending: options.pending || null,
             onChoose: options.onChoose,
+            ticks: options.several ? createTicks(options.several) : null,
+            bar: null,                     // the bar below the table, with `ticks`
             me: null,
             places: [],
             placeId: 'root',
@@ -257,7 +208,7 @@ export function createDatasetBrowser(services) {
     /** Rebuild the places from the data directory's entries, staying where the user is. */
     function syncPlaces(entries) {
         S.rootEntries = entries.slice();
-        S.places = buildPlaces({ me: S.me, rootEntries: S.rootEntries });
+        S.places = buildPlaces({ me: S.me, rootEntries: S.rootEntries, remote: !S.ticks });
         if (!S.places.some(p => p.id === S.placeId)) S.placeId = 'root';
     }
 
@@ -644,6 +595,11 @@ export function createDatasetBrowser(services) {
 
     /** The rows of the place before the search, the chips and the sort. */
     function baseRows() {
+        const rows = rowsOfPlace();
+        return S.ticks ? rows.filter(r => !isRemote(r.path)) : rows;
+    }
+
+    function rowsOfPlace() {
         const p = place();
         if (p.kind === 'recent') return S.recents.slice();
         if (p.kind === 'pinned') return S.pinsList.slice();
@@ -697,6 +653,7 @@ export function createDatasetBrowser(services) {
         renderPathbar();
         renderTable();
         renderDetails(false);
+        if (S.bar) S.bar.paint();
         announceSoon();
     }
 
@@ -806,13 +763,14 @@ export function createDatasetBrowser(services) {
         edit.setAttribute('aria-label', 'Type a path or URL');
         edit.append(el('span', 'dsb-crumb-hint', `Type a path or URL: ${services.shortcut.path}`));
         edit.addEventListener('click', openPathField);
-        dom.crumbs.appendChild(edit);
+        if (!S.ticks) dom.crumbs.appendChild(edit);
         dom.crumbs.hidden = S.pathOpen;
         dom.pathForm.hidden = !S.pathOpen;
     }
 
     /** Show the path field, empty or (from the `/` and `~` keys) holding the character that opened it. */
     function openPathField(prefill = '') {
+        if (S.ticks) return;
         if (typeof prefill !== 'string') prefill = '';   // a click handler passes its event
         S.pathOpen = true;
         const words = pathFieldWording(S.me);
@@ -914,7 +872,7 @@ export function createDatasetBrowser(services) {
         const L = S.listing;
 
         // a typed path or URL is offered as the first row
-        const pathRow = searching() && looksLikePath(S.query);
+        const pathRow = !S.ticks && searching() && looksLikePath(S.query);
 
         if (inFolderPlace() && L.error) {
             const box = el('div', 'dsb-state dsb-error');
@@ -958,6 +916,7 @@ export function createDatasetBrowser(services) {
             tbody.appendChild(tr);
         }
 
+        const shared = S.ticks ? sharedNames(rows, nameOf) : null;
         const focusPath = rows.some(r => r.path === S.focus) ? S.focus : (rows[0] && rows[0].path);
         let sectioned = false;
         rows.forEach((row, i) => {
@@ -970,7 +929,7 @@ export function createDatasetBrowser(services) {
                 tr.appendChild(th);
                 tbody.appendChild(tr);
             }
-            tbody.appendChild(rowNode(row, compiled, row.path === focusPath, i));
+            tbody.appendChild(rowNode(row, compiled, row.path === focusPath, i, shared));
         });
         table.appendChild(tbody);
 
@@ -1031,7 +990,9 @@ export function createDatasetBrowser(services) {
         return [...dom.tableWrap.querySelectorAll('tbody .dsb-name')];
     }
 
-    function rowNode(row, compiled, tabbable, index) {
+    const nameOf = row => row.name || basename(row.path);
+
+    function rowNode(row, compiled, tabbable, index, shared = null) {
         const tr = el('tr', 'dsb-row');
         tr.dataset.path = row.path;
         tr.dataset.kind = row.kind;
@@ -1050,8 +1011,16 @@ export function createDatasetBrowser(services) {
         name.tabIndex = tabbable ? 0 : -1;
         const icon = el('i', row.kind === 'folder' ? 'fas fa-folder dsb-icon' : row.remote || isRemote(row.path) ? 'fas fa-globe dsb-icon' : 'fas fa-database dsb-icon');
         icon.setAttribute('aria-hidden', 'true');
+        const ticks = row.kind === 'folder' ? null : S.ticks;
+        if (ticks) {
+            const on = ticks.has(row);
+            icon.className = `${on ? 'fas fa-square-check' : 'far fa-square'} dsb-icon`;
+            name.setAttribute('role', 'checkbox');
+            name.setAttribute('aria-checked', String(on));
+            if (!ticks.may(row)) name.setAttribute('aria-disabled', 'true');
+        }
         name.appendChild(icon);
-        const label = row.name || basename(row.path);
+        const label = nameOf(row);
         const text = el('span', 'dsb-name-text');
         const ranges = compiled.empty || compiled.error ? [] : compiled.ranges(label);
         appendWrapped(text, label, ranges);
@@ -1077,6 +1046,8 @@ export function createDatasetBrowser(services) {
         }
         if (row.is_link) nameLine.appendChild(el('span', 'dsb-badge dsb-badge-quiet', 'link'));
         if (row.path === services.currentPath()) nameLine.appendChild(el('span', 'dsb-badge dsb-badge-open', 'open'));
+        if (ticks && ticks.fixed(row)) nameLine.appendChild(el('span', 'dsb-badge dsb-badge-quiet', S.givenWords));
+        if (ticks && ticks.refused(row)) nameLine.appendChild(el('span', 'dsb-badge dsb-badge-refused', 'cannot be opened'));
         const badge = matchBadge(row);
         if (badge) nameLine.appendChild(el('span', 'dsb-badge dsb-badge-match', badge));
         if (S.pinned && S.pinned.has(row.path)) {
@@ -1090,7 +1061,10 @@ export function createDatasetBrowser(services) {
         // the folder a store lies in (search results, Recent), to tell stores of one name apart
         const rel = row.rel_path || '';
         const folder = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : '';
-        if (folder && (searching() || place().kind !== 'folder')) {
+        if (shared && shared.has(label)) {
+            const relLine = el('div', 'dsb-rel dataset-name', row.path);
+            th.appendChild(relLine);
+        } else if (folder && (searching() || place().kind !== 'folder')) {
             const relLine = el('div', 'dsb-rel dataset-name');
             relLine.title = row.path;
             appendWrapped(relLine, folder, compiled.empty || compiled.error ? [] : compiled.ranges(rel).filter(([a]) => a < folder.length).map(([a, b]) => [a, Math.min(b, folder.length)]));
@@ -1134,7 +1108,7 @@ export function createDatasetBrowser(services) {
         cell('', dateLabel(row.modified), row.modified ? dateTimeLabel(row.modified) : '');
         cell('', openedLabel(row.openedAt), row.openedAt ? dateTimeLabel(row.openedAt / 1000) : '');
         tr.addEventListener('click', () => select(row));
-        tr.addEventListener('dblclick', () => activate(row));
+        if (!S.ticks) tr.addEventListener('dblclick', () => activate(row));      // two clicks on a tick are two ticks
         return tr;
     }
 
@@ -1200,12 +1174,21 @@ export function createDatasetBrowser(services) {
     function activate(row) {
         if (row.kind === 'folder') { goFolder(row.path); return; }
         if (row.error) { select(row); return; }
+        if (S.ticks) { tick(row); return; }
         choose(row.path, { check: !!row.textHit });
+    }
+
+    /** Tick a dataset or clear its tick; one the agent has, and one too many, stay as they are. */
+    function tick(row) {
+        if (S.bar.busy() || !S.ticks.toggle(row)) return;
+        S.selected = S.focus = row.path;
+        S.detailsFor = undefined;
+        render();
     }
 
     /** A click on a dataset: a path the server has not confirmed since the dialog opened is asked after first (capped), see dataset-browser-choose.js. */
     function choose(path, { check = false } = {}) {
-        if (!path || !S) return null;
+        if (!path || !S || S.ticks) return null;
         return chooser.choose(path, { needsCheck: !isRemote(path) && (check || !S.confirmed.has(path)) });
     }
 
@@ -1282,11 +1265,11 @@ export function createDatasetBrowser(services) {
         const actions = el('div', 'dsb-actions');
         pane.appendChild(actions);
         const folder = row.kind === 'folder';
-        const open = el('button', 'btn btn-sm btn-primary', folder ? 'Open folder' : 'Open');
+        const open = el('button', 'btn btn-sm btn-primary', folder ? 'Open folder' : !S.ticks ? 'Open' : S.ticks.has(row) ? 'Clear the tick' : 'Tick');
         open.type = 'button';
         open.id = 'dsb-details-open';
-        open.disabled = !folder && !!row.error;
-        open.addEventListener('click', () => (folder ? goFolder(row.path) : choose(row.path, { check: !!row.textHit })));
+        open.disabled = !folder && (S.ticks ? !S.ticks.may(row) : !!row.error);
+        open.addEventListener('click', () => (folder ? goFolder(row.path) : S.ticks ? tick(row) : choose(row.path, { check: !!row.textHit })));
         actions.appendChild(open);
         const pinned = !folder && S.pinned.has(row.path);
         const pin = el('button', 'btn btn-sm btn-outline-secondary', pinned ? 'Unpin' : 'Pin');
@@ -1527,9 +1510,10 @@ export function createDatasetBrowser(services) {
             lines.push(`${S.unavailableName} ${notAvailableWords(S.unavailableName)}.`);
             if (me.admin_contact) lines.push(`Ask ${me.admin_contact} for access.`);
         }
+        if (S.note) lines.push(S.note);
         banner.textContent = '';
         banner.hidden = !lines.length;
-        banner.classList.toggle('dsb-banner-warn', !!lines.length);
+        banner.classList.toggle('dsb-banner-warn', !!lines.length && !S.note);
         lines.forEach(l => banner.appendChild(el('div', null, l)));
         banner.dataset.mode = S.mode;
     }
@@ -1580,6 +1564,7 @@ export function createDatasetBrowser(services) {
         const index = buttons.indexOf(button);
         const path = button.closest('tr').dataset.path;
         const row = currentRows().rows.find(r => r.path === path);
+        if (e.key === ' ' && S.ticks) return;          // the button's own key: it ticks
         const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
         if (step) { e.preventDefault(); moveFocus(buttons, index + step); return; }
         if (e.key === 'Home') { e.preventDefault(); moveFocus(buttons, 0); return; }
@@ -1609,6 +1594,7 @@ export function createDatasetBrowser(services) {
         } else if (e.key === 'Enter') {
             e.preventDefault();
             if (!S.query) return;
+            if (S.ticks) { moveFocus(tbodyButtons(), 0); return; }          // Enter in the search field ticks nothing unseen
             if (looksLikePath(S.query)) { await submitPath(S.query); return; }
             if (S.searching) await S.searching;
             if (S && S.textSearching) await S.textSearching;
@@ -1686,6 +1672,7 @@ export function createDatasetBrowser(services) {
         if (S) S.scope.abortAll('Dataset browser closed');
         const target = returnFocus && document.contains(returnFocus) ? returnFocus : document.getElementById('dataset-button');
         const resolve = S && S.resolve;
+        if (S && S.bar) S.bar.remove();
         S = null;
         if (target && target.focus) target.focus();
         if (resolve) resolve(null);
@@ -1707,9 +1694,11 @@ export function createDatasetBrowser(services) {
     /**
      * Show the browser.
      * @param {Object} [options]
-     * @param {'change'|'view'|'set'} [options.mode] - change the dataset; choose one for a view that has none; choose one for a panel set
+     * @param {'change'|'view'|'set'|'several'} [options.mode] - change the dataset; choose one for a view that has none; choose one for a panel set;
+     *     tick several (`options.several`)
+     * @param {import('./dataset-browser-several.js').Several} [options.several]
      * @param {{view?: Object, saved?: Object|null, missing?: string|null}} [options.pending] - the view being given a dataset
-     * @param {(path: string) => Promise|void} options.onChoose
+     * @param {(path: string) => Promise|void} [options.onChoose] - not in the mode `several`, whose choice goes to `several.accept`
      * @param {string} [options.query] - search text to start with
      * @param {string} [options.unavailableName] - a dataset the user may not read (a revoked grant), named in the banner
      * @returns {Promise<null>} resolves when the dialog has closed
@@ -1725,20 +1714,25 @@ export function createDatasetBrowser(services) {
         S.viewMatches = false;
         returnFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.getElementById('dataset-button');
         const closed = new Promise(resolve => { S.resolve = resolve; });
-        dom.title.textContent = S.mode === 'change' ? 'Open a dataset' : S.mode === 'set' ? 'Choose a dataset for this panel set' : 'Choose a dataset for this view';
+        const { several } = options;
+        S.note = (several && several.note) || '';
+        S.givenWords = (several && several.givenWords) || 'chosen already';
+        if (S.ticks) S.bar = createBar(root.querySelector('.modal-footer'), { several, ticks: S.ticks, close: hide, repaint: () => { S.detailsFor = undefined; render(); } });
+        root.classList.toggle('dsb-ticking', !!S.ticks);
+        dom.title.textContent = several ? several.title : S.mode === 'change' ? 'Open a dataset' : S.mode === 'set' ? 'Choose a dataset for this panel set' : 'Choose a dataset for this view';
         dom.search.value = S.query;
         dom.regex.classList.remove('active');
         dom.regex.setAttribute('aria-pressed', 'false');
         dom.text.hidden = true;
         dom.textState.hidden = true;
-        configureNative({ button: dom.native, buttons: nativeButtons, services, click: nativeClick });
+        configureNative({ button: dom.native, buttons: nativeButtons, services: S.ticks ? { ...services, nativeOpen: null } : services, click: nativeClick });
         dom.hintPath.textContent = services.shortcut.path;
         dom.tableWrap.textContent = '';
         dom.tableWrap.appendChild(el('div', 'dsb-state', 'Loading…'));
         dom.details.textContent = '';
         dom.pathError.hidden = true;
         closePathField();
-        S.places = buildPlaces({ me: null, rootEntries: [] });
+        S.places = buildPlaces({ me: null, rootEntries: [], remote: !S.ticks });
         renderRefresh();
         modal.show();
         const mine = S;
@@ -1804,5 +1798,6 @@ export function createDatasetBrowser(services) {
         return closed;
     }
 
+    offerChoosing({ open: several => open({ mode: 'several', several }), close: hide });
     return { open, close: hide, isOpen: () => !!S && !closing };
 }

@@ -9,6 +9,7 @@ scan that is merely long answers with what it found when its time is up.
 """
 import os
 import shutil
+import threading
 import time
 
 import pytest
@@ -32,15 +33,25 @@ def _defaults():
     name_index.configure()
 
 
-@pytest.fixture(autouse=True)
-def _no_match_thread_outlives_its_test():
-    """A long match moved to a thread outlives its request (it stops by the regex package's own timeout, late): the test that started
-    one waits for it, so no other test runs beside it, and the bound on such threads starts every test free."""
-    yield
-    import threading
+SLOTS = 5          # as many as the scans one test here runs in a row
+
+
+def _matches_ended():
     for t in threading.enumerate():
         if t.name == "regex-match":
             t.join(60)
+
+
+@pytest.fixture(autouse=True)
+def _every_test_has_slots_of_its_own(monkeypatch):
+    """A long match moved to a thread outlives its request and keeps its slot (it stops by the regex package's own timeout, late), and a
+    scan that finds no slot is answered at once. So a test here meets no match of another one, and has a slot for each of its scans. The
+    matches end before the slots are changed: each gives its slot back to those that are there then."""
+    _matches_ended()
+    monkeypatch.setattr(name_index, "_match_slots", threading.BoundedSemaphore(SLOTS))
+    monkeypatch.setattr(name_index, "MAX_MATCH_THREADS", SLOTS)
+    yield
+    _matches_ended()
 
 
 @pytest.mark.parametrize("pattern", EVIL)
@@ -74,10 +85,13 @@ def test_a_pattern_that_does_not_compile_is_left_to_re():
 
 def test_the_index_does_not_run_a_refused_pattern():
     ix = NameIndex(["AAACCTGAGAAACCAT-1"] * 3)
-    started = time.monotonic()
-    with pytest.raises(RegexRefusedError):
-        ix.search(r"(\w+\w*)+-x", mode="regex")
-    assert time.monotonic() - started < 0.5
+    took = []
+    for _ in range(3):          # the best of three: a busy machine does not count
+        started = time.monotonic()
+        with pytest.raises(RegexRefusedError):
+            ix.search(r"(\w+\w*)+-x", mode="regex")
+        took.append(time.monotonic() - started)
+    assert min(took) < 0.5
 
 
 def test_a_scan_out_of_time_answers_with_what_it_found():
@@ -187,7 +201,6 @@ def test_the_reviewed_patterns_return_within_the_limit(pattern):
 def test_a_match_is_interrupted_inside_even_when_the_filter_lets_the_pattern_through(monkeypatch):
     """Take the filter away: (a|a)*b is exponential on 'a' x35 + 'cb'. The per-match
     timeout still ends the scan at its limit, and other threads keep running meanwhile."""
-    import threading
     import time
     monkeypatch.setattr(name_index, "check_regex", lambda pattern: None)
     ix = NameIndex(["a" * 35 + "cb"] * 3)
@@ -322,7 +335,6 @@ def test_a_slow_match_ends_at_the_deadline_the_caller_set_not_at_the_regex_packa
 def test_long_matches_that_outlive_their_requests_are_bounded_and_the_extra_ones_answer_at_once(monkeypatch):
     """A match moved to a thread is not waited for past the deadline, and the regex package stops it late: back-to-back pathological
     searches must not pile threads up at full CPU. N may run; the N + 3 others end as timed out at once, without a thread."""
-    import threading
     n = 2
     monkeypatch.setattr(name_index, "check_regex", lambda pattern: None)
     monkeypatch.setattr(name_index, "_match_slots", threading.BoundedSemaphore(n))

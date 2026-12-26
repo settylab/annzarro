@@ -99,7 +99,7 @@ test("the link that opens N cells keeps the seed, filter and balance of its subs
   assert.deepEqual(withSubsetSize({ v: 1 }, 5000, 3).subset, { n: 5000, seed: 3 });
 });
 
-test("a link the user cancelled asks again on a reload or Back, whatever else is ticked", () => {
+test("a link the user cancelled asks again on a reload or Back, whatever else is ticked (3h item 2, F1)", () => {
   const base = { navigation: "reload", hasView: true, ticked: false, siteAsks: true, heavy: false };
   assert.equal(shouldConfirmLink({ ...base, declined: true }), true);
   assert.equal(shouldConfirmLink({ ...base, navigation: "back_forward", declined: true }), true);
@@ -107,7 +107,7 @@ test("a link the user cancelled asks again on a reload or Back, whatever else is
   assert.equal(shouldConfirmLink({ ...base, hasView: false, declined: true }), false, "a link with no view is nothing to decline");
 });
 
-test("a cancelled link is remembered by a fingerprint of its view, never the view, and forgotten when opened", () => {
+test("a cancelled link is remembered by a fingerprint of its view, never the view, and forgotten when opened (F1)", () => {
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   const win = { localStorage: storage, sessionStorage: storage };

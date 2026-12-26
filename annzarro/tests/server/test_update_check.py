@@ -39,7 +39,7 @@ def fake_pypi(monkeypatch):
         urls = []
         reply = pypi("99.0.0")
 
-    def urlopen(url, timeout=None):
+    def urlopen(url, timeout=None, context=None):
         Calls.urls.append((url, timeout))
         if isinstance(Calls.reply, Exception):
             raise Calls.reply

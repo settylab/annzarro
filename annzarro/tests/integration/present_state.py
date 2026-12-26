@@ -30,6 +30,17 @@ GROUPS = ["group_a", "group_b", "group_c"]
 GENES = [f"gene_{i:02d}" for i in range(N_GENES)]
 
 
+def beside_pytest(make):
+    """``make()``, once more when it copied the environment in the moment pytest took PYTEST_CURRENT_TEST out of it: pytest does so after each step of a
+    test, beside the threads of a pool. A copy lists the names first and reads the values then."""
+    while True:
+        try:
+            return make()
+        except KeyError as error:
+            if error.args != ("PYTEST_CURRENT_TEST",):
+                raise
+
+
 def _data():
     rng = np.random.default_rng(1)
     code = rng.permutation(np.repeat([0, 1, 2], [1100, 800, 500]))
@@ -150,11 +161,11 @@ class Export:
             with open(paths["site.yaml"], "w") as f:
                 f.write(config)
             more = ["--config", paths["site.yaml"]]
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join([HOLD, REPO, os.environ.get("PYTHONPATH", "")]), AZ_HOLD=paths["rules.json"], AZ_HOLD_LOG=self.log,
-                   ANNZARRO_HOME=os.path.join(folder, "home"))
+        env = dict(beside_pytest(lambda: dict(os.environ)), PYTHONPATH=os.pathsep.join([HOLD, REPO, os.environ.get("PYTHONPATH", "")]),
+                   AZ_HOLD=paths["rules.json"], AZ_HOLD_LOG=self.log, ANNZARRO_HOME=os.path.join(folder, "home"))
         began = time.time()
         done = subprocess.run([sys.executable, "-m", "annzarro.cli", "export", store, "--panel-set", paths["set.json"], "--panels", panel, "--format", "svg",
-                               "--out", self.out + os.sep, "--timeout", str(timeout), "--no-sandbox", *more], cwd=folder, env=env, capture_output=True, text=True, timeout=timeout * 4 + 120)
+                               "--out", self.out + os.sep, "--timeout", str(timeout), "--no-sandbox", *more], cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", timeout=timeout * 4 + 120)
         self.seconds, self.rc, self.said = time.time() - began, done.returncode, done.stdout + done.stderr
         self.files = sorted(os.listdir(self.out))
 

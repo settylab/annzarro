@@ -37,9 +37,6 @@ EXCLUDES = [
     "setuptools",
     "pip",
     "PyInstaller",
-    # werkzeug imports it only for ssl_context="adhoc", which the app never
-    # uses (it serves plain HTTP on 127.0.0.1).
-    "cryptography",
     # The readers use scipy.sparse matrices only. scipy's other subpackages
     # (and sparse.linalg/csgraph, which pull in linalg, optimize, special
     # and their BLAS/LAPACK libraries) are about 60 MB.
@@ -79,7 +76,11 @@ EXCLUDES = [
     # PyInstaller would otherwise copy into the bundle.
     "readline",
     "rlcompleter",
+    # In the Python the app is built with, _dbm contains Berkeley DB (AGPL-3.0).
+    "_dbm",
+    "_gdbm",
 ]
+#: Not here: ``cryptography``. It makes AnnZarro's key and the agents' certificates, and is imported only while agents are on.
 
 #: Subpackages of annzarro that the server never imports.
 EXCLUDED_SUBPACKAGES = ("annzarro.tests", "annzarro.desktop")

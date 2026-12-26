@@ -19,6 +19,7 @@ import time
 import urllib.request
 
 import annzarro
+from annzarro.utils.site_certificates import site_context
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,7 @@ def enabled(config):
 def fetch_latest():
     """The version PyPI lists, or None. A plain GET with the default user agent."""
     try:
-        with urllib.request.urlopen(PYPI_URL, timeout=TIMEOUT_S) as reply:
+        with urllib.request.urlopen(PYPI_URL, timeout=TIMEOUT_S, context=site_context()) as reply:
             if getattr(reply, "status", 200) != 200:
                 logger.debug("Update check: PyPI answered %s", reply.status)
                 return None

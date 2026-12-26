@@ -77,7 +77,8 @@ const SAY = 'painter';
 function sayOf(host, notice, snap, policy) {
     const work = isWork(notice);
     if (!work && !isQuestion(notice)) return null;
-    const say = notice.wait || { text: notice.headline };
+    // a table's build is every panel's that reads the table: one panel's Cancel leaves it while that panel has a wait of its own (utils/wait.js)
+    const say = { ...(notice.wait || { text: notice.headline }), ...(notice.state === 'building' ? { apart: true } : {}) };
     const ways = (notice.actions || []).filter(([name]) => actions.available(name, host));
     const go = ([name]) => () => actions.run(name, host);
     const tick = !work && notice.tick ? { tick: { id: notice.tick, ticked: policy.covers(panelIdOf(host), notice.tick) } } : {};
@@ -121,6 +122,8 @@ export function createPainter({ paint = paintNotice, say = wait, unasked = paint
         const how = say(host, saying, SAY);
         // an axis that cannot be drawn: nothing truthful can be shown, so the plot area says it, as a placeholder
         paint(host, worst, { overlay: !axisEntry && !saying && !(worst && (worst.tagOnly || worst.noCard)), tag: how !== 'badge' });
+        // why the shown notice is what it is (the source's own reason, 'too_many_levels'): the page's reader asks for kinds, never words
+        if (host.dataset) { if (worst && shownEntry && shownEntry.snap && shownEntry.snap.reason) host.dataset.sourceReason = shownEntry.snap.reason; else delete host.dataset.sourceReason; }
         // the panel's tick, in its strip, whatever the host says now
         seen.add(host);
         unasked(host, policy.get(panelIdOf(host)));
@@ -273,12 +276,16 @@ function chainOf(panelId) {
 const stillChanging = (host) => hasDrawing(host) && isVisible(host)
     && (isDrawing(host) || waitsForValue(panelIdOf(host)) || [...chainOf(panelIdOf(host))].some(inPause));
 
+/** The plot's word for the edit. Before it is due it only keeps a badge that is on: the plot's own can come first, and end first. */
+const sayEdited = (host, due) => wait(host, { text: WAIT.updating, under: true, early: !due }, 'edit');
+
 function lookAtEdited() {
     _looking = false;
     for (const [host, { due }] of [...EDITED]) {
         const on = stillChanging(host);
-        if (!on) EDITED.delete(host);
-        if (due) wait(host, on ? { text: WAIT.updating, under: true } : null, 'edit');
+        if (on) { sayEdited(host, due); continue; }
+        EDITED.delete(host);
+        wait(host, null, 'edit');
     }
 }
 
@@ -294,6 +301,7 @@ onSourceEdit((id) => {
         if (EDITED.has(host) || !hasDrawing(host) || !chainOf(panelIdOf(host)).has(id)) continue;
         const edit = { due: false };
         EDITED.set(host, edit);
+        sayEdited(host, false);
         setTimeout(() => { if (EDITED.get(host) === edit) { edit.due = true; lookAtEdited(); } }, EDIT_BADGE_MS);
     }
 });

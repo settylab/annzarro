@@ -1,0 +1,400 @@
+"""Levels above Ask, the owner's lifetime and "Add this dataset" in the page, against the real routes (M3 contract 8.5, 11, 9 and run 6 of
+section 12): a server with agents on, without sign-in (an unlocked page) and, for run 6, with it, an agent
+that connected with the prompt, proposals it made with ``propose_view``.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import glob
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+import urllib.request
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.server.agent import owner  # noqa: E402
+from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
+from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
+from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
+from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
+
+LEVEL = ".agents-level"
+NOTICE = ".notification-ask"
+
+
+USER, PASSWORD = "alice", "alice-password-1"
+
+
+def _serve(tmp_path_factory, login, more=""):
+    data = tmp_path_factory.mktemp("levels-data")
+    _store(data / "a.zarr")
+    _store(data / "b.zarr")
+    home = tmp_path_factory.mktemp("levels-home")
+    os.chmod(home, 0o700)
+    site = tmp_path_factory.mktemp("levels-site") / "site.yaml"
+    # with sign-in the default cap offers nothing above asking
+    site.write_text("agent:\n  connections: true\n" + ("  max_level: change\nauth:\n  enabled: true\n" if login else "") + more)
+    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_CONFIG=str(site), ANNZARRO_HEADLESS="1",
+               PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    if login:
+        subprocess.run([sys.executable, "-m", "annzarro.cli", "user", "add", "--username", USER, "--password", PASSWORD, "--admin"],
+                       env=env, cwd=REPO, check=True, stdout=subprocess.DEVNULL)
+    port = _free_port()
+    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data),
+                             "--no-browser"] + ([] if login else ["--auth-disabled"]), env=env, cwd=REPO, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.STDOUT)
+    root = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            urllib.request.urlopen(root + ("/login" if login else "/api/v1/config"), timeout=1)
+            break
+        except OSError:
+            if proc.poll() is not None or time.monotonic() > deadline:
+                proc.kill()
+                pytest.fail("server did not start")
+    yield root, str(data / "a.zarr"), str(data / "b.zarr"), {"state_dir": str(home)}, login
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def owner_server(tmp_path_factory):
+    yield from _serve(tmp_path_factory, False)
+
+
+@pytest.fixture(scope="module")
+def login_server(tmp_path_factory):
+    yield from _serve(tmp_path_factory, True)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright.sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+def _http(root, method, path, body=None, headers=None):
+    request = urllib.request.Request(root + path, method=method, headers={"Content-Type": "application/json", **(headers or {})},
+                                     data=None if body is None else json.dumps(body).encode())
+    with urllib.request.urlopen(request, timeout=20) as reply:
+        return json.loads(reply.read() or b"null")
+
+
+class World:
+    """One agent of its own, and the pages of one user who owns the server."""
+
+    def __init__(self, server, browser, name, folder):
+        self.root, self.a, self.b, state, self.login = server
+        self.browser, self.contexts = browser, []
+        self.state_dir = state["state_dir"]
+        if self.login:
+            self.headers, self.session = {}, self._signed_in().new_page()
+            self.session.goto(self.root + "/")
+        else:
+            assert owner.prepare_run_dir(state) is None
+            self.headers = {owner.HEADER: owner.issue_token(state)}
+        for grant in self.state()["grants"]:
+            if grant["status"] == "allowed":
+                self.user("POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {})
+        self.page_id = secrets.token_hex(8)          # of the first tab ``page`` opens: the agent belongs to it
+        self.agent = connected(self.root, self.user, folder, name, self.page_id, [self.a])
+        self.gid = self.agent.grant
+        with open(os.path.join(self.state_dir, "instance-id")) as handle:
+            self.instance = handle.read().strip()
+        self.key = f"annzarro-agent-owner:{self.instance}"
+
+    def _signed_in(self):
+        ctx = self.browser.new_context(viewport={"width": 1500, "height": 1000})
+        self.contexts.append(ctx)
+        page = ctx.new_page()
+        page.goto(self.root + "/login")
+        page.fill("#username", USER)
+        page.fill("#password", PASSWORD)
+        with page.expect_navigation():
+            page.click("button[type=submit]")
+        page.close()
+        return ctx
+
+    def user(self, method, path, body=None):
+        """A call the user's page makes: with the owner's header, or from a signed-in page with its forgery check."""
+        if not self.login:
+            return _http(self.root, method, path, body, self.headers)
+        return self.session.evaluate("""async ([method, path, body]) => {
+            const { csrfFetch } = await import('/static/js/utils/csrf.js');
+            const init = { method, credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' } };
+            if (body !== null) init.body = JSON.stringify(body);
+            const response = await (method === 'GET' ? fetch(path, init) : csrfFetch(path, init));
+            if (!response.ok) throw new Error(`${path}: ${response.status}`);
+            return response.json();
+        }""", [method, path, body])
+
+    def state(self):
+        return self.user("GET", "/api/v1/agent/state")
+
+    def grant(self):
+        return next(g for g in self.state()["grants"] if g["id"] == self.gid)
+
+    def tool(self, name, **arguments):
+        result = self.agent.tool(name, **arguments)
+        assert not result["isError"], result
+        return result["structuredContent"]
+
+    def propose(self, size=9, mode="replace", **view_extra):
+        document = {"view": view_of({P1: plot(P1, pointSize=size, autoPointSize=False)}, **view_extra)}
+        return self.tool("propose_view", dataset=self.a, set=document, mode=mode, description=f"points of size {size}", reason="to look")
+
+    def status(self, proposed):
+        return self.tool("get_proposal", proposal=proposed["proposal"])
+
+    def page(self, dataset=None):
+        if self.login:
+            ctx = self._signed_in()
+        else:
+            ctx = self.browser.new_context(viewport={"width": 1500, "height": 1000})
+            self.contexts.append(ctx)
+            ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(self.key)})) localStorage.setItem({json.dumps(self.key)}, {json.dumps(self.headers[owner.HEADER])});")
+        if self.page_id:
+            takes_page(ctx, self.instance, self.page_id)
+            self.page_id = None
+        page = ctx.new_page()
+        page.goto(link(self.root, dataset or self.a, {P1: plot(P1, pointSize=3, autoPointSize=False)}))
+        page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+        page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
+        page.wait_for_selector("#btn-agents:not([hidden])", timeout=30000)
+        return page
+
+    def close(self):
+        for ctx in self.contexts:
+            ctx.close()
+
+
+def _agent_name(request):
+    return f"Agent {request.node.name[:25]}".translate(str.maketrans("_[]", "   ")).strip()
+
+
+@pytest.fixture
+def world(owner_server, browser, request, tmp_path):
+    w = World(owner_server, browser, _agent_name(request), tmp_path)
+    yield w
+    w.close()
+
+
+def _size(page):
+    return page.evaluate(f"() => window.PanelManager.getPanel('{P1}').getConfig().pointSize")
+
+
+def _size_is(page, size, timeout=45000):
+    page.wait_for_function(f"(n) => window.PanelManager.getPanel('{P1}').getConfig().pointSize === n", arg=size, timeout=timeout)
+
+
+def _shown(page, level):
+    """The row's menu shows ``level`` for this tab: the state the server sent says this page holds it."""
+    page.wait_for_selector(f"{LEVEL}[data-level='{level}']", state="attached", timeout=45000)
+
+
+def _open_panel(page, part="Agents"):
+    if not page.query_selector("#agents-panel:not([hidden])"):
+        # pressed through the DOM: a proposal's notice may stand over the header
+        page.evaluate("() => document.getElementById('btn-agents').click()")
+    page.wait_for_selector("#agents-panel .agents-row", state="attached", timeout=30000)
+    show_part(page, part)
+
+
+def _choose(page, level):
+    page.click(f"{LEVEL} summary")
+    page.click(f"{LEVEL} button[data-level='{level}']")
+
+
+def _set_level(world, page, level):
+    _open_panel(page)
+    _choose(page, level)
+    page.click(".session-card-ask button:has-text('Let it')")
+    _shown(page, level)
+    assert world.grant()["level"] == level
+    page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
+
+
+def test_the_menu_asks_first_and_a_cancel_leaves_ask(world):
+    page = world.page()
+    _open_panel(page)
+    assert page.eval_on_selector_all(f"{LEVEL} button", "bs => bs.map(b => b.dataset.level)") == ["ask", "add", "change"]
+    _choose(page, "change")
+    question = page.text_content(".session-card-ask")
+    assert "change this view without asking?" in question and "only while the tab is visible" in question
+    page.click(".session-card-ask button:has-text('Cancel')")
+    assert page.get_attribute(LEVEL, "data-level") == "ask" and world.grant()["level"] == "ask"
+
+
+def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    steps = page.evaluate("() => history.state && history.state.azIdx")
+    page.focus("#btn-open-link")
+    proposed = world.propose(9)
+    _size_is(page, 9)
+    assert world.status(proposed)["applied"] == "unasked"
+    notice = page.wait_for_selector("text=changed this view", timeout=15000)
+    assert notice
+    assert page.evaluate("() => document.activeElement.id") == "btn-open-link", "the notice takes no focus: the next Enter is not its Undo"
+    assert "changed this view" in page.get_attribute("#btn-agents", "aria-label")
+    assert page.evaluate("() => history.state.azIdx") == (steps or 0) + 1
+    page.click(f"{NOTICE} button:has-text('Undo')")
+    _size_is(page, 3)
+
+
+def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    page.evaluate("() => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })")
+    hidden = world.propose(9)
+    expect_stays(lambda: _size(page) == 3, "nothing changes in a hidden tab", page=page, seconds=6.0)
+    assert world.status(hidden)["status"] == "pending"
+    page.evaluate("() => { delete document.visibilityState; }")
+    page.evaluate("() => { window.__busy = setInterval(() => window.dispatchEvent(new Event('pointermove')), 200); }")
+    busy = world.propose(8)
+    expect_stays(lambda: _size(page) == 3, "nothing changes under the user's hand", page=page, seconds=6.0)
+    page.evaluate("() => clearInterval(window.__busy)")
+    _size_is(page, 8)
+    assert world.status(busy)["applied"] == "unasked"
+    asks = world.propose(7, subset=None)
+    expect_stays(lambda: _size(page) == 8, "a proposal that names the cells shown always asks", page=page, seconds=6.0)
+    assert world.status(asks)["status"] == "pending"
+
+
+@pytest.fixture(params=["owner", "login"])
+def either(request, browser, tmp_path):
+    """Run 6 of section 12 holds with sign-in off (an unlocked page) and on."""
+    w = World(request.getfixturevalue(f"{request.param}_server"), browser, _agent_name(request), tmp_path)
+    yield w
+    w.close()
+
+
+def test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks(either):
+    page = either.page()
+    _set_level(either, page, "change")
+    proposed = either.propose(9)
+    _size_is(page, 9)
+    assert either.status(proposed)["applied"] == "unasked"
+    page.click(f"{NOTICE} button:has-text('Undo')")
+    _size_is(page, 3)
+    [path] = glob.glob(os.path.join(either.state_dir, "**", "audit.jsonl"), recursive=True)
+    with open(path) as handle:
+        records = handle.read()
+    assert '"unasked"' in records and "agent.level" in records
+    asks = either.propose(7, subset=None)
+    expect_stays(lambda: _size(page) == 3, "a proposal that names the cells shown always asks", page=page, seconds=6.0)
+    assert either.status(asks)["status"] == "pending"
+
+
+def test_three_undos_set_the_agent_to_ask(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    for size in (9, 8, 7):
+        proposed = world.propose(size)
+        _size_is(page, size)
+        assert world.status(proposed)["applied"] == "unasked"
+        page.click("#view-undo")
+        _size_is(page, 3)
+    page.wait_for_selector("text=asks again: you undid its last 3 changes", timeout=15000)
+    _open_panel(page)
+    _shown(page, "ask")
+    assert world.grant()["level"] == "ask"
+
+
+def test_the_add_level_brings_panels_closed_and_undo_removes_just_those(world):
+    page = world.page()
+    _set_level(world, page, "add")
+    ids = lambda: sorted(page.evaluate("() => window.PanelManager.getAllPanels().map(p => p.getId())"))       # noqa: E731
+    before = ids()
+    replaces = world.propose(9)
+    expect_stays(lambda: _size(page) == 3, "add does not replace", page=page, seconds=5.0)
+    assert world.status(replaces)["status"] == "pending"
+    world.propose(8, mode="add")
+    page.wait_for_function("(n) => window.PanelManager.getAllPanels().length === n", arg=len(before) + 1, timeout=45000)
+    assert _size(page) == 3
+    page.wait_for_selector("text=added 1 panel, closed", timeout=15000)
+    page.click(f"{NOTICE}:has-text('added 1 panel') button:has-text('Undo')")
+    page.wait_for_function("(n) => window.PanelManager.getAllPanels().length === n", arg=len(before), timeout=15000)
+    assert ids() == before, "exactly the panel that arrived is gone"
+
+
+def test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session(world):
+    """A panel whose type is switched off is kept as configuration only and listed nowhere: Undo is what takes it out."""
+    page = world.page()
+    _set_level(world, page, "add")
+    in_view = lambda: sorted(page.evaluate(CONFIGS))       # noqa: E731
+    saved = "() => JSON.stringify(Object.values({ ...localStorage, ...sessionStorage }))"
+    before = in_view()
+    page.evaluate("() => { window.PanelManager.registerClosedPanel = () => null; }")      # as for a type that is switched off
+    world.propose(8, mode="add")
+    page.wait_for_selector("text=added 1 panel, closed", timeout=45000)
+    (brought,) = set(in_view()) - set(before)
+    page.wait_for_function(f"(id) => ({saved})().includes(id)", arg=brought, timeout=30000)
+    page.click(f"{NOTICE}:has-text('added 1 panel') button:has-text('Undo')")
+    until(page, "async (id) => { const { SessionManager } = await import('/static/js/session-manager.js'); return !JSON.stringify(SessionManager.captureView()).includes(id); }", brought)
+    assert in_view() == before
+    page.wait_for_function(f"(id) => !({saved})().includes(id)", arg=brought, timeout=30000)      # by the page's own next save
+
+
+def test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends_the_level(world):
+    holder = world.page()
+    other = world.page()
+    _set_level(world, holder, "change")
+    _open_panel(other)
+    other.wait_for_selector(".agents-level-elsewhere:has-text('changes the view without asking, in another tab')", timeout=20000)
+    other.click(".agents-level-elsewhere button:has-text('Stop')")
+    other.wait_for_selector(".agents-level-elsewhere", state="detached", timeout=20000)
+    assert world.grant()["level"] == "ask"
+    proposed = world.propose(9)
+    expect_stays(lambda: _size(holder) == 3 and _size(other) == 3, "neither tab applies it", page=holder, seconds=6.0)
+    assert world.status(proposed)["status"] == "pending"
+    _set_level(world, holder, "change")
+    other.wait_for_selector(".agents-level-elsewhere", timeout=20000)
+    holder.goto("about:blank")
+    # within 20 s: pagehide gave it back, long before the 150 s lease would have ended
+    other.wait_for_selector(".agents-level-elsewhere", state="detached", timeout=20000)
+    assert world.grant()["level"] == "ask"
+
+
+def test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so(world):
+    page = world.page()
+    _open_panel(page)
+    assert page.text_content(".agents-unlocked-until").startswith("This page stays unlocked until ")
+    path = os.path.join(world.state_dir, "run", owner.TOKENS_FILE)
+    digest = owner._digest(world.headers[owner.HEADER])
+    with open(path) as handle:
+        data = json.load(handle)
+    for row in data["tokens"]:
+        if row["hash"] == digest:
+            row["created"] = time.time() - 7 * 86400 + 12
+    with open(path, "w") as handle:
+        json.dump(data, handle)
+    page.wait_for_selector("#btn-agents[data-state='locked']", timeout=45000)
+    page.click("#btn-agents")
+    page.wait_for_selector("text=This page’s unlock has reached its end, so it is locked again.", timeout=15000)
+
+
+def test_add_this_dataset_asks_and_then_the_agent_may_work_with_it(world):
+    page = world.page(dataset=world.b)
+    _open_panel(page)
+    page.click("button:has-text('Add this dataset')")
+    assert "work with" in page.text_content(".session-card-ask") and world.grant()["datasets"] == [world.a]
+    assert "It will see the structure of this dataset, with the names of its groups, which can be sample or patient ids." in page.text_content(".session-card-ask")
+    page.click(".session-card-ask button:has-text('Add it')")
+    page.wait_for_selector("button:has-text('Add this dataset')", state="detached", timeout=15000)
+    assert world.grant()["scopes"][world.b] == {"images": "ask", "values": False}
+    assert world.tool("describe_dataset", dataset=world.b)

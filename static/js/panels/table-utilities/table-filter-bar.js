@@ -41,6 +41,7 @@ const element = (tag, props) => Object.assign(document.createElement(tag), props
 export function createFilterBar(id, rows, { after, line }) {
     BARS.get(id)?.destroy();
     const button = element('button', { type: 'button', className: 'btn btn-sm btn-outline-primary az-filter-btn' });
+    button.dataset.guide = 'table.filter';
     button.innerHTML = '<i class="fas fa-filter" aria-hidden="true"></i> <span class="az-filter-word">Filter</span> <span class="az-filter-count"></span> <span aria-hidden="true">&#9662;</span>';
     const lineButton = lineSelectButton(id, rows);
 

@@ -20,7 +20,7 @@ import yaml
 
 from annzarro import cli
 from annzarro.core import configure_zarr_reader, zarr_reader
-from annzarro.server import client_gone, permissions, update_check
+from annzarro.server import client_gone, confinement, permissions, update_check
 from annzarro.server.core import create_app
 from annzarro.server.policy.resolver import PolicyEngine
 from annzarro.server.site import Site
@@ -490,6 +490,7 @@ SWITCH_READERS = {
     "server.cors_enabled": lambda app: "Access-Control-Allow-Origin" in app.test_client().get(
         "/api/v1/health", headers={"Origin": "https://example.org"}).headers,
     "server.debug": lambda app: bool(app.config["debug"]),                                  # server.py, gunicorn_config.py
+    "server.follow_h5ad_external_files": lambda app: confinement.follows_h5ad_external_files(app.config),
     "server.hosted": lambda app: permissions.is_shared(app.config),
     "server.https_enabled": lambda app: bool(app.config["https_enabled"]),                  # server.py, gunicorn_config.py
     "server.host_check": lambda app: bool(app.config["host_check"]),                         # host_rule.install
@@ -501,7 +502,8 @@ SWITCH_READERS = {
 }
 #: settings that stop the start, and those the policy ignores with a line of its own
 STOP_THE_START = {"server.follow_symlinks_outside", "site.fred_hutch_logo", "site.software_credits", "site.storage.persistent_convenience"}
-IGNORED = {"server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled"}
+IGNORED = {"server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled",
+           "agent.connections", "agent.entrance", "agent.guides", "agent.plain_http", "agent.visitors"}
 
 
 def _in_context(app, ask):

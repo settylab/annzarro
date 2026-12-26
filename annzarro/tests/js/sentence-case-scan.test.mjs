@@ -36,7 +36,7 @@ const PHRASES = [
     'Check for Updates Automatically'
 ];
 /** Single words that are names: products, palettes, institutions. */
-const NAMES = new Set(['Chroma', 'Viridis', 'Greys', 'Blues', 'Reds', 'Greens', 'Accent', 'Paired', 'Euclidean', 'Mac', 'Hutch', 'Ensembl', 'Entrez', 'Okabe-Ito']);
+const NAMES = new Set(['Chroma', 'Viridis', 'Greys', 'Blues', 'Reds', 'Greens', 'Accent', 'Paired', 'Python', 'Euclidean', 'Mac', 'Hutch', 'Ensembl', 'Entrez', 'Okabe-Ito']);
 /** A key of the keyboard written with its modifier (Alt+Up, Control+Shift+Z, Ctrl/Cmd-click, Shift+F10). */
 const CHORD = /\b(?:(?:Alt|Control|Ctrl|Shift|Meta|Cmd)[+/])+[A-Za-z0-9-]+/g;
 /** Short sentences that name a control, or a key by itself. Listed whole, so that no name in them lets a label through elsewhere. */
@@ -46,7 +46,10 @@ const SENTENCES = new Set([
     'Use Tick all', 'Needs Equal aspect', 'On Default', 'Under Log', 'What the Load buttons do', 'Turn on Reverse for light',
     'Combining needs Dataset colors', 'Turn on Hole', 'Choose Groups first', 'The Gene legend is shown', 'The Group legend is off',
     'Scale changed to None', 'Use it for Color', 'Same as Color', 'Show as Heatmap', 'Remove Color by', 'Same as All groups',
-    'The content is the About'
+    'The content is the About',
+    'Run the agent in Windows', 'Added to Current panels', 'Copy Python', 'Press Copy Python again', 'Close the Agents panel',
+    // sentences of the panel schema that name a control, a color map or a setting
+    'The Color by', 'The Links list', 'The Links section', 'Picnic or Bluered', 'Min and Max where set'
 ]);
 
 function walk(dir, ext, out = []) {

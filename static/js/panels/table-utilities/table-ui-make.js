@@ -36,7 +36,7 @@ export function createTablePanelStructure(container, id, settings = {}, rows = '
             ${noDatasetScreenHtml(id)}
             <div class="table-controls" style="display: ${controlsDisplay};">
                 <div class="az-table-bar" role="toolbar" aria-label="Table">
-                    <button type="button" class="btn btn-sm btn-outline-primary az-columns-btn" id="columns-btn-${id}"><i class="fas fa-bars az-bar-short" aria-hidden="true"></i><span class="az-bar-long">Columns</span> <span class="az-columns-count">0</span> <span aria-hidden="true">&#9662;</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-primary az-columns-btn" data-guide="table.columns" id="columns-btn-${id}"><i class="fas fa-bars az-bar-short" aria-hidden="true"></i><span class="az-bar-long">Columns</span> <span class="az-columns-count">0</span> <span aria-hidden="true">&#9662;</span></button>
                     <div class="action-buttons">
                         <button type="button" class="btn btn-sm btn-outline-primary" id="export-csv-${id}" aria-label="Export CSV"><i class="fas fa-file-csv" aria-hidden="true"></i> <span class="az-bar-long">Export </span>CSV</button>
                     </div>

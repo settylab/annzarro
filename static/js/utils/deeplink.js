@@ -47,6 +47,7 @@
  *     store: { path, abs?, name, fp? },      // the store it was saved on and its
  *                                            //   fingerprint (utils/view-store.js)
  *     annzarro: '0.4.1',                     // the version that saved it
+ *     description: '…',                      // optional: what the view shows; plain text, at most 2,000 characters
  *     subset: { n, seed, balance?, where? }  // the cells shown (utils/subset.js);
  *             | null                         //   null: every cell; absent: the
  *                                            //   server's default for the dataset
@@ -85,6 +86,7 @@
 import { normalizeViewSubset } from './subset.js';
 import { remapReferences } from './panel-references.js';
 import { savedLayout } from './layout-tree.js';
+import { cleanDescription } from './set-description.js';
 
 /** Current deep-link `view` schema version (what this build reads; a view is written 2 only with a split of three or more). */
 export const VIEW_SCHEMA_VERSION = 2;
@@ -376,6 +378,7 @@ export function normalizeView(view) {
         out.store = view.store;
     }
     if (typeof view.annzarro === 'string') out.annzarro = view.annzarro;
+    if (cleanDescription(view.description)) out.description = cleanDescription(view.description);      // the set's words: text, cut
 
     // The session's default plot style (utils/session-style.js): kept as it is, cleaned where it is applied
     if (view.sessionStyles && typeof view.sessionStyles === 'object' && !Array.isArray(view.sessionStyles)) {
@@ -603,14 +606,9 @@ export function serializableConfig(config) {
 }
 
 /**
- * Whether two dataset paths name the same store.
- *
- * A panel set or link may name the store relative to the server's data
- * directory ('bm_aging.zarr') while the open one is absolute
- * ('/data/bm_aging.zarr'); comparing the strings asked "Switch dataset?"
- * for the dataset already open. Paths are resolved through the /datasets
- * listing (path, rel_path, name) and otherwise compared after normalising
- * slashes, a relative path matching the end of an absolute one.
+ * Whether two dataset paths name the same store. A panel set or link may name it relative to the server's data directory
+ * ('bm_aging.zarr') while the open one is absolute ('/data/bm_aging.zarr'): paths are resolved through the /datasets listing
+ * (path, rel_path, name), else compared after normalising slashes, a relative path matching the end of an absolute one.
  * @param {string} a
  * @param {string} b
  * @param {Array<{path: string, rel_path?: string, name?: string}>} [listing]

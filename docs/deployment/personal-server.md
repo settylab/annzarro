@@ -6,9 +6,29 @@ the chunks it needs and sends only the vectors on screen across the tunnel. This
 "Personal server" arrangement of {doc}`modes`.
 
 The server stays bound to `127.0.0.1` on the remote machine, so it is not reachable from the
-network. The tunnel is what lets your laptop in. On a machine that only you use it needs no login. On one
-that other people log in to, turn login on: they can open the server's address there too
-({ref}`below <personal-server-shared-node>`).
+network, and by default it has no sign-in. The tunnel is what lets your laptop in.
+
+**Who else is on that machine decides what that means.** Without sign-in, any user of that machine
+can open any dataset path that the account running the server can read, not only those in its data
+directory, and can delete its panel sets. That holds with or without a tunnel: a tunnel protects the
+way to the machine, not the port on it. On a machine only you use, that is you. On a
+shared workstation or node, turn sign-in on, as {ref}`below <personal-server-shared-node>`.
+
+With agent connections on ({doc}`../agents`) and no sign-in, an agent works only for a page you
+unlocked with `annzarro agent unlock`, which only the user who started the server can run
+(unless you turn on {ref}`agent.visitors <policy-agent-visitors>`). That
+keeps other users from being allowed an agent; it does not keep them from the data. An agent that
+runs as you can unlock a page and allow itself.
+
+**An agent on your laptop, AnnZarro at the other end of an SSH tunnel.** The agent uses the tunnel you already have for the page: it signs what it
+sends, and the tunnel hides it on the network. To let it use AnnZarro's encrypted port as well, forward that one too, with the same number at both ends. The start
+prints it (`Agents connect to https://127.0.0.1:8766 ...` for a page on port 8765):
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 -L 8766:127.0.0.1:8766 you@workstation
+```
+
+Then copy the prompt in the **Agents** panel ({doc}`../user-guide/agents`) and answer that the agent runs where your browser is.
 
 ## On a workstation
 
@@ -42,9 +62,13 @@ annzarro start --no-browser --port 8765 --data-dir /path/to/stores --detach
 annzarro stop        # later; stops the server started with --detach
 ```
 
-`--detach` writes its PID to `~/.annzarro/server.pid`; `annzarro stop` reads that file and
+`--detach` returns when the server answers; if it does not start, the command says why. It writes its PID to `~/.annzarro/server.pid`; `annzarro stop` reads that file and
 signals the process only if it is your own `annzarro start`, so it only stops a server started
 with `--detach` by the same user (with the same `ANNZARRO_HOME`).
+
+With agent connections on ({doc}`../agents`), a page you unlocked for the Agents panel stays unlocked for 7 days at most, and
+24 hours unused (`agent.owner_max_age_h` and `agent.owner_idle_h` change that); after that `annzarro agent unlock` prints a
+new key.
 
 ## On an HPC cluster with Slurm
 

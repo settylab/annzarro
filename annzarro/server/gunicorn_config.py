@@ -8,14 +8,27 @@ AnnZarro configuration is kept under a private name: a module variable called
 start ("Error: Not a string").
 """
 
+import json
 import multiprocessing
 import os
+import signal
 
 # Read the SAME merged configuration the app will run with (base/env YAML,
 # then $ANNZARRO_CONFIG, then ANNZARRO_* variables), so the bind address and
 # the app's own settings cannot disagree.
+from annzarro.server import listeners
 from annzarro.server.jsonlog import log_dict_config, normalise_format
+from annzarro.server.listeners import with_loopbacks as _with_loopbacks
+from annzarro.server.policy import agents as _agent_switch
 from annzarro.server.wsgi import load_hosted_config
+from annzarro.utils import server_record
+from annzarro.utils.paths import user_state_dir
+
+
+
+def _agents_without_sign_in(config):
+    return _agent_switch.enabled(config) and not config.get('auth_enabled', True)
+
 
 _config_file = os.environ.get('ANNZARRO_CONFIG', '(none: built-in configs only)')
 _annzarro = load_hosted_config()
@@ -23,6 +36,12 @@ _annzarro = load_hosted_config()
 # Server socket. Default to loopback: put a TLS-terminating reverse proxy in
 # front (see README, "Deploying on a Lab Server") rather than exposing gunicorn.
 bind = f"{_annzarro.get('host', '127.0.0.1')}:{_annzarro.get('port', 8000)}"
+
+# With agent connections on and no sign-in gunicorn also listens on both loopback addresses of the port (3h item 3;
+# annzarro/server/listeners.py). ``when_ready`` below tells the workers what the arbiter really holds.
+_taken = []
+if _agents_without_sign_in(_annzarro):
+    bind, _taken = _with_loopbacks(_annzarro.get('host', '127.0.0.1'), int(_annzarro.get('port', 8000)))
 
 # Worker processes (server.workers). Every worker keeps its own dataset cache
 # of up to cache_memory_mb, so the default is small rather than 2*CPUs+1,
@@ -106,3 +125,77 @@ if _annzarro.get('https_enabled', False):
 reload = False
 if _annzarro.get('debug', False):
     loglevel = 'debug'
+
+
+def _opens_entrance():
+    """Whether this start opens the entrance for agents (annzarro/server/agent/workers.py). A wrong setting is said there."""
+    return _agent_switch.enabled(_annzarro) and bool(_agent_switch.setting(_annzarro, "agent.entrance"))
+
+
+def when_ready(server):
+    """The listeners are open and no worker is forked yet: say in the environment they inherit which addresses are held, and open the
+    entrance for agents on the same ones."""
+    names = [name for name in (listener.sock.getsockname() for listener in server.LISTENERS) if isinstance(name, tuple)]
+    declared = listeners.declaration(names, _taken)
+    if _agents_without_sign_in(_annzarro):
+        os.environ[listeners.ENVIRONMENT] = json.dumps(declared)
+    if _opens_entrance():
+        from annzarro.server.agent import workers as agent_workers
+        agent_workers.open_in_master({**_annzarro, **({listeners.KEY: declared} if names else {})}, server.log)
+    if _agent_switch.enabled(_annzarro) and _annzarro.get('auth_enabled', False):
+        # no run file with sign-in: this record is how `annzarro agent connect --local` knows why (utils/server_record.py)
+        server_record.write(user_state_dir(), _annzarro.get('host', '127.0.0.1'), int(_annzarro.get('port', 8000)),
+                            _annzarro.get('data_dir', ''), sign_in=True, name=server_record.SERVE_FILE)
+
+
+def pre_fork(server, worker):
+    """No stop is lost on its way into a new worker. Until gunicorn gives the worker handlers of its own nothing there hears one: Python
+    forgets a signal that comes right after the fork, and the master's handlers, which the worker has at first, put it into a queue nobody
+    reads. The worker served on, and the master waited its whole grace time. So the stops wait from here until they end the worker."""
+    if not hasattr(server, "annzarro_mask"):
+        os.register_at_fork(after_in_parent=lambda: _hear_again(server), after_in_child=lambda: _hear_again(server, new_worker=True))
+    server.annzarro_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT, signal.SIGQUIT})
+
+
+def _hear_again(server, new_worker=False):
+    """The signals as they were before :func:`pre_fork`. Python calls this after every fork of the master, one that failed too, and of its
+    workers; it does nothing where ``pre_fork`` did nothing."""
+    mask, server.annzarro_mask = server.annzarro_mask, None
+    if mask is None:
+        return
+    if new_worker:
+        for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGQUIT):    # by default SIGQUIT leaves a core file
+            signal.signal(stop, lambda *_: os._exit(0))                 # an exception would be lost here
+    signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+
+
+def post_worker_init(worker):
+    if _opens_entrance():
+        from annzarro.server.agent import workers as agent_workers
+        agent_workers.serve(worker)
+
+
+def worker_int(worker):
+    worker.annzarro_at_once = True          # SIGINT or SIGQUIT: gunicorn waits for no request then
+
+
+def worker_exit(server, worker):
+    if _opens_entrance():
+        from annzarro.server.agent import workers as agent_workers
+        agent_workers.finish(worker)
+
+
+def on_exit(server):
+    """A clean stop of the master removes what a start made for agents: with login off the run file and the owner tokens, and with agents on
+    (either way) the kept views, and the counts."""
+    server_record.remove(user_state_dir(), only_pid=server.pid, name=server_record.SERVE_FILE)
+    try:
+        from annzarro.server.policy import agents as agent_switch
+        if agent_switch.enabled(_annzarro):
+            from annzarro.server.agent import instance, owner
+            if _annzarro.get("auth_enabled", False):
+                owner.stop_views(_annzarro, pid=server.pid)      # login on: no run file, but the kept views and counts go too
+            else:
+                owner.stop_run(_annzarro, instance.instance_id(_annzarro), pid=server.pid)
+    except Exception:
+        pass

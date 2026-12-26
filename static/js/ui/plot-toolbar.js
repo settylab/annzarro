@@ -53,6 +53,7 @@ export function createPlotToolbar(parts = {}) {
         if (options) {
             now.options = styled(options, 'options');
             options.classList.add('az-plot-options-btn');
+            options.dataset.guide = 'plot.options';
             // the gear, in place of any icon the button had (Cell Plot's sliders)
             for (const icon of options.querySelectorAll('i.fas:not(.az-gear)')) icon.remove();
             if (!options.querySelector('.az-gear')) {

@@ -1,0 +1,134 @@
+/**
+ * What the Agents modules ask of the page to show a proposal (M3 contract 6 and 7). The page (main.js) builds it once, with what lives in its
+ * closure; the Agents modules, loaded only when agents are on, take it from `proposalHost()`. This module draws no interface of its own and
+ * does nothing until one of those modules calls it: with agents off nothing here shows or is written.
+ */
+import { carried, reconcileClosed } from '../utils/closed-restore.js';
+import { DataManager } from '../data-manager.js';
+import { SessionManager } from '../session-manager.js';
+import { closePlanPanels, panelSetToView } from '../utils/deeplink.js';
+import { intentAfterProposal } from '../utils/subset-carry.js';
+import { openDatasetFacts } from './kept-filter.js';
+import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
+import { stepLanded, stepUnderWay, stepsOutOfPreview, viewBusyWhen } from './preview-entry.js';
+import { DatasetState } from '../utils/dataset-state.js';
+
+let host = null;
+let viewWrites = 0;
+
+/** main.js says each time an applied view wrote the intent's filter: a history step at a proposal's entry asks whether it did (7.3). */
+export function noteViewFilterWrite() { viewWrites += 1; }
+
+/** The page's proposal host, or null before the page made one. */
+export const proposalHost = () => host;
+
+const position = () => (window.history.state || {}).azIdx || 0;
+/** A step the browser refused is not waited for longer than this; one being applied is, until preview-entry.js gives it up (30 s). */
+const STEP_WAIT_MS = 5000;
+
+/**
+ * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, addPanelSet: Function,
+ *   applyView: Function, notify: Function, ask: Function, panels: Object}} page - `open` is the opener's `openProposal`
+ */
+export function createProposalHost(page) {
+    const entries = createIntentEntries();
+    // a link, a set or a restore is applying (its marker holds), or a dataset is being opened
+    viewBusyWhen(() => SessionManager.restoreMarker()?.hold > 0 || DatasetState.get()?.status === 'opening');
+    let last = position();
+    let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
+    const landed = new Set();
+    /** The stored intent with its filter replaced. */
+    const writeFilter = (filter) => {
+        const { size } = page.keptIntent();
+        page.saveIntent({ ...(size === undefined ? {} : { size }), ...filter });
+    };
+    // capture: before the view history's own listener applies anything, which may write the intent
+    window.addEventListener('popstate', () => {
+        if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
+        last = position();
+    }, true);
+    page.history.subscribe((detail) => {
+        if (detail && 'said' in detail) stepLanded();       // the step's view is on screen
+        if (step && detail && 'said' in detail) {       // the step has landed (app/view-history.js emits `said` then only)
+            const filter = intentAfterStep({ from: step.from, to: last, entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
+            if (filter) writeFilter(filter);
+            step = null;
+        } else if (!step && position() > last) {
+            entries.pushed(position());
+        }
+        if (!step) last = position();
+        for (const fn of [...landed]) fn(detail);
+    });
+
+    host = {
+        position,
+        /** The dataset on screen, or null. */
+        dataset: () => DataManager.getCurrentDataset() || null,
+        keptWhere: () => page.keptIntent().where,
+        /** Call `fn` when the history entry on screen changes; returns what stops it. */
+        onStep(fn) { landed.add(fn); return () => landed.delete(fn); },
+        notify: page.notify,
+        ask: page.ask,
+
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds. Nothing is written to the intent. */
+        async open(document, { preview = null, brought } = {}) {
+            const before = SessionManager.captureView();
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought });
+            if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
+            return { ...done, before };
+        },
+
+        /** The proposal whose entry is `at` is kept: the intent takes what it applied, and keeps what this dataset lacks (7.4). */
+        async keep(at, pruned) {
+            if (!pruned) return;
+            const entry = at ? entries.get(at) : null;
+            const now = page.keptIntent();
+            const facts = await openDatasetFacts([...(now.where || []), ...((entry && entry.before.where) || [])]);
+            const merged = intentAfterProposal(now, pruned, facts);
+            if (merged) writeFilter(filterPart(merged));
+            const after = entry && intentAfterProposal(entry.before, pruned, facts);
+            if (after) entries.record(at, entry.before, after);
+        },
+
+        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
+        back(at, before) {
+            const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
+            if (!at && !by) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => !(applied && applied.failed));
+            if (!by) return Promise.resolve();
+            return new Promise((resolve) => {
+                const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });
+                const late = (applied) => { if (stepUnderWay()) timer = setTimeout(late, STEP_WAIT_MS, true); else finish(!applied); };
+                let timer = setTimeout(late, STEP_WAIT_MS, false);
+                function finish(shown) { clearTimeout(timer); stop(); resolve(shown); }
+                window.history.go(by);
+            });
+        },
+
+        /** Every panel's id, closed ones and those only kept (utils/closed-restore.js) included: what an `add` brought is told by the difference. */
+        panelIds: () => [...page.panels.getAllPanels().map((p) => p.getId()), ...carried.ids()],
+        removePanels(ids) {
+            for (const id of ids) if (page.panels.getPanel(id)) page.panels.deletePanel(id);
+            carried.drop(new Set(carried.ids().filter((id) => !ids.includes(id))));
+        },
+
+        /** The panels of `before` that are closed now have the settings they had there, not a proposal's; those in `except` are another view's. */
+        closeAsBefore(before, except) {
+            const { add, replace } = reconcileClosed(closePlanPanels({ view: before }).closedPanels.filter(({ id }) => !except.has(id)), page.panels.panelStates());
+            page.panels.restoreClosedPanels([...add, ...replace]);
+        },
+
+        /** Those of `ids` that are not open go: a panel on screen belongs to the view shown. */
+        removeClosed(ids) {
+            const open = new Set(page.panels.getActivePanels().map((p) => p.getId()));
+            host.removePanels(ids.filter((id) => !open.has(id)));
+        },
+
+        /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. */
+        addPanels(document, name) {
+            const plan = panelSetToView(document);
+            if (!plan) throw new Error('not a panel set');
+            return page.addPanelSet({ ...plan, datasetPath: null }, name);
+        },
+    };
+    return host;
+}

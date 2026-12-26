@@ -23,25 +23,33 @@ export function dialogNote(host, text) {
     note.textContent = text;
 }
 
+// card -> cancels the question open in it
+const openQuestions = new WeakMap();
+
 /**
  * Ask in a card, before something that cannot be undone: the card's
  * footer is replaced by the question and two buttons until answered.
  * (A notice would sit outside the dialog's focus trap.)
+ * A card holds one question: a new one cancels the one that is open.
  * @param {HTMLElement} card
- * @param {string} question
+ * @param {string|Array<string|Node>} question
  * @param {string} yes - label of the confirming button
  * @returns {Promise<boolean>}
  */
 export function askInCard(card, question, yes) {
     return new Promise(resolve => {
+        openQuestions.get(card)?.();
         dialogNote(card, '');
         const bar = document.createElement('div');
         bar.className = 'session-card-ask d-flex align-items-center gap-2 flex-wrap mt-2 small';
         bar.setAttribute('role', 'group');
-        bar.setAttribute('aria-label', question);
+        // `question` is a string, or a list of strings and nodes (a framed agent name inside the question)
+        const parts = [].concat(question);
+        bar.setAttribute('aria-label', parts.map((p) => (typeof p === 'string' ? p : p.textContent)).join(''));
         const text = document.createElement('span');
-        text.textContent = question;
-        const answer = (value) => { bar.remove(); resolve(value); };
+        text.append(...parts);
+        const answer = (value) => { bar.remove(); openQuestions.delete(card); resolve(value); };
+        openQuestions.set(card, () => answer(false));
         const confirmBtn = document.createElement('button');
         confirmBtn.type = 'button';
         confirmBtn.className = 'btn btn-sm btn-danger';

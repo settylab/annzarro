@@ -9,6 +9,8 @@ import sys
 import pytest
 import yaml
 
+from annzarro.tests.utils.test_browser_shards import RELEASE_ZARR_SHARDS, SERVER_SHARDS, SHARDS
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 WF = os.path.join(ROOT, ".github", "workflows")
 CANARY = os.path.join(ROOT, "annzarro", "tests", "layers", "canary-linux.json")
@@ -16,15 +18,8 @@ CANARY = os.path.join(ROOT, "annzarro", "tests", "layers", "canary-linux.json")
 # every cell the old tests.yml matrix ran, now owned by full-suite.yml (L3)
 L3_CELLS = [
     ("pytest + JS + ESLint (Python 3.11, zarr 2)", "3.11", "-n auto annzarro/tests"),
-    ("pytest + JS + ESLint (Python 3.13)", "3.13", "-n auto annzarro/tests --ignore=annzarro/tests/browser"),
-    ("browser tests 1/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 1/8"),
-    ("browser tests 2/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 2/8"),
-    ("browser tests 3/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 3/8"),
-    ("browser tests 4/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 4/8"),
-    ("browser tests 5/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 5/8"),
-    ("browser tests 6/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 6/8"),
-    ("browser tests 7/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 7/8"),
-    ("browser tests 8/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 8/8"),
+    *((f"pytest + JS + ESLint {i}/4 (Python 3.13)", "3.13", f"-n auto annzarro/tests --ignore=annzarro/tests/browser --shard {i}/4") for i in range(1, 5)),
+    *((f"browser tests {i}/8 (Python 3.13)", "3.13", f"annzarro/tests/browser --shard {i}/8") for i in range(1, 9)),
 ]
 
 
@@ -39,12 +34,14 @@ def test_full_suite_keeps_every_l3_cell():
 
 
 def test_full_suite_shard_count_matches_the_shard_test():
-    src = open(os.path.join(ROOT, "annzarro", "tests", "utils", "test_browser_shards.py"), encoding="utf-8").read()
-    shards = int(re.search(r"^SHARDS = (\d+)", src, re.M).group(1))
-    for c in load("full-suite.yml")["jobs"]["test"]["strategy"]["matrix"]["include"]:
-        m = re.search(r"--shard \d+/(\d+)", c["pytest"])
-        if m:
-            assert int(m.group(1)) == shards
+    jobs = load("full-suite.yml")["jobs"]
+    cells = [c["pytest"] for c in jobs["test"]["strategy"]["matrix"]["include"]]
+    for tests, n in (("annzarro/tests/browser", SHARDS), ("-n auto annzarro/tests --ignore=annzarro/tests/browser", SERVER_SHARDS)):
+        assert [c for c in cells if c.startswith(f"{tests} --shard ")] == [f"{tests} --shard {i}/{n}" for i in range(1, n + 1)]
+    release = jobs["release-zarr"]
+    assert release["strategy"]["matrix"]["shard"] == [f"{i}/{RELEASE_ZARR_SHARDS}" for i in range(1, RELEASE_ZARR_SHARDS + 1)]
+    assert "--shard ${{ matrix.shard }}" in release["steps"][-1]["run"]
+    assert release["timeout-minutes"] == 90, "the slowest of three parts took more than 60"
 
 
 def test_l3_is_not_triggered_by_ordinary_pull_requests_alone():
@@ -68,10 +65,16 @@ def test_l3_workflow_run_starts_only_when_tests_succeeded():
 
 def test_tests_yml_l1_jobs_call_the_gate_and_the_canary():
     jobs = load("tests.yml")["jobs"]
-    assert set(jobs) == {"l1", "l1-zarr2", "import"}
-    l1 = json.dumps(jobs["l1"])
-    assert "scripts/gate.py L1" in l1
-    assert "canary-linux.json" in l1
+    assert set(jobs) == {"l1-browser", "l1-rest", "l1", "l1-zarr2", "import"}
+    assert "scripts/gate.py L1 --lane A" in json.dumps(jobs["l1-browser"])
+    assert "scripts/gate.py L1 --lane B" in json.dumps(jobs["l1-rest"])
+    assert "canary-linux.json" in json.dumps(jobs["l1-rest"])
+    # the required check keeps its name, runs whatever the lanes did (a skipped check counts as passed) and needs both
+    l1 = jobs["l1"]
+    assert l1["name"] == "L1 (Python 3.13)" and l1["needs"] == ["l1-browser", "l1-rest"] and l1["if"] == "always()"
+    step = json.dumps(l1["steps"])
+    assert "needs.l1-browser.result" in step and "needs.l1-rest.result" in step
+    assert step.count("= success") == 2
     zarr2 = json.dumps(jobs["l1-zarr2"])
     assert '"python": "3.11"' in zarr2 and "zarr<3" in zarr2 and "--select-from" in zarr2 and "l1.json:python" in zarr2 and "--test" in zarr2
 
@@ -82,7 +85,7 @@ def test_the_release_zarr_job_runs_the_python_suite_on_3_11_with_the_pinned_zarr
     assert "release-zarr" in jobs["verdict"]["needs"], "the tag guard reads the verdict, which must wait for it"
     assert "partial != 'true'" in job["if"], "dispatched partial runs skip it"
     assert "release-zarr" not in load("tests.yml")["jobs"], "too slow for L1"
-    assert job["name"] == "pytest (Python 3.11, release zarr)"
+    assert job["name"] == "pytest ${{ matrix.shard }} (Python 3.11, release zarr)"
     text = json.dumps(job)
     assert '"python": "3.11"' in text and "zarr==${RELEASE_ZARR}" in text and job["env"]["RELEASE_ZARR"] == "3.1.6"
     assert "--ignore=annzarro/tests/browser" in text and "--ignore=annzarro/tests/e2e" in text, "no browsers in this job"
@@ -154,7 +157,7 @@ def test_canary_ids_exist_in_the_suite():
     ids = [t["id"] for t in canary()["tests"]]
     files = sorted({i.split("::")[0] for i in ids})
     out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"] + files,
-                         cwd=ROOT, capture_output=True, text=True)
+                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     collected = set(out.stdout.split())
     missing = [i for i in ids if i not in collected]
     assert not missing, missing

@@ -10,7 +10,7 @@ import { SessionManager } from '../session-manager.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { onSessionStyleChange } from '../utils/session-style.js';
 import { ownNavigation } from '../utils/own-navigation.js';
-import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButStore } from '../utils/url-history.js';
+import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButFilledIn } from '../utils/url-history.js';
 import { encodeViewPayload, syncedLocation } from '../utils/deeplink.js';
 import { describeFrom } from '../utils/step-label.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
@@ -18,6 +18,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
+import { stateFor, noted, needsOwnEntry, previewEnding } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -85,6 +86,7 @@ export function createViewHistory(host) {
         const current = DatasetState.get().status === 'none' ? null : host.openPath();
         return current ? host.labelOf(current) : '';
     }
+    const _replace = (state, url) => ownNavigation(() => history.replaceState(state, '', url));
     /**
      * Every history write of this module goes through here. A push is one entry further (azIdx + 1), a replace rewrites the one on screen.
      * The entry carries the name of the step that made it (`azDid`, A3 of the design): a label, null for none (the tab's first entry),
@@ -93,16 +95,17 @@ export function createViewHistory(host) {
      * @param {string} url
      * @param {{label?: ?string}} [options]
      */
-    function _writeEntry(mode, url, { label } = {}) {
+    function _writeEntry(mode, url, { label, preview, own } = {}) {
         const old = history.state || {};
+        if (!own && needsOwnEntry(old, url)) mode = 'push';
         const named = label !== undefined ? label : (mode === 'replace' ? old.azDid : undefined);
         const did = typeof named === 'string' && named.length > 60 ? named.slice(0, 59) + '\u2026' : named;
         if (mode === 'push') {
             _historyIndex = (old.azIdx || 0) + 1;
-            ownNavigation(() => history.pushState({ ...old, azIdx: _historyIndex, azDid: did }, '', url));
+            ownNavigation(() => history.pushState(noted({ ...stateFor(old, url, preview, own), azIdx: _historyIndex, azDid: did }, url), '', url));
             ledger.pushed(_historyIndex, did);
         } else {
-            ownNavigation(() => history.replaceState({ ...old, azDid: did }, '', url));
+            _replace(noted({ ...stateFor(old, url), azDid: did }, url), url);
             ledger.replaced(old.azIdx || 0, did);
         }
         ledger.stamp(did);
@@ -224,7 +227,7 @@ export function createViewHistory(host) {
                 ledger.wentBack(index, from);
                 ledger.landed(index);
                 _releaseStep();
-                _emit();
+                _emit({ said: null, failed: true });
                 return;
             }
             // the second step of a revert (below) is no new step of the user's: it lands on the entry just left
@@ -250,7 +253,7 @@ export function createViewHistory(host) {
             }
             // A change not written yet is no entry to go back to: Back shows the last recorded view,
             // which is the entry just ahead of this one
-            if (back && !_historyBusy && !landing && _unrecorded()) {
+            if (back && !_historyBusy && !landing && !previewEnding() && _unrecorded()) {
                 _revertedBack = true;
                 // A write already on its way holds the view before the change Back undoes (it was taken at its
                 // start): it waits for the revert to land and is then written on that entry, so Back shows it.
@@ -398,8 +401,8 @@ export function createViewHistory(host) {
             if (next && new URL(next, window.location.href).href === window.location.href) {
                 // the address holds this view already: an entry for it would be a Back that does nothing
                 _historyPolicy.baseline({ path });
-            } else if (next && _urlSyncView !== null && sameButStore(key, _urlSyncView)) {
-                _writeEntry('replace', next);      // the store's fingerprint came: the address takes it, no entry of its own
+            } else if (next && _urlSyncView !== null && sameButFilledIn(key, _urlSyncView)) {
+                _writeEntry('replace', next);      // the store's fingerprint came, or an automatic size: the address takes it, no entry of its own
             } else if (next) {
                 // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
                 const now = Date.now();
@@ -440,6 +443,7 @@ export function createViewHistory(host) {
     async function _onHistoryStep() {
         if (_historyBusy) { _historyAgain = true; return; }
         _historyBusy = true;
+        let failed = false;
         let left = null;        // the entry, when the user opened something else before its view stood
         try {
             // a load in flight is the user's to leave: it is aborted, and the entry is opened as a link opens it
@@ -450,16 +454,18 @@ export function createViewHistory(host) {
                 left = await applier.apply();
             } while (_historyAgain);
         } catch (error) {
+            failed = true;
             console.error('Applying the history entry failed:', error);
             host.notify('View not restored', error.message || 'Could not show that view.', 'error');
         } finally {
-            const failed = !!(left && left.failed);      // the dataset of the entry did not open: the screen is the view before the step
-            if (failed) { left = null; _said = null; _begun = false; }
-            if (!failed || !stepReturn.back(() => { _historyBusy = false; })) _endStep(left);
+            // the dataset of the entry did not open: the screen is the view before the step. The browser goes back to that view's entry, but not
+            // onto a proposal that Discard or Back is leaving: a step onto it is stepped out of (app/preview-entry.js)
+            if (left && left.failed) { failed = true; left = null; _said = null; _begun = false; }
+            if (!failed || previewEnding() || !stepReturn.back(() => { _historyBusy = false; })) _endStep(left, failed);
         }
     }
     /** The step's view stands: what is on screen is what the address holds, or one to record. @private */
-    function _endStep(left) {
+    function _endStep(left, failed = false) {
         stepReturn.shown();
         try {
             // what is on screen is the entry's view now: later settling is no change to push
@@ -471,7 +477,7 @@ export function createViewHistory(host) {
         if (left) _syncUrlSoon();      // what was opened instead is an entry of its own
         const said = _said;
         _said = null;
-        _emit({ said });
+        _emit({ said, failed });
     }
 
     /**
@@ -479,16 +485,17 @@ export function createViewHistory(host) {
      * pressed meanwhile returns to the view before it. The change pending on the view on screen is written first, as its own
      * entry; the target is then pushed, and the write after the load replaces it (policy `capped`). Call it BEFORE the caller
      * touches the screen. Best effort: false means the ordinary write after the load makes the entry.
-     * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does
+     * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does;
+     *   own: the user's view, opened from a proposal that could not be left: what is on screen is not theirs and is not written first
      * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null }) {
+    async function begin({ path, view, label = null, preview = null, own = false }) {
         if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
-        const payload = (await Promise.all([_syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
+        const payload = (await Promise.all([own ? _syncTail : _syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = `begin-${++_actionSeq}`;
         _actionAt = Date.now();
@@ -501,7 +508,7 @@ export function createViewHistory(host) {
         if (!next) return false;
         _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
         _labelFixed = !!label;
-        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path) });
+        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path), preview, own });
         _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
         _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
         _begun = true;
@@ -520,10 +527,10 @@ export function createViewHistory(host) {
     /**
      * `begin` for a switch of dataset: the panels on screen, retargeted (not the store or the cells of the dataset it leaves). The caller does
      * not wait for it: the pending change and the view on screen are taken in the synchronous part, before the load touches anything, and the
-     * dataset is opening from the click as it always was; the entry follows within a few milliseconds.
+     * dataset is opening from the click as it always was; the entry follows within a few milliseconds. `own`: the user's view, where another is shown.
      */
-    function beginSwitch(datasetPath) {
-        const view = { ...SessionManager.captureView() };
+    function beginSwitch(datasetPath, own = SessionManager.captureView()) {
+        const view = { ...own };
         delete view.store;
         delete view.subset;
         return begin({ path: host.labelOf(datasetPath), view });
@@ -569,8 +576,7 @@ export function createViewHistory(host) {
     }
 
     const api = {
-        watchActions: _watchActions,
-        noteBootTarget: _noteBootTarget,
+        watchActions: _watchActions, noteBootTarget: _noteBootTarget,
         holdAddress(url) { _cancelledLink = { url }; },
         start: _startUrlSync,
         soon: _syncUrlSoon,
@@ -580,14 +586,11 @@ export function createViewHistory(host) {
             _urlSyncTimer = null;
             return _syncUrlNow(force ? { force } : {});
         },
-        begin,
-        takeBack,
-        status,
-        step,
-        /** Call `fn({said})` when the steps, their names or the entry on screen change; returns what stops it. */
+        putState: (state) => _replace(state, window.location.href),      // a state the browser lost (app/preview-entry.js)
+        begin, takeBack, status, step,
+        /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
-        isSwitch,
-        beginSwitch,
+        isSwitch, beginSwitch,
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */
         steps: () => _historyEpoch
     };

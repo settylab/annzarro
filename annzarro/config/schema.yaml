@@ -122,8 +122,13 @@ server:
       security: internal
     follow_symlinks_outside:
       type: boolean
-      description: "Follow links (symlinks) in the data folders wherever they point. On (the default), anyone who can write into a data folder can make the server read any file its account can read. Off, every local read or stat for a dataset (store root, metadata, chunks, .h5ad file; an .h5ad that links to another file is refused) must resolve inside data_dir, allowed_dirs or an admin-added data folder, otherwise it is refused; this also refuses a dataset that is itself a link to a place outside them. Restart to change"
+      description: "Follow links (symlinks) in the data folders wherever they point. On (the default), anyone who can write into a data folder can make the server read any file its account can read, apart from AnnZarro's own files (state, cache and configuration), which are never read as dataset content. Off, every local read or stat for a dataset (store root, metadata, chunks, .h5ad file; an .h5ad that links to another file is refused) must resolve inside data_dir, allowed_dirs or an admin-added data folder, otherwise it is refused; this also refuses a dataset that is itself a link to a place outside them. Restart to change"
       default: true
+      security: internal
+    follow_h5ad_external_files:
+      type: boolean
+      description: "Read an .h5ad file that holds external links, virtual datasets or external storage (links to other files, or to itself), following those links. Off (the default), such a file is refused before any data is read; a plain .h5ad is not affected. On, the links are followed and what they lead to is judged as always (AnnZarro's own files stay refused). Independent of follow_symlinks_outside. Restart to change"
+      default: false
       security: internal
     static_dir:
       type: [string, "null"]
@@ -149,6 +154,12 @@ server:
       type: boolean
       description: Serve Prometheus metrics at /metrics (request counts and latency by route group, in-flight requests, caches, memory). Off by default; only metrics_allow networks can read it
       default: false
+      security: internal
+    idle_stop_min:
+      type: number
+      minimum: 0
+      description: "Minutes without a request after which annzarro start stops the server; 0 = never. panel-sets open --start starts its one-dataset server with 120"
+      default: 0
       security: internal
     update_check:
       type: boolean
@@ -463,6 +474,26 @@ server:
     - host
     - port
     - data_dir
+
+agent:
+  type: object
+  description: "Agent connections (docs/deployment/admin.md). Only the keys with bounds that stop a start are described here; the policy registry holds the others"
+  security: internal
+  properties:
+    owner_max_age_h:
+      type: integer
+      minimum: 1
+      maximum: 2160
+      description: "Without sign-in: hours after an unlock at which a page is locked again whatever it does (168 = 7 days)"
+      default: 168
+      security: internal
+    owner_idle_h:
+      type: integer
+      minimum: 1
+      maximum: 720
+      description: "Without sign-in: hours without a request from the page after which it is locked again; not above owner_max_age_h"
+      default: 24
+      security: internal
 
 # Authentication configuration
 auth:

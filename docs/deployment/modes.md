@@ -55,7 +55,7 @@ reverse proxy must say so with `proxy_count: 1` (or `ANNZARRO_SERVER_PROXY_COUNT
 ## Names a server without sign-in answers to
 
 A server without sign-in answers only to its own names. This keeps other web sites from using the server through a visitor's
-browser. With sign-in on, nothing is checked.
+browser. With sign-in on, only the requests of agents are checked ({doc}`hosting-checklist`).
 
 | How people open it | Without a setting |
 |---|---|

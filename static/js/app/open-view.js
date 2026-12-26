@@ -1,0 +1,121 @@
+/**
+ * The one way a view replaces the view on screen: a pasted link, a dataset's default panel set, and an agent's proposal (M3 contract 6.1).
+ * Each writes one history entry, closes every open panel, removes the incoming ids and applies the view, so a proposal opens exactly as the
+ * same document pasted as a link would, and the card's comparison, which models that path, is right for it. What lives in the main.js
+ * closure reaches this module through `host`.
+ *
+ * A proposal differs in three things only: the history label; its filter is applied as a carried spec (what this dataset lacks is pruned and
+ * said, filter-intent R4) and writes no intent; and it says nothing itself (the preview bar or the accept notice does).
+ */
+import { PanelManager } from '../panel-manager.js';
+import { DataManager } from '../data-manager.js';
+import { VIEW_SCHEMA_VERSION, collectTileIds, closePlanPanels, panelSetToView } from '../utils/deeplink.js';
+import { endLoadGrant, grantLoad } from '../utils/memory-guard-ui.js';
+import { withSubsetSize } from '../utils/link-confirm.js';
+import { lossSentences, noticeContext } from '../utils/subset-carry.js';
+import { subsetRecord } from '../utils/subset-record.js';
+import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
+import { leaveForView } from './preview-entry.js';
+
+/** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
+// export-unused-ok: the proposal card's threshold is this rule (agents/proposal-card.js)
+export const MAX_PANELS = 24;
+
+/**
+ * @param {{history: Object, labelOf: Function, locateStore: Function, applyView: Function, makeRoom: Function, requestKeptSize: Function, linkSeed: Function,
+ *   notify: Function, aboutIt: Function, keptIntent: Function}} host
+ */
+export function createViewOpener(host) {
+    /**
+     * Replace the view on screen by `view` on `datasetPath`.
+     * @returns {Promise<{status: 'ok'|'cancelled', failed: ?boolean, tooMany: boolean, tiles: number, position: ?number}>} `position`: the history position of
+     *   the entry written, null when none was pushed. `brought` takes the ids of the panels that only this view brought to the page;
+     *   `ready` is called when the entry is made and the view is about to open
+     */
+    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null }) {
+        let plan = { datasetPath, view, closedPanels };
+        const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
+        const tooMany = tiles > MAX_PANELS;
+        if (tooMany) plan = closePlanPanels(plan);
+        const located = await host.locateStore(datasetPath, plan.view);
+        // the user's own view leaves a proposal's preview first: its entry follows the view before
+        const stuck = what === 'proposal' ? null : await leaveForView();
+        // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
+        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck });
+        if (pushed === null) return { status: 'cancelled', tooMany, tiles, position: null };
+        if (ready) ready();
+        const position = pushed ? (window.history.state || {}).azIdx || null : null;
+        const incoming = new Set([
+            ...(plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
+            ...plan.closedPanels.map(p => p.id).filter(Boolean)
+        ]);
+        let had = new Map();
+        const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter, what, retry,
+            onArrive: () => { had = PanelManager.panelStates(); host.makeRoom(incoming); if (stuck) stuck.over(incoming); },      // the view on screen stays until the dataset is in
+            onBuilt: (ids) => brought.push(...ids.filter((id) => !had.has(id))) });
+        if (applied && applied.status === 'cancelled') {
+            if (applied.failed) host.history.takeBack(pushed);      // nothing of it was applied: back to the entry of the view on screen
+            return { status: 'cancelled', failed: !!applied.failed, tooMany, tiles, position };
+        }
+        PanelManager.updateSourcePanelSelection();
+        PanelManager.ensureWelcomeFallback();
+        return { status: 'ok', tooMany, tiles, position };
+    }
+
+    const closedWords = (tooMany, tiles) => (tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '');
+
+    /**
+     * Open a link the preview accepted: it replaces the view on screen, in the page, as one history step. The change of the view before
+     * it is written first, so the view on screen is its own entry and Back returns to it; a notice says where the link came from.
+     * @param {{datasetPath: string, view: Object|null, host: string|null}} handle
+     */
+    async function openLink({ datasetPath, view: linkView, host: from }, choice = {}) {
+        // a heavy link's "Open N cells": the same view, on a subset of that size
+        const view = choice.size && linkView ? withSubsetSize(linkView, choice.size, host.linkSeed()) : linkView;
+        // the card was a memory block that the user opened anyway: the plots it draws pass the guard once each, 2D, without a second question
+        endLoadGrant();
+        if (choice.grant) grantLoad(choice.grant);
+        const done = await replace({ datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: choice.closed || [], label: choice.label || 'open link',
+            ready: view ? null : host.requestKeptSize,      // once the entry is made: a link that Back ended leaves no request behind
+            what: 'link', retry: () => openLink({ datasetPath, view: linkView, host: from }, choice) });
+        if (done.status === 'cancelled') return;
+        const said = from && from !== window.location.host ? `Link from ${from} opened ${host.onHere()}.` : `Link opened ${host.onHere()}.`;
+        const extra = host.aboutIt(view && view.description, closedWords(done.tooMany, done.tiles));
+        // only the notice's own words are read for the Back sentence, never the description in `extra`
+        const [title, message] = choice.notice ? [choice.notice.title, choice.notice.message] : ['Link opened', `${said} ${BACK_SENTENCE}`];
+        host.notify(title, `${await withBackHint(message)}${extra}`.trim(), 'info');
+        host.history.soon();
+    }
+
+    /** The document's filter carried onto the open dataset: the view to open and what the dataset did not take. */
+    async function carry(datasetPath, view) {
+        const requested = view.subset;
+        if (!requested) return { view, pruned: requested, losses: [] };    // no key: the cells shown stay; null: every cell
+        const reply = await DataManager.previewSubset(datasetPath, requested, { carry: true });
+        const pruned = (reply && reply.subset) || null;
+        const ctx = noticeContext(reply, host.keptIntent(), host.labelOf(datasetPath));
+        return { view: { ...view, subset: pruned }, pruned, losses: lossSentences(reply && reply.carry, ctx) };
+    }
+
+    /**
+     * Open a proposal's checked document on the open dataset (M3 contract 6.1). `proposal.document` is the parsed document whose hash the
+     * caller has checked. Nothing is written to the filter intent here (7.3 and 7.4 do that at Keep and Accept).
+     * @returns {Promise<{status: string, position: ?number, losses: string[], pruned: ?Object, subset: ?Object, tooMany: boolean, tiles: number}>}
+     *   `pruned`: the spec applied (undefined: the document had no `subset`); `subset`: the result's record
+     */
+    async function openProposal({ datasetPath, document: doc, preview = null, brought }) {
+        const plan = panelSetToView(doc);
+        if (!plan) throw new Error('not a panel set');
+        endLoadGrant();
+        const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
+        const carried = await carry(datasetPath, plan.view);
+        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought,
+            what: 'proposal', retry: false });      // it opens again by its own buttons only
+        if (done.status === 'cancelled') return { ...done, losses: [], pruned: undefined, subset: null };
+        host.history.soon();
+        const record = requested === undefined ? null : subsetRecord(requested, DataManager.getSubset() || DataManager.getSubsetReply());
+        return { ...done, losses: carried.losses, pruned: carried.pruned, subset: record };
+    }
+
+    return { openLink, openProposal, closedWords };
+}

@@ -1,5 +1,5 @@
 /** Cell Table and Gene Table: the columns, the search and the filters. */
-import { changed, count, isObject, listText, sourceName } from './common.js';
+import { keyed, changed, count, isObject, listText, sourceName } from './common.js';
 
 export function summarizeTable(config, ctx) {
     const columns = Array.isArray(config.columns) ? config.columns : [];
@@ -18,5 +18,7 @@ export function summarizeTable(config, ctx) {
     changed(settings, 'Regular expression', config.searchRegex, false, () => 'on');
     changed(settings, 'Smart search', config.searchSmart, true, () => 'off');
     changed(settings, 'Ignore case', config.searchCaseInsensitive, true, () => 'off');
+    keyed(inputs, { Columns: ['columns'] });
+    keyed(settings, { Filters: ['searchBuilderConfig'], Search: ['searchText'], 'Regular expression': ['searchRegex'], 'Smart search': ['searchSmart'], 'Ignore case': ['searchCaseInsensitive'] });
     return { short: parts.join(' · '), inputs, settings, size: [{ label: 'Rows', value: 'Known when the panel is open.' }] };
 }

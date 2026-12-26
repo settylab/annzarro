@@ -23,7 +23,7 @@ const { recentLabels } = require('./dataset-open-logic');
 const navLogic = require('./nav-logic');
 
 /** Pixels a new window sits right of and below the window it was made from. */
-const CASCADE_OFFSET_PX = 24;
+const CASCADE_OFFSET_PX = 24; // contract-value-ok: a cascade step in pixels, not limits.unaskedPanels
 
 /**
  * A comparable form of a local path: one separator, no trailing separator (the root keeps its own),
@@ -160,7 +160,7 @@ const page = (id, label, command, extra = {}) => ({ id, label, action: 'run', co
  * The File menu's dataset items. macOS has one dialog for a file or a folder; Windows and Linux cannot
  * show one, so they get an item each. Opening items work with no window (`opens`): they make one.
  */
-function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, keepRunning }) {
+function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, keepRunning, agents = false }) {
     const mac = platform === 'darwin';
     const w = hasWindow;
     const wd = hasWindow && hasDataset;
@@ -185,6 +185,11 @@ function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, k
     recentItems.push({ id: 'clear-recent', label: 'Clear Menu', action: 'clear-recent', enabled: labelled.length > 0 });
     items.push({ id: 'open-recent', label: 'Open Recent', submenu: recentItems });
     items.push({ type: 'separator' });
+    // only when the server has agent connections on (agents-main.js asks it): the page opens its Agents panel
+    if (agents) {
+        items.push({ id: 'agents', label: 'Agents…', action: 'open-agents', opens: true });
+        items.push({ type: 'separator' });
+    }
     // left out (with the separator before it) when the app's configuration turns Refresh off (dataset.refresh)
     if (canRefresh) {
         items.push({ id: 'refresh-dataset', label: 'Refresh Dataset', action: 'refresh', enabled: wd });
@@ -277,9 +282,9 @@ function helpMenuItems({ platform, docs = DOCS_URL }) {
  * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens its own window (about-window.js), with the page's dialog content.
  */
-function menuTemplate({ platform, hasWindow = false, hasDataset = false, canBack = false, canForward = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL }) {
+function menuTemplate({ platform, hasWindow = false, hasDataset = false, canBack = false, canForward = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL, agents = false }) {
     const mac = platform === 'darwin';
-    const state = { platform, hasWindow, hasDataset, canBack, canForward, recents, canRefresh, panelTypes, keepRunning, docs };
+    const state = { platform, hasWindow, hasDataset, canBack, canForward, recents, canRefresh, panelTypes, keepRunning, docs, agents };
     return [
         ...(mac ? [{
             label: 'AnnZarro',
@@ -320,7 +325,7 @@ function enabledById(items, out = {}) {
  * ({left, bottom}, or {x, y, width, height}). With no usable box, the top left of the window, below the header.
  */
 function popupPosition(rect) {
-    const fallback = { x: 8, y: 40 };
+    const fallback = { x: 8, y: 40 }; // contract-value-ok: a window position in pixels, not limits.nameChars
     if (!rect || typeof rect !== 'object') return fallback;
     const x = Number.isFinite(rect.left) ? rect.left : rect.x;
     const bottom = Number.isFinite(rect.bottom) ? rect.bottom : (Number.isFinite(rect.y) ? rect.y + (Number.isFinite(rect.height) ? rect.height : 0) : NaN);
@@ -361,7 +366,7 @@ const SHELL_SETTINGS_VERSION = 2;
  */
 function normaliseShellSettings(raw, platform) {
     const r = raw && typeof raw === 'object' ? raw : {};
-    const abs = (p) => typeof p === 'string' && p.length > 0 && p.length < 4096 && !p.includes('\0')
+    const abs = (p) => typeof p === 'string' && p.length > 0 && p.length < 4096 && !p.includes('\0') // contract-value-ok: a character no path holds, not the handshake's field separator
         && (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\'));
     return {
         version: SHELL_SETTINGS_VERSION,
@@ -438,9 +443,9 @@ const KEEP_RUNNING_NOTICE = {
 
 // ── The token and Open in Browser ────────────────────────────────────────
 
-const TOKEN_HEADER = 'X-AnnZarro-Token';
-const SETTINGS_HEADER = 'X-AnnZarro-Settings';
-const TICKET_PATH = '/api/v1/desktop/browser-ticket';
+const TOKEN_HEADER = 'X-AnnZarro-Token'; // contract-value-ok: the desktop request token of v0.9.6, not a header of the agent contract
+const SETTINGS_HEADER = 'X-AnnZarro-Settings'; // contract-value-ok: the Settings window's second secret, not a header of the agent contract
+const TICKET_PATH = '/api/v1/desktop/browser-ticket'; // contract-value-ok: the browser-ticket route of the desktop shell, not the agent interface
 const ENTER_PATH = '/desktop/enter';
 
 /**

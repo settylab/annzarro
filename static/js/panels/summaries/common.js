@@ -45,6 +45,19 @@ export function changed(rows, label, value, fallback, text = String) {
     rows.push({ label, value: text(value) });
 }
 
+/**
+ * The rows of a summary, each told which top-level keys of the panel's configuration it shows (design 0100-view-diff 4, 11.3): `table` maps a row's
+ * label (a trailing number reads as "#": "Gene 2" is "Gene #") to its keys. The card names a differing key under "Other settings" unless a differing
+ * row accounts for it; the panel's own lists ignore `keys`. Returns the same list.
+ */
+export function keyed(rows, table) {
+    for (const row of rows) {
+        const keys = table[row.label] || table[row.label.replace(/ \d+$/, ' #')];
+        if (keys) row.keys = keys;
+    }
+    return rows;
+}
+
 /** The hidden levels of a colour row, as "N hidden", when the row has them. */
 export function hiddenText(setting) {
     const hidden = isObject(setting) && Array.isArray(setting.hiddenLevels) ? setting.hiddenLevels.length : 0;

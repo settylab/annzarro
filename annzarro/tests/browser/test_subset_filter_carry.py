@@ -19,6 +19,7 @@ import urllib.parse
 import numpy as np
 import pytest
 
+from annzarro.tests.browser import waits
 from annzarro.tests.browser.subset_menu_helpers import tick_levels
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
 from annzarro.tests.server.test_categorical_codes import _categorical
@@ -278,6 +279,51 @@ def test_a_condition_on_a_column_the_dataset_lacks_stays_when_another_is_added(s
         assert "cleared too" in page.inner_text("#subset-dormant-note")
         _apply_dialog(page)
         assert "where" not in (page.evaluate(INTENT) or {}), page.evaluate(INTENT)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+#: what the page packs for its address waits until `letGo` is called
+HOLD_THE_ADDRESS = """() => { const Real = window.CompressionStream, gate = new Promise((go) => { window.letGo = go; });
+    window.CompressionStream = class { constructor(format) {
+        const wait = new TransformStream({ async transform(chunk, out) { await gate; out.enqueue(chunk); } });
+        this.writable = wait.writable; this.readable = wait.readable.pipeThrough(new Real(format)); } }; }"""
+TILE = f".tile[data-tile-id='{PLOT}']"
+
+
+def test_the_kept_number_of_a_link_that_back_ended_does_not_reach_the_next_view(stores):
+    """A link without a view opens on the kept number of cells. Back ends it before it opens: the view opened next names no cells and shows all."""
+    base, (a, b, c) = stores
+    s = Session(base, width=1300, height=900)
+    page = s.page
+    try:
+        page.goto(_link(base, a))
+        page.wait_for_function(f"() => ({COUNT})() === '300' && document.querySelector('.js-plotly-plot')?._fullLayout", timeout=60_000)
+        page.evaluate("async () => { (await import('/static/js/utils/subset-carry.js')).saveKept(null, { size: 100 }); }")
+        page.click(f"{TILE} .tile-split-h")
+        page.wait_for_function("() => (history.state || {}).azIdx === 1", timeout=20_000)
+        page.evaluate(HOLD_THE_ADDRESS)
+        page.click(f"{TILE} .tile-close")
+        page.wait_for_selector(TILE, state="detached", timeout=20_000)
+        page.click("#btn-open-link")
+        page.fill("#open-link-field", _link(base, b).split("#")[0])
+        page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=30_000)
+        page.click("#open-link-open")
+        waits.expect_stays(lambda: page.evaluate(COUNT) == "300", "the case: the link waits for the entry of the view before it, which is held", page=page, seconds=2)
+        page.go_back()
+        page.evaluate("() => window.letGo()")
+        # the change was on its way to the history: it is written as its entry, and Back shows that one
+        page.wait_for_function("() => (history.state || {}).azIdx === 2", timeout=20_000)
+        waits.expect_stays(lambda: page.evaluate(COUNT) == "300" and "a.zarr" in page.inner_text("#dataset-button"),
+                           "the case: Back ended the link, so its dataset must not open", page=page, seconds=2)
+        page.click("#btn-open-link")
+        page.fill("#open-link-field", _link(base, c))
+        page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=30_000)
+        page.click("#open-link-open")
+        page.wait_for_function("() => /^\\s*c\\.zarr/.test(document.getElementById('dataset-button').textContent)"
+                               " && /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60_000)
+        assert page.evaluate(COUNT) == "500", "every cell of the view opened next"
         assert s.errors == [], s.errors
     finally:
         s.close()

@@ -64,6 +64,10 @@ STORAGE_INVENTORY = (
      "Your choice"),
     ("annzarro_session_style", "The plot look you made the session default, for this tab only (session storage)",
      "Your choice"),
+    ("annzarro.previewsKept", "Only where agents are on: the random ids of the previews of an agent\u2019s proposal you kept, for this tab only (session storage)", "Technical"),
+    ("annzarro.previewWall", "Only where agents are on: the history position of a preview you discarded, so Redo does not step into it (session storage)", "Technical"),
+    ("annzarro.previewOpen", "Only where agents are on: the random id and history position of the preview on screen and short codes of its address, so a reload returns to your own view (session storage)", "Technical"),
+    ("annzarro.noIntentOnce", "Only where agents are on: a mark for one reload that the filter choice on screen is not to be kept (session storage)", "Technical"),
     ("annzarro.structure-search", "The regex and case switches of the Dataset information search", "Your choice"),
     ("annzarro.linkConfirm", "Your \u201cDon't ask again in this browser\u201d for a link opened from the address bar (the value off): an ordinary link then opens at once; a very large one still asks", "Your choice"),
     ("annzarro.declinedLinks", "The links from the address bar you canceled in this tab (session storage, this tab only): a short fingerprint of each, never the link or its view, so a reload or Back asks again instead of opening it", "Your choice"),
@@ -71,6 +75,13 @@ STORAGE_INVENTORY = (
      "default panel set when they open; it only stops the question and never opens anything by itself", "Your choice"),
     ("annzarro:external-ok", "Your \u201cAlways\u201d or \u201cNever\u201d for each outside service of the Gene Set panel",
      "Your choice"),
+    ("annzarro-agent-owner:<instance>", "Only where agents are on and this AnnZarro has no sign-in: the owner token of a page you "
+     "unlocked with annzarro agent unlock, kept for that AnnZarro until it stops or you press Lock; never a cookie", "Your choice"),
+    ("annzarro-agent-visitor:<instance>", "Only where visitors may connect agents and you chose to go on as a visitor: the secret that shows that "
+     "this browser's agents are yours. The server forgets it 12 hours after your last page was seen; never a cookie", "Your choice"),
+    ("annzarro-agent-page:<instance>", "Only where agents are on: a random id of this tab (session storage), so that an agent you connect here still "
+     "belongs to this page after a reload", "Technical"),
+    ("annzarro-agent-told:<instance>", "Only where agents are on: which messages about agents you dismissed (at most 50 random ids with a time)", "Technical"),
     ("annzarro_autosave", "The panel layout, dataset and focus of one window or tab, offered at your next visit (one key "
      "per window, annzarro_autosave:<window id>; one that closed is kept with the earlier sessions)", "Convenience"),
     ("annzarro_window", "A random id of this tab (session storage), so a reload finds the tab's own autosave again; "

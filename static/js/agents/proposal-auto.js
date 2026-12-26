@@ -1,0 +1,141 @@
+/**
+ * What a level above Ask does in the page that holds it (M3 contract 8.2). A proposal that arrives is applied without a press only when
+ * the server says this page holds a level that covers it, the tab is visible, the dataset is the proposal's, nothing is asking the user
+ * something and the page is idle; one at a time; otherwise it waits as a card. The server decides again at the accept, and nothing is
+ * applied before its yes (`acceptProposal`, the function behind the Accept button). Each change is announced at once with Undo; three
+ * Undos within an hour set that agent back to Ask.
+ */
+import { h, button, quoted, framedBlock } from './dom.js';
+import { openDialog } from './modal.js';
+import { isOfOpen } from './open-dataset.js';
+import { enums, limits, ms } from './contract.js';
+import { named } from './enum-names.js';
+
+const LEVEL = named(enums.levels);
+const MODE = named(enums.proposalModes);
+// the outcome of an apply is the phase the page settled the proposal in (proposal-apply.js)
+const PHASE = named(enums.proposalPhases);
+
+const ACTING_MS = 3000;
+/** How many changes the notice names before "and N more" (chosen); Review has them all. */
+const NAMED = 3;      // contract-value-ok: a length of the notice, not the number of Undos
+
+/** What the page itself found changed, in an element of its own: never a sentence beside the agent's words. `null`: the comparison failed. */
+function foundBlock(lines, most = Infinity) {
+    if (!lines) return h('p', { class: 'agents-found small mb-1', text: 'AnnZarro could not list what changed.' });
+    if (!lines.length) return h('p', { class: 'agents-found small mb-1', text: 'AnnZarro found nothing changed.' });
+    const more = lines.length > most ? [h('li', { text: `and ${lines.length - most} more` })] : [];
+    return h('div', { class: 'agents-found small' }, h('strong', { text: 'What AnnZarro found changed' }),
+        h('ul', { class: 'mb-1 ps-3' }, ...lines.slice(0, most).map((text) => h('li', { text })), ...more));
+}
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const UNDO_WINDOW_MS = ms('undoWindowS');
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const UNDOS = limits.undosMax;
+
+/**
+ * @param {object} env - {api, page, holder, gate (draw-gate.js createIdleGate), state(), host() (app/proposal-host.js), accept (proposal,
+ *   opts), visible(), blocked(), changed(), now, setTimer}
+ */
+export function createAutoApply(env) {
+    const { api, page, holder, gate, state, host, accept } = env;
+    const now = env.now || Date.now;
+    const setTimer = env.setTimer || ((fn, ms) => globalThis.setTimeout(fn, ms));
+    const changes = [];             // {grant, position, ids, undone}: what was applied unasked
+    const undos = new Map();        // grant id -> times of the user's Undos
+    let chain = Promise.resolve();
+    let acting = null;
+    let watching = false;
+
+    /** Whether this page may apply `proposal` without asking, as far as the page can tell. */
+    function mayTry(proposal) {
+        const seen = state();
+        const grant = seen && (seen.grants || []).find((g) => g.id === proposal.grant);
+        if (!grant || grant.paused || seen.paused || grant.level_page !== page || !holder.holds(grant.id)) return false;
+        if (!(grant.level === LEVEL.change || (grant.level === LEVEL.add && proposal.mode === MODE.add))) return false;
+        const open = host() && host().dataset();
+        return env.visible() && !env.blocked() && isOfOpen(proposal, open);
+    }
+    const pending = (proposal) => ((state() && state().proposals) || []).some((p) => p.id === proposal.id);
+
+    function undone(change) {
+        change.undone = true;
+        const at = [...(undos.get(change.grant) || []), now()].filter((t) => now() - t < UNDO_WINDOW_MS);
+        undos.set(change.grant, at);
+        if (at.length < UNDOS) return;
+        undos.delete(change.grant);
+        holder.choose(change.grant, LEVEL.ask).then(() => env.changed()).catch((error) => console.warn('The level was not lowered:', error));
+        host().notify('Agents', `${quoted(change.name)} asks again: you undid its last ${UNDOS} changes.`, 'info');
+    }
+
+    /** A Back, the Undo button or the notice's Undo: an entry an agent wrote is no longer on screen. */
+    function watch() {
+        if (watching) return;
+        watching = true;
+        host().onStep(() => {
+            for (const change of changes) if (!change.undone && change.position && host().position() < change.position) undone(change);
+        });
+    }
+
+    async function undo(change) {
+        if (change.undone) return;
+        if (change.ids) {
+            host().removePanels(change.ids);
+            undone(change);
+        } else if (host().position() >= change.position) {
+            await host().back(change.position, null);
+        }
+    }
+
+    async function review(proposal, lines) {
+        let got;
+        try { got = await api.proposal(proposal.id); } catch { host().notify('Agents', 'This proposal is no longer kept.', 'info'); return; }
+        const dialog = openDialog({
+            title: `Proposal from ${quoted(got.agent)}`,
+            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, `${got.agent} wrote`), ...(lines === undefined ? [] : [foundBlock(lines)])],
+            footer: [],
+        });
+        dialog.el.querySelector('.modal-footer').append(button('Close', () => dialog.hide()));
+        dialog.show();
+    }
+
+    function tell(proposal, change, lines) {
+        const message = proposal.mode === MODE.add
+            ? `${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
+            : `${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
+        const choices = [...(change.position || change.ids ? [{ key: 'undo', label: 'Undo', primary: true }] : []), { key: 'review', label: 'Review' }];
+        // no focus: a change nobody pressed for must not put the next Enter on its Undo
+        host().ask('Agents', message, choices, { type: 'info', focus: '', detail: lines === undefined ? null : foundBlock(lines, NAMED) })
+            .then((choice) => (choice === 'undo' ? undo(change) : choice === 'review' ? review(proposal, lines) : null))
+            .catch((error) => console.warn('The notice of a change was not answered:', error));
+    }
+
+    async function apply(proposal) {
+        if (!mayTry(proposal)) return;
+        const still = () => mayTry(proposal) && pending(proposal);
+        if (!(await gate.whenIdle(() => !still())) || !still()) return;
+        watch();
+        const before = proposal.mode === MODE.add ? new Set(host().panelIds()) : null;
+        const result = await accept(proposal, { auto: true });
+        if (result.status !== PHASE.accepted) return;
+        const change = { grant: proposal.grant, name: proposal.agent, position: result.position, undone: false,
+            ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
+        changes.push(change);
+        acting = { name: proposal.agent, until: now() + ACTING_MS };
+        env.changed();
+        setTimer(() => env.changed(), ACTING_MS + 50);
+        tell(proposal, change, result.lines);
+    }
+
+    return {
+        /** A proposal this page sees for the first time. Judged once: what may not be applied now stays a card. */
+        arrived(proposal) {
+            if (!mayTry(proposal)) return;
+            chain = chain.then(() => apply(proposal)).catch((error) => console.warn('A proposal was not applied:', error));
+        },
+        /** The name of the agent whose change the button announces now, or null. */
+        acting: () => (acting && now() < acting.until ? acting.name : null),
+        /** Resolves when the proposals that arrived so far are dealt with (tests). */
+        settled: () => chain,
+    };
+}

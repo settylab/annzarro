@@ -55,6 +55,13 @@ def connect_src(engine: Optional[PolicyEngine], user: Optional[str] = None) -> s
 APP_PAGE_SOURCES = "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 
 
+#: the agents' stage document calls nobody but this server (M2 contract 3h item 5). ``'self'`` for code, ``data:`` and ``blob:`` for the
+#: images Plotly and the export make, inline styles as the page has them. Sent as a header and, because with login off the page hands the
+#: document to the frame as ``srcdoc`` (no header reaches it), as a ``<meta>`` of the document too. ``frame-ancestors`` is header-only.
+STAGE_POLICY = ("default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'")
+
+
 def app_page_sources(inline_script_hash: Optional[str] = None) -> str:
     """``APP_PAGE_SOURCES``, with the one inline script the page has (its import map, static_versions.py)
     admitted by its hash: it holds no code, only the names of files."""
@@ -63,15 +70,29 @@ def app_page_sources(inline_script_hash: Optional[str] = None) -> str:
     return APP_PAGE_SOURCES.replace("script-src 'self'", f"script-src 'self' {inline_script_hash}", 1)
 
 
+def stage_policy(inline_script_hash: Optional[str] = None) -> str:
+    """``STAGE_POLICY``, with the stage document's import map admitted by its hash as on the app page: a navigated stage frame
+    (sign-in on, the desktop lane) gets this header and no other, and without the hash the browser refuses the map."""
+    if not inline_script_hash:
+        return STAGE_POLICY
+    return STAGE_POLICY.replace("script-src 'self'", f"script-src 'self' {inline_script_hash}", 1)
+
+
 def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str] = None,
-          external: bool = True, app_page: bool = False,
+          external: bool = True, app_page: bool = False, framed_by_self: bool = False,
           inline_script_hash: Optional[str] = None) -> Response:
     """Put the CSP on an HTML document's response. ``external`` False (the login
     page) allows no external host whatever the policy says. The policy decides
     per requester, so the document is never cached or shared. ``app_page`` adds
-    ``APP_PAGE_SOURCES`` (the app's own page, whose one inline script is its import map)."""
+    ``APP_PAGE_SOURCES`` (the app's own page, whose one inline script is its import map). ``framed_by_self`` (the agents' stage
+    document, and nothing else) lets this origin's own pages frame it: ``frame-ancestors 'self'`` instead of ``'none'``."""
     policy = connect_src(engine if external else None, user)
-    response.headers["Content-Security-Policy"] = f"{policy}; {app_page_sources(inline_script_hash)}" if app_page else policy
+    page_sources = app_page_sources(inline_script_hash)
+    if framed_by_self:
+        page_sources = page_sources.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+    response.headers["Content-Security-Policy"] = f"{policy}; {page_sources}" if app_page else policy
+    if framed_by_self:
+        response.headers["Content-Security-Policy"] = f"{stage_policy(inline_script_hash)}; frame-ancestors 'self'"
     response.headers["Cache-Control"] = "no-store"
     vary = response.headers.get("Vary")
     if "cookie" not in (vary or "").lower():

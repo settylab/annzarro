@@ -144,7 +144,7 @@ test('STRING enrichment: mapping states 5 of 6 (NOTAGENE not found); a term name
     const cov = a.coverage(result, base(a));
     assert.equal(cov.shown, 5);
     assert.equal(cov.total, 6);
-    assert.match(cov.lines()[0], /STRING: not found by the service \(1 gene\): NOTAGENE/);
+    assert.match(cov.lines()[0], /STRING: not found by the service \(1 gene\): 'NOTAGENE'/);
     // enrichment is asked for with the STRING ids, not the names
     const enr = i.calls.find(c => /json\/enrichment$/.test(c.url));
     assert.ok(enr.opts.form.identifiers.split('\r').every(s => s.startsWith('9606.ENSP')));
@@ -432,7 +432,7 @@ test('the genes not found: all of them in the strip\'s breakdown, its line kept 
     const cov = mappedCoverage(5, genes, missing, 'STRING');
     assert.equal(cov.gaps[0].names.length, 165);
     assert.deepEqual([...cov.gaps[0].names], missing);
-    assert.equal(cov.gaps[0].detail, 'G5, G6, G7, G8, G9, and 160 more');
+    assert.equal(cov.gaps[0].detail, "'G5', 'G6', 'G7', 'G8', 'G9', and 160 more");
 });
 
 test('FDR within category: the column says so, and a note when the table pools categories (or sources)', async () => {

@@ -144,28 +144,39 @@ LONG = {
 }
 
 
-def _seconds(text, rounds=3):
-    """The fastest of ``rounds``: what else the machine does only adds."""
+def _seconds(cut, text, rounds=3):
+    """The fastest of ``rounds``, in this thread's own computing time: what else the machine does is not in it."""
     took = []
     for _ in range(rounds):
-        start = time.perf_counter()
-        path_display.hide(text, "bob")
-        took.append(time.perf_counter() - start)
+        start = time.thread_time()
+        cut(text)
+        took.append(time.thread_time() - start)
     return min(took)
+
+
+def holds_to_the_length(cut, text, n):
+    """Four times the text takes ``cut`` about four times as long, sixteen times where the time is quadratic. ``text(n)`` is made longer until it can
+    be timed (``floor``), so a slow pattern is found at a short text and a fast one is timed at some 500,000 characters. Where the bound does not hold
+    both are timed again, the best of three: a busy machine does not count."""
+    floor = 0.1                   # chosen: far above what getting the memory for a long match adds (some 50 ms, once)
+    while (took := _seconds(cut, text(n))) < floor and n < 128_000:
+        n *= 4
+    short, long = text(n), text(4 * n)
+    allowed = 8 * max(1, len(long) / len(short) / 4)          # chosen: between 4 and 16 (nested JSON grows in steps of its own)
+    longer = float("inf")
+    for again in range(3):
+        took = min(took, _seconds(cut, short)) if again else took
+        longer = min(longer, _seconds(cut, long, rounds=1 if took > 1 else 3))
+        grown = longer / max(took, floor)
+        if grown < allowed:
+            return
+    raise AssertionError(f"{len(short)} to {len(long)} characters: {grown:.1f} times as long")
 
 
 @pytest.mark.parametrize("kind", LONG)
 def test_the_time_grows_with_the_length_of_the_text_not_with_its_square(one_root, kind):
-    """Four times the text takes about four times as long, sixteen times where the time is quadratic. The text is made longer until it
-    can be timed (``floor``), so a slow pattern is found at a short text and a fast one is timed at some 500,000 characters."""
     one_root("/srv/data")
-    floor, n = 0.1, 8000          # chosen: far above what getting the memory for a long match adds (some 50 ms, once)
-    while (took := _seconds(LONG[kind](n))) < floor and n < 128_000:
-        n *= 4
-    short, long = LONG[kind](n), LONG[kind](4 * n)
-    grown = _seconds(long, rounds=1 if took > 1 else 3) / max(took, floor)
-    allowed = 8 * max(1, len(long) / len(short) / 4)          # chosen: between 4 and 16 (nested JSON grows in steps of its own)
-    assert grown < allowed, f"{len(short)} to {len(long)} characters: {grown:.1f} times as long"
+    holds_to_the_length(lambda text: path_display.hide(text, "bob"), LONG[kind], 8000)
 
 
 @pytest.mark.parametrize("text, want", [("\\" * 500_000, "\\" * 500_000), ("\\" * 500_000 + " /srv/data/x", "\\" * 500_000 + " x")],

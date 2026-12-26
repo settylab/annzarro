@@ -457,18 +457,34 @@ STORAGE_KEYS = {
     "annzarro_memory_margin": "static/js/utils/memory-guard.js",
     "annzarro_memory_tried": "static/js/utils/memory-guard.js",
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
+    "annzarro-agent-owner:": "static/js/agents/owner.js",
+    "annzarro-agent-visitor:": "static/js/agents/visitor.js",
+    "annzarro-agent-page:": "static/js/agents/page-identity.js",
+    "annzarro-agent-told:": "static/js/agents/told.js",
+    "annzarro.previewsKept": "static/js/app/preview-entry.js",
+    "annzarro.noIntentOnce": "static/js/app/preview-entry.js",
+    "annzarro.previewWall": "static/js/app/preview-entry.js",
+    "annzarro.previewOpen": "static/js/app/preview-entry.js",
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events (annzarro:edit-step, annzarro:edit-copy: the desktop Edit menu asks the page to undo, redo or copy), file names, metadata in exported files
 NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-build", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
+               "annzarro:open-agents",   # the desktop menu's DOM event (File > Agents...): nothing is stored under it
                "annzarro:memory-changed", "annzarro:notify", "annzarro:try-3d", "annzarro:panels-changed", "annzarro:table-filtered", "annzarro:themechange", "annzarro_plot", "annzarro-recipe",
-               "annzarro-view"}   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
+               "annzarro-view",   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
+               "annzarro.core.group_statistics:STATISTIC_IDS", "annzarro.core.group_statistics:SCALINGS", "annzarro.core.gene_score:METHODS",
+               "annzarro.core.binning:METHODS",   # the server's lists of the page's methods (utils/definitions.js FAMILY_LINKS): Python names, never storage
+               "annzarro-stage", "annzarro-agents"}   # meta marks: the stage frame (M2-CONTRACT 3c) and agents on (admin page)
 #: the only source files that touch localStorage or sessionStorage; a new one needs a look at what it keeps
 STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/app/view-arrival.js", "static/js/main.js",
                  "static/js/panels/gene-set.js", "static/js/utils/memory-guard-ui.js", "static/js/utils/theme.js",
                  "static/js/utils/site-storage.js", "static/js/utils/convenience-storage.js",
                  "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js", "static/js/utils/session-marker.js",
                  "static/js/utils/structure-search.js", "static/js/utils/session-style.js",
-                 "static/js/utils/link-confirm.js"}
+                 "static/js/utils/link-confirm.js",
+                 "static/js/utils/subset-carry.js",   # the kept subset choice of the tab (key annzarro.subsetSize:), already inventoried
+                 "static/js/stage/stage-mode.js",     # replaces the stores with memory in the hidden drawing frame: it keeps nothing
+                 "static/js/agents/boot.js", "static/js/agents/dormant.js",
+                 "static/js/app/preview-entry.js"}   # which previews of a proposal were kept, for the tab
 
 
 def js_files():

@@ -1,0 +1,186 @@
+/**
+ * The page's calls to the agent routes (M2 contract, section 3; every route is under `<root>/api/v1/agent/`).
+ *
+ * Page routes take the session (login on) or, with login off, the owner token or a visitor's secret in a header of its own (visitor.js), never a bearer token and
+ * never a cookie of ours: this module sets no `Authorization` header and stores nothing in a cookie. Every call that changes state goes
+ * through `csrfFetch`, which adds the CSRF token. A `403 {"error": "locked"}` is raised as an `AgentApiError` with `code: 'locked'`.
+ */
+import { appUrl } from '../utils/app-url.js';
+import { csrfFetch } from '../utils/csrf.js';
+import { readJson } from '../utils/load-scope.js';
+import { proofHeaders } from './visitor.js';
+import { headers, contract, routes } from './contract.js';
+import { heldAgainst } from './open-dataset.js';
+
+export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Whether this AnnZarro has the route of New key (contract 0.10.0, 5.5). */
+export const canMakeKey = !!routes.new_key;
+
+class AgentApiError extends Error {
+    constructor(status, code, message, data = null) {
+        super(message || code || `HTTP ${status}`);
+        this.data = data;
+        this.name = 'AgentApiError';
+        this.status = status;
+        this.code = code || null;
+    }
+}
+
+/**
+ * @param {object} [env]
+ * @param {Function} [env.fetchImpl] - defaults to the page's fetch
+ * @param {() => string|null} [env.getOwner] - the owner token, or null
+ * @param {() => string|null} [env.getVisitor] - the visitor's secret, or null
+ * @param {() => string|null} [env.getPage] - the page's id (page-identity.js): what an answer says of an agent's page is as seen from it
+ * @param {() => string|null} [env.getOpen] - the dataset this page has open: the server says of every row of the state whether it is of that one
+ * @param {(path: string) => string} [env.url] - turns `/api/v1/agent/...` into this page's address
+ */
+export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getVisitor = () => null, getPage = () => null, getOpen = () => null, url = appUrl } = {}) {
+    let instance = null;
+    const sent = new WeakMap();      // of an answer: the proof its request carried, which may not be the one this browser keeps by then
+
+    async function call(method, path, body, extra = {}, more = {}) {
+        const proof = { owner: getOwner(), visitor: getVisitor() };
+        const init = { ...more, method, credentials: 'same-origin', cache: 'no-store',
+            headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra, ...proofHeaders(proof.owner, proof.visitor) } };
+        if (body !== undefined) init.body = JSON.stringify(body);
+        const target = url(`${contract.api}/${path}`);
+        const response = method === 'GET' ? await fetchImpl(target, init) : await csrfFetch(target, init, { fetchImpl });
+        const seen = response.headers && response.headers.get ? response.headers.get(INSTANCE_HEADER) : null;
+        if (seen) instance = seen;
+        sent.set(response, proof);
+        return response;
+    }
+
+    async function json(response) {
+        const data = await readJson(response);
+        if (!response.ok) {
+            const code = data && typeof data.error === 'string' ? data.error : null;
+            throw Object.assign(new AgentApiError(response.status, code, data && typeof data.message === 'string' ? data.message : null, data), { sent: sent.get(response) });
+        }
+        return data;
+    }
+
+    const post = async (path, body = {}) => json(await call('POST', path, body));
+    const asPage = (path, more = {}) => {
+        const said = new URLSearchParams(Object.entries({ page: getPage(), ...more }).filter(([, value]) => value)).toString();
+        return said ? `${path}?${said}` : path;
+    };
+    /** A decision about an agent, or all: the answer shows them as this page sees them. */
+    const decide = (path, body) => post(asPage(path), body);
+    const id = (value) => {
+        if (!ID_SHAPE.test(String(value))) throw new Error('agent id has an unexpected form');
+        return encodeURIComponent(value);
+    };
+
+    return {
+        instance: () => instance,
+        /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
+        async me() {
+            try {
+                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } }); // contract-value-ok: the sign-in route, not the agent interface
+                return response.ok ? await readJson(response) : null;
+            } catch { return null; }
+        },
+        /** `hello`: no proof, nothing secret. null when the route is absent (agents off). */
+        async hello() {
+            const response = await call('GET', 'hello');
+            if (response.status === 404) return null;
+            return json(response);
+        },
+        /** Why agents are switched on and could not start (the route exists only then). null when there is no answer to show. */
+        async cannotStart() {
+            const response = await call('GET', 'cannot-start');
+            return response.ok ? readJson(response) : null;
+        },
+        /** The state answer, with the ETag sent back; `unchanged` on 304. */
+        async state(etag, load = null) {
+            const open = getOpen();
+            const response = await call('GET', asPage('state', { load: getPage() && load, open }), undefined, etag ? { 'If-None-Match': etag } : {});
+            if (response.status === 304) return { status: 'unchanged' };
+            if (response.status === 403) {
+                const data = await readJson(response);
+                if (data && data.error === 'locked') return { status: 'locked', sent: sent.get(response) };
+                throw new AgentApiError(403, data && data.error);
+            }
+            return { status: 'changed', state: heldAgainst(await json(response), open), etag: response.headers.get('ETag') };
+        },
+        /** Trade an unlock key for an owner token (login off). */
+        exchangeKey: (key) => post('owner', { key }),
+        /** A visitor's secret for this browser, where visitors may have agents. */
+        makeVisitor: async () => (await post('visitor')).visitor,
+        /** Lock (contract 3b): ends the token this request carries, on the server. */
+        async lockOwner() { await json(await call('DELETE', 'owner')); },
+        makePairing: () => post('pairing'),
+        async voidPairing() { await json(await call('DELETE', 'pairing')); },
+        // `version`, where a call takes it: the state the user saw when they chose. The server refuses to widen anything from an older one.
+        // `page`: the page an agent with a key belongs to from then on
+        allow: (grant, { datasets, every, seeView, version, page }) => decide(`grants/${id(grant)}/allow`, { datasets, ...(every ? { every: true } : {}), see_view: !!seeView, version, ...(page ? { page } : {}) }),
+        /** The connect string of a prompt, with an invitation that lives long enough: asked anew at every Copy. */
+        makePrompt: () => post('prompt'),
+        /** The request code the user pasted: that is the Allow for the agent that comes with it. */
+        paste: ({ request, page, datasets, every, seeView, replaces, version }) => post('requests', { request, page, datasets, ...(every ? { every: true } : {}), see_view: !!seeView, replaces: replaces || null, version }),
+        /** Use here and Move here. */
+        usePage: (grant, page, version) => decide(`grants/${id(grant)}/page`, { page, version }),
+        /** This load of the page closes, for the `count`-th time. The request outlives the page. */
+        bye: async (page, load, count) => json(await call('POST', `pages/${id(page)}/bye`, { load, count }, {}, { keepalive: true })),
+        /** A new key for AnnZarro: every agent ends. The route's name is the contract's, once there is one (`canMakeKey`). */
+        newKey: () => post(routes.new_key.path),
+        deny: (grant) => decide(`grants/${id(grant)}/deny`),
+        revoke: (grant) => decide(`grants/${id(grant)}/revoke`),
+        pause: (grant) => decide(`grants/${id(grant)}/pause`),
+        resume: (grant, version) => decide(`grants/${id(grant)}/resume`, { version }),
+        /** A level for this page, or keeping the one it holds (`renew`); `keepalive` for the request a closing page sends. */
+        level: async (grant, level, page, { version, renew = false, keepalive = false } = {}) => json(await call('POST', asPage(`grants/${id(grant)}/level`),
+            { level, page, version, ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
+        /** "Add this dataset": the one way a grant gains a dataset. */
+        addDataset: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
+        /** "Choose datasets…" of an allowed agent: all of them in one change, or none (`refused` names those that cannot be opened). */
+        addDatasets: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, add: true, version }),
+        /** "Take away": the agent loses this dataset, given by name or not; it always applies. */
+        takeAway: (grant, mark, version) => decide(`grants/${id(grant)}/scope`, { mark, remove: true, version }),
+        /** Datasets kept out of that rule, also before it is set: all of them or none. */
+        keepOut: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, keep_out: true, version }),
+        /** Datasets kept out, by the marks of their rows, are no longer. */
+        letBack: (grant, marks, version) => decide(`grants/${id(grant)}/scope`, { let_back: marks, version }),
+        /** The datasets the agent used under the rule, the last one first, and those kept out: the state only counts them. */
+        everyLists: (grant) => call('GET', `grants/${id(grant)}/every`).then(json),
+        /** Every dataset the user can open, for 7 days from now, or only the ones they name. */
+        everyDataset: (grant, every, version) => decide(`grants/${id(grant)}/every`, { every: !!every, version }),
+        /** What that would reach now. */
+        everyFound: () => call('GET', 'every').then(json),
+        /** The row's tick after Allow: `{see_view}` alone (contract C9). */
+        seeView: (grant, seeView, version) => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
+        scope: (grant, { dataset, images, values, version }) => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version }),
+        consent: (render, { always, version }) => post(`renders/${id(render)}/consent`, { always: !!always, version }),
+        cancelRender: (render) => post(`renders/${id(render)}/cancel`),
+        decline: (render) => post(`renders/${id(render)}/decline`),
+        /** The page form of a proposal: the card form with `document` (text) and `findings`. */
+        proposal: (pid) => call('GET', `proposals/${id(pid)}`).then(json),
+        async proposalImage(pid) {
+            const response = await call('GET', `proposals/${id(pid)}/image`);
+            if (!response.ok) throw new AgentApiError(response.status, null);
+            return response.blob();
+        },
+        acceptProposal: (pid, body) => post(`proposals/${id(pid)}/accept`, body),
+        declineProposal: (pid) => post(`proposals/${id(pid)}/decline`),
+        startGuide: (gid, body) => post(`guides/${id(gid)}/start`, body),
+        declineGuide: (gid) => post(`guides/${id(gid)}/decline`),
+        /** `keepalive` for the request a closing page sends. */
+        endGuide: async (gid, body, keepalive = false) => json(await call('POST', `guides/${id(gid)}/end`, body, {}, keepalive ? { keepalive: true } : {})),
+        proposalResult: (pid, body) => post(`proposals/${id(pid)}/result`, body),
+        /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
+        putView: async (body) => { await json(await call('PUT', 'view', body)); },
+        /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */
+        pauseAll: (paused = true, version = undefined) => decide('pause-all', { paused: !!paused, version }),
+        revokeAll: () => decide('revoke-all'),
+        activity: ({ agent, before } = {}) => {
+            const q = new URLSearchParams();
+            if (agent) q.set('agent', agent);
+            if (before) q.set('before', before);
+            return call('GET', `activity${q.toString() ? `?${q}` : ''}`).then(json);
+        },
+    };
+}

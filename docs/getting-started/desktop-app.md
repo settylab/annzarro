@@ -70,7 +70,8 @@ The app then behaves like `annzarro start` on your own computer:
   if that one is busy, also when another program takes it while the server starts. Login is off.
 - Only the app's own window can use that port. Each run makes a secret that the window sends with
   every request, and the server answers 403 to anything without it (another program on the
-  computer, another user's program, a web page that points a name at `127.0.0.1`). The address must
+  computer, another user's program, a web page that points a name at `127.0.0.1`). One address
+  needs no secret: `/agent`, a fixed text for agents that says nothing about your data. The address must
   also be exactly `127.0.0.1` and the port, so a request under another name is refused. A browser
   address copied from the app, or a share link pasted into a browser, therefore shows a page that
   says to use **Open in Browser** in the app, which gives that one browser access for the run
@@ -127,7 +128,8 @@ what it does. An update found while no window is open is offered when you open o
 **Menus.** The menu bar (macOS) or the menu (Windows and Linux, below) has these menus, and every item works on the
 window you are in; items that need a window or a dataset are greyed out until there is one.
 
-- **File**: **New Window**, the open items ({ref}`below <desktop-open-dataset>`), **Refresh Dataset**, **Save Panel Set...**, **Load Panel Set...**,
+- **File**: **New Window**, the open items ({ref}`below <desktop-open-dataset>`), **Agents...** (the panel of the AI agents you
+  let in; left out when the configuration switches agent connections off, {doc}`../user-guide/agents`), **Refresh Dataset**, **Save Panel Set...**, **Load Panel Set...**,
   **Copy Share Link**, **Open in Browser**, **Settings...** (`Ctrl+,`; on macOS it is in the **AnnZarro** menu as `Cmd+,`), and on
   Windows and Linux **Keep Running When the Window Is Closed** and **Quit**. **Settings...** always works, with or without a
   window ({ref}`below <desktop-settings>`).
@@ -186,6 +188,8 @@ the folder: the row then reads "The data folder is set by ANNZARRO_DESKTOP_DATA_
 access, data sources, panel switches and the public-site texts are settings of a shared server ({doc}`../deployment/admin`,
 {doc}`../deployment/lab-server`). The Settings page opens only in the app's own window: **Open in Browser** gives the browser
 the view, never the Settings. A browser that asks for it is told to choose **Settings...** in the app.
+Who may connect as an agent is decided in **File > Agents...**; the limits of agents are in the configuration file
+({doc}`../reference/configuration`).
 
 (desktop-open-in-browser)=
 ## Open in Browser

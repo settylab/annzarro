@@ -19,7 +19,7 @@ def _env(tmp_path):
 
 def _annzarro(tmp_path, *args):
     env = _env(tmp_path)
-    done = subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=env, capture_output=True, text=True, timeout=150)
+    done = subprocess.run([sys.executable, "-m", "annzarro.cli", *args], env=env, capture_output=True, text=True, encoding="utf-8", timeout=150)
     return done.returncode, done.stdout + done.stderr
 
 
@@ -44,6 +44,25 @@ def test_a_started_server_listens_when_the_command_returns_and_stop_ends_it(tmp_
         assert code == 0, said
         socket.create_connection(("127.0.0.1", port), timeout=5).close()
         assert _annzarro(tmp_path, "stop")[0] == 0
+    finally:
+        for pid in map(int, re.findall(r"PID: (\d+)", said)):
+            if psutil.pid_exists(pid):
+                psutil.Process(pid).kill()
+
+
+@pytest.mark.parametrize("mode", [["--detach"], []], ids=["detach", "foreground"])
+def test_a_second_start_on_its_port_leaves_the_running_servers_record(tmp_path, mode):
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    code, said = _start(tmp_path, port)
+    record = tmp_path / "home" / "server.json"
+    try:
+        assert code == 0, said
+        before = record.read_text()
+        code, again = _annzarro(tmp_path, "start", *mode, "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(tmp_path / "data"), "--no-browser")
+        assert code == 1, again
+        assert record.exists() and record.read_text() == before
+        assert _annzarro(tmp_path, "stop")[0] == 0 and not record.exists()
     finally:
         for pid in map(int, re.findall(r"PID: (\d+)", said)):
             if psutil.pid_exists(pid):
@@ -89,3 +108,34 @@ def test_where_nobody_may_look_the_server_is_left_running(monkeypatch):
         assert sleeper.poll() is not None
     finally:
         sleeper.kill()
+
+
+HOLDS = "import socket, sys, time; held = socket.create_server(('127.0.0.1', int(sys.argv[1]))); print('held', flush=True); time.sleep(float(sys.argv[2])); sys.exit('no app')"
+
+
+def _holds(seconds):
+    """A process that listens before it can answer, as a start with agents on does, and ends without an answer."""
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    return subprocess.Popen([sys.executable, "-c", HOLDS, str(port), str(seconds)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT), port
+
+
+def test_a_server_that_listens_and_ends_before_it_answers_did_not_start():
+    process, port = _holds(3)
+    try:
+        assert process.stdout.readline() == b"held\n"
+        said = server._wait_until_it_listens(process, port)
+        assert said and "it ended with exit code 1" in said and "no app" in said
+    finally:
+        process.kill()
+
+
+def test_a_server_that_listens_and_is_slow_to_answer_is_left_running():
+    process, port = _holds(60)
+    try:
+        assert process.stdout.readline() == b"held\n"
+        started = time.monotonic()
+        assert server._wait_until_it_listens(process, port, limit=3) is None
+        assert process.poll() is None and time.monotonic() - started >= 3
+    finally:
+        process.kill()

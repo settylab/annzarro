@@ -117,7 +117,7 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
     }
 
     /** Resolves true when the window's page is loaded, false after `ms` (or if the window closes first). */
-    function whenReady(entry, ms = 30000) {
+    function whenReady(entry, ms = 30000) { // contract-value-ok: how long a window may take to be ready, not limits.levelRenewS
         if (entry.ready) return Promise.resolve(true);
         return new Promise((resolve) => {
             const timer = setTimeout(() => {

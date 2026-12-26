@@ -15,7 +15,7 @@
 import { keyText, validKey, isSmallKey } from './order-schema.js';
 import { limit } from './limits.js';
 
-const MODES = Object.freeze(['except', 'only']);
+export const MODES = Object.freeze(['except', 'only']);
 const KNOWN = Object.freeze(['mode', 'keys']);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 

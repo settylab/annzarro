@@ -282,6 +282,17 @@ def _spell(parent, name):
     return name
 
 
+def _without_prefix(real):
+    r"""``real`` without the ``\\?\`` a Windows path may begin with, where that names the same file; else as it is."""
+    if not real.startswith("\\\\?\\"):
+        return real
+    plain = "\\\\" + real[8:] if real[4:8].upper() == "UNC\\" else real[4:]
+    try:
+        return plain if os.path.isabs(plain) and os.path.samefile(plain, real) else real
+    except (OSError, ValueError):
+        return real
+
+
 def canonical_spelling(path):
     """The real path of ``path``, each component spelled as its directory spells it.
 
@@ -289,9 +300,9 @@ def canonical_spelling(path):
     Unicode variant as typed, so a grant written ``/Srv/Atlas`` would never
     equal the ``/srv/atlas/x.zarr`` a listing hands out.
     """
-    real = os.path.realpath(path)
-    out = os.sep
-    for part in real.split(os.sep):
+    drive, below = os.path.splitdrive(_without_prefix(os.path.realpath(path)))
+    out = drive + os.sep          # a drive or share is on Windows only, and is spelled as ``realpath`` gives it, like the roots
+    for part in below.split(os.sep):
         if part:
             out = os.path.join(out, _name_on_disk(out, part))
     return out
@@ -491,7 +502,7 @@ def display_path(user, real):
             return os.path.basename(real)
         best = parent
     best = best.rstrip(os.sep)
-    return os.path.relpath(real, path_display.above(best, kept[best]) or os.sep)
+    return real[len(path_display.above(best, kept[best])):].strip(os.sep) or os.curdir
 
 
 # -- panel sets --------------------------------------------------------------------------
@@ -844,6 +855,11 @@ def remember_spelling(resolved, original):
 def spelled(path):
     """``path`` as the client wrote it (itself when it was not resolved)."""
     return g.get("requested_paths", {}).get(path, path)
+
+
+def is_admin(user):
+    """Whether ``user`` is an administrator (no grant restricts one)."""
+    return _is_admin(user)
 
 
 def restricted_user():

@@ -71,6 +71,10 @@ test('the app turns the Fred Hutch logo on for its own server, with no login', (
     assert.equal(env.ANNZARRO_INSTANCE_ID, 'abc');
 });
 
+test('the fixed server variables hold no secret: the run file copies the one the app hands over per run', () => {
+    assert.equal(createRequire(import.meta.url)('../../desktop/electron/server-env.json').ANNZARRO_REQUIRE_TOKEN, undefined);
+});
+
 test('the app switches on the desktop-only behaviour of the server (ELECTRON_MODE) as well as ELECTRON_APP', () => {
     const env = state.serverEnv('abc');
     assert.equal(env.ANNZARRO_ELECTRON_MODE, '1');

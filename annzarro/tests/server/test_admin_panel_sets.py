@@ -349,7 +349,7 @@ def test_rename_is_atomic_and_never_writes_through_a_link(app):
 
 
 def test_new_sets_are_the_owners_alone_and_an_existing_set_keeps_its_mode(app):
-    """In the state folder a new set is 0600 (a folder a group shares keeps the umask's mode,
+    """In the state folder a new set is 0600 (M2 item 17; a folder a group shares keeps the umask's mode,
     test_private_modes.py); an existing set keeps its mode through save, reassign and rename."""
     alice, root = _seed(app)
     sessions = panel_sets.directory(app.config)

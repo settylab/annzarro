@@ -40,7 +40,7 @@
 import { tagHtml, tagPopHtml } from './status-tag-pop.js';
 import { copyText } from './clipboard.js';
 import { makeStrip } from './status-strip-element.js';
-import { isPressed, watchPresses } from './strip-press.js';
+import { repaint } from './repaint.js';
 import { oitTag } from './oit-status.js';
 import { plotlyColorscale } from './color-scales.js';
 import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.js';
@@ -163,6 +163,8 @@ function stateOf(host) {
     }
     return s;
 }
+
+export const stripStateOf = (host) => _state.get(host) || null;       // read by app/headless-inspect.js
 
 /** Undo actions, supplied by the app (main.js); see registerStatusActions. */
 let _actions = { available: () => false, run: () => {} };
@@ -307,11 +309,10 @@ function paint(host) {
     const severity = cov.isComplete ? 'ok' : cov.severity;
     el.className = `${STRIP_CLASS} ${STRIP_CLASS}--${severity}`;
     el.dataset.reason = cov.isComplete ? 'ok' : cov.worstReason;
-    // compared with what was written, not with innerHTML, which the browser
-    // normalises
+    // compared with what was written, not with innerHTML, which the browser normalises
     const html = stripHtml(host, s);
-    if (el._html !== html && !isPressed(el)) {
-        el._body.innerHTML = html;
+    if (el._html !== html) {
+        repaint(el._body, html);
         el._html = html;
     }
     const said = saidText(s);
@@ -443,7 +444,12 @@ function wireStrips() {
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function'
         || document.__plotStatusWired) return;
     document.__plotStatusWired = true;
-    watchPresses(`.${STRIP_CLASS}`, closeAll, paint);
+    // A press outside a strip closes its popovers: a press, not a click, so
+    // the click a nudge opens a popover with (nudgeStatusTag) keeps it open
+    document.addEventListener('pointerdown', (e) => {
+        const strip = e.target.closest && e.target.closest(`.${STRIP_CLASS}`);
+        closeAll(strip && strip._host ? strip : null);
+    }, true);
     document.addEventListener('click', (e) => {
         // an action offered by a placeholder (drawPlaceholder's actions)
         const placeholder = e.target.closest && (e.target.closest('.filter-notice') || e.target.closest('.coverage-placeholder'));
@@ -476,8 +482,10 @@ function wireStrips() {
         if (tag) { setOpen(host, s.open === tag.dataset.tag ? null : tag.dataset.tag); return; }
         if (e.target.closest('.ps-summary')) setOpen(host, s.open === 'main' ? null : 'main');
     });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeAll();
+    document.addEventListener('keydown', (e) => {     // an Escape that closes a pop-over is used up: the Agents panel stays
+        if (e.key !== 'Escape') return;
+        if ([...document.querySelectorAll(`.${STRIP_CLASS}`)].some((strip) => strip._host && stateOf(strip._host).open)) e.preventDefault();
+        closeAll();
     });
     // the tick "Don't ask again for this panel", in a strip's pop-over or on a notice over the plot
     document.addEventListener('change', (e) => {
@@ -899,7 +907,7 @@ function putNotice(host, old, notice, extraClass) {
     el.dataset.state = notice.state; if (notice.work) el.dataset.work = notice.work; else delete el.dataset.work;      // work: for a headless export (headless.js placeholderOf)
     el.setAttribute('role', 'status');
     el._html = html;
-    el.innerHTML = html;
+    repaint(el, html);
     if (!old) {
         if (typeof getComputedStyle === 'function' && getComputedStyle(host).position === 'static') host.style.position = 'relative';
         host.appendChild(el);
@@ -946,9 +954,8 @@ export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
         + (todo ? `<div class="coverage-placeholder__do">${todo}</div>` : '')
         + `</div>`;
 
-    // The placeholder IS the statement here -- it occupies the whole panel
-    // body. Drop the strip left over from a previous successful render so
-    // the gap is stated once, not twice.
+    // The placeholder IS the statement: drop the strip of a previous render, so the gap is stated once.
+    stateOf(host).placeholder = { coverage: cov, say: say || null };       // read by app/headless-inspect.js
     if (stripAnchor(host)) {
         const s = stateOf(host);
         s.coverage = null;

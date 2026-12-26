@@ -8,6 +8,8 @@ configuration
 http-api
 python-api
 deep-links
+panel-schema
+mcp-tools
 wire-format
 architecture
 performance

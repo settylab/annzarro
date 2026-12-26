@@ -108,8 +108,9 @@ account cannot fill the log).
 The Users section lists the accounts with their last request, last sign-in, number of panel sets
 and any lockouts. An admin can add a user (with a typed password or a generated one, shown once and
 then gone), reset a password, grant or revoke admin, clear a lockout for one address or all, and remove
-a user. Resetting a password or removing a user ends that user's logins, and a running server sees
-every change without a restart.
+a user. Resetting a password or removing a user ends that user's logins and their agents (a user who
+changes their own password ends their agents too), and a running server sees every change without a
+restart.
 
 (admin-user-fields)=
 ### Fields
@@ -263,7 +264,11 @@ for a link between the check and the read.
 By default the server follows links (symlinks) in the data directories, inside stores too, wherever
 they point, because datasets are often provided as links. The server reads with its own account's
 permissions, so anyone who can write into a data directory can make it read any file that account can
-read. The section says so in a notice while this is on. Run the server under an account with the
+read. The exception, with this setting on or off, is AnnZarro's own: nothing in its state, cache or
+configuration folders, nor its users file or log, is ever read as dataset content; a link that leads
+there is refused. A data directory that lies inside one of those folders is served as data, and in one that is such a folder the
+datasets are. The
+section says so in a notice while this is on. Run the server under an account with the
 least permissions it needs, or set `server.follow_symlinks_outside: false` and restart: every local
 read for a dataset must then resolve inside `data_dir`, `allowed_dirs` or an added directory, and a
 dataset that is itself a link to somewhere outside them is refused as well
@@ -318,6 +323,7 @@ the same password confirmation as other admin changes. A page that is already op
 
 The Settings section is generated from the **policy registry**: one list of keys, each with a
 type, a default and a description, grouped by area (panels, outbound, data, limits, features, site and plot display).
+A number is saved when you leave its field or press Enter. If a change is refused, a message names the setting and says why.
 
 Every setting on the admin pages, here and in the other sections, has an info mark and a **Guide**
 link. Hover over the mark, or tab to it, for what the setting does, its default and what it
@@ -575,6 +581,120 @@ exists, and a restart reads every dataset again. What nothing detects, whatever 
 3. An element added or retyped without re-consolidating the metadata.
 4. Remote stores (`s3://`, `gs://`, `http(s)://`): there is no fingerprint at all.
 5. File systems whose modification times are wrong or coarse.
+
+(admin-agent-connections)=
+### Agent connections
+
+[`agent.connections`]{#policy-agent-connections}: `false` (the default) or `true`, set as `agent.connections` in the
+configuration file, or for one run with `annzarro start --agents`. Off, the server has no agent address (no route is registered,
+so there is nothing to refuse), the page carries no Agents button, lock icon or agent script, and nothing is written for agents in
+the state directory. The switch is read when the server starts, so a change needs a restart, and the Settings page shows it
+read-only. Leave it off on a public site.
+
+On, an agent can do something only for a user who has allowed it in AnnZarro. The server checks who that user is in one of four
+ways, and the address a request comes from never counts, loopback included:
+
+- **Login on:** the signed-in user, with the same forgery check as every other change.
+- **Login off:** the *owner*: a page unlocked with a one-time key. `annzarro start --agents` opens the browser at an address that
+  carries the key (in the fragment, which no log sees); later, `annzarro agent unlock` on the machine where AnnZarro runs, as the user
+  who started it, prints a new one to paste into the page. The proof that the requester is that operating-system user is a per-run
+  secret in `<state_dir>/run/`, a folder only that user may read: AnnZarro makes it with mode 0700 and closes it again when it is the
+  user's and open. The state directory itself must belong to that user and not be writable by group or others (0755 is fine), and
+  AnnZarro never changes its mode. Otherwise agent features stay **off**: the start says why, and the Agents button shows the reason
+  and the command that fixes it (to an administrator, or to a page opened on the same machine). An unlocked page stays unlocked for 7 days at most, and 24 hours unused
+  ({ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`).
+- **Login off, and `agent.visitors` on:** also every visitor. A visitor is one browser: it gets a secret of its own when the person
+  chooses **Go on as a visitor**, and keeps it. Over plain HTTP others on the network can read that secret
+  and then act as that visitor: see their agents, remove them and allow others in their name. A visitor cannot unlock or lock a page and cannot make a new key. The setting is off by default.
+- **The desktop app:** its own window.
+
+**The encrypted port.** AnnZarro opens a second port for agents, beside the page's. The start prints it:
+
+```text
+Agents connect to https://127.0.0.1:8001  key AZS1-...
+```
+
+The line names the loopback address where there is one; AnnZarro listens on every address the page has. Agents learn the port from
+the prompt, so nobody types it. Four things to do:
+
+- **Set `agent.port`** on a server that stays. Without it AnnZarro takes the port it used last, or the next free one after the page's, and a
+  firewall rule or a published container port needs one that does not change.
+- **Open that port** for the computers agents run on. It carries TLS that ends in AnnZarro: do not put it behind the web proxy; where a
+  proxy host stands in front, forward the port as plain TCP, with the same number, since agents use the host of the page's address. An agent that cannot
+  reach it uses the page's port, signed but, over plain HTTP, readable ({ref}`what each way leaves readable <checklist-agent-ways>`).
+- **Back up `<state_dir>/agent-identity/`.** It is how agents recognise this AnnZarro. Keep the copy as private as a password: whoever has it can
+  pose as this server to its agents. `annzarro agent new-key --now` replaces the key when a copy got lost; with login only an administrator can do it from the browser
+  ({ref}`AnnZarro's key <agents-new-key>`).
+- **Keep the state directory on a local disk** if many agents use the page's port. Each signed call writes a line there. On a network disk (NFS) that made a
+  call about 21 ms longer in our test, which limits all such agents together to about 70 calls a second (calculated). The encrypted port does not pay this.
+
+(agents-new-key)=
+#### AnnZarro's key
+
+Agents know AnnZarro by its key, which lies in the state directory's `agent-identity/` folder. `annzarro agent fingerprint` prints
+how agents recognise it, as the start does. Two commands change it, both on the machine where AnnZarro runs and without a restart:
+
+- `annzarro agent new-key` announces a new key that takes over in {limit}`identity.ANNOUNCED_S|/86400` days. An agent that connects in that time learns it by itself, and
+  no agent has to be connected again.
+- `annzarro agent new-key --now` is for when somebody may have copied AnnZarro's files. The new key holds at once, every agent has to
+  be connected again, a pairing code made before it no longer works, and open pages lock. Where it stops in the middle, run it again: it
+  is completed then.
+
+Make a new backup of the folder after either. An older one that is put back while AnnZarro runs is refused, and agents stay off until you
+restore the newer folder or run `annzarro agent new-key --now`; a restart takes the key that is there, so an older one brings the old key
+back then. Where the folder is lost, AnnZarro makes no new key by itself while agents were allowed with the old one: restore the folder, or
+run `annzarro agent new-key --now`.
+
+#### Codes, shared machines and settings
+
+**One-time codes.** A program without the `annzarro` program connects with a one-time code and then has a session or a token
+({ref}`how <agents-one-time-code>`). AnnZarro gives and takes these on a hosted site over HTTPS only, and refuses them everywhere else.
+
+A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to
+the machine, not the port on it). On a shared machine use login. The Agents panel says so while login is off.
+
+The settings below are read at start, like the switch.
+
+| Key | Meaning |
+|---|---|
+| [`agent.images`]{#policy-agent-images} | `on`, `ask` or `off` (default `on`): the most a user may give an agent in the way of drawings of a dataset; every dataset starts at `ask` (each drawing shows a card). `ask` removes "always"; `off` sends none. |
+| [`agent.values`]{#policy-agent-values} | `true` or `false`: whether a user may let an agent receive Values (exact coordinates and the numbers of plots): SVG drawings and the numbers of the plot specification. Not set, it is on without sign-in; with sign-in it is on only where AnnZarro can tell that one person alone reaches it ({ref}`the signs <agent-values-default>`). Every grant's tick for a dataset starts off, so nothing is given until the user ticks it. It holds for drawings and proposals already made: each answer follows the tick as it is then, and without Values an agent is told a stored panel set's cell names and texts only as placeholders. |
+| [`agent.every_dataset`]{#policy-agent-every-dataset} | `true` or `false`: whether a user may let an agent read every dataset the user can open, for 7 days at a time, in place of naming them. Not set, it is on and off as `agent.values` is. AnnZarro asks at each call whether the user may open the dataset, and Values are never part of it. For an administrator it reaches the datasets of all users. `false` ends it at the next call for agents that have it. Visitors never have it. |
+| [`agent.max_level`]{#policy-agent-max-level} | `ask`, `add` or `change`: the most a user may let an agent do without asking ({ref}`agents-levels`). Default `ask` with sign-in, `change` without. A change of the setting needs a restart, which also ends every level. |
+| [`agent.guides`]{#policy-agent-guides} | `true` or `false` (default `false`): whether an agent may offer to show a user where to press ({ref}`agents-guides`). The user starts or declines each guide and presses everything. |
+| [`agent.owner_max_age_h`]{#policy-agent-owner-max-age-h} | Without sign-in: hours after an unlock at which a page is locked again, used or not. A whole number from 1 to 2160; default 168 (7 days). A value outside stops the start. |
+| [`agent.owner_idle_h`]{#policy-agent-owner-idle-h} | Without sign-in: hours without a request from the page after which it is locked again. A whole number from 1 to 720, not above `agent.owner_max_age_h`; default 24. A value outside, or above the other, stops the start, so lowering `owner_max_age_h` under 24 means lowering this too. |
+| [`agent.renders_per_hour`]{#policy-agent-renders-per-hour} | Drawing requests per agent and hour (default 20; plots three times as many). |
+| [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
+| [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |
+| [`agent.render_keep_min`]{#policy-agent-render-keep-min} | Minutes drawings are kept (default 30). |
+| [`agent.public_url`]{#policy-agent-public-url} | The address agents should use, when it differs from the browser's. Its host is also accepted as the server's own name. Agent requests are accepted for any IP address, a loopback name, the configured host, the machine's own name and fully qualified name, this host and the names of `server.allowed_hosts`; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list. Any other name is refused as `unknown_host`. Set it when a proxy serves AnnZarro under a name that is not the machine's own. |
+| [`agent.reach_note`]{#policy-agent-reach-note} | One line for the text a user hands to an agent. |
+| [`agent.entrance`]{#policy-agent-entrance} | `true` or `false` (default `true`): whether `annzarro start` and `annzarro serve` open an address of its own for agents beside the page, with TLS 1.3 and AnnZarro's own key. The start prints the address and the key's fingerprint; `annzarro agent fingerprint` prints it again. `false`: no such address; the key is made all the same. Without sign-in, `annzarro agent unlock` does not work then, and only the browser tab that `annzarro start` opens is unlocked. A wrong value leaves agents off. |
+| [`agent.plain_http`]{#policy-agent-plain-http} | `true` or `false` (default `true`): whether agents that cannot reach that address may use the page's own port over plain HTTP. Each request is then signed by the agent and each answer by AnnZarro, so nobody on the way can change them or act as the agent. Others on the network can read them. `false`: such agents need the encrypted address, or a site with HTTPS. A wrong value leaves agents off. |
+| [`agent.port`]{#policy-agent-port} | The port of that address, from 1 to 65535. AnnZarro opens it on every address the page has, and always on `127.0.0.1` and `::1` as well. `0`, the default: the port used last, else the next free one of the 16 after the page's. A port set here and in use leaves agents off, and the log says so. |
+| [`agent.min_version`]{#policy-agent-min-version} | The oldest protection version agents may use, on the encrypted port and on the page's port alike. This AnnZarro has version 1 alone, so `1` is the only value; any other leaves agents off. |
+| [`agent.visitors`]{#policy-agent-visitors} | Without sign-in: `true` or `false` (default `false`): whether everybody who can open this AnnZarro may connect agents of their own, and not only the person who started it. With `true` you allow people nobody identified to use this computer's processor, memory and disk through their agents, within the limits each agent has. Such an agent reads what any page of this AnnZarro shows. One visitor cannot see or end another's agents, nor yours. A visitor and their agents end 12 hours after their last page was closed. With sign-in it does nothing: each user has agents of their own there. |
+| [`agent.max_visitors`]{#policy-agent-max-visitors} | With `agent.visitors`: how many visitors are kept at one time, from 1 to 1000 (default 32), each with up to five agents. A visitor without an agent makes room for a new one; where all have agents, a new one is refused until a place is free. One person can take all the places, by keeping that many pages with agents open; other visitors then cannot connect theirs. **New key** on your own page ends every agent and frees the places. Each visitor can fill up to 144 MB of the state directory with drawings and proposals. |
+
+(agent-values-default)=
+**When `agent.values` or `agent.every_dataset` is not set and sign-in is on**, users are offered what it allows only if all of this holds. In doubt it is off.
+
+- AnnZarro listens on this computer only (`server.host`), or `server.hosted` is `false`.
+- `server.proxy_count` is 0 and `agent.public_url` is not set.
+- There is exactly one account. A second one ends it at the next request, without a restart.
+- No signed-in request ever came through a proxy: none had a forwarding header (`X-Forwarded-For` and the like) or was made to another name than
+  this computer's own. An SSH tunnel to `localhost` is not a proxy. AnnZarro remembers a proxy it saw by an empty file, `came-through-a-proxy`, in the
+  state directory, also after a restart.
+
+When it goes off, agents lose at once what a tick had given them: numbers and SVG drawings, those already made too, and the access to every dataset. Set `agent.values: true` to offer
+Values whatever AnnZarro sees, and `false` to offer them never.
+
+A proxy in front that asks for its own sign-in must let `<prefix>/mcp`, `<prefix>/agent` and `<prefix>/api/v1/agent/` through: these authenticate
+themselves. (A proxy that sends HTTP Basic credentials is fine: the Agents page ignores a scheme other than `Bearer`.) Behind a proxy, set
+`server.proxy_count` to the number of proxies: a request that carries `Forwarded` or `X-Forwarded-*` headers while it is 0 is not
+treated as coming from this machine: without sign-in plain HTTP is then refused for it, and the owner's unlock and local pairing with it; with sign-in it counts as plain HTTP. Agents' kept
+view of the page is a file in the state directory's `run/` folder (private, 30 minutes at most, removed when the server stops).
 
 ### Outbound hosts
 
