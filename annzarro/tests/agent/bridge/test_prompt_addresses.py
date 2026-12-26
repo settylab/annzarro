@@ -216,12 +216,24 @@ def test_a_proxy_of_the_environment_that_was_not_used_is_named(site, monkeypatch
 # ---- nothing answers --------------------------------------------------------------------------------------------------------------------------
 
 def test_where_nothing_answers_the_user_is_told_the_tunnel(site, program):      # noqa: F811
-    other, port = program(_says("{}")), free_port()
-    said, failed = _connect(site, [other.url, "http://lab.invalid:8000"], site.prompt(port=port))
+    here, port = free_port(), free_port()
+    said, failed = _connect(site, [f"http://127.0.0.1:{here}", "http://lab.invalid:8000"], site.prompt(port=port))
     assert failed and said == (
-        f"This AnnZarro does not answer from this computer at `{other.url}` or `http://lab.invalid:8000`.\n"
-        f"Next: Tell the user: AnnZarro may have stopped. If it runs on another computer, run `ssh -N -L {other.port}:127.0.0.1:{other.port} "
+        f"This AnnZarro does not answer from this computer at `http://127.0.0.1:{here}` or `http://lab.invalid:8000`.\n"
+        f"Next: Tell the user: AnnZarro may have stopped. If it runs on another computer, run `ssh -N -L {here}:127.0.0.1:{here} "
         f"-L {port}:127.0.0.1:{port} lab.invalid` on this computer and leave it open. Then run this command again.")
+
+
+@pytest.mark.parametrize("more", [[], ["http://lab.invalid:8000"]], ids=["one address", "two"])
+@pytest.mark.parametrize("what", ["another key", "another program", "another site"])
+def test_what_answers_with_another_key_is_said_and_the_user_is_asked_about_a_new_one(site, make, program, what, more):      # noqa: F811
+    url = make("b").address if what == "another key" else program(_says("{}") if what == "another program" else _says("MARKER", "404 Not Found")).url
+    said, failed = _connect(site, [url, *more], site.prompt(port=0))
+    at = " or ".join(f"`{a}`" for a in [url, *more])
+    assert failed and said == (
+        f"This AnnZarro does not answer from this computer at {at}. Something else answered at `{url}`: AnnZarro with a new key, or another program. "
+        f"Nothing of the prompt was sent to it.\n"
+        f"Next: Ask the user whether AnnZarro was given a new key. If so, ask for a new prompt. If not, tell the user that another program answers at `{url}`.")
 
 
 @pytest.mark.parametrize("address", ["http://$(id):8000", "http://-oProxyCommand=x:8000", "http://a;b:8000", "http://a`b:8000"])
