@@ -360,9 +360,8 @@ export function groupingHasher(recipe, upstream) {
 }
 
 /**
- * A source's short name, the first part of its bins' labels: the gene or cell a `layer` or `obsp` source reads, a
- * dimension of an `obsm` matrix, the column of an `obs` source, and the panel's title for a source another panel makes.
- * @param {{type: string, key: string, column?: string}} source
+ * A source's short name, the first part of its bins' labels: the gene or cell a `layer` or `obsp` source reads, a dimension of an `obsm`
+ * matrix, the column of an `obs` source, the title of a panel behind it. @param {{type: string, key: string, column?: string}} source
  * @param {(source: Object) => (string|undefined)} [titleOf] - the title of the panel behind a source
  */
 // export-unused-ok: G8a titles a grouping as a source

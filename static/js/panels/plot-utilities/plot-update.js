@@ -49,7 +49,7 @@ import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large
 import { large3dPointSize, large3dOpacity, large3dLookTags } from '../../utils/large-3d-look.js';
 import { discCanaryLimit } from '../../utils/disc-canary.js';
 import { Config } from '../../config.js';
-import { cellInWords } from '../../utils/cell-in-words.js';
+import { cellInWords, cellAfterWords } from '../../utils/cell-in-words.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
@@ -1085,8 +1085,7 @@ export function loadColorDataAndUpdatePlot(container, plotContainer, settings, d
  * The status-strip tag of a LARGE cell plot whose focused cell the subset
  * does not show: large-plot mode draws no ring for it, so the strip says it,
  * and the tag's action goes to the part that shows it. A regular plot draws
- * the ring, and the header badge beside the focus control says it for every
- * panel, so it carries no tag: one fact, one place.
+ * the ring, and the badge beside the focus control says it for every panel.
  * @param {HTMLElement} plotContainer
  * @param {Object} data - the plot's data ({cells, large?})
  * @param {Object} settings
@@ -1100,11 +1099,10 @@ export function noteFocusOutside(plotContainer, data, settings, entityType = nul
   DataManager.locateCell(name).then(cell => {
     if (DataManager.getFocusedCell() !== name || !plotContainer.isConnected) return;
     if (!(cell && !cell.shown && cell.row !== null)) return clear();
-    const shown = cellInWords(name) === name ? ` ${name}` : '';
     setStatusTag(plotContainer, 'focus', {
       text: `${cellInWords(name)} not shown`,
-      title: `The focused cell${shown} is not in this part, so this plot has no marker for it`,
-      pop: { text: `The focused cell${shown} is not among the cells shown.`,
+      title: `The focused cell${cellAfterWords(name)} is not in this part, so this plot has no marker for it`,
+      pop: { text: `The focused cell${cellAfterWords(name)} is not among the cells shown.`,
              actions: [['focus-part', 'Go to its part']] }
     });
   }).catch(() => {});
