@@ -1986,6 +1986,10 @@
   "test_a_formula_that_reads_itself_is_an_error",
   "test_the_fold_of_the_filter_is_a_known_key"
  ],
+ "annzarro/tests/agent/test_check_misplaced_subset.py": [
+  "test_a_choice_of_cells_put_where_nothing_reads_it_is_said_once",
+  "test_a_subset_in_its_place_is_not_named"
+ ],
  "annzarro/tests/agent/test_check_reference_chains.py": [
   "test_a_group_statistic_column_that_is_only_shown_is_no_loop",
   "test_a_malformed_document_gives_its_own_finding_and_no_exception",
@@ -18516,6 +18520,7 @@
   "test_a_panel_id_of_250_characters_is_a_check_error",
   "test_a_pause_leaves_the_card_the_user_can_still_decide",
   "test_a_pending_or_paused_grant_may_not_propose",
+  "test_a_proposal_says_that_a_subset_put_elsewhere_is_not_read",
   "test_a_proposal_the_user_looks_at_is_not_superseded_until_it_is_discarded",
   "test_a_render_id_that_was_never_made_is_refused",
   "test_a_result_holds_no_condition_the_proposal_did_not_name",
@@ -18527,6 +18532,7 @@
   "test_a_second_proposal_supersedes_the_first_and_names_it",
   "test_a_set_as_the_app_saves_it_is_proposed_without_its_old_top_level_copy",
   "test_a_set_without_a_view_that_names_panels_at_its_top_is_refused",
+  "test_a_subset_that_cannot_be_read_is_refused",
   "test_a_valid_proposal_is_pending_and_its_hash_is_of_the_document_the_page_fetches",
   "test_a_wait_ends_after_25_seconds_and_a_pause_ends_it_sooner",
   "test_a_wait_on_an_ended_proposal_takes_no_mark_and_one_wait_at_a_time",
@@ -18591,12 +18597,14 @@
   "test_a_check_drawing_offers_its_images_inline_and_its_layout",
   "test_a_check_whose_set_had_no_layout_says_in_next_that_the_sizes_are_not_the_users",
   "test_a_dataset_outside_the_grant_is_refused",
+  "test_a_drawing_says_that_a_filter_put_elsewhere_is_not_read",
   "test_a_drawing_says_when_the_filter_it_was_asked_for_did_not_apply",
   "test_a_figure_is_read_through_its_reference_by_its_own_grant_only",
   "test_a_filter_of_sixty_values_is_judged_on_the_whole_body_not_on_the_record_cut_to_fifty",
   "test_a_finished_drawing_carries_its_code_linkage_and_a_reference_per_image",
   "test_a_queued_drawing_says_where_a_box_holds_few_values_and_which_key_has_no_effect",
   "test_a_set_with_errors_is_answered_with_its_findings_and_nothing_is_queued",
+  "test_a_subset_that_cannot_be_read_is_never_drawn_with_other_cells",
   "test_a_valid_set_is_queued_with_the_check_s_cleaned_document_and_recorded",
   "test_an_agent_reads_only_its_own_drawings_and_gets_references_not_bytes",
   "test_an_answer_that_did_not_wait_carries_the_pause_to_take_and_a_wait_reads_the_status_once",

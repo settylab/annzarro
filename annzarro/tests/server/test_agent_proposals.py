@@ -146,6 +146,18 @@ def test_warnings_are_returned_kept_and_counted(world):
     assert page["findings"] == made["findings"] and page["warnings"] >= 1
 
 
+@pytest.mark.parametrize("mode", ["replace", "add"])
+def test_a_subset_that_cannot_be_read_is_refused(world, mode):
+    refused = world.refused("check_failed", mode=mode, set=doc(subset={"n": None, "where": [{"type": "obs", "key": "A", "op": "in", "values": ["x"]}]}))
+    assert [(f["level"], f["code"], f["path"]) for f in refused["findings"]] == [("error", "bad_subset", "/view/subset")]
+    assert world.page.get("state").get_json()["proposals"] == []
+
+
+def test_a_proposal_says_that_a_subset_put_elsewhere_is_not_read(world):
+    made = world.ok(set=doc(constants={"subset": {"where": []}}))
+    assert [f["path"] for f in made["findings"] if f["code"] == "key_ignored"] == ["/view/constants/subset"]
+
+
 def test_add_with_a_subset_says_it_is_ignored(world):
     made = world.ok(mode="add", set=doc(subset=None))
     assert "subset_ignored_in_add" in [f["code"] for f in made["findings"]]

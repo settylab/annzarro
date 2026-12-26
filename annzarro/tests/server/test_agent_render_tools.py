@@ -41,6 +41,27 @@ def test_a_set_with_errors_is_answered_with_its_findings_and_nothing_is_queued(w
     assert renders.read(world.app.config)["requests"] == {}
 
 
+#: subsets the page cannot read, and would open with other cells for
+UNREADABLE = {"no col": {"n": None, "where": [{"type": "obs", "key": "A", "op": "in", "values": ["x"]}]}, "a text": "A == x", "a list": [{"col": "A", "op": "in", "values": ["x"]}],
+              "no such op": {"where": [{"col": "A", "op": "is", "value": "x"}]}}
+
+
+@pytest.mark.parametrize("subset", UNREADABLE.values(), ids=UNREADABLE)
+def test_a_subset_that_cannot_be_read_is_never_drawn_with_other_cells(world, subset):
+    gid, wanted = world.agent(), document()
+    wanted["view"]["subset"] = subset
+    out = call(world, gid, set=wanted)
+    assert out["status"] == "invalid" and [(f["level"], f["code"], f["path"]) for f in out["findings"]] == [("error", "bad_subset", "/view/subset")], out
+    assert renders.read(world.app.config)["requests"] == {}
+
+
+def test_a_drawing_says_that_a_filter_put_elsewhere_is_not_read(world):
+    gid, wanted = world.agent(), document()
+    wanted["view"]["filter"] = {"where": []}
+    out = call(world, gid, set=wanted)
+    assert out["status"] == "waiting_for_user" and [(f["code"], f["path"]) for f in out["findings"]] == [("key_ignored", "/view/filter")], out
+
+
 def test_a_dataset_outside_the_grant_is_refused(world):
     gid = world.agent()
     with pytest.raises(render_tools.ToolRefusal) as refused:
