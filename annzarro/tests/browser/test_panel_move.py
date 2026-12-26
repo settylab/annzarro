@@ -320,6 +320,19 @@ def test_the_preview_is_where_the_panel_lands(page, name, source, where, zone):
         assert abs(got - want) <= 3, (name, shown, landed)
 
 
+def test_a_panel_picked_up_at_the_top_does_not_scroll_the_page(page):
+    """Near the upper edge a drag scrolls up; at the top there is nothing to scroll."""
+    page.evaluate("""() => { window.__scrolled = []; const c = document.querySelector('.tile-container');
+        c.addEventListener('scroll', () => window.__scrolled.push(c.scrollTop)); }""")
+    for _ in range(4):
+        start_drag(page, A, at(page, B, "right"))
+        wait_zone(page, "beside:cell-plot-B:right")
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        page.wait_for_function("() => !document.body.classList.contains('az-panel-moving')")
+    assert page.evaluate("() => window.__scrolled") == []
+
+
 def test_nothing_changes_until_the_drop_and_the_preview_is_one_rectangle(page):
     rects = "() => [...document.querySelectorAll('.tile[data-tile-id]')].map(t => { const r = t.getBoundingClientRect(); return [t.dataset.tileId, r.x, r.y, r.width, r.height]; })"
     before = page.evaluate(rects)
