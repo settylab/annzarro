@@ -1,5 +1,5 @@
 /**
- * The list of share links that need no account, as the dialog of Share link and the admin page show it: open, on hold and ended apart, and in each row how the
+ * The list of share links that need no account, as the dialog of Share link and the admin page show it: on hold, open and ended apart, and in each row how the
  * link stands and how much it is used. The server decides everything (share_routes.py, share_usage.py).
  */
 import { formatBytes } from './admin/admin-format.js';
@@ -33,6 +33,10 @@ export function usedText({ state, last, opened, usage }) {
     return `Last used ${last} in ${many(opened, 'browser')}${much && ` \u00b7 ${much}`}`;
 }
 
+/** `text` in small print, each date and size in it in one piece. */
+const small = (text) => h('span', { class: 'small text-muted' },
+    ...text.split(/(\d{4}-\d\d-\d\d|[\d.]+ [KMGT]?B)/).map((part, i) => (i % 2 ? h('span', { class: 'text-nowrap', text: part }) : part)));
+
 const cells = (tag, texts) => h('tr', {}, ...texts.map((text) => h(tag, { text })));
 
 /** One link: for whom, the dataset, whose it is where that is somebody else, until when, its use, the days behind a press, and the buttons. */
@@ -43,7 +47,7 @@ function linkRow(link, act) {
         h('div', { class: 'share-link-about' },
             h('strong', { text: link.for || 'No name' }), h('span', { class: 'share-link-dataset', text: link.dataset }),
             link.mine ? null : h('span', { class: 'small', text: `Made by ${link.owner}` }),
-            h('span', { class: 'small text-muted', text: `${until}${link.state === 'waits' ? '' : ' \u00b7'} ${usedText(link)}` }),
+            ...(link.state === 'waits' ? [small(until), small(usedText(link))] : [small(`${until} \u00b7 ${usedText(link)}`)]),
             days.length ? h('details', { class: 'small' }, h('summary', { text: 'By day' }),
                 h('table', { class: 'share-days' }, h('thead', {}, cells('th', ['Day', 'Opened', 'Sent'])),
                     h('tbody', {}, ...days.map(([date, pages, bytes]) => cells('td', [date, String(pages), sent(bytes)]))))) : null),
@@ -66,7 +70,7 @@ export function linkList(act) {
     const show = { open: part(parts.open, h('h4', { class: 'share-part' })), waits: part(parts.waits, h('h4', { class: 'share-part' })),
         ended: part(parts.ended, h('summary', { class: 'share-part' })) };
     return {
-        el: h('div', {}, parts.open, parts.waits, parts.ended),
+        el: h('div', {}, parts.waits, parts.open, parts.ended),            // first what waits for a press
         show(links) {
             for (const [state, say] of [['open', (n) => `Open (${n})`], ['waits', (n) => `On hold (${n})`], ['ended', (n) => `Ended (${n})`]])
                 show[state](links.filter((link) => link.state === state), say);

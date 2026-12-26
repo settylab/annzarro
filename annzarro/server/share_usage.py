@@ -21,6 +21,7 @@ FILE = "share-usage.json"
 EMPTY = {"version": 1, "links": {}}
 #: chosen: seconds a worker adds up before it writes
 EVERY_S = 60
+MB = 1024 * 1024
 FORM = forms.whole(links=forms.Rows(forms.Rows([forms.NUMBER])))
 logger = logging.getLogger(__name__)
 
@@ -121,7 +122,8 @@ def forget(config, gone) -> None:
 
 
 def of(config):
-    """``of(id)``: ``{"pages", "bytes", "days": [[day, pages, bytes], ...]}`` of a link, the newest day first, up to a minute behind; None: not known."""
+    """``of(id)``: ``{"pages", "bytes", "days": [[day, pages, bytes], ...]}`` of a link, the newest day first, up to a minute behind; None: not known.
+    In whole megabytes: the length of an answer could tell which column it was."""
     from .agent.files import cached
     try:
         links = cached(_path(config), EMPTY, FORM).get().get("links", {})
@@ -129,6 +131,6 @@ def of(config):
         return lambda lid: None
 
     def one(lid):
-        days = [[day, *row[:2]] for day, row in sorted(links.get(lid, {}).items(), reverse=True)]
+        days = [[day, row[0], row[1] // MB * MB] for day, row in sorted(links.get(lid, {}).items(), reverse=True)]
         return {"pages": sum(d[1] for d in days), "bytes": sum(d[2] for d in days), "days": days}
     return one

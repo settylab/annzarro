@@ -40,8 +40,9 @@ export default {
             offer();
         };
         await load();
-        el.replaceChildren(h('p', { text: 'Links that open one dataset without an account. AnnZarro counts how often a link is used and how much is sent, not what is looked at. Who may make them stands under Settings.' }),
-            none, list.el, all);
+        el.replaceChildren(h('p', {}, 'Links that open one dataset without an account. AnnZarro counts how often a link is used and how much is sent, not what is looked at. ',
+            h('a', { text: 'Settings', attrs: { href: '#settings' } }), ' says who may make them.'),
+            all, none, list.el);
     },
     refresh: () => load(),
 };
