@@ -144,7 +144,7 @@ def test_probe13_a_title_equal_to_a_key_or_state_keeps_the_record_readable(world
     item = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])["results"][0]
     told = made["panels"][0]["title"]
     upload = {"subset": None, "panels": {PLOT: {"state": "ready", "message": "", "coverage": cov, "notices": note}}}
-    row = {"panels": [{"id": PLOT}], "has_subset": False, "stored": True,
+    row = {"panels": [{"id": PLOT}], "has_subset": False, "stored": True, "applied": "by_user",
            "withheld": {"panels": {PLOT: PLOT}, "pairs": renders.withheld_of(world.app.config, made["id"])["pairs"]}}
     assert title in row["withheld"]["pairs"] or title in told_text.PAGE_WORDS | told_text.WORDS or told == title, "control: the title is one that is rewritten"
     prop = form._latest_result({**row, "results": {"accepted": {"at": 1.0, **form.own_result(row, upload)}}}, True, told_text.WITHHELD, values=False)["panels"][PLOT]

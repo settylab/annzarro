@@ -85,7 +85,7 @@ def test_get_render_tells_the_pages_message_notices_and_coverage_with_the_shown_
     text = f"{PID_A} / {title}"
     _draw(world, gid, rid, lambda drawn: {PID_A: {"ok": False, "state": "error", "message": f"Panel {PID_A} has no plot", "reason": text,
                                                   "notices": [{"kind": "k", "text": f"{title} is empty"}],
-                                                  "coverage": {"headline": f"{PID_A} shows 3", "lines": [title]}},
+                                                  "coverage": {"headline": f"{PID_A} shows less", "lines": [title]}},
                                           PID_B: {"ok": False, "state": "error"}})
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)
     assert CELL_A not in json.dumps(got), got

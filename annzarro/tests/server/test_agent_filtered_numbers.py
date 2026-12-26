@@ -168,9 +168,9 @@ def test_one_answer_about_a_proposal_asks_for_values_once(tmp_path, monkeypatch,
     pid = world.ok(set=doc(subset=WHERE))["proposal"]
     assert world.result(pid, "preview", panels={TILE: record(37)}, subset=subset(37)).status_code == 200
     asked = only_the_first_time(monkeypatch)
-    seen = lambda: world.get(pid)["result"]["panels"][TILE]["coverage"].get("shown")   # noqa: E731
-    assert (seen(), len(asked)) == (37, 1)
-    assert (seen(), len(asked)) == (None, 2)
+    seen = lambda: [p.get("coverage", {}).get("shown") for p in world.get(pid)["result"]["panels"].values()]   # noqa: E731   (withheld, it has another name)
+    assert (seen(), len(asked)) == ([37], 1)
+    assert (seen(), len(asked)) == ([None], 2)
 
 
 @pytest.mark.parametrize("args", [{"set": doc(subset=WHERE)}, {"set": doc(), "mode": "add"}, {"set": doc()}],
@@ -282,7 +282,8 @@ def test_numbers_are_held_back_where_the_page_leaves_cells_out_whatever_key_did_
     monkeypatch.setitem(CONDITIONS, "unknown", UNKNOWN)
     made = with_condition(document(), "unknown")
     assert not told.has_condition(made)
-    numbers = lambda report: json.dumps([report[k] for k in ("message", "coverage", "notices")]) == json.dumps([page(37)[k] for k in ("message", "coverage", "notices")])   # noqa: E731
+    said = lambda report: {k: report[k] for k in ("message", "coverage", "notices")}   # noqa: E731
+    numbers = lambda report: said(report) == said(page(37))   # noqa: E731
     gid, rid = drawn(env, made, 37, page=page)
     assert numbers(answer(env, gid, rid)["results"][0]) is known
     world = World(tmp_path / "w")
