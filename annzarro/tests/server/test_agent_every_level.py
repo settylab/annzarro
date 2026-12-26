@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from annzarro.server.agent import datasets, every, grants, levels, renders, store
+from annzarro.server.agent import every, levels, renders, store
 from annzarro.tests.server.agent_keys import connected
 from annzarro.tests.server.test_agent_every_dataset import ask, decide, no_kept_walk, site, take_away  # noqa: F401
 from annzarro.tests.server.test_agent_proposals import doc
@@ -172,10 +172,9 @@ def test_of_two_entries_of_one_file_the_stricter_counts(site):  # noqa: F811
             assert decide(tab, gid, "scope", dataset=entry, values=True).status_code == 200
     os.unlink(os.path.join(app.config["data_dir"], "link.zarr"))
     link(app, "link.zarr", "a.zarr")
-    grant = store.read(app.config)["grants"][gid]
-    with app.app_context():
-        for entry in (plain, linked):
-            assert grants.scope_of(app.config, datasets._user_name(grant), grant, entry) == {"images": "off", "values": False}, entry
+    for called in ("a.zarr", "link.zarr"):
+        assert draws(agent, called)["status"] == "declined", called
+        assert ask(agent, "render", dataset=called, set=doc(), formats=["svg"]) == "values_scope_needed", called
 
 
 def test_values_are_no_part_of_it_however_the_dataset_is_named(site):  # noqa: F811
