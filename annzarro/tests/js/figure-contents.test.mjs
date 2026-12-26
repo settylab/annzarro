@@ -1,21 +1,20 @@
 /**
- * What leaves AnnZarro with a figure, a downloaded panel set and a copied link: only what is on the lists
- * (utils/figure-fields.js, utils/shared-store.js). A marker word in every other place of a view must not come out.
+ * What leaves AnnZarro with a figure, a downloaded panel set and a copied link (utils/recipe-view.js,
+ * utils/shared-store.js). A figure holds the exported plot and the panels it reads, each WHOLE but for what is left out
+ * by name, so a setting nobody thought of never draws another picture. A marker word in every other panel, in every path
+ * and among the field names must not come out.
  *
  * Run:  node --test annzarro/tests/js/figure-contents.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recipeView, figureCarries } from '../../../static/js/utils/recipe-view.js';
+import { recipeView, figureCarries, LEFT_OUT } from '../../../static/js/utils/recipe-view.js';
 import { sharedStore, sharedSetFile } from '../../../static/js/utils/shared-store.js';
-import { PLOT_KEYS, LEFT_OUT } from '../../../static/js/utils/figure-fields.js';
 import { registerPanelSourceType } from '../../../static/js/utils/panel-references.js';
 import { portableLink } from '../../../static/js/utils/portable-link.js';
 
-const K = await import('../../../static/js/panels/plot-utilities/aesthetics-kinds.js');
-const S = await import('../../../static/js/panels/plot-utilities/options-schema.js');
-
 registerPanelSourceType('cell-group');           // as utils/cell-group-source.js does in the page
+registerPanelSourceType('table-stat');           // and utils/table-stat-source.js
 
 const axis = (column) => ({ type: 'obsm', key: 'X_umap', column });
 const fp = () => ({ v: 1, n_obs: 200, n_var: 21, cells: 'c0', genes: 'g0', data: 'd0', meta: 'm0', groups: { obs: 'o0' },
@@ -25,8 +24,8 @@ const store = () => ({ path: 'MARK_folder/x.zarr', abs: '/MARK_home/data/MARK_fo
 const view = () => ({
     v: 2, annzarro: '0.9.10', MARK_view: 1, store: store(),
     constants: { focusedGene: 'MARK_gene', focusedCell: 'MARK_cell', cellRows: { MARK_cell: 7 }, MARK_constant: 1 },
-    subset: { n: null, seed: 0, where: [{ col: 'donor', op: 'in', values: ['KEEP_donor'] }], MARK_subset: 1 },
-    sessionStyles: { 'cell-plot': { fontSize: 13, MARK_style: 1 }, 'gene-plot': { MARK_otherStyle: 1 } },
+    subset: { n: null, seed: 0, where: [{ col: 'donor', op: 'in', values: ['KEEP_donor'] }] },
+    sessionStyles: { 'cell-plot': { fontSize: 13 }, 'gene-plot': { MARK_otherStyle: 1 } },
     layout: {
         v: 1, MARK_layout: 1,
         controlState: { 'cell-plot-a': true, 'cell-table-t': true },
@@ -34,8 +33,8 @@ const view = () => ({
             children: [{ type: 'tile', id: 'cell-plot-a' }, { type: 'tile', id: 'cell-table-t', MARK_tile: 1 }] }, { type: 'selector' }],
         panelConfigs: {
             'cell-plot-a': { id: 'cell-plot-a', title: 'KEEP_title', x: axis('0'), y: axis('1'), z: null, tableFilter: 'none',
-                color: { type: 'obs', key: 'leiden', column: '', MARK_source: 1, history: { obs: { key: 'MARK_history' } } },
-                hoverInfo: [{ type: 'obs', key: 'MARK_hover' }], colorsPast: { MARK_past: 1 }, highlightFocusedCell: false, MARK_panel: 1 },
+                color: { type: 'obs', key: 'leiden', column: '', history: { obs: { key: 'MARK_history' } } },
+                hoverInfo: [{ type: 'obs', key: 'MARK_hover' }], consent: 'MARK_consent', namesOf: { here: 'MARK_here' }, colorsPast: 'grey', highlightFocusedCell: false },
             'cell-table-t': { id: 'cell-table-t', title: 'MARK_tableTitle', searchText: 'MARK_search', columns: [{ type: 'obs', key: 'MARK_column', column: '' }] },
             'gene-signature-s': { id: 'gene-signature-s', title: 'MARK_signature', genes: ['MARK_listed'] },
             'cell-plot-z': { id: 'cell-plot-z', title: 'MARK_closed', x: { type: 'obs', key: 'MARK_closedColumn', column: '' } }
@@ -54,6 +53,19 @@ test('a figure holds its own plot and nothing with a marker word in it', () => {
     assert.deepEqual(out.store, { path: 'x.zarr', name: 'x.zarr', fp: { v: 1, n_obs: 200, n_var: 21, cells: 'c0', genes: 'g0', data: 'd0', meta: 'm0', groups: { obs: 'o0' } } });
     assert.deepEqual(out.layout.hierarchy, [{ type: 'tile', id: 'cell-plot-a' }]);
     assert.deepEqual(out.layout.controlState, { 'cell-plot-a': true });
+});
+
+test('a panel goes in whole: a setting nobody knows comes through unchanged', () => {
+    const v = view();
+    const plot = v.layout.panelConfigs['cell-plot-a'];
+    Object.assign(plot, { aKeyNobodyKnows: { deep: [1, 2] }, hiddenTomorrow: true });
+    plot.color.alsoUnknown = ['B'];
+    const out = recipeView(v, 'cell-plot-a', null).layout.panelConfigs['cell-plot-a'];
+    const expected = structuredClone(plot);
+    for (const key of LEFT_OUT) delete expected[key];
+    delete expected.color.history;
+    assert.deepEqual(out, expected);
+    assert.equal(out.colorsPast, 'grey', 'how colors past 64 are drawn changes the picture');
 });
 
 test('the focused cell is in a figure only where it is drawn', () => {
@@ -86,19 +98,19 @@ test('a table that filters the plot comes along with its filter, without its tit
     assert.equal(kept.columns.length, 1);
 });
 
+test('a table the plot reads for more than its filter keeps its columns', () => {
+    const v = view();
+    v.layout.panelConfigs['cell-plot-a'].color = { type: 'table-stat', key: 'cell-table-t', column: 'cells', stat: 'mean' };
+    const table = v.layout.panelConfigs['cell-table-t'];
+    table.searchText = '';
+    assert.deepEqual(recipeView(v, 'cell-plot-a', null).layout.panelConfigs['cell-table-t'], table);
+});
+
 test('the export says what of the data a figure still holds', () => {
     assert.equal(figureCarries(recipeView(view(), 'cell-plot-a', null)), 'the filter of the cells shown (donor)');
     const v = view();
     delete v.subset;
     assert.equal(figureCarries(recipeView(v, 'cell-plot-a', null)), null);
-});
-
-test('every look setting of a plot is let in or named as left out', () => {
-    for (const kind of K.AESTHETICS_KINDS) {
-        for (const f of S.fieldsOf(kind)) {
-            for (const key of [f.path, f.unlinkedPath].filter(Boolean)) assert.ok(PLOT_KEYS.includes(key) || LEFT_OUT.includes(key), `${kind}: ${key}`);
-        }
-    }
 });
 
 test('the store a figure, a set file or a link names: no fields, no absolute path', () => {
