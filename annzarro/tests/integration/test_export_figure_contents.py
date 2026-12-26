@@ -11,6 +11,7 @@ import re
 import shutil
 
 import pytest
+from PIL import Image
 
 from annzarro.tests.headless.need_browser import require_browser
 
@@ -22,8 +23,8 @@ from annzarro.tests.integration.test_export_reproducible import FIXTURE, UMAP, _
 MARKS = [b"MARK_folder", b"MARK_listed", b"MARK_search", b"MARK_title", b"MARK_closed"]
 
 
-#: the plot filtered by a table's search or by a condition of it, or colored by a signature's score
-CASES = ["plain", "search", "condition", "score"]
+#: the plot filtered by a table's search or by a condition of it, colored by a signature's score, or with a legend entry hidden
+CASES = ["plain", "search", "condition", "score", "hidden"]
 CONDITION = {"logic": "AND", "criteria": [{"condition": "=", "data": "cell_type", "origData": "obs_cell_type_main",
                                           "type": "string", "value": ["T"]}]}
 
@@ -36,6 +37,8 @@ def _set(case):
         plot["tableFilter"] = "cell-table-1"
     if case == "score":
         plot["color"] = {"type": "gene-score", "key": "gene-signature-2", "column": "mean", "layer": "X"}
+    if case == "hidden":
+        plot["color"]["hiddenLevels"] = ["T"]
     table = {"id": "cell-table-1", "title": "MARK_title table", "searchText": "" if filtered else "MARK_search",
              "columns": [{"type": "obs", "key": "cell_type", "column": ""}]}
     if case == "search":
@@ -81,9 +84,25 @@ def test_the_bytes_hold_no_word_the_plot_does_not_need(made):
         assert set(view["layout"]["panelConfigs"]) == {"cell-plot-1"} | read
         if case == "score":
             assert view["layout"]["panelConfigs"]["cell-plot-1"]["color"]["layer"] == "X"
+        if case == "hidden":
+            assert view["layout"]["panelConfigs"]["cell-plot-1"]["color"]["hiddenLevels"] == ["T"]
         assert recipe["panel_set"]["dataset"] == view["store"]["path"] == "fixture_small.zarr"
         assert "fields" not in view["store"]["fp"] and view["store"]["fp"]["data"]
         assert (b"gene-score" if case == "score" else b"cell_type") in data          # the control: what draws the plot is found where the words are looked for
+
+
+def test_a_hidden_legend_entry_changes_the_picture(tmp_path):
+    """The control of the "hidden" case: without the hidden entry the picture is another one, so the figure must keep it."""
+    store = tmp_path / "fixture_small.zarr"
+    shutil.copytree(FIXTURE, store)
+    pixels = []
+    for case in ("plain", "hidden"):
+        (tmp_path / f"{case}.json").write_text(json.dumps(_set(case)))
+        target = tmp_path / f"{case}.png"
+        proc = _export([str(tmp_path / f"{case}.json"), "--store", str(store), "--panel", "cell-plot-1", "--out", str(target)], tmp_path)
+        assert proc.returncode == 0, proc.stderr + proc.stdout
+        pixels.append(Image.open(target).tobytes())
+    assert pixels[0] != pixels[1]
 
 
 def test_from_the_figure_makes_the_same_figure(made, tmp_path):
