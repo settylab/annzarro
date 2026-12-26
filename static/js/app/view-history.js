@@ -14,6 +14,7 @@ import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButF
 import { encodeViewPayload, syncedLocation } from '../utils/deeplink.js';
 import { describeFrom } from '../utils/step-label.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
+import { createActionKeys } from './action-key.js';
 import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
@@ -58,7 +59,6 @@ export function createViewHistory(host) {
     // a new one for every discrete action
     let _actionKey = null;
     let _actionAt = 0;              // when the user last acted
-    let _actionSeq = 0;
     let _landedAt = 0;              // when a history entry was last applied
     let _historyIndex = 0;          // the position of the entry on screen among the entries this page wrote
     const stepReturn = createStepReturn();     // a step whose dataset does not open goes back to the entry on screen
@@ -67,9 +67,7 @@ export function createViewHistory(host) {
     let _revertOpen = null;
     let _revertEpoch = -1;          // the epoch the revert's Back made: a write begun before it is still wanted
     let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
-    let _wheelKey = null;
-    let _pointerKey = null;         // the action a press started, until its click
-    const _controlKeys = new WeakMap();
+    const _keys = createActionKeys();
     let _cancelledLink = null;      // the link a cancelled question left in the address: it stays there until something is opened
     const applier = createHistoryApplier({ ...host, again: () => _historyAgain });
     const ledger = createStepLedger();
@@ -112,30 +110,6 @@ export function createViewHistory(host) {
         stepReturn.shown();
         _emit();
     }
-    /** Controls whose repeated input is one gesture: a slider, a number box, a field. */
-    function _actionKeyOf(event) {
-        const target = event && event.target instanceof Element ? event.target : null;
-        const control = target && target.closest('input, textarea');
-        if (control && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'].includes(control.type)) {
-            if (!_controlKeys.has(control)) _controlKeys.set(control, `control-${++_actionSeq}`);
-            return _controlKeys.get(control);
-        }
-        // wheel turns that follow each other are one zoom
-        if (event && event.type === 'wheel') {
-            const now = Date.now();
-            if (!(_actionKey && String(_actionKey).startsWith('wheel-') && now - _actionAt < 700)) _wheelKey = `wheel-${++_actionSeq}`;
-            return _wheelKey;
-        }
-        // a press, its release and its click are one action
-        if (event && (event.type === 'pointerup' || event.type === 'click') && _pointerKey) {
-            const key = _pointerKey;
-            if (event.type === 'click') _pointerKey = null;
-            return key;
-        }
-        const key = `action-${++_actionSeq}`;
-        _pointerKey = event && event.type === 'pointerdown' ? key : null;
-        return key;
-    }
     /**
      * The user acted. A pending change belongs to the action before: it is written now, as its own entry,
      * before this one starts (these listeners run before the control's own).
@@ -154,11 +128,11 @@ export function createViewHistory(host) {
             try { _openingSnap = _captureOpening() || _openingSnap; } catch { /* the link's own view stays */ }
         }
         if (!_urlSyncOn) {
-            _actionKey = _actionKeyOf(event);
+            _actionKey = _keys.of(event, _actionKey, _actionAt);
             _actionAt = Date.now();
             return;
         }
-        const key = _actionKeyOf(event);
+        const key = _keys.of(event, _actionKey, _actionAt);
         if (flush && key !== _actionKey && _urlSyncTimer) {
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
@@ -235,7 +209,7 @@ export function createViewHistory(host) {
             // Every write waiting or on its way belongs to the view before this step: none may land after it
             if (!landing) {
                 _historyEpoch++;
-                _pointerKey = null;
+                _keys.noPress();
             }
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
@@ -498,7 +472,7 @@ export function createViewHistory(host) {
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
         const payload = (await Promise.all([own ? _syncTail : _syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
         // a new action: the view this makes is a history entry of its own, not a change of the one before
-        _actionKey = `begin-${++_actionSeq}`;
+        _actionKey = _keys.next('begin');
         _actionAt = Date.now();
         const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
         // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
