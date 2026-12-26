@@ -15,7 +15,7 @@ const BECAUSE = {
     'The agent was revoked.': 'the agent was revoked',
     'Images were turned off for this dataset.': 'images were turned off for its dataset',
 };
-const line = (row, what, because) => ({ id: row.id, agent: row.agent, text: `’s ${what} ended before you answered, because ${because}.` });
+const line = (row, what, because) => ({ id: row.id, agent: row.agent, text: `${what} ended before you answered, because ${because}.` });
 const lineName = (id) => `${id} ended`;
 
 export function createEnded(told) {
@@ -29,7 +29,7 @@ export function createEnded(told) {
             const left = new Set((after.proposals || []).map((p) => p.id));
             const over = new Set((after.grants || []).filter((g) => g.status === 'revoked' && g.ended !== 'session').map((g) => g.id));
             const proposals = (before.proposals || []).filter((p) => !left.has(p.id) && over.has(p.grant));
-            lines = [...lines, ...drawings.map((r) => line(r, 'drawing', BECAUSE[r.status_why])), ...proposals.map((p) => line(p, 'proposal', 'the agent’s access ended'))];
+            lines = [...lines, ...drawings.map((r) => line(r, '’s drawing', BECAUSE[r.status_why])), ...proposals.map((p) => line(p, '’s proposal', 'the agent’s access ended'))];
         },
         shown: () => lines.filter((l) => !told.has(lineName(l.id))),
         dismiss: (id) => told.add(lineName(id)),
