@@ -5944,6 +5944,19 @@
   "test_control_dataset_wide_search_is_sent_with_the_default_budget",
   "test_no_dataset_wide_search_when_the_names_cannot_be_indexed"
  ],
+ "annzarro/tests/browser/test_names_of_another_dataset.py": [
+  "test_a_bin_named_by_hand_is_left_behind_too",
+  "test_a_closed_grouping_that_a_plot_uses_is_said_too",
+  "test_a_panel_set_over_another_dataset_and_over_its_own",
+  "test_a_switch_leaves_the_names_behind_and_brings_them_back",
+  "test_another_file_of_the_same_name_is_another_dataset",
+  "test_one_press_uses_them_here_and_undo_takes_them_back",
+  "test_panels_added_closed_leave_the_names_aside_until_they_are_used",
+  "test_the_address_brings_the_kept_names_back_and_no_folder_is_in_them",
+  "test_the_same_dataset_by_another_spelling_keeps_its_names",
+  "test_undo_after_a_switch_brings_no_name_of_the_other_dataset",
+  "test_what_is_exported_while_the_notice_stands_has_no_name_of_the_other_dataset"
+ ],
  "annzarro/tests/browser/test_names_race.py": [
   "test_a_panel_made_while_switching_datasets_shows_the_new_one",
   "test_a_plot_made_before_the_names_arrive_waits_for_them",
@@ -14773,6 +14786,20 @@
   "the dataset scope is sent for cells under a subset, and nowhere else",
   "the merged list keeps the limit and says when it cut",
   "the regex flag is passed through and remembered"
+ ],
+ "annzarro/tests/js/names-of-dataset.test.mjs": [
+  "a dataset that moved keeps its names",
+  "a plot that follows one group: laying the names aside does not make it \"changed\"",
+  "a set saved over the second dataset still holds the names of the first, through the stored form",
+  "a set stored in a dataset names no path: it is the set of the dataset it opens on",
+  "back on the first dataset they are in use again, however often",
+  "names given here are this dataset\\'s own, beside the ones kept",
+  "names, colours and places are kept aside on another dataset; choices and palettes stay",
+  "the dataset a view was saved on: by its path in any spelling, never by its file name alone",
+  "the same dataset, and settings with no names, are left alone",
+  "the saved form names no folder, and two files of one name are told apart",
+  "used here too: in use on both, and a name given here wins",
+  "what leaves the page holds no name and no path of another dataset, and the names in use stay"
  ],
  "annzarro/tests/js/names-on-demand.test.mjs": [
   "a large batch is split so the row list stays short",

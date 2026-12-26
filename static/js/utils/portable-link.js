@@ -9,6 +9,7 @@
  */
 
 import { collectTileIds, panelTypeFromTileId } from './deeplink.js';
+import { withoutKeptNames } from './names-of-dataset.js';
 
 /** The longest text taken for a link (characters). */
 // export-unused-ok: the Open link dialog consumes it (slice B); the Node test holds it now
@@ -118,12 +119,13 @@ export function isAbsoluteLocalPath(path) {
  * (its path is absolute) is named by its file name in `dataset_path` and in `view.store.path`; a remote URL and a path relative to the
  * data directory are kept. The address bar keeps the full view (a refresh depends on it): only the copy is cleaned. Pure; the input is
  * not changed.
- * @param {Object} view - SessionManager.captureView()
+ * @param {Object} fullView - SessionManager.captureView(); the names kept of other datasets (names-of-dataset.js) do not leave the page
  * @param {string} datasetPath
  * @returns {{view: Object, datasetPath: string}}
  */
 // export-unused-ok: the Open link dialog and the share link consume it (slices B and E); the Node test holds it now
-export function portableLink(view, datasetPath) {
+export function portableLink(fullView, datasetPath) {
+    const view = withoutKeptNames(fullView);
     let path = datasetPath;
     if (isAbsoluteLocalPath(path)) path = _fileName(path);
     if (!view || typeof view !== 'object' || !view.store || typeof view.store !== 'object') return { view, datasetPath: path };

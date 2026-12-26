@@ -183,7 +183,7 @@
  ],
  "file_lines": {
   "data-manager.js": 2744,
-  "main.js": 4996,
+  "main.js": 5036,
   "panel-manager.js": 1656,
   "panels/cell-count.js": 1263,
   "panels/cell-count/controls-model.js": 723,
@@ -193,7 +193,7 @@
   "panels/cell-gene/draw.js": 1263,
   "panels/cell-gene/options.js": 972,
   "panels/cell-gene/sections.js": 604,
-  "panels/cell-grouping.js": 1588,
+  "panels/cell-grouping.js": 1591,
   "panels/cell-grouping/group-grid.js": 1272,
   "panels/cell-plot.js": 747,
   "panels/cell-table.js": 649,
@@ -225,7 +225,7 @@
   "utils/dataset-info.js": 625,
   "utils/deeplink.js": 635,
   "utils/derived-store.js": 651,
-  "utils/group-sources.js": 653,
+  "utils/group-sources.js": 658,
   "utils/group-stat-source.js": 919,
   "utils/grouping-order.js": 1290,
   "utils/legend-options.js": 864,
@@ -235,7 +235,7 @@
   "utils/score-source.js": 835,
   "utils/table-resolver.js": 683,
   "utils/venn-euler.js": 775,
-  "utils/vocabulary.js": 1583
+  "utils/vocabulary.js": 1593
  },
  "history_write": {
   "app/view-history.js": 2,

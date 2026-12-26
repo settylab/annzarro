@@ -35,6 +35,7 @@ import { findCycle, TableResolver } from './table-resolver.js';
 import { cellsKeyOf, selectionRows } from './closed-table.js';
 import { RemoteNames } from './remote-names.js';
 import { ledger } from './memory-guard-ui.js';
+import { sayKeptNames } from './names-notice.js';
 import { tableOfCells } from './group-stat-model.js';
 import { missingFactors, PANEL_SOURCES, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE } from '../panels/cell-grouping/factors.js';
 
@@ -244,6 +245,10 @@ function pageHost() {
             if (typeOf(p) !== TYPE) return null;
             return { title: p.getTitle(), kind: 'grouping', recipe: () => (p.getComputeRecipe ? p.getComputeRecipe() : p.getRecipe()), needs: () => (p.getNeedsLevels ? p.getNeedsLevels() : null), shape: GROUPING };
         },
+        // names given to groups on another dataset are kept, not used: said once, with the press that uses them
+        keptNames: (id, recipe, reply, reading) => sayKeptNames({ id, title: titleOfPanel(id), recipe, reply, reading,
+            dataset: DataManager.getCurrentDataset(), titleOf: sourceTitleOf,
+            use: (panel, from) => { const p = panelOf(panel); if (p && p.useNamesOf) p.useNamesOf(from); } }),
         // per id: a panel's own cell axis is off when its owner's type is; a panel that is a source of groups itself
         // (a count plot, groupSource()) when its own type is; anything else (a grouping) when Cell Grouping is
         off: (id) => {
