@@ -18068,6 +18068,7 @@
  "annzarro/tests/server/test_agent_open_dataset.py": [
   "test_a_file_that_could_not_be_reached_once_is_told_as_soon_as_it_can",
   "test_a_proposal_is_accepted_only_on_its_own_dataset",
+  "test_a_short_text_an_earlier_version_kept_is_not_the_name_a_restricted_user_is_shown",
   "test_an_agent_reads_nothing_of_a_dataset_it_was_not_given_in_a_result",
   "test_another_open_dataset_is_another_answer",
   "test_each_row_says_whether_its_dataset_is_the_open_one",

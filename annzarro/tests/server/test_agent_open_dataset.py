@@ -4,12 +4,14 @@ import os
 
 import pytest
 
-from annzarro.server.agent import datasets
+from annzarro.server import access
+from annzarro.server.agent import datasets, store
+from annzarro.tests.server import agent_keys
 from annzarro.tests.server.agent_keys import connected
+from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.test_agent_proposals import RECORD, TILE, doc
 from annzarro.tests.server.test_agent_told_names import ask, two  # noqa: F401 (two is a fixture)
 
-PAGE = "0123456789abcdef"
 SUBSET = {"requested": None, "applied": None, "n": 3, "n_total": 4}
 
 
@@ -125,3 +127,25 @@ def test_a_file_that_could_not_be_reached_once_is_told_as_soon_as_it_can(two):  
     os.rename(path + ".away", path)
     back = poll(grant.headers["ETag"])
     assert back.status_code == 200 and [row["is_open"] for row in back.get_json()["grants"]] == [True]
+
+
+def test_a_short_text_an_earlier_version_kept_is_not_the_name_a_restricted_user_is_shown(tmp_path, monkeypatch):
+    """A row's text is what AnnZarro kept, and the page's is what the user is shown: the same letters may be two datasets."""
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    first, other = (tmp_path / "data" / side / "x.zarr" for side in ("lab", "one/lab"))
+    for path in (first, other):
+        make_rich_store(path, zarr2=True)
+    tab, name = agent_keys.Tab(app, "a", "bob"), "lab/x.zarr"
+    _, gid, _ = connected(app, tab, datasets=[name])
+
+    def shorten(data):
+        grant = data["grants"][gid]
+        grant.update(datasets=[name], called={name: name}, scopes={name: next(iter(grant["scopes"].values()))})
+    store.update(app.config, shorten)
+    assert held_against(tab, name)["grants"] == [True], "for everybody else a short text goes on from the data directory"
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "dir", str(other.parent), actor="root")
+    with app.app_context():
+        assert datasets.resolve(app.config, "bob", name) == str(other), "what the page has open under this name"
+        assert not datasets.is_open(app.config, "bob", name, name) and datasets.is_open(app.config, "bob", str(other), name)
+    assert held_against(tab, name)["grants"] == [False]
