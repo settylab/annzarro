@@ -61,7 +61,7 @@ body[data-agents-room="strip"] .tile-container { margin-right: 2.75rem; }
 .agents-frame-text { white-space: pre-wrap; word-break: break-word; }
 .agents-frame-inline { display: inline-flex; gap: 0.25rem; align-items: baseline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; font-size: inherit; }
 .agents-dataset { font-weight: 600; overflow-wrap: anywhere; }
-.agents-calls { overflow-wrap: anywhere; }
+.agents-calls, .agents-dialog .form-check-label { overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) { .agents-ring-arc { transition: none; } }
 
