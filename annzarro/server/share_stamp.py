@@ -1,34 +1,104 @@
 """Whether a shared dataset is still the one the link was made for, and whether anything in it leads out of it (:mod:`share_links`)."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import stat
 import time
 
 from annzarro.core import store_confine
 
 #: chosen: seconds a dataset's folder is looked through for links when a share link is made, and that its names may take to be read
 LOOK_S, NAMES_S = 20, 5
-_ROOT_FILES = (".zmetadata", "zarr.json", ".zattrs", ".zgroup")
+#: chosen: seconds a dataset stands still before a look at it is kept; the files of names looked at in each request, and how often where there are more
+SETTLE_S, FILES, FILES_S = 2, 64, 60
+_MARKS = (".zmetadata", "zarr.json", ".zattrs", ".zgroup")
+_GROUPS = ("X", "obs", "var", "layers", "obsm", "varm", "obsp", "varp", "uns", "raw")
+_seen, _many, _indexes = {}, {}, {}         # of each dataset the last look and since when; the files of a folder; the name of an index
+
+monotonic = time.monotonic
 
 
 class TooLarge(Exception):
     """The look for links did not end in time: nothing is known."""
 
 
-def cheap(path):
-    """What each request compares: the number, size and time of the dataset and of the files at its root. None: not there."""
+def _look(path):
+    """The number and time of a file or folder, and the size of a file; None: not there."""
     try:
         st = os.stat(path)
-        parts = [["", st.st_ino] if os.path.isdir(path) else ["", st.st_ino, st.st_size, st.st_mtime_ns]]
     except OSError:
         return None
-    for name in _ROOT_FILES if len(parts[0]) == 2 else ():
-        try:
-            st = os.stat(os.path.join(path, name))
-            parts.append([name, st.st_ino, st.st_size, st.st_mtime_ns])
-        except OSError:
-            pass
-    return parts
+    return [st.st_ino, st.st_mtime_ns] + ([] if stat.S_ISDIR(st.st_mode) else [st.st_size])
+
+
+def _index_of(group):
+    """The name of the array that holds the names of an axis, from the group's own attributes; read again when their file changes."""
+    for mark in (".zattrs", "zarr.json"):
+        path = os.path.join(group, mark)
+        seen = _look(path)
+        if seen is None:
+            continue
+        if _indexes.get(path, (None,))[0] != seen:
+            try:
+                with store_confine.open_checked(path, "rb") as handle:
+                    told = json.loads(handle.read())
+                told = told.get("attributes") or {} if mark == "zarr.json" else told
+                name = told.get("_index")
+            except (OSError, ValueError, AttributeError):
+                name = None
+            _indexes[path] = (seen, name if isinstance(name, str) else "_index")
+        return _indexes[path][1]
+    return "_index"
+
+
+def _files_of(folder):
+    """The files in ``folder`` as one mark. Of more than :data:`FILES` it is made once in :data:`FILES_S`: the folder's own time tells the rest."""
+    known = _many.get(folder)
+    if known and monotonic() - known[0] < FILES_S:
+        return known[1]
+    try:
+        with os.scandir(folder) as entries:
+            found = sorted([entry.name, *(_look(entry.path) or [])] for entry in entries)
+    except OSError:
+        return None
+    mark = hashlib.sha256(json.dumps(found).encode("utf-8", "surrogatepass")).hexdigest()
+    if len(found) > FILES:
+        _many[folder] = (monotonic(), mark)
+    return mark
+
+
+def _names_of(group):
+    """The folders the names of an axis may stand in: AnnData writes an array, or a group with ``values``; zarr 3 keeps the values of an array in ``c``."""
+    array = os.path.join(group, _index_of(group))
+    return [[_look(folder), _files_of(folder)] for folder in (array, *(os.path.join(array, *below) for below in (("c",), ("values",), ("values", "c"))))]
+
+
+def cheap(path):
+    """What each request compares, by the number, time and size of files, nothing read: ``number`` of the dataset, ``names``, where the names of its cells
+    and genes stand, and ``rest``, its groups and what is right inside them. None: not there.
+
+    A program that puts the old time back, or a change deeper inside ``uns``, is not seen."""
+    root = _look(path)
+    if root is None:
+        return None
+    if len(root) == 3:          # a file: whether its names or something else was written is not told apart
+        return {"number": root[0], "names": root[1:], "rest": []}
+    rest = [root[1], *(_look(os.path.join(path, mark)) for mark in _MARKS)]
+    for group in _GROUPS:
+        folder = os.path.join(path, group)
+        rest.append([_look(folder), *(_look(os.path.join(folder, mark)) for mark in _MARKS[1:])])
+    rest += [_files_of(os.path.join(path, group)) for group in ("obsm", "varm")]         # tables, with columns of their own
+    return {"number": root[0], "names": [_names_of(os.path.join(path, axis)) for axis in ("obs", "var")], "rest": rest}
+
+
+def settled(path, look) -> bool:
+    """Whether ``look`` has stood still for :data:`SETTLE_S`, by this worker's own clock (the disk's may be another): nobody is writing any more."""
+    seen = _seen.get(path)
+    if seen is None or seen[0] != look:
+        seen = _seen[path] = (look, monotonic())
+    return monotonic() - seen[1] >= SETTLE_S
 
 
 def full(path):
@@ -38,11 +108,11 @@ def full(path):
     from .routes.data_routes import get_reader
     try:
         found = fingerprint.get(get_reader(path), path, wait=NAMES_S)
+        if found["status"] == "pending":
+            return None
+        known = {**found["fingerprint"], **fingerprint.metadata_part(path)}         # as it is now: what is kept goes by times that a quick write can share
     except Exception:
         return {}
-    if found["status"] == "pending":
-        return None
-    known = found["fingerprint"]
     return {key: known.get(key) for key in ("v", "n_obs", "n_var", "cells", "genes", "meta")} if found["status"] == "ready" else {}
 
 

@@ -316,16 +316,17 @@ def look(config, user):
     now = share_stamp.cheap(path)
     if now is not None and now == stamp["cheap"]:
         return None
-    number, asked = now and now[0][1], link.get("anew") or [None, 0]
-    if now is not None and number != stamp["cheap"][0][1] and number != asked[0]:
-        # another folder or file stands there, maybe with the old one's times: nothing remembered of the old one counts
-        if clock() - asked[1] < ANEW_S:
+    names, asked = now and [now["number"], now["names"]], link.get("anew") or [None, 0]
+    if now is not None and names != [stamp["cheap"]["number"], stamp["cheap"]["names"]] and names != asked[0]:
+        # another folder or file stands there, maybe with the old one's times, or the names were written anew, which no other time tells:
+        # nothing remembered counts. Names that are still being written are not judged
+        if (now["number"] == stamp["cheap"]["number"] and not share_stamp.settled(path, now)) or clock() - asked[1] < ANEW_S:
             return "busy"
         freshness.bump(path)
 
         def note(links):
             if lid in links:
-                links[lid]["anew"] = [number, clock()]
+                links[lid]["anew"] = [names, clock()]
         _update(config, note)
     full = share_stamp.full(path) if now is not None else {}
     if full is None:
@@ -333,6 +334,8 @@ def look(config, user):
     if not full or full != stamp["full"] or (not os.path.isdir(path) and share_stamp.leads_out(path)):
         hold(config, lid, "replaced")
         return WAITS
+    if not share_stamp.settled(path, now):          # as shared so far, but somebody may still be writing: the next request judges again
+        return None
 
     def keep(links):
         if lid in links:
