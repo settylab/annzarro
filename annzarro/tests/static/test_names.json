@@ -2889,9 +2889,11 @@
  "annzarro/tests/browser/test_agents_several_proposals.py": [
   "test_a_change_of_the_users_own_is_said_and_listed_too",
   "test_a_plot_that_is_still_loading_when_a_proposal_comes_is_no_change_of_the_view",
+  "test_a_view_of_the_users_that_takes_long_to_open_is_not_replaced_by_a_proposal_that_came_meanwhile",
   "test_after_an_undo_another_change_with_the_same_place_in_the_history_is_still_a_change",
   "test_after_one_is_accepted_the_other_card_says_so_and_compares_with_the_view_now_and_undo_takes_back_one",
   "test_two_proposals_have_a_card_each_the_older_first_and_one_is_previewed_at_a_time",
+  "test_what_the_user_does_while_the_server_answers_is_kept_and_the_agent_hears_pending",
   "test_what_the_user_goes_on_typing_while_a_proposal_arrives_is_not_replaced"
  ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
@@ -10354,7 +10356,6 @@
   "a refused accept leaves the card and says nothing",
   "a renewal refused for good ends the holding here; one without an answer does not",
   "a renewal the server answers with another page or ask ends the holding here",
-  "a user who types on while a proposal waits for quiet keeps the view, though the entry is the same; so do letters typed just before",
   "an agent that left for another page is not renewed here, also where the answer comes during the renewals",
   "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
@@ -10366,7 +10367,10 @@
   "the notice’s Undo of added panels removes exactly the ids that arrived",
   "the page holds what the last answer shown says it has, and nothing of another page",
   "the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant",
-  "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
+  "the same is asked again once the server has said yes: what the user did meanwhile is not replaced",
+  "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not",
+  "what the user does while a change opens is not taken for the agent\\u2019s: its next proposal is a card",
+  "without a press a change goes in only where the page knows that the view is the one the proposal came to"
  ],
  "annzarro/tests/js/agents-newer-key.test.mjs": [
   "Lock takes away whatever is stored",
@@ -10437,7 +10441,8 @@
   "a proposal counts as previewed until its Discard is over: its card takes no decision that would be passed over",
   "a refusal is said in the words the server gives for what to do next, of Accept and of Decline",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent",
-  "the panels a proposal brought go once the view before is back, not while it is awaited or has failed, and never at Keep"
+  "the panels a proposal brought go once the view before is back, not while it is awaited or has failed, and never at Keep",
+  "without a press nothing is told as accepted that is not on screen: the proposal waits as a card"
  ],
  "annzarro/tests/js/agents-proposal-wiring.test.mjs": [
   "another dataset opened is asked about at once: the rows say nothing of it yet",
@@ -18743,7 +18748,9 @@
   "test_a_panel_id_of_250_characters_is_a_check_error",
   "test_a_pause_leaves_the_card_the_user_can_still_decide",
   "test_a_pending_or_paused_grant_may_not_propose",
+  "test_a_proposal_applied_unasked_is_accepted_once_the_page_says_it_is_on_screen",
   "test_a_proposal_says_that_a_subset_put_elsewhere_is_not_read",
+  "test_a_proposal_the_page_did_not_open_waits_for_the_user_and_the_agent_hears_nothing_of_it",
   "test_a_proposal_whose_dataset_was_taken_away_takes_no_place",
   "test_a_render_id_that_was_never_made_is_refused",
   "test_a_result_holds_no_condition_the_proposal_did_not_name",
@@ -18764,6 +18771,7 @@
   "test_add_with_a_subset_says_it_is_ignored",
   "test_after_the_first_decision_every_later_one_is_told_it",
   "test_an_accept_of_another_document_changes_nothing",
+  "test_an_agent_revoked_while_a_page_opens_its_proposal",
   "test_an_argument_that_is_not_acceptable",
   "test_an_ended_proposal_gives_up_its_document_and_result_for_a_newer_result",
   "test_an_expired_grant_leaves_no_card",
@@ -18799,6 +18807,7 @@
   "test_unasked_is_refused_while_every_level_is_ask_and_the_users_accept_needs_none",
   "test_warnings_are_returned_kept_and_counted",
   "test_which_result_a_state_takes",
+  "test_while_a_page_opens_a_proposal_nobody_else_takes_it_and_a_page_that_is_gone_leaves_a_card",
   "test_whoami_gives_the_level_and_the_cap",
   "test_withdraw_checks_the_dataset_again"
  ],
