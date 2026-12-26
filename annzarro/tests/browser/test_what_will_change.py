@@ -131,6 +131,30 @@ def test_the_link_card_says_what_changes_on_the_open_dataset(server, browser):
         page.close()
 
 
+def test_the_link_card_lists_a_closed_panel_that_would_get_other_settings(server, browser):
+    ours = {P1: plot(P1, pointSize=3, autoPointSize=False), P2: plot(P2, pointSize=5, autoPointSize=False)}
+    page, seen = open_page(browser, link(server, DATA["store"], ours))
+    try:
+        page.click(f".tile[data-tile-id='{P2}'] .tile-close")
+        page.wait_for_selector(f".tile[data-tile-id='{P2}']", state="detached", timeout=15000)
+        for size, rows in ((5, []), (2, [P2])):
+            view = view_of({**ours, P2: plot(P2, pointSize=size, autoPointSize=False, _closed=True)})
+            view["layout"]["hierarchy"] = view["layout"]["hierarchy"][:1]
+            enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+            paste(page, f"{server}/?dataset_path={urllib.parse.quote(DATA['store'], safe='/')}#view={enc}")
+            changed = page.locator(f"{CARD} .change-card li[data-status='changed']")
+            assert [li.get_attribute("data-panel-id") for li in changed.all()] == rows, size
+            if size == 5:
+                page.keyboard.press("Escape")
+                page.wait_for_selector("#open-link-field", state="hidden", timeout=10000)
+        said = changed.inner_text()
+        assert f"{P2} (closed)" in said and "Point size" in said and "5" in said and "2" in said, said
+        assert page.locator(f"{CARD} .change-card__closed").count() == 0, "it is listed, so it is not one of the 'more'"
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
 def test_a_link_to_another_dataset_states_it_first_and_closes_what_is_open(server, browser):
     page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}))
     try:

@@ -53,6 +53,19 @@ def test_a_guide_is_seen_beside_the_notice_of_a_proposal_and_never_over_it(page_
     assert shown["ring"] is None and shown["box"] is None, "the panel holds the decision, so the guide goes, as before"
 
 
+def test_a_guide_is_seen_beside_the_notice_of_a_change(page_and_mock):  # noqa: F811
+    page, _ = page_and_mock
+    start(page, step("points.x"))
+    page.evaluate("""async () => {
+        const { changesPlace } = await import('/static/js/agents/proposal-notice.js'), { proposalHost } = await import('/static/js/app/proposal-host.js');
+        proposalHost().ask('Agents', 'The agent changed this view.', [{ key: 'undo', label: 'Undo', primary: true }, { key: 'review', label: 'Review' }], { type: 'info', focus: '', into: changesPlace() });
+    }""")
+    page.wait_for_selector(".agents-changes .notification-ask", timeout=15000)
+    shown = look(page)
+    assert shown["ring"] and shown["box"], shown
+    assert apart(shown["box"], rect(page.locator(".agents-changes .notification-ask")))
+
+
 def test_a_control_under_a_notice_is_not_ringed(page_and_mock, server):  # noqa: F811
     page, mock = page_and_mock
     raise_notice(page, mock, server[1])
