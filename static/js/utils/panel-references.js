@@ -85,7 +85,7 @@ export function registerPanelSourceType(type) {  // export-unused-ok: G8a: regis
  *   only its own fields
  * @returns {Array<{id: string, via: string, get: Function, set: Function, remembered?: boolean}>}
  */
-function referencesOf(config, panelType) {
+export function referencesOf(config, panelType) {
     if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
     const own = declarations.get(panelType);
     const asked = own ? [own] : [...declarations.values()];

@@ -410,9 +410,9 @@ def test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg(browser,
         assert not errors, errors
     finally:
         ctx.close()
-    # saved relative to the data directory, the absolute path a hint only
+    # saved relative to the data directory; the downloaded file holds no absolute path and no field names
     assert saved["dataset"] == "fixture_small.zarr"
-    assert saved["datasetAbs"].endswith("fixture_small.zarr")
+    assert "datasetAbs" not in saved and "abs" not in saved["view"]["store"] and "fields" not in saved["view"]["store"]["fp"]
     assert saved["view"]["store"]["fp"]["n_obs"] == 200 and saved["view"]["store"]["fp"]["data"]
     file_path = tmp_path / "portable.json"
     file_path.write_text(json.dumps(saved))

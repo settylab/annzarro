@@ -17,9 +17,9 @@ A link and a panel set record, next to the layout and every panel's settings:
 - **The store by its name in the data directory**, for example `bm_aging_annzarro.zarr` or
   `datasets/bm_aging_annzarro.zarr`, whenever the store is inside the server's data directory. Any server
   whose data directory holds the store under that name opens the view, wherever that directory
-  is. The absolute path the store had where the view was saved is kept as a last hint. A store
+  is. A panel set kept on the server also keeps the absolute path the store had, as a last hint. A store
   outside the data directory (the desktop app, an administrator's arbitrary path) is recorded by
-  its absolute path.
+  its absolute path. A copied link, a downloaded panel set and a figure hold less (below).
 - **The store's fingerprint**, in two parts. The first says which cells and genes the store has:
   their counts and a digest of every cell name and every gene name. The second says which fields
   it has: a digest of its metadata, per group (obs, var, obsm, layers and so on), and the names
@@ -93,11 +93,18 @@ that has it and the panel shows it again, as saved.
 
 ## Figures that carry their own recipe
 
-Every PNG and SVG exported from a plot ({doc}`export`) carries the view it was made from: the
-panel set (layout, every panel's settings, focus, the store's name and fingerprint), which panel
-it shows, its export size, and the AnnZarro version. In a PNG it is a `tEXt` chunk with the
-keyword `annzarro-recipe`; in an SVG it is the first `<metadata>` element. It never contains the
-server's absolute path or any data. To read it:
+Every PNG and SVG exported from a plot ({doc}`export`) carries what draws it: that plot's settings and those of the
+panels it reads (a table that filters it, a grouping that colors it), the cells shown, the focused cell or gene where the
+picture draws or follows it, the dataset's **file name** and digests that recognize it, the export size and the AnnZarro
+version. So a filter the picture hangs on, a list of genes or cells it is drawn from and names given to groups are in the
+file; a notice says so at the export. It holds no folder or path, no names of the dataset's other fields and no other
+panels. A downloaded panel set and a copied link hold no absolute path and no list of field names either; a link and a
+set keep the folder below the server's data directory, by which the dataset is found. **To send a view, use Share link,
+not the address line**: the address line keeps the whole view, the absolute path included, so that a reload works.
+
+JPEG, WebP and copied images carry nothing. In a PNG the recipe is a `tEXt` chunk with the keyword `annzarro-recipe`; in
+an SVG it is the first `<metadata>` element. A figure made by an earlier version holds more (every panel, every field
+name, the folder below the data directory). To read it:
 
 ```console
 $ python -c "from annzarro.export import read_recipe; import json, sys; \

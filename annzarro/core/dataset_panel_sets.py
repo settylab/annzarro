@@ -141,6 +141,35 @@ def _view_of(view: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+_ABSOLUTE = re.compile(r"^(?:/|~|[A-Za-z]:[\\/]|\\\\)")
+_SHARED_STORE = ("path", "name", "outside", "fp")
+_SHARED_FP = ("v", "n_obs", "n_var", "cells", "genes", "data", "meta", "groups")
+
+
+def shared_set(document: Any) -> Any:
+    """A copy of a panel set as a file to hand on: no absolute path, no field names; a dataset outside the data directory
+    by its file name. The same lists as static/js/utils/shared-store.js, which the page's own downloads use."""
+    if not isinstance(document, dict):
+        return document
+    name = lambda path: re.split(r"[\\/]", path.rstrip("\\/"))[-1]
+    absolute = lambda path: isinstance(path, str) and bool(_ABSOLUTE.match(path))
+    out = {k: v for k, v in document.items() if k != "datasetAbs"}
+    if absolute(out.get("dataset")):
+        out["dataset"] = name(out["dataset"])
+    view = out.get("view")
+    store = view.get("store") if isinstance(view, dict) else None
+    if isinstance(store, dict):
+        kept = {k: v for k, v in store.items() if k in _SHARED_STORE}
+        if absolute(kept.get("path")):
+            kept["path"], kept["outside"] = name(kept["path"]), True
+        elif store.get("abs"):
+            kept["outside"] = False
+        if isinstance(kept.get("fp"), dict):
+            kept["fp"] = {k: v for k, v in kept["fp"].items() if k in _SHARED_FP}
+        out["view"] = {**view, "store": kept}
+    return out
+
+
 def clean_set(document: Any, key: Optional[str] = None) -> Dict[str, Any]:
     """The part of a panel set document that belongs inside a dataset, or a PanelSetError (``not_a_set``).
 

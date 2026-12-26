@@ -9,10 +9,13 @@ import assert from 'node:assert/strict';
 import { recipeView, figureCarries } from '../../../static/js/utils/recipe-view.js';
 import { sharedStore, sharedSetFile } from '../../../static/js/utils/shared-store.js';
 import { PLOT_KEYS, LEFT_OUT } from '../../../static/js/utils/figure-fields.js';
+import { registerPanelSourceType } from '../../../static/js/utils/panel-references.js';
 import { portableLink } from '../../../static/js/utils/portable-link.js';
 
 const K = await import('../../../static/js/panels/plot-utilities/aesthetics-kinds.js');
 const S = await import('../../../static/js/panels/plot-utilities/options-schema.js');
+
+registerPanelSourceType('cell-group');           // as utils/cell-group-source.js does in the page
 
 const axis = (column) => ({ type: 'obsm', key: 'X_umap', column });
 const fp = () => ({ v: 1, n_obs: 200, n_var: 21, cells: 'c0', genes: 'g0', data: 'd0', meta: 'm0', groups: { obs: 'o0' },
@@ -120,4 +123,13 @@ test('a downloaded panel set holds no absolute path and no field names', () => {
     assert.ok(doc.datasetAbs && doc.view.store.abs, 'the set it was made from is not changed');
     const away = sharedSetFile({ name: 's', dataset: '/MARK_home/x.zarr', view: { v: 2, store: { path: '/MARK_home/x.zarr', name: 'x.zarr' } } });
     assert.deepEqual([away.dataset, away.view.store], ['x.zarr', { path: 'x.zarr', name: 'x.zarr', outside: true }]);
+});
+
+test('the names a grouping keeps of other datasets are in no figure', () => {
+    const v = view();
+    v.layout.panelConfigs['cell-plot-a'].color = { type: 'cell-group', key: 'cell-grouping-g', column: '' };
+    v.layout.panelConfigs['cell-grouping-g'] = { id: 'cell-grouping-g', partitionings: [{ source: { type: 'obs', key: 'leiden' } }],
+        groupOverrides: [{ name: '0', label: 'KEEP_name' }], namesOf: { here: 'x.zarr#1', kept: { 'MARK_other.zarr#2': { groups: [{ name: '0', label: 'MARK_kept' }] } } } };
+    const out = JSON.stringify(recipeView(v, 'cell-plot-a', null));
+    assert.ok(!out.includes('namesOf') && !out.includes('MARK'), out);
 });

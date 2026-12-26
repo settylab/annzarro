@@ -1,0 +1,1 @@
+- An exported PNG or SVG now holds only what draws its plot: that panel and those it reads, the file name of the dataset (no folder) and no list of its fields; the export says when a filter or a list of the data is part of it. A downloaded panel set and a copied link hold no absolute path and no list of field names.
