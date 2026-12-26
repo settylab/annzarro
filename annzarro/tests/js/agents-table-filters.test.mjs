@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const load = (rel) => import(path.join(ROOT, 'static/js', rel));
-const { filtersOnScreen, changeTold, addedTold, standingLines, toldLines, titleIn, FILTER_SETTINGS } = await load('agents/proposal-check.js');
+const { filtersOnScreen, changeTold, addedTold, toldLines, titleIn, FILTER_SETTINGS } = await load('agents/proposal-check.js');
 await load('utils/cell-table-source.js');
 await load('utils/cell-group-source.js');
 await load('panels/registrations.js');
@@ -137,35 +137,12 @@ test('the notice names three filters and counts the rest as filters, and no titl
     assert.equal(toldLines({ filters, reach, losses: [], others }).length, 11, 'Review lists them all');
 });
 
-test('of an earlier change only what still stands is named, and what leaves something out before the rest', async () => {
-    const filtered = (value) => ({ ...table, searchBuilderConfig: value ? { criteria: [{ data: 'A', condition: '=', value: [value], type: 'string' }], logic: 'AND' } : {} });
-    const at = (filter, size, color) => view({ [T]: filtered(filter), [P]: { ...plot, x: A, y: B, color: A, pointSize: size, autoPointSize: false, colorScale: color } });
-    const [before, after] = [at(null, 3, 'Viridis'), at('x', 9, 'Portland')];
-    const one = await told(before, after);
-    const lines = (now, then = after) => standingLines(one, then, now);
-    const all = lines(after);
-    assert.equal(all.length, toldLines(one).length, 'nothing is counted away');
-    assert.ok(all[0].first && all[0].text.startsWith('Filter of '), 'the filter first');
-    assert.ok(all.some((l) => l.first && l.text.startsWith('Also changes: ')));
-    const gone = lines(at(null, 9, 'Portland')).map((l) => l.text);
-    assert.ok(!gone.some((text) => text.startsWith('Filter of ')), 'the filter was taken away since');
-    assert.ok(!gone.some((text) => text.startsWith('Also changes: ')), 'and with it what it reached');
-    assert.ok(gone.some((text) => text.includes('Point size: 3 → 9')));
-    const written = at('x', 9, 'Portland');          // as the table writes it back
-    written.layout.panelConfigs[T].searchBuilderConfig = { logic: 'AND', criteria: [{ condition: '=', data: 'A', origData: 'obs_A_main', type: 'string', value: ['x'] }] };
-    written.layout.panelConfigs[T].searchText = '';
-    assert.equal(lines(written).length, all.length, 'the same filter in another form stands');
-    assert.ok(!lines(at('x', 4, 'Portland')).some((l) => l.text.includes('Point size')), 'the size is another one now');
-    assert.deepEqual(lines(before), [], 'nothing of it is left');
-    assert.equal(lines(null).length, all.length, 'a view that is not known: everything stands');
-});
-
 test('a panel a set brings closed is told, a list that was not there was none, and an axis title is the agent\'s words', () => {
     const { x, y, color } = { x: A, y: B, color: A }, one = { title: 'One', x, y, color };
     const lines = (before, after) => toldLines(changeTold(diffViews({ view: before }, { view: after, origin: 'proposal' }), [], { view: before }, { view: after }));
     assert.deepEqual(lines(view({ [P]: one }), view({ [P]: one }, { [P2]: { ...one, title: 'Hidden one', _closed: true } })), ['“Hidden one” is new, closed']);
     assert.deepEqual(lines(view({ [P]: one }, { [P2]: { ...one, _closed: true } }), view({ [P]: one }, { [P2]: { ...one, _closed: true } })), [], 'one that is there says nothing');
-    assert.deepEqual(lines(view({ [P]: one }), view({ [P]: { ...one, color: { ...color, hiddenLevels: ['c:x', 'c:y'] } } })), ['“One” Color by · hidden levels: none → “x, y”']);
+    assert.deepEqual(lines(view({ [P]: one }), view({ [P]: { ...one, color: { ...color, hiddenLevels: ['c:x', 'c:y'] } } })), ['“One” Color by, now hidden: “x, y”']);
     assert.deepEqual(lines(view({ [P]: one }), view({ [P]: { ...one, xaxisTitle: 'on' } })), ['“One” X axis title, written by the agent: “on”']);
     assert.deepEqual(lines(view({ [P]: { ...one, xaxisTitle: 'Mine' } }), view({ [P]: { ...one, xaxisTitle: 'Theirs' } })), ['“One” X axis title, written by the agent: “Mine” → “Theirs”']);
 });
@@ -173,4 +150,15 @@ test('a panel a set brings closed is told, a list that was not there was none, a
 test('added panels are told by their titles', () => {
     const added = addedTold(view({ a: { title: 'One' }, b: { title: 'Two” closed' } }));
     assert.deepEqual(toldLines(added), ['“One” is new, closed', '“Two" closed” is new, closed']);
+});
+
+test('Review has every condition and every value of a filter, where the server\'s words count some', async () => {
+    const names = [...'abcdefghijkl'].map((x) => `value-${x}`);
+    const long = { logic: 'AND', criteria: names.map((v) => ({ condition: '=', data: 'A', origData: 'obs_A_main', type: 'string', value: [v] })) };
+    const one = await told(view({ [T]: { ...table, searchBuilderConfig: {} } }), view({ [T]: { ...table, searchBuilderConfig: long } }));
+    const [short] = toldLines(one, 3), [whole] = toldLines(one);
+    assert.match(short, /more condition/);
+    for (const v of names) assert.ok(whole.includes(v), `${v}: ${whole}`);
+    const quote = { logic: 'AND', criteria: [{ condition: '=', data: 'A', origData: 'obs_A_main', type: 'string', value: ['no more of it'] }] };
+    assert.doesNotMatch(toldLines(await told(view({ [T]: { ...table, searchBuilderConfig: {} } }), view({ [T]: { ...table, searchBuilderConfig: quote } })))[0], /In full/, 'the word is a value here');
 });

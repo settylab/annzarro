@@ -42,6 +42,7 @@ import { guideCard } from './guide-card.js';
 const NO_PROPOSALS = {
     proposalHost: () => null,
     acceptProposal: async () => ({ status: 'unavailable' }),
+    compareViews: async () => null,
     proposalCard: (proposal) => h('div', { class: 'agents-card', data: { proposal: proposal.id } }, h('p', { class: 'small text-danger mb-0', attrs: { role: 'alert' },
         text: 'An agent proposed a change, but this page cannot show it: a part of AnnZarro did not load. Reload the page.' })),
     createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
@@ -108,7 +109,7 @@ export function createController(env) {
     let offering = null;
 
     if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
-    const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal } = env.proposalPage || NO_PROPOSALS;
+    const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal, compareViews } = env.proposalPage || NO_PROPOSALS;
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
     const openName = () => {
         const name = (latest && latest.open_name) || (env.openDatasets()[0] || {}).label || '';
@@ -135,7 +136,7 @@ export function createController(env) {
     const auto = createAutoApply({
         api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
         gate: createIdleGate({ target: win, loads: loadsInFlight }), watch: onScreen, state: () => latest, host: proposalHost,
-        accept: acceptProposal, now,
+        accept: acceptProposal, compare: compareViews, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
         blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter

@@ -10,7 +10,8 @@ import { openDialog } from './modal.js';
 import { isOfOpen } from './open-dataset.js';
 import { enums, limits, ms } from './contract.js';
 import { named } from './enum-names.js';
-import { toldLines, standingLines } from './proposal-check.js';
+import { toldLines } from './proposal-check.js';
+import { changesSince } from './changes-since.js';
 import { changesPlace } from './proposal-notice.js';
 
 const LEVEL = named(enums.levels);
@@ -24,12 +25,15 @@ const WAIT_MS = 250;
 /** How many filters, how many other changes and how many lines of earlier changes the notice names (chosen); Review has them all. */
 const NAMED = 3;      // contract-value-ok: a length of the notice, not the number of Undos
 
+/** A line of a list; one too long to read at a glance (chosen) in a box of its own that scrolls, so that nothing below it is pushed away. */
+const lineItem = (text) => h('li', { text, ...(text.length > 400 ? { class: 'long-line', attrs: { tabindex: '0' } } : {}) });
+
 /** What the page itself found changed (proposal-check.js `changeTold`), in an element of its own: never a sentence beside the agent's words. */
 function foundBlock(told, most = Infinity) {
     const lines = toldLines(told, most);
     if (!lines.length) return h('p', { class: 'agents-found small mb-1', text: 'AnnZarro found nothing changed.' });
     return h('div', { class: 'agents-found small' }, h('strong', { text: 'What AnnZarro found changed' }),
-        h('ul', { class: 'mb-1 ps-3' }, ...lines.map((text) => h('li', { text }))));
+        h('ul', { class: 'mb-1 ps-3' }, ...lines.map((text) => lineItem(text))));
 }
 
 /** The view of a look (view-watch.js), or null where it is not known. */
@@ -45,7 +49,7 @@ function earlierBlock(lines, most = Infinity) {
     const named = most === Infinity ? lines : lines.filter((line) => line.first).slice(0, most);
     const left = lines.length - named.length;
     return h('div', { class: 'agents-found-earlier small' }, h('strong', { text: 'Earlier changes by this agent' }),
-        h('ul', { class: 'mb-1 ps-3' }, ...[...named.map((line) => line.text), ...(left ? [`${left} more change${left === 1 ? '' : 's'}: Review`] : [])].map((text) => h('li', { text }))));
+        h('ul', { class: 'mb-1 ps-3' }, ...[...named.map((line) => (most === Infinity ? line.whole : line.text)), ...(left ? [`${left} more change${left === 1 ? '' : 's'}: Review`] : [])].map(lineItem)));
 }
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const UNDO_WINDOW_MS = ms('undoWindowS');
@@ -54,13 +58,13 @@ export const UNDOS = limits.undosMax;
 
 /**
  * @param {object} env - {api, page, holder, gate (draw-gate.js createIdleGate), watch (view-watch.js), state(), host() (app/proposal-host.js), accept (proposal,
- *   opts), visible(), blocked(), changed(), now, setTimer}
+ *   opts), compare (from, to: views; proposal-apply.js `compareViews`), visible(), blocked(), changed(), now, setTimer}
  */
 export function createAutoApply(env) {
-    const { api, page, holder, gate, watch: seen, state, host, accept } = env;
+    const { api, page, holder, gate, watch: seen, state, host, accept, compare } = env;
     const now = env.now || Date.now;
     const setTimer = env.setTimer || ((fn, ms) => globalThis.setTimeout(fn, ms));
-    const changes = [];             // {grant, name, proposal, told, position, stood, after, ids, undone, mixed}: what was applied unasked, and the view before and after it
+    const changes = [];             // {grant, name, proposal, told, said, position, stood, after, ids, undone, mixed}: what was applied unasked, and the view before and after it
     const notices = new Map();      // grant id -> {changes, handle, drawn}: the notice of an agent, the changes it tells of (the newest first), and what it shows
     const undos = new Map();        // grant id -> times of the user's Undos
     let chain = Promise.resolve();
@@ -115,16 +119,17 @@ export function createAutoApply(env) {
         if (isLast(change)) await host().back(change.position, null);
     }
 
-    /** The lines of `earlier` changes that still stand: another agent or the user may have taken a filter away since. */
-    function standing(earlier) {
-        const on = viewOf(seen.look());
-        const added = (ids) => { const there = host().panelIds(); return ids.some((id) => there.includes(id)); };
-        return earlier.flatMap((c) => (c.ids ? (added(c.ids) ? toldLines(c.told).map((text) => ({ text, first: false })) : []) : c.told ? standingLines(c.told, viewOf(c.after), on) : []));
+    /** What the changes of `notice` come to now, against what the user had (changes-since.js). */
+    function since(notice) {
+        const there = host().panelIds(), told = (c) => ({ change: c, grant: c.grant, name: c.name, told: c.told, said: c.said, before: viewOf(c.stood), after: viewOf(c.after) });
+        const steps = changes.filter((c) => !c.undone).reverse().map(told);
+        const shown = notice.changes.filter((c, i) => !i || !c.ids || c.ids.some((id) => there.includes(id)));
+        return changesSince({ changes: steps, shown: shown.map((c) => steps.find(({ change }) => change === c)), now: viewOf(seen.look()), compare });
     }
 
     /** Resolves to whether the dialog stands. */
-    async function review([{ proposal, told }, ...earlier]) {
-        const lines = standing(earlier);
+    async function review(notice) {
+        const [{ proposal }] = notice.changes, { told, earlier: lines } = await since(notice);
         let got;
         try { got = await api.proposal(proposal.id); } catch { host().notify('Agents', 'This proposal is no longer kept.', 'info'); return false; }
         const dialog = openDialog({
@@ -143,24 +148,30 @@ export function createAutoApply(env) {
         notices.set(change.grant, notice);
         notice.changes.unshift(change);
         notice.drawn = null;
-        draw(notice);
+        return draw(notice);
     }
 
     /** Show `notice` as things stand: the newest change that is not undone, and what those before it did to filters. */
     function draw(notice) {
         if (notices.get(notice.grant) !== notice) return;
         notice.changes = notice.changes.filter((c) => !c.undone);
-        const [change, ...earlier] = notice.changes;
+        const turn = notice.turn = {};
+        const found = notice.changes.length ? since(notice) : { told: null, earlier: [] };
+        if (typeof found.then !== 'function') { show(notice, found); return undefined; }
+        return found.then((said) => { if (notice.turn === turn && notices.get(notice.grant) === notice) show(notice, said); });
+    }
+
+    function show(notice, { told, earlier: before }) {
+        const [change] = notice.changes;
         const last = !!change && isLast(change);
-        const before = standing(earlier);
-        const drawn = `${notice.changes.length} ${last} ${JSON.stringify(before)}`;
+        const drawn = `${notice.changes.length} ${last} ${JSON.stringify([told, before])}`;
         if (notice.drawn === drawn) return;
         notice.drawn = drawn;
         const old = notice.handle;
         const handle = notice.handle = {};
         if (old && old.cancel) old.cancel();
         if (!change) { notices.delete(notice.grant); return; }
-        const { proposal, told } = change;
+        const { proposal } = change;
         const message = proposal.mode === MODE.add
             ? `The agent ${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
             : `The agent ${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
@@ -180,7 +191,7 @@ export function createAutoApply(env) {
         if (handle.withdrawn) { document.addEventListener('hidden.bs.modal', again, { once: true }); return; }      // a dialog opened: nobody has answered
         if (choice === 'undo') {
             try { await undo(notice.changes[0]); } finally { again(); }
-        } else if (choice === 'review' && !(await review(notice.changes))) again();
+        } else if (choice === 'review' && !(await review(notice))) again();
         else if (mine()) notices.delete(notice.grant);
     }
 
@@ -215,13 +226,13 @@ export function createAutoApply(env) {
         applying = stood;
         const result = await accept(proposal, { auto: true, still: () => !replaces || seen.untouched(stood) }).finally(() => { applying = null; });
         if (result.status !== PHASE.accepted) { drawAll(); return; }
-        const change = { grant: proposal.grant, name: proposal.agent, proposal, told: result.told, position: result.position, stood, after: seen.applied(stood), undone: false,
+        const change = { grant: proposal.grant, name: proposal.agent, proposal, told: result.told, said: result.said || [], position: result.position, stood, after: seen.applied(stood), undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
         changes.push(change);
         acting = { name: proposal.agent, until: now() + ACTING_MS };
         env.changed();
         setTimer(() => env.changed(), ACTING_MS + 50);
-        tell(change);
+        await tell(change);
         drawAll();
     }
 

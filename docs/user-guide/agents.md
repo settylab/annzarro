@@ -157,12 +157,14 @@ Up to {limit}`proposals.MAX_WAITING|words` proposals of one agent can wait, each
 **Add panels without asking** or **Change this view without asking**. That holds only in this tab, while you see it and are not at work in it, and it counts for every dataset the agent may read. Each change
 is one step of **Undo**. If you changed the view yourself after the proposal came, or another view is still opening, it waits as a card. The choice ends when you close the tab, pause the agent or undo {limit}`levels.UNDOS_MAX|words` of its changes within an hour.
 The notice of a change names the filters and searches of tables first, with what was there before and the panels they reach, then the first three other
-things AnnZarro found changed, each with its old and its new value. An axis title the agent wrote is marked as its own words. Each agent has one notice: its newest
-change, and below it up to three things its earlier ones did that leave cells or groups out, with the number of the others. **Review** lists all that still stands, the newest first.
+things AnnZarro found changed, each with its old and its new value. The old value is the one you had: two steps of an agent on one setting are told as one change, and what another
+agent set in between is named as that agent's. An axis title the agent wrote is marked as its own words. Each agent has one notice: its newest
+change, and below it up to three things its earlier ones did that leave cells or groups out, with the number of the others. **Review** lists all that still stands.
 **Undo** in the notice takes back that one change. Once the view was changed again, use **Undo** at the top, step by step. A change of the cells shown always asks, and so does a change of a filter or search that the
 agent has not seen as it is now. A name always asks too: one given to a group, a set or a column by hand, changed, taken away, or left on other cells than before. The card says it first,
 for example “x” is called “z” here. A color of a group asks where another group of that grouping has it or had it, and so do
-another palette of groups and another title of a signature or a section, or other genes under it. What a name, a title or a color stands for never changes without a press.
+another palette of groups, another title of a signature, a grouping, a table or a section, and other genes under it. A filter or search of a table asks where a name you gave stands on
+the table's rows, and so does a new signature, grouping or table whose title reads like one you have. What a name, a title or a color stands for never changes without a press.
 
 ## Plots it draws
 

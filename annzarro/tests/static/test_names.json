@@ -2715,7 +2715,9 @@
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
  ],
  "annzarro/tests/browser/test_agents_names.py": [
+  "test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through",
   "test_a_set_to_add_that_brings_names_waits_and_says_them_and_one_without_arrives",
+  "test_a_set_to_add_with_a_grouping_under_the_users_title_waits_and_says_so",
   "test_names_that_come_back_as_they_were_and_a_color_nobody_has_go_through",
   "test_what_says_something_else_of_a_group_waits_and_the_card_says_it_in_words"
  ],
@@ -10253,6 +10255,16 @@
   "the reason and the exact command are shown, the command on its own in a code block",
   "where AnnZarro goes on by itself, nobody is told to restart it"
  ],
+ "annzarro/tests/js/agents-changes-since.test.mjs": [
+  "a part that leaves something out is still said after any other part of the same setting changed: ${name}",
+  "a step back to what the user had says so; three steps in a row are one; a new panel is new, and what is hidden in it later is said",
+  "another agent\\'s value is not taken for the user\\'s",
+  "of an earlier change only what still stands is named, and what leaves something out before the rest",
+  "the notice cuts, Review does not: every level and every value is there",
+  "two steps of an agent are told against what the user had, in the notice and in Review: ${name}",
+  "what the user did in between is the user\\'s, by the part: the rest of the same setting is still the agent\\'s",
+  "where the views cannot be compared, every step is told as it was"
+ ],
  "annzarro/tests/js/agents-choose-datasets.test.mjs": [
   "a refused answer comes back only when the question the user went on to is over",
   "no second question while one is asked, but at once while an answer is on its way",
@@ -10568,6 +10580,7 @@
   "the check characters are the ones of the contract\\'s table"
  ],
  "annzarro/tests/js/agents-table-filters.test.mjs": [
+  "Review has every condition and every value of a filter, where the server\\'s words count some",
   "a filter and a search are told first, each with what was there before",
   "a panel a set brings closed is told, a list that was not there was none, and an axis title is the agent\\'s words",
   "a table whose filter reads a panel that is computed differently is named with what follows it; a new title or look reaches nothing",
@@ -10575,7 +10588,6 @@
   "added panels are told by their titles",
   "every setting of a table is said to choose its rows or not: a new one that does cannot slip through",
   "named in the notice: ${name}",
-  "of an earlier change only what still stands is named, and what leaves something out before the rest",
   "the notice names three filters and counts the rest as filters, and no title or size takes their place",
   "the page sends what the server digests of an uploaded view, closed tables too",
   "what a filter reaches is named at second hand too, and closed panels with the word"
@@ -15043,6 +15055,14 @@
   "the part to step from is the one asked for, not the one the reply already names",
   "the server config sets the threshold",
   "walking the names is refused until all of them are loaded"
+ ],
+ "annzarro/tests/js/names-over-tables.test.mjs": [
+  "a name on the cells in a table asks where the table shows others: its filter, its search, a formula below the filter, a table over it",
+  "a panel to read whose title reads like one that is there asks, whether it comes open or closed or as a set to add",
+  "a section with a title over a table asks where the table shows other rows",
+  "nothing asks where no name hangs on the filter, or where it says the same in another form",
+  "the title of a panel that others read is a name: another one asks; a plot\\'s title goes through",
+  "where a source moves to another panel, the line says what that one holds"
  ],
  "annzarro/tests/js/names-stream-headers.test.mjs": [
   "PackedNames sizes its offsets from the count, and grows if the count was short",

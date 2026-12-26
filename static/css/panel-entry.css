@@ -126,4 +126,6 @@
 .change-card__panel[data-status="closed"] { border-left-style: dashed; }
 .change-card__status { font-weight: 600; font-size: 0.75rem; }
 .change-card__changes { color: var(--az-text-2); }
+/* one line of a list with very many names: it scrolls by itself, so that the lines after it stay in reach */
+.long-line { max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
 .change-card__same, .change-card__closed, .change-card__none { color: var(--az-text-2); }

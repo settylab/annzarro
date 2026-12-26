@@ -494,7 +494,7 @@ def test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its
     _set_level(world, page, "change")
     for size in (9, 8):
         _applied(world, page, size)
-    assert page.locator(CHANGED).count() == 1 and "Point size: 9 → 8" in page.inner_text(CHANGED) and "Earlier changes" not in page.inner_text(CHANGED), "the first size does not stand any more"
+    assert page.locator(CHANGED).count() == 1 and "Point size: 9 → 8" not in page.inner_text(CHANGED) and " → 8" in page.inner_text(CHANGED) and "Earlier changes" not in page.inner_text(CHANGED), "two steps on one setting are one change, told against what the user had"
     page.click("#btn-agents", timeout=5000)
     page.wait_for_selector("#agents-panel", state="visible")
     page.click("#agents-panel .btn-close")

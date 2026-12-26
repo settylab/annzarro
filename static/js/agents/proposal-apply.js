@@ -71,6 +71,9 @@ let active = null;
 /** How the user takes a proposal whose dataset is not the open one: open that one first, or add it to the open one. */
 export const WAY = Object.freeze({ open: 'open', here: 'here' });
 
+/** What differs between two views of the dataset on screen, an agent's one the second; `from` null: the view on screen. */
+export const compareViews = async (from, to) => active.compare(from, to);
+
 /** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask; `still`: asked right before it opens, whether it may. */
 export function acceptProposal(proposal, { auto = false, still } = {}) {
     if (!active) return Promise.resolve({ status: 'unavailable' });
@@ -158,6 +161,7 @@ export function createProposals(env) {
     const host = () => env.host();
     const say = (message, type = 'info') => host().notify(`Proposal`, message, type);
     const from = (proposal) => theAgent(proposal.agent);
+    const compare = async (before, after) => diffOnScreen(host().dataset(), after, undefined, host().keptWhere(), before ? { captureView: () => before } : SessionManager, 'proposal');
 
     /** `on`: the dataset that `subset` and `records` were read on (the server keeps none of another one's); null where there are none. */
     async function send(proposal, phase, subset, records, on) {
@@ -436,8 +440,7 @@ export function createProposals(env) {
             if (!got.document) return { status: got.problem };
             const plan = auto && proposal.mode === MODE.replace ? panelSetToView(got.document) : null;
             // read before the open, as for a preview
-            const compare = async () => diffOnScreen(host().dataset(), plan.view, undefined, host().keptWhere(), SessionManager, 'proposal');
-            const diff = plan ? await compare().catch((error) => { console.warn('What a proposal changes could not be listed:', error); return null; }) : null;
+            const diff = plan ? await compare(null, plan.view).catch((error) => { console.warn('What a proposal changes could not be listed:', error); return null; }) : null;
             if (!onItsDataset(proposal)) return { status: 'other_dataset' };
             // a name says what a group is: none is given, changed or taken away without a press, nor a color another group has
             if (auto && asksForNames(panelSetToView(got.document).view, SessionManager, { adds: proposal.mode === MODE.add })) return { status: 'names' };
@@ -472,7 +475,7 @@ export function createProposals(env) {
             }
             if (adds) {
                 await send(proposal, PHASE.accepted, null, null, on);
-                return { status: PHASE.accepted, position: null, told: addedTold(panelSetToView(got.document).view) };
+                return { status: PHASE.accepted, position: null, told: addedTold(panelSetToView(got.document).view), said: [] };
             }
             if (done.status !== 'ok') {
                 await failed(got.document, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);
@@ -482,7 +485,8 @@ export function createProposals(env) {
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);
             sendSettled(proposal, PHASE.accepted, done.subset, on);
-            return { status: PHASE.accepted, position: done.position, told: diff ? changeTold(diff, (said && said.filters) || [], { view: before }, plan, done.losses) : null };
+            const filtered = (said && said.filters) || [];
+            return { status: PHASE.accepted, position: done.position, said: filtered, told: diff ? changeTold(diff, filtered, { view: before }, plan, done.losses) : null };
         } finally {
             busy = false;
             env.changed();
@@ -517,6 +521,7 @@ export function createProposals(env) {
         keep: tracked(keep),
         discard: tracked(discard),
         accept,
+        compare,
         decline,
         onState,
         /** The proposal being previewed, or still being taken back, or null. */

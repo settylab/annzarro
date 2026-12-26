@@ -70,12 +70,12 @@ function shownColours({ id, config }) {
  * grouping has or had: what an agent never does without a press.
  */
 export function asksForNames(view, sessionManager, { adds = false } = {}) {
-    const before = adds ? null : { view: sessionManager.captureView(), shown: shownColours };
+    const before = { view: sessionManager.captureView(), ...(adds ? { adds } : { shown: shownColours }) };
     return [...givenByHand(before, { view }).values()].some((given) => given.asks);
 }
 
-/** The names and colours given by hand that a set of panels brings: `Map id -> {names, colours}`, in sentences. */
-export const namesInSet = (panels) => givenByHand(null, { panels });
+/** The names and colours given by hand that a set of panels to add beside `view` brings: `Map id -> {names, colours}`, in sentences. */
+export const namesInSet = (panels, view) => givenByHand({ view, adds: true }, { panels });
 
 /** The two sides `changesFor` compares. */
 function sides(datasetPath, view, panels, keptWhere, sessionManager, origin) {

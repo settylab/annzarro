@@ -49,6 +49,13 @@ export function descriptionBlock(value) {
 /** How many unchanged panels are named before "and N more". */
 const NAMED = 5;
 
+/** One change; one too long to read at a glance (chosen) scrolls in a box of its own. */
+function lineItem(line) {
+    const li = text('li', line.length > 400 ? 'long-line' : '', line);
+    if (line.length > 400) li.tabIndex = 0;
+    return li;
+}
+
 function panelItem(panel) {
     const li = document.createElement('li');
     li.className = 'change-card__panel';
@@ -58,7 +65,7 @@ function panelItem(panel) {
     if (panel.changes.length) {
         const list = document.createElement('ul');
         list.className = 'change-card__changes';
-        panel.changes.forEach(c => list.appendChild(text('li', '', changeText(c))));
+        panel.changes.forEach(c => list.appendChild(lineItem(changeText(c))));
         li.appendChild(list);
     }
     return li;
@@ -85,7 +92,7 @@ function changesBlock(diff) {
     if (diff.view.length) {
         const list = document.createElement('ul');
         list.className = 'change-card__view';
-        diff.view.forEach(c => list.appendChild(text('li', '', changeText(c))));
+        diff.view.forEach(c => list.appendChild(lineItem(changeText(c))));
         box.appendChild(list);
     }
     const moving = diff.panels.filter(p => p.status !== 'unchanged');

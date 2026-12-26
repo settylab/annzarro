@@ -1,0 +1,103 @@
+/**
+ * What of an agent's changes without a press still stands, for its notice and for Review: ONE comparison, of the view as it was before the first of them that
+ * still stands with the view now (utils/view-without.js). So a large change made in two steps is told whole, one that hides a group is told as long as the
+ * group is hidden, whatever came after, and what the user or another agent did in between is not taken for the agent's.
+ */
+import { viewWithout } from '../utils/view-without.js';
+import { sameFilter } from '../utils/same-filter.js';
+import { linkPanels } from '../utils/portable-link.js';
+import { changeTold, linesOf, newLine, titleIn, withOther } from './proposal-check.js';
+import { quoted } from './dom.js';
+
+const settingsOf = (view, id) => (linkPanels(view).find((p) => p.id === id) || { config: {} }).config;
+/** The two parts of a table the server words: whether two settings of it say the same, and whether one says nothing. */
+const PARTS = {
+    filter: { same: (a, b) => sameFilter(a.searchBuilderConfig, b.searchBuilderConfig), none: (c) => sameFilter(c.searchBuilderConfig, null) },
+    search: { same: (a, b) => (a.searchText || '') === (b.searchText || ''), none: (c) => !c.searchText },
+};
+
+/** The server's words of the filters that differ between `base` and `now`, taken from the answers to the steps (`said`): it worded every one of them then. */
+function saidSince(mine, steps, base, now) {
+    const words = (part, id, config) => {
+        if (PARTS[part].none(config)) return null;
+        for (const { said, before, after } of steps) {
+            const row = said.find((one) => one.panel === id && one[part]);
+            if (!row) continue;
+            if (PARTS[part].same(settingsOf(after, id), config) && row[part][1] !== null) return row[part][1];
+            if (PARTS[part].same(settingsOf(before, id), config) && row[part][0] !== null) return row[part][0];
+        }
+        return undefined;
+    };
+    const out = [];
+    for (const id of new Set(mine.flatMap((c) => c.said.map((one) => one.panel)))) {
+        const row = { panel: id, filter: null, search: null };
+        for (const part of Object.keys(PARTS)) {
+            const [was, is] = [base, now].map((view) => settingsOf(view, id));
+            const last = mine.find((c) => c.said.some((one) => one.panel === id && one[part]));
+            // the filter of the user's since is told by the comparison, not by the server's words
+            if (!last || !PARTS[part].same(settingsOf(last.after, id), is)) continue;
+            const said = last.said.find((one) => one.panel === id && one[part])[part];
+            if (PARTS[part].same(was, is)) { if (said[0] === said[1]) row[part] = said; continue; }
+            const old = words(part, id, was);
+            if (old !== undefined) row[part] = [old, words(part, id, is) ?? null];
+        }
+        if (row.filter || row.search) out.push(row);
+    }
+    return out;
+}
+
+const settings = ({ panel, of }) => (of || []).map((key) => `${panel}|${key}`);
+
+/**
+ * @param {object} env
+ * @param {Array} env.changes - every change made without a press that is not undone, whoever made it, the newest first: `{grant, name, told, said, before, after}`
+ *   (`said`: the server's words of the filters; `before`, `after`: the views, null where not known)
+ * @param {Array} env.shown - those the notice is about, the newest first
+ * @param {?Object} env.now - the view on screen
+ * @param {(from: Object, to: Object) => Promise<Object>} env.compare - the page's comparison of two views
+ * @returns {Object|Promise<Object>} `{told, earlier: [{text, whole, first}]}`, at once where nothing has to be compared. `told`: what the newest is about, against what the user had; `earlier`:
+ *   what the others are about, `first`: it leaves something out or changes what a panel follows
+ */
+export function changesSince({ changes, shown, now, compare }) {
+    const [newest, ...before] = shown;
+    const inFull = (c) => (c.told ? linesOf(c.told) : []);
+    const all = () => ({ told: newest.told, earlier: before.flatMap(inFull) });
+    const mine = changes.filter((c) => c.grant === newest.grant);
+    if (!newest.told || !now || changes.some((c) => !c.before || !c.after)) return all();
+    if (changes.length === 1 && JSON.stringify(now) === JSON.stringify(newest.after)) return all();
+    return comparedSince({ changes, mine, shown, now, compare }).catch((error) => {
+        console.warn('What the changes of an agent come to could not be compared:', error);
+        return all();
+    });
+}
+
+async function comparedSince({ changes, mine, shown, now, compare }) {
+    const [newest, ...before] = shown;
+    const [own, had] = [viewWithout(now, mine), viewWithout(now, changes)];
+    const others = [...new Set(changes.filter((c) => c.grant !== newest.grant).map((c) => c.name))];
+    const between = others.length > 0 && JSON.stringify(own.view) !== JSON.stringify(had.view);
+    const compared = async ({ view }) => changeTold(await compare(view, now), saidSince(mine, changes, view, now), { view }, { view: now }, newest.told.losses);
+    const [told0, yours] = await Promise.all([compared(own), between ? compared(had) : null]);
+    const whole = !yours ? told0 : withOther(told0, yours, others.length === 1 ? `by ${quoted(others[0])}` : 'by another agent');
+    const closed = new Set(linkPanels(now).filter((p) => p.config._closed).map((p) => p.id));
+    whole.others.push(...[...own.added].map((id) => newLine(id, titleIn(now, id), closed.has(id))));
+    const about = (c) => new Set([...c.told.filters, ...c.told.others].flatMap(settings));
+    const [last, first] = [about(newest), new Set(before.filter((c) => c.told).flatMap((c) => [...about(c)]))];
+    // where somebody else changed the same thing since, the step is said as it was
+    const steps = own.clashes.filter(({ step }) => shown.includes(step) && step.told)
+        .flatMap(({ step, panel, key }) => [...step.told.filters, ...step.told.others].filter((line) => line.hides && settings(line).includes(`${panel}|${key}`)).map((line) => [step, line]));
+    const isLast = (line) => !settings(line).length || settings(line).some((s) => last.has(s)) || !settings(line).some((s) => first.has(s) || !before.length);
+    const isOld = (line) => !isLast(line) && settings(line).some((s) => first.has(s));
+    const there = [...whole.filters, ...whole.others], lines = new Set(there.flatMap(settings));
+    // a step that brought back what was there: said, or the newest would seem to have done nothing
+    const back = newest.told.others.filter((line) => line.old !== undefined && settings(line).length && !settings(line).some((s) => lines.has(s)))
+        .map((line) => ({ ...line, text: `${line.text}, as it was before`, whole: `${line.whole}, as it was before` }));
+    const told = { ...whole, filters: whole.filters.filter((l) => !isOld(l)), others: [...whole.others.filter((l) => !isOld(l)), ...back] };
+    const reaches = told.filters.length > 0 || !whole.filters.some(isOld);
+    const old = { filters: whole.filters.filter(isOld), others: whole.others.filter(isOld), losses: [], reach: reaches ? [] : whole.reach };
+    for (const [step, line] of new Set(steps)) {
+        const into = step === newest ? told.others : old.others;
+        if (!into.some((l) => l.text === line.text)) into.push(line);
+    }
+    return { told: { ...told, reach: reaches ? whole.reach : [] }, earlier: linesOf(old) };
+}

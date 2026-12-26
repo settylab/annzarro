@@ -95,7 +95,7 @@ test('the genes of a list the user gave a title do not change without a press, w
     assert.deepEqual(said(list(['A'], 'Gene Signature 2'), list(['A'])).names, ['“Gene Signature 2” is called “My markers” here']);
     assert.deepEqual(said(list(['A']), list(['B'], 'Gene Signature 2')).names, ['“My markers” is called “Gene Signature 2” here, and has other genes: + “B”, - “A”']);
     assert.equal(given({}, { [S]: list(['A']) }).size, 0, 'a panel that was not there comes with its title');
-    assert.match(said(list(['A']), list(Array.from({ length: 12 }, (_, i) => `G${i}`))).names[0], /\+ “G0”, “G1”, .* and 7 more, - “A”$/);
+    assert.match(said(list(['A']), list(Array.from({ length: 12 }, (_, i) => `G${i}`))).names[0], /\+ “G0”, “G1”, .*“G11”.*, - “A”$/);
 });
 
 test('the sections of a Cell-Gene Plot with a title of the user keep their genes and their titles', () => {

@@ -9,7 +9,7 @@ import pytest
 
 from annzarro.tests.browser import test_agents_levels as levels
 from annzarro.tests.browser.test_agents_levels import P1, _open_panel, _set_level, _size_is, browser, owner_server, plot, view_of  # noqa: F401
-from annzarro.tests.browser.test_agents_table_filter import _lines, _view, _waits
+from annzarro.tests.browser.test_agents_table_filter import FILTER, LOW, T, TABLE, _lines, _view, _waits
 from annzarro.tests.browser.test_memory_guard import until
 
 G = "cell-grouping-G"
@@ -117,3 +117,43 @@ def test_a_set_to_add_that_brings_names_waits_and_says_them_and_one_without_arri
     # read from the page: asking the server until it says so uses up what an agent may read in a minute
     page.wait_for_function("() => (document.getElementById('agents-notices')?.textContent || '').includes('added 1 panel')", timeout=45000)
     assert world.status(made)["applied"] == "unasked"
+
+
+def _page_of(owner_server, browser, request, tmp_path, panels):  # noqa: F811
+    world = levels.World(owner_server, browser, levels._agent_name(request), tmp_path, see_view=True)
+    return world, world.page(panels=panels)
+
+
+OVER_THE_TABLE = {"id": G, "title": "Groups", "version": 1, "partitionings": [{"source": {"type": "table", "key": T, "column": ""}, "labels": {"c:in": "my T cells"}}]}
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["named", "no-name"])
+def test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through(owner_server, browser, request, tmp_path, named):  # noqa: F811
+    over = OVER_THE_TABLE if named else {**OVER_THE_TABLE, "partitionings": [{"source": OVER_THE_TABLE["partitionings"][0]["source"]}]}
+    world, page = _page_of(owner_server, browser, request, tmp_path, {P1: plot(P1, pointSize=3, autoPointSize=False), T: TABLE, G: over})
+    page.wait_for_function(f"() => ((document.querySelector(`.tile[data-tile-id='{T}'] .dataTables_info`) || {{}}).textContent || '').includes('of 100 entries')", timeout=60000)
+    try:
+        view = _view(world, page)
+        _set_level(world, page, "change")
+        assert view["layout"]["panelConfigs"][T]["searchBuilderConfig"]["criteria"], FILTER
+        view["layout"]["panelConfigs"][T]["searchBuilderConfig"] = LOW
+        made = _change(world, view)
+        if named:
+            _waits(world, page, made)
+            assert any("“my T cells” is made of other cells here" in line for line in _card(page))
+        else:
+            _size_is(page, 9)
+            assert any(line.startswith("Filter of “Cells”: grp < 7.") for line in _lines(page))
+    finally:
+        world.close()
+
+
+@pytest.mark.parametrize("shown", [()], indirect=True, ids=["plain"])
+def test_a_set_to_add_with_a_grouping_under_the_users_title_waits_and_says_so(shown):
+    world, page = shown
+    _set_level(world, page, "add")
+    twin = {**_grouping(by="C"), "id": "cell-grouping-N", "title": " groups"}
+    made = world.tool("propose_view", dataset=world.a, set={"view": view_of({"cell-grouping-N": twin})}, mode="add", description="a grouping", reason="to look")
+    _waits(world, page, made)
+    [line] = _card(page)
+    assert line.endswith("“Groups” is there already; this is another one, with the groups of “C”"), line

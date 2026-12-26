@@ -27,7 +27,7 @@ import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
 import { takeNames, withoutKeptNames } from './names-of-dataset.js';
-import { givenChanges } from './names-given.js';
+import { holdsText, givenChanges } from './names-given.js';
 import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
@@ -188,11 +188,14 @@ const LEAVES_OUT = ['unticked', 'ticked', 'levels', 'rest', 'binning', 'hiddenLe
 const isKnown = (type, key) => classOf(type, key) !== 'K12' || isLookKey(type, key);
 /** The two values of a setting nobody declared, each as one text. */
 const unknownValues = (key, a, b) => {
-    const [old, now] = cutApart(...[a, b].map((v) => (v === undefined ? 'none' : `${key}: ${valueText(v)}`)), 120);
+    const [old, now] = cutApart(...[a, b].map((v) => (v === undefined ? 'none' : `${key}: ${valueText(v)}`)), Infinity);
     return { old, new: now };
 };
 /** A list of the names given by hand in the order of what they are of: another order of it is no change. */
 const inOrder = (v) => (Array.isArray(v) && v.every((o) => o && o.name !== undefined) ? [...v].sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1)) : v);
+/** Every text in a setting that can be the id of a panel. */
+const panelIdsIn = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(panelIdsIn) : []);
+
 /** What a setting is called: its label in the panel, else its key in words. */
 function wordsOf(type, key) {
     const label = labelOf(type, key), words = keyWords(label);
@@ -221,12 +224,14 @@ function namelessForm(form, palettes = false) {
 
 /**
  * The names and colours given by hand that opening `after` in place of `before` would change (names-given.js `givenChanges`): `Map id -> {names, colours, asks}`.
- * A panel the view does not name stays, closed: a name of it can come to stand on other cells. `before.shown(panel)`: the colours on screen of its groups.
+ * A panel the view does not name stays, closed: a name of it can come to stand on other cells. `before.shown(panel)`: the colours on screen of its groups; `before.adds`: `after` is a
+ * set to add.
  */
 export function givenByHand(before, after) {
-    const [was, will] = [panelsOf(before || {}), panelsOf(after || {})];
+    // a set to add: every name in it is new, and the panels that are there stay
+    const there = panelsOf(before || {}), [was, will] = [before && before.adds ? [] : there, panelsOf(after || {})];
     const named = new Set(will.map(p => p.id));
-    return givenChanges(was, [...will, ...was.filter(p => !named.has(p.id))], { read: (p) => openedForm(p.type, p.config, {}) || p.config, shown: before && before.shown });
+    return givenChanges(was, [...will, ...was.filter(p => !named.has(p.id))], { there, read: (p) => openedForm(p.type, p.config, {}) || p.config, shown: before && before.shown });
 }
 
 /**
@@ -238,9 +243,9 @@ function changed(was, will, titles, env) {
     const out = givenRows(env.given.get(will.id));
     const named = (p) => (p.config && typeof p.config.title === 'string' && p.config.title) || (p.title && p.title !== p.id ? p.title : '') || defaultTitle(p.type) || p.id;
     // what a name's or a palette's line says is not said again as a setting
-    const { names: givenNames = [], colours: givenColours = [] } = env.given.get(will.id) || {};
-    const isList = will.type === 'gene-signature' && givenNames.length > 0, palettes = givenColours.some((line) => /^Palette of |^Groups colored by/.test(line));
-    const isSaid = (k) => (isList && ['genes', 'down'].includes(k) && givenNames[0].includes('other genes')) || (palettes && k === 'categoryPalette');
+    const { names: givenNames = [], colours: givenColours = [], titled: isTitled = false } = env.given.get(will.id) || {};
+    const isList = isTitled, palettes = givenColours.some((line) => /^Palette of |^Groups colored by/.test(line));
+    const isSaid = (k) => (isList && ['genes', 'down'].includes(k) && givenNames.some((line) => line.includes('other genes'))) || (palettes && k === 'categoryPalette');
     if (named(was) !== named(will) && !isList) out.push({ label: 'Title', old: named(was), new: named(will), of: ['title'] });
     const a = openedForm(was.type, was.config, env.old);
     const b = openedForm(will.type, will.config, env.new);
@@ -272,13 +277,21 @@ function changed(was, will, titles, env) {
         // an agent's own words stand in the user's figure: the line says whose they are
         const label = wordsOf(will.type, k) + (env.leaving && /axisTitle$/.test(k) && y ? ', written by the agent' : '');
         const bareRows = rowsOf(label, x === a[k] ? bareNames[0][k] : x, y === b[k] ? bareNames[1][k] : y);
-        const told = bareRows.length ? bareRows : rowsOf(label, inOrder(x), inOrder(y));
+        const parts = bareRows.length ? bareRows : rowsOf(label, inOrder(x), inOrder(y));
+        // a setting that differs is never passed over in silence, whatever part of it nobody words
+        const told = parts.length ? parts : [{ label: `${label}: changed`, old: null, new: null, of: [k] }];
         // a title that was not there: no word stands for it, as any word could be one
         out.push(...(/axisTitle$/.test(k) && !x ? told.map((row) => ({ ...row, old: null })) : told));
     }
     if (found.zoom === 'reset') out.push({ label: 'Zoom: reset', old: null, new: null, of: zooms });
     // points can go out of sight with a zoom
     else for (const k of zooms) out.push(...valueDiff(a[k], b[k], 'Zoom', { unset: 'the whole plot' }).map((row) => ({ label: row.label, old: row.old, new: row.new, hides: true, of: [k] })));
+    // a source that moves to another panel: what that one holds, as its title says nothing sure
+    for (const row of out) {
+        const ids = (row.of || []).flatMap((k) => panelIdsIn(b[k]).filter((id) => env.byId.has(id) && !panelIdsIn(a[k]).includes(id)));
+        const holds = [...new Set(ids)].map((id) => holdsText(env.byId.get(id))).filter(Boolean);
+        if (row.new !== null && holds.length) row.holds = `holds ${holds.join('; ')}`;
+    }
     // a name that says something else comes first, then what leaves cells, genes or groups out: a plot with fewer points looks like another result
     return out.sort((x, y) => rank(x) - rank(y));
 }
@@ -344,6 +357,7 @@ export function diffViews(before, after) {
     env.new.survivorsUnordered = !Array.isArray(a.sourceOrder);
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
+    env.byId = new Map([...byId, ...incoming]);
     env.given = givenByHand(a, b);
     env.titled = (title) => new Set([...was, ...will].filter(p => titles.new(p.id) === title || titles.old(p.id) === title).map(p => p.id)).size;
     env.leaving = b.origin === 'proposal' ? a.siteStyle || {} : null;
@@ -418,6 +432,7 @@ export function diffViews(before, after) {
 
 /** One change as a line: `Point size: 6 → 9`. */
 export function changeText(change) {
-    if (change.old === null && change.new !== null) return `${change.label}: ${change.new}`;
-    return change.old === null && change.new === null ? change.label : `${change.label}: ${change.old} → ${change.new}`;
+    const holds = change.holds ? ` (${change.holds})` : '';
+    if (change.old === null && change.new !== null) return `${change.label}: ${change.new}${holds}`;
+    return change.old === null && change.new === null ? change.label : `${change.label}: ${change.old} → ${change.new}${holds}`;
 }

@@ -293,7 +293,7 @@ test("levels hidden in a legend leave points out, so the row that says them come
   const rows = (a, b) => diffViews(cells(a), cells(b)).panels[0].changes;
   const [first] = rows({ scale: "Portland", more: {} }, { scale: "Viridis", more: { hiddenLevels: ["c:B"] } });
   assert.equal(first.hides, true);
-  assert.match(changeText(first), /^Color by · hidden levels: none → B$/);
+  assert.match(changeText(first), /^Color by, now hidden: B$/);
   assert.ok(rows({ scale: "Portland", more: {} }, { scale: "Viridis", more: {} }).every((row) => !row.hides), "none hidden: no such row");
 });
 

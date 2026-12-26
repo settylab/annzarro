@@ -59,7 +59,7 @@ function picture(api, proposal) {
 
 /** The names and colors a set to add gives by itself, in words, before the press. */
 function namesOf(panels) {
-    const lines = [...namesInSet(panels)].flatMap(([id, given]) => [...given.names, ...given.colours].map((line) => `${quoted(titled(panels.find((p) => p.id === id)))}: ${line}`));
+    const lines = [...namesInSet(panels, SessionManager.captureView())].flatMap(([id, given]) => [...given.names, ...given.colours].map((line) => `${quoted(titled(panels.find((p) => p.id === id)))}: ${line}`));
     return lines.length ? [h('ul', { class: 'agents-proposal-names small', attrs: { 'aria-label': 'Names it gives' } }, ...lines.map((text) => h('li', { text })))] : [];
 }
 

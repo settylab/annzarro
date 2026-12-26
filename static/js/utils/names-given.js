@@ -12,6 +12,7 @@ import { asHex } from './grouping-colours.js';
 import { getColumnKey } from './column-key.js';
 import { parseLevelId } from './level-id.js';
 import { quotedLine } from './one-line.js';
+import { canon, valueText } from './value-diff.js';
 import { referencesWithin } from './panel-references.js';
 import { setText } from './set-plot-model.js';
 
@@ -50,16 +51,40 @@ const pick = (from, keys) => keys.map((k) => from[k] ?? null);
 const madeOf = (factor) => [sourceId(factor), ...pick(factor, MAKES_LEVELS)];
 /** What the groups or the score of a panel are computed from; null for a panel that has neither. */
 const makes = (config) => (Array.isArray(config.partitionings) ? [config.partitionings.filter(isObject).map(madeOf), pick(config, MAKES_GROUPS)]
-    : Array.isArray(config.genes) ? pick(config, MAKES_SCORES) : null);
+    : Array.isArray(config.genes) ? pick(config, MAKES_SCORES) : isTable(config) ? rowsOf(config) : null);
+const isTable = (config) => Array.isArray(config.columns) || isObject(config.searchBuilderConfig);
+/** A panel others read: the title of one stands in them as a name. */
+const READ = ['cell-grouping', 'cell-table', 'gene-table', 'gene-signature'];
+const isRead = ({ type }) => READ.includes(type);
+
+const SEARCHES = ['searchRegex', 'searchSmart', 'searchCaseInsensitive'];
+/**
+ * What decides which rows a table shows, by what it means: its conditions, each with what the column it reads is computed by, and its search, which reads every
+ * column. A table writes its filter back in a form of its own. Null: it shows them all (a table it follows is above it).
+ */
+function rowsOf(config) {
+    const bare = (takeNames(config).rest.columns || []).filter(isObject), read = [];
+    const byKey = new Map(bare.map((c) => [getColumnKey(c), c])), titled = new Map([...bare.map((c) => [c.column || c.key, getColumnKey(c)]), ...[...generatedNames(bare)].map(([key, name]) => [name, key]),
+        ...config.columns?.filter((c) => isObject(c) && (c.name || c.label)).map((c) => [c.name || c.label, getColumnKey(c)]) ?? []]);
+    const column = (c) => { const key = byKey.has(c.origData) ? c.origData : titled.get(c.data); if (key) read.push(byKey.get(key)); return key ? [key, byKey.get(key)] : c.data; };
+    const said = (f) => [f.criteria.filter(isObject).length > 1 ? f.logic || 'AND' : '', f.criteria.filter(isObject).map((c) => (Array.isArray(c.criteria) ? said(c)
+        : [column(c), c.condition, [c.value ?? [c.value1, c.value2]].flat().filter((v) => v !== undefined && v !== '').map(String)]))];
+    const filter = isObject(config.searchBuilderConfig) && Array.isArray(config.searchBuilderConfig.criteria) && config.searchBuilderConfig.criteria.some(isObject) ? said(config.searchBuilderConfig) : null;
+    const search = config.searchText ? [config.searchText, pick(config, SEARCHES), bare] : null;
+    if (search) read.push(...bare);
+    if (!filter && !search) return null;
+    return canon([filter, search, read.some((c) => !['obs', 'obsm', 'var'].includes(c.type)) ? config.methods : null]);
+}
 
 /**
  * Every name and colour given in one panel: `[{thing, made, what, name?, colour?, own}]`. `thing`: which group, level, set or column; `made`: what it is
  * computed from; `what`: the text it has by itself; `own`: whether that text is sure to be its own, so that a name that repeats it says nothing.
- * @param {string} above - what the panels it reads compute
+ * @param {{all: Array, read: Array}} [above] - what the panels below it compute; `read`: without the table whose rows it only follows
  */
-function givenIn(config, above) {
+function givenIn(config, { all = '', read = '' } = {}) {
     const out = [];
-    const add = (thing, made, what, own, { name, colour }) => out.push({ thing, made: text([made, above]), what, own, name, colour });
+    // a category, a set and a column are what they are whichever cells the panel shows: the table it only follows does not make them
+    const add = (thing, made, what, own, { name, colour }) => out.push({ thing, made: text([made, own || /^(set|column) /.test(thing) ? read : all]), what, own, name, colour });
     if (Array.isArray(config.partitionings)) {
         const sources = config.partitionings.filter(isObject).map(sourceId);
         for (const o of Array.isArray(config.groupOverrides) ? config.groupOverrides.filter(isObject) : []) {
@@ -95,22 +120,26 @@ function givenIn(config, above) {
 
 /** The things of one panel that can hold a name, given one or not: a set or a column that is gone took its name with it. */
 function thingsOf(config) {
-    const sets = givenIn({ sets: config.sets }, '').map((e) => e.thing);
+    const sets = givenIn({ sets: config.sets }).map((e) => e.thing);
     return new Set([...sets, ...(Array.isArray(config.columns) ? config.columns.filter(isObject).map((c) => `column ${getColumnKey(c)}`) : [])]);
 }
 const canGo = (thing) => thing.startsWith('set ') || thing.startsWith('column ');
 
-/** `id` -> what the panels it reads, at any depth, compute: other groups above are other groups below. */
+/** `id` -> what the panels it reads, at any depth, compute, `{all, read}`: other groups, scores or rows above are other groups below. */
 function aboveOf(panels) {
-    const { usedBy } = referencesWithin(panels);
-    const reads = new Map(panels.map((p) => [p.id, panels.filter((q) => usedBy.get(q.id).includes(p.id)).map((q) => q.id)]));
+    const readsIn = (list) => {
+        const { usedBy } = referencesWithin(list);
+        return new Map(list.map((p) => [p.id, list.filter((q) => usedBy.get(q.id).includes(p.id)).map((q) => q.id)]));
+    };
+    const reads = readsIn(panels), direct = readsIn(panels.map((p) => ({ ...p, config: { ...p.config, tableFilter: undefined } })));
     const byId = new Map(panels.map((p) => [p.id, p]));
-    return (id) => {
+    const from = (id, first) => {
         const found = new Set();
-        const walk = (at) => { for (const up of reads.get(at) || []) if (up !== id && !found.has(up)) { found.add(up); walk(up); } };
-        walk(id);
+        const walk = (ids) => { for (const up of ids || []) if (up !== id && !found.has(up)) { found.add(up); walk(reads.get(up)); } };
+        walk(first.get(id));
         return [...found].sort().map((up) => [up, makes(byId.get(up).config)]).filter(([, made]) => made);
     };
+    return (id) => ({ all: from(id, reads), read: from(id, direct) });
 }
 
 const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -206,16 +235,17 @@ function paletteLines(old, now) {
 }
 
 /** A title a panel is made with: it says nothing of what is in it. */
-const madeTitle = ({ id, config }) => !config.title || config.title === id || /^(?:Gene )?Signature(?: \d+)?$/i.test(config.title);
+const madeTitle = ({ id, config }) => !config.title || config.title === id || /^(?:(?:Gene|Cell) )?(?:Signature|Grouping|Table)(?: \d+)?$/i.test(config.title);
+/** A title as a reader sees it: wide and small forms, case, spaces and invisible signs are one. */
+const asRead = (title) => String(title).normalize('NFKC').toLowerCase().replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}]/gu, '');
 
-const MOST = 5;                 // genes of one sentence that are named before "and N more" (chosen)
-const listed = (sign, genes) => (genes.length ? [`${sign} ${genes.slice(0, MOST).map(quoted).join(', ')}${genes.length > MOST ? ` and ${genes.length - MOST} more` : ''}`] : []);
+const listed = (sign, genes) => (genes.length ? [`${sign} ${genes.map(quoted).join(', ')}`] : []);
 const moved = (was, will) => [...listed('+', will.filter((g) => !was.includes(g))), ...listed('-', was.filter((g) => !will.includes(g)))].join(', ');
 
 const genesOf = (p) => (p && Array.isArray(p.config.genes) ? { genes: p.config.genes, down: p.config.down || [] } : null);
 const otherGenes = (was, will) => {
     const [up, down] = [moved(was.genes, will.genes), moved(was.down, will.down)];
-    return [up, down && `down ${down}`].filter(Boolean).join('; ') || (was.table === will.table ? '' : 'those of another table');
+    return [up, down && `down ${down}`].filter(Boolean).join('; ') || (was.table !== will.table ? 'those of another table' : was.rows !== will.rows ? 'those its table shows now' : '');
 };
 
 /** `name` (in quotes): its title became `title`, unless it is the `same`, and its genes `other` ones. */
@@ -225,25 +255,30 @@ function titledSentence(name, same, title, other) {
 }
 
 /** What the sections of a Cell-Gene Plot hold, each with the title it has of its own. */
-const sectionsOf = ({ config }, byId) => (Array.isArray(config.sections) ? config.sections : []).filter(isObject).map((s) => {
+const sectionsOf = ({ config }, byId, above) => (Array.isArray(config.sections) ? config.sections : []).filter(isObject).map((s) => {
     const id = isObject(s.source) ? s.source.key : s.source;
     // a section of a table's rows: the table is what it stands for
     const from = byId.get(id);
-    return { title: s.title || '', shows: s.title || (from && !madeTitle(from) && from.config.title) || '', ...(genesOf(byId.get(id)) || { genes: s.gene ? [s.gene] : [], down: [], table: id }) };
+    return { title: s.title || '', shows: s.title || (from && !madeTitle(from) && from.config.title) || '', ...(genesOf(byId.get(id)) || { genes: s.gene ? [s.gene] : [], down: [], table: id, rows: from ? text([makes(from.config), above(id).all]) : '' }) };
 });
 
 /**
  * The title of a signature is a name, and so is a section's: another one, and other genes under one the user gave, by the panel and never by the title, as a title
  * can read the same and be another. Of a plot with such a section every section counts, as a section has no id; the same ones in another order say nothing.
  */
-function geneLines(old, now, oldById, nowById) {
+function geneLines(old, now, [oldById, nowById], [aboveWas, aboveWill]) {
     const [was, will] = [genesOf(old), genesOf(now)];
     if (was && will) {
         const [own, next] = [old, now].map((p) => (madeTitle(p) ? '' : p.config.title));
         const other = own ? otherGenes(was, will) : '';
         return own !== next || other ? [titledSentence(quoted(old.config.title || old.id), own === next, now.config.title, other)] : [];
     }
-    const [gone, come] = [sectionsOf(old, oldById), sectionsOf(now, nowById)];
+    // of a grouping or a table what it holds is said by the settings; the title is what the others show
+    if (isRead(old) && isRead(now)) {
+        const [own, next] = [old, now].map((p) => (madeTitle(p) ? '' : p.config.title));
+        return own === next ? [] : [titledSentence(quoted(old.config.title || old.id), false, now.config.title, '')];
+    }
+    const [gone, come] = [sectionsOf(old, oldById, aboveWas), sectionsOf(now, nowById, aboveWill)];
     const titled = [...gone, ...come].some((s) => s.title);
     const drop = (match) => { for (const s of [...come]) { const i = gone.findIndex((g) => match(g, s)); if (i >= 0) { gone.splice(i, 1); come.splice(come.indexOf(s), 1); } } };
     drop((a, b) => a.title === b.title && !otherGenes(a, b));
@@ -258,26 +293,50 @@ function geneLines(old, now, oldById, nowById) {
     }), ...gone.map((s) => `The section${s.title ? ` ${quoted(s.title)}` : ' without a title'} is not here`)];
 }
 
+const FEW = 3;                  // genes named in a line about something else (chosen)
+/** What a panel that others read holds, in a few words of AnnZarro's with every name in quotes; null for any other panel. */
+export function holdsText({ config }) {
+    if (Array.isArray(config.genes)) {
+        const { genes } = config, more = genes.length - FEW;
+        return genes.length ? `${genes.slice(0, FEW).map(quoted).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : 'no gene';
+    }
+    if (Array.isArray(config.partitionings)) return `the groups of ${config.partitionings.filter(isObject).map((f) => quoted(f.source ? f.source.column || f.source.key : '')).join(', ') || 'nothing'}`;
+    if (!isTable(config)) return null;
+    const { searchBuilderConfig: f, searchText } = config, conditions = isObject(f) && Array.isArray(f.criteria) ? f.criteria.filter(isObject) : [];
+    const parts = [...(conditions.length ? [`where ${conditions.map((c) => quoted(valueText(c))).join(f.logic === 'OR' ? ' or ' : ' and ')}`] : []), ...(searchText ? [`with ${quoted(searchText)}`] : [])];
+    return parts.length ? `the rows ${parts.join(', ')}` : 'every row';
+}
+
+/** Of a panel that comes: that one whose title reads the same is there already, and what this one holds in its place. */
+function twinLines(p, there) {
+    if (!isRead(p) || madeTitle(p)) return [];
+    const twin = there.find((q) => q.id !== p.id && isRead(q) && !madeTitle(q) && asRead(q.config.title) === asRead(p.config.title));
+    if (!twin) return [];
+    const [was, will] = [genesOf(twin), genesOf(p)], other = was && will ? otherGenes(was, will) : '';
+    return [`${quoted(twin.config.title)} is there already; this is another one${other ? `, with other genes: ${other}` : was && will ? ', with the same genes' : `, with ${holdsText(p)}`}`];
+}
+
 /**
  * The panels whose names or colours given by hand differ between two lists of panels: `Map id -> {names: string[], colours: string[], asks}`.
  * @param {Array<{id: string, type: string, config: Object}>} before
  * @param {Array<{id: string, type: string, config: Object}>} after - with the panels that stay closed: a name of theirs can come to stand on other cells
- * @param {{read?: (panel: Object) => Object, shown?: (panel: Object) => ?Map<string, string>}} [env] - `read`: a panel's settings as it opens; `shown`: of a panel as it is, see `colourLines`
+ * @param {{there?: Array, read?: (panel: Object) => Object, shown?: (panel: Object) => ?Map<string, string>}} [env] - `there`: the panels on screen, where `before` is not them (a set to add);
+ *   - `read`: a panel's settings as it opens; `shown`: of a panel as it is, see `colourLines`
  */
-export function givenChanges(before, after, { read = (p) => p.config, shown = null } = {}) {
+export function givenChanges(before, after, { there = before, read = (p) => p.config, shown = null } = {}) {
     const settle = (list) => list.map((p) => ({ ...p, config: isObject(p.config) ? { ...read(p), title: p.config.title } : {} }));
     const [was, will] = [settle(before), settle(after)];
     const [aboveWas, aboveWill] = [aboveOf(was), aboveOf(will)];
     const old = new Map(was.map((p) => [p.id, givenIn(p.config, aboveWas(p.id))]));
-    const byId = new Map(was.map((p) => [p.id, p])), willBe = new Map(will.map((p) => [p.id, p])), out = new Map();
+    const byId = new Map(was.map((p) => [p.id, p])), willBe = new Map(will.map((p) => [p.id, p])), out = new Map(), onScreen = settle(there);
     for (const p of will) {
         const now = givenIn(p.config, aboveWill(p.id)), then = old.get(p.id) || [];
         const palettes = old.has(p.id) ? paletteLines(byId.get(p.id).config, p.config) : [];
-        const genes = old.has(p.id) ? geneLines(byId.get(p.id), p, byId, willBe) : [];
+        const genes = old.has(p.id) ? geneLines(byId.get(p.id), p, [byId, willBe], [aboveWas, aboveWill]) : twinLines(p, onScreen);
         if (!now.length && !then.length && !palettes.length && !genes.length) continue;
         const names = [...nameLines(then, now, thingsOf(p.config)), ...genes], colours = colourLines(then, now, shown && old.has(p.id) ? shown(byId.get(p.id)) : null);
         const lines = [...colours.lines, ...palettes];
-        if (names.length || lines.length) out.set(p.id, { names, colours: lines, asks: names.length + palettes.length > 0 || colours.asks });
+        if (names.length || lines.length) out.set(p.id, { names, colours: lines, ...(genes.length ? { titled: true } : {}), asks: names.length + palettes.length > 0 || colours.asks });
     }
     return out;
 }
