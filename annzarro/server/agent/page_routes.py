@@ -11,7 +11,7 @@ import re
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, told, tokens, view_form, views
+from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, table_filters, told, tokens, view_form, views
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server import access, confinement
 from annzarro.server.policy import agents as settings
@@ -651,7 +651,7 @@ def put_view():
     with datasets.telling(_config(), g.agent_user, {"datasets": [dataset]}):          # what is kept is told to agents
         view, panels = views.normal(upload["view"], upload["panels"])
     if not views.put(_config(), _user(), upload["page"], dataset, view, panels, upload["dormant"], told.has_condition(upload["view"]),
-                     view_form.added_plots(upload["drawn"])):
+                     view_form.added_plots(upload["drawn"]), table_filters.of_document({"view": upload["view"]})):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})
 

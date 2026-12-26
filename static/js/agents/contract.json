@@ -879,9 +879,12 @@
             "type": "boolean",
             "default": false
           },
-          "table_filter": {
-            "type": "boolean",
-            "default": false
+          "filters": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "default": null
           },
           "dataset": {
             "type": [
@@ -901,7 +904,7 @@
           "page"
         ],
         "additionalProperties": false,
-        "about": "the digest of the document the page compared, this page's id, whether it was applied unasked, whether it changes the filter of a table on screen, and whether the user pressed for the open dataset instead of the proposal's own"
+        "about": "the digest of the document the page compared, this page's id, whether it was applied unasked, the filter and search of each table of the page where it was, and whether the user pressed for the open dataset instead of the proposal's own"
       }
     },
     "proposal_decline": {

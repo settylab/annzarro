@@ -68,6 +68,13 @@ def _rows(rows) -> str:
     return _joined([c for c in rows["criteria"] if isinstance(c, dict)], _of_table, "or" if rows.get("logic") == "OR" else "and")
 
 
+def of_table(config) -> dict:
+    """``{"filter", "search"}`` of a table in words, None for what it has not."""
+    rows, search = config.get("searchBuilderConfig"), config.get("searchText")
+    filtered = _rows(rows) if isinstance(rows, dict) and isinstance(rows.get("criteria"), list) else ""
+    return {"filter": label(filtered, LONGEST) if filtered else None, "search": _quoted(search) if search and isinstance(search, str) else None}
+
+
 def _range(ends):
     return isinstance(ends, list) and len(ends) == 2 and f"{_value(ends[0])} to {_value(ends[1])}"
 
@@ -110,10 +117,13 @@ def _left_out(config) -> list:
     for axis, one in (*((k, config.get(k)) for k in ("x", "y", "split")), ("value", value.get("factor") if isinstance(value, dict) else None)):
         source, bins = (one.get(k) if isinstance(one.get(k), dict) else {} for k in ("source", "binning")) if isinstance(one, dict) else ({}, {})
         ends, always = bins.get("range"), config.get("mode") in ("density", "density2d") and axis in ("x", "y")
-        if bins.get("method") in ("equal_count", "manual", "categories") or bins.get("outside") == "clamp" and not always:
+        if bins.get("method") in ("equal_count", "manual", "categories"):
             continue
-        low, high = ends if isinstance(ends, list) and len(ends) == 2 else (None, None)
+        kept = bins.get("outside") == "clamp" and not always
+        low, high = ends if isinstance(ends, list) and len(ends) == 2 and not kept else (None, None)
         said = _range(ends) if None not in (low, high) else f"below {_value(low)}" if low is not None else f"above {_value(high)}" if high is not None else ""
+        if bins.get("method") == "log" and not bins.get("zero_bin") and low is None:          # no such bin has a place for them
+            out.append(f"Without cells where {_source(source)} is 0 or below")
         if said:
             out.append(f"Without cells where {_source(source)} is {'outside ' if None not in (low, high) else ''}{said}")
     return out
@@ -153,11 +163,8 @@ def words(document, drawn) -> list:
     for tile, config in configs.items():
         if not isinstance(config, dict):
             continue
-        rows, search, zoom = config.get("searchBuilderConfig"), config.get("searchText"), config.get("viewport2D")
-        if isinstance(rows, dict) and isinstance(rows.get("criteria"), list) and _rows(rows):
-            out.append(f"A table keeps only rows where {_rows(rows)}")
-        if search and isinstance(search, str):
-            out.append(f"A table keeps only rows with {_quoted(search)}")
+        table, zoom = of_table(config), config.get("viewport2D")
+        out += [f"A table keeps only rows {word} {table[part]}" for part, word in (("filter", "where"), ("search", "with")) if table[part]]
         out += [s for factor in _factors(config) for s in _of_factor(factor)]
         out += _members(config) + _left_out(config)
         if isinstance(single := config.get("groupOverrides"), list):

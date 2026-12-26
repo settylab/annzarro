@@ -10,6 +10,7 @@ import { openDialog } from './modal.js';
 import { isOfOpen } from './open-dataset.js';
 import { enums, limits, ms } from './contract.js';
 import { named } from './enum-names.js';
+import { toldLines } from './proposal-check.js';
 
 const LEVEL = named(enums.levels);
 const MODE = named(enums.proposalModes);
@@ -19,16 +20,15 @@ const PHASE = named(enums.proposalPhases);
 const ACTING_MS = 3000;
 /** How often the page looks whether a view on its way has come (chosen). */
 const WAIT_MS = 250;
-/** How many changes the notice names before "and N more" (chosen); Review has them all. */
+/** How many filters, and how many other changes, the notice names before "and N more" (chosen); Review has them all. */
 const NAMED = 3;      // contract-value-ok: a length of the notice, not the number of Undos
 
-/** What the page itself found changed, in an element of its own: never a sentence beside the agent's words. `null`: the comparison failed. */
-function foundBlock(lines, most = Infinity) {
-    if (!lines) return h('p', { class: 'agents-found small mb-1', text: 'AnnZarro could not list what changed.' });
+/** What the page itself found changed (proposal-check.js `changeTold`), in an element of its own: never a sentence beside the agent's words. */
+function foundBlock(told, most = Infinity) {
+    const lines = toldLines(told, most);
     if (!lines.length) return h('p', { class: 'agents-found small mb-1', text: 'AnnZarro found nothing changed.' });
-    const more = lines.length > most ? [h('li', { text: `and ${lines.length - most} more` })] : [];
     return h('div', { class: 'agents-found small' }, h('strong', { text: 'What AnnZarro found changed' }),
-        h('ul', { class: 'mb-1 ps-3' }, ...lines.slice(0, most).map((text) => h('li', { text })), ...more));
+        h('ul', { class: 'mb-1 ps-3' }, ...lines.map((text) => h('li', { text }))));
 }
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const UNDO_WINDOW_MS = ms('undoWindowS');
@@ -90,26 +90,26 @@ export function createAutoApply(env) {
         }
     }
 
-    async function review(proposal, lines) {
+    async function review(proposal, told) {
         let got;
         try { got = await api.proposal(proposal.id); } catch { host().notify('Agents', 'This proposal is no longer kept.', 'info'); return; }
         const dialog = openDialog({
             title: `Proposal from ${theAgent(got.agent)}`,
-            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, got.agent), ...(lines === undefined ? [] : [foundBlock(lines)])],
+            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, got.agent), ...(told ? [foundBlock(told)] : [])],
             footer: [],
         });
         dialog.el.querySelector('.modal-footer').append(button('Close', () => dialog.hide()));
         dialog.show();
     }
 
-    function tell(proposal, change, lines) {
+    function tell(proposal, change, told) {
         const message = proposal.mode === MODE.add
             ? `The agent ${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
             : `The agent ${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
         const choices = [...(change.position || change.ids ? [{ key: 'undo', label: 'Undo', primary: true }] : []), { key: 'review', label: 'Review' }];
         // no focus: a change nobody pressed for must not put the next Enter on its Undo
-        host().ask('Agents', message, choices, { type: 'info', focus: '', detail: lines === undefined ? null : foundBlock(lines, NAMED) })
-            .then((choice) => (choice === 'undo' ? undo(change) : choice === 'review' ? review(proposal, lines) : null))
+        host().ask('Agents', message, choices, { type: 'info', focus: '', detail: told ? foundBlock(told, NAMED) : null })
+            .then((choice) => (choice === 'undo' ? undo(change) : choice === 'review' ? review(proposal, told) : null))
             .catch((error) => console.warn('The notice of a change was not answered:', error));
     }
 
@@ -150,7 +150,7 @@ export function createAutoApply(env) {
         acting = { name: proposal.agent, until: now() + ACTING_MS };
         env.changed();
         setTimer(() => env.changed(), ACTING_MS + 50);
-        tell(proposal, change, result.lines);
+        tell(proposal, change, result.told);
     }
 
     return {

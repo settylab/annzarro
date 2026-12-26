@@ -14,6 +14,7 @@ from .shape import Route
 
 BASE = wire.API + "/proposals"
 MAX_DECISION = 4 * 1024
+MAX_ACCEPT = 256 * 1024          # chosen: an accept without a press brings the filters of the page's tables
 MAX_RESULT = 512 * 1024              # chosen: 300 panel records
 
 
@@ -93,13 +94,13 @@ def get_image(pid):
 
 def accept(pid):
     def run():
-        upload = _body(form.accept_body, MAX_DECISION)
-        row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"], table_filter=upload["table_filter"],
+        upload = _body(form.accept_body, MAX_ACCEPT)
+        row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"], filters=upload["filters"],
                                opened=upload["dataset"], here=upload["here"])
         if not upload["auto"]:              # recorded once it is on screen (``put_result``)
             _event(row, 'You added a proposal of "{agent}" for {dataset} to another dataset.' if upload["here"]
                    else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"])
-        return jsonify({"status": row["status"]})
+        return jsonify({"status": row["status"], **({"filters": row["filters"]} if upload["auto"] else {})})
     return _answer(run)
 
 

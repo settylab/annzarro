@@ -16,7 +16,7 @@ from pathlib import Path
 
 from annzarro.server import atomic_store
 
-from . import activity, datasets, grants, levels, proposal_form as form, store, tokens
+from . import activity, datasets, grants, levels, proposal_form as form, store, table_filters, tokens, views
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -290,11 +290,23 @@ def _on_its_dataset(config, row, opened) -> bool:
     return datasets.is_open(config, _name(row["user"]), row["dataset"], opened)
 
 
-def accept(config, user, pid, sha256, page, auto=False, table_filter=False, opened=None, here=False) -> dict:
+def accept(config, user, pid, sha256, page, auto=False, filters=None, opened=None, here=False) -> dict:
     """One locked step: pending and not being opened by a page, the same document, the grant and the dataset still the agent's, that dataset the one the page has open
     (``opened``), and, unasked, the level. ``here``: the user adds it to the open dataset, which is another one; the row is then ``closed``, as by a
-    Decline there (:func:`decline`). Unasked, the row stays pending until ``page`` says what became of it (:func:`opened`). Returns the row;
-    ``ProposalError`` otherwise."""
+    Decline there (:func:`decline`). Unasked, the row stays pending until ``page`` says what became of it (:func:`opened`). Returns the row, with what it changes of the tables' ``filters`` the page has (:mod:`.table_filters`; none for a
+    press); ``ProposalError`` otherwise."""
+    text = document_of(config, pid)[0]
+    document = json.loads(text) if text else {}
+
+    def unseen(row):
+        """The tables whose filter the agent has not seen, or None. A page that does not say what it has gets a no."""
+        if row["mode"] == "add":
+            return None
+        if filters is None:
+            return []
+        seen = views.seen(config, user, page, row["grant"], lambda kept: _on_its_dataset(config, row, kept))
+        return table_filters.unseen(filters, table_filters.changes(filters, document), seen) or None
+
     def run(data):
         row = find(data, user, pid)
         _need_undecided(row)
@@ -316,9 +328,10 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False, open
             may, why = levels.may_apply(config, grant, dict(row), page)
             if not may:
                 raise ProposalError("level", 403, why=why)
-            if table_filter:                              # the page saw it: only the user takes a filter of theirs away
-                row["why"] = form.WHY_TABLE_FILTER
-                return dict(row), "table_filter"
+            tables = unseen(row)
+            if tables is not None:                        # only the user takes away a filter its agent does not know
+                row.update(why=form.WHY_FILTER_UNSEEN, unseen_filters=tables)
+                return dict(row), "filter_unseen"
             until = clock() + OPENING_S
             row.update(opening={"page": page, "until": until}, expires_ts=max(row["expires_ts"], until))
             return dict(row), None
@@ -327,12 +340,20 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False, open
     row, lost = update(config, run)
     if lost == "grant":
         raise ProposalError("not_pending", 409, status="withdrawn")
-    if lost == "table_filter":
+    if lost == "filter_unseen":
         raise ProposalError("level", 403, why=lost)
     if lost:
         _record_lost(config, row, lost)
         raise ProposalError("not_in_scope", 409, **lost.for_page)
-    return row
+    if not here and not auto:
+        _knows_its_filters(config, user, page, row)
+    return {**row, "filters": table_filters.changes(filters, document) if auto and filters and row["mode"] != "add" else []}
+
+
+def _knows_its_filters(config, user, page, row) -> None:
+    """The set of ``row`` is on ``page``: its agent has seen the filters it holds."""
+    text = document_of(config, row["id"])[0]
+    views.handed(config, user, page, row["grant"], table_filters.of_document(json.loads(text)) if text else {})
 
 
 def opened(config, user, pid, upload):
@@ -349,7 +370,10 @@ def opened(config, user, pid, upload):
             _finish(row, "accepted", None, clock(), applied="unasked")
         del row["opening"]
         return dict(row)
-    return update(config, run)
+    row = update(config, run)
+    if row and row["status"] == "accepted":
+        _knows_its_filters(config, user, upload["page"], row)
+    return row
 
 
 def decline(config, user, pid, opened=None) -> dict:

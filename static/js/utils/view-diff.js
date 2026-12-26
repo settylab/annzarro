@@ -148,6 +148,10 @@ function viewChanges(before, after) {
     return out;
 }
 
+/** What chooses the rows of a table: a change of one carries the key `rows`. */
+const CHOOSES_ROWS = ['searchBuilderConfig', 'searchText', 'searchRegex', 'searchSmart', 'searchCaseInsensitive'];
+const rowsKey = (keys) => (keys.some((k) => CHOOSES_ROWS.includes(k)) ? { key: 'rows' } : {});
+
 /** The differences between two summaries, row by row: inputs, then settings. Each carries the `keys` of the row that says it. */
 function summaryChanges(was, will) {
     const out = [];
@@ -190,13 +194,13 @@ function changed(was, will, titles, env) {
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
         .filter(r => !r.keys.some(k => chosen.includes(k)));
     const hides = (k) => leavesOut(will.type, k, [a, b]);
-    out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some(hides) ? { hides: true } : {}) })));
+    out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some(hides) ? { hides: true } : {}), ...rowsKey(keys) })));
     for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null });
     // every other differing key is named, unless a differing summary row says it (a row without `keys` accounts for nothing: it errs to naming twice)
     const said = new Set(rows.flatMap(r => r.keys));
     const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9');
     const onOff = (form, k) => (typeof (a[k] ?? b[k]) === 'boolean' ? (form[k] ? 'on' : 'off') : null);
-    out.push(...others.filter(hides).map(k => ({ label: onOff(a, k) ? labelOf(will.type, k) : `${labelOf(will.type, k)}: changed`, old: onOff(a, k), new: onOff(b, k), hides: true })));
+    out.push(...others.filter(hides).map(k => ({ label: onOff(a, k) ? labelOf(will.type, k) : `${labelOf(will.type, k)}: changed`, old: onOff(a, k), new: onOff(b, k), hides: true, ...rowsKey([k]) })));
     const rest = others.filter(k => !hides(k));
     if (rest.length) out.push(otherSettings(rest, will.type));
     if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });

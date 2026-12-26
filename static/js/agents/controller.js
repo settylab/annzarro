@@ -138,7 +138,7 @@ export function createController(env) {
         accept: acceptProposal, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
-        blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar')
+        blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter
             || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
         changed: () => { if (latest) showButton(); poller.kick(); },
     });

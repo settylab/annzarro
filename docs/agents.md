@@ -720,8 +720,9 @@ asking.
 
 Whatever the level, these always wait for the user: another dataset, a question of the page (such as "Load all?"), consent to an
 external service, saving, deleting or renaming, anything about agents or settings, a proposal of more than {limit}`levels.MAX_UNASKED_PANELS` panels, a
-`replace` proposal with a `subset` key, which changes the cells shown, and one that changes or takes away the filter or search of a table in the
-user's view (`why` says so). So leave `subset` out.
+`replace` proposal with a `subset` key, which changes the cells shown (so leave `subset` out), and one that changes or takes away a filter or search of a table, or what follows it, that
+you have not seen as it is now (`why` says so): call `get_view` first. A first filter on a table without one needs no look. The notice names each
+filter that changed, with the words of the one before, and the panels it reaches.
 
 **When a choice arrives late.** Your last answer holds, also over a slow connection and with AnnZarro open in two tabs. Pause, Revoke,
 **Ask every time** and every other choice that gives an agent less always apply once they reach AnnZarro; if the connection loses one,

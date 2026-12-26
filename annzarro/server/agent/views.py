@@ -66,9 +66,10 @@ def _change(config, user, mutate) -> None:
                 pass
 
 
-def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, drawn=None) -> bool:
+def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, drawn=None, filters=None) -> bool:
     """Keep the page's view (already in normal form); False when it is too large. ``filtered``: it chooses cells or genes by a condition
-    (``told.has_condition``, of the upload: the normal form does not hold a table's conditions). ``drawn``: ``{panel id: drawing id}`` of the plots the user added from a drawing."""
+    (``told.has_condition``, of the upload: the normal form does not hold a table's conditions). ``drawn``: ``{panel id: drawing id}`` of the plots the user added from a drawing.
+    ``filters``: the digests of its tables' filters (:mod:`.table_filters`). What an agent has seen of this page stays."""
     try:
         size = len(json.dumps({"view": view, "panels": panels}, separators=(",", ":")))
     except (TypeError, ValueError):
@@ -76,21 +77,44 @@ def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, dra
     if size > MAX_BYTES:
         return False
     entry = {"dataset": dataset, "view": view, "panels": panels, "dormant": dormant, "filtered": bool(filtered), "drawn": drawn or {}, "at": time.time(),
-             "account": tokens.account_of(config, user)}
-    _change(config, user, lambda pages: pages.__setitem__(page, entry))
+             "account": tokens.account_of(config, user), "filters": filters or {}}
+
+    def keep(pages):
+        old = pages.get(page)
+        pages[page] = {**entry, "seen": old.get("seen", {}) if old and old["dataset"] == dataset else {}}
+    _change(config, user, keep)
     return True
 
 
 def get(config, user, name_of, of=None):
     """The newest kept view whose dataset ``name_of(dataset)`` knows (the grant's own name for it, else None), as ``get_view`` answers
-    it: ``{"dataset", "age_s", "view", "panels", "dormant", "filtered", "drawn"}``; None when there is none. ``of``: only the views these page loads sent."""
+    it: ``{"dataset", "age_s", "view", "panels", "dormant", "filtered", "drawn", "filters"}`` (the last as ``(page, digests)``); None when there is none. ``of``: only the views these page loads sent."""
     kept = _read(config, user)
-    for entry in sorted((v for load, v in kept.items() if of is None or load in of), key=lambda v: v["at"], reverse=True):
+    for load, entry in sorted(((k, v) for k, v in kept.items() if of is None or k in of), key=lambda kv: kv[1]["at"], reverse=True):
         name = name_of(entry["dataset"])
         if name is not None:
             return {"dataset": name, "age_s": max(0, int(time.time() - entry["at"])), "view": entry["view"],
-                    "panels": entry["panels"], "dormant": entry["dormant"], "filtered": entry.get("filtered", True), "drawn": entry.get("drawn") or {}}
+                    "panels": entry["panels"], "dormant": entry["dormant"], "filtered": entry.get("filtered", True), "drawn": entry.get("drawn") or {},
+                    "filters": (load, entry.get("filters") or {})}
     return None
+
+
+def handed(config, user, page, gid, filters) -> None:
+    """The agent of ``gid`` was handed the view of ``page`` with these tables' filters, or set them there: they add to what it has seen."""
+    if not filters or not os.path.exists(_path(config, user)):
+        return
+
+    def see(pages):
+        if page in pages:
+            seen = pages[page].setdefault("seen", {})
+            seen[gid] = {**seen.get(gid, {}), **filters}
+    _change(config, user, see)
+
+
+def seen(config, user, page, gid, stored) -> dict:
+    """The digests of the filters the agent of ``gid`` has seen on ``page`` with the dataset ``stored(entry's dataset)`` says is meant."""
+    entry = _read(config, user).get(page)
+    return (entry.get("seen") or {}).get(gid, {}) if entry and stored(entry["dataset"]) else {}
 
 
 def held(config, user) -> bool:

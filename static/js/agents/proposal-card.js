@@ -8,6 +8,7 @@ import { h, button, clock, quoted, framed, framedBlock } from './dom.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { twoWays } from './two-ways.js';
 import { WAY } from './proposal-apply.js';
+import { titleIn } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
 import { changesOnScreen, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
@@ -95,6 +96,11 @@ export function proposalCard(proposal, ctx) {
         h('div', {}, framed(proposal.agent), ` proposes · ${MODE_WORDS[proposal.mode] || MODE_WORDS.replace}`),
         h('div', { class: 'small text-muted', text: clock(proposal.created) }),
         framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, proposal.agent));
+    const view = proposal.unseen_filters && here ? SessionManager.captureView() : null;
+    for (const id of proposal.unseen_filters || []) {
+        const title = view && titleIn(view, id);
+        if (title) card.append(h('p', { class: 'small mb-1 agents-unseen-filter', text: `${quoted(title)} has a filter this agent has not seen.` }));
+    }
     const decline = button('Decline', () => proposals.decline(proposal), { focusKey: `decline-p-${proposal.id}` });
     if (!here) {
         card.append(h('p', { class: 'small agents-proposal-elsewhere', }, 'For ', datasetElement(proposal.dataset, ctx.names), ', which is not open in this tab.'), h('div', { class: 'd-flex flex-wrap gap-2 mt-1' }, ...twoWays(datasetWords(proposal.dataset, ctx.names), {

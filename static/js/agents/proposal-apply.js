@@ -8,7 +8,7 @@ import { withUsersCells } from './users-cells.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
-import { checkedDocument, outlineIds, changesTableFilter, changeLines } from './proposal-check.js';
+import { checkedDocument, outlineIds, filtersOnScreen, changeTold } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
@@ -439,10 +439,13 @@ export function createProposals(env) {
             const compare = async () => diffOnScreen(host().dataset(), plan.view, undefined, host().keptWhere(), SessionManager, 'proposal');
             const diff = plan ? await compare().catch((error) => { console.warn('What a proposal changes could not be listed:', error); return null; }) : null;
             if (!onItsDataset(proposal)) return { status: 'other_dataset' };
+            if (plan && !diff) return { status: 'not_compared' };      // nobody pressed, and nobody could be told what changes: the user decides
             // the server first: nothing on screen is touched until it has said yes
-            const filters = !!plan && changesTableFilter({ view: SessionManager.captureView() }, plan);
+            const before = plan && SessionManager.captureView();
+            const filters = plan && filtersOnScreen(before);
+            let said = null;
             try {
-                await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: host().dataset(), ...(auto ? { auto: true } : {}), ...(filters ? { table_filter: true } : {}) });
+                said = await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: host().dataset(), ...(auto ? { auto: true } : {}), ...(plan ? { filters } : {}) });
             } catch (error) {
                 if (!auto) say(refusedWords(error, 'Not accepted'), 'warning');
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };
@@ -477,7 +480,7 @@ export function createProposals(env) {
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);
             sendSettled(proposal, PHASE.accepted, done.subset, on);
-            return { status: PHASE.accepted, position: done.position, lines: diff ? changeLines(diff) : null };
+            return { status: PHASE.accepted, position: done.position, told: diff ? changeTold(diff, (said && said.filters) || [], { view: before }, plan, done.losses) : null };
         } finally {
             busy = false;
             env.changed();

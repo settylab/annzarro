@@ -462,7 +462,8 @@ def get_view(ctx, args):
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": NO_VIEW_NOTE}
     ctx.about.add(found["dataset"])
-    filtered = found.pop("filtered")
+    filtered, (load, filters) = found.pop("filtered"), found.pop("filters")
+    ctx.after.append(lambda: views.handed(ctx.config, ctx.user, load, ctx.grant["id"], filters))      # once the answer goes
     less = {k for k, v in (found["panels"] or {}).items() if v and (filtered or told.left_out(v))}
     if not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
         if filtered or less:

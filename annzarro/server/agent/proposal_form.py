@@ -32,7 +32,8 @@ EXPIRES_S = 30 * 60
 REVIEW_S = 30 * 60           # chosen (contract 4.3)
 
 #: why a proposal ended, in AnnZarro's words
-WHY_TABLE_FILTER = "It waits for the user, whatever this agent may do without asking: it would change or take away the filter or search of a table in their view."
+WHY_FILTER_UNSEEN = ("It waits for the user, whatever this agent may do without asking: it could change or take away a table's filter or search, or what "
+                     "follows it, that this agent has not seen as it is now. `get_view` shows the view, where the user lets you see it.")
 WHY_EXPIRED = "Nobody decided in time."
 WHY_WITHDRAWN = "The agent withdrew it."
 WHY_ACCESS = "The agent's access ended."
@@ -255,9 +256,9 @@ def own_result(record, upload, pairs=None) -> dict:
 #: or kept, and a no is not told from an "add here"
 OPENED = {"type": ["string", "null"], "maxLength": 1000, "default": None}
 ACCEPT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
-                    "auto": {"type": "boolean", "default": False}, "table_filter": {"type": "boolean", "default": False},
+                    "auto": {"type": "boolean", "default": False}, "filters": {"type": ["object", "null"], "default": None},
                     "dataset": OPENED, "here": {"type": "boolean", "default": False}},
-                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, whether it changes the filter of a table on screen, and whether the user pressed for the open dataset instead of the proposal's own")
+                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, the filter and search of each table of the page where it was, and whether the user pressed for the open dataset instead of the proposal's own")
 DECLINE_BODY = Shape({"dataset": OPENED}, about="the dataset the page has open; nothing else travels")
 RESULT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
                      "phase": {"type": "string", "enum": list(PHASES)}, "panels": {"type": ["object", "null"], "default": None},
@@ -357,7 +358,7 @@ def public(record, form, *, now, document=None, findings=None, detail=False, cho
            "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
            "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],
            "panels": [{**p, "title": label(p["title"], 100)} for p in record["panels"]], "warnings": record["warnings"], "render": record["render"],
-           "reviewing": reviewing(record, now)}
+           "reviewing": reviewing(record, now), "unseen_filters": record.get("unseen_filters")}
     if form == "page":
         out.update(document=document, findings=list(findings or []), why=record["why"])
     return out
