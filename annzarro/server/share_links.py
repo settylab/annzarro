@@ -221,6 +221,16 @@ def hold(config, lid, why) -> bool:
     return _update(config, wait)
 
 
+def hold_all(config, why) -> None:
+    """Let every open link wait for its owner."""
+    def wait(links):
+        for link in links.values():
+            if link["state"] == "open":
+                link["state"], link["why"] = WAITS, why
+    if any(link["state"] == "open" for link in read(config).values()):
+        _update(config, wait)
+
+
 def left(config, root) -> None:
     """A file link in the dataset at the real path ``root`` leads out of it, whoever read there: its share links wait."""
     for lid, link in read(config).items():
@@ -233,6 +243,8 @@ def go_on(config, lid, owner=None) -> bool:
     link = read(config).get(lid)
     if link is None or link["state"] != WAITS or (owner is not None and link["owner"] != owner):
         return False
+    if not may_share(config, link["owner"]):
+        raise ShareError("may_not_share")
     stamp = _stamp(link["path"])
 
     def resume(links):

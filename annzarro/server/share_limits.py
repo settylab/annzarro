@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from flask import current_app, g, request
 
@@ -12,6 +13,7 @@ from .admin.guard import RateLimiter
 REQUESTS, OF_ONE, OF_ALL = 600, 1, 2
 CALCULATE = frozenset({"cell_groups_route", "gene_score_route"})
 WAIT_S = 2
+steps = time.monotonic
 
 
 class _Places:

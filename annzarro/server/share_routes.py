@@ -162,6 +162,16 @@ def _end_all():
     return jsonify({"ended": ended})
 
 
+def at_start(app) -> None:
+    """With share links off, by the configuration file or a stored setting, those still open wait: on again, their owners decide."""
+    with app.app_context():
+        if app.config.get("auth_enabled", False) and share_links.mode(app.config) == "off":
+            try:
+                share_links.hold_all(app.config, "turned_off")
+            except (OSError, ValueError):
+                current_app.logger.exception("Share links are off, but the open ones could not be put on hold")
+
+
 def add_to(app, api_version) -> None:
     """Called after the sign-in wrapper: the page and the opening are for people without an account; the others ask for a sign-in here."""
     from .core import require_auth

@@ -342,6 +342,14 @@ def _quiet_agents(config) -> None:
         switch.quiet(config)
 
 
+def _hold_share_links(eng, config, before, after) -> None:
+    """Where the change switches share links off or on again, the open ones wait for their owners."""
+    from .. import share_links, share_policy
+    was, now = (str(eng.values_with(OVERLAY, layer, [share_policy.LINKS])[share_policy.LINKS]) for layer in (before, after))
+    if was != now and "off" in (was, now):
+        share_links.hold_all(config, "turned_off")
+
+
 # -- views --------------------------------------------------------------------
 
 @require_admin(owner=True)
@@ -374,6 +382,7 @@ def policy():
             raise _Refused({name: "out_of_order" for name in out_of_order}, out_of_order)
         if _agents_go_on(before, update.stored):
             _quiet_agents(config)           # before they can go on; where it fails, nothing is written
+        _hold_share_links(eng, config, before, update.stored)
         if update.stored:
             data["policy"] = update.stored
         else:

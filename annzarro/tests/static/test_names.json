@@ -21916,6 +21916,24 @@
   "test_the_last_use_is_noted_once_a_minute",
   "test_the_same_dataset_goes_on_and_so_does_a_copy_of_it_in_its_place"
  ],
+ "annzarro/tests/server/test_share_stream.py": [
+  "test_an_answer_nobody_began_to_take_frees_its_place",
+  "test_an_answer_that_is_taken_back_leaves_no_calculation_behind",
+  "test_nothing_more_is_sent_when_the_link_ends_or_waits",
+  "test_the_answer_comes_whole",
+  "test_the_place_is_held_until_the_last_block_and_free_when_the_browser_leaves"
+ ],
+ "annzarro/tests/server/test_share_switch.py": [
+  "test_a_start_reads_the_setting_itself",
+  "test_a_start_with_sharing_off_lets_every_link_wait",
+  "test_another_setting_and_the_step_between_the_two_ways_leave_links_open",
+  "test_no_link_goes_on_while_sharing_is_off",
+  "test_off_stops_a_link_and_on_again_it_waits_for_its_owner",
+  "test_the_links_wait_before_sharing_is_on_again_and_else_it_stays_off"
+ ],
+ "annzarro/tests/server/test_share_told.py": [
+  "test_no_answer_tells_a_folder_an_account_or_the_computer"
+ ],
  "annzarro/tests/server/test_share_view.py": [
   "test_a_link_without_a_view_says_so",
   "test_a_view_that_tells_a_folder_is_refused_and_no_link_is_made",

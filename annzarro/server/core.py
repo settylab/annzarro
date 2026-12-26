@@ -862,6 +862,7 @@ def register_routes(app: Flask) -> None:
         register_auth_routes(app, api_version)
         from annzarro.server import share_routes
         share_routes.add_to(app, api_version)
+        share_routes.at_start(app)
     
     # the agent interface, only when switched on (policy/agents.py); after the login wrapper above, which must not wrap it:
     # its routes authenticate themselves (agent/guard.py)
