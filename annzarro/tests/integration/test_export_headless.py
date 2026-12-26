@@ -151,38 +151,24 @@ def test_each_file_is_exactly_what_the_pages_own_export_hook_returns(work, first
         for pid in ("cell-plot-1", "cell-plot-2"):
             for fmt in ("png", "svg"):
                 hook_images[(pid, fmt)] = driver.page.evaluate(f"window.annzarroExport({json.dumps(pid)}, {json.dumps(fmt)})", timeout=120)
-    # the set as a staged run applies it: every plot is a closed panel, with the settings the set gave it as the page holds them
-    with export.LocalServer(data_dir) as server, Driver(program, server.root, server.token, timeout=120) as staged:
-        staged.load(dataset_path)
-        assert staged.open_set(make_set(), dataset_path, staged=True).status == "success"
-        # the page's closed-panel config, without the panel's own bookkeeping (`_closed`): a recipe holds only what a set would save
-        # and with the automatic point size and opacity left automatic, as the recipe rule has it (utils/recipe-view.js): no resolved number
-        applied = {pid: {k: v for k, v in staged.page.evaluate(f"window.PanelManager.getPanel({json.dumps(pid)}).getConfig()").items()
-                         if not k.startswith("_")} for pid in ("cell-plot-1", "cell-plot-2")}
-        for config in applied.values():
-            if config.get("autoPointSize"):
-                config.pop("pointSize", None)
-            if config.get("autoPointOpacity"):
-                config.pop("pointOpacity", None)
-        for pid, stem in (("cell-plot-1", "cell-plot-1_By-cell-type"), ("cell-plot-2", "cell-plot-2")):
-            for fmt in ("png", "svg"):
-                hook = hook_images[(pid, fmt)]
-                made = (out / f"{stem}.{fmt}").read_bytes()
-                # the figure is the same bytes, the recipe apart. In a staged run one plot is on the page, so the recipe records the
-                # exported panel as the page resolved it (as the hook records it) and every other panel as the set saved it
-                body_made, recipe_made = split_recipe(made, fmt)
-                body_hook, recipe_hook = split_recipe(image_bytes(hook, fmt), fmt)
-                assert body_made == body_hook, f"{pid} {fmt} differs from the hook"
-                configs_made = recipe_made["panel_set"]["view"]["layout"]["panelConfigs"]
-                configs_hook = recipe_hook["panel_set"]["view"]["layout"]["panelConfigs"]
-                assert configs_made[pid] == configs_hook[pid], f"{pid} {fmt}: the exported panel's entry differs from the hook's"
-                saved = make_set()["view"]["layout"]["panelConfigs"]
-                for other in saved:
-                    if other != pid:
-                        assert configs_made[other] == applied[other], f"{pid} {fmt}: the entry of {other} is not its settings as the set applied them"
-                        assert {k: configs_made[other][k] for k in saved[other]} == saved[other], f"{other}: a saved setting was changed"
-                assert {k: v for k, v in recipe_made.items() if k != "panel_set"} == {k: v for k, v in recipe_hook.items() if k != "panel_set"}
-                assert not underscored(recipe_made), f"{pid} {fmt}: the recipe holds an internal key: {underscored(recipe_made)}"
+    for pid, stem in (("cell-plot-1", "cell-plot-1_By-cell-type"), ("cell-plot-2", "cell-plot-2")):
+        for fmt in ("png", "svg"):
+            hook = hook_images[(pid, fmt)]
+            made = (out / f"{stem}.{fmt}").read_bytes()
+            # the figure is the same bytes, the recipe apart. In a staged run one plot is on the page, so the recipe records the
+            # exported panel as the page resolved it (as the hook records it) and every other panel as the set saved it
+            body_made, recipe_made = split_recipe(made, fmt)
+            body_hook, recipe_hook = split_recipe(image_bytes(hook, fmt), fmt)
+            assert body_made == body_hook, f"{pid} {fmt} differs from the hook"
+            configs_made = recipe_made["panel_set"]["view"]["layout"]["panelConfigs"]
+            configs_hook = recipe_hook["panel_set"]["view"]["layout"]["panelConfigs"]
+            assert configs_made[pid] == configs_hook[pid], f"{pid} {fmt}: the exported panel's entry differs from the hook's"
+            # a figure holds the exported plot and the panels it reads, and these two read none (utils/recipe-view.js)
+            assert set(configs_made) == set(configs_hook) == {pid}, f"{pid} {fmt}: {sorted(configs_made)}"
+            saved = make_set()["view"]["layout"]["panelConfigs"][pid]
+            assert {k: configs_made[pid][k] for k in saved} == saved, f"{pid} {fmt}: a saved setting was changed"
+            assert {k: v for k, v in recipe_made.items() if k != "panel_set"} == {k: v for k, v in recipe_hook.items() if k != "panel_set"}
+            assert not underscored(recipe_made), f"{pid} {fmt}: the recipe holds an internal key: {underscored(recipe_made)}"
 
 
 def test_an_svg_holds_its_webgl_layer_at_the_scale_chosen(work, first_run):
