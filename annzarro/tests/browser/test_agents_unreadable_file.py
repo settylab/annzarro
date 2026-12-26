@@ -47,3 +47,16 @@ def test_the_page_says_why_no_agent_works_and_goes_on_by_itself(world, size):
     page.keyboard.press("Escape")
     page.wait_for_selector("#btn-agents:not([data-state='cannot-start'])", timeout=45000)
     assert world.state()["grants"]
+
+
+def test_a_long_path_is_read_whole_in_a_narrow_window(world):
+    page = world.page()
+    page.set_viewport_size({"width": 390, "height": 800})
+    path = "/srv/" + "a_folder_with_a_long_name_and_no_place_to_break/" * 3 + "agents.json"
+    page.route("**/api/v1/agent/state*", lambda route: route.fulfill(status=503, json={
+        "error": "state_unreadable", "message": "", "reason": f"AnnZarro cannot read {path}", "advice": "Put back a copy"}))
+    page.wait_for_selector("#btn-agents[data-state='cannot-start']", timeout=45000)
+    page.locator("#btn-agents").click()
+    dialog = page.locator(".modal.show .modal-body")
+    dialog.get_by_text(path).wait_for()
+    assert dialog.evaluate("(d) => d.scrollWidth <= d.clientWidth"), "the path runs out of the dialog"

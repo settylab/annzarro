@@ -192,3 +192,10 @@ def test_its_rows_have_their_names_while_the_next_state_is_on_its_way(world, mad
     page.locator(".agents-row button[aria-label*='south']", has_text="Take away").click()
     names, of_used = late(lambda: confirm(page, "Take away"), 1)
     assert "a.zarr" in names[0] and "b.zarr" in of_used[0] and "south" not in of_used[0], (names, of_used)
+
+
+def test_the_two_buttons_of_the_rule_do_not_touch(world):  # noqa: F811
+    page = world.page()
+    agents(page)
+    every, out = (page.locator(f"{RULE} button", has_text=text).bounding_box() for text in ("Every dataset I can open", "Keep datasets out"))
+    assert out["y"] - (every["y"] + every["height"]) >= 4 or out["x"] >= every["x"] + every["width"] + 4
