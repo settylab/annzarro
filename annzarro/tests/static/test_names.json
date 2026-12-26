@@ -21874,9 +21874,11 @@
   "test_a_sign_in_wins_over_the_guests_cookie",
   "test_every_other_address_is_not_there",
   "test_panel_sets_kept_in_the_dataset_are_not_the_guests",
+  "test_the_address_of_a_link_that_ended_says_so_in_place_of_the_sign_in",
   "test_the_browser_that_had_the_link_reads_that_it_ended_and_a_stranger_does_not",
   "test_the_open_addresses_are_these_and_no_others",
-  "test_the_own_dataset_is_read_and_no_other_word_opens_one"
+  "test_the_own_dataset_is_read_and_no_other_word_opens_one",
+  "test_the_page_of_a_guest_is_told_nothing_of_the_server_or_its_users"
  ],
  "annzarro/tests/server/test_share_limits.py": [
   "test_one_calculation_of_a_link_at_a_time_and_reading_goes_on",

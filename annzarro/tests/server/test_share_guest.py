@@ -175,3 +175,30 @@ def test_panel_sets_kept_in_the_dataset_are_not_the_guests(site):
     keys, whole = ask_for("/api/v1/data/dataset_structure")["uns"]["keys"], ask_for("/api/v1/zarr/to_anndata")
     assert "palette" in keys and "annzarro" not in keys
     assert "palette" in whole["uns"] and "annzarro" not in whole["uns"] and "annzarro" not in whole["uns_structure"]
+
+
+def test_the_page_of_a_guest_is_told_nothing_of_the_server_or_its_users(site):
+    app, data = site
+    _, client = guest(app, os.path.join(data, "a.zarr"))
+    told = {path: client.get(path) for path in ("/", "/api/v1/config", "/api/v1/auth/me", "/api/v1/policy/effective")}
+    assert {path: reply.status_code for path, reply in told.items()} == dict.fromkeys(told, 200)
+    for path, reply in told.items():
+        text = reply.get_data(as_text=True)
+        assert data not in text and "alice" not in text and "b.zarr" not in text, path
+    assert set(told["/api/v1/config"].get_json()) <= {
+        "annzarro_version", "app_name", "project_description", "site", "ui", "electron_mode", "local_mode", "single_user", "integrations"}
+    me = told["/api/v1/auth/me"].get_json()
+    assert {key for key, value in me.items() if value is True} == {"auth_enabled", "restricted", "guest"} and me["username"] is None
+
+
+def test_the_address_of_a_link_that_ended_says_so_in_place_of_the_sign_in(site):
+    app, data = site
+    lid, client = guest(app, os.path.join(data, "a.zarr"))
+    pages = ("/", "/?dataset_path=a.zarr", "/?dataset_path=" + os.path.join(data, "a.zarr"))
+    with app.app_context():
+        share_links.hold(app.config, lid, "replaced")
+    assert ["This link is on hold" in client.get(page).get_data(as_text=True) for page in pages] == [True] * 3
+    with app.app_context():
+        share_links.end(app.config, lid)
+    assert ["This link has ended." in client.get(page).get_data(as_text=True) for page in pages] == [True] * 3
+    assert "This link has ended." not in app.test_client().get("/", follow_redirects=True).get_data(as_text=True)

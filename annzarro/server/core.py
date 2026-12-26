@@ -268,12 +268,18 @@ def login_required_response():
     The redirect carries the page asked for (path and query) as ``next``, so
     a shared link survives signing in. Its ``#view=`` fragment never reaches
     the server; the browser keeps it across this redirect and the login page
-    posts it back (see templates/login.html).
+    posts it back (see templates/login.html). A browser whose share link does
+    not open now gets the page that says so instead.
     """
     if request.path.startswith("/api/"):
         # reason lets the frontend tell an expired login from other 401s
         # (static/js/utils/session-expiry.js)
         return jsonify({"error": "Authentication required", "reason": "login_required"}), 401
+    if request.path in ("/", "/index.html"):
+        from .share_routes import over
+        page = over()
+        if page:
+            return page
     root = request.script_root
     target = root + (request.full_path.rstrip("?") if request.query_string else request.path)
     if safe_next(target, root) == root + "/":
