@@ -1,0 +1,146 @@
+"""A share link is to the dataset as it was when the link was made: another one in its place waits for the owner, and none leads out of it."""
+import os
+import shutil
+
+import pytest
+
+from annzarro.server import share_links, share_stamp
+from annzarro.tests.server.rich_store import make_rich_store
+from annzarro.tests.server.share_browser import Browser
+from annzarro.tests.server.test_share_guest import site     # noqa: F401
+from annzarro.tests.server.test_share_routes import API, made, share_links_of
+
+OBS = "/api/v1/data/obs"
+
+
+@pytest.fixture
+def shared(site):     # noqa: F811
+    app, data = site
+    own, alice, jane = os.path.join(data, "a.zarr"), Browser(app, "alice"), Browser(app)
+    link = made(alice, own)
+    assert jane.post(f"{API}/open", {"token": link["token"]}).status_code == 200
+    return app, own, alice, jane, link["id"]
+
+
+def replace(own):
+    """Another dataset of the same shape under the same name: one cell is another."""
+    import zarr
+    shutil.copytree(own, own + ".new")
+    zarr.open_group(own + ".new", mode="a", use_consolidated=False)["obs"]["_index"][:1] = "another_cell"
+    shutil.rmtree(own)
+    os.rename(own + ".new", own)
+
+
+def ask(jane, own):
+    reply = jane.get(OBS, query_string={"dataset_path": own})
+    return reply.status_code, (reply.get_json() or {}).get("reason")
+
+
+def state(app, lid):
+    return share_links_of(app)[lid]["state"]
+
+
+def test_the_same_dataset_goes_on_and_so_does_a_copy_of_it_in_its_place(shared):
+    app, own, _, jane, lid = shared
+    assert ask(jane, own) == (200, None)
+    shutil.copytree(own, own + ".new")
+    shutil.rmtree(own)
+    os.rename(own + ".new", own)
+    assert ask(jane, own) == (200, None) and state(app, lid) == "open"
+
+
+def test_another_dataset_in_its_place_waits_until_the_owner_says_go_on(shared):
+    app, own, alice, jane, lid = shared
+    replace(own)
+    assert ask(jane, own) == (401, "share_waits") and state(app, lid) == share_links.WAITS
+    assert alice.get(f"{API}/links").get_json()["links"][0]["state"] == share_links.WAITS
+    assert Browser(app, "bob").post(f"{API}/links/{lid}/go-on", {}).status_code == 404
+    assert alice.post(f"{API}/links/{lid}/go-on", {}).status_code == 200
+    assert ask(jane, own) == (200, None)
+
+
+def test_a_dataset_that_cannot_be_judged_waits_and_one_still_being_read_is_asked_again(shared, monkeypatch):
+    app, own, _, jane, lid = shared
+    os.utime(os.path.join(own, ".zmetadata"))
+    monkeypatch.setattr(share_stamp, "full", lambda path: None)
+    assert ask(jane, own) == (503, "busy") and state(app, lid) == "open"
+    monkeypatch.setattr(share_stamp, "full", lambda path: {})
+    assert ask(jane, own) == (401, "share_waits") and state(app, lid) == share_links.WAITS
+
+
+def test_a_panel_set_saved_into_the_dataset_is_no_other_dataset(shared):
+    from annzarro.core import dataset_panel_sets
+    app, own, _, jane, lid = shared
+    dataset_panel_sets.save_set(own, "mine", {"view": {"v": 1, "layout": []}, "name": "mine"}, state_dir=app.config.get("state_dir"))
+    assert ask(jane, own) == (200, None) and state(app, lid) == "open"
+
+
+@pytest.mark.parametrize("inside", ["obs/cell_type", "uns/run"])
+def test_a_dataset_with_a_link_out_of_it_is_not_shared(site, inside):     # noqa: F811
+    app, data = site
+    own, other = os.path.join(data, "a.zarr"), os.path.join(data, "b.zarr")
+    shutil.rmtree(os.path.join(own, inside))
+    os.symlink(os.path.join(other, inside), os.path.join(own, inside))
+    reply = Browser(app, "alice").post(f"{API}/links", {}, query_string={"dataset_path": own})
+    assert (reply.status_code, reply.get_json()["reason"]) == (409, "leads_out") and share_links_of(app) == {}
+
+
+def test_a_link_that_stays_inside_the_dataset_does_no_harm(site):     # noqa: F811
+    app, data = site
+    own = os.path.join(data, "a.zarr")
+    os.symlink("cell_type", os.path.join(own, "obs", "again"))
+    made(Browser(app, "alice"), own)
+
+
+@pytest.mark.parametrize("reader", ["guest", "owner"])
+def test_a_link_out_that_came_later_makes_the_share_link_wait_whoever_reads(shared, reader):
+    app, own, alice, jane, lid = shared
+    other = os.path.join(os.path.dirname(own), "b.zarr")
+    shutil.rmtree(os.path.join(own, "obs", "leiden"))
+    os.symlink(os.path.join(other, "obs", "leiden"), os.path.join(own, "obs", "leiden"))
+    who = {"guest": jane, "owner": alice}[reader]
+    first = who.get(OBS, query_string={"dataset_path": own})
+    assert first.status_code == (401 if reader == "guest" else 200)
+    assert state(app, lid) == share_links.WAITS and ask(jane, own) == (401, "share_waits")
+    assert alice.post(f"{API}/links/{lid}/go-on", {}).get_json()["reason"] == "leads_out"         # still so
+
+
+def test_an_end_while_the_answer_is_made_takes_the_answer_back(shared, monkeypatch):
+    app, own, _, jane, lid = shared
+    from annzarro.server.routes import data_routes
+    real = data_routes.get_reader
+
+    def ends(path, *a, **k):
+        share_links.end(app.config, lid)
+        return real(path, *a, **k)
+    monkeypatch.setattr(data_routes, "get_reader", ends)
+    assert jane.get("/api/v1/data/fingerprint", query_string={"dataset_path": own}).get_json()["reason"] == "share_ended"
+
+
+def h5(path, out=None):
+    import h5py
+    with h5py.File(path, "w") as f:
+        f["x"] = [1, 2]
+        f["again"] = h5py.SoftLink("/x")
+        if out == "link":
+            f["far"] = h5py.ExternalLink("other.h5ad", "/x")
+        elif out == "storage":
+            f.create_dataset("far", (2,), "i8", external=[(str(path) + ".raw", 0, 16)])
+        elif out == "virtual":
+            layout = h5py.VirtualLayout((2,), "i8")
+            layout[:] = h5py.VirtualSource("other.h5ad", "x", (2,))
+            f.create_virtual_dataset("far", layout)
+    return str(path)
+
+
+@pytest.mark.parametrize("out", [None, "link", "storage", "virtual"])
+def test_an_h5ad_file_that_names_another_file_leads_out(tmp_path, out):
+    assert share_stamp.leads_out(h5(tmp_path / "a.h5ad", out)) is (out is not None)
+
+
+def test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out(tmp_path, monkeypatch):
+    make_rich_store(tmp_path / "a.zarr", zarr2=True)
+    assert share_stamp.leads_out(str(tmp_path / "a.zarr")) is False
+    monkeypatch.setattr(share_stamp, "LOOK_S", 0)
+    with pytest.raises(share_stamp.TooLarge):
+        share_stamp.leads_out(str(tmp_path / "a.zarr"))

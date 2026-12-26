@@ -94,6 +94,21 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         install_h5_guard()
 
 
+_left_fn: Optional[Callable[[str], None]] = None
+
+
+def on_leave(fn: Optional[Callable[[str], None]]) -> None:
+    """``fn(root)`` is told the real path of a dataset when a file link in it leads out of it, whoever reads and whether or not the link is
+    followed. ``None``: nobody is told."""
+    global _left_fn
+    _left_fn = fn
+
+
+def links_of(real: str) -> tuple:
+    """The ``(kind, name)`` of every other file that the HDF5 file at ``real`` names (``self``: a virtual source in the file itself)."""
+    return _link_list(real)
+
+
 def active() -> bool:
     return _active
 
@@ -400,7 +415,7 @@ class Confinement:
         parts = [p for p in parts if p != "."]
         if not parts:
             return
-        path = self.root
+        path, root = self.root, real
         last = len(parts) - 1
         now = time.monotonic()
         for i, part in enumerate(parts):
@@ -423,6 +438,8 @@ class Confinement:
                 check_real(path)
                 return
             if stat.S_ISLNK(st.st_mode):
+                if _left_fn is not None and not (os.path.realpath(path) + os.sep).startswith(root.rstrip(os.sep) + os.sep):
+                    _left_fn(root)
                 if _active:
                     real = check_real(path)                  # confined: every link on the way is judged
                 else:

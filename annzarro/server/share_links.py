@@ -103,6 +103,22 @@ def _live(config, link, now) -> bool:
 
 # -- a link's life ---------------------------------------------------------------------------
 
+def _stamp(path) -> dict:
+    """What the dataset is known by from now on; one that leads out of itself, or that cannot be judged, gets no link."""
+    from . import share_stamp
+    try:
+        if share_stamp.leads_out(path):
+            raise ShareError("leads_out")
+    except share_stamp.TooLarge:
+        raise ShareError("too_large") from None
+    cheap, full = share_stamp.cheap(path), share_stamp.full(path)
+    if full is None:
+        raise ShareError("busy")
+    if not full or cheap is None:
+        raise ShareError("unreadable")
+    return {"cheap": cheap, "full": full}
+
+
 def make(config, owner, path, for_whom="", days=DAYS, first_only=True, view=None):
     """``(id, token)`` of a new link to the dataset ``path`` (its real path). The token is told here and never again."""
     from .agent.tokens import account_of
@@ -110,13 +126,14 @@ def make(config, owner, path, for_whom="", days=DAYS, first_only=True, view=None
         raise ShareError("may_not_share")
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
         raise ShareError("bad_days")
+    stamp = _stamp(path)
     now, lid, token = clock(), secrets.token_hex(8), secrets.token_urlsafe(32)
 
     def add(links):
         if sum(1 for link in links.values() if link["owner"] == owner and link["state"] != ENDED and now < link["ends"]) >= MAX_LINKS:
             raise ShareError("too_many_links")
         links[lid] = {"owner": owner, "account": account_of(config, "user:" + owner), "path": path, "token": _digest(token), "for": for_whom,
-                      "made": now, "ends": now + days * DAY_S, "first_only": bool(first_only), "state": "open", "browsers": {}, "view": view}
+                      "made": now, "ends": now + days * DAY_S, "first_only": bool(first_only), "state": "open", "browsers": {}, "view": view, "stamp": stamp}
     _update(config, add)
     return lid, token
 
@@ -158,6 +175,67 @@ def end(config, lid, owner=None) -> bool:
         link["state"], link["ended"] = ENDED, clock()
         return True
     return _update(config, close)
+
+
+def hold(config, lid, why) -> bool:
+    """Let an open link wait for its owner; ``why``: ``replaced`` or ``leads_out``."""
+    def wait(links):
+        link = links.get(lid)
+        if link is None or link["state"] != "open":
+            return False
+        link["state"], link["why"] = WAITS, why
+        return True
+    return _update(config, wait)
+
+
+def left(config, root) -> None:
+    """A file link in the dataset at the real path ``root`` leads out of it, whoever read there: its share links wait."""
+    for lid, link in read(config).items():
+        if link["path"] == root and link["state"] == "open":
+            hold(config, lid, "leads_out")
+
+
+def go_on(config, lid, owner=None) -> bool:
+    """The owner lets a waiting link go on, to the dataset as it is now."""
+    link = read(config).get(lid)
+    if link is None or link["state"] != WAITS or (owner is not None and link["owner"] != owner):
+        return False
+    stamp = _stamp(link["path"])
+
+    def resume(links):
+        link = links.get(lid)
+        if link is None or link["state"] != WAITS:
+            return False
+        link["state"], link["stamp"] = "open", stamp
+        link.pop("why", None)
+        return True
+    return _update(config, resume)
+
+
+def look(config, user):
+    """Whether the dataset of the guest ``user`` is still the one that was shared: None, or ``busy`` (its names are still being read) or
+    :data:`WAITS` (it is not, or nobody can tell)."""
+    from . import share_stamp
+    lid = user[len(PREFIX):]
+    link = read(config).get(lid)
+    if link is None:
+        return None
+    path, stamp = link["path"], link["stamp"]
+    now = share_stamp.cheap(path)
+    if now is not None and now == stamp["cheap"]:
+        return None
+    full = share_stamp.full(path) if now is not None else {}
+    if full is None:
+        return "busy"
+    if not full or full != stamp["full"] or (not os.path.isdir(path) and share_stamp.leads_out(path)):
+        hold(config, lid, "replaced")
+        return WAITS
+
+    def keep(links):
+        if lid in links:
+            links[lid]["stamp"]["cheap"] = now
+    _update(config, keep)
+    return None
 
 
 def end_all(config) -> int:
@@ -215,9 +293,10 @@ def _by_cookie(config):
     return next(((lid, link, link["browsers"][digest]) for lid, link in read(config).items() if digest in link["browsers"]), None)
 
 
-def had_one(config) -> bool:
-    """Whether this browser opened a link here once."""
-    return _by_cookie(config) is not None
+def had_one(config):
+    """Why the link this browser once opened does not open now: ``share_waits`` or ``share_ended``; None: it never opened one."""
+    found = _by_cookie(config)
+    return found and ("share_waits" if found[1]["state"] == WAITS and clock() < found[1]["ends"] else "share_ended")
 
 
 def requester(config):

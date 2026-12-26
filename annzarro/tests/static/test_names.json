@@ -21896,6 +21896,18 @@
   "test_tries_are_counted_for_each_address",
   "test_who_may_not_share_makes_none"
  ],
+ "annzarro/tests/server/test_share_same_dataset.py": [
+  "test_a_dataset_that_cannot_be_judged_waits_and_one_still_being_read_is_asked_again",
+  "test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out",
+  "test_a_dataset_with_a_link_out_of_it_is_not_shared",
+  "test_a_link_out_that_came_later_makes_the_share_link_wait_whoever_reads",
+  "test_a_link_that_stays_inside_the_dataset_does_no_harm",
+  "test_a_panel_set_saved_into_the_dataset_is_no_other_dataset",
+  "test_an_end_while_the_answer_is_made_takes_the_answer_back",
+  "test_an_h5ad_file_that_names_another_file_leads_out",
+  "test_another_dataset_in_its_place_waits_until_the_owner_says_go_on",
+  "test_the_same_dataset_goes_on_and_so_does_a_copy_of_it_in_its_place"
+ ],
  "annzarro/tests/server/test_shown_names_open_their_dataset.py": [
   "test_a_link_out_of_a_granted_folder_does_not_make_a_name_unclear",
   "test_a_name_from_before_a_second_grant_does_not_open_the_second",

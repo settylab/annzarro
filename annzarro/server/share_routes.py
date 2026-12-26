@@ -23,6 +23,10 @@ MAX_FOR = 100
 _FIELDS = {"for", "days", "first_only"}
 _REFUSED = {"may_not_share": (403, "Your account may not make share links. An administrator can allow it."),
             "too_many_links": (409, f"You have {share_links.MAX_LINKS} open links. End one first."),
+            "leads_out": (409, "This dataset holds links to files outside of it, so it cannot be shared this way."),
+            "too_large": (409, "This dataset has too many files to be looked through, so it cannot be shared this way."),
+            "unreadable": (409, "The cells and genes of this dataset cannot be read, so it cannot be shared this way."),
+            "busy": (503, "The dataset is still being read. Try again in a moment."),
             "bad_days": (400, f"A link lasts 1 to {share_links.MAX_DAYS} days.")}
 
 
@@ -114,7 +118,7 @@ def _links():
         browsers = sorted(link["browsers"].values(), key=lambda b: b["last"])
         state = link["state"] if link["state"] != "open" or now < link["ends"] else share_links.ENDED
         rows.append({"id": lid, "owner": link["owner"], "for": link["for"], "dataset": access.shown_name(link["path"]), "made": link["made"],
-                     "ends": link["ends"], "state": state, "first_only": link["first_only"], "opened": len(browsers),
+                     "ends": link["ends"], "state": state, "why": link.get("why"), "first_only": link["first_only"], "opened": len(browsers),
                      "last": browsers[-1]["last"] if browsers else None, "address": browsers[-1]["address"] if browsers else None})
     return _harden(jsonify({"may_share": share_links.may_share(config, user), "links": sorted(rows, key=lambda r: -r["made"])}))
 
@@ -124,6 +128,17 @@ def _end(lid):
     if not share_links.end(current_app.config, lid, owner=None if is_admin else user):
         return _error(404, "not_found", "There is no such open link.")
     audit.record("share.ended", target=lid)
+    return jsonify({"ok": True})
+
+
+def _go_on(lid):
+    user, is_admin = permissions.current_user()
+    try:
+        if not share_links.go_on(current_app.config, lid, owner=None if is_admin else user):
+            return _error(404, "not_found", "There is no such waiting link.")
+    except share_links.ShareError as exc:
+        return _error(*_named(exc.code))
+    audit.record("share.went_on", target=lid)
     return jsonify({"ok": True})
 
 
@@ -138,10 +153,13 @@ def _end_all():
 def add_to(app, api_version) -> None:
     """Called after the sign-in wrapper: the page and the opening are for people without an account; the others ask for a sign-in here."""
     from .core import require_auth
-    api = f"/api/{api_version}/share"
+    from annzarro.core import store_confine
+    api, config = f"/api/{api_version}/share", app.config
+    store_confine.on_leave(lambda root: share_links.left(config, root))
     app.add_url_rule("/share", "share_page", access.gate("public", guest=True)(_page), methods=["GET"])
     app.add_url_rule(f"{api}/open", "share_open", access.gate("public", guest=True)(_open), methods=["POST"])
     for route, name, view, kind, method in ((f"{api}/links", "share_make", _make, "dataset", "POST"), (f"{api}/links", "share_list", _links, "public", "GET"),
                                             (f"{api}/links/<lid>/end", "share_end", _end, "public", "POST"),
+                                            (f"{api}/links/<lid>/go-on", "share_go_on", _go_on, "public", "POST"),
                                             (f"{api}/end-all", "share_end_all", _end_all, "public", "POST")):
         app.add_url_rule(route, name, access.gate(kind)(require_auth(view)), methods=[method])

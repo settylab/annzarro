@@ -981,12 +981,40 @@ def close_to_guests():
     if request.endpoint is None or not share_links.cookie_sent():
         return None
     is_open = open_to_guests(current_app, request.endpoint)
-    if guest() is not None:
-        return None if is_open else (jsonify({"error": "Not found", "reason": "not_found"}), 404)
-    if is_open and permissions.current_user()[0] is None and gate_of(current_app, request.endpoint) in PATH_KINDS \
-            and share_links.had_one(current_app.config):
-        return jsonify({"error": "This link has ended.", "reason": "share_ended"}), 401
+    who, reads = guest(), gate_of(current_app, request.endpoint) in PATH_KINDS
+    if who is not None:
+        if not is_open:
+            return jsonify({"error": "Not found", "reason": "not_found"}), 404
+        if not reads:
+            return None
+        g.guest = who
+        found = share_links.look(current_app.config, who)
+        return None if found is None else _guest_out("busy" if found == "busy" else "share_waits")
+    if is_open and reads and permissions.current_user()[0] is None:
+        why = share_links.had_one(current_app.config)
+        return _guest_out(why) if why else None
     return None
+
+
+_GUEST_OUT = {"share_ended": ("This link has ended.", 401), "busy": ("The dataset is being read. Try again in a moment.", 503),
+              "share_waits": ("This link is on hold, because its dataset was changed. Ask the person who sent it.", 401)}
+
+
+def _guest_out(why):
+    text, status = _GUEST_OUT[why]
+    return jsonify({"error": text, "reason": why}), status
+
+
+def _still_a_guest(response):
+    """The answer made for a guest, or what they are told where their link ended, or its dataset changed, while it was made."""
+    ask_anew()
+    config = current_app.config
+    if share_links.dataset_of(g.guest, config) is not None:
+        found = share_links.look(config, g.guest)
+        if found is None:
+            return response
+        return current_app.make_response(_guest_out("busy" if found == "busy" else "share_waits"))
+    return current_app.make_response(_guest_out(share_links.had_one(config) or "share_ended"))
 
 
 def _closed_key():
@@ -1074,10 +1102,11 @@ def _log_refusal(user, value):
 def mark_vary(response):
     """``after_request`` hook: replies that depend on the requester say so."""
     kind = gate_of(current_app, request.endpoint) if request.endpoint else None
+    if "guest" in g:
+        response = _still_a_guest(response)
+        response.headers["Cache-Control"] = "no-store"
     if kind in DATA_KINDS:
         response.vary.add("Cookie")
-        if share_links.cookie_sent() and guest() is not None:
-            response.headers["Cache-Control"] = "no-store"
     return response
 
 
