@@ -46,6 +46,7 @@ export function withUsersCells(document, live) {
     if (!document || !document.view || !JSON.stringify(document.view).includes(CELL_STANDIN)) return document;
     const { subset, ...rest } = document.view;
     const view = filled(rest, live || {});
+    if (view.constants && view.constants.focusedCell === CELL_STANDIN) delete view.constants.focusedCell;       // the user has none focused
     if (subset !== undefined) view.subset = subset && Array.isArray(subset.where) ? { ...subset, where: filledWhere(subset.where, conditionsOf(live && live.subset && live.subset.where)) } : subset;
     return { ...document, view };
 }

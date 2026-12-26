@@ -392,8 +392,8 @@ def without_cells(view, panels):
         return found.sub(CELL_STANDIN, value) if isinstance(value, str) and key in _SAYS else value
     view = dict(view)
     constants, subset, layout = view.get("constants"), view.get("subset"), view.get("layout")
-    if isinstance(constants, dict) and isinstance(constants.get("focusedCell"), str) and constants["focusedCell"]:
-        view["constants"] = {**constants, "focusedCell": standin(constants["focusedCell"])}
+    if isinstance(constants, dict):            # also where no cell is focused: that would tell that the filter leaves none
+        view["constants"] = {**constants, "focusedCell": standin(constants.get("focusedCell") or "")}
     if isinstance(subset, dict) and isinstance(subset.get("where"), list):
         view["subset"] = {**subset, "where": [condition(c) for c in subset["where"]]}
     if isinstance(layout, dict) and isinstance(layout.get("panelConfigs"), dict):

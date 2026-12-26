@@ -36,6 +36,12 @@ def test_the_view_it_tells_is_not_refused_when_it_comes_back():
     assert refusing(findings) == [], refusing(findings)
 
 
+@pytest.mark.parametrize("focus", [{"focusedCell": CELL}, {"focusedCell": None}, {}])
+def test_whether_a_cell_is_focused_is_not_told(focus):
+    view, _ = view_form.normal({**VIEW, "constants": focus}, None)
+    assert view_form.without_cells(view, None)[0]["constants"] == {"focusedCell": CELL_STANDIN}
+
+
 @pytest.mark.parametrize("op", ["contains", "starts_with", "ends_with"])
 def test_a_part_of_a_name_is_not_told_and_comes_back(op):
     from annzarro.tests.agent.test_check import _with_slots

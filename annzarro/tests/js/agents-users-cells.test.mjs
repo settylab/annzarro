@@ -52,3 +52,10 @@ test('of two conditions of the user none is guessed, and the card says so', () =
     assert.equal(cellsUnknown({ view: { subset: { where: back([names([S])], [names(['u1'])]) } } }), '');
     assert.equal(cellsUnknown({ view: {} }), '');
 });
+
+test('where the user has no focused cell the stand-in goes', () => {
+    const view = { ...TOLD, constants: { focusedCell: S, focusedGene: 'g1' } };
+    for (const live of [{ ...LIVE, constants: { focusedCell: null } }, { ...LIVE, constants: {} }, null]) {
+        assert.deepEqual(withUsersCells({ view }, live).view.constants, { focusedGene: 'g1' });
+    }
+});
