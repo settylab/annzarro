@@ -2946,6 +2946,7 @@
   "test_a_view_that_writes_the_same_filter_as_on_screen_is_still_applied_without_asking",
   "test_nothing_changes_while_the_user_has_a_tables_filter_open",
   "test_the_agent_is_told_of_the_filter_and_cannot_send_the_view_back_without_it",
+  "test_the_first_filter_of_a_table_is_named_with_its_words",
   "test_the_page_lists_what_changed_apart_from_the_agents_words",
   "test_two_filters_in_a_row_go_through_and_two_undos_bring_back_the_first_view",
   "test_what_reads_or_holds_the_filter_changes_by_name"
@@ -19343,6 +19344,7 @@
   "test_an_agent_knows_the_filter_it_set",
   "test_an_agent_that_may_not_see_the_view_has_seen_no_filter_but_may_set_a_first_one",
   "test_nothing_of_a_filter_is_kept_or_told_to_the_agent",
+  "test_the_first_filter_and_the_first_search_are_told_too",
   "test_the_title_of_a_column_is_not",
   "test_what_a_filtered_column_is_computed_by_is_part_of_the_filter",
   "test_what_stays_is_no_change",

@@ -347,7 +347,7 @@ def accept(config, user, pid, sha256, page, auto=False, filters=None, opened=Non
         raise ProposalError("not_in_scope", 409, **lost.for_page)
     if not here and not auto:
         _knows_its_filters(config, user, page, row)
-    return {**row, "filters": table_filters.changes(filters, document) if auto and filters and row["mode"] != "add" else []}
+    return {**row, "filters": table_filters.changes(filters, document) if auto and filters is not None and row["mode"] != "add" else []}
 
 
 def _knows_its_filters(config, user, page, row) -> None:

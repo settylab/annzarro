@@ -27,13 +27,14 @@ PASSING, ALL = "of 100 entries", "of 200 entries"
 
 @pytest.fixture
 def seen(owner_server, browser, request, tmp_path, monkeypatch):  # noqa: F811
-    """``(world, page)``: an agent that may see the view, and a page with a table that passes 100 of 200 cells and a plot of those."""
+    """``(world, page)``: an agent that may see the view, and a page with a table that passes 100 of 200 cells and a plot of those (or with the table of the parameter)."""
+    table = getattr(request, "param", TABLE)
     connected, link = levels.connected, levels.link
     monkeypatch.setattr(levels, "connected", lambda *given: connected(*given, see_view=True))
-    monkeypatch.setattr(levels, "link", lambda root, store, panels, **more: link(root, store, {**panels, P1: {**panels[P1], **FOLLOWS}, T: TABLE}, **more))
+    monkeypatch.setattr(levels, "link", lambda root, store, panels, **more: link(root, store, {**panels, P1: {**panels[P1], **FOLLOWS}, T: table}, **more))
     world = levels.World(owner_server, browser, levels._agent_name(request), tmp_path)
     page = world.page()
-    _rows(page, PASSING)
+    _rows(page, PASSING if table is TABLE else ALL)
     yield world, page
     world.close()
 
@@ -113,6 +114,22 @@ def test_a_filter_the_agent_has_seen_changes_without_asking_as_one_step(seen, ta
         page.evaluate("() => history.back()")
     _size_is(page, 3)
     _rows(page, PASSING)
+
+
+@pytest.mark.parametrize("seen", [{k: v for k, v in TABLE.items() if k != "searchBuilderConfig"}], indirect=True, ids=["no-filter-yet"])
+@pytest.mark.parametrize("part", ["filter", "search"])
+def test_the_first_filter_of_a_table_is_named_with_its_words(seen, part):
+    world, page = seen
+    view = _view(world, page)
+    _set_level(world, page, "change")
+    if part == "search":
+        view["layout"]["panelConfigs"][T]["searchText"] = "x"
+    made = _send(world, view, LOW if part == "filter" else None)["structuredContent"]
+    _size_is(page, 9)
+    lines = _lines(page)
+    assert lines[0] == ("Filter of “Cells”: grp < 7." if part == "filter" else "Search of “Cells”: “x”."), lines
+    assert lines[1].startswith("Also changes: “") and not any("default" in line for line in lines), lines
+    assert world.unasked(made)
 
 
 def test_a_filter_the_user_set_since_waits_with_the_reason_on_the_card(seen):

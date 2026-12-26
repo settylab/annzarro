@@ -181,6 +181,15 @@ def test_a_filter_the_user_set_after_the_agent_looked_is_a_card(world, will):
     waits(world, *unasked(world, SEEN, will))
 
 
+@pytest.mark.parametrize("was", [{T: {"columns": TABLE["columns"]}}, {P: {}}], ids=["a-table-without-one", "no-table"])
+@pytest.mark.parametrize("more, part", [({"searchBuilderConfig": TABLE["searchBuilderConfig"]}, "filter"), ({"searchText": "b"}, "search")], ids=["filter", "search"])
+def test_the_first_filter_and_the_first_search_are_told_too(world, was, more, part):
+    assert on_screen(was) == {}, "the page has none to send"
+    _, reply = unasked(world, was, {**was, T: {"columns": TABLE["columns"], **more}})
+    [row] = reply.get_json()["filters"]
+    assert row["panel"] == T and row[part][0] is None and row[part][1], row
+
+
 def test_a_plot_that_followed_a_closed_table_is_let_go_only_by_an_agent_that_saw_it(world):
     let_see(world)
     pid = world.ok(set=a_set({P: {}}))["proposal"]
