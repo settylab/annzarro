@@ -19,7 +19,8 @@ import math
 import re
 
 from annzarro.agent.describe import label
-from annzarro.agent.check import FILTER_WITHHELD, filter_conditions, panel_type_of
+from annzarro.agent.check import CELL_STANDIN, FILTER_WITHHELD, config_ref_entity, filter_conditions, panel_type_of
+from annzarro.agent.filter_intent import CELL_NAMES
 from annzarro.agent.schema import keys_holding, panel_schema, user_owned_keys
 from annzarro.core.dataset_panel_sets import VIEW_KEYS
 
@@ -45,6 +46,8 @@ FACT_KEYS = {
     "subset": {"requested", "applied", "n", "n_total"},
 }
 _SENTENCES = frozenset({"message", "text", "headline", "lines", "detail"})
+
+_SAYS = _SENTENCES | {"title", "label", "description", "name"}      # texts that may repeat a cell's name
 
 _DROP = object()
 
@@ -340,6 +343,65 @@ def without_automatic(view):
     if isinstance(view.get("panels"), list):
         view["panels"] = [{**p, "config": kept(p.get("type"), p["config"])} if isinstance(p.get("config"), dict) else p for p in view["panels"]]
     return view
+
+
+def without_cells(view, panels):
+    """``(view, panels)`` in the normal form with ``CELL_STANDIN`` for every cell the view names: the focus, a locked reference, a condition on the cell
+    names, a Cell Table's search (it reads them), and the titles and sentences that repeat one of these names. A set sent back with the stand-in is
+    accepted, and the page then keeps what the user has there."""
+    schema, names = panel_schema(), set()
+
+    def standin(name):
+        names.add(name)
+        return CELL_STANDIN
+
+    def config(ptype, value):
+        entry = schema["panelTypes"].get(ptype, {})
+        if isinstance(value, list):
+            return [config(ptype, v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        out = {k: config(ptype, v) for k, v in value.items()}
+        if out.get("locked") is True and isinstance(out.get("column"), str) and out["column"] and config_ref_entity(schema, entry, out.get("type")) == "cells":
+            out["column"] = standin(out["column"])
+        if ptype == "cell-table" and isinstance(out.get("searchText"), str) and out["searchText"]:
+            out["searchText"] = CELL_STANDIN
+        source = out.get("source") if isinstance(out.get("source"), dict) else out
+        if source.get("type") == "obs" and source.get("key") == CELL_NAMES:       # its levels are cells
+            out = {k: v for k, v in out.items() if not isinstance(v, list)}
+        return out
+
+    def condition(c):
+        if not isinstance(c, dict):
+            return c
+        out = {k: [condition(x) for x in v] if k in ("any", "all") and isinstance(v, list) else v for k, v in c.items()}
+        if out.get("col") == CELL_NAMES and isinstance(out.get("values"), list):
+            names.update(v for v in out["values"] if isinstance(v, str))
+            out["values"] = [CELL_STANDIN]
+            out.pop("values_total", None)
+        return out
+
+    def said(value, key=""):
+        if isinstance(value, dict):
+            return {k: said(v, k) for k, v in value.items()}
+        if isinstance(value, list):
+            return [said(v, key) for v in value]
+        return found.sub(CELL_STANDIN, value) if isinstance(value, str) and key in _SAYS else value
+    view = dict(view)
+    constants, subset, layout = view.get("constants"), view.get("subset"), view.get("layout")
+    if isinstance(constants, dict) and isinstance(constants.get("focusedCell"), str) and constants["focusedCell"]:
+        view["constants"] = {**constants, "focusedCell": standin(constants["focusedCell"])}
+    if isinstance(subset, dict) and isinstance(subset.get("where"), list):
+        view["subset"] = {**subset, "where": [condition(c) for c in subset["where"]]}
+    if isinstance(layout, dict) and isinstance(layout.get("panelConfigs"), dict):
+        view["layout"] = {**layout, "panelConfigs": {i: config(panel_type(i), c) for i, c in layout["panelConfigs"].items()}}
+    if isinstance(view.get("panels"), list):
+        view["panels"] = [{**p, "config": config(p.get("type"), p.get("config"))} for p in view["panels"]]
+    names -= {"", CELL_STANDIN}
+    if not names:
+        return view, panels
+    found = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r")(?!\w)")
+    return said(view), said(panels)
 
 
 def added_plots(drawn) -> dict:

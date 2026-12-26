@@ -1027,15 +1027,15 @@ class DatasetFacts:
         return self._causes.get(entity, names_gateway.Cause.FAILED).value.format(most=NAMES_CAP)
 
 
-def _config_ref_entity(walker: _Walker, slot: str) -> Optional[str]:
+def config_ref_entity(schema: Dict[str, Any], entry: Dict[str, Any], slot: Any) -> Optional[str]:
     """What the ``column`` of a reference that names a cell or a gene names: for a slot whose ``column`` is a name, the axis the slot is
     indexed by (a cell for ``obsp``, a gene for ``varp``); for one that is both (a layer), a gene when the panel works along cells, else a cell."""
-    spec = walker.schema["slots"].get(slot)
+    spec = schema["slots"].get(slot) if isinstance(slot, str) else None
     if not spec or spec["column"] != "name":
         return None
     if spec["axis"] in ("cells", "genes"):
         return spec["axis"]
-    return "genes" if walker.entry.get("entity") == "cells" else "cells"
+    return "genes" if entry.get("entity") == "cells" else "cells"
 
 
 def _reads_cell_names(node: Any) -> bool:
@@ -1055,7 +1055,7 @@ def _check_cells_named(walker: _Walker, cfg: Dict[str, Any]) -> None:
     if walker.entry.get("entity") != "cells" or "searchBuilderConfig" not in walker.entry["keys"]:
         return
     lists = [k for k, spec in walker.entry["keys"].items() if spec.get("holds") == "names" and cfg.get(k)]
-    for key in lists + ["searchText"] * bool(cfg.get("searchText")) + ["searchBuilderConfig"] * _reads_cell_names(cfg.get("searchBuilderConfig")):
+    for key in lists + ["searchText"] * (cfg.get("searchText") not in (None, "", CELL_STANDIN)) + ["searchBuilderConfig"] * _reads_cell_names(cfg.get("searchBuilderConfig")):
         walker.say(*CELL_NAMED, key, hint=CELL_NAMED_HINT)
 
 
@@ -1074,6 +1074,9 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
         say = lambda level, code, message, *extra, **kw: walker.say(level, code, message, *(parts + extra), **kw)    # noqa: E731
         if _is_table_slot(entry):
             cols, full = tables[slot]
+            if entry["indexKey"] and key == "_index" and entry["axis"] == "cells" and item["factor"] and not (values or stored):
+                say(*CELL_NAMED, "key", hint=CELL_NAMED_HINT)          # a group for each cell
+                continue
             if (entry["indexKey"] and key == "_index") or key in cols:
                 col = cols.get(key)
                 if col and item["factor"] and col.get("kind") == "categorical":
@@ -1109,7 +1112,7 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                     say("note", "column_name_not_checked", "A column of this entry given by name is not looked up (only a position is checked).", "column",
                         value=column, has_value=True, hint="Look at the render to see whether the page found it.")
             elif ref.get("locked") is True and ref.get("column"):
-                entity = _config_ref_entity(walker, slot)
+                entity = config_ref_entity(walker.schema, walker.entry, slot)
                 if entity == "cells" and not values:  # a cell's name is neither confirmed nor denied with data values off (Q15 (a), L24)
                     if stored:
                         say("note", "focus_not_checked", "A locked reference names a cell; it was not looked up: this connection does not read data values.", "column")
