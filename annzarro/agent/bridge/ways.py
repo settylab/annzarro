@@ -119,7 +119,7 @@ def try_page(place: Place, notes=()) -> Reached:
     except signed.WrongKey as error:
         kind = CannotConnect if error.unknown_host or error.older else NotHere
         failed = kind(sentences.wrong_key(error, shown))
-        failed.may_be_off = error.status == 404
+        failed.may_be_off, failed.answered = error.status == 404, place.url
         raise failed from None
     except signed.WayOff:
         raise WayClosed(sentences.way_off(place.port)) from None
@@ -180,7 +180,9 @@ def choose(*places: Place, door=True) -> Reached:
                 failed[at] = CannotConnect(sentences.SWITCHED_OFF)
         except _TooLong:
             pass
-    nowhere = failed[0] if len(failed) == 1 else NotHere(sentences.nowhere([place.url for place in places], places[0].port))
+    answered = [error.answered for error in failed if isinstance(error, NotHere) and hasattr(error, "answered")]
+    nowhere = failed[0] if len(failed) == 1 else NotHere(sentences.nowhere([place.url for place in places], places[0].port, answered))
+    nowhere.at = answered
     nowhere.others = [error.said.text for error in failed if not isinstance(error, NotHere)] + [sentences.PROXY_NOT_USED] * any(map(_passes_over, places))
     raise nowhere
 

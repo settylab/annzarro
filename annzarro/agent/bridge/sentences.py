@@ -111,9 +111,19 @@ def nothing_answers(address) -> Said:
 PROXY_NOT_USED = "For an http address this program uses only a proxy given with `--proxy`, not the one of the environment."
 
 
-def nowhere(addresses, port) -> Said:
-    """No address of a prompt leads to its AnnZarro. ``port``: of the encrypted door, which a tunnel should carry too."""
-    text = f"This AnnZarro does not answer from this computer at {' or '.join(f'`{a}`' for a in addresses)}."
+def _either(addresses) -> str:
+    return " or ".join(f"`{a}`" for a in addresses)
+
+
+def nowhere(addresses, port, answered=()) -> Said:
+    """No address of a prompt leads to its AnnZarro. ``port``: of the encrypted door, which a tunnel should carry too. ``answered``: those of
+    the addresses at which something answered without the key of the prompt; a tunnel could not take such a port."""
+    text = f"This AnnZarro does not answer from this computer at {_either(addresses)}."
+    if answered:
+        return Said(f"{text} Something else answered at {_either(answered)}: AnnZarro with a new key, or another program. "
+                    "Nothing of the prompt was sent to it.",
+                    "Ask the user whether AnnZarro was given a new key. If so, ask for a new prompt. If not, tell the user that another program answers "
+                    f"at {_either(answered)}.")
     parts = [urlsplit(a) for a in addresses]
     here = next((p for p in parts if is_loopback(p.hostname, names=True)), None)
     if here is None:

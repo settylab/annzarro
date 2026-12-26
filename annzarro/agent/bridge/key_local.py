@@ -35,7 +35,7 @@ def connect_anywhere(addresses, text: str, name: str, runs=(), again: bool = Fal
     try:
         return key_connect.connect(addresses, text, name, again, proxy, ca_file, home)
     except ways.NotHere as error:
-        said = sentences.nowhere([place.url for place in places], places[0].port)
+        said = sentences.nowhere([place.url for place in places], places[0].port, getattr(error, "at", ()))
         raise CannotConnect(Said("\n".join([said.text, *getattr(error, "others", [])]), said.next)) from None
 
 
