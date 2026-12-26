@@ -55,7 +55,8 @@ def _sent_back(world, page):
 @pytest.mark.parametrize("seen, cells", [({}, 200), ({"subset": {"where": WHERE}}, 3)], indirect=["seen"], ids=["every cell", "cells by name"])
 def test_a_view_sent_back_names_no_cell_and_leaves_the_users_cells(seen, cells):
     world, page = seen
-    page.wait_for_function(f"async (n) => {DATA}.getCells().length === n", arg=cells, timeout=45000)
+    page.evaluate(f"async () => {{ window._data = {DATA}; }}")
+    page.wait_for_function("(n) => window._data.getCells().length === n", arg=cells, timeout=45000)
     assert page.evaluate(HAS) == _before(cells)
     view, made = _sent_back(world, page)
     if cells == 3:

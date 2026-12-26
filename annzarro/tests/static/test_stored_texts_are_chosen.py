@@ -18,8 +18,8 @@ TOOLS = {"render": ("render_tools", "render"), "get_render": ("render_tools", "g
 METHODS = {"ping": NONE, "initialize": NONE, "tools/list": NONE, "tools/call": "the tools above", "resources/read": ("render_tools", "read_resource")}
 ROUTES = {("mcp.py", "handle"): "the methods above", ("mcp.py", "end_session"): NONE, ("pair.py", "pair"): NONE, ("guide.py", "_view"): NONE}
 #: who may ask the setting: the calls that check a set NOW, the choice itself (of the texts, an SVG drawn before and the
-#: page's numbers, by one question), and the user's view, which is no stored set
-ASKS_VALUES = {("told.py", "choose"), ("tools.py", "get_view"), ("render_tools.py", "render"), ("proposal_tools.py", "propose_view"), ("tools.py", "check_panel_set"), ("tools.py", "plot_spec")}
+#: page's numbers, by one question), the user's view, which is no stored set, and the description of a dataset (its groups of one cell)
+ASKS_VALUES = {("told.py", "choose"), ("tools.py", "get_view"), ("tools.py", "describe_dataset"), ("render_tools.py", "render"), ("proposal_tools.py", "propose_view"), ("tools.py", "check_panel_set"), ("tools.py", "plot_spec")}
 
 
 def _called(node):
