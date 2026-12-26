@@ -57,10 +57,13 @@ export function filtersOnScreen(view) {
 /** The title of a panel of `view`, or null where it holds none of that id. */
 export const titleIn = (view, id) => titled(panelsOf({ view }).get(id)) || null;
 
+/** The panels there are once `after` is open: a closed one it does not name stays closed as it is. */
+const panelsThen = (before, after) => new Map([...[...panelsOf(before)].filter(([, p]) => p.config._closed), ...panelsOf(after)]);
+
 /** The panels that read one of `tables`, at first or second hand, closed ones too, before or after `after` opens: `[{id, title, closed}]`, without the tables. */
 function reachOf(tables, before, after) {
     const was = panelsOf(before);
-    const will = new Map([...[...was].filter(([, p]) => p.config._closed), ...panelsOf(after)]);
+    const will = panelsThen(before, after);
     const readers = [was, will].flatMap((panels) => {
         const { uses } = referencesWithin([...panels.values()]);
         return [...panels.keys()].filter((id) => [...readBy(id, uses)].some((source) => source !== id && tables.has(source)));
@@ -80,9 +83,9 @@ function recomputed(before, after) {
     }).map(([id]) => id));
 }
 
-/** The tables of `after` whose filter or search stays and reads a panel that is computed differently: other rows pass it. */
+/** The tables whose filter or search stays, closed ones too, that read a panel that is computed differently: other rows pass. */
 function stirred(tables, before, after) {
-    const will = panelsOf(after), other = recomputed(before, after), { uses } = referencesWithin([...will.values()]);
+    const will = panelsThen(before, after), other = recomputed(before, after), { uses } = referencesWithin([...will.values()]);
     return [...will].filter(([id, p]) => !tables.has(id) && isFiltered(p.config) && [...readBy(id, uses)].some((source) => source !== id && other.has(source))).map(([id]) => id);
 }
 
@@ -104,7 +107,7 @@ function filterLines(changed, titleOf) {
  * @param {Array} changed - `filters` of the accept's answer
  */
 export function changeTold(diff, changed, before, after, losses = []) {
-    const [was, will] = [panelsOf(before), panelsOf(after)];
+    const [was, will] = [panelsOf(before), panelsThen(before, after)];
     const tables = new Set(changed.filter((one) => Object.keys(PART).some((part) => one[part])).map((one) => one.panel));
     const others = stirred(tables, before, after);
     const reach = [...others.map((id) => ({ id, title: titled(will.get(id)), closed: !!will.get(id).config._closed })),

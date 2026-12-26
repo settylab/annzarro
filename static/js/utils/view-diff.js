@@ -28,7 +28,7 @@ import { sameDatasetPath } from './deeplink.js';
 import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { referencesWithin } from './panel-references.js';
-import { viewStyleChange } from './session-style.js';
+import { isLookKey, viewStyleChange } from './session-style.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
 // utils/ may not import panels/ (panels/schema/opened-form.js).
@@ -167,9 +167,9 @@ function summaryChanges(was, will) {
     return out;
 }
 
-/** The words of the keys that no summary row accounts for, as "Other settings: a, b and n more". A key the type does not have is counted: its name can be any text. */
+/** The words of the keys that no summary row accounts for, as "Other settings: a, b and n more". A key that is neither the type's nor the look's is counted: its name can be any text. */
 function otherSettings(all, type) {
-    const keys = all.filter(k => classOf(type, k) !== 'K12');
+    const keys = all.filter(k => classOf(type, k) !== 'K12' || isLookKey(type, k));
     const unknown = all.length - keys.length;
     const named = [keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : ''), unknown ? `${unknown} unknown setting${unknown === 1 ? '' : 's'}` : '']
         .filter(Boolean).join('; ');

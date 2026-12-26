@@ -50,6 +50,9 @@ export const DEFAULT_MARGINS = Object.freeze({ l: 80, r: 80, t: 30, b: 60, pad: 
 const LEGACY_MARGINS = Object.freeze({ l: 80, r: 80, t: 80, b: 60, pad: 4 });
 const isLegacyMargins = (m) => !!m && Object.keys(LEGACY_MARGINS).every((k) => m[k] === LEGACY_MARGINS[k]);
 
+/** The margins a plot has once it is open: a side or a padding `margins` lacks is the default's. A copy, as panels must not share one object. */
+export const openedMargins = (margins) => ({ ...DEFAULT_MARGINS, ...(isLegacyMargins(margins) ? {} : (margins || {})) });
+
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /**
@@ -72,7 +75,7 @@ export function normalizePlotOptions(settings) {
   const s = settings;
   s.tickCount = isNum(s.tickCount) && s.tickCount >= 2 ? Math.min(Math.round(s.tickCount), 30) : null;
   s.marginsUnlinked = s.marginsUnlinked === true;
-  s.margins = { ...DEFAULT_MARGINS, ...(isLegacyMargins(s.margins) ? {} : (s.margins || {})) };      // a copy: panels must not share one object
+  s.margins = openedMargins(s.margins);
   s.colorbarPosition = COLORBAR_POSITIONS.includes(s.colorbarPosition) ? s.colorbarPosition : OPTION_DEFAULTS.colorbarPosition;
   s.colorbarLength = isNum(s.colorbarLength) && s.colorbarLength >= 0.1 && s.colorbarLength <= 1
     ? s.colorbarLength : OPTION_DEFAULTS.colorbarLength;

@@ -70,6 +70,8 @@ test('a filter and a search are told first, each with what was there before', as
     assert.deepEqual((await lines({}, { searchBuilderConfig: { criteria: [] } }))[0], 'Filter of “Cells” taken away: A = “x”.');
     assert.deepEqual((await lines({ searchText: 'b' }, {}))[0], 'Search of “Cells” taken away: “b”.');
     assert.deepEqual((await lines({ searchText: 'b' }, { searchText: 'b', searchRegex: true }))[0], 'Search of “Cells” changed: “b”.');
+    assert.deepEqual((await lines({ searchText: 'b' }, { searchBuilderConfig: { criteria: [] } })).slice(0, 2),
+        ['Filter of “Cells” taken away: A = “x”.', 'Search of “Cells” taken away: “b”.'], 'both, where both go');
     assert.ok(!(await lines({}, { searchBuilderConfig: other })).some((line) => /Filters:|follows a panel/.test(line)), 'and not a second time in other words');
 });
 
@@ -121,6 +123,9 @@ test('a table whose filter reads a panel that is computed differently is named w
     const of = async (from, to, more = {}) => told(view({ ...own, ...more, [S]: from }), view({ ...own, ...more, [S]: to }));
     assert.deepEqual((await of(signature, { ...signature, genes: ['g1'] })).reach, ['“High”', '“One”']);
     assert.deepEqual((await of(signature, { ...signature, genes: ['g1'] })).filters, [], 'the filter itself is as it was');
+    const { [L]: high_, ...open } = own;
+    const closed = await told(view({ ...open, [S]: signature }, { [L]: high_ }), view({ ...open, [S]: { ...signature, genes: ['g1'] } }));
+    assert.deepEqual(closed.reach, ['“High” (closed)', '“One”'], 'a closed table the set does not name stays, and so does what follows it');
     assert.deepEqual((await of(signature, { ...signature, title: 'Renamed' })).reach, []);
     assert.deepEqual((await of(signature, { ...signature, genes: ['g1'] }, { [L]: { ...own[L], searchBuilderConfig: { criteria: [] } } })).reach, [], 'without a filter every row stays');
 });

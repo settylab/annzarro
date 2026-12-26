@@ -65,6 +65,17 @@ test("a key the incoming panel does not write is not claimed: a live panel carri
   assert.deepEqual(named.panels[0].changes.map(c => c.label), ["Other settings: 1 unknown setting"]);
 });
 
+test("a margin without the padding no control shows opens with it, and a look that does change is told by its name", () => {
+  const all = { l: 80, r: 80, t: 30, b: 60, pad: 4 }, sides = { t: 30, r: 80, b: 60, l: 80 };
+  const of = (was, will) => diffViews(side(view({ open: { "cell-plot-1": plot(was) } })), side(view({ open: { "cell-plot-1": plot(will) } })));
+  assert.equal(of({ margins: all }, { margins: sides }).same, true, "opening fills the padding, so nothing changes");
+  const labels = (was, will) => of(was, will).panels[0].changes.map(c => c.label);
+  assert.deepEqual(labels({ margins: all }, { margins: { ...sides, l: 100 } }), ["Other settings: margins"]);
+  assert.deepEqual(labels({ margins: { ...all, pad: 0 } }, { margins: sides }), ["Other settings: margins"], "a padding of its own is lost, and that is a change");
+  assert.deepEqual(labels({ showBackdrop: false }, { showBackdrop: true, runtimeState: 2 }), ["Other settings: showBackdrop; 1 unknown setting"]);
+  assert.equal(of({ showBackdrop: null }, {}).same, true, "null and absent are one");
+});
+
 test("key order and the closed marker do not make a change", () => {
   const a = { ...plot(), flipX: true };
   const b = { flipX: true, ...plot(), _closed: undefined };
@@ -229,7 +240,7 @@ test("what leaves points out comes first by its name; more than five other setti
   const at = (value) => side(view({ open: { "cell-plot-1": plot(Object.fromEntries(keys.map(k => [k, value]))) } }));
   const change = diffViews(at(true), at(false)).panels[0].changes;
   assert.deepEqual(change.slice(0, 3).map(c => c.label), ["Hide NaN", "Hide outliers", "Remove filtered cells"]);
-  assert.deepEqual(change.map(c => c.label).filter(l => l.startsWith("Other settings")), ["Other settings: enablePan, enableZoom, highlightFocusedCell, showHoverInfo, sortByColor and 1 more; 2 unknown settings"]);
+  assert.deepEqual(change.map(c => c.label).filter(l => l.startsWith("Other settings")), ["Other settings: enablePan, enableZoom, fontFamily, highlightFocusedCell, showHoverInfo and 3 more"]);
 });
 
 test("a different arrangement of the same panels is a layout row", () => {

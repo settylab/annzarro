@@ -43,6 +43,9 @@ function keysOf(type) {
     return LOOK_TYPES.includes(type) ? lookPaths(type) : STYLE_KEYS;
 }
 
+/** Whether `key` is one of the look's: its name is AnnZarro's own. */
+export const isLookKey = (type, key) => keysOf(type).includes(key);
+
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
 
