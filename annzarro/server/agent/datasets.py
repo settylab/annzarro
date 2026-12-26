@@ -86,6 +86,16 @@ def resolve(config, user_name, text):
     return real if there and inside and may else None
 
 
+def is_open(config, user_name, stored, opened) -> bool:
+    """Whether the dataset a row keeps as ``stored`` is the one the user's page has open and names ``opened``: the same real path, for this
+    user, now. The one place that decides it; no name or part of a path does. In doubt it is not: a text that names no dataset an agent may
+    use, or one that a restricted user may have been shown for another dataset."""
+    real = resolve(config, user_name, opened)
+    if real is None or resolve(config, user_name, stored) != real:
+        return False
+    return not (restricted(user_name) and path_display.unclear(user_name, opened, real))
+
+
 def _data_dir(config) -> str:
     from annzarro.utils.paths import default_data_dir
     return os.path.abspath(os.path.expanduser(config.get("data_dir") or str(default_data_dir())))

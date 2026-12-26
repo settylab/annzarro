@@ -5,9 +5,10 @@
  */
 import { h, button, clock, quoted, framed, framedBlock } from './dom.js';
 import { oneLine } from './connect-prompt.js';
+import { isOfOpen } from './open-dataset.js';
 import { changesOnScreen, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
-import { panelSetToView, closePlanPanels, sameDatasetPath } from '../utils/deeplink.js';
+import { panelSetToView, closePlanPanels } from '../utils/deeplink.js';
 import { panelIconStrip, savedSetPanels } from '../ui/panel-entry.js';
 import { savedSummaries } from '../utils/panel-summary.js';
 import { referencesWithin } from '../utils/panel-references.js';
@@ -82,7 +83,7 @@ function body(proposal, got, ctx) {
 export function proposalCard(proposal, ctx) {
     const { proposals } = ctx;
     const open = ctx.openDataset();
-    const here = !!open && sameDatasetPath(open, proposal.dataset);
+    const here = isOfOpen(proposal, open);
     const previewing = proposals.previewing();
     const card = h('div', { class: 'agents-card agents-proposal', data: { proposal: proposal.id, mode: proposal.mode } },
         h('div', {}, framed(proposal.agent), ` proposes · ${MODE_WORDS[proposal.mode] || MODE_WORDS.replace}`),

@@ -73,7 +73,7 @@ class World:
         return payload
 
     def body(self, pid, **extra):
-        return {"sha256": self.page.get(f"proposals/{pid}").get_json()["sha256"], "page": PAGE, **extra}
+        return {"sha256": self.page.get(f"proposals/{pid}").get_json()["sha256"], "page": PAGE, "dataset": "a.zarr", **extra}
 
     def accept(self, pid, **extra):
         return self.page.post(f"proposals/{pid}/accept", self.body(pid, **extra))

@@ -5,7 +5,7 @@
 import { h, button, framed, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
-import { sameDatasetPath } from '../utils/deeplink.js';
+import { isOfOpen } from './open-dataset.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 
@@ -59,7 +59,7 @@ export function levelLines(grant, ctx, card) {
             button('Stop', () => ctx.chooseLevel(grant, LEVEL.ask), { focusKey: `stop-${grant.id}` })));
     }
     const open = ctx.openPath;
-    if (open && !(grant.datasets || []).some((d) => sameDatasetPath(d, open))) {
+    if (open && !isOfOpen(grant, open)) {
         lines.push(h('div', {}, button('Add this dataset', async () => {
             const images = ctx.policy.images === 'off' ? '' : ' Images ask each time.';
             const yes = await askInCard(card, ['Let ', framed(grant.name), ` work with ${oneLine(open, 80)} too? It will see the structure of this dataset.${images}`], 'Add it');

@@ -24,14 +24,15 @@ import shutil
 import tempfile
 import time
 import weakref
+import zlib
 from types import SimpleNamespace
 from unittest import mock as patching
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from flask import Blueprint, Flask, jsonify
 
 from annzarro.server.agent import (AgentState, datasets as datasets_module, grants as grant_rules, guard, levels, owner, owner_routes, page_routes,
-                                   proposal_form, state as state_module, store)
+                                   proposal_form, proposals, state as state_module, store)
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OWNER_KEY = "0123456789abcdef0123456789abcdef"
@@ -85,6 +86,7 @@ class AgentMock:
         self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
         self.activity = []
         self.dataset_names = {}       # what the server says each path is called
+        self.elsewhere = set()        # datasets that are not the open one though they bear its name (is_open)
         self.older_activity = []      # served by `activity?before=` (paging back through the log)
         self.last_query = ""
         self.pairing = None           # {code, expires}: what `POST pairing` returned; `state` carries only {live, expires} (the code is shown once)
@@ -215,8 +217,19 @@ class AgentMock:
         row.update(status=status, why=why, decided_ts=time.time(), reviewing_until=None)
         self.bump()
 
-    def state(self, token=None):
+    def is_open(self, dataset, opened):
+        """What ``datasets.is_open`` finds by the real files. There are none here: one name is one dataset, but for those in ``elsewhere``."""
+        return bool(opened) and dataset not in self.elsewhere and os.path.basename(opened) == os.path.basename(dataset)
+
+    def _against(self, rows, opened):
+        return [{**row, "is_open": any(self.is_open(d, opened) for d in row.get("datasets", [row.get("dataset", "")]))} for row in rows]
+
+    def state(self, token=None, opened=None):
         self._to_store()
+        state = self._state(token)
+        return {**state, **{key: self._against(state[key], opened) for key in ("grants", "renders", "drawn", "proposals")}}
+
+    def _state(self, token):
         unlock = state_module._unlock(self.app.config, token)      # when the asking page's unlock ends, as the server says it
         return {**({"owner": unlock} if unlock else {}),
                 "policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
@@ -279,7 +292,10 @@ class AgentMock:
             return 409, {"error": "not_pending", "status": row["status"]}, {}
         if op != "decline" and upload["sha256"] != row["sha256"]:
             return 409, {"error": "hash_mismatch"}, {}
+        here = op != "decline" and self.is_open(row["dataset"], upload["dataset"])
         if op == "accept":
+            if not here:
+                return 409, {"error": "other_dataset", "next": proposals.NOT_OPEN}, {}
             if upload["auto"]:
                 return 403, {"error": "level", "why": "level_ask"}, {}
             row.update(status="accepted", applied="by_user", decided_ts=now, reviewing_until=None)
@@ -287,7 +303,9 @@ class AgentMock:
             row.update(status="declined", decided_ts=now, reviewing_until=None)
         else:
             wanted = "accepted" if upload["phase"] == "accepted" else "pending"
-            if row["status"] != wanted:
+            if not here:
+                upload.update(panels=None, subset=None)
+            if row["status"] != wanted or not (here or upload["phase"] == "discarded"):
                 return 200, {"kept": False}, {}
             if upload["phase"] == "preview":
                 row["reviewing_until"] = now + proposal_form.REVIEW_S
@@ -314,10 +332,11 @@ class AgentMock:
             if status != 200:
                 return status, refusal, {}
         if path == "state":
-            etag = f'W/"{self.version}"'
+            opened = parse_qs(self.last_query).get("open", [None])[0]
+            etag = f'W/"{self.version}-{zlib.crc32((opened or "").encode())}"'
             if headers.get("if-none-match") == etag:
                 return 304, None, {"ETag": etag}
-            return 200, self.state(headers.get(owner.HEADER.lower())), {"ETag": etag}
+            return 200, self.state(headers.get(owner.HEADER.lower()), opened), {"ETag": etag}
         if path == "prompt" and method == "POST":
             return 200, {"connect": CONNECT, "expires": "2099-01-01T00:00:00Z", "port": 8051, "server_key": SERVER_KEY}, {}
         if re.fullmatch(r"pages/[0-9a-f]{16}/bye", path) and method == "POST":

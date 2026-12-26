@@ -473,7 +473,7 @@ def test_the_accept_route_asks_may_apply_before_it_applies_unasked(world):
                           {"dataset": "a.zarr", "set": doc(), "mode": "replace", "description": "d", "reason": "r"})
     assert not is_error, made
     pid = made["proposal"]
-    body = {"sha256": page.get(f"proposals/{pid}").get_json()["sha256"], "page": A, "auto": True}
+    body = {"sha256": page.get(f"proposals/{pid}").get_json()["sha256"], "page": A, "auto": True, "dataset": "a.zarr"}
     reply = page.post(f"proposals/{pid}/accept", body)
     assert (reply.status_code, reply.get_json()["error"], reply.get_json()["why"]) == (403, "level", "level_ask")
     set_level(page, gid, "change")

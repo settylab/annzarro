@@ -8,7 +8,7 @@ import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds, changesTableFilter, changeLines } from './proposal-check.js';
-import { sameDatasetPath } from '../utils/deeplink.js';
+import { isOfOpen } from './open-dataset.js';
 import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
@@ -100,7 +100,7 @@ export function createProposals(env) {
     beforeSwitch((path) => {
         const under = preview ? preview.dataset : openingOn;
         if (switching && !path) return switching;       // a second link: after the same Discard
-        if (switching || !under || (path && sameDatasetPath(path, under))) return null;
+        if (switching || !under || path === under) return null;
         switching = settled().then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded })))
             .then(() => (preview ? stays(preview) : null)).finally(() => { switching = null; });      // still there: its view before did not load
         return switching;
@@ -147,20 +147,23 @@ export function createProposals(env) {
     const say = (message, type = 'info') => host().notify(`Proposal`, message, type);
     const from = (proposal) => quoted(proposal.agent);
 
-    async function send(proposal, phase, subset, records) {
+    /** `on`: the dataset that `subset` and `records` were read on (the server keeps none of another one's); null where there are none. */
+    async function send(proposal, phase, subset, records, on) {
         try {
-            await api.proposalResult(proposal.id, { sha256: proposal.sha256, page, phase, panels: records, subset });
+            await api.proposalResult(proposal.id, { sha256: proposal.sha256, page, phase, panels: records, subset, dataset: on });
         } catch (error) {
             console.warn('The result of a proposal was not sent:', error);
         }
     }
 
-    const sendSettled = async (proposal, phase, subset) => {
+    const sendSettled = async (proposal, phase, subset, on) => {
+        const there = () => host().dataset() === on && DatasetState.get().status !== 'opening';
         let records = null;
-        try { records = await pageRecords(); } catch (error) { console.warn('The panels could not be inspected:', error); }
+        try { records = there() ? await pageRecords() : null; } catch (error) { console.warn('The panels could not be inspected:', error); }
+        if (!there()) records = null;      // another dataset was opened meanwhile: its panels are not the proposal's
         // a preview ended meanwhile is not reported as one still looked at
         if (phase === PHASE.preview && !(preview && preview.proposal.id === proposal.id)) return;
-        await send(proposal, phase, subset, records);
+        await send(proposal, phase, subset, records, on);
     };
 
     const outline = (ids) => {
@@ -207,7 +210,7 @@ export function createProposals(env) {
     }
 
     /** A proposal opens only on the dataset it was made for (invariant 11), whoever asks: the card, or a level above Ask. */
-    const onItsDataset = (proposal) => { const open = host().dataset(); return !!open && sameDatasetPath(open, proposal.dataset); };
+    const onItsDataset = (proposal) => isOfOpen(proposal, host().dataset());
 
     async function startPreview(proposal) {
         if (busy || preview) return;
@@ -246,7 +249,7 @@ export function createProposals(env) {
             stopStep = host().onStep(() => left());
             env.closePanel();
             env.changed();
-            sendSettled(proposal, PHASE.preview, done.subset);
+            sendSettled(proposal, PHASE.preview, done.subset, preview.dataset);
         } finally {
             openingOn = null;
             busy = false;
@@ -266,7 +269,7 @@ export function createProposals(env) {
             if (detail && detail.failed && !preview) stuck(ended); else gone(ended.brought);
         };
         onceLanded(landed);
-        send(ended.proposal, PHASE.discarded, null, null);
+        send(ended.proposal, PHASE.discarded, null, null, null);
     }
 
     /** Go back to the view before a preview; resolves to whether it is on screen. */
@@ -283,8 +286,8 @@ export function createProposals(env) {
             const { proposal } = ended;
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
             if (await cameBack(ended)) gone(ended.brought); else stuck(ended);
-            if (tell) await ask(send(proposal, PHASE.discarded, null, null));
-            if (then) send(proposal, then, null, null);      // not waited for: a switch is not held up by the server
+            if (tell) await ask(send(proposal, PHASE.discarded, null, null, null));
+            if (then) send(proposal, then, null, null, null);      // not waited for: a switch is not held up by the server
             if (sentence) say(sentence);
         } finally {
             busy = false;
@@ -298,11 +301,11 @@ export function createProposals(env) {
     async function keep() {
         if (!preview || busy) return;
         const held = preview;
-        const { proposal, position, pruned, subset } = held;
+        const { proposal, dataset, position, pruned, subset } = held;
         const mine = gaveUp;
         busy = true;
         try {
-            await ask(api.acceptProposal(proposal.id, { sha256: proposal.sha256, page }));
+            await ask(api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: host().dataset() }));
         } catch (error) {
             if (!(error && error.code === 'not_pending' && error.data && error.data.status === ENDED.accepted)) {
                 busy = false;
@@ -315,7 +318,7 @@ export function createProposals(env) {
         busy = false;
         if (preview !== held) {          // a switch did not wait: accepted, and nothing to open it on
             const { document } = await load(proposal);
-            await notOpened(proposal, document);
+            await notOpened(proposal, document, dataset);
             env.changed();
             return;
         }
@@ -323,22 +326,23 @@ export function createProposals(env) {
         clear();
         await host().keep(position, pruned);
         acceptedNotice(proposal);
-        await ask(sendSettled(proposal, PHASE.accepted, subset));
+        await ask(sendSettled(proposal, PHASE.accepted, subset, dataset));
     }
 
     /** The server has the acceptance and nothing was opened: the user is told, then the agent, panel by panel. */
-    async function notOpened(proposal, document, why = 'the view changed meanwhile.') {
+    async function notOpened(proposal, document, on, why = 'the view changed meanwhile.') {
         say(`The proposal from ${from(proposal)} was accepted but not opened: ${why}`, 'warning');
         const plan = panelSetToView(document);
         const ids = [...new Set([...panelIdsOf(plan.view), ...(plan.closedPanels || []).map((p) => p.id)])].filter(Boolean);
         const records = Object.fromEntries(ids.map((id) => [id, { panel: id, state: 'error', message: 'Accepted, but the page did not open it.' }]));
-        await send(proposal, PHASE.accepted, null, records);
+        await send(proposal, PHASE.accepted, null, records, on);      // the page's own words, and nothing of what is open
     }
 
     async function accept(proposal, { auto = false } = {}) {
         if (busy || preview) return { status: 'busy' };
         if (!onItsDataset(proposal)) return { status: 'other_dataset' };
         busy = true;
+        const on = host().dataset();
         try {
             const got = await load(proposal);
             if (!got.document) return { status: got.problem };
@@ -350,13 +354,13 @@ export function createProposals(env) {
             // the server first: nothing on screen is touched until it has said yes
             const filters = !!plan && changesTableFilter({ view: SessionManager.captureView() }, plan);
             try {
-                await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, ...(auto ? { auto: true } : {}), ...(filters ? { table_filter: true } : {}) });
+                await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: host().dataset(), ...(auto ? { auto: true } : {}), ...(filters ? { table_filter: true } : {}) });
             } catch (error) {
                 if (!auto) say(refusedWords(error, 'Not accepted'), 'warning');
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };
             }
             if (!onItsDataset(proposal)) {          // switched while the server answered: accepted, and nothing to open it on
-                await notOpened(proposal, got.document);
+                await notOpened(proposal, got.document, on);
                 return { status: 'other_dataset' };
             }
             const adds = proposal.mode === MODE.add;
@@ -365,20 +369,20 @@ export function createProposals(env) {
                 done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document);
             } catch (error) {
                 console.error('An accepted proposal did not open:', error);
-                await notOpened(proposal, got.document, 'opening it failed. If your view changed, Undo returns to it.');
+                await notOpened(proposal, got.document, on, 'opening it failed. If your view changed, Undo returns to it.');
                 return { status: 'cancelled' };
             }
             if (adds) {
-                await send(proposal, PHASE.accepted, null, null);
+                await send(proposal, PHASE.accepted, null, null, on);
                 return { status: PHASE.accepted, position: null };
             }
             if (done.status !== 'ok') {
-                await notOpened(proposal, got.document, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);
+                await notOpened(proposal, got.document, on, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);
                 return { status: 'cancelled' };
             }
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);
-            sendSettled(proposal, PHASE.accepted, done.subset);
+            sendSettled(proposal, PHASE.accepted, done.subset, on);
             return { status: PHASE.accepted, position: done.position, lines: diff ? changeLines(diff) : null };
         } finally {
             busy = false;

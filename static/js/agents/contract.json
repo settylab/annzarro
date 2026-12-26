@@ -485,6 +485,14 @@
           "table_filter": {
             "type": "boolean",
             "default": false
+          },
+          "dataset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000,
+            "default": null
           }
         },
         "required": [
@@ -540,6 +548,14 @@
               "object",
               "null"
             ],
+            "default": null
+          },
+          "dataset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000,
             "default": null
           }
         },

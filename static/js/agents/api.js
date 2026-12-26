@@ -10,6 +10,7 @@ import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { proofHeaders } from './visitor.js';
 import { headers, contract, routes } from './contract.js';
+import { heldAgainst } from './open-dataset.js';
 
 export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -33,9 +34,10 @@ class AgentApiError extends Error {
  * @param {() => string|null} [env.getOwner] - the owner token, or null
  * @param {() => string|null} [env.getVisitor] - the visitor's secret, or null
  * @param {() => string|null} [env.getPage] - the page's id (page-identity.js): what an answer says of an agent's page is as seen from it
+ * @param {() => string|null} [env.getOpen] - the dataset this page has open: the server says of every row of the state whether it is of that one
  * @param {(path: string) => string} [env.url] - turns `/api/v1/agent/...` into this page's address
  */
-export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getVisitor = () => null, getPage = () => null, url = appUrl } = {}) {
+export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getVisitor = () => null, getPage = () => null, getOpen = () => null, url = appUrl } = {}) {
     let instance = null;
     const sent = new WeakMap();      // of an answer: the proof its request carried, which may not be the one this browser keeps by then
 
@@ -62,7 +64,10 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
     }
 
     const post = async (path, body = {}) => json(await call('POST', path, body));
-    const asPage = (path, load = null) => (getPage() ? `${path}?${new URLSearchParams({ page: getPage(), ...(load ? { load } : {}) })}` : path);
+    const asPage = (path, more = {}) => {
+        const said = new URLSearchParams(Object.entries({ page: getPage(), ...more }).filter(([, value]) => value)).toString();
+        return said ? `${path}?${said}` : path;
+    };
     /** A decision about an agent, or all: the answer shows them as this page sees them. */
     const decide = (path, body) => post(asPage(path), body);
     const id = (value) => {
@@ -92,14 +97,15 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         },
         /** The state answer, with the ETag sent back; `unchanged` on 304. */
         async state(etag, load = null) {
-            const response = await call('GET', asPage('state', load), undefined, etag ? { 'If-None-Match': etag } : {});
+            const open = getOpen();
+            const response = await call('GET', asPage('state', { load: getPage() && load, open }), undefined, etag ? { 'If-None-Match': etag } : {});
             if (response.status === 304) return { status: 'unchanged' };
             if (response.status === 403) {
                 const data = await readJson(response);
                 if (data && data.error === 'locked') return { status: 'locked', sent: sent.get(response) };
                 throw new AgentApiError(403, data && data.error);
             }
-            return { status: 'changed', state: await json(response), etag: response.headers.get('ETag') };
+            return { status: 'changed', state: heldAgainst(await json(response), open), etag: response.headers.get('ETag') };
         },
         /** Trade an unlock key for an owner token (login off). */
         exchangeKey: (key) => post('owner', { key }),

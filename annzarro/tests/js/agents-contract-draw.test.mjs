@@ -17,7 +17,7 @@ test('S19: the heartbeat and the resend interval are the contract\'s', () => {
 });
 
 test('S20: claimKind answers members of claimKinds and every member is answered', () => {
-    const render = { dataset: 'bm/aging.zarr' };
+    const render = { dataset: 'bm/aging.zarr', is_open: true, held_against: '/data/bm/aging.zarr' };
     const answers = new Set([
         claimKind(render, { visible: false, dataset: 'bm/aging.zarr' }),
         claimKind(render, { visible: true, dataset: '/data/bm/aging.zarr' }),

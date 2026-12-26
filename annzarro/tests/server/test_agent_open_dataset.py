@@ -1,0 +1,107 @@
+"""Whether what an agent asks for is of the dataset the page has open is judged by the server, by the real files, for each row of the state, at
+Accept and at a result. No name and no part of a path decides it."""
+import os
+
+import pytest
+
+from annzarro.server.agent import datasets
+from annzarro.tests.server.agent_keys import connected
+from annzarro.tests.server.test_agent_proposals import RECORD, TILE, doc
+from annzarro.tests.server.test_agent_told_names import ask, two  # noqa: F401 (two is a fixture)
+
+PAGE = "0123456789abcdef"
+SUBSET = {"requested": None, "applied": None, "n": 3, "n_total": 4}
+
+
+def proposal_of(app, tab, given, which, **more):
+    """``(agent, grant id, proposal id, its sha256)``: an agent that has only the one dataset proposes for it."""
+    agent, gid, _ = connected(app, tab, datasets=[given[which]], **more)
+    [name] = ask(agent, "whoami")["datasets"]
+    pid = ask(agent, "propose_view", dataset=name, set=doc(), mode="replace", description="Two.", reason="To see.")["proposal"]
+    return agent, gid, pid, tab.get(f"proposals/{pid}").get_json()["sha256"]
+
+
+def held_against(tab, opened):
+    """``{section: [is_open of each row]}`` of the state of a page that has ``opened`` open."""
+    asked = {"page": tab.page, "load": tab.load, **({} if opened is None else {"open": opened})}
+    state = tab.client.get("/api/v1/agent/state", query_string=asked, headers=tab.headers).get_json()
+    return {key: [row["is_open"] for row in state[key]] for key in ("grants", "renders", "proposals")}
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["for the first", "for the second"])
+def test_each_row_says_whether_its_dataset_is_the_open_one(two, which):  # noqa: F811
+    app, tab, given = two
+    agent, _, _, _ = proposal_of(app, tab, given, which)
+    ask(agent, "render", dataset=ask(agent, "whoami")["datasets"][0], set=doc(), reason="To see.")
+    for n, opened in enumerate(given):
+        assert held_against(tab, opened) == dict.fromkeys(("grants", "renders", "proposals"), [n == which])
+    for nothing in (None, "", "x.zarr", "/lab/x.zarr", "https://example.org/lab/x.zarr", "a\x00b"):
+        assert held_against(tab, nothing) == dict.fromkeys(("grants", "renders", "proposals"), [False]), nothing
+
+
+@pytest.mark.parametrize("auto", [False, True], ids=["by the user", "without asking"])
+@pytest.mark.parametrize("which", [0, 1], ids=["for the first", "for the second"])
+def test_a_proposal_is_accepted_only_on_its_own_dataset(two, which, auto):  # noqa: F811
+    app, tab, given = two
+    _, gid, pid, sha256 = proposal_of(app, tab, given, which)
+    if auto:
+        app.config["agent"] = {**app.config["agent"], "max_level": "change"}
+        reply = tab.post(f"grants/{gid}/level", {"level": "change", "page": tab.page, "version": tab.row(gid)["version"]})
+        assert reply.status_code == 200, reply.get_data()
+    body = {"sha256": sha256, "page": tab.page, "auto": auto}
+    for wrong in ({}, {"dataset": None}, {"dataset": given[1 - which]}, {"dataset": "x.zarr"}):
+        reply = tab.post(f"proposals/{pid}/accept", {**body, **wrong})
+        assert (reply.status_code, reply.get_json()["error"]) == (409, "other_dataset"), wrong
+        assert "belongs to another dataset" in reply.get_json()["next"]
+    assert tab.get(f"proposals/{pid}").get_json()["status"] == "pending"
+    assert tab.post(f"proposals/{pid}/accept", {**body, "dataset": given[which]}).get_json() == {"status": "accepted"}
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["for the first", "for the second"])
+def test_an_agent_reads_nothing_of_a_dataset_it_was_not_given_in_a_result(two, which):  # noqa: F811
+    app, tab, given = two
+    agent, _, pid, sha256 = proposal_of(app, tab, given, which)
+    body = {"sha256": sha256, "page": tab.page, "panels": {TILE: RECORD}, "subset": SUBSET}
+    before = ask(agent, "get_proposal", proposal=pid)
+    for phase in ("preview", "accepted"):
+        for wrong in ({}, {"dataset": given[1 - which]}):
+            assert tab.post(f"proposals/{pid}/result", {**body, "phase": phase, **wrong}).get_json() == {"kept": False}
+    assert ask(agent, "get_proposal", proposal=pid) == before
+    assert tab.post(f"proposals/{pid}/result", {**body, "phase": "preview", "dataset": given[which]}).get_json() == {"kept": True}
+    own = ask(agent, "get_proposal", proposal=pid)
+    assert own["reviewing"] and own["result"]["panels"]
+    # a Discard says nothing of what is open: it is taken from any page, and without what came with it
+    assert tab.post(f"proposals/{pid}/result", {**body, "phase": "discarded", "dataset": given[1 - which]}).get_json() == {"kept": True}
+    after = ask(agent, "get_proposal", proposal=pid)
+    assert not after["reviewing"] and not (after["result"] or {}).get("subset") and not (after["result"] or {}).get("panels")
+
+
+def test_one_dataset_has_many_spellings_and_a_link_is_what_it_leads_to(tmp_path, two):  # noqa: F811
+    app, tab, given = two
+    with app.app_context():
+        real = [datasets.resolve(app.config, tab.user, path) for path in given]
+        same = lambda stored, opened: datasets.is_open(app.config, tab.user, stored, opened)  # noqa: E731
+        if datasets.restricted(tab.user):
+            assert same(real[0], given[0]) and not same(real[1], given[0])
+            return
+        link = tmp_path / "data" / "linked.zarr"
+        link.symlink_to(real[0])
+        for opened in (real[0], "linked.zarr", str(link), os.path.join(os.path.dirname(real[0]), "..", "lab", "x.zarr")):
+            assert same(given[0], opened) and not same(given[1], opened), opened
+        link.unlink()
+        link.symlink_to(real[1])
+        assert same(given[1], "linked.zarr") and not same(given[0], "linked.zarr")
+
+
+def test_another_open_dataset_is_another_answer(two):  # noqa: F811
+    app, tab, given = two
+    proposal_of(app, tab, given, 0)
+    path = "/api/v1/agent/state"
+    tags = {}
+    for opened in given:
+        asked = {"page": tab.page, "load": tab.load, "open": opened}
+        tags[opened] = tab.client.get(path, query_string=asked, headers=tab.headers).headers["ETag"]
+        again = tab.client.get(path, query_string=asked, headers={**tab.headers, "If-None-Match": tags[opened]})
+        assert again.status_code == 304
+    asked = {"page": tab.page, "load": tab.load, "open": given[1]}
+    assert tab.client.get(path, query_string=asked, headers={**tab.headers, "If-None-Match": tags[given[0]]}).status_code == 200

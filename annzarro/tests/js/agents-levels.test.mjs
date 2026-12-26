@@ -140,7 +140,7 @@ async function world(over = {}) {
     });
     Object.assign(w, over);
     w.propose = async (id = 'p1', mode = 'replace', extra = {}) => {
-        const proposal = { id, grant: 'g1', agent: 'Claude', description: 'bigger points', mode, dataset: 'a.zarr', ...extra };
+        const proposal = { id, grant: 'g1', agent: 'Claude', description: 'bigger points', mode, dataset: 'a.zarr', is_open: true, held_against: 'a.zarr', ...extra };
         w.state.proposals = [proposal];
         w.auto.arrived(proposal);
         await tick();
@@ -296,7 +296,10 @@ test('the row offers the levels under the cap, the other tab its Stop, and Add t
     assert.ok(elsewhere.all().some((n) => n.tagName === 'BUTTON' && n.textContent === 'Stop'));
     assert.ok(!/another tab/.test(draw({ ...grant, level: 'change', level_page: PAGE, max_level: 'change' }).textContent));
     assert.match(draw(grant).textContent, /Add this dataset/);
-    assert.ok(!/Add this dataset/.test(draw(grant, { ...ctx, openPath: '/data/proj-x/a.zarr' }).textContent));
+    const held = { ...grant, is_open: true, held_against: '/data/proj-x/a.zarr' };
+    assert.ok(!/Add this dataset/.test(draw(held, { ...ctx, openPath: '/data/proj-x/a.zarr' }).textContent));
+    assert.match(draw(held).textContent, /Add this dataset/, 'an answer about another open dataset says nothing of this one');
+    assert.match(draw({ ...grant, datasets: ['x.zarr'] }, { ...ctx, openPath: '/more/x.zarr' }).textContent, /Add this dataset/, 'another dataset of the same name');
     assert.ok(!/Add this dataset/.test(draw(grant, { ...ctx, openPath: null }).textContent));
 });
 

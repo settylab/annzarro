@@ -44,12 +44,12 @@ function plotRow(api, drawn, panel, note) {
     const copy = async () => note(await copyPython(`drawn ${drawn.id} ${panel.id}`, file, 'Could not copy: use Add to view, then Save Python in the plot\'s options.'));
     const add = async (event) => {
         if (adding || (event && event.detail > 1)) return;       // a double click is one press
-        const why = notNow(drawn.dataset);
+        const why = notNow(drawn);
         if (why) { note(why); return; }
         adding = true;
         try {
             const detail = await api.get(drawn.id);
-            const late = notNow(drawn.dataset);                  // the view may have changed while the answer was on its way
+            const late = notNow(drawn);                  // the view may have changed while the answer was on its way
             if (late) { note(late); return; }
             addPlot(detail.panels_detail.find((p) => p.panel === panel.id).panel_set.document, panel);
             note('Added to your view.');

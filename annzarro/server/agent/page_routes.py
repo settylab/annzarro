@@ -112,17 +112,31 @@ def _records(rows):
     return rows, {row["dataset"]: row["dataset"] for row in rows if row.get("dataset")}
 
 
+def _against_open(rows, opened):
+    """The rows, each with ``is_open``: whether its dataset, or one of an agent's, is the one the asking page has open (``datasets.is_open``).
+    Asked of what the row keeps, before a restricted user's rows are renamed: the names of two sections may differ for one dataset."""
+    known = {}
+
+    def same(stored):
+        if stored not in known:
+            known[stored] = opened is not None and datasets.is_open(_config(), g.agent_user, stored, opened)
+        return known[stored]
+    return [{**row, "is_open": any(map(same, row["datasets"] if "datasets" in row else [row["dataset"]]))} for row in rows]
+
+
 def get_state():
-    token, page, load = request.headers.get(owner.HEADER), _asked(), _asked("load")
+    token, page, load, opened = request.headers.get(owner.HEADER), _asked(), _asked("load"), request.args.get("open")
     if page and load:
         pages.heard(_config(), _user(), page, load)
-    tag = state_module.etag(_config(), _user(), _instance(), token, page)
+    tag = state_module.etag(_config(), _user(), _instance(), token, page, opened)
     headers = {"ETag": tag, "Cache-Control": "no-store"}
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
         body = state_module.build(_config(), _user(), token, page)
         body["dataset_names"] = {}
+        for key in ("grants", "renders", "drawn", "proposals"):
+            body[key] = _against_open(body[key], opened)
         for key in ("grants", "requests", "renders", "drawn", "proposals", "activity_tail"):
             body[key], names = (_records if key == "activity_tail" else _named)(body[key])
             body["dataset_names"].update(names)

@@ -23,7 +23,7 @@ test('claimKind answers only members of enums.claimKinds, and every member', () 
     const answers = new Set();
     for (const visible of [true, false]) {
         for (const dataset of ['', 'a/b', 'b', 'x/a/b', 'other']) {
-            for (const wanted of ['', 'b', 'a/b', 'nope']) answers.add(claimKind({ dataset: wanted }, { visible, dataset }));
+            for (const is_open of [true, false]) answers.add(claimKind({ dataset: 'b', is_open, held_against: 'x/a/b' }, { visible, dataset }));
         }
     }
     assert.deepEqual(sorted(answers), sorted(enums.claimKinds));

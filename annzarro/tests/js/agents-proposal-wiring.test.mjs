@@ -10,6 +10,13 @@ import { install } from './agents-minidom.mjs';
 
 const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
 
+/** The proposal modules, with a page that has `dataset()` open. */
+const modules = (dataset) => ({
+    proposalHost: () => ({ dataset, position: () => 0, keptWhere: () => undefined, onStep: () => () => {} }), proposalCard: () => null,
+    createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
+    createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+});
+
 async function controllerFor(proposals, env = {}) {
     globalThis.location = { origin: 'http://127.0.0.1:39487', hostname: '127.0.0.1', pathname: '/', protocol: 'http:' };
     install();
@@ -55,4 +62,24 @@ test('with the modules there is no error', async (t) => {
     const controller = await controllerFor([], { proposalPage });
     t.after(() => controller.poller.stop());
     assert.deepEqual(said.filter((line) => line.includes('proposalPage')), []);
+});
+
+test('another dataset opened is asked about at once: the rows say nothing of it yet', async (t) => {
+    watchErrors(t);
+    let open = 'a.zarr';
+    let changed = null;
+    const asked = [];
+    const answer = { login: false, grants: [], renders: [], drawn: [], proposals: [], activity_tail: [], policy: { reach: { desktop: true } } };
+    const controller = await controllerFor([], { proposalPage: modules(() => open), openDatasets: () => [{ path: open, label: open }], onDataset: (fn) => { changed = fn; },
+        api: { state: async () => { asked.push(open); return { status: 'changed', etag: null, state: answer }; }, me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('none'); }, activity: async () => ({ records: [] }) } });
+    t.after(() => controller.poller.stop());
+    await controller.poller.settled();
+    asked.length = 0;
+    changed();
+    await controller.poller.settled();
+    assert.deepEqual(asked, [], 'the same dataset is not asked about again');
+    open = 'b.zarr';
+    changed();
+    await controller.poller.settled();
+    assert.deepEqual(asked, ['b.zarr']);
 });

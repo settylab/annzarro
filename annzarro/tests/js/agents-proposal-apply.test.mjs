@@ -18,7 +18,7 @@ const { SessionManager } = await import('../../../static/js/session-manager.js')
 
 const TEXT = JSON.stringify({ view: { layout: { hierarchy: [{ type: 'tile', id: 'cell-plot-P3' }], panelConfigs: { 'cell-plot-P3': { id: 'cell-plot-P3' } } } } });
 const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TEXT))), (b) => b.toString(16).padStart(2, '0')).join('');
-const PROPOSAL = { id: 'f'.repeat(32), sha256, dataset: 'a.zarr', mode: 'replace', agent: 'Claude Code' };
+const PROPOSAL = { id: 'f'.repeat(32), sha256, dataset: 'a.zarr', is_open: true, held_against: 'a.zarr', mode: 'replace', agent: 'Claude Code' };
 const refusal = (status, code, data = {}) => Object.assign(new Error(code), { status, code, data: { error: code, ...data } });
 const LOST = new TypeError('Failed to fetch');      // no answer: an error without a status
 const fails = (error) => async () => { throw error; };

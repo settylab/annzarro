@@ -498,11 +498,11 @@ def test_put_view_checks_the_body_before_the_grants(app_page):
 
 # ---- proposals: the validators ------------------------------------------------------------------------------------------------------
 
-def test_accept_body_returns_its_four_keys_with_the_two_marks_defaulting_to_false():
+def test_accept_body_returns_its_five_keys_with_the_two_marks_defaulting_to_false():
     base = {"sha256": SHA, "page": PAGE}
-    assert form.accept_body(base) == {**base, "auto": False, "table_filter": False}
-    for given in ({"auto": True}, {"auto": False}, {"table_filter": True}, {"auto": True, "table_filter": True}):
-        assert form.accept_body({**base, **given}) == {**base, "auto": False, "table_filter": False, **given}
+    assert form.accept_body(base) == {**base, "auto": False, "table_filter": False, "dataset": None}
+    for given in ({"auto": True}, {"auto": False}, {"table_filter": True}, {"auto": True, "table_filter": True}, {"dataset": "a.zarr"}):
+        assert form.accept_body({**base, **given}) == {**base, "auto": False, "table_filter": False, "dataset": None, **given}
 
 
 ACCEPT_REFUSED = [
@@ -534,7 +534,7 @@ def test_decline_body_equal_to_an_empty_dict_is_all_it_checks():
 
 def test_result_body_normal_form_for_the_smallest_body():
     assert form.result_body({"sha256": SHA, "page": PAGE, "phase": "preview"}) == \
-        {"sha256": SHA, "page": PAGE, "phase": "preview", "panels": None, "subset": None}
+        {"sha256": SHA, "page": PAGE, "phase": "preview", "panels": None, "subset": None, "dataset": None}
 
 
 @pytest.mark.parametrize("phase", list(form.PHASES))
@@ -548,7 +548,7 @@ def test_result_body_drops_unknown_keys_at_every_depth_and_normalises_subset():
                             "panels": {"cell-plot-a": {"ok": True, "zzz": 1}, "not-a-panel": {"ok": True}},
                             "subset": {"n": 3, "n_total": 4, "requested": {"where": []}, "applied": None, "zzz": 1}})
     assert got == {"sha256": SHA, "page": PAGE, "phase": "accepted", "panels": {"cell-plot-a": {"ok": True, "zzz": 1}},
-                   "subset": {"requested": {"where": []}, "applied": None, "n": 3, "n_total": 4}}
+                   "subset": {"requested": {"where": []}, "applied": None, "n": 3, "n_total": 4}, "dataset": None}
     kept = form.own_result({"panels": [{"id": "cell-plot-a"}], "has_subset": False, "subset": None}, got)
     assert kept == {"panels": {"cell-plot-a": {}}, "subset": None}
 
@@ -584,7 +584,7 @@ def test_result_body_refuses_with_none(body):
 def test_result_body_takes_unknown_top_level_keys_and_null_panels_and_subset():
     """SURPRISE: unlike accept_body, result_body ignores unknown top-level keys (they are dropped)."""
     got = form.result_body({"sha256": SHA, "page": PAGE, "phase": "preview", "zzz": 1, "panels": None, "subset": None})
-    assert got == {"sha256": SHA, "page": PAGE, "phase": "preview", "panels": None, "subset": None}
+    assert got == {"sha256": SHA, "page": PAGE, "phase": "preview", "panels": None, "subset": None, "dataset": None}
 
 
 # ---- proposals: the routes --------------------------------------------------------------------------------------------------------
@@ -601,13 +601,13 @@ def _sha(world, pid):
 
 def test_accept_valid_body_answers_the_status(prop):
     world, page, pid = prop
-    reply = page.post(f"proposals/{pid}/accept", {"sha256": _sha(world, pid), "page": PAGE})
+    reply = page.post(f"proposals/{pid}/accept", {"sha256": _sha(world, pid), "page": PAGE, "dataset": "a.zarr"})
     assert (reply.status_code, reply.get_json()) == (200, {"status": "accepted"})
 
 
 def test_accept_auto_true_at_level_ask_is_refused_by_the_level(prop):
     world, page, pid = prop
-    reply = page.post(f"proposals/{pid}/accept", {"sha256": _sha(world, pid), "page": PAGE, "auto": True})
+    reply = page.post(f"proposals/{pid}/accept", {"sha256": _sha(world, pid), "page": PAGE, "auto": True, "dataset": "a.zarr"})
     assert reply.status_code == 403 and reply.get_json() == {"error": "level", "why": "level_ask"}
 
 
@@ -690,7 +690,7 @@ def test_decline_body_over_4_kib_is_too_large(prop):
 
 def test_result_valid_body_on_a_pending_proposal_is_kept_and_on_a_declined_one_is_not(prop):
     world, page, pid = prop
-    body = {"sha256": _sha(world, pid), "page": PAGE, "phase": "preview"}
+    body = {"sha256": _sha(world, pid), "page": PAGE, "phase": "preview", "dataset": "a.zarr"}
     reply = page.post(f"proposals/{pid}/result", body)
     assert (reply.status_code, reply.get_json()) == (200, {"kept": True})
     assert page.post(f"proposals/{pid}/decline", {}).status_code == 200

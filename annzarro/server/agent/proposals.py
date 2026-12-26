@@ -268,9 +268,17 @@ def stop_ended(config, user) -> None:
 
 # ---- decisions --------------------------------------------------------------------------------------------------------------------
 
-def accept(config, user, pid, sha256, page, auto=False, table_filter=False) -> dict:
-    """One locked step: pending, the same document, the grant and the dataset still the agent's, and, unasked, the level. Returns
-    the accepted row; ``ProposalError`` otherwise."""
+NOT_OPEN = "This proposal belongs to another dataset. Open that one, then accept it."
+
+
+def _on_its_dataset(config, row, opened) -> bool:
+    """Whether what a page has open, or reports of, is the dataset of the proposal."""
+    return datasets.is_open(config, _name(row["user"]), row["dataset"], opened)
+
+
+def accept(config, user, pid, sha256, page, auto=False, table_filter=False, opened=None) -> dict:
+    """One locked step: pending, the same document, the grant and the dataset still the agent's, that dataset the one the page has open
+    (``opened``), and, unasked, the level. Returns the accepted row; ``ProposalError`` otherwise."""
     def run(data):
         row = find(data, user, pid)
         if row["status"] != form.PENDING:
@@ -284,6 +292,8 @@ def accept(config, user, pid, sha256, page, auto=False, table_filter=False) -> d
         if lost:
             _end_lost(row, lost)
             return dict(row), lost
+        if not _on_its_dataset(config, row, opened):
+            raise ProposalError("other_dataset", 409, next=NOT_OPEN)
         if auto:
             may, why = levels.may_apply(config, grant, dict(row), page)
             if not may:
@@ -326,8 +336,8 @@ def withdraw(config, user, gid, pid) -> dict:
 
 def result(config, user, pid, upload) -> bool:
     """Keep what the page says of the proposal (``upload``: ``proposal_form.result_body``). False when it has ended: the page has
-    nothing to repair. False too when what the page reports does not fit the user's budget: the review mark is set all the
-    same.
+    nothing to repair. False too when it was read on another dataset than the proposal's (``upload["dataset"]``), and when what the page
+    reports does not fit the user's budget: the review mark is set all the same then.
 
     The pairs are used as they were stored, also where the user was restricted since (a drawing's are not: ``renders._withheld_now``). That is safe
     only because such a page shows nothing of the proposal: the reply cuts the document, its hash is then another one, and the page refuses it
@@ -340,6 +350,10 @@ def result(config, user, pid, upload) -> bool:
         if upload["sha256"] != row["sha256"]:
             raise ProposalError("hash_mismatch", 409)
         phase, now = upload["phase"], clock()
+        if not _on_its_dataset(config, row, upload["dataset"]):
+            if phase != "discarded":
+                return False                # what a page shows of another dataset is not this agent's to read
+            upload.update(panels=None, subset=None)
         if row["status"] != ("accepted" if phase == "accepted" else form.PENDING):
             return False
         if phase == "preview":

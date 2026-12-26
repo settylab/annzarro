@@ -3,6 +3,7 @@
  */
 import { enums } from './contract.js';
 import { named } from './enum-names.js';
+import { isOfOpen } from './open-dataset.js';
 import { panelTypeFromTileId } from '../utils/deeplink.js';
 import { referencesWithin, remapReferences } from '../utils/panel-references.js';
 
@@ -23,9 +24,7 @@ export function claimable(state, { hold = () => false, lane = false } = {}) {
 /** How this page ranks for a request: a visible tab on the same dataset first, any visible tab, then a hidden one. */
 export function claimKind(render, { visible, dataset }) {
     if (!visible) return KIND.hidden;
-    const here = String(dataset || '');
-    const wanted = String(render.dataset || '');
-    return here && wanted && (here === wanted || here.endsWith(`/${wanted}`) || wanted.endsWith(`/${here}`)) ? KIND.same : KIND.visible;
+    return isOfOpen(render, dataset) ? KIND.same : KIND.visible;
 }
 
 /**

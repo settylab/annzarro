@@ -990,9 +990,10 @@ OPEN_TILES = "() => window.PanelManager.getActivePanels().map((p) => p.getId())"
 ALL_PANELS = "() => window.PanelManager.getAllPanels().map((p) => p.getId())"
 
 
-def _drawn_plot(browser, root, *, dataset="fixture_small.zarr", table=None):
+def _drawn_plot(browser, root, *, dataset="fixture_small.zarr", table=None, elsewhere=()):
     """A page with one Cell Plot open, and one more of the same dataset under Drawn for you."""
     mock = AgentMock()
+    mock.elsewhere.update(elsewhere)
     mock.grants = [grant("g1")]
     config = {"id": "cell-plot-D", "title": "Drawn by the agent", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
               "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None, "color": {"type": "obs", "key": "cell_type", "column": ""}}
@@ -1126,9 +1127,10 @@ def test_a_drawn_plot_that_does_not_open_says_so_and_leaves_nothing_behind(on_se
     ctx.close()
 
 
-def test_a_plot_drawn_from_another_dataset_is_not_opened_over_this_one(on_server, browser):
+@pytest.mark.parametrize("dataset,elsewhere", [("other.zarr", ()), ("fixture_small.zarr", ["fixture_small.zarr"])], ids=["another name", "the same name"])
+def test_a_plot_drawn_from_another_dataset_is_not_opened_over_this_one(on_server, browser, dataset, elsewhere):
     root, _ = on_server
-    ctx, page = _drawn_plot(browser, root, dataset="other.zarr")
+    ctx, page = _drawn_plot(browser, root, dataset=dataset, elsewhere=elsewhere)
     before = page.evaluate(ALL_PANELS)
     _add_to_view(page, "This plot belongs to another dataset. Open that one, then add it.")
     assert page.evaluate(ALL_PANELS) == before

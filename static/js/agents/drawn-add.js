@@ -5,10 +5,11 @@
  * Redo builds them again from their entry.
  */
 import { plotEntries } from './draw-pick.js';
+import { isOfOpen } from './open-dataset.js';
 import { proposalHost } from '../app/proposal-host.js';
 import { onUndecidedPreview, stepUnderWay, viewSettled } from '../app/preview-entry.js';
 import { PanelManager } from '../panel-manager.js';
-import { decodeViewPayload, parseDeepLinkLocation, sameDatasetPath } from '../utils/deeplink.js';
+import { decodeViewPayload, parseDeepLinkLocation } from '../utils/deeplink.js';
 import { usersOf } from '../utils/panel-references.js';
 
 const added = new Set();      // the ids of the panels added on this page, a plot before what it reads
@@ -43,11 +44,10 @@ async function stepped(detail) {
 }
 
 /** Why the plot cannot be added now, or null: over another dataset it would show other numbers under the same title, and a preview's Discard would take it away. */
-export function notNow(dataset) {
+export function notNow(drawn) {
     if (onUndecidedPreview()) return 'Keep or discard the proposal first, then add the plot.';
     if (!viewSettled()) return 'Your view is changing. Try again in a moment.';
-    const open = proposalHost().dataset();
-    return open && sameDatasetPath(open, dataset) ? null : 'This plot belongs to another dataset. Open that one, then add it.';
+    return isOfOpen(drawn, proposalHost().dataset()) ? null : 'This plot belongs to another dataset. Open that one, then add it.';
 }
 
 /** Open the drawn plot `panel` of the panel set `document`. Throws where it did not open, and leaves nothing of it on the page. */

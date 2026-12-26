@@ -4,7 +4,7 @@
  */
 import { h, quoted } from './dom.js';
 import { agentHook } from './hooks.js';
-import { sameDatasetPath } from '../utils/deeplink.js';
+import { isOfOpen } from './open-dataset.js';
 
 /** Where the notices of proposals stand: a stack of their own (agents.css), clear of the toolbar, the Agents button and its panel. */
 function stack() {
@@ -35,7 +35,7 @@ export function createProposalNotices({ host, openDataset, review }) {
                     if (hook) hook(proposal);
                 }
                 const here = openDataset();
-                if (told.has(proposal.id) || !host() || !here || !sameDatasetPath(here, proposal.dataset)) continue;
+                if (told.has(proposal.id) || !host() || !isOfOpen(proposal, here)) continue;
                 told.add(proposal.id);
                 const handle = {};
                 open.set(proposal.id, handle);

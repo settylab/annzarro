@@ -7,7 +7,7 @@
  */
 import { h, button, quoted, framedBlock } from './dom.js';
 import { openDialog } from './modal.js';
-import { sameDatasetPath } from '../utils/deeplink.js';
+import { isOfOpen } from './open-dataset.js';
 import { enums, limits, ms } from './contract.js';
 import { named } from './enum-names.js';
 
@@ -54,7 +54,7 @@ export function createAutoApply(env) {
         if (!grant || grant.paused || seen.paused || grant.level_page !== page || !holder.holds(grant.id)) return false;
         if (!(grant.level === LEVEL.change || (grant.level === LEVEL.add && proposal.mode === MODE.add))) return false;
         const open = host() && host().dataset();
-        return env.visible() && !env.blocked() && !!open && sameDatasetPath(open, proposal.dataset);
+        return env.visible() && !env.blocked() && isOfOpen(proposal, open);
     }
     const pending = (proposal) => ((state() && state().proposals) || []).some((p) => p.id === proposal.id);
 

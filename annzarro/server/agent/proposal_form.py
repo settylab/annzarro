@@ -249,13 +249,16 @@ def own_result(record, upload, pairs=None) -> dict:
 
 # ---- the page's bodies -------------------------------------------------------------------------------------------------------------
 
+#: the dataset the page has open (accept), or had when it read what it reports (result). Optional in the form only: without it nothing is accepted or kept
+OPENED = {"type": ["string", "null"], "maxLength": 1000, "default": None}
 ACCEPT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
-                    "auto": {"type": "boolean", "default": False}, "table_filter": {"type": "boolean", "default": False}},
+                    "auto": {"type": "boolean", "default": False}, "table_filter": {"type": "boolean", "default": False},
+                    "dataset": OPENED},
                     required=("sha256", "page"), about="the digest of the document the page compared, this page's id, whether it was applied unasked, and whether it changes the filter of a table on screen")
 DECLINE_BODY = Shape({}, about="nothing travels from the user to the agent")
 RESULT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
                      "phase": {"type": "string", "enum": list(PHASES)}, "panels": {"type": ["object", "null"], "default": None},
-                     "subset": {"type": ["object", "null"], "default": None}},
+                     "subset": {"type": ["object", "null"], "default": None}, "dataset": OPENED},
                     required=("sha256", "page", "phase"), closed=False, about="what the page showed of the proposal: its phase, the records of its panels, the subset")
 
 
@@ -283,7 +286,7 @@ def result_body(body):
         subset = {"requested": view_form.subset_of(subset.get("requested")), "applied": view_form.subset_of(subset.get("applied")),
                   "n": _count(subset.get("n")), "n_total": _count(subset.get("n_total"))}
     return {"sha256": body["sha256"], "page": body["page"], "phase": body["phase"], "panels": view_form.known_panels(panels),
-            "subset": subset}
+            "subset": subset, "dataset": RESULT_BODY.clean(body)["dataset"]}
 
 
 # ---- what is told ------------------------------------------------------------------------------------------------------------------

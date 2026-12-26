@@ -27,16 +27,16 @@ def _local_connect(config) -> bool:
     return _login_off(config) and owner.read_run(config, instance_id(config)) is not None
 
 
-def etag(config, user, instance, token=None, page=None) -> str:
+def etag(config, user, instance, token=None, page=None, opened=None) -> str:
     """A tag from what the answer is made of: this page's own rows of the grant store, the live code, the user, and the user's rows of the
-    other stores. Never the stamp of a file: all users share it, and a request pasted in another page must not be noticed here."""
+    other stores, and the dataset the page has open (``opened``), which the rows are held against. Never the stamp of a file: all users share it, and a request pasted in another page must not be noticed here."""
     now, levelled = grants.clock(), levels.stamp(config, user)          # first: it records the end of a level that lapsed
     others = [stamp(config, user) for stamp in STAMPS]
     data = store.read(config)
     code = pairing.current(data, user, now)
     parts = [grants.listed(config, data, user, now, page), key_grants.requests_for(config, data, user, page), grants.user_version(data, user),
              activity.of(config, user, limit=TAIL), instance, user, code and code["expires_ts"], data["paused"].get(user, False),
-             views.held(config, user), settings.setting(config, "agent.values"), levelled, _unlock(config, token), others]
+             views.held(config, user), settings.setting(config, "agent.values"), levelled, _unlock(config, token), others, opened]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 
 

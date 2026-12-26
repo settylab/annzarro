@@ -22,8 +22,9 @@ test('a request that waits for consent is never claimed, the oldest other one is
 });
 
 test('a visible tab on the same dataset ranks first, any visible tab next, a hidden tab last', () => {
-    const r = { dataset: 'bm/aging.zarr' };
+    const r = { dataset: 'bm/aging.zarr', is_open: true, held_against: '/data/bm/aging.zarr' };
     assert.equal(claimKind(r, { visible: true, dataset: '/data/bm/aging.zarr' }), 'same');
+    assert.equal(claimKind({ ...r, is_open: false }, { visible: true, dataset: '/data/bm/aging.zarr' }), 'visible', 'another dataset of its name');
     assert.equal(claimKind(r, { visible: true, dataset: 'other.zarr' }), 'visible');
     assert.equal(claimKind(r, { visible: true, dataset: '' }), 'visible');
     assert.equal(claimKind(r, { visible: false, dataset: 'bm/aging.zarr' }), 'hidden');

@@ -755,6 +755,55 @@ def test_accept_proposal_refuses_a_proposal_for_another_dataset(server, browser)
     ctx.close()
 
 
+def test_a_proposal_for_a_dataset_of_the_same_name_is_for_another_dataset(server, browser):
+    """The open path ends in the name the proposal is for, and the server says that it is another dataset."""
+    _, a, _ = server
+    mock = _mock(a)
+    mock.elsewhere.add("a.zarr")
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset="a.zarr")
+    card = _card(page, row, ready=False)
+    assert "which is not open in this tab." in page.inner_text(card)
+    assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") == ["Decline"]
+    expect_stays(lambda: page.query_selector(".notification-ask") is None, "no notice offers it", page=page, seconds=3.0)
+    assert not mock.count("POST", "accept") and not _results(mock) and _tiles(page) == [P1]
+    ctx.close()
+
+
+def test_a_page_that_judged_by_an_older_answer_is_told_by_the_server(server, browser):
+    """The folder changed after the last answer: the server looks once more at Accept, and the user reads why nothing opened."""
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    mock.elsewhere.add(a)
+    page.click(f"{card} button:has-text('Accept')")
+    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('This proposal belongs to another dataset. Open that one, then accept it.')", timeout=15000)
+    assert row["status"] == "pending" and _tiles(page) == [P1] and not _results(mock)
+    ctx.close()
+
+
+def test_nothing_of_a_dataset_opened_after_accept_is_sent_with_the_result(server, browser):
+    """The page reads its panels once they are drawn. Another dataset opened by then is not the one the agent asked about."""
+    _, a, b = server
+    mock = _mock(a)
+    mock.grants = [grant(datasets=[a])]
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    page.evaluate("""() => { const real = window.annzarroHeadless;
+        window.annzarroHeadless = { ...real, settled: () => { window.__asked = true; return new Promise((done) => { window.__drawn = done; }); } }; }""")
+    page.click(f"{card} button:has-text('Accept')")
+    page.wait_for_function("() => window.__asked", timeout=30000)
+    open_dataset(page, b)
+    page.evaluate("() => window.__drawn()")
+    _wait(page, lambda: _results(mock) == ["accepted"], "the agent is told that it was accepted")
+    sent = mock.count("POST", "result")[0]["body"]
+    assert sent["panels"] is None and sent["dataset"] == a, sent
+    ctx.close()
+
+
 # ------------------------------------------------------------------- a control that does nothing is disabled; a failed accept is said
 
 def _redo(page):

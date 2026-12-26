@@ -404,7 +404,7 @@ def test_activity_shows_no_folder_above_a_grant_however_long_the_path(tmp_path, 
     call(client, token, "describe_dataset", {"dataset": "team/d.zarr"})
     made = call(client, token, "propose_view", {"dataset": "team/d.zarr", "set": doc(), "mode": "add", "description": "D", "reason": "R"})[0]
     sha256 = strict(page.get(f"proposals/{made['proposal']}"))["sha256"]
-    assert page.post(f"proposals/{made['proposal']}/accept", {"sha256": sha256, "page": "0123456789abcdef"}).status_code == 200
+    assert page.post(f"proposals/{made['proposal']}/accept", {"sha256": sha256, "page": "0123456789abcdef", "dataset": "team/d.zarr"}).status_code == 200
     drawn = call(client, token, "render", {"dataset": "team/d.zarr", "set": doc()})[0]
     assert page.post(f"renders/{drawn['id']}/consent", {}).status_code == 200
     shown = page.get("activity").get_data(as_text=True) + page.get("state").get_data(as_text=True)

@@ -2667,11 +2667,13 @@
   "test_a_later_step_that_lands_ends_a_preview_whose_view_before_did_not_load",
   "test_a_link_put_in_the_address_during_a_preview_opens",
   "test_a_locked_page_shows_nothing_of_a_proposal_and_asks_for_none",
+  "test_a_page_that_judged_by_an_older_answer_is_told_by_the_server",
   "test_a_panel_made_while_a_proposal_opens_stays_after_discard_or_back",
   "test_a_panel_of_the_user_stays_whatever_a_left_proposal_did_with_it",
   "test_a_panel_the_user_had_closed_keeps_its_settings_when_the_discard_needs_a_second_try",
   "test_a_preview_and_its_discard_leave_the_unlisted_closed_panels_of_the_users_view",
   "test_a_preview_is_not_uploaded_as_the_users_view_and_keep_is",
+  "test_a_proposal_for_a_dataset_of_the_same_name_is_for_another_dataset",
   "test_a_proposal_of_30_tiles_arrives_with_its_panels_closed_and_the_links_sentence",
   "test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_takes_no_focus",
   "test_a_proposal_that_says_nothing_of_cells_or_asks_for_all_of_them_leaves_the_intent_alone",
@@ -2705,6 +2707,7 @@
   "test_forward_past_the_users_own_change_on_top_of_a_discarded_preview_stays_out",
   "test_history_around_a_previews_entry_leaves_no_intent_of_the_agents",
   "test_no_transition_uploads_the_proposals_view",
+  "test_nothing_of_a_dataset_opened_after_accept_is_sent_with_the_result",
   "test_nothing_of_a_proposal_stays_after_discard_or_back",
   "test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_view_before",
   "test_redo_after_undoing_a_kept_preview_is_enabled",
@@ -10173,6 +10176,12 @@
   "two tabs: the refusal of one\\u2019s old key locks neither once the other has unlocked",
   "word of a key taken away that comes after a new one was stored takes nothing; without a new one the tab locks"
  ],
+ "annzarro/tests/js/agents-open-dataset.test.mjs": [
+  "a name, a path that ends in it and the same text decide nothing: only the answer about the open dataset does",
+  "no agents module compares datasets by itself",
+  "the answer to a decision keeps what the state said of the open dataset",
+  "the state is asked about the dataset that is open then, and its rows hold for that one"
+ ],
  "annzarro/tests/js/agents-page-identity.test.mjs": [
   "a copy of a tab that does not answer is a new page at once; so is a tab after a crash",
   "a copy with id and mark, made while its first tab reloaded, asks: an answer gives it a new id, silence leaves it the old one",
@@ -10215,6 +10224,7 @@
   "the panels a proposal brought go once the view before is back, not while it is awaited or has failed, and never at Keep"
  ],
  "annzarro/tests/js/agents-proposal-wiring.test.mjs": [
+  "another dataset opened is asked about at once: the rows say nothing of it yet",
   "with the modules there is no error",
   "without the proposal modules the console has an error and each proposal a card that says so"
  ],
@@ -18054,6 +18064,13 @@
   "test_the_wait_tools_and_their_docstrings_name_the_one_wait_length",
   "test_two_datasets_of_one_name_are_told_apart"
  ],
+ "annzarro/tests/server/test_agent_open_dataset.py": [
+  "test_a_proposal_is_accepted_only_on_its_own_dataset",
+  "test_an_agent_reads_nothing_of_a_dataset_it_was_not_given_in_a_result",
+  "test_another_open_dataset_is_another_answer",
+  "test_each_row_says_whether_its_dataset_is_the_open_one",
+  "test_one_dataset_has_many_spellings_and_a_link_is_what_it_leads_to"
+ ],
  "annzarro/tests/server/test_agent_owner.py": [
   "test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_carried",
   "test_a_browser_that_does_not_open_the_file_leaves_no_file_and_no_key",
@@ -18460,7 +18477,7 @@
   "test_accept_auto_true_at_level_ask_is_refused_by_the_level",
   "test_accept_body_over_4_kib_is_too_large",
   "test_accept_body_refuses_with_none",
-  "test_accept_body_returns_its_four_keys_with_the_two_marks_defaulting_to_false",
+  "test_accept_body_returns_its_five_keys_with_the_two_marks_defaulting_to_false",
   "test_accept_checks_the_body_before_the_state_of_the_proposal",
   "test_accept_of_an_unknown_proposal_after_a_good_body_is_not_found",
   "test_accept_refuses_a_malformed_body_as_bad_body",

@@ -56,7 +56,8 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     let visitor = null;            // the store of a visitor's secret, where visitors may have agents
     const areas = { tab: area('sessionStorage'), browser: area('localStorage') };
     let identity = null;
-    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), getVisitor: () => (visitor ? visitor.get() : null), getPage: () => (identity ? identity.id() : null), url: appUrl });
+    const openDataset = () => { const host = proposalHost(); return host && DatasetState.get().status === 'open' ? host.dataset() : null; };
+    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), getVisitor: () => (visitor ? visitor.get() : null), getPage: () => (identity ? identity.id() : null), getOpen: openDataset, url: appUrl });
     let hello;
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;
@@ -80,6 +81,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
         told: { request: createTold(areas.tab, hello.instance), agent: createTold(areas.browser, hello.instance) },
         desktop, reportLane: createLaneReporter(globalThis.api),
         proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },
+        onDataset: (fn) => DatasetState.subscribe(fn),
         readView: () => SessionManager.captureView(),
         ready: () => SessionManager.isReady(),
         cardShowing: () => !!doc.querySelector('#open-link-modal.show'),     // the card that asks "open this?" (a link, a set): its view is not the user's yet

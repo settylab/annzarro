@@ -27,6 +27,7 @@ import { messageCount } from './panel-requests.js';
 import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
 import { allowWithDatasets, chooseForAgent } from './choose-datasets.js';
 import { endChoosing } from '../utils/dataset-choosing.js';
+import { stillHeld } from './open-dataset.js';
 
 /**
  * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
@@ -59,6 +60,7 @@ function notDone(error) {
  * @param {object|null} [env.visitorStore] - of a visitor's secret; null where visitors may have no agents
  * @param {boolean} [env.unlockOff] - no command gives an unlock key here
  * @param {() => {path: string, label: string}[]} env.openDatasets
+ * @param {(fn: () => void) => void} [env.onDataset] - calls `fn` when what the page has open changes
  * @param {{hostname: string}} [env.location]
  * @param {() => number} [env.now]
  * @param {string} env.instance
@@ -152,7 +154,8 @@ export function createController(env) {
         const show = (told) => {
             if (at !== shown || !latest || !told) return;
             const rows = told.grants || [told.grant || told];
-            const grants = latest.grants.map((g) => rows.find((r) => r.id === g.id) || g);
+            const now = (g) => { const row = rows.find((r) => r.id === g.id); return row ? stillHeld(row, g) : g; };
+            const grants = latest.grants.map(now);
             if (told.grants || grants.some((g, i) => g !== latest.grants[i])) apply({ ...latest, grants, ...(told.grants ? { paused: told.paused, version: told.version } : {}) });
         };
         try {
@@ -432,6 +435,14 @@ export function createController(env) {
 
     // a locked page has no proof to speak with, and is no open page
     const life = env.identity && createPageLife({ identity: env.identity, bye: (...a) => api.bye(...a), ask: () => { poller.kick(); return poller.settled(); }, known: () => mode === 'ready', win, doc: document });
+
+    // what the rows say of the open dataset holds for the one they were asked about: another one is asked about at once
+    let openThen = openDataset();
+    if (env.onDataset) env.onDataset(() => {
+        if (openDataset() === openThen) return;
+        openThen = openDataset();
+        if (mode !== 'locked') poller.kick();
+    });
 
     return {
         /** This tab took a new page id: it is another page now, and leaves the one it was (page-identity.js). */
