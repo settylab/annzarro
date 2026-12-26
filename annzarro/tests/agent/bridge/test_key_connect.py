@@ -420,7 +420,7 @@ def test_a_client_is_answered_at_once_while_the_user_has_not_allowed_the_agent(s
     (first,) = run(INITIALIZE, INITIALIZED)
     said = first["result"]["instructions"]
     assert asked == [] and first["id"] == 1 and first["result"]["protocolVersion"] == "2025-06-18"
-    assert (code or "press Allow next to 'AnnZarro bridge'") in said and "command" not in said, said
+    assert (code or "press Allow next to 'Agent'") in said and "command" not in said, said
     (refused,) = run(WHOAMI)
     assert asked == [1] and "has not allowed this request yet" in refused["error"]["message"] and "command" not in refused["error"]["message"]
 

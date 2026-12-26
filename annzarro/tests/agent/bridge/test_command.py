@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from annzarro.agent import messages
 from annzarro.agent.bridge import command, key_connect, sentences
 from annzarro.agent.bridge.transport import parse_url
 from annzarro.cli import AGENTS_PAGE, main
@@ -39,13 +40,14 @@ def test_help_ends_with_the_agents_page(argv, capsys):
     assert [l for l in capsys.readouterr().out.splitlines() if l.strip()][-1] == f"For AI agents: {AGENTS_PAGE}"
 
 
-def test_the_default_name_is_the_bridge_not_an_account(monkeypatch):
+def test_the_default_name_is_no_account_and_one_an_agent_may_have(monkeypatch):
     asked = []
     monkeypatch.setenv("USER", "alice")
     monkeypatch.setenv("LOGNAME", "alice")
     monkeypatch.setattr(key_connect, "connect", lambda *args, **more: asked.append(args) or sentences.Said("", "Wait."))
     assert main(["agent", "connect", "http://127.0.0.1:1", "AZC1-X"]) == 0
-    assert asked == [("http://127.0.0.1:1", "AZC1-X", "AnnZarro bridge")] and "alice" not in json.dumps(asked)
+    assert asked == [("http://127.0.0.1:1", "AZC1-X", "Agent")] and "alice" not in json.dumps(asked)
+    assert messages.own_name(asked[0][2])
 
 
 def test_the_host_in_the_sentence_is_the_commands_own_argument_and_clean():
