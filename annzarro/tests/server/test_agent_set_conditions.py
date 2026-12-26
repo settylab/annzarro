@@ -2,7 +2,7 @@
 import pytest
 
 from annzarro.agent import check
-from annzarro.server.agent import activity, render_routes, renders, set_conditions
+from annzarro.server.agent import activity, renders, set_conditions
 from annzarro.tests.server.test_agent_render_tools import FakeChecked, call, world  # noqa: F401  (a fixture)
 from annzarro.tests.server.test_agent_renders import document, finish
 
@@ -63,8 +63,8 @@ def test_the_page_is_told_before_and_after_and_in_activity_and_the_agent_is_not(
     monkeypatch.setattr(check, "check_panel_set", lambda real, given, **kw: FakeChecked(given))
     out, config = call(world, world.agent(), set=doc), world.app.config
     assert "conditions" not in out and "41.5" not in str(out), "its set may be the dataset's own, which it reads without the values"
-    assert [r["conditions"] for r in render_routes._renders_for(config, world.user)] == [said]
+    assert [r["conditions"] for r in world.page.get("state").get_json()["renders"]] == [said]
     assert activity.of(config, world.user)[0][0]["text"].endswith(f" {said[0]}")
     renders.consent(config, world.user, out["id"], False, "ask")
-    finish(world, out["id"], PLOT)
-    assert [d["conditions"] for d in render_routes._drawn_for(config, world.user)] == [said]
+    finish(world, out["id"], world.claim(out["id"])[1], (PLOT,))
+    assert [d["conditions"] for d in world.page.get("state").get_json()["drawn"]] == [said]

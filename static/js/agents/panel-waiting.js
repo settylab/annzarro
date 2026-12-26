@@ -4,7 +4,7 @@
  * user's data that leaves this AnnZarro. Agent-written reasons are framed text. Also the place of the drawing status line ("Drawing for
  * Claude Code… (2 of 3)" with Cancel), which the drawing lane's hook draws (draw-boot.js).
  */
-import { h, button, clock, framed, quoted } from './dom.js';
+import { h, button, clock, framed, quoted, conditionLines } from './dom.js';
 import { agentRequest, agentName } from './frame.js';
 import { kindLabel } from './panel-kinds.js';
 import { agentHook } from './hooks.js';
@@ -29,7 +29,8 @@ function consentCard(render, version, ctx) {
     const always = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-always-${render.id}` } });
     const card = h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { render: render.id, status: render.status } },
         h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of `, datasetElement(render.dataset, ctx.names), ' and receive the images.'),
-        h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs.' }),
+        h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs. Images can show the values of single cells.' }),
+        ...conditionLines(render),
         agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: [framed(render.agent), render.why ? '’s reason' : '’s plots'] }),
         alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },

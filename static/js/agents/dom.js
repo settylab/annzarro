@@ -54,6 +54,9 @@ export function framedBlock(text, agent) {
         h('div', { class: 'agents-frame-text', text: cleanBlock(text, BLOCK_MAX), attrs: { tabindex: '0' } }));
 }
 
+/** Which cells the set of a drawing chooses, a line each: the server's words (server/agent/set_conditions.py), on the card and at the finished one. */
+export const conditionLines = (drawing) => (drawing.conditions || []).map((text) => h('div', { class: 'small agents-condition', text }));
+
 /** A button of the panel. `kind`: primary | secondary | danger | link. */
 export function button(label, onClick, { kind = 'secondary', focusKey = null, attrs = {} } = {}) {
     const cls = { primary: 'btn btn-sm btn-primary', secondary: 'btn btn-sm btn-outline-secondary', danger: 'btn btn-sm btn-outline-danger', link: 'btn btn-sm btn-link' }[kind];

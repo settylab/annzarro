@@ -106,8 +106,8 @@ def render(config, user, user_name, grant, args) -> dict:
         if error.code in ("values_not_offered", "values_scope_needed"):
             raise _no_values(config, grant, given) from None
         raise _refuse(error) from None
-    activity.record(config, user=user, **activity.about(config, user, '"{agent}" asked to draw {n} plots of {dataset}.', given, agent=grant["name"],
-                                                        n=str(len(made["panels"]))),
+    said = activity.about(config, user, '"{agent}" asked to draw {n} plots of {dataset}.', given, agent=grant["name"], n=str(len(made["panels"])))
+    activity.record(config, user=user, dataset=said["dataset"], text=" ".join([said["text"], *made["conditions"]]),
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
     choice, values = told.choose(config, made)

@@ -1,0 +1,96 @@
+"""Which cells a set chooses, in words made of the set itself: :func:`words`, the one function for the card of a drawing, the finished one and
+Activity. An agent's reason may leave it out, and a picture of few cells tells their values. For the user's own pages: a set the dataset stores
+names values, so an agent's answer does not carry them. Not said: a factor's levels and bins, colour limits, the smallest group kept."""
+from __future__ import annotations
+
+import re
+
+from annzarro.agent.describe import label
+from annzarro.agent.filter_intent import CELL_NAMES, js_string, stored_subset
+
+SHOWN = 4             # chosen: conditions named of one list; the rest is counted
+VALUES = 3            # chosen: values named of one condition
+TEXT = 60             # chosen: characters of a column or a value
+LONGEST = 600         # chosen: characters of one sentence, a list in lists included
+
+_WORDS = {"in": "is", "not_in": "is not", "contains": "contains", "not_contains": "does not contain", "starts_with": "starts with",
+          "not_starts_with": "does not start with", "ends_with": "ends with", "not_ends_with": "does not end with", "empty": "is empty",
+          "not_empty": "is not empty", ">=": "≥", "<=": "≤", "==": "=", "!=": "≠",
+          # as the filter of a table writes them
+          "null": "is empty", "!null": "is not empty", "!between": "not between", "!contains": "does not contain", "starts": "starts with",
+          "!starts": "does not start with", "ends": "ends with", "!ends": "does not end with"}
+
+
+def _quoted(value) -> str:
+    return "“" + re.sub("[“”\"]", "'", label(js_string(value), TEXT)) + "”"
+
+
+def _name(text) -> str:
+    """A column: as it is where it is one plain word, else in quotes, which it cannot end."""
+    return "the cell name" if text == CELL_NAMES else text if isinstance(text, str) and re.fullmatch(r"[\w.:-]{1,60}", text) else _quoted(text)
+
+
+def _value(value) -> str:
+    text = js_string(value)
+    return text if re.fullmatch(r"-?[\d.]{1,30}(e[+-]?\d{1,3})?", text) else _quoted(value)
+
+
+def _joined(conditions, said, word) -> str:
+    more = len(conditions) - SHOWN
+    return f" {word} ".join([*map(said, conditions[:SHOWN]), *([f"{more} more condition{'s' if more > 1 else ''}"] if more > 0 else [])])
+
+
+def _of_subset(c) -> str:
+    for group, word in (("any", "or"), ("all", "and")):
+        if group in c:
+            return f"({_joined(c[group], _of_subset, word)})"
+    column, op, value = _name(c["col"]), c["op"], c.get("value")
+    if "values" in c:
+        more = len(c["values"]) - VALUES
+        return f"{column} {_WORDS[op]} {', '.join(map(_quoted, c['values'][:VALUES]))}" + (f" or {more} more" if more > 0 else "")
+    if op == "between":
+        return f"{column} between {_value(value[0])} and {_value(value[1])}"
+    said = "" if value is None else f" {_quoted(value) if isinstance(value, str) else _value(value)}"
+    return f"{column} {_WORDS.get(op, op)}{said}"
+
+
+def _of_table(c) -> str:
+    if isinstance(c.get("criteria"), list):
+        return f"({_rows(c)})"
+    values = c["value"] if isinstance(c.get("value"), list) else [c[k] for k in ("value", "value1", "value2") if c.get(k) is not None]
+    op = js_string(c.get("condition", ""))
+    return " ".join(filter(None, [_name(c.get("data")), _WORDS.get(op) or (op if op in ("=", ">", "<", "between") else _quoted(op)),
+                                  " and ".join(map(_value, values[:VALUES]))]))
+
+
+def _rows(rows) -> str:
+    return _joined([c for c in rows["criteria"] if isinstance(c, dict)], _of_table, "or" if rows.get("logic") == "OR" else "and")
+
+
+def _range(ends):
+    return isinstance(ends, list) and len(ends) == 2 and f"{_value(ends[0])} to {_value(ends[1])}"
+
+
+def words(document, drawn) -> list:
+    """One sentence for the subset's filter, one for each table's filter and search, one for each zoom of the plots ``drawn`` (ids). A table is
+    named whether a plot follows it or not. A condition that is refused chooses nothing and is not said."""
+    view = document.get("view") if isinstance(document.get("view"), dict) else {}
+    layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
+    configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else {}
+    out, zoomed, subset = [], [], view.get("subset")
+    where = [c for c in stored_subset(subset)["where"] if "refused" not in c] if isinstance(subset, dict) else []
+    if where:
+        out.append(f"Only cells where {_joined(where, _of_subset, 'and')}")
+    for tile, config in configs.items():
+        if not isinstance(config, dict):
+            continue
+        rows, search, zoom = config.get("searchBuilderConfig"), config.get("searchText"), config.get("viewport2D")
+        if isinstance(rows, dict) and isinstance(rows.get("criteria"), list) and _rows(rows):
+            out.append(f"A table keeps only rows where {_rows(rows)}")
+        if search and isinstance(search, str):
+            out.append(f"A table keeps only rows with {_quoted(search)}")
+        if tile in drawn and isinstance(zoom, dict):
+            ends = [f"{axis} {said}" for axis in "xy" if (said := _range(zoom.get(f"{axis}range")))]
+            if ends:
+                zoomed.append(f"A plot is zoomed to {', '.join(ends)}")
+    return [label(s, LONGEST) + "." for s in out + zoomed]

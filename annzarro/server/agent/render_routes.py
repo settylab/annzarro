@@ -218,7 +218,8 @@ def _renders_for(config, user):
     mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
     # the "always" tick is offered only where the site lets a user choose "on" (agent.images "on"; under "ask" every drawing asks)
     always = settings.setting(config, "agent.images") == "on"
-    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"], "always_offered": always} for r in mine]
+    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"], "always_offered": always,
+             "conditions": r.get("conditions", [])} for r in mine]
 
 
 def _drawn_for(config, user):
@@ -241,7 +242,7 @@ def _drawn_for(config, user):
             panels.append({**renders.titled(p), **linked, "urls": urls})
         first = next((x for x in panels if "png" in x["urls"] or x["urls"]), None)
         out.append({"id": r["id"], "grant": r["grant"], "agent": grants.shown(r["agent"]), "at": grants.iso(r["ended_ts"]), "description": label(r["reason"], 200) or label(r["set_name"]),
-                    "dataset": r["dataset"], "status": r["status"],
+                    "dataset": r["dataset"], "status": r["status"], "conditions": r.get("conditions", []),
                     "thumb_url": (first["urls"].get("png") or next(iter(first["urls"].values()))) if first else None, "panels": panels})
     return out
 

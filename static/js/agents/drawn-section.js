@@ -6,7 +6,7 @@
  * browser would load by itself. "Add to view" opens the plot where a new panel would, under a fresh id, as one step Undo takes back; the
  * other panels, the filter and the focus are not touched. A plot of another dataset than the one on screen has two buttons instead (two-ways.js).
  */
-import { h, button, clock, quoted } from './dom.js';
+import { h, button, clock, quoted, conditionLines } from './dom.js';
 import { agentText, agentName } from './frame.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { addPlot, notNow, ofThisDataset } from './drawn-add.js';
@@ -85,5 +85,6 @@ export function fillDrawn(mount, { drawn, api, names, fresh, openName }) {
     mount.replaceChildren(...drawn.map((d) => h('div', { class: 'agents-card', data: { drawn: d.id } },
         h('div', { class: 'small text-muted' }, agentName(d.agent), ' · ', datasetElement(d.dataset, names), ` · ${clock(d.at)}`),
         d.description ? agentText(d.agent, d.description) : null,
+        ...conditionLines(d),
         ...(d.panels || []).map((p) => plotRow(api, d, p, note, { names, fresh, openName })))), live);
 }

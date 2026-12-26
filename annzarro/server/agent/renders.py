@@ -26,7 +26,7 @@ from typing import NamedTuple, Optional
 from annzarro.agent.describe import KEPT_CHARS, cut_paths, label, plain_label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, page_text, pages, render_images, told, tokens, view_form
+from . import datasets, grants, page_text, pages, render_images, set_conditions, told, tokens, view_form
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -423,7 +423,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             "purpose": purpose, "withheld": {"panels": as_told} if as_told is not None else None, "stored": bool(stored),
             "filtered": told.has_condition(document), "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": plain_label(reason or "", KEPT_CHARS), "sha256": document_hash(document),
-            "set_name": plain_label(document.get("name") or "", KEPT_CHARS),
+            "set_name": plain_label(document.get("name") or "", KEPT_CHARS), "conditions": set_conditions.words(document, {p["id"] for p in chosen}),
             "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
             "results": {}, "bytes": 0, "cancels_counted": False}
         if verdict.answer == "no":      # the user's own "off": declined at once, with no card

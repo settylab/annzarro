@@ -8,6 +8,8 @@ import { datasetElement } from './dataset-name.js';
  * @param {{api: object, getState: () => object}} env
  * @returns {{el: HTMLElement, refresh: () => void}}
  */
+const SENTENCE_MAX = 2000;      // chosen: a drawing's line names what its set chooses, and nothing of it is cut
+
 /**
  * One record as nodes: the server writes an agent's name inside the sentence, in double quotes (names cannot hold one: C3), and the agent
  * field is null for the user's own records. Every quoted name goes through the framing helper; the agent field is framed only when the
@@ -27,7 +29,7 @@ export function activityParts(record, { names, full = false } = {}) {
     around.forEach((chunk, side) => {
         if (side) nodes.push(datasetElement(record.dataset || written, names));
         const edge = /^\s|\s$/g;
-        const clean = oneLine(chunk, 200);
+        const clean = oneLine(chunk, SENTENCE_MAX);
         const spaced = `${chunk.match(/^\s/) ? ' ' : ''}${clean.replace(edge, '')}${chunk.match(/\s$/) ? ' ' : ''}`;
         spaced.split(/"([^"]*)"/).forEach((piece, i) => {
             if (i % 2 && record.agent && piece === oneLine(record.agent, limits.nameChars)) carried = true;
