@@ -3,6 +3,7 @@
 Each test first proves that HDF5 really reaches the own bytes (precondition), then that verify_h5 refuses.
 """
 import contextlib
+import errno
 import json
 import os
 import sys
@@ -95,6 +96,19 @@ def test_hop_through_a_symlinked_file_resolves_beside_the_link(tmp_path, monkeyp
 
 # -- B. a virtual-dataset source whose name is not UTF-8: h5py raises, the tolerant walk passes the dataset over ---------------
 
+def _named_in_non_utf8(folder):
+    """A path in ``folder`` whose name is not UTF-8; the test is skipped where the disk takes no such name (APFS), and for no other reason."""
+    path = folder / os.fsdecode(b"hop\xff.h5")
+    try:
+        path.touch()
+    except OSError as exc:
+        if exc.errno != errno.EILSEQ:
+            raise
+        pytest.skip("this disk takes no file name that is not UTF-8")
+    path.unlink()
+    return path
+
+
 @pytest.mark.parametrize("follow", [True, False], ids=["links-followed", "links-confined"])
 def test_a_virtual_source_named_in_non_utf8_hides_its_hop(tmp_path, follow):
     import h5py
@@ -102,7 +116,7 @@ def test_a_virtual_source_named_in_non_utf8_hides_its_hop(tmp_path, follow):
     data.mkdir()
     note = _secret_json(state)
     size = note.stat().st_size
-    hop = data / os.fsdecode(b"hop\xff.h5")
+    hop = _named_in_non_utf8(data)
     with h5py.File(hop, "w") as fh:
         _storage(fh, "s", note, size)
     top = data / "t.h5ad"
@@ -122,7 +136,7 @@ def test_route_non_utf8_virtual_source(tmp_path, monkeypatch):
     world = World(tmp_path, monkeypatch, False, False)
     note = world.target("state")
     size = note.stat().st_size
-    hop = world.data / os.fsdecode(b"hop\xff.h5")
+    hop = _named_in_non_utf8(world.data)
     with h5py.File(hop, "w") as fh:
         _storage(fh, "s", note, size)
     path = world.data / "v.h5ad"
