@@ -245,7 +245,7 @@ def test_an_agent_cannot_tell_a_proposal_added_to_the_other_dataset_from_one_dec
             page.wait_for_function(f"() => {{ const p = window.PanelManager.getPanel('{P1}'); return p && p.getConfig().pointSize === 9; }}", timeout=45000)
         deadline = time.monotonic() + 20
         while world.status(proposed)["status"] == "pending" and time.monotonic() < deadline:
-            page.wait_for_timeout(200)
+            world.tool("wait_for_decision", proposal=proposed["proposal"])
         told[button] = _everything_told(world, proposed)
         print("TOLD", button, told[button])
     assert json.loads(told["Decline"])["proposal"]["status"] == "closed"
