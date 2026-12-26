@@ -424,6 +424,11 @@ def test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg(browser,
             at_load = _upload(page, roots[name], file_path)
             _drawn(page)
             assert _state(page) == on_a, name
+            # the load's notice is read before the export, whose own notice takes its place
+            if note and note not in " ".join(at_load):
+                page.wait_for_function(
+                    "(note) => [...document.querySelectorAll('.notification')].some((e) => e.innerText.includes(note))", arg=note)
+            at_load += _notices(page)
             svg = _svg(page)
             if name == "C":
                 # same name, same store: the very same file, recipe included

@@ -118,6 +118,9 @@ def test_an_agents_drawing_carries_the_set_as_the_agent_sent_it(page, agents, tm
     now = _http(root, "GET", "/api/v1/agent/state", headers=owner)
     dataset = next(g for g in now["grants"] if g["status"] == "allowed")["datasets"][0]
     dataset = dataset if isinstance(dataset, str) else dataset["path"]
+    grant = [g for g in now["grants"] if g["status"] == "allowed"][-1]
+    # a set that names a single cell needs Values
+    _http(root, "POST", f"/api/v1/agent/grants/{grant['id']}/scope", {"dataset": dataset, "values": True, "version": grant["version"]}, owner)
     seen = []
     for sent in ({}, {"focusedCell": "cell_0011"}, {"focusedCell": "no_such_cell"}):
         doc = _doc()
@@ -167,21 +170,30 @@ def test_an_agents_drawing_records_the_sample_that_was_drawn(browser, sampled_ag
     now = _http(root, "GET", "/api/v1/agent/state", headers=owner_header)
     dataset = next(g for g in now["grants"] if g["status"] == "allowed")["datasets"][0]
     dataset = dataset if isinstance(dataset, str) else dataset["path"]
-    made = agent.tool("render", dataset=dataset, set=_doc())["structuredContent"]
-    assert made.get("id"), made
-    _http(root, "POST", f"/api/v1/agent/renders/{made['id']}/consent", {}, owner_header)
     context = browser.new_context(viewport={"width": 1280, "height": 800}, extra_http_headers=owner_header)
     context.add_init_script(INSTRUMENT)
     try:
         page = context.new_page()
-        with page.expect_response(lambda r: r.url.endswith(f"/renders/{made['id']}/done"), timeout=150000):
-            page.goto(root + "/agent/lane")
-        got = agent.tool("get_render", id=made["id"])["structuredContent"]
-        assert got["ok"] == got["total"], got
-        url = f"{root}/api/v1/agent/renders/{made['id']}/panels/{got['results'][0]['panel']}/png"
-        with urllib.request.urlopen(urllib.request.Request(url, headers=owner_header), timeout=20) as reply:
-            (tmp_path / "drawn.png").write_bytes(reply.read())
-        view = read_recipe(str(tmp_path / "drawn.png"))["panel_set"]["view"]
+
+        def drawn_with(doc):
+            """The view in the figure of the agent's drawing of this set."""
+            made = agent.tool("render", dataset=dataset, set=doc)["structuredContent"]
+            assert made.get("id"), made
+            _http(root, "POST", f"/api/v1/agent/renders/{made['id']}/consent", {}, owner_header)
+            with page.expect_response(lambda r: r.url.endswith(f"/renders/{made['id']}/done"), timeout=150000):
+                page.goto(root + "/agent/lane")
+            got = agent.tool("get_render", id=made["id"])["structuredContent"]
+            assert got["ok"] == got["total"], got
+            url = f"{root}/api/v1/agent/renders/{made['id']}/panels/{got['results'][0]['panel']}/png"
+            with urllib.request.urlopen(urllib.request.Request(url, headers=owner_header), timeout=20) as reply:
+                (tmp_path / "drawn.png").write_bytes(reply.read())
+            return read_recipe(str(tmp_path / "drawn.png"))["panel_set"]["view"]
+
+        every = drawn_with(_doc())               # _doc sends `subset: null`: every cell, and the figure says so
+        assert "subset" in every and every["subset"] is None, every
+        doc = _doc()
+        del doc["view"]["subset"]                # nothing asked about the cells: the sample is drawn
+        view = drawn_with(doc)
         # what the page itself records for this dataset when no cells are named
         own = context.new_page()
         own.goto(f"{root}/?dataset_path={urllib.parse.quote(dataset, safe='/')}")
