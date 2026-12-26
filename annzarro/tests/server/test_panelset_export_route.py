@@ -65,3 +65,20 @@ def test_a_symlink_out_of_the_sets_directory_is_refused(app, tmp_path):
     for query in ({"file": link}, {"name": "linked"}):
         reply = c.get("/api/v1/sessions/export", query_string=query)
         assert "leak" not in reply.get_data(as_text=True), query
+
+
+def test_the_downloaded_file_names_no_absolute_path_and_no_fields(app):
+    c = app.test_client()
+    store = {"path": "sub/a.zarr", "abs": "/MARK_home/sub/a.zarr", "name": "a.zarr",
+             "fp": {"v": 1, "n_obs": 3, "meta": "m", "groups": {"obs": "g"}, "fields": {"obs": ["MARK_field"]}}}
+    body = {"name": "s", "dataset": "sub/a.zarr", "datasetName": "", "datasetAbs": "/MARK_home/sub/a.zarr", "constants": {},
+            "panelConfigs": {}, "styleOnly": True, "view": {"v": 1, "store": store}}
+    assert c.post("/api/v1/sessions/save", json=body).status_code == 200
+    reply = c.get("/api/v1/sessions/export", query_string={"name": "s"})
+    text = reply.get_data(as_text=True)
+    assert reply.status_code == 200 and "MARK" not in text, text
+    got = json.loads(text)
+    assert got["dataset"] == "sub/a.zarr" and got["view"]["store"]["path"] == "sub/a.zarr"
+    assert got["view"]["store"]["fp"] == {"v": 1, "n_obs": 3, "meta": "m", "groups": {"obs": "g"}}
+    # the server's own copy keeps what it was given
+    assert c.get("/api/v1/sessions/load", query_string={"name": "s"}).get_json()["datasetAbs"]
