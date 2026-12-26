@@ -240,6 +240,9 @@ def test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a
     page.click("button:text-is('Pause all agents')")
     page.wait_for_function("(t) => !document.getElementById('btn-agents').title.includes(t)", arg=said, timeout=20000)
     assert sign.is_hidden()
+    page.click("button:text-is('Resume all agents')")
+    page.wait_for_selector("button:text-is('Pause all agents')")
+    assert sign.is_hidden() and world.grant()["level"] == "ask", "a pause ends the level, and the end of the pause does not give it back"
 
 
 def test_the_menu_asks_first_and_a_cancel_leaves_ask(world):
