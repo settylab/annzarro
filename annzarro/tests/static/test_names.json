@@ -21358,6 +21358,10 @@
   "test_the_page_exists_and_covers_what_a_person_does",
   "test_the_page_is_in_the_guide_and_linked_from_the_interface_page_and_the_front_page"
  ],
+ "annzarro/tests/static/test_browser_tests_load_without_playwright.py": [
+  "test_every_browser_test_asks_for_playwright_before_it_imports_it",
+  "test_the_rule_sees_the_import_it_is_about"
+ ],
  "annzarro/tests/static/test_bundle_size.py": [
   "test_bundle_within_budget",
   "test_planted_oversize_is_found"

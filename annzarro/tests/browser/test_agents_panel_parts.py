@@ -1,7 +1,6 @@
 """The three parts of the Agents panel: what waits is counted wherever the user is, the part changes only by a press, the view makes room for
 the panel in a wide window, and Fold leaves a strip with the count."""
 import pytest
-from playwright.sync_api import expect
 
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.agents_parts import show_part, shown_part
@@ -9,6 +8,8 @@ from annzarro.tests.browser.test_agents_page import _panel, _ready, browser, on_
 from annzarro.tests.browser.test_agents_proposals import CHANGED, _doc, _mock, _open as _open_view, server  # noqa: F401  (fixture)
 from annzarro.tests.browser.test_agents_ux import view  # noqa: F401  (fixture)
 from annzarro.tests.browser.waits import expect_stays
+
+expect = pytest.importorskip("playwright.sync_api").expect
 
 FOR_YOU, LINE, STRIP = "#agents-tab-you", ".agents-waits", "#agents-strip"
 
