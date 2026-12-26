@@ -26,11 +26,12 @@ def register_static_routes(app, api_version):
         carrying the requester's CSRF token when login is on (csrf.py). The CSP makes the page
         no-store and Vary: Cookie, as it must be for a page that is the requester's own."""
         from ..policy import csp
-        from .. import csrf, permissions
+        from .. import csrf, permissions, share_links
         from ..core import is_logged_in
         from ..policy import agents
         from .. import static_versions
-        token = csrf.csrf_token() if app.config.get("auth_enabled", False) and is_logged_in() else ""
+        guest = access.guest() is not None
+        token = share_links.csrf_token() if guest else csrf.csrf_token() if app.config.get("auth_enabled", False) and is_logged_in() else ""
         import_map = static_versions.import_map_text()   # None with static_cache: revalidate
         map_hash = static_versions.csp_hash(import_map) if import_map else None
         page = render_template(
@@ -40,8 +41,9 @@ def register_static_routes(app, api_version):
             csrf_token=token,
             stage=stage,
             stage_csp=csp.stage_policy(map_hash),
-            agents_on="annzarro_agent" in app.extensions and not agents.turned_off(app.config),      # not merely configured: they can be off at start
-            agents_blocked="annzarro_agent_problem" in app.extensions and not agents.turned_off(app.config),
+            guest=guest,
+            agents_on=not guest and "annzarro_agent" in app.extensions and not agents.turned_off(app.config),      # not merely configured: they can be off at start
+            agents_blocked=not guest and "annzarro_agent_problem" in app.extensions and not agents.turned_off(app.config),
             import_map=import_map,
         )
         user = permissions.current_user()[0]
@@ -53,7 +55,7 @@ def register_static_routes(app, api_version):
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def serve_static(path: str):
         """
         Serve static files for the web UI.
@@ -79,7 +81,7 @@ def register_static_routes(app, api_version):
         if path != "login" and app.config.get("auth_enabled", False):
             # Import functions rather than decorating to avoid circular import
             from annzarro.server.core import is_logged_in, login_required_response
-            if not is_logged_in():
+            if not is_logged_in() and access.guest() is None:
                 logger.warning(f"Unauthenticated access attempt to /{path}")
                 return login_required_response()
         

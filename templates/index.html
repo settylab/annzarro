@@ -96,10 +96,11 @@
     <link rel="stylesheet" href="{{ static_url('css/range-slider.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/plot-options.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/strip-picker.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/share.css') }}">
     <!-- The desktop app has no native title bar on macOS and Windows; applies only with <html data-desktop-frame> (set by its preload) -->
     <link rel="stylesheet" href="{{ static_url('css/desktop-frame.css') }}">
 </head>
-<body>
+<body{% if guest %} class="az-guest"{% endif %}>
     <!-- Toasts (main.js _showNotification): in the page from the start, so that the first one is announced -->
     <div id="notification-container" role="status" aria-live="polite"></div>
     <!-- Top Bar with Global Controls -->

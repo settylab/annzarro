@@ -2472,7 +2472,8 @@ const App = (function() {
 
         const shareLinkBtn = document.getElementById('btn-share-link');
         if (shareLinkBtn) {
-            shareLinkBtn.addEventListener('click', _shareCurrentView);
+            shareLinkBtn.addEventListener('click', async () => (((await _authMe()) || {}).may_share      // who may share without an account chooses first
+                ? (await import('./share-dialog.js')).openShareDialog({ dataset: _lastLoadedDatasetPath, link: () => _buildShareView(), plain: _shareCurrentView }) : _shareCurrentView()));
         }
         const openLinkBtn = document.getElementById('btn-open-link');
         if (openLinkBtn) openLinkBtn.addEventListener('click', () => _showOpenLink());

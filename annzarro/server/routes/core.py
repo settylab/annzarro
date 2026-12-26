@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from flask import request, jsonify, current_app as app
 
-from .. import access
+from .. import access, share_links
 from . import dataset_folders
 from ..forwarded import came_through_proxy
 from ...data.manager import data_manager
@@ -23,6 +23,10 @@ logger = logging.getLogger(__name__)
 
 #: Seconds /status reuses its count of the data directory's stores
 STATUS_COUNT_TTL_S = 30
+
+#: What of the configuration a guest of a share link gets; a new key is not theirs until it is written here.
+GUEST_CONFIG = ("annzarro_version", "app_name", "project_description", "site", "ui", "electron_mode", "local_mode", "single_user", "integrations")
+
 
 def register_core_routes(app, api_version):
     """
@@ -106,7 +110,7 @@ def register_core_routes(app, api_version):
         return found, truncated
 
     @app.route(f"/api/{api_version}/config", methods=["GET"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def get_config():
         """
         The configuration the browser may see.
@@ -178,6 +182,10 @@ def register_core_routes(app, api_version):
         # rendering; another version says it may differ)
         from annzarro import __version__
         client["annzarro_version"] = __version__
+        if access.guest() is not None:
+            # a guest's last view stays in the tab: this browser may be somebody else's here
+            client["site"]["storage"]["persistent_convenience"] = False
+            client = {key: client[key] for key in GUEST_CONFIG if key in client}
         return jsonify(client)
 
     def _host_memory_bytes():
@@ -191,7 +199,7 @@ def register_core_routes(app, api_version):
             return None
         
     @app.route(f"/api/{api_version}/auth/me", methods=["GET"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def get_current_user():
         """
         Who the requester is and what they may change.
@@ -220,6 +228,11 @@ def register_core_routes(app, api_version):
         username, is_admin = permissions.current_user()
         from .. import csrf
         from ..core import is_logged_in
+        if access.guest() is not None:
+            response = jsonify({"csrf": share_links.csrf_token(), "auth_enabled": True, "username": None, "is_admin": False, "exposed": False,
+                                "may_open_any_path": False, "remote_stores": False, "restricted": True, "can_refresh": False, "guest": True})
+            response.headers["Cache-Control"] = "no-store"
+            return response
         restricted = access.is_restricted_requester()
         payload = {
             # the token of this login, for a page that was open before it changed (utils/csrf.js)
@@ -233,6 +246,8 @@ def register_core_routes(app, api_version):
             "restricted": restricted,
             # whether this requester has the Refresh dataset button (dataset.refresh)
             "can_refresh": refresh_policy.allowed(app.config),
+            # whether this requester may make links that need no account (share_links)
+            "may_share": share_links.may_share(app.config, username),
         }
         policy = get_remote_policy()
         if policy.enabled and policy.allowlist:
