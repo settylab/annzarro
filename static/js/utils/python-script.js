@@ -8,27 +8,47 @@
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
 import { figureRecipe } from './plot-export.js';
-import { copyText } from './clipboard.js';
+import { copyMade } from './clipboard.js';
 import { saveTextFile } from './download-file.js';
 import { notFinal } from './load-scope.js';
 
-/** `{script, name}` for the plot `gd`; throws with a sentence for the user. */
-async function scriptOf(gd) {
+/** The request for the file of the plot `gd`, made at once (nothing awaited); throws with a sentence for the user. */
+function requestOf(gd) {
     const why = notFinal(gd);
     if (why) throw new Error(`${why} Try again when it is drawn.`);
     const size = gd.__exportOptions();
     const recipe = figureRecipe(gd, { how: 'full', format: 'png', ...size });
     const dataset = recipe && recipe.panel_set && recipe.panel_set.dataset;
     if (!dataset) throw new Error('No dataset is open.');
-    const response = await csrfFetch(`${appUrl('/api/v1/export/python')}?dataset_path=${encodeURIComponent(dataset)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+    return { url: `${appUrl('/api/v1/export/python')}?dataset_path=${encodeURIComponent(dataset)}`,
         body: JSON.stringify({ view: recipe.panel_set.view, panel: recipe.panel, width: size.width, height: size.height, scale: size.scale,
-            background: size.transparent ? 'transparent' : 'opaque' }),
-    });
-    let body;
-    try { body = await response.json(); } catch { throw new Error('AnnZarro did not answer.'); }
-    if (!response.ok || !body.script) throw new Error(body.error || 'AnnZarro did not answer.');
-    return body;
+            background: size.transparent ? 'transparent' : 'opaque' }) };
+}
+
+/** `{script, name}` as the server writes it for `request`. */
+async function fileOf({ url, body }) {
+    const response = await csrfFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    let made;
+    try { made = await response.json(); } catch { throw new Error('AnnZarro did not answer.'); }
+    if (!response.ok || !made.script) throw new Error(made.error || 'AnnZarro did not answer.');
+    return made;
+}
+
+/**
+ * "Copy Python", here and under "Drawn for you": copy the file `make` asks for (utils/clipboard.js copyMade).
+ * @param {string} key - everything the file is made from
+ * @param {() => Promise<string>} make
+ * @param {string} refused - the sentence where this browser takes no copy at all
+ * @returns {Promise<string>} what happened, for the line under the buttons
+ */
+export async function copyPython(key, make, refused) {
+    try {
+        const how = await copyMade(key, make);
+        if (how === 'copied') return 'Python copied.';
+        return how === 'again' ? 'The Python code is ready. Press Copy Python again.' : refused;
+    } catch (error) {
+        return `No Python file: ${error.message}`;
+    }
 }
 
 /**
@@ -38,13 +58,11 @@ async function scriptOf(gd) {
  */
 export async function pythonFile(gd, how) {
     try {
-        const { script, name } = await scriptOf(gd);
-        if (how === 'save') {
-            saveTextFile(script, name, 'text/x-python');
-            return `Saved ${name}.`;
-        }
-        if (!await copyText(script)) return 'Could not copy: try Save Python.';
-        return 'Python copied.';
+        const request = requestOf(gd);
+        if (how === 'copy') return await copyPython(`${request.url} ${request.body}`, async () => (await fileOf(request)).script, 'Could not copy: try Save Python.');
+        const { script, name } = await fileOf(request);
+        saveTextFile(script, name, 'text/x-python');
+        return `Saved ${name}.`;
     } catch (error) {
         return `No Python file: ${error.message}`;
     }

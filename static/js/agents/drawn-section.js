@@ -9,7 +9,7 @@
 import { h, button, clock, quoted } from './dom.js';
 import { agentText, agentName } from './frame.js';
 import { datasetElement } from './dataset-name.js';
-import { copyText } from '../utils/clipboard.js';
+import { copyPython } from '../utils/python-script.js';
 import { addPlot, notNow } from './drawn-add.js';
 import { kindLabel } from './panel-kinds.js';
 
@@ -33,7 +33,15 @@ function plotRow(api, drawn, panel, note) {
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         } catch { note('That picture is no longer kept.'); }
     };
-    const copy = () => copyText(panel.python).then(() => note('Python copied.'), () => note('Could not copy.'));
+    // the state holds no file: this plot's is asked for at the press
+    const file = async () => {
+        let detail;
+        try { detail = await api.get(drawn.id, panel.id); } catch { throw new Error('That drawing is no longer kept.'); }
+        const made = (detail.panels_detail || []).find((p) => p.panel === panel.id);
+        if (!made || !made.python) throw new Error('This plot\'s view cannot be read any more.');
+        return made.python;
+    };
+    const copy = async () => note(await copyPython(`drawn ${drawn.id} ${panel.id}`, file, 'Could not copy: use Add to view, then Save Python in the plot\'s options.'));
     const add = async (event) => {
         if (adding || (event && event.detail > 1)) return;       // a double click is one press
         const why = notNow(drawn.dataset);

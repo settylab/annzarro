@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyText, legacyCopy } from '../../../static/js/utils/clipboard.js';
+import { copyText, copyMade, legacyCopy } from '../../../static/js/utils/clipboard.js';
 
 function fakeDoc({ exec = true, active = { focus() { this.refocused = true; } } } = {}) {
     const log = { appended: [], copied: null, removed: false, ranges: [] };
@@ -88,4 +88,60 @@ test('focus and selection are restored afterwards, also when copying fails', () 
         assert.deepEqual(log.ranges, ['cleared', 'range-0']);
         assert.equal(doc.activeElement, active);
     }
+});
+
+/** A text that arrives later, counting how often it was asked for. */
+function making(text) {
+    const made = { asked: 0 };
+    made.make = () => { made.asked += 1; return Promise.resolve(text); };
+    return made;
+}
+
+class Item { constructor(parts) { this.parts = parts; } }
+
+test('a made text is written at once, with the text still to come (Safari)', async () => {
+    const got = {};
+    const nav = { clipboard: { write: (items) => { got.atOnce = true; return items[0].parts['text/plain'].then((b) => b.text()).then((t) => { got.text = t; }); } } };
+    const answer = copyMade('a', making('print(1)').make, { nav, secure: true, Item });
+    assert.equal(got.atOnce, true, 'the write starts inside the press');
+    assert.equal(await answer, 'copied');
+    assert.equal(got.text, 'print(1)');
+});
+
+test('no navigator.clipboard (plain http): the text is kept, and the next press copies it with nothing awaited', async () => {
+    const env = { nav: {}, secure: false };
+    const { doc, log } = fakeDoc();
+    const made = making('print(2)');
+    assert.equal(await copyMade('b', made.make, { ...env, doc }), 'again');
+    assert.equal(log.copied, null, 'nothing is copied after a request');
+    const second = copyMade('b', made.make, { ...env, doc });
+    assert.equal(log.copied, 'print(2)', 'copied inside the press');
+    assert.equal(await second, 'copied');
+    assert.equal(made.asked, 1);
+});
+
+test('the kept text is dropped when what it was made from changed', async () => {
+    const { doc, log } = fakeDoc();
+    const env = { nav: {}, secure: false, doc };
+    assert.equal(await copyMade('view 1', making('old').make, env), 'again');
+    assert.equal(await copyMade('view 2', making('new').make, env), 'again');
+    assert.equal(await copyMade('view 1', making('old again').make, env), 'again', 'nor is it back when the view is');
+    assert.equal(log.copied, null);
+});
+
+test('a refused write keeps the text for the next press', async () => {
+    const nav = { clipboard: { write: async () => { throw new Error('NotAllowedError'); }, writeText: async () => {} } };
+    const made = making('print(3)');
+    assert.equal(await copyMade('c', made.make, { nav, secure: true, Item }), 'again');
+    assert.equal(await copyMade('c', made.make, { nav, secure: true, Item }), 'copied');
+    assert.equal(made.asked, 1);
+});
+
+test('a text that cannot be made is the reason, and nothing is copied or kept', async () => {
+    const { doc, log } = fakeDoc();
+    const env = { nav: {}, secure: false, doc };
+    await assert.rejects(copyMade('d', () => Promise.reject(new Error('no view')), env), /no view/);
+    const nav = { clipboard: { write: (items) => items[0].parts['text/plain'] } };
+    await assert.rejects(copyMade('d', () => Promise.reject(new Error('no view')), { nav, secure: true, Item }), /no view/);
+    assert.equal(log.copied, null);
 });

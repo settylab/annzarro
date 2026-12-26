@@ -286,6 +286,8 @@ under Export, and the PNG it writes is the one the **PNG** button gives. The pat
 AnnZarro is yours alone (the desktop app, or a server you started for yourself on this computer). On a server with sign-in,
 a shared server or behind a proxy the file asks for it. A dataset at a web address cannot be read by the export yet; the file
 says so. The file holds the names your view holds (cells, genes, categories, titles), so share it as you would a share link.
+On a plain-http page (a server reached without https) a browser takes no copy once it had to wait for the file: **Copy
+Python** then says that the code is ready, and a second press copies it.
 
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
 to 5000, or to 8000 in the Cell-Gene and Cell Count Plots; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG
