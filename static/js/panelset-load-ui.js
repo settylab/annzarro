@@ -9,6 +9,7 @@ import { loadChoices, describeStatus, describeStyle, MODE_ICONS, slotsFor } from
 import { currentCardTexts } from './utils/place-facts.js';
 import { VOCABULARY } from './utils/vocabulary.js';
 import { createPopover } from './ui/popover.js';
+import './utils/tooltip-return.js';
 
 const TIP = { trigger: 'hover focus', container: 'body', placement: 'top', customClass: 'load-tip',
     delay: { show: 250, hide: 0 } };
