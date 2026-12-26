@@ -101,9 +101,15 @@ def _event(grant, text, action, about=None, **detail):
 
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
 
-def _named(rows):
+def _names(rows) -> dict:
+    """What the page calls each dataset of ``rows`` and of all the user's agents (``datasets.shown``): one name for one dataset in every answer."""
+    agents = grants.user_grants(store.read(_config()), _user())
+    return datasets.shown(_config(), g.agent_user, list(dict.fromkeys(datasets.of_rows([*agents, *rows]))))
+
+
+def _named(rows, names_of=None):
     """``(rows, {what a row calls a dataset: the name the dataset button shows})`` (``datasets.for_page``)."""
-    return datasets.for_page(_config(), g.agent_user, rows)
+    return datasets.for_page(g.agent_user, rows, _names(rows) if names_of is None else names_of)
 
 
 def _agents(rows, grant_of) -> list:
@@ -111,10 +117,10 @@ def _agents(rows, grant_of) -> list:
     return [{**row, "agent_calls": datasets.names(_config(), g.agent_user, grant_of[row["id"]]) if row["id"] in grant_of else {}} for row in rows]
 
 
-def _records(rows):
+def _records(rows, names_of=None):
     """:func:`_named` for activity records. A restricted user's hold the name already (``activity.about``)."""
     if not datasets.restricted(g.agent_user):
-        return _named(rows)
+        return _named(rows, names_of)
     return rows, {row["dataset"]: row["dataset"] for row in rows if row.get("dataset")}
 
 
@@ -148,8 +154,11 @@ def get_state():
         body["grants"] = _agents(body["grants"], store.read(_config())["grants"])
         for key in ("grants", "renders", "drawn", "proposals", "guides"):
             body[key] = _against_open(body[key], ones)
-        for key in ("grants", "requests", "renders", "drawn", "proposals", "guides", "activity_tail"):
-            body[key], names = (_records if key == "activity_tail" else _named)(body[key])
+        sections = ("grants", "requests", "renders", "drawn", "proposals", "guides", "activity_tail")
+        kept = sections[:-1] if datasets.restricted(g.agent_user) else sections         # a restricted user's records hold names, no paths
+        names_of = _names([row for key in kept for row in body[key]])
+        for key in sections:
+            body[key], names = (_records if key == "activity_tail" else _named)(body[key], names_of)
             body["dataset_names"].update(names)
         reply = jsonify(body)
     reply.headers.update(headers)

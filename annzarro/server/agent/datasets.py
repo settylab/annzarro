@@ -244,16 +244,21 @@ def said(config, user_name, stored):
     return shown(config, user_name, [stored])[stored] if stored and restricted(user_name) else stored
 
 
-def for_page(config, user_name, rows) -> tuple:
+def of_rows(rows) -> list:
+    """The datasets that agents' rows, drawings, proposals, guides and records name."""
+    return [d for row in rows for d in row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])]
+
+
+def for_page(user_name, rows, names_of) -> tuple:
     """``(rows, names)``: grants, drawings and proposals as the page of ``user_name`` is told them, and ``{what a row calls a dataset:
-    what the page calls it}``. A restricted user's rows name each dataset once, by the name they are shown: two paths cut to one name
+    what the page calls it}``. ``names_of``: :func:`shown` of all that the page tells at once, since names are told apart only among those. A restricted user's rows name each dataset once, by the name they are shown: two paths cut to one name
     by the reply would be one key twice. Of an agent's names of its datasets (``agent_calls``: :func:`names`) only those stay that the page
     says otherwise."""
-    names_of = shown(config, user_name, [d for row in rows for d in row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])])
     rows = [{**row, "agent_calls": {d: name for d, name in row["agent_calls"].items() if name != names_of.get(d, name)}} if "agent_calls" in row else row
             for row in rows]
+    mine = {d: names_of[d] for d in of_rows(rows)}
     if not restricted(user_name):
-        return rows, names_of
+        return rows, mine
     out = []
     for row in rows:
         row = dict(row)
@@ -268,7 +273,7 @@ def for_page(config, user_name, rows) -> tuple:
         if "agent_calls" in row:
             row["agent_calls"] = {names_of[stored]: name for stored, name in row["agent_calls"].items()}
         out.append(row)
-    return out, {name: name for name in names_of.values()}
+    return out, {name: name for name in mine.values()}
 
 
 def named_in_grant(config, user_name, grant, text, kept=False):
