@@ -879,6 +879,11 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
     contain: size;
 }
 
+/* A plot whose picture is not at its place yet, in or just after a resize (resize-stretch.js): nothing under the pointer, whose cursor says
+   that it waits. Plotly sets pointer-events on its drag areas themselves. */
+.az-refitting { cursor: wait; }
+.az-refitting > .plot-container, .az-refitting > .plot-container * { pointer-events: none !important; }
+
 /* Table Panel Styles */
 .table-panel {
     display: flex;

@@ -33,6 +33,7 @@ import { axisName, colourTitleText } from '../../utils/plot-titles.js';
 import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus,
   trackGesture, LEGEND_POINTS, noteFree, quickPress } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';
+import { pointerPaused, pausedSince } from './resize-stretch.js';
 import { setStatusTag } from '../../utils/panel-surface.js';
 
 const HOVER_PX = 10;           // how close the pointer must be to a point
@@ -101,7 +102,7 @@ export function hiddenRanges(gd, st) {
  * modebar, legend or colour bar). Needs no index.
  */
 function queryAt(gd, clientX, clientY, target) {
-  if (target && target.closest && target.closest('.modebar, .legend, .colorbar')) return null;
+  if (pointerPaused(gd) || (target && target.closest && target.closest('.modebar, .legend, .colorbar'))) return null;
   const area = gd.querySelector('.nsewdrag');
   const fl = gd._fullLayout;
   if (!area || !fl || !fl.xaxis || !fl.yaxis) return null;
@@ -321,7 +322,7 @@ export function attachLargeInteraction(gd, settings, index, colourAt = null, col
     const s = gd.__largeState;
     const d = down;
     down = null;
-    if (!d || e.pointerId !== d.id || !s || !gd.isConnected) return;
+    if (!d || e.pointerId !== d.id || !s || !gd.isConnected || pausedSince(gd, d.t)) return;
     if (e.timeStamp - d.t > CLICK_MAX_MS || Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_MAX_MOVE_PX) return;
     const q = queryAt(gd, e.clientX, e.clientY, e.target);
     if (!q) return;

@@ -5792,6 +5792,14 @@
  "annzarro/tests/browser/test_no_colour_stays.py": [
   "test_a_colour_set_to_none_stays_none"
  ],
+ "annzarro/tests/browser/test_no_stale_click.py": [
+  "test_a_click_made_while_the_page_draws_the_fit_is_not_taken_for_a_place_in_the_new_picture",
+  "test_a_fit_that_fails_leaves_the_plot_its_pointer",
+  "test_a_press_that_meets_a_resize_takes_nothing",
+  "test_a_stretched_plot_takes_nothing_from_the_pointer_and_the_right_point_after",
+  "test_the_field_of_the_focused_cell_works_while_a_plot_is_stretched",
+  "test_the_pointer_comes_back_after_a_second_resize_a_hidden_plot_and_an_export"
+ ],
  "annzarro/tests/browser/test_no_unnamed_legend.py": [
   "test_a_categorical_legend_survives_an_axis_change",
   "test_open_without_the_colour_then_change_an_axis",
