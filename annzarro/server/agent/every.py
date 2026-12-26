@@ -39,14 +39,14 @@ class Start(NamedTuple):
     prefix: str         # what stands before the path below it in a name; "" for the data folder
 
 
-class Dataset(NamedTuple):
+class Place(NamedTuple):
     path: str
     real: str
     start: Start
 
 
 class Found(NamedTuple):
-    datasets: dict      # name: Dataset, in the order of the names
+    datasets: dict      # name: Place, in the order of the names
     complete: bool      # False: the walk stopped at a limit
     left_out: bool      # some are left out: two folders share a name, or an added folder lies at the top of the file system
     at: float
@@ -214,7 +214,7 @@ def _look(config, user_name) -> Found:
             left_out = True
             continue
         seen.add(real)
-        out[name] = Dataset(path, real, start)
+        out[name] = Place(path, real, start)
     return Found(dict(sorted(out.items())), not stats.truncated, left_out, clock())
 
 
@@ -355,7 +355,7 @@ def holds(config, user_name, grant, path, now) -> bool:
     if not in_force(config, grant, now) or not isinstance(path, str) or not os.path.isabs(path):
         return False
     start = next((s for s in _starts(config, user_name) if path == s.path or datasets._below(path, s.path)), None)
-    return start is not None and _open_now(config, user_name, grant, Dataset(path, os.path.realpath(path), start))
+    return start is not None and _open_now(config, user_name, grant, Place(path, os.path.realpath(path), start))
 
 
 def page_of(config, user_name, grant, after, most, without=()) -> dict:
