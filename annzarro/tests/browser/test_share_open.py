@@ -48,7 +48,7 @@ def test_the_token_leaves_the_address_and_is_sent_once_at_the_press(world, token
     assert [(method, url, json.loads(body)) for method, url, body in told] == [("POST", f"{world.root}/api/v1/share/open", {"token": token})]
     reply = page.context.request.get(f"{world.root}/api/v1/data/fingerprint?dataset_path=a.zarr")
     assert reply.status == 200
-    page.wait_for_load_state()
+    page.wait_for_url(f"{world.root}/?dataset_path=**")          # the page that comes, not the one that is leaving
     page.go_back()
     assert token not in page.url
 
