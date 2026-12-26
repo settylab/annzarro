@@ -124,7 +124,8 @@ export function valueDiff(a, b, label, ctx = {}, path = []) {
         // one thing that is there on both sides and differs in a part of it is told by that part
         const pairs = gone.length === come.length && gone.every((v, i) => isObject(v) && isObject(come[i]));
         if (pairs) {
-            return gone.flatMap((v, i) => valueDiff(isSource(v) ? v : { ...v }, come[i], gone.length + was.length > 2 ? `${label} ${was.indexOf(v) + 1}` : label, ctx, [...path, String(was.indexOf(v))]));
+            const at = new Map(was.map((v, i) => [v, i]));
+            return gone.flatMap((v, i) => valueDiff(isSource(v) ? v : { ...v }, come[i], gone.length + was.length > 2 ? `${label} ${at.get(v) + 1}` : label, ctx, [...path, String(at.get(v))]));
         }
         if (was.length <= WHOLE && will.length <= WHOLE && isLeaf(was) && isLeaf(will)) return row(say(was.length ? was : null), say(will.length ? will : null));
         return [...(gone.length ? [{ path, label: `${label}, taken out`, old: null, new: some(gone, titleOf) }] : []),

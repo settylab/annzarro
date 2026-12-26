@@ -102,10 +102,11 @@ async function comparedSince({ changes, mine, shown, now, compare }) {
         others: [...whole.others.filter((l) => !isOld(l)), ...gone(newest.told.others, ', changed again since', ', as it was before')] };
     const reaches = told.filters.length > 0 || !whole.filters.some(isOld);
     const old = { filters: whole.filters.filter(isOld), others: whole.others.filter(isOld), losses: [], reach: reaches ? [] : whole.reach };
+    const texts = new Map([told.others, old.others].map((lines) => [lines, new Set(lines.map((l) => l.text))]));
     for (const [step, line] of new Set(steps)) {
         const into = step === newest ? told.others : old.others;
         const note = ' (one step; what you had before could not be told)';
-        if (!into.some((l) => l.text === line.text)) into.push({ ...line, text: line.text + note, whole: line.whole + note });
+        if (!texts.get(into).has(line.text)) into.push({ ...line, text: line.text + note, whole: line.whole + note });
     }
     return { told: { ...told, reach: reaches ? whole.reach : [] }, earlier: linesOf(old) };
 }

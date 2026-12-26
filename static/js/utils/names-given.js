@@ -76,30 +76,48 @@ function rowsOf(config) {
     return canon([filter, search, read.some((c) => !['obs', 'obsm', 'var'].includes(c.type)) ? config.methods : null]);
 }
 
+/** A long text as a number, the same for the same text. */
+const shortener = (seen = new Map()) => (long) => { if (!seen.has(long)) seen.set(long, seen.size); return seen.get(long); };
+/** What is left of a list as things are taken out of it: `take(n, key)` takes the first with that `keys[n]`. In one step, as a list can hold thousands. */
+function leftOf(list, ...keys) {
+    const left = new Set(list), places = keys.map(() => new Map());
+    for (const one of [...list].reverse()) keys.forEach((key, n) => { const k = key(one); if (!places[n].has(k)) places[n].set(k, []); places[n].get(k).push(one); });
+    const take = (n, key) => {
+        const at = places[n].get(key) || [];
+        while (at.length && !left.has(at[at.length - 1])) at.pop();
+        left.delete(at[at.length - 1]);
+        return at.pop();
+    };
+    return { left, take };
+}
+
 /**
  * Every name and colour given in one panel: `[{thing, made, what, name?, colour?, own}]`. `thing`: which group, level, set or column; `made`: what it is
  * computed from; `what`: the text it has by itself; `own`: whether that text is sure to be its own, so that a name that repeats it says nothing.
  * @param {{all: Array, read: Array}} [above] - what the panels below it compute; `read`: without the table whose rows it only follows
  */
-function givenIn(config, { all = '', read = '' } = {}) {
-    const out = [];
+function givenIn(config, { all = '', read = '' } = {}, short = shortener()) {
+    const out = [], made = new Map([[all, new Map()], [read, new Map()]]);
+    // many names can hang on one long list: its text is made once
+    const madeText = (of, from) => { if (!made.get(from).has(of)) made.get(from).set(of, short(text([of, from]))); return made.get(from).get(of); };
     // a category, a set and a column are what they are whichever cells the panel shows: the table it only follows does not make them
-    const add = (thing, made, what, own, { name, colour }) => out.push({ thing, made: text([made, own || /^(set|column) /.test(thing) ? read : all]), what, own, name, colour });
+    const add = (thing, of, what, own, { name, colour }) => out.push({ thing, made: madeText(of, own || /^(set|column) /.test(thing) ? read : all), what, own, name, colour });
     if (Array.isArray(config.partitionings)) {
-        const sources = config.partitionings.filter(isObject).map(sourceId);
+        const sources = config.partitionings.filter(isObject).map(sourceId), groups = makes(config);
         for (const o of Array.isArray(config.groupOverrides) ? config.groupOverrides.filter(isObject) : []) {
             const key = Array.isArray(o.key) ? o.key : null;
             const plain = !!key && key.every(isPlain);
-            add(givenThing.group(key || o.name), plain ? sources : makes(config), key ? keyText(key) : o.name, plain, { name: o.label, colour: o.color });
+            add(givenThing.group(key || o.name), plain ? sources : groups, key ? keyText(key) : o.name, plain, { name: o.label, colour: o.color });
         }
     }
     const seen = new Map();
     eachFactor(config, (factor) => {
         const of = sourceId(factor), nth = seen.get(of) || 0;
         seen.set(of, nth + 1);
+        const levels = madeOf(factor);
         const labels = isObject(factor.labels) ? factor.labels : {}, colours = (isObject(factor.colors) && factor.colors.overrides) || {};
         for (const id of new Set([...Object.keys(labels), ...Object.keys(colours)])) {
-            add(givenThing.level(of, nth, id), isPlain(id) ? null : madeOf(factor), levelText(id), isPlain(id), { name: labels[id], colour: colours[id] });
+            add(givenThing.level(of, nth, id), isPlain(id) ? null : levels, levelText(id), isPlain(id), { name: labels[id], colour: colours[id] });
         }
         return factor;
     });
@@ -152,6 +170,31 @@ function alike(a, b) {
     return channels(x).every((c, i) => Math.abs(c - other[i]) <= ALIKE);
 }
 
+/** `(kind, thing, colour)` -> whether another thing of the kind looks like that. Colours are kept by cells of `ALIKE`, so that only near ones are compared. */
+function nearColours(entries) {
+    const cells = new Map(), kinds = new Map();
+    const cellOf = (hex) => channels(hex).map((c) => Math.floor(c / (ALIKE + 1)));
+    // of several things with one colour two are enough: one of them is another thing
+    const put = (map, key, colour, thing) => {
+        if (!map.has(key)) map.set(key, new Map());
+        const of = map.get(key), things = of.get(colour) || [];
+        if (things.length < 2 && !things.includes(thing)) of.set(colour, [...things, thing]);
+    };
+    for (const [kind, thing, colour] of entries) {
+        const hex = asHex(colour);
+        put(kinds, kind, 'any', thing);
+        put(cells, `${kind} ${isHex(hex) ? cellOf(hex) : 'unread'}`, colour, thing);
+    }
+    const others = (of, thing, is = () => true) => !!of && [...of].some(([colour, things]) => things.some((t) => t !== thing) && is(colour));
+    return (kind, thing, colour) => {
+        const hex = asHex(colour);
+        if (!isHex(hex)) return others(kinds.get(kind), thing);
+        const [r, g, b] = cellOf(hex), near = [-1, 0, 1];
+        return others(cells.get(`${kind} unread`), thing)
+            || near.some((x) => near.some((y) => near.some((z) => others(cells.get(`${kind} ${[r + x, g + y, b + z]}`), thing, (c) => alike(c, colour)))));
+    };
+}
+
 const HUES = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [165, 'green'], [195, 'cyan'], [255, 'blue'], [290, 'purple'], [345, 'pink'], [361, 'red']];
 /** A colour in a word a person uses, and its code: `blue #1f77b4`. */
 function colourText(css) {
@@ -169,20 +212,18 @@ function nameLines(old, now, things) {
     const says = (e) => typeof e.name === 'string' && e.name !== '' && !(e.own && e.name === e.what);
     const was = new Map(old.filter(says).map((e) => [at(e), e]));
     const will = new Map(now.filter(says).map((e) => [at(e), e]));
-    const gone = [...was].filter(([k]) => !will.has(k)).map(([, e]) => e);
+    const gone = leftOf([...was].filter(([k]) => !will.has(k)).map(([, e]) => e), (e) => e.name, (e) => e.thing);
     const out = [];
     for (const [k, e] of will) {
         const before = was.get(k);
         if (before && before.name === e.name) continue;
-        const moved = before ? -1 : gone.findIndex((g) => g.name === e.name);
-        if (moved >= 0) {
-            const [from] = gone.splice(moved, 1);
+        const from = before ? null : gone.take(0, e.name);
+        if (from) {
             out.push(`${quoted(e.name)} is made of other cells here${from.what === e.what ? '' : `: ${quoted(e.what)}, before ${quoted(from.what)}`}`);
         } else out.push(`${quoted(e.what)} is called ${quoted(e.name)} here${before ? `, before ${quoted(before.name)}` : ''}`);
-        const same = before ? -1 : gone.findIndex((g) => g.thing === e.thing);
-        if (same >= 0) gone.splice(same, 1);
+        if (!before) gone.take(1, e.thing);
     }
-    for (const e of gone) if (!canGo(e.thing) || things.has(e.thing)) out.push(`${quoted(e.what)} is no longer called ${quoted(e.name)}`);
+    for (const e of gone.left) if (!canGo(e.thing) || things.has(e.thing)) out.push(`${quoted(e.what)} is no longer called ${quoted(e.name)}`);
     return out;
 }
 
@@ -194,7 +235,7 @@ function colourLines(old, now, shown) {
     const was = new Map(old.filter((e) => e.colour).map((e) => [e.thing, e]));
     const will = new Map(now.filter((e) => e.colour).map((e) => [e.thing, e]));
     const kind = (thing) => thing.slice(0, thing.indexOf(' ')) + (thing.startsWith('level ') ? text(JSON.parse(thing.slice(6)).slice(0, 2)) : '');
-    const lines = [];
+    const lines = [], seen = nearColours([...was, ...will, ...(shown || [])].map(([thing, x]) => [kind(thing), thing, typeof x === 'string' ? x : x.colour]));
     let asks = false;
     for (const [thing, e] of new Map([...was, ...will])) {
         const [before, after] = [was.get(thing), will.get(thing)].map((x) => (x ? x.colour : null));
@@ -203,8 +244,7 @@ function colourLines(old, now, shown) {
         const name = e.name || e.what;
         lines.push(`${quoted(name)}: ${after ? colourText(after) : 'its own color again'}${held ? `, was ${colourText(held)}` : ''}`);
         if (thing.startsWith('set ')) continue;               // the colour of a set marks its place in the plot, not what it holds
-        const others = [...was, ...will, ...(shown || [])].filter(([t]) => t !== thing && kind(t) === kind(thing)).map(([, x]) => (typeof x === 'string' ? x : x.colour));
-        if (!shown || !after || others.some((colour) => alike(colour, after))) asks = true;
+        asks = asks || !shown || !after || seen(kind(thing), thing, after);
     }
     return { lines, asks };
 }
@@ -255,11 +295,12 @@ function titledSentence(name, same, title, other) {
 }
 
 /** What the sections of a Cell-Gene Plot hold, each with the title it has of its own. */
-const sectionsOf = ({ config }, byId, above) => (Array.isArray(config.sections) ? config.sections : []).filter(isObject).map((s) => {
+const sectionsOf = ({ config }, byId, above, short, rows = new Map()) => (Array.isArray(config.sections) ? config.sections : []).filter(isObject).map((s) => {
     const id = isObject(s.source) ? s.source.key : s.source;
     // a section of a table's rows: the table is what it stands for
     const from = byId.get(id);
-    return { title: s.title || '', shows: s.title || (from && !madeTitle(from) && from.config.title) || '', ...(genesOf(byId.get(id)) || { genes: s.gene ? [s.gene] : [], down: [], table: id, rows: from ? text([makes(from.config), above(id).all]) : '' }) };
+    if (from && !rows.has(id)) rows.set(id, short(text([makes(from.config), above(id).all])));
+    return { title: s.title || '', shows: s.title || (from && !madeTitle(from) && from.config.title) || '', ...(genesOf(byId.get(id)) || { genes: s.gene ? [s.gene] : [], down: [], table: id, rows: from ? rows.get(id) : '' }) };
 });
 
 /**
@@ -278,19 +319,21 @@ function geneLines(old, now, [oldById, nowById], [aboveWas, aboveWill]) {
         const [own, next] = [old, now].map((p) => (madeTitle(p) ? '' : p.config.title));
         return own === next ? [] : [titledSentence(quoted(old.config.title || old.id), false, now.config.title, '')];
     }
-    const [gone, come] = [sectionsOf(old, oldById, aboveWas), sectionsOf(now, nowById, aboveWill)];
-    const titled = [...gone, ...come].some((s) => s.title);
-    const drop = (match) => { for (const s of [...come]) { const i = gone.findIndex((g) => match(g, s)); if (i >= 0) { gone.splice(i, 1); come.splice(come.indexOf(s), 1); } } };
-    drop((a, b) => a.title === b.title && !otherGenes(a, b));
+    const short = shortener(), [had, has] = [sectionsOf(old, oldById, aboveWas, short), sectionsOf(now, nowById, aboveWill, short)];
+    const titled = [...had, ...has].some((s) => s.title);
+    // the same genes in any order, the same table and the same rows of it; sections of one signature share its list
+    const lists = new Map(), listOf = (genes) => { if (!lists.has(genes)) lists.set(genes, short(text([...new Set(genes)].map(text).sort()))); return lists.get(genes); };
+    const same = leftOf(had, (s) => text([s.title, listOf(s.genes), listOf(s.down), s.table, s.rows]));
+    const come = has.filter((s) => !same.take(0, text([s.title, listOf(s.genes), listOf(s.down), s.table, s.rows])));
+    const gone = leftOf([...same.left], (s) => s.title, () => '');
     // a section without a title shows its signature's: what goes from under that one counts too
-    if (!titled && !gone.some((s) => s.shows)) return [];
+    if (!titled && ![...gone.left].some((s) => s.shows)) return [];
     const name = (s) => (s.shows ? quoted(s.shows) : 'A section without a title');
     return [...come.map((s) => {
-        const at = Math.max(gone.findIndex((g) => g.title === s.title), 0);
-        const [from] = gone.splice(at, 1);
+        const from = gone.take(0, s.title) || gone.take(1, '');
         if (!from) return `A section${s.title ? ` ${quoted(s.title)}` : ''} is added here${s.genes.length ? `: ${moved([], s.genes)}` : ''}`;
         return titledSentence(name(from), from.title === s.title, s.title, otherGenes(from, s));
-    }), ...gone.map((s) => `The section${s.title ? ` ${quoted(s.title)}` : ' without a title'} is not here`)];
+    }), ...[...gone.left].map((s) => `The section${s.title ? ` ${quoted(s.title)}` : ' without a title'} is not here`)];
 }
 
 const FEW = 3;                  // genes named in a line about something else (chosen)
@@ -327,10 +370,10 @@ export function givenChanges(before, after, { there = before, read = (p) => p.co
     const settle = (list) => list.map((p) => ({ ...p, config: isObject(p.config) ? { ...read(p), title: p.config.title } : {} }));
     const [was, will] = [settle(before), settle(after)];
     const [aboveWas, aboveWill] = [aboveOf(was), aboveOf(will)];
-    const old = new Map(was.map((p) => [p.id, givenIn(p.config, aboveWas(p.id))]));
+    const short = shortener(), old = new Map(was.map((p) => [p.id, givenIn(p.config, aboveWas(p.id), short)]));
     const byId = new Map(was.map((p) => [p.id, p])), willBe = new Map(will.map((p) => [p.id, p])), out = new Map(), onScreen = settle(there);
     for (const p of will) {
-        const now = givenIn(p.config, aboveWill(p.id)), then = old.get(p.id) || [];
+        const now = givenIn(p.config, aboveWill(p.id), short), then = old.get(p.id) || [];
         const palettes = old.has(p.id) ? paletteLines(byId.get(p.id).config, p.config) : [];
         const genes = old.has(p.id) ? geneLines(byId.get(p.id), p, [byId, willBe], [aboveWas, aboveWill]) : twinLines(p, onScreen);
         if (!now.length && !then.length && !palettes.length && !genes.length) continue;

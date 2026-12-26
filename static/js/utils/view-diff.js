@@ -287,8 +287,12 @@ function changed(was, will, titles, env) {
     // points can go out of sight with a zoom
     else for (const k of zooms) out.push(...valueDiff(a[k], b[k], 'Zoom', { unset: 'the whole plot' }).map((row) => ({ label: row.label, old: row.old, new: row.new, hides: true, of: [k] })));
     // a source that moves to another panel: what that one holds, as its title says nothing sure
+    const come = new Map([...new Set(out.flatMap((row) => row.of || []))].map((k) => {
+        const there = new Set(panelIdsIn(a[k]));
+        return [k, [...new Set(panelIdsIn(b[k]))].filter((id) => env.byId.has(id) && !there.has(id))];
+    }));
     for (const row of out) {
-        const ids = (row.of || []).flatMap((k) => panelIdsIn(b[k]).filter((id) => env.byId.has(id) && !panelIdsIn(a[k]).includes(id)));
+        const ids = (row.of || []).flatMap((k) => come.get(k));
         const holds = [...new Set(ids)].map((id) => holdsText(env.byId.get(id))).filter(Boolean);
         if (row.new !== null && holds.length) row.holds = `holds ${holds.join('; ')}`;
     }

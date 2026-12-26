@@ -164,14 +164,16 @@ function changeLine({ key, label, old, new: now, holds }, whole = false, other =
 /** The lines `told` where the value before may be another agent's: `had`, the same against what the user had. `by`: whose it is. */
 export function withOther(told, had, by) {
     const at = (line) => `${line.panel}|${line.head}|${line.row ? line.row.label : ''}`;
+    // by its place, and each setting of a panel that has a line; the first of two in one place counts
+    const places = (lines) => new Map([...lines.flatMap((l) => (l.of || []).map((k) => [`${l.panel} ${k}`, l])), ...[...lines].reverse().map((l) => [at(l), l])]);
     const mark = (lines, theirs, write) => lines.map((line) => {
-        const mine = theirs.find((l) => at(l) === at(line));
+        const mine = theirs.get(at(line));
         if (line.old === undefined || (!line.row ? false : line.old === null) || (mine && mine.old === line.old)) return line;
-        const known = mine || !theirs.some((l) => l.panel === line.panel && (l.of || []).some((k) => line.of.includes(k)));
+        const known = mine || !(line.of || []).some((k) => theirs.has(`${line.panel} ${k}`));
         return known ? { ...line, ...write(line, { by, yours: mine ? mine.old : undefined }) } : line;
     });
-    return { ...told, filters: mark(told.filters, had.filters, (l, other) => { const text = filterText(l.head, l.old, l.new, other); return { text, whole: text + l.whole.slice(l.text.length) }; }),
-        others: mark(told.others, had.others, (l, other) => ({ text: l.head + changeLine(l.row, false, other), whole: l.head + changeLine(l.row, true, other) })) };
+    return { ...told, filters: mark(told.filters, places(had.filters), (l, other) => { const text = filterText(l.head, l.old, l.new, other); return { text, whole: text + l.whole.slice(l.text.length) }; }),
+        others: mark(told.others, places(had.others), (l, other) => ({ text: l.head + changeLine(l.row, false, other), whole: l.head + changeLine(l.row, true, other) })) };
 }
 
 /** Every line of {@link changeTold} by itself: `[{text, whole, first}]`, `first`: it leaves something out or changes what follows a panel. */

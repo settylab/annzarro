@@ -14821,6 +14821,9 @@
   "locking names the locked cell; unlocking names the current focus",
   "the entity follows the source type and plot type"
  ],
+ "annzarro/tests/js/long-lists.test.mjs": [
+  "twice as many entries are not four times the work: ${kind}"
+ ],
  "annzarro/tests/js/many-categories.test.mjs": [
   "a category keeps its colour across parts and a table filter",
   "a colour group is one legend group, whatever categories a table filter leaves in it",
