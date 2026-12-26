@@ -183,6 +183,12 @@ export function createController(env) {
         }
     }
 
+    /** Ask for the state and wait for it, also where a question is out already: its answer can be older than this call. */
+    async function look() {
+        await poller.kick();
+        await poller.settled();
+    }
+
     async function act(about, call) {
         const place = panel.placeOf(about);
         const unlocked = visit;
@@ -206,8 +212,7 @@ export function createController(env) {
                 still,
                 // the request itself, as the server has it now: what the question shows is what Allow is given for
                 again: async () => {
-                    await poller.kick();
-                    await poller.settled();
+                    await look();
                     if (!still() || !latest) return null;
                     const held = latest.grants.find((g) => g.id === grant.id && g.status === 'pending');
                     if (!held) { panel.say(place, REQUEST_GONE); panel.focusAfter(place); return null; }
@@ -277,7 +282,7 @@ export function createController(env) {
             panel.focusAfter(place);
         },
         usePage: (grant) => act(grant.id, (a) => a.usePage(grant.id, ownPage(), grant.version)),
-        paste: createPasting({ found: () => api.everyFound(), state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look: () => poller.kick(), notDone, shown: (id) => panel.showRequest(id), watch }),
+        paste: createPasting({ found: () => api.everyFound(), state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look, notDone, shown: (id) => panel.showRequest(id), watch }),
         draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
         decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,
