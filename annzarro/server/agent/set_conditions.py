@@ -1,10 +1,11 @@
 """Which cells a set chooses, in words made of the set itself: :func:`words`, the one function for the card of a drawing, the finished one and
 Activity. An agent's reason may leave it out, and a picture of few cells tells their values. For the user's own pages: a set the dataset stores
-names values, so an agent's answer does not carry them. Not said: a factor's bins, colour limits that leave every point in, the smallest group kept, a 3D camera."""
+names values, so an agent's answer does not carry them. Not said: bins that leave no cell out, colour limits that leave every point in, the smallest group kept, a 3D camera."""
 from __future__ import annotations
 
 import re
 
+from annzarro.agent.check import panel_type_of
 from annzarro.agent.describe import label
 from annzarro.agent.filter_intent import CELL_NAMES, js_string, stored_subset
 
@@ -13,6 +14,7 @@ VALUES = 3            # chosen: values named of one condition
 TEXT = 60             # chosen: characters of a column or a value
 LONGEST = 300         # chosen: characters of one sentence, a list in lists included
 SENTENCES = 6         # chosen: sentences of one set; the rest is counted
+FEW = 100             # chosen: a sample of fewer cells is said
 
 _WORDS = {"in": "is", "not_in": "is not", "contains": "contains", "not_contains": "does not contain", "starts_with": "starts with",
           "not_starts_with": "does not start with", "ends_with": "ends with", "not_ends_with": "does not end with", "empty": "is empty",
@@ -98,13 +100,32 @@ def _groups(said, ids) -> list:
     return [f"{said} the groups {_listed(names)}"] if names else []
 
 
+def _source(source) -> str:
+    column = source.get("column")
+    return _name(column if source.get("type") == "layer" and column else " ".join(js_string(v) for v in (source.get("key"), column) if v is not None))
+
+
+def _left_out(config) -> list:
+    """The inputs of a count plot whose range leaves cells out: unless the set keeps them in the end bins, which the axes of a density never do."""
+    out, value = [], config.get("value")
+    for axis, one in (*((k, config.get(k)) for k in ("x", "y", "split")), ("value", value.get("factor") if isinstance(value, dict) else None)):
+        source, bins = (one.get(k) if isinstance(one.get(k), dict) else {} for k in ("source", "binning")) if isinstance(one, dict) else ({}, {})
+        ends, always = bins.get("range"), config.get("mode") in ("density", "density2d") and axis in ("x", "y")
+        if bins.get("method") in ("equal_count", "manual", "categories") or bins.get("outside") == "clamp" and not always:
+            continue
+        low, high = ends if isinstance(ends, list) and len(ends) == 2 else (None, None)
+        said = _range(ends) if None not in (low, high) else f"below {_value(low)}" if low is not None else f"above {_value(high)}" if high is not None else ""
+        if said:
+            out.append(f"Without cells where {_source(source)} is {'outside ' if None not in (low, high) else ''}{said}")
+    return out
+
+
 def _members(config) -> list:
     """The sets of a Venn or an UpSet plot: a comparison, or the levels or groups that are in."""
     out = []
     for one in config["sets"] if isinstance(config.get("sets"), list) else ():
         source, member = (one.get(k) if isinstance(one.get(k), dict) else {} for k in ("source", "member")) if isinstance(one, dict) else ({}, {})
-        column, ids = source.get("column"), member.get("levels") or member.get("group")
-        name = _name(column if source.get("type") == "layer" and column else " ".join(js_string(v) for v in (source.get("key"), column) if v is not None))
+        name, ids = _source(source), member.get("levels") or member.get("group")
         said = (f"is {_listed(_plain(ids))}" if isinstance(ids, list) and ids
                 else f"{_WORDS.get(member['op'], js_string(member['op']))} {_value(member.get('value'))}" if member.get("op") in (">", ">=", "<", "<=") else "")
         if said:
@@ -127,6 +148,9 @@ def words(document, drawn) -> list:
     where = [c for c in stored_subset(subset)["where"] if "refused" not in c] if isinstance(subset, dict) else []
     if where:
         out.append(f"Only cells where {_joined(where, _of_subset, 'and')}")
+    few = stored_subset(subset)["n"] if isinstance(subset, dict) else None
+    if type(few) is int and 0 < few < FEW:
+        out.append(f"Only {few} cell{'s' if few > 1 else ''}, picked by chance")
     for tile, config in configs.items():
         if not isinstance(config, dict):
             continue
@@ -137,6 +161,8 @@ def words(document, drawn) -> list:
             out.append(f"A table keeps only rows with {_quoted(search)}")
         out += [s for factor in _factors(config) for s in _of_factor(factor)]
         out += _members(config)
+        if panel_type_of(tile) == "cell-count":
+            out += _left_out(config)
         if isinstance(single := config.get("groupOverrides"), list):
             out += _groups("Without", [g.get("key") for g in single if isinstance(g, dict) and g.get("off") is True])
         if isinstance(visible := config.get("visible"), dict):
